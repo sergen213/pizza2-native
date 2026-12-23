@@ -67,16 +67,32 @@ bool Art::open(const fs::path& dir, Done done, std::string& error) {
     };
     each("images", [&](uint64_t h, const auto& v) { if (auto f = file(v); !f.empty()) images_[h] = std::move(f); });
     each("glyphs", [&](uint64_t h, const auto& v) { if (auto f = file(v); !f.empty()) glyphs_[h] = std::move(f); });
-    each("wide", [&](uint64_t h, const auto& v) {
+    const auto pieces = [&](const nlohmann::json& v, std::vector<WideArt>& out) {
         if (!v.is_array()) return;
         for (const auto& e : v) {
             WideArt w{file(e)};
             if (w.file.empty() || !e.contains("rect") || !e["rect"].is_array() || e["rect"].size() != 4) continue;
             float r[4]{};
-            for (size_t i = 0; i < 4; ++i) if (e["rect"][i].is_number()) r[i] = e["rect"][i].template get<float>();
+            for (size_t i = 0; i < 4; ++i) if (e["rect"][i].is_number()) r[i] = e["rect"][i].get<float>();
             w.x = r[0]; w.y = r[1]; w.w = r[2]; w.h = r[3];
-            if (w.w > 0 && w.h > 0) wide_[h].push_back(std::move(w));
+            if (w.w > 0 && w.h > 0) out.push_back(std::move(w));
         }
+    };
+    each("wide", [&](uint64_t h, const auto& v) {
+        std::vector<WideArt> w;
+        pieces(v, w);
+        if (!w.empty()) wide_[h] = std::move(w);
+    });
+    each("menus", [&](uint64_t h, const auto& v) {
+        if (!v.is_object() || !v.contains("split") || !v["split"].is_number_integer() || !v.contains("scene")) return;
+        MenuArt m;
+        m.split = v["split"].template get<int>();
+        pieces(v["scene"], m.scene);
+        if (v.contains("overlay")) pieces(v["overlay"], m.overlay);
+        if (m.split <= 0 || m.split >= 800 || m.scene.empty()) return;
+        if (v.contains("replace") && v["replace"].is_object())
+            for (const auto& [k, e] : v["replace"].items()) if (const uint64_t i = key(k)) if (auto f = file(e.is_string() ? nlohmann::json{{"file", e}} : e); !f.empty()) menu_images_[i] = std::move(f);
+        menus_[h] = std::move(m);
     });
     done_ = std::move(done);
     for (int i = 0; i < 3; ++i) threads_.emplace_back([this](std::stop_token s) { run(s); });

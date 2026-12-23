@@ -52,6 +52,7 @@ struct Queue {
     std::vector<Loaded> loaded;
     std::vector<std::vector<uint16_t>> spare;
     int attach = 0;                 // scale of a new player, -1 = detached
+    bool wide_menu = false;
     std::vector<Batch> out;
     Stats stats;
 } g_queue;
@@ -136,6 +137,7 @@ public:
                 std::unique_lock l(g_queue.mutex);
                 if (!g_queue.wake.wait(l, stop, [] { return !g_queue.work.empty() || !g_queue.loaded.empty() || g_queue.attach; })) return;
                 attach = std::exchange(g_queue.attach, 0);
+                if (attach) wide_menu_ = g_queue.wide_menu;
                 loaded.swap(g_queue.loaded);
                 if (!g_queue.work.empty()) { job = std::move(g_queue.work.front()); g_queue.work.pop_front(); work = true; }
             }
@@ -204,6 +206,7 @@ private:
         texture_bytes_ = 0;
         for (auto& [a, g] : grounds_) { g.plain = g.shades = 0; g.stale.clear(); }
         frame_layer_ = iso_layer_ = light_texture_ = 0;
+        menu_ready_ = false;
         iso_canvas_ = 0;
         if (!scale_) { for (auto& [a, s] : surfaces_) if (s.layer) s.layer = ~0u; return; }
         out_.reset = true;
@@ -241,6 +244,7 @@ private:
     // Art for an image, directly or through what it was recoloured or rotated from.
     const std::string* find_art(Image& m, Pending& how) {
         if (m.glyph) return art_.glyph(m.hash);
+        if (wide_menu_) if (const auto* f = art_.menu_image(m.hash)) return f;
         if (const auto* f = art_.image(m.hash)) return f;
         if (m.upright) {
             decode(*m.upright);
@@ -308,7 +312,9 @@ private:
         switch (c.op) {
         case Cmd::Draw: {
             if (!c.image->hash) return;
-            whole(c.image->w, c.image->h, texture_of(*c.image, false));
+            const Texture& t = texture_of(*c.image, false);
+            if (wide_menu_ && !t.replaced && art_.menu_image(c.image->hash)) menu_ready_ = false; // still loading
+            whole(c.image->w, c.image->h, t);
             break;
         }
         case Cmd::Glyph:
@@ -516,7 +522,7 @@ private:
             draw(screen(), c);
             // Menus put a sprite of the same size with the button frames over their picture.
             if (c.op == Cmd::Draw && c.x == 0 && c.y == 0 && c.image->w >= 800 && c.image->h >= 600) {
-                if (c.image->opaque || !full || art_.wide(c.image->hash)) picture = c.image->hash;
+                if (c.image->opaque || !full || art_.wide(c.image->hash)) { picture = c.image->hash; picture_image_ = c.image; menu_ready_ = true; }
                 full = true;
             }
             if (scale_) emit(frame_layer_, c, 0, 0, all, -1);
@@ -584,17 +590,37 @@ private:
             out_.cursor_source = {0, 0, float(t.w), float(t.h)};
             out_.cursor_dest = {float(cursor_.x), float(cursor_.y), float(cursor_.image->w), float(cursor_.image->h)};
         }
-        out_.sides.clear();
-        if (const auto* wide = picture_ ? art_.wide(picture_) : nullptr)
-            for (size_t i = 0; i < wide->size(); ++i) {
-                const WideArt& a = (*wide)[i];
-                const uint64_t key = (picture_ * 31 + i) | 3ull << 62;
-                if (const auto it = textures_.find(key); it != textures_.end()) {
-                    it->second.used = ++ticks_;
-                    out_.sides.push_back({it->second.handle, {0, 0, float(it->second.w), float(it->second.h)}, {a.x, a.y, a.w, a.h}});
-                } else if (!pending_.contains(key)) { pending_[key] = {}; sides_of_.insert(key); art_.request(key, a.file); }
-            }
-        if (const auto* wide = picture_ ? art_.wide(picture_) : nullptr; wide && out_.sides.size() < wide->size()) out_.sides.clear(); // all or none
+        out_.sides.clear(); out_.scene.clear(); out_.overlay.clear();
+        out_.split = 0;
+        if (!picture_) return;
+        if (const MenuArt* menu = wide_menu_ ? art_.menu(picture_) : nullptr) {
+            const bool scene = pieces(menu->scene, 100, out_.scene), overlay = pieces(menu->overlay, 200, out_.overlay);
+            if (scene && overlay && menu_ready_ && untouched(menu->split)) { out_.split = menu->split; return; }
+            out_.scene.clear(); out_.overlay.clear();
+        }
+        if (const auto* wide = art_.wide(picture_)) pieces(*wide, 0, out_.sides);
+    }
+    // Art around or under the picture: all or none, so that it does not appear bit by bit.
+    bool pieces(const std::vector<WideArt>& from, uint64_t first, std::vector<Side>& out) {
+        for (size_t i = 0; i < from.size(); ++i) {
+            const WideArt& a = from[i];
+            const uint64_t key = (picture_ * 31 + first + i) | 3ull << 62;
+            if (const auto it = textures_.find(key); it != textures_.end()) {
+                it->second.used = ++ticks_;
+                out.push_back({it->second.handle, {0, 0, float(it->second.w), float(it->second.h)}, {a.x, a.y, a.w, a.h}});
+            } else if (!pending_.contains(key)) { pending_[key] = {}; sides_of_.insert(key); art_.request(key, a.file); }
+        }
+        if (out.size() == from.size()) return true;
+        out.clear();
+        return false;
+    }
+    // Only the picture itself is visible left of the split. A message box there needs the picture in one piece.
+    bool untouched(int split) {
+        if (!picture_image_ || picture_image_->hash != picture_ || w_ < split) return false;
+        const Image& m = *picture_image_;
+        const int rows = std::min(h_, m.h);
+        for (int y = 0; y < rows; ++y) if (std::memcmp(frame_.data() + size_t(y) * size_t(w_), m.px.data() + size_t(y) * size_t(m.w), size_t(split) * 2)) return false;
+        return true;
     }
 
     // ---- iso view --------------------------------------------------------------------------------------------------------
@@ -774,6 +800,9 @@ private:
     Handle frame_layer_ = 0;
     Cmd cursor_;
     uint64_t picture_ = 0;          // last full-screen picture
+    ImagePtr picture_image_;
+    bool wide_menu_ = false;        // the window has room for the split menu
+    bool menu_ready_ = false;       // the picture and what was drawn on it since used the art for that layout
     int iso_w_ = 0, iso_h_ = 0, iso_zoom_ = -1;
     uint32_t iso_canvas_ = 0;       // the canvas that iso_layer_ stands for
     std::vector<uint16_t> iso_px_;
@@ -799,7 +828,7 @@ void submit(IsoBatch&& b) {
     { std::lock_guard l(g_queue.mutex); g_queue.work.emplace_back(std::move(b)); }
     g_queue.wake.notify_one();
 }
-void attach(int scale) { { std::lock_guard l(g_queue.mutex); g_queue.attach = scale; g_queue.out.clear(); } g_queue.wake.notify_one(); }
+void attach(int scale, bool wide_menu) { { std::lock_guard l(g_queue.mutex); g_queue.attach = scale; g_queue.wide_menu = wide_menu; g_queue.out.clear(); } g_queue.wake.notify_one(); }
 void detach() { attach(-1); }
 std::vector<Batch> take_batches() { std::lock_guard l(g_queue.mutex); return std::exchange(g_queue.out, {}); }
 Stats recorder_stats() { std::lock_guard l(g_queue.mutex); return g_queue.stats; }

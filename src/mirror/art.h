@@ -16,6 +16,8 @@ namespace pc2::mirror {
 uint64_t glyph_hash(int width, int height, const uint8_t* data, size_t size, size_t* bytes = nullptr);
 
 struct WideArt { std::string file; float x = 0, y = 0, w = 0, h = 0; };
+// A menu picture whose controls, from column `split` on, move to the right edge of a wide window (mirror.h).
+struct MenuArt { int split = 0; std::vector<WideArt> scene, overlay; };
 
 class Art {
 public:
@@ -26,6 +28,8 @@ public:
     const std::string* image(uint64_t hash) const { return find(images_, hash); }
     const std::string* glyph(uint64_t hash) const { return find(glyphs_, hash); }
     const std::vector<WideArt>* wide(uint64_t hash) const { const auto i = wide_.find(hash); return i == wide_.end() ? nullptr : &i->second; }
+    const MenuArt* menu(uint64_t hash) const { const auto i = menus_.find(hash); return i == menus_.end() ? nullptr : &i->second; }
+    const std::string* menu_image(uint64_t hash) const { return find(menu_images_, hash); } // used instead of image() in that layout
     void request(uint64_t key, const std::string& file);
     size_t size() const { return images_.size() + glyphs_.size(); }
 
@@ -34,7 +38,8 @@ private:
     static const std::string* find(const Map& m, uint64_t h) { const auto i = m.find(h); return i == m.end() ? nullptr : &i->second; }
     void run(std::stop_token);
     std::filesystem::path dir_;
-    Map images_, glyphs_;
+    Map images_, glyphs_, menu_images_;
+    std::unordered_map<uint64_t, MenuArt> menus_;
     std::unordered_map<uint64_t, std::vector<WideArt>> wide_;
     Done done_;
     std::mutex mutex_;

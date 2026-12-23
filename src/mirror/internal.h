@@ -131,13 +131,15 @@ struct Batch {
     RectF cursor_source, cursor_dest;
     int w = 0, h = 0;
     std::vector<Side> sides;
+    int split = 0;                              // > 0: show the menu split, with these pieces
+    std::vector<Side> scene, overlay;
 };
 
 bool start_replay(const Options&);
 void submit(UiBatch&&);
 void submit(IsoBatch&&);
 bool replay_alive();
-void attach(int scale);                         // main thread: a player starts with an empty canvas
+void attach(int scale, bool wide_menu = false);                         // main thread: a player starts with an empty canvas
 void detach();
 std::vector<Batch> take_batches();
 Stats replay_stats();

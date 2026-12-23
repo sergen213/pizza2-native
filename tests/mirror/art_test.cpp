@@ -61,3 +61,25 @@ TEST(GlyphHash, DependsOnCoverageNotOnRunSplitting) {
     EXPECT_NE(h, mirror::glyph_hash(4, 1, c, sizeof c));
     EXPECT_EQ(mirror::glyph_hash(4, 1, a, 3), 0u); // data ends early
 }
+TEST_F(ArtTest, ReadsSplitMenusAndSkipsUnusableOnes) {
+    index(R"({"schema":1,"images":{"00000000000000ab":{"file":"a.png"}},"menus":{
+              "00000000000000ab":{"split":596,"scene":[{"file":"s.png","rect":[-720,0,2240,600]}],"overlay":[{"file":"o.png","rect":[536,0,60,600]}],
+                                  "replace":{"00000000000000ab":"b.png","00000000000000ac":"../outside.png"}},
+              "00000000000000ad":{"split":596,"scene":[]},
+              "00000000000000ae":{"split":900,"scene":[{"file":"s.png","rect":[0,0,1,1]}]}}})");
+    std::string error;
+    mirror::Art art;
+    ASSERT_TRUE(art.open(dir, [](uint64_t, formats::Image) {}, error)) << error;
+    const mirror::MenuArt* m = art.menu(0xab);
+    ASSERT_TRUE(m);
+    EXPECT_EQ(m->split, 596);
+    ASSERT_EQ(m->scene.size(), 1u);
+    EXPECT_FLOAT_EQ(m->scene[0].x, -720);
+    ASSERT_EQ(m->overlay.size(), 1u);
+    ASSERT_TRUE(art.menu_image(0xab));
+    EXPECT_EQ(*art.menu_image(0xab), "b.png");
+    EXPECT_EQ(*art.image(0xab), "a.png"); // the ordinary layout keeps its own
+    EXPECT_FALSE(art.menu_image(0xac));
+    EXPECT_FALSE(art.menu(0xad));
+    EXPECT_FALSE(art.menu(0xae));
+}

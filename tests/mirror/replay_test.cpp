@@ -91,6 +91,8 @@ Cmd fill(uint32_t target, Box b, uint16_t color) { Cmd c; c.op = Cmd::Fill; c.ta
 Cmd base(uint32_t target, int w, int h, uint16_t color) { Cmd c; c.op = Cmd::Base; c.target = target; c.w = w; c.h = h; c.color = color; return c; }
 Cmd canvas(uint32_t target, uint32_t source, int x, int y, int w, int h, int key) { Cmd c; c.op = Cmd::Surface; c.target = target; c.source = source; c.x = x; c.y = y; c.clip = {x, y, x + w, y + h}; c.key = key; return c; }
 
+constexpr int MW = 800, MH = 600;
+uint64_t menu_hash() { static const uint64_t h = [] { auto m = picture(MW, MH, kRed); decode(*m); return m->hash; }(); return h; }
 uint64_t art_hash() { auto m = picture(3, 3, kBlue); decode(*m); return m->hash; }
 
 struct Replay : testing::Test {
@@ -102,7 +104,7 @@ struct Replay : testing::Test {
         std::filesystem::create_directories(dir);
         std::string error;
         formats::write_png(dir / "hd.png", formats::Image{6, 6, std::vector<uint32_t>(36, 0xff00ffffu)}, error);
-        std::ofstream(dir / "index.json") << std::format(R"({{"schema":1,"images":{{"{:016x}":{{"file":"hd.png"}}}}}})", art_hash());
+        std::ofstream(dir / "index.json") << std::format(R"({{"schema":1,"images":{{"{:016x}":{{"file":"hd.png"}}}},"menus":{{"{:016x}":{{"split":596,"scene":[{{"file":"hd.png","rect":[-100,0,1000,600]}}],"overlay":[{{"file":"hd.png","rect":[536,0,60,600]}}],"replace":{{"{:016x}":"hd.png"}}}}}}}})", art_hash(), menu_hash(), menu_hash());
         Options o;
         o.art_dir = dir;
         o.on_ready = [] { ++ready; };
@@ -215,4 +217,35 @@ TEST_F(Replay, IsoViewHidesPeopleBehindLaterObjectsAndAppliesLight) {
     EXPECT_GT(px[2 * W + 5] >> 8 & 255, 230u);      // wall in front
     EXPECT_LT(px[2 * W + 5] & 255, 10u);
     EXPECT_EQ(px[3 * W + 2], 0xff000000u);          // dark row
+}
+TEST_F(Replay, SplitsAMenuOnlyWhileNothingElseIsLeftOfTheColumn) {
+    std::vector<uint16_t> px(size_t(MW * MH), kRed);
+    const auto paint = [&](Box b, uint16_t c) { draw_fill({px.data(), MW, MH, MW}, b, c); };
+    const auto publish = [&](std::vector<Cmd> cmds) {
+        const uint64_t before = recorder_stats().frames;
+        submit(UiBatch{kFrame, MW, MH, std::move(cmds), px});
+        wait([&] { return recorder_stats().frames > before; });
+    };
+    const auto split = [&](Player& p) { std::this_thread::sleep_for(std::chrono::milliseconds(30)); p.update(); return p.menu().split; };
+    const auto menu = [] { return draw(kFrame, picture(MW, MH, kRed), 0, 0); };
+    {
+        SoftCanvas c;
+        Player narrow(c, 1);
+        publish({menu()});
+        EXPECT_EQ(split(narrow), 0);
+    }
+    SoftCanvas c;
+    Player p(c, 1, true);
+    ASSERT_TRUE(wait([&] { publish({menu()}); return split(p) == 596; })); // once its art is loaded
+    EXPECT_EQ(p.menu().scene.size(), 1u);
+    EXPECT_EQ(p.menu().overlay.size(), 1u);
+    paint({600, 200, 790, 500}, kGreen); // a page in the column
+    publish({fill(kFrame, {600, 200, 790, 500}, kGreen)});
+    EXPECT_EQ(split(p), 596);
+    paint({300, 200, 700, 300}, kBlue); // a message box across the split
+    publish({fill(kFrame, {300, 200, 700, 300}, kBlue)});
+    EXPECT_EQ(split(p), 0);
+    paint({0, 0, MW, MH}, kRed);
+    publish({menu()});
+    EXPECT_EQ(split(p), 596);
 }

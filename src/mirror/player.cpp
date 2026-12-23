@@ -24,6 +24,12 @@ struct Player::Impl {
     TextureId texture(Handle h) const { const auto i = textures.find(h); return i == textures.end() ? 0 : i->second; }
     LayerId layer(Handle h) const { const auto i = layers.find(h); return i == layers.end() ? 0 : i->second; }
 
+    std::vector<Backdrop> placed(const std::vector<Side>& sides) const {
+        std::vector<Backdrop> out;
+        for (const Side& s : sides) if (const TextureId t = texture(s.texture)) out.push_back({t, s.source, s.dest});
+        return out;
+    }
+
     void run(Batch& b) {
         if (b.reset) clear();
         std::vector<SpriteDraw> draws;
@@ -68,7 +74,7 @@ struct Player::Impl {
     }
 };
 
-Player::Player(Canvas& c, int scale) : impl_(new Impl{c, std::max(scale, 1), {}, {}, {}}) { attach(impl_->scale); }
+Player::Player(Canvas& c, int scale, bool wide_menu) : impl_(new Impl{c, std::max(scale, 1), {}, {}, {}}) { attach(impl_->scale, wide_menu); }
 Player::~Player() {
     detach();
     impl_->clear();
@@ -86,8 +92,10 @@ LayerId Player::update() {
 int Player::scale() const { return impl_->scale; }
 Stats Player::stats() const { Stats s = recorder_stats(); s.replay_ms = impl_->ms; return s; }
 std::vector<Player::Backdrop> Player::backdrop() const {
-    std::vector<Backdrop> out;
-    for (const Side& s : impl_->state.sides) if (const TextureId t = impl_->texture(s.texture)) out.push_back({t, s.source, s.dest});
-    return out;
+    return impl_->placed(impl_->state.sides);
+}
+Player::Menu Player::menu() const {
+    if (!impl_->state.split) return {};
+    return {impl_->state.split, impl_->placed(impl_->state.scene), impl_->placed(impl_->state.overlay)};
 }
 } // namespace pc2::mirror

@@ -9,7 +9,8 @@
 //   {"schema": 1,
 //    "images": {"<hash>": {"file": "ab/<hash>.png", "scale": 4, "w": 62, "h": 251, "name": "mauerbogen.spr"}},
 //    "glyphs": {"<hash>": {"file": "..."}},
-//    "wide":   {"<hash>": [{"file": "...", "rect": [x, y, w, h]}]}}
+//    "wide":   {"<hash>": [{"file": "...", "rect": [x, y, w, h]}]},
+//    "menus":  {"<hash>": {"split": 596, "scene": [as wide], "overlay": [as wide], "replace": {"<hash>": "file"}}}}
 // <hash> is formats::content_hash (glyphs: mirror::glyph_hash in art.h) as 16 hexadecimal digits. Only "file" and "rect"
 // are required. PNGs have straight alpha and any size; they cover the rectangle of the original image. "wide" lists art
 // around a full-screen picture, placed in guest pixels relative to that picture.
@@ -47,7 +48,8 @@ Stats recorder_stats();                               // any thread, also withou
 // Main thread. At most one at a time; a new one starts from the current guest picture.
 class Player {
 public:
-    Player(Canvas&, int scale);
+    // wide_menu: the window is wider than 4:3, so menus with a "menus" entry in the art pack may be split.
+    Player(Canvas&, int scale, bool wide_menu = false);
     ~Player();
     LayerId update();                                 // runs newly published work; returns the screen layer (0 = nothing yet)
     int scale() const;
@@ -55,6 +57,10 @@ public:
     // Art around the full-screen picture now shown; empty for other screens. dest is in guest pixels.
     struct Backdrop { TextureId texture = 0; RectF source; RectF dest; };
     std::vector<Backdrop> backdrop() const;
+    // Split menu: `scene` replaces the picture and its surroundings; the layer from column `split` on and `overlay` (in
+    // picture coordinates) belong at the right edge of the window. split = 0: show the layer in one piece.
+    struct Menu { int split = 0; std::vector<Backdrop> scene, overlay; };
+    Menu menu() const;
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

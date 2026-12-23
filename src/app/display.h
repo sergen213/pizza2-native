@@ -22,6 +22,8 @@ struct SDL_Cursor;
 struct SDL_Gamepad;
 
 namespace pc2::mirror { class Player; }
+#include "app/layout.h"
+#include "mirror/mirror.h"
 namespace pc2::formats { struct Image; }
 namespace pc2::app {
 struct FrameStats { // milliseconds between presents
@@ -56,7 +58,6 @@ public:
     int message_box(std::string_view text, std::string_view caption, uint32_t flags) override;
 
 private:
-    struct Layout { double scale = 1, x = 0, y = 0; int view_x = 0, view_w = 800, view_h = 600; };
     Layout layout() const;
     void draw();
     bool create_canvas(std::string& error);
@@ -75,6 +76,8 @@ private:
     SDL_Window* window_ = nullptr;
     std::unique_ptr<Canvas> canvas_;
     std::unique_ptr<mirror::Player> player_;
+    mirror::Player::Menu menu_;                       // of the picture on screen
+    bool wide_menu_ = false;
     TextureId backdrop_ = 0;
     std::shared_ptr<const formats::Image> backdrop_image_; // null until decoded
     LayerId layer_ = 0;

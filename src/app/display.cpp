@@ -35,6 +35,7 @@ void Display::release_canvas() {
         if (layer_) canvas_->destroy_layer(layer_);
     }
     backdrop_ = 0; layer_ = 0;
+    menu_ = {};
     canvas_.reset();
     if (window_) SDL_DestroyWindow(window_);
     window_ = nullptr;
@@ -89,9 +90,10 @@ void Display::set_backdrop(const fs::path& png) {
 void Display::fit_player() {
     if (settings_.art != Art::Enhanced) return;
     const int k = std::clamp(int(std::ceil(std::min(win_w_ / 800.0, win_h_ / 600.0))), 1, 4); // smallest whole scale at least as fine as the window
-    if (player_ && player_->scale() == k) return;
+    const bool wide = settings_.aspect == Aspect::Wide && int64_t(win_w_) * 600 > int64_t(win_h_) * 800;
+    if (player_ && player_->scale() == k && wide_menu_ == wide) return;
     player_.reset(); // before the new one: they share the recorder
-    player_ = std::make_unique<mirror::Player>(*canvas_, k);
+    player_ = std::make_unique<mirror::Player>(*canvas_, k, wide_menu_ = wide);
 }
 std::string Display::renderer_name() const { if (!canvas_) return "none"; const auto s = canvas_->stats(); return s.backend + " (" + s.device + ")"; }
 
@@ -117,7 +119,7 @@ void Display::warp_mouse(int x, int y) {
         if (relative_) return;
         const Layout l = layout();
         const float density = SDL_GetWindowPixelDensity(window_);
-        SDL_WarpMouseInWindow(window_, float((l.x + (x - l.view_x + 0.5) * l.scale) / density), float((l.y + (y + 0.5) * l.scale) / density));
+        SDL_WarpMouseInWindow(window_, float(l.window_x(x + 0.5) / density), float(l.window_y(y + 0.5) / density));
     });
 }
 int Display::message_box(std::string_view text, std::string_view caption, uint32_t flags) {
@@ -143,16 +145,10 @@ int Display::message_box(std::string_view text, std::string_view caption, uint32
 void Display::on_main(std::function<void()> f) { { std::lock_guard l(tasks_mutex_); tasks_.push_back(std::move(f)); } wake(); }
 
 // ---- presentation ----------------------------------------------------------------------------------------------
-Display::Layout Display::layout() const {
+Layout Display::layout() const {
     const game::View& v = picture_.view; // that of the picture on screen, not of the scene the game prepares
-    Layout l;
-    l.view_x = v.x; l.view_w = v.w; l.view_h = picture_.height ? picture_.height : 600;
-    double s = std::min(double(win_w_) / l.view_w, double(win_h_) / l.view_h);
-    if (settings_.filter == Filter::Integer && s >= 1) s = std::floor(s);
-    // Within half a percent of an aspect ratio the picture simply fills the window: 1066/600 is not exactly 16:9.
-    l.scale = s;
-    l.x = std::round((win_w_ - l.view_w * s) / 2);
-    l.y = std::round((win_h_ - l.view_h * s) / 2);
+    Layout l = Layout::fit(win_w_, win_h_, v.x, v.w, picture_.height ? picture_.height : 600, settings_.filter == Filter::Integer);
+    if (menu_.split && !v.wide && l.x > 0) l.split_at(menu_.split, win_w_);
     return l;
 }
 void Display::draw() {
@@ -169,10 +165,11 @@ void Display::draw() {
     if (!canvas_ || win_w_ <= 0 || win_h_ <= 0) return;
     fit_player();
     LayerId shown = 0;
-    if (player_) shown = player_->update();
     const game::View before = picture_.view;
+    const int split = std::exchange(menu_, {}).split;
+    if (player_) { shown = player_->update(); if (shown) menu_ = player_->menu(); }
     const bool fresh = frames_.take(picture_);
-    if (picture_.view != before && pointer_inside_ && !relative_) pointer(pointer_px_, pointer_py_); // another guest column is under the resting pointer
+    if ((picture_.view != before || menu_.split != split) && pointer_inside_ && !relative_) pointer(pointer_px_, pointer_py_); // another guest column is under the resting pointer
     if (fresh) ++stats_.content;
     if (!shown && picture_.width) {
         const bool created = !layer_;
@@ -192,10 +189,16 @@ void Display::draw() {
         const float w = float(win_w_ / k), h = float(win_h_ / k);
         quads.push_back({0, backdrop_, {(float(image_w) - w) / 2, (float(image_h) - h) / 2, w, h}, {0, 0, float(win_w_), float(win_h_)}, Filter::Smooth, Blend::Opaque});
     }
-    if (player_ && !picture_.view.wide)
-        for (const auto& b : player_->backdrop())
-            quads.push_back({0, b.texture, b.source, {float(l.x + b.dest.x * l.scale), float(l.y + b.dest.y * l.scale), float(b.dest.w * l.scale), float(b.dest.h * l.scale)}, Filter::Smooth, Blend::Opaque});
-    if (shown) quads.push_back({shown, 0, {float(l.view_x), 0, float(l.view_w), float(l.view_h)}, {float(l.x), float(l.y), float(l.view_w * l.scale), float(l.view_h * l.scale)}, settings_.filter, Blend::Opaque});
+    const auto place = [&](const mirror::Player::Backdrop& b, double left, Blend blend) {
+        quads.push_back({0, b.texture, b.source, {float(left), float(l.y + b.dest.y * l.scale), float(b.dest.w * l.scale), float(b.dest.h * l.scale)}, Filter::Smooth, blend});
+    };
+    if (player_ && !picture_.view.wide) for (const auto& b : player_->backdrop()) place(b, l.x + b.dest.x * l.scale, Blend::Opaque);
+    if (l.split) {
+        for (const auto& b : menu_.scene) place(b, l.x + b.dest.x * l.scale, Blend::Opaque);
+        const float w = float(l.view_w - l.split);
+        quads.push_back({shown, 0, {float(l.split), 0, w, float(l.view_h)}, {float(l.column_x), float(l.y), float(w * l.scale), float(l.view_h * l.scale)}, settings_.filter, Blend::Opaque});
+        for (const auto& b : menu_.overlay) place(b, l.column_x + (b.dest.x - l.split) * l.scale, Blend::Alpha);
+    } else if (shown) quads.push_back({shown, 0, {float(l.view_x), 0, float(l.view_w), float(l.view_h)}, {float(l.x), float(l.y), float(l.view_w * l.scale), float(l.view_h * l.scale)}, settings_.filter, Blend::Opaque});
     if (overlay_on_) {
         const auto s = canvas_->stats();
         const auto& iv = stats_.intervals;
@@ -227,7 +230,7 @@ void Display::move_guest(double x, double y) {
 void Display::pointer(double px, double py) {
     pointer_px_ = px; pointer_py_ = py; pointer_inside_ = true;
     const Layout l = layout();
-    move_guest(std::floor((px - l.x) / l.scale) + l.view_x, std::floor((py - l.y) / l.scale));
+    move_guest(std::floor(l.guest_x(px)), std::floor(l.guest_y(py)));
 }
 void Display::button(win32::Button b, bool down) {
     log::debug(log::Cat::Input, "button {} {} at {:.1f},{:.1f}", int(b), down ? "down" : "up", guest_x_, guest_y_);
@@ -266,7 +269,7 @@ void Display::pad_update(double dt) {
         move_guest(guest_x_ + x * speed, guest_y_ + y * speed);
         const Layout l = layout();
         const float density = SDL_GetWindowPixelDensity(window_);
-        if (!relative_) SDL_WarpMouseInWindow(window_, float((l.x + (guest_x_ - l.view_x) * l.scale) / density), float((l.y + guest_y_ * l.scale) / density));
+        if (!relative_) SDL_WarpMouseInWindow(window_, float(l.window_x(guest_x_) / density), float(l.window_y(guest_y_) / density));
     }
 }
 void Display::handle(const SDL_Event& e) {
@@ -277,7 +280,7 @@ void Display::handle(const SDL_Event& e) {
     case SDL_EVENT_WINDOW_EXPOSED: case SDL_EVENT_WINDOW_RESTORED: case SDL_EVENT_WINDOW_SHOWN: visible_ = true; dirty_ = true; break;
     case SDL_EVENT_WINDOW_MINIMIZED: case SDL_EVENT_WINDOW_OCCLUDED: case SDL_EVENT_WINDOW_HIDDEN:
         visible_ = false;
-        player_.reset(); // nobody would take its work; the next draw starts a new one
+        player_.reset(); menu_ = {}; // nobody would take its work; the next draw starts a new one
         break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE: pointer_inside_ = false; break;
     case SDL_EVENT_WINDOW_FOCUS_GAINED: focused_ = true; win32::post_focus(true); dirty_ = true; break;
