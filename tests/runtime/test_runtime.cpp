@@ -85,6 +85,18 @@ TEST(Runtime, HookRunsOriginal) {
     c.insert(c.end(), {0xff, 0xd0, 0xc2, 4, 0});
     EXPECT_EQ(run(c), 66u);
 }
+namespace { addr g_inner; void plus_one(Call& c) { c.r.eax = 1 + thiscall(g_inner, c.r.ecx, {c.args[0]}); } }
+TEST(Runtime, HooksOnOneFunctionChain) {
+    init_memory(); init_thunks();
+    const addr fn = alloc_code(32);
+    const uint8_t body[] = {0x8b, 0x44, 0x24, 4, 0x01, 0xc8, 0xc2, 4, 0};
+    std::copy(std::begin(body), std::end(body), ptr<uint8_t>(fn));
+    g_original = hook(fn, "f", &doubled, 4, 6);
+    g_inner = hook(fn, "f", &plus_one, 4, 6);
+    std::vector<uint8_t> c{0xb9}; put(c, 30); c.push_back(0x68); put(c, 3); c.push_back(0xb8); put(c, fn);
+    c.insert(c.end(), {0xff, 0xd0, 0xc2, 4, 0});
+    EXPECT_EQ(run(c), 67u);
+}
 TEST(Runtime, HeapReusesAndPreserves) {
     init_memory();
     std::vector<addr> all;

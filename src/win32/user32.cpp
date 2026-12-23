@@ -303,7 +303,7 @@ void post_focus(bool focused) {
     if (focused) post({g_hwnd, WM_ACTIVATEAPP, 1, 0, now_ms(), 0, 0});
 }
 void post_close() { post({g_hwnd, WM_CLOSE, 0, 0, now_ms(), 0, 0}); }
-bool async_key(uint32_t vk) { return vk < 256 && g_keys[vk]; }
+bool key_down(uint32_t vk) { return vk < 256 && g_keys[vk]; }
 
 void register_user32() {
     constexpr const char* u = "user32";

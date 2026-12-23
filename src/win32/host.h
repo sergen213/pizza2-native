@@ -43,6 +43,7 @@ void post_control_char(uint32_t c);                          // Ctrl+letter, 1..
 void post_focus(bool focused);
 void post_close();
 bool window_ready();
+bool key_down(uint32_t vk);
 
 // Text conversion between the game's code page 1252 and UTF-8.
 std::string to_utf8(std::string_view cp1252);

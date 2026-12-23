@@ -1,6 +1,9 @@
 #include "core/log.h"
 #include "runtime/internal.h"
 #include <algorithm>
+#include <map>
+#include <mutex>
+#include <utility>
 
 namespace pc2::guest {
 void patch(addr where, std::span<const uint8_t> expected, std::span<const uint8_t> bytes) {
@@ -12,9 +15,20 @@ void patch(addr where, std::span<const uint8_t> expected, std::span<const uint8_
 }
 
 addr hook(addr function, const char* name, Handler handler, uint32_t arg_bytes, uint32_t prologue_bytes) {
-    const addr original = alloc_code(prologue_bytes + 5);
+    // Entry points that are already hooked: the new handler runs first and its original is the previous handler.
+    static std::mutex mutex;
+    static std::map<addr, addr> hooked;
+    std::lock_guard lock(mutex);
     const addr thunk = make_thunk(name, handler, arg_bytes);
+    if (const auto it = hooked.find(function); it != hooked.end() && thunk) {
+        const addr previous = std::exchange(it->second, thunk);
+        const uint32_t rel = thunk - (function + 5);
+        std::memcpy(ptr<uint8_t>(function) + 1, &rel, 4);
+        return previous;
+    }
+    const addr original = alloc_code(prologue_bytes + 5);
     if (!original || !thunk || prologue_bytes < 5) return 0;
+    hooked[function] = thunk;
     uint8_t* o = ptr<uint8_t>(original);
     std::memcpy(o, ptr(function), prologue_bytes);
     const auto jump = [](addr at, addr to) {

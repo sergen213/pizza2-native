@@ -1,5 +1,6 @@
 // DirectDraw 1 as used by the game (docs/rendering-analysis.md, section 1): one flip chain of RGB565 system-memory
 // surfaces. Surfaces keep a fixed address, because the game draws through lpSurface after Unlock.
+#include "mirror/mirror.h"
 #include "win32/internal.h"
 #include <algorithm>
 #include <array>
@@ -16,7 +17,10 @@ addr g_dd_vtable = 0, g_surface_vtable = 0, g_clipper_vtable = 0;
 
 uint32_t add_ref(ComObject* o) { return ++o->refs; }
 void pixel_format(uint32_t* pf) { const uint32_t v[8] = {32, 0x40 /* RGB */, 0, 16, 0xf800, 0x07e0, 0x001f, 0}; std::memcpy(pf, v, sizeof v); }
-void present(const Surface& s) { g_host->present({ptr<uint16_t>(s.pixels), s.w, s.h, s.w}); }
+void present(const Surface& s) {
+    mirror::publish_frame(ptr<uint16_t>(s.pixels), s.w, s.h, s.w);
+    g_host->present({ptr<uint16_t>(s.pixels), s.w, s.h, s.w});
+}
 
 addr new_surface(int w, int h, bool primary) {
     auto* s = new Surface{alloc_pages(size_t(w) * size_t(h) * 2 + 64 * 1024), w, h, primary, 0};

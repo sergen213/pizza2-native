@@ -112,6 +112,6 @@ bool Settings::save(const fs::path& p) const {
     visit(*this, Writer{ini});
     return ini.save(p);
 }
-void Settings::apply_classic() { aspect = Aspect::Original; filter = Filter::Nearest; art = Art::Original; ui_scale = 1.0; speed_keys = false; }
-void Settings::apply_enhanced() { aspect = Aspect::Wide; filter = Filter::Smooth; art = Art::Enhanced; }
+void Settings::apply_classic() { aspect = Aspect::Original; filter = Filter::Nearest; art = Art::Original; ui_scale = 1.0; speed_keys = false; edge_scroll = false; }
+void Settings::apply_enhanced() { aspect = Aspect::Wide; filter = Filter::Smooth; art = Art::Enhanced; edge_scroll = true; }
 } // namespace pc2

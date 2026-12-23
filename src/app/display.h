@@ -60,6 +60,7 @@ private:
     void move_guest(double x, double y);
     void button(win32::Button, bool down);
     void pad_update(double dt);
+    void update_scroll();
     void set_fullscreen(bool);
 
     Settings settings_;
@@ -75,6 +76,8 @@ private:
     int win_w_ = 0, win_h_ = 0;
     bool focused_ = true, visible_ = true, dirty_ = true, overlay_on_ = false;
     double guest_x_ = 400, guest_y_ = 300;            // may be fractional while scrolling
+    double pointer_px_ = 0, pointer_py_ = 0;          // last real position, physical pixels
+    bool pointer_inside_ = false;
     bool relative_ = false;
     std::atomic<uint32_t> cursor_{0x7f00};
     SDL_Cursor* arrow_ = nullptr; SDL_Cursor* wait_ = nullptr;

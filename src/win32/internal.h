@@ -24,7 +24,6 @@ void shutdown_audio();
 void flush_registry();
 
 uint32_t now_ms();          // timeGetTime
-bool async_key(uint32_t vk);
 
 #define PC2_EXPORT(dll, fn) export_symbol(dll, #fn, stdcall_thunk<fn>(#fn))
 } // namespace pc2::win32

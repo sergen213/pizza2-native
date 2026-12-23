@@ -94,6 +94,14 @@ ScriptResult run_script(const fs::path& file, const fs::path& out, FrameStore& f
             if (!k) return {false, std::format("line {}: unknown key {}", number, a)};
             win32::post_key(k->vk, k->scan, k->extended, true, false); sleep(60);
             win32::post_key(k->vk, k->scan, k->extended, false, false); sleep(60);
+        } else if (op == "hold") {
+            s >> a >> x;
+            const auto k = from_name(a);
+            if (!k) return {false, std::format("line {}: unknown key {}", number, a)};
+            win32::post_key(k->vk, k->scan, k->extended, true, false);
+            if (a.size() == 1) win32::post_text(a);
+            sleep(x);
+            win32::post_key(k->vk, k->scan, k->extended, false, false);
         } else if (op == "text") { std::getline(s >> std::ws, a); for (char c : a) { win32::post_text({&c, 1}); sleep(40); } }
         else if (op == "change") { s >> x; if (!frames.wait_change(frames.changed(), std::chrono::milliseconds(x))) return {false, std::format("line {}: the picture did not change", number)}; }
         else if (op == "stable") {

@@ -46,7 +46,7 @@ struct Settings {
 
     bool hardware_cursor = true;
     double mouse_sensitivity = 1.0;
-    bool edge_scroll = true;
+    bool edge_scroll = false;                     // also enables W A S D; not in the original
     int scroll_speed = 100;                       // percent
     bool controller = false;
 

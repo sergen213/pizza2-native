@@ -168,6 +168,7 @@ void Display::move_guest(double x, double y) {
     win32::post_mouse_move(int(guest_x_), int(guest_y_));
 }
 void Display::pointer(double px, double py) {
+    pointer_px_ = px; pointer_py_ = py; pointer_inside_ = true;
     const Layout l = layout();
     move_guest(std::floor((px - l.x) / l.scale) + l.view_x, std::floor((py - l.y) / l.scale));
 }
@@ -178,6 +179,22 @@ void Display::button(win32::Button b, bool down) {
         relative_ = down;
         SDL_SetWindowRelativeMouseMode(window_, down);
     }
+}
+void Display::update_scroll() {
+    float x = 0, y = 0;
+    if (settings_.edge_scroll && focused_ && !relative_ && pointer_inside_) {
+        const Layout l = layout();
+        // In a window the outermost pixels of the picture count, on a full screen those of the screen.
+        const double left = l.x > 0 ? l.x : 0, top = l.y > 0 ? l.y : 0, right = std::min<double>(win_w_, l.x + l.view_w * l.scale), bottom = std::min<double>(win_h_, l.y + l.view_h * l.scale);
+        const double margin = std::max(1.0, l.scale);
+        x = pointer_px_ <= left + margin ? -1.f : pointer_px_ >= right - margin ? 1.f : 0.f;
+        y = pointer_py_ <= top + margin ? -1.f : pointer_py_ >= bottom - margin ? 1.f : 0.f;
+    }
+    if (pad_) {
+        const auto axis = [&](SDL_GamepadAxis a) { const float v = SDL_GetGamepadAxis(pad_, a) / 32767.f; return std::abs(v) < 0.2f ? 0.f : v; };
+        if (const float ax = axis(SDL_GAMEPAD_AXIS_RIGHTX), ay = axis(SDL_GAMEPAD_AXIS_RIGHTY); ax || ay) { x = ax; y = ay; }
+    }
+    game::set_scroll(x, y);
 }
 void Display::set_fullscreen(bool on) {
     if (on && settings_.window_mode != WindowMode::Fullscreen) SDL_SetWindowFullscreenMode(window_, nullptr);
@@ -202,6 +219,7 @@ void Display::handle(const SDL_Event& e) {
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: SDL_GetWindowSizeInPixels(window_, &win_w_, &win_h_); canvas_->resize(); dirty_ = true; break;
     case SDL_EVENT_WINDOW_EXPOSED: case SDL_EVENT_WINDOW_RESTORED: case SDL_EVENT_WINDOW_SHOWN: visible_ = true; dirty_ = true; break;
     case SDL_EVENT_WINDOW_MINIMIZED: case SDL_EVENT_WINDOW_OCCLUDED: case SDL_EVENT_WINDOW_HIDDEN: visible_ = false; break;
+    case SDL_EVENT_WINDOW_MOUSE_LEAVE: pointer_inside_ = false; break;
     case SDL_EVENT_WINDOW_FOCUS_GAINED: focused_ = true; win32::post_focus(true); dirty_ = true; break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         focused_ = false;
@@ -309,6 +327,7 @@ void Display::run(const std::function<bool()>& keep_going, bool uncapped) {
                 else handle(e);
             } while (SDL_PollEvent(&e));
         } else if (overlay_on_) dirty_ = true;
+        update_scroll();
         std::vector<std::function<void()>> todo;
         { std::lock_guard l(tasks_mutex_); todo.swap(tasks_); }
         for (auto& f : todo) f();

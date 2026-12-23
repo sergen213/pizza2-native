@@ -1,0 +1,6 @@
+Windows Registry Editor Version 5.00
+
+; Limits --trace +relay to the calls into the Win32 API and Bink; the game's own calls have ret=004xxxxx or 005xxxxx.
+[HKEY_CURRENT_USER\Software\Wine\Debug]
+"RelayFromInclude"=-
+"RelayInclude"="kernel32.*;user32.*;gdi32.*;winmm.*;ole32.*;advapi32.*;ddraw.*;comdlg32.*;comctl32.*;binkw32.*"

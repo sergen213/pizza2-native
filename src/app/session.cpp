@@ -32,6 +32,7 @@ bool start_game(const SessionOptions& o, win32::Host& host, std::string& error) 
     if (!game) return false;
     game::install_timing(o.settings);
     game::install_saves(o.settings);
+    game::install_scroll(o.settings);
     game::install_widescreen(o.screen_width);
     if (o.settings.art == Art::Enhanced) {
         mirror::Options m;

@@ -345,7 +345,7 @@ class Player:
         if self.trace and "fps" in self.trace:
             with open(log, "rb") as file:
                 file.seek(offset)
-                rates = [float(rate) for rate in re.findall(rb"approx ([0-9.]+)fps", file.read())]
+                rates = [float(rate) for rate in re.findall(rb"ddraw_surface_update_frontbuffer .*approx ([0-9.]+)fps", file.read())]
             result["fps"] = [min(rates), round(sum(rates) / len(rates), 1), max(rates)] if rates else None
         self.note(event="measure", name=name, **result)
 

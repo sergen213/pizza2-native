@@ -10,6 +10,10 @@ void install_timing(const Settings&);
 void set_speed(double multiplier);          // 1 = original; applies to clock, entities, walking and computer players alike
 double speed();
 
+// scroll.cpp: map scrolling with the screen edge, W A S D or a controller stick; the original only drags with the right button
+void install_scroll(const Settings&);
+void set_scroll(float x, float y);          // direction and strength, -1..1, from the window; any thread
+
 // widescreen.cpp
 // Logical guest width (even, >= 800) for a window of this shape; 800 when the setting is Aspect::Original.
 int logical_width(const Settings&, int window_w, int window_h);

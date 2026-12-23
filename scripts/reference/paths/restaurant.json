@@ -35,7 +35,7 @@
   ["shot", "chair-placed"],
   ["click", 300, 250, "right"],
   ["wait", 0.5],
-  ["shot", "furniture-pointer-released"],
+  ["shot", "chair-rotated-by-right-click"],
   ["click", 580, 357],
   ["wait", 0.8],
   ["shot", "menu"],

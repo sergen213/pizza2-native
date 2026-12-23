@@ -1,6 +1,6 @@
 #pragma once
 // Replays recorded input against the running game and saves exact guest pictures. One command per line:
-//   wait MS | move X Y | down|up|click|dblclick X Y [left|right] | drag X0 Y0 X1 Y1 MS [left|right] | key NAME | text STRING
+//   wait MS | move X Y | down|up|click|dblclick X Y [left|right] | drag X0 Y0 X1 Y1 MS [left|right] | key NAME | hold KEY MS | text STRING
 //   stable MS TIMEOUT (picture unchanged for MS) | change TIMEOUT | shot FILE.png | mark TEXT | clock | quit
 //   wait_films (skips the start films) | wait_screen ID | wait_game (a city is loaded)
 // scripts/path-to-script.py converts the reference click paths in scripts/reference/paths to this form.
