@@ -16,7 +16,7 @@ Values: **verified** (evidence in [TEST_RESULTS.md](TEST_RESULTS.md)), **expecte
 
 | System | Kernel support | AppImage |
 |---|---|---|
-| CachyOS, kernel 7.4 | verified | reaches the main menu |
+| CachyOS, kernel 7.4 | verified | verified: import, play, save, restart, load |
 | Ubuntu 24.04 | configuration checked | launcher starts in a clean root file system (on the host's kernel) |
 | Arch, SteamOS 3.10, Debian 13, Fedora | configuration checked | expected |
 | Ubuntu 22.04, Debian 12 | – | no, glibc is too old |
@@ -28,5 +28,20 @@ Values: **verified** (evidence in [TEST_RESULTS.md](TEST_RESULTS.md)), **expecte
 
 | GPU | Vulkan | OpenGL |
 |---|---|---|
-| NVIDIA GTX 1080 Ti | main menu shown | self-test only |
+| NVIDIA GTX 1080 Ti (580.196.11) | verified | verified |
 | AMD, Intel, Steam Deck | unverified | unverified |
+
+## Display and input
+
+Real pointer input through the compositor (KWin, Wayland), every click on the intended pixel:
+
+| Window | Desktop scale | Mode |
+|---|---|---|
+| 1920x1080, 2560x1440, 3840x2160, 3440x1440, 2560x1600, 1280x800 | 100, 125, 150, 175, 200 % in turn | Classic |
+| 1920x1080, 3440x1440, 5120x1440, 1280x1024, 1080x1920 | 100 % | Enhanced |
+| 2560x1440 | 150 % | Enhanced and Classic |
+
+## Saves
+
+Verified in both directions with the original program under Wine; details in
+[docs/compatibility-matrix.md](docs/compatibility-matrix.md) and [docs/save-compatibility.md](docs/save-compatibility.md).

@@ -2,19 +2,54 @@
 
 PASS, FAIL, SKIPPED, BLOCKED or UNVERIFIED. A test that did not run is never PASS.
 
-Machine: Ryzen 7 5700X3D, NVIDIA GTX 1080 Ti (580.196.11), CachyOS, Linux 7.4.0-2. Date: 2026-12-23. The sources were
-under active development (commit `372a9de` with uncommitted changes), so **repeat everything on a release commit**.
+Machine: Ryzen 7 5700X3D, NVIDIA GTX 1080 Ti (580.196.11), CachyOS, Linux 7.4.0-2. Date: 2026-12-23, commit `727529e` unless
+a row says otherwise. Graphics ran in a private KWin session, never on a visible desktop.
 
 ## Builds and automated tests
 
 | Test | Result |
 |---|---|
-| Snapshot without `src/app` and `src/mirror`, GCC 16.2 and `-Werror`, CachyOS | PASS: 101 tests, 0 failed, 4 skipped; renderer tests were left out |
-| The same with Clang 23.1 | Tests: 101, 0 failed, 4 skipped. **Build with `-Werror`: FAIL**, unused constant in `src/win32/dsound.cpp`; reported |
-| The same with GCC 14, Ubuntu 24.04, dependencies from `install-deps.sh`, without the launcher | PASS: 80 tests, 0 failed, 15 skipped (9 renderer, 3 without game data or installer, 2 as root, 1 locale) |
-| Content gate unit tests | PASS: 13 |
-| shellcheck, actionlint, desktop file and AppStream validation | PASS |
-| The GitHub workflows themselves | UNVERIFIED, never run |
+| Complete test suite with game data and installer, GCC 16.2 | PASS: 158 of 159; 1 SKIPPED (Turkish locale not installed) |
+| Container build, GCC 14, Ubuntu 24.04 | PASS |
+| Content gate, source archive and repository check tests | PASS: 27 |
+| Clang 23.1 build of an earlier snapshot | tests PASS; not repeated on this commit |
+| The GitHub workflows themselves | UNVERIFIED, never run (linted only) |
+
+## Playing
+
+| Test | Result |
+|---|---|
+| Main menu, options, load list, settings against the original under Wine | PASS: 0.000 % different pixels |
+| City and restaurant pictures against Wine | 2 to 5.5 % different; attributed to random traffic, people and ingredients |
+| Recorded click paths: menus, city, leasing, furniture, staff, recipes, statistics, campaign, computer pages, saves | PASS, run to the end |
+| HD mirror against the game's own picture, every frame of these pages | PASS: 0 differences in over 7,000 frames |
+| Clock against wall time at 1x, 2x, 4x, 8x and at 83, 16 and 8 ms per picture | PASS: within 0.04 % |
+| 10 minutes at 1x, Enhanced, late save | PASS: no crash, 150 MB |
+| 10 minutes at 8x, late save, through the turn of a game year, with autosaves | PASS: no crash, 168 MB at most |
+| 10 minutes of random play at 4x at each of 800, 960, 1066, 1400 and 2234 columns | PASS |
+| Campaign from start to end | UNVERIFIED |
+| Suspend and resume, monitor change while playing | UNVERIFIED |
+
+## Saves
+
+| Test | Result |
+|---|---|
+| Saves of the original loaded natively | PASS: 6 of 6 |
+| Native saves loaded in the original under Wine | PASS: 5 of 5, clocks match |
+| Process killed 12 times while saving | PASS: save and backup intact each time |
+| Truncated save | PASS: refused with a message, the running game continues |
+| Save folder inside the original game, or not writable | PASS: refused at the start |
+
+## Display, input, sound
+
+| Test | Result |
+|---|---|
+| Pictures at 16:10, 16:9, 21:9, 32:9, 5:4 and portrait, Vulkan and OpenGL | PASS, checked by eye; bars on fixed screens, see KNOWN_ISSUES |
+| Real pointer clicks at the sizes and scales in [COMPATIBILITY.md](COMPATIBILITY.md) | PASS: every position exact |
+| Menu music against its file | PASS: correlation 1.000, no drift in 10 s |
+| Chosen sound device removed while playing | PASS: continues on the default device |
+| Graphics device loss (simulated), both renderers | PASS: window and picture come back |
+| Edge scrolling, controller with real devices | UNVERIFIED |
 
 ## AppImage
 
@@ -28,9 +63,10 @@ Built with `build-in-container.sh`, bubblewrap, Ubuntu 24.04: 33 MB, needs glibc
 | `--verify-installation` afterwards | PASS: 52 files, 0 problems |
 | Importing again | keeps the installation |
 | `--skip-launcher`: original main menu appears, private Wayland session, Vulkan | PASS, checked in a screenshot |
-| `--self-test` | 8 PASS, gameplay UNVERIFIED. An earlier build of the same day crashed here; fixed in the runtime |
-| Import through the launcher's buttons | UNVERIFIED |
-| Playing, saving, loading, restarting | UNVERIFIED |
+| `--self-test` | 8 PASS, gameplay UNVERIFIED |
+| Fresh home: wizard, file dialog, import, Play, all with real key presses and clicks | PASS |
+| Then: launcher opens directly, new game, quick save, quit, start again, load | PASS: the same world |
+| Image with the local art pack (`-local`) | PASS: starts, 1093 replacement pictures in use |
 | Mounting through FUSE | BLOCKED: mounts are refused in the test session; `APPIMAGE_EXTRACT_AND_RUN=1` was used |
 | Build with podman or docker | BLOCKED: not installed here |
 | Image built directly on CachyOS | PASS with stub programs: needs glibc 2.43 and an x86-64-v3 CPU |

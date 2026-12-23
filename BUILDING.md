@@ -8,7 +8,7 @@ build/linux-release/src/launcher/pizza2-launcher
 
 No game files are needed. Presets, options, distribution notes and what was tested: [docs/building.md](docs/building.md).
 
-An AppImage that runs on glibc 2.39 and newer (needs podman, docker or bubblewrap):
+An AppImage that runs on glibc 2.38 and newer (needs podman, docker or bubblewrap):
 
 ```sh
 packaging/build-in-container.sh

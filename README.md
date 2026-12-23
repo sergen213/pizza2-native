@@ -3,8 +3,19 @@
 Runs your own copy of *Pizza Connection 2* (2001, also sold as *Fast Food Tycoon 2*) on 64-bit Linux without Wine or
 Proton. The program from your copy runs directly on the CPU; the Windows functions it needs are replaced by native ones.
 
-**Status: in development, no release yet.** The original main menu runs; playing has not been verified. What has been verified is in [TEST_RESULTS.md](TEST_RESULTS.md), what is
-missing in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+**Status: release candidate, nothing published yet.** The game can be imported, played, saved and loaded with sound and
+videos. What was tested is in [TEST_RESULTS.md](TEST_RESULTS.md), what was not in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
+- **Classic**: the 4:3 picture of 2001, sharp pixels, original timing.
+- **Enhanced**: the city and restaurants fill windows from 4:3 to 32:9 without stretching, the picture is redrawn about 60
+  times per second instead of 12, and edge scrolling is available. Game rules and speed stay the same.
+- Vulkan or OpenGL, high refresh rates, any window size, fractional desktop scales, quick save (F6) and quick load (F8),
+  overlay (F10), full screen (F11), screenshot (F12).
+- Saves are exchangeable with the original program in both directions.
+
+**Artwork.** Public builds contain no replacement art, because it would be derived from the game. Owners can generate a
+pack from their own copy with `tools/art`; it is found in `~/.local/share/pizza2-native/art` or beside the program in
+`share/pizza2-native/art`. It covers the interface and the main menu; the rest is [postponed](ROADMAP.md).
 
 **No game files are included.** You need the GOG offline installer or an installed copy. Only the GOG version 1.004 is
 supported; other versions are recognised by hash and refused.
@@ -13,7 +24,7 @@ supported; other versions are recognised by hash and refused.
 
 - x86-64 Linux with a Vulkan or OpenGL driver
 - a kernel with `modify_ldt`: the default on Arch, SteamOS, Ubuntu, Debian and Fedora
-- for the AppImage: glibc 2.39 or newer
+- for the AppImage: glibc 2.38 or newer
 
 ## Use
 
@@ -35,10 +46,11 @@ scripts/install-deps.sh
 scripts/build.sh
 ```
 
-More in [docs/building.md](docs/building.md) and [docs/packaging.md](docs/packaging.md).
+More in [BUILDING.md](BUILDING.md) and [docs/packaging.md](docs/packaging.md).
 
 ## Documentation
 
+[Installation](INSTALL.md) · [Troubleshooting](TROUBLESHOOTING.md) · [Test results](TEST_RESULTS.md) · [Known issues](KNOWN_ISSUES.md) · [Security](SECURITY.md) ·
 [Architecture](docs/architecture-decisions.md) · [Compatibility](COMPATIBILITY.md) · [Roadmap](ROADMAP.md) ·
 [Performance](PERFORMANCE.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 

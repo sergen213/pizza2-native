@@ -31,6 +31,7 @@ Run time:
 | Qt 6.5+ (Widgets, Svg, Concurrent) | launcher | LGPL-3.0 |
 | OpenSSL libcrypto | SHA-256 of game files and installer; MD5 for GOG's published checksums | Apache-2.0 |
 | zlib | asset tool and formats (`src/formats`) | zlib |
+| libpng | replacement art | libpng-2.0 |
 | Vulkan loader or OpenGL | renderer | system |
 | innoextract 1.9 | child process, only for import and repair | zlib |
 

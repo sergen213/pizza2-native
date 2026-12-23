@@ -1,19 +1,41 @@
 # Known issues
 
-## Not verified yet
+## Not verified
 
-- Playing a complete game.
+- A campaign played from start to end. The longest single sessions were 10 minutes, one of them at 8x speed.
+- Suspend and resume, changing monitors while playing, and a system without any sound device.
+- Edge scrolling and controllers with real devices. Keyboard scrolling was tested.
+- AMD and Intel GPUs, Steam Deck, and any machine other than the one in [TEST_RESULTS.md](TEST_RESULTS.md).
 - The Steam version and the German GOG version. Executables other than GOG 1.004 are refused.
-- Steam Deck, AMD and Intel GPUs.
+- Comparison with real Windows. The reference was the original program under Wine 11.23.
+- Late games with many large restaurants at 8x speed.
+
+## Enhanced mode
+
+- Screens that the original draws as a fixed 800x600 picture (character selection, recipes, statistics, computer) are centred
+  with black bars in wide windows. Only the main menu has art around it. See [ROADMAP.md](ROADMAP.md).
+- With an art pack, only the interface and the main menu are redrawn. City, people, furniture, portraits and ingredients keep
+  their original pixels. 23 interface pictures stay original because their generated versions were not good enough.
+- From about 21:9 on, the texture of the status bar visibly repeats and small rooms have wide dark margins.
+- The farthest zoom needs about 20 ms per redraw, so the city moves at about 50 pictures per second there.
+- After changing the window size or a graphics reset, a static screen shows original pixels until the game redraws it.
+
+## Behaviour of the original
+
+- Quitting from the main menu ends the game without a question.
+- Quick load always returns to the city view.
+- Damage inside a save that keeps all section sizes is not noticed: the format has no checksum.
+- One crash of the original is fixed: opening another page while furniture is on the pointer.
 
 ## Limits by design
 
 - x86-64 only; `modify_ldt` must be allowed. Flatpak needs `--allow=multiarch`.
 - `fsin`, `fpatan` and `fyl2x` come from the CPU, so the last bit may differ between AMD and Intel, as on Windows.
+- Hotkeys cannot be changed. The launcher has no "Continue" button; use "Continue game" in the main menu.
 
 ## Packaging
 
 - An image built directly on CachyOS needs a new glibc and an x86-64-v3 CPU. Use the container build to share it.
-- The source offer for bundled LGPL libraries is not automated.
 - Mounting through FUSE has not been tested; the tests used `APPIMAGE_EXTRACT_AND_RUN=1`.
+- The GitHub workflows have never run.
 - GNOME on Wayland draws no title bar for the game window when libdecor is missing on the host (inferred from SDL's design).
