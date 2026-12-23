@@ -3,13 +3,13 @@
 PASS, FAIL, SKIPPED, BLOCKED or UNVERIFIED. A test that did not run is never PASS.
 
 Machine: Ryzen 7 5700X3D, NVIDIA GTX 1080 Ti (580.196.11), CachyOS, Linux 7.4.0-2. Date: 2026-12-23, commit `727529e` unless
-a row says otherwise. Graphics ran in a private KWin session, never on a visible desktop.
+a row says otherwise; rows marked (b) were run on `b0b0fdf`. Graphics ran in a private KWin session, never on a visible desktop.
 
 ## Builds and automated tests
 
 | Test | Result |
 |---|---|
-| Complete test suite with game data and installer, GCC 16.2 | PASS: 158 of 159; 1 SKIPPED (Turkish locale not installed) |
+| Complete test suite with game data and installer, GCC 16.2 (b) | PASS: 164 of 165; 1 SKIPPED (Turkish locale not installed) |
 | Container build, GCC 14, Ubuntu 24.04 | PASS |
 | Content gate, source archive and repository check tests | PASS: 27 |
 | Clang 23.1 build of an earlier snapshot | tests PASS; not repeated on this commit |
@@ -46,6 +46,7 @@ a row says otherwise. Graphics ran in a private KWin session, never on a visible
 |---|---|
 | Pictures at 16:10, 16:9, 21:9, 32:9, 5:4 and portrait, Vulkan and OpenGL | PASS, checked by eye; bars on fixed screens, see KNOWN_ISSUES |
 | Real pointer clicks at the sizes and scales in [COMPATIBILITY.md](COMPATIBILITY.md) | PASS: every position exact |
+| Main menu at the right edge, 16:10 to 32:9, both renderers, with the local art pack (b) | PASS: pictures checked by eye, every click exact. One run failed while the art files were being replaced under it; 13 repeats passed |
 | Menu music against its file | PASS: correlation 1.000, no drift in 10 s |
 | Chosen sound device removed while playing | PASS: continues on the default device |
 | Graphics device loss (simulated), both renderers | PASS: window and picture come back |
@@ -66,7 +67,7 @@ Built with `build-in-container.sh`, bubblewrap, Ubuntu 24.04: 33 MB, needs glibc
 | `--self-test` | 8 PASS, gameplay UNVERIFIED |
 | Fresh home: wizard, file dialog, import, Play, all with real key presses and clicks | PASS |
 | Then: launcher opens directly, new game, quick save, quit, start again, load | PASS: the same world |
-| Image with the local art pack (`-local`) | PASS: starts, 1093 replacement pictures in use |
+| Both final images start and play, `-local` with 1093 replacement pictures (b) | PASS |
 | Mounting through FUSE | BLOCKED: mounts are refused in the test session; `APPIMAGE_EXTRACT_AND_RUN=1` was used |
 | Build with podman or docker | BLOCKED: not installed here |
 | Image built directly on CachyOS | PASS with stub programs: needs glibc 2.43 and an x86-64-v3 CPU |
