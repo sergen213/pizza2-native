@@ -114,11 +114,11 @@ The GPU version needs two layers, colour and light, and a multiply at the end:
 - Compose: `out = channel5 * (L >> 3) / 32`, L = light + dither (-3..4, limited to 255); green also has 5 bits. Even full
   light gives 31/32. On the GPU multiply by light/256 without dither.
 
-`src/renderer/canvas.h` has Opaque, Alpha, Additive and Multiply. Max and Min are missing. Without them, keep light as a
+`src/renderer/canvas.h` has Opaque, Alpha, Additive and Multiply. Max and Min are missing. The mirror keeps light as a
 CPU plane and upload it each iso frame (the buffer has it at byte 2 of each pixel); this is exact and simple.
 
 Recommended: set `view+0xf4` = 1 before 0x4ef9e0. The spans then cover the whole view and the per-row span clip, which a
-GPU scissor cannot express, disappears. All cells of the view are iterated in either case.
+GPU scissor cannot express, disappears. All cells of the view are iterated in either case. Done; it also removes torn decorations (`mirror.md`).
 
 Spans object `[0x58072c]`: `+4` width, `+8` height, `+0xc` max spans per row (15), `+0x10` row stride in shorts, `+0x14`
 rows of s16 pairs (x0, x1) ending with 0xffff. When a row is full the closest spans are merged.
@@ -261,7 +261,6 @@ picture belongs.
 
 ## 10. Limits of this analysis
 
-- Static analysis only; no hook has been run.
 - Arguments shown as `..` or `?` were not resolved.
-- *Hypothesis:* no draw bypasses these functions. Basis: all writers through `ctx+0x28` found by following its readers.
-  Check at run time by comparing the CPU frame with a 1x replay of the recorded draws.
+- No draw bypasses these functions, apart from the pixel loops in section 7. Confirmed at run time for menus, city,
+  restaurant, pizza editor and statistics (`mirror.md`): the replay equals the guest picture in every frame.

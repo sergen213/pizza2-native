@@ -1,0 +1,70 @@
+# High-resolution mirror
+
+Code: `src/mirror`. Hooked functions and their arguments: `draw-hooks.md`.
+
+## How it works
+
+1. `recorder.cpp` hooks 29 functions of the game. Each handler runs the original, then notes what it drew. Pixels are
+   copied out of guest memory only when an image is new or changed.
+2. `ddraw.cpp` calls `publish_frame()` when the primary surface changes. The iso view is published when the game has
+   composed it.
+3. `replay.cpp` (own thread) draws every frame twice: in software at 800x600 with the game's exact blend rules, and as GPU
+   operations at N times the size with replacement art.
+4. The software result is compared with the guest picture **in every frame**. Differing rectangles are taken from the guest
+   pixels, and the images involved are read again. A wrong or unrecorded draw therefore costs sharpness, not correctness.
+5. `player.cpp` runs the operations on the main thread. `Options::on_ready` announces new work.
+
+Original pixels are point sampled at the layer scale and stay as sharp as in Classic. Only replacement art, and city
+views zoomed out further than the layer scale can show, are filtered.
+
+| Case | Treatment |
+|---|---|
+| Canvases (sprites the game draws into) | kept as a list of draws and replayed at high resolution, with their colour key |
+| Copies of the screen (window backgrounds) | GPU copy of the layer |
+| Films | guest pixels of each frame |
+| Slider bars, grey loading background | guest pixels, because they are made by pixel loops |
+| Lines, discs | the pixels that have the drawn colour |
+| City ground | picture and baked shadows are separate, so replacement ground keeps the shadows |
+| Recoloured or rotated images | art of the base image, recoloured or turned the same way |
+| Light | light plane of the guest, one value per original pixel |
+| People behind buildings | normal draw at the first pass; the outline comes from the guest buffer |
+| Sprite cursor | drawn on top, never part of the layer |
+
+The hook makes the game redraw the complete iso view on every tick (`view+0xf4` = 1). The game's own partial redraw misses
+some changed decorations and leaves pieces of two pictures: 14240 differing rectangles in 685 mostly zoomed-out views.
+With complete redraws there were none. Time per tick, partial and complete: 18.4 and 20.3 ms at the farthest zoom.
+
+## Replacement art
+
+Format: comment in `src/mirror/mirror.h`. Files are decoded on three background threads. Until a file is ready the
+original is shown, then the game redraws its screen once. Unused textures are dropped above 1 GiB.
+
+## Checking
+
+`PC2_MIRROR_VERIFY=1` logs every difference with the draws that cover it. `recorder_stats().fallbacks` counts them.
+
+Measured on the development machine (GTX 1080 Ti) with the click paths of `scripts/reference/paths`:
+
+| Path | Frames | Iso views | Differences |
+|---|---|---|---|
+| menus (options, continue, credits, character, campaign, free game) | 504 | 0 | 0 |
+| city (panels, scrolling, both zooms, leasing) | 1511 | 1265 | 0 |
+| restaurant | 1444 | 1200 | 0 |
+| pizza editor | 298 | 52 | 0 |
+| statistics | 611 | 359 | 0 |
+| system (settings, save, load, end, results) | 665 | 362 | 0 |
+| city, 1066 wide | 1447 | 1251 | 0 |
+| restaurant, 1066 wide | 1413 | 1208 | 0 |
+
+Cost: recording 0.2 to 0.4 ms per frame on the guest threads; replay thread 0.4 to 1.1 ms per frame, 2.2 ms at the farthest
+zoom; `Player::update()` 0.1 to 2 ms on average, up to 33 ms when large replacement pictures are uploaded.
+
+At scale 1 the GPU layer was compared with the guest picture on 12 city screens. Nine are within two colour steps (dither,
+alpha rounding). The two zoomed-out ones differ because pixels are filtered instead of skipped, and one was taken while
+the scene moved.
+
+## Limits
+
+- Not covered by the runs: mission briefing, video scene, won campaign, sprite cursor pixels (left out of the comparison).
+- Text in canvases that a pixel loop changed afterwards falls back to guest pixels.
+- Uploading a 3200x2400 picture happens in one step on the main thread and can miss a display refresh.

@@ -164,7 +164,7 @@ private:
     }
     void upload(Handle layer, Box b, std::shared_ptr<const std::vector<uint16_t>> px, size_t offset, int pitch) {
         GpuOp& o = op(GpuOp::Upload, layer);
-        o.rect = b.rect(); o.flag = true; o.stride = size_t(pitch) * 2;
+        o.rect = b.rect(); o.flag = false; o.stride = size_t(pitch) * 2;
         o.data = std::shared_ptr<const void>(px, px->data() + offset);
     }
     void upload_view(Handle layer, const View& v, Box b) {
@@ -302,6 +302,7 @@ private:
             d.texture = t.handle;
             d.source = {0, 0, float(t.w), float(t.h)};
             d.dest = {float(c.x + dx), float(c.y + dy), float(w), float(h)};
+            d.linear = t.replaced; // original pixels stay as sharp as without the mirror
             if (t.replaced) ++replaced_;
         };
         switch (c.op) {
@@ -665,6 +666,7 @@ private:
             sprite(iso_layer_, a);
         }
         d.texture = own;
+        d.linear = art != nullptr || scale_ < 1 << zoom;
         d.blend = art ? Blend::Multiply : Blend::Opaque;
         sprite(iso_layer_, d);
     }
@@ -714,6 +716,7 @@ private:
             d.texture = t.handle;
             d.source = {0, 0, float(t.w), float(t.h)};
             d.dest = {float(c.x) * f, float(c.y) * f, float(c.image->w) * f, float(c.image->h) * f};
+            d.linear = t.replaced || scale_ < 1 << b.zoom;
             sprite(iso_layer_, d);
         }
         const auto wrong = differences(v, b.color.data(), b.w, {});
@@ -749,6 +752,7 @@ private:
             }
             d.texture = light_texture_;
             d.source = {0, 0, float(b.w), float(b.h)};
+            d.linear = false;
         }
         sprite(iso_layer_, d);
     }
