@@ -29,7 +29,7 @@ template <class T = void> T* ptr(addr a) { return reinterpret_cast<T*>(uintptr_t
 inline addr to_guest(const void* p) { return addr(reinterpret_cast<uintptr_t>(p)); }             // p must be guest memory
 template <class T> T& ref(addr a) { return *ptr<T>(a); }
 
-bool init_memory();                                   // reserves the guest arena once per process
+bool init_memory();                                   // reserves the guest address range; call it first in main(), before graphics drivers load
 addr alloc(size_t bytes, bool zero = true);           // general heap, 16-byte aligned; 0 when exhausted
 addr realloc(addr, size_t bytes, bool zero = true);
 void free(addr);

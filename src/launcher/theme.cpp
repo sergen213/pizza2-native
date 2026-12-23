@@ -33,7 +33,7 @@ QPushButton[primary="true"] { background: @accent; color: @on_accent; border-col
 QPushButton[primary="true"]:hover { background: @accent_hover; border-color: @accent_hover; }
 QPushButton[primary="true"]:focus { border: 2px solid @text; }
 QPushButton[primary="true"]:disabled { background: @border; color: @muted; border-color: @border; }
-QPushButton#play { font-size: 21px; font-weight: 800; padding: 13px 34px; border-radius: 9px; border: 2px solid transparent; }
+QPushButton#play { font-size: 21px; font-weight: 800; padding: 12px 34px; min-height: 30px; border-radius: 9px; border: 2px solid transparent; }
 QPushButton#play:focus { border: 2px solid #ffffff; }
 QPushButton[segment="true"] { border-radius: 0px; padding: 7px 18px; border: 1px solid @control; }
 QPushButton[segment="first"] { border-radius: 0px; border-top-left-radius: 7px; border-bottom-left-radius: 7px; padding: 7px 18px; border-right: none; }
@@ -44,6 +44,7 @@ QPushButton[segment="first"]:focus, QPushButton[segment="last"]:focus, QPushButt
 QWidget#sidebar { background: @sidebar; }
 QWidget#sidebar QLabel { color: @sidebar_text; }
 QWidget#sidebar QToolButton { background: transparent; color: @sidebar_text; border: 2px solid transparent; border-radius: 8px; padding: 8px 10px; text-align: left; font-weight: 600; }
+QWidget#sidebar[low="true"] QToolButton { padding: 4px 10px; }
 QWidget#sidebar QToolButton:hover { background: @sidebar_active; }
 QWidget#sidebar QToolButton:checked { background: @accent; color: @on_accent; }
 QWidget#sidebar QToolButton:focus { border-color: #f6d98b; }

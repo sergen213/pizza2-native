@@ -88,10 +88,10 @@ configured installation.
 | Exit code | Meaning |
 |---|---|
 | 0 | success |
-| 1 | read, write or extraction error |
+| 1 | read or write error, or damaged data found while extracting |
 | 2 | wrong options |
 | 3 | file or installation not found |
-| 4 | unusable installer: wrong game, damaged, incomplete, parts missing |
+| 4 | unusable installer: wrong game, incomplete download, parts missing, unsafe names |
 | 5 | not enough space |
 | 6 | already imported |
 | 7 | files missing or damaged |

@@ -1,5 +1,6 @@
 #pragma once
 #include <filesystem>
+#include <functional>
 #include <string>
 #include "app/frame_store.h"
 #include "core/config.h"
@@ -12,6 +13,8 @@ struct SessionOptions {
     Paths paths;
     std::filesystem::path save_dir;
     int screen_width = 800, screen_height = 600;
+    std::filesystem::path art_dir;                 // replacement art, used when settings.art is Enhanced
+    std::function<void()> picture_ready;           // the high-resolution mirror has something new; any thread
 };
 // Loads the user's executable and starts it. One session per process.
 bool start_game(const SessionOptions&, win32::Host&, std::string& error);

@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>io.github.sergen213.Pizza2Native</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>GPL-3.0-or-later</project_license>
+  <project_license>GPL-3.0-only</project_license>
   <name>Pizza Connection 2 Native</name>
   <summary>Run your own copy of Pizza Connection 2 without Wine</summary>
   <description>
@@ -19,7 +19,7 @@
   <developer id="io.github.sergen213">
     <name>pizza2-native contributors</name>
   </developer>
-  <launchable type="desktop-id">io.github.sergen213.Pizza2Native.desktop</launchable>
+  <launchable type="desktop-id">pizza2-native.desktop</launchable>
   <icon type="stock">pizza2-native</icon>
   <provides>
     <binary>pizza2-launcher</binary>

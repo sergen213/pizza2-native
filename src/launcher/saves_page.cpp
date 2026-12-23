@@ -80,11 +80,11 @@ public:
             const QString dir = QFileDialog::getExistingDirectory(this, tr("Choose the game folder or its save folder"), QDir::homePath());
             if (!dir.isEmpty()) import_from(fp(dir));
         });
-        connect(open, &QPushButton::clicked, this, [this] { open_folder(context_.save_dir()); });
+        connect(open, &QPushButton::clicked, this, [this] { open_folder(context_.save_folder()); });
         connect(open_backups, &QPushButton::clicked, this, [this] { open_folder(context_.backup_dir()); });
         connect(backup_list_, &QListWidget::currentRowChanged, this, [this](int row) { restore_->setEnabled(row >= 0); });
         connect(backup_, &QPushButton::clicked, this, [this] {
-            run([save = context_.save_dir(), root = context_.backup_dir()] { return backup_saves(save, root); },
+            run([save = context_.save_folder(), root = context_.backup_dir()] { return backup_saves(save, root); },
                 [this](const SaveResult& r) { banner_->show_message(Tone::Good, tr("Backup made"), qs(r.path)); });
         });
         connect(restore_, &QPushButton::clicked, this, [this] {
@@ -92,7 +92,7 @@ public:
             if (row < 0) return;
             const fs::path chosen = backups_[size_t(row)];
             ask(this, tr("Restore this backup?"), tr("Your saves go back to %1. The current saves are backed up first.").arg(backup_name(chosen)), tr("Restore"), [this, chosen] {
-                run([chosen, save = context_.save_dir(), root = context_.backup_dir()] { return restore_saves(chosen, save, root); },
+                run([chosen, save = context_.save_folder(), root = context_.backup_dir()] { return restore_saves(chosen, save, root); },
                     [this](const SaveResult& r) { banner_->show_message(Tone::Good, tr("Backup restored"), r.path.empty() ? QString() : tr("The saves from before are kept in %1").arg(qs(r.path))); });
             });
         });
@@ -101,6 +101,7 @@ public:
             if (!dir.isEmpty()) context_.settings.change([&](Settings& s) { s.save_dir = fp(dir); });
         });
         connect(standard_, &QPushButton::clicked, this, [this] { context_.settings.change([](Settings& s) { s.save_dir.clear(); }); });
+        connect(&context_, &Context::installation_changed, this, [this] { refresh(); });
         connect(&context_.settings, &SettingsStore::changed, this, [this] { if (context_.save_dir() != shown_dir_) refresh(); });
         refresh();
     }
@@ -128,7 +129,7 @@ private:
     }
 
     void import_from(const fs::path& source) {
-        run([source, save = context_.save_dir()] { return import_saves(source, save); }, [this](const SaveResult& r) {
+        run([source, save = context_.save_folder(), in_game = context_.game_save_folder()] { return import_saves(source, save, in_game); }, [this](const SaveResult& r) {
             QStringList lines;
             if (r.duplicates) lines << tr("%n were already here", nullptr, r.duplicates);
             if (!r.rejected.empty()) {
@@ -141,7 +142,7 @@ private:
 
     void refresh() {
         shown_dir_ = context_.save_dir();
-        const auto saves = list_saves(shown_dir_);
+        const auto saves = list_saves(context_.save_folder(), context_.game_save_folder());
         table_->setRowCount(int(saves.size()));
         for (int row = 0; row < int(saves.size()); ++row) {
             const auto& s = saves[size_t(row)];
@@ -160,6 +161,7 @@ private:
             case SaveKind::Menu: type = tr("Menu"); break;
             }
             if (!s.usable()) type += tr(" (damaged)");
+            else if (s.in_game_folder) type += tr(" (in the game folder)");
             const QString columns[] = {name, player, when, type};
             for (int c = 0; c < 4; ++c) {
                 auto* item = new QTableWidgetItem(columns[c]);
@@ -182,7 +184,7 @@ private:
         backup_list_->setVisible(!backups_.empty());
         no_backups_->setVisible(backups_.empty());
         restore_->setEnabled(backup_list_->currentRow() >= 0);
-        backup_->setEnabled(!saves.empty());
+        backup_->setEnabled(std::ranges::any_of(saves, [](const SaveFile& f) { return !f.in_game_folder; }));
         folder_->setText(qs(shown_dir_));
         standard_->setEnabled(!context_.settings.get().save_dir.empty());
     }

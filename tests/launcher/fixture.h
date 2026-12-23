@@ -106,11 +106,10 @@ struct FakeInstaller {
         };
         a.list_installations = [this](const Paths&) { return known; };
         a.detect_external = [this] { return external; };
-        a.register_directory = [this](const Paths&, const fs::path& dir) -> installer::Result {
+        a.register_directory = [](const Paths&, const fs::path& dir) -> installer::Result {
             if (!fs::is_directory(dir)) return {installer::Error::NotFound, dir, {}};
             return {installer::Error::None, {}, at(dir, false)};
         };
-        a.remove_stale_staging = [](const Paths&) { return false; };
         return a;
     }
 };

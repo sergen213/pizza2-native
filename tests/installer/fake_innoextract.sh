@@ -43,7 +43,7 @@ wanted() {
     while read -r word rest; do
         case "$mode $word" in
             *" end") break ;;
-            "list file") echo "$rest" ;;
+            "list file") printf '%s\n' "$rest" ;;
             "extract file")
                 path=${rest#* }
                 wanted "$path" || continue

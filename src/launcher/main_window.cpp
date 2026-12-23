@@ -256,6 +256,13 @@ void MainWindow::fit_sidebar() {
     const bool narrow = width() < 900;
     brand_->setVisible(!narrow);
     for (auto* b : nav_) b->setToolButtonStyle(narrow ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
+    const bool low = height() < 470;
+    sidebar_->layout()->setSpacing(low ? 0 : 4);
+    sidebar_->layout()->setContentsMargins(10, low ? 4 : 12, 10, low ? 4 : 10);
+    if (sidebar_->property("low").toBool() != low) {
+        sidebar_->setProperty("low", low);
+        for (auto* b : nav_) repolish(b);
+    }
     auto* scroll = static_cast<QScrollArea*>(sidebar_->parentWidget()->parentWidget());
     int widest = 0;
     for (auto* b : nav_) widest = std::max(widest, b->sizeHint().width());

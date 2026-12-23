@@ -22,6 +22,9 @@ public:
 
     bool ready() const { return state.route == Route::Play; }
     std::filesystem::path save_dir() const { return settings.get().save_dir.empty() ? services.paths.saves() : settings.get().save_dir; }
+    // The game writes to save_dir()/save/games and so on, as it would below its own folder.
+    std::filesystem::path save_folder() const { return resolve_nocase(save_dir(), "save", true).value_or(save_dir() / "save"); }
+    std::filesystem::path game_save_folder() const { return settings.get().game_dir.empty() ? std::filesystem::path() : resolve_nocase(settings.get().game_dir, "save").value_or(std::filesystem::path()); }
     std::filesystem::path backup_dir() const { return services.paths.data / "save-backups"; }
     void use_installation(const installer::Installation&); // validates (sizes only), selects and stores it
     void set_validation(installer::Validation);

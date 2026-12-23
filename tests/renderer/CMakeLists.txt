@@ -1,5 +1,5 @@
 # Windows never reach the desktop: every run goes through scripts/headless.sh. Exit code 77 = no GPU or no session.
-set(headless ${CMAKE_SOURCE_DIR}/scripts/headless.sh)
+get_filename_component(headless ../../scripts/headless.sh ABSOLUTE)
 
 add_executable(pc2_renderer_tests canvas_test.cpp)
 target_link_libraries(pc2_renderer_tests PRIVATE pc2_renderer GTest::gtest)

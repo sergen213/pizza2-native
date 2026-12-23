@@ -41,6 +41,7 @@ template <class T> T at(const char* bytes, size_t offset) {
 
 // The entry of dir with this name in any letter case, or an empty path.
 fs::path child(const fs::path& dir, std::string_view name) {
+    if (dir.empty()) return {};
     std::error_code ec;
     if (fs::path exact = dir / name; fs::exists(exact, ec)) return exact;
     for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
@@ -87,16 +88,19 @@ std::error_code copy_new(const fs::path& from, const fs::path& to) {
     return ec;
 }
 
-fs::path free_name(const fs::path& dir, const fs::path& source, SaveKind kind) {
-    std::error_code ec;
-    if (fs::path same = child(dir, source.filename().native()); same.empty()) return dir / source.filename();
+// hidden: the same folder below the game directory. Its file of this name would disappear behind the new one,
+// which only does no harm when both are the same.
+fs::path free_name(const fs::path& dir, const fs::path& hidden, const fs::path& source, SaveKind kind) {
+    const auto taken = [&](const std::string& name) { return !child(dir, name).empty() || !child(hidden, name).empty(); };
+    if (const auto name = source.filename().native(); child(dir, name).empty())
+        if (const auto other = child(hidden, name); other.empty() || same_content(other, source)) return dir / name;
     if (kind == SaveKind::Game || kind == SaveKind::Autosave) {
         // The game takes the first missing number as its next slot (0x4a13e0), so filling it keeps the row unbroken.
         for (int n = 0;; ++n)
-            if (const auto name = std::format("save_{:03}.piz", n); child(dir, name).empty()) return dir / name;
+            if (const auto name = std::format("save_{:03}.piz", n); !taken(name)) return dir / name;
     }
     for (int n = 2;; ++n)
-        if (const auto name = std::format("{}_{}{}", source.stem().native(), n, source.extension().native()); child(dir, name).empty()) return dir / name;
+        if (const auto name = std::format("{}_{}{}", source.stem().native(), n, source.extension().native()); !taken(name)) return dir / name;
 }
 
 struct Source { fs::path file; SaveKind kind; };
@@ -165,20 +169,25 @@ std::optional<SaveHeader> read_save_header(const fs::path& file) {
     return out;
 }
 
-std::vector<SaveFile> list_saves(const fs::path& save_dir) {
+std::vector<SaveFile> list_saves(const fs::path& save_dir, const fs::path& game_save_dir) {
     std::vector<SaveFile> out;
-    const auto add = [&](std::string_view folder, std::string_view ext, SaveKind kind) {
-        const auto dir = child(save_dir, folder);
-        for (const auto& f : files_in(dir)) {
+    const auto add_from = [&](const fs::path& root, std::string_view folder, std::string_view ext, SaveKind kind) {
+        for (const auto& f : files_in(child(root, folder))) {
             if (!has_extension(f, ext)) continue;
+            const bool second = &root == &game_save_dir;
+            if (second && !child(child(save_dir, folder), f.filename().native()).empty()) continue;
             std::error_code ec;
-            SaveFile s{.path = f, .kind = kind, .size = fs::file_size(f, ec), .modified = fs::last_write_time(f, ec), .header = {}};
+            SaveFile s{.path = f, .kind = kind, .size = fs::file_size(f, ec), .modified = fs::last_write_time(f, ec), .in_game_folder = second, .header = {}};
             if (kind == SaveKind::Game) {
                 if (is_autosave(f)) s.kind = SaveKind::Autosave;
                 s.header = read_save_header(f);
             }
             out.push_back(std::move(s));
         }
+    };
+    const auto add = [&](std::string_view folder, std::string_view ext, SaveKind kind) {
+        add_from(save_dir, folder, ext, kind);
+        if (!game_save_dir.empty()) add_from(game_save_dir, folder, ext, kind);
     };
     add("games", ".piz", SaveKind::Game);
     std::ranges::stable_sort(out, [](const SaveFile& a, const SaveFile& b) {
@@ -189,10 +198,10 @@ std::vector<SaveFile> list_saves(const fs::path& save_dir) {
     return out;
 }
 
-SaveResult import_saves(const fs::path& source, const fs::path& save_dir) {
+SaveResult import_saves(const fs::path& source, const fs::path& save_dir, const fs::path& game_save_dir) {
     std::error_code ec;
     const auto real_source = fs::weakly_canonical(source, ec), real_target = fs::weakly_canonical(save_dir, ec);
-    if (const auto relative = real_source.lexically_relative(real_target); !relative.empty() && *relative.begin() != "..")
+    if (const auto relative = real_source.lexically_relative(real_target); (!relative.empty() && *relative.begin() != "..") || fs::equivalent(child(source, "save"), save_dir, ec))
         return failed(SaveError::SameFolder, source.native());
     const auto found = find_source_saves(source);
     if (found.empty()) return failed(SaveError::NothingFound, source.native());
@@ -207,7 +216,7 @@ SaveResult import_saves(const fs::path& source, const fs::path& save_dir) {
         fs::create_directories(folder, ec);
         if (ec) { result.error = SaveError::Io; result.detail = folder.native() + ": " + ec.message(); return result; }
         if (std::ranges::any_of(files_in(folder), [&](const fs::path& existing) { return same_content(existing, file); })) { ++result.duplicates; continue; }
-        const auto target = free_name(folder, file, kind);
+        const auto target = free_name(folder, game_save_dir.empty() ? fs::path() : child(game_save_dir, folder_name), file, kind);
         if (const auto error = copy_new(file, target)) { result.error = SaveError::Io; result.detail = file.native() + ": " + error.message(); return result; }
         result.imported.push_back(target);
     }

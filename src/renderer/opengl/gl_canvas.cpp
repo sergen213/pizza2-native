@@ -69,7 +69,7 @@ public:
     bool init(bool vsync, std::string& error);
     void resize() override {} // the default framebuffer follows the window
     void set_vsync(bool on) override {
-        SDL_GL_MakeCurrent(window_, context_);
+        activate();
         if (!SDL_GL_SetSwapInterval(on ? 1 : 0)) log::warn(Cat::Renderer, "vsync {} was refused: {}", on, SDL_GetError());
     }
 
@@ -94,6 +94,8 @@ private:
         bool timed = false;
         std::vector<uint32_t> chunks;
     };
+    // Other code in the process may have made its own context current.
+    void activate() const { if (SDL_GL_GetCurrentContext() != context_) SDL_GL_MakeCurrent(window_, context_); }
     bool build_program(std::string& error);
     bool start();
     void send(Chunk&);
@@ -163,7 +165,7 @@ bool GlCanvas::init(bool vsync, std::string& error) {
     gl_.Disable(GL_CULL_FACE);
     gl_.Disable(GL_FRAMEBUFFER_SRGB);
     gl_.Enable(GL_BLEND);
-    gl_.BlendFuncSeparate(GL_ONE, GL_SRC1_COLOR, GL_ONE, GL_SRC1_ALPHA);
+    gl_.BlendFuncSeparate(GL_ONE, GL_SRC1_COLOR, GL_ONE, GL_ZERO);
     gl_.ClearColor(0, 0, 0, 1);
     set_vsync(vsync);
     stats_.backend = "opengl";
@@ -202,7 +204,7 @@ bool GlCanvas::build_program(std::string& error) {
 
 GlCanvas::~GlCanvas() {
     if (!context_) return;
-    SDL_GL_MakeCurrent(window_, context_);
+    activate();
     if (vao_) { // otherwise init() failed before anything but the program was created
         drop_images();
         for (Slot& s : slots_) {
@@ -228,6 +230,7 @@ std::unique_ptr<Image> GlCanvas::make_image(int w, int h, int levels, bool targe
         log::error(Cat::Renderer, "an image of {}x{} exceeds the limit of {}", w, h, max_size_);
         return nullptr;
     }
+    activate();
     auto i = std::make_unique<GlImage>();
     i->w = w;
     i->h = h;
@@ -264,6 +267,7 @@ std::unique_ptr<Image> GlCanvas::make_image(int w, int h, int levels, bool targe
 }
 
 void GlCanvas::release_image(std::unique_ptr<Image> image) { // the driver keeps it alive for queued work
+    activate();
     auto& i = static_cast<GlImage&>(*image);
     if (i.framebuffer) gl_.DeleteFramebuffers(1, &i.framebuffer);
     gl_.DeleteTextures(1, &i.texture);
@@ -272,6 +276,7 @@ void GlCanvas::release_image(std::unique_ptr<Image> image) { // the driver keeps
 
 bool GlCanvas::start() {
     if (lost_) return false;
+    activate();
     if (recording_) return true;
     Slot& s = slots_[slot_index_ = (slot_index_ + 1) % kSlots];
     if (s.done) {
@@ -428,12 +433,14 @@ void GlCanvas::render(const Pass& pass) {
 
 void GlCanvas::submit() {
     if (!recording_) return;
+    activate();
     gl_.EndQuery(GL_TIME_ELAPSED);
     slots_[slot_index_].done = gl_.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     recording_ = false;
 }
 
 bool GlCanvas::still_there() {
+    activate();
     if (!gl_.GetGraphicsResetStatus) return true;
     const GLenum status = gl_.GetGraphicsResetStatus();
     if (status == GL_NO_ERROR) return true;

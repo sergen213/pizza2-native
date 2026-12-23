@@ -32,7 +32,7 @@ ALLOWED = [(re.compile(p), kind) for p, kind in [
     (r"usr/bin/qt\.conf", "text"),
     (r"usr/lib/[A-Za-z0-9_+.-]+\.so(\.[0-9]+)*", "elf"),
     (r"usr/lib/qt6/plugins/[a-z-]+/[A-Za-z0-9_-]+\.so", "elf"),
-    (rf"(usr/share/applications/)?{re.escape(APP_ID)}\.desktop", "text"),
+    (r"(usr/share/applications/)?pizza2-native\.desktop", "text"),
     (rf"usr/share/metainfo/{re.escape(APP_ID)}\.(metainfo|appdata)\.xml", "text"),
     (r"(\.DirIcon|pizza2-native\.(svg|png)|usr/share/icons/hicolor/[a-z0-9]+/apps/pizza2-native\.(svg|png))", "icon"),
     (r"usr/share/licenses/[A-Za-z0-9_+./-]+", "text"),

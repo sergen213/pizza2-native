@@ -639,6 +639,10 @@ The earlier folder is no longer there: %2</source>
         <source> (damaged)</source>
         <translation> (bozuk)</translation>
     </message>
+    <message>
+        <source> (in the game folder)</source>
+        <translation> (oyun klasöründe)</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPages</name>

@@ -1,0 +1,88 @@
+#pragma once
+// The window: presents the newest guest picture, translates input, and runs requests from guest threads that need
+// the main thread. Presentation never blocks the guest.
+#include <atomic>
+#include <filesystem>
+#include <functional>
+#include <future>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+#include "app/frame_store.h"
+#include "app/overlay.h"
+#include "core/config.h"
+#include "core/paths.h"
+#include "renderer/canvas.h"
+#include "win32/host.h"
+
+union SDL_Event;
+struct SDL_Cursor;
+struct SDL_Gamepad;
+
+namespace pc2::mirror { class Player; }
+namespace pc2::app {
+struct FrameStats { // milliseconds between presents
+    std::vector<float> intervals;
+    uint64_t presents = 0, content = 0;
+    double seconds = 0;
+};
+
+class Display final : public win32::Host {
+public:
+    Display(const Settings&, const Paths&);
+    ~Display() override;
+    bool open(std::string& error);
+    // Returns when the game has exited. While `uncapped` is set every iteration presents, for benchmarks.
+    void run(const std::function<bool()>& keep_going, bool uncapped = false);
+    bool save_window(const std::filesystem::path&);   // any thread; waits for the main thread
+    void wake();                                      // any thread; a new picture is ready
+    void on_main(std::function<void()>);              // any thread; runs soon, does not wait
+    int window_width() const { return win_w_; }
+    int window_height() const { return win_h_; }
+    FrameStore& frames() { return frames_; }
+    FrameStats take_stats();
+    std::string renderer_name() const;
+    Canvas* canvas() { return canvas_.get(); }
+
+    // win32::Host, on guest threads
+    void present(const win32::Frame&) override;
+    void set_cursor(uint32_t) override;
+    void warp_mouse(int x, int y) override;
+    int message_box(std::string_view text, std::string_view caption, uint32_t flags) override;
+
+private:
+    struct Layout { double scale = 1, x = 0, y = 0; int view_x = 0, view_w = 800, view_h = 600; };
+    Layout layout() const;
+    void draw();
+    void handle(const SDL_Event&);
+    void pointer(double window_x, double window_y);   // physical pixels
+    void move_guest(double x, double y);
+    void button(win32::Button, bool down);
+    void pad_update(double dt);
+    void set_fullscreen(bool);
+
+    Settings settings_;
+    Paths paths_;
+    SDL_Window* window_ = nullptr;
+    std::unique_ptr<Canvas> canvas_;
+    std::unique_ptr<mirror::Player> player_;
+    LayerId layer_ = 0;
+    Picture picture_;
+    FrameStore frames_;
+    Overlay overlay_;
+    FrameStats stats_;
+    int win_w_ = 0, win_h_ = 0;
+    bool focused_ = true, visible_ = true, dirty_ = true, overlay_on_ = false;
+    double guest_x_ = 400, guest_y_ = 300;            // may be fractional while scrolling
+    bool relative_ = false;
+    std::atomic<uint32_t> cursor_{0x7f00};
+    SDL_Cursor* arrow_ = nullptr; SDL_Cursor* wait_ = nullptr;
+    SDL_Gamepad* pad_ = nullptr;
+    float pad_x_ = 0, pad_y_ = 0;
+    uint32_t wake_event_ = 0;
+    std::atomic<bool> wake_pending_{false};
+    std::mutex tasks_mutex_;
+    std::vector<std::function<void()>> tasks_;
+};
+} // namespace pc2::app

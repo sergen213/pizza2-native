@@ -66,10 +66,9 @@ def images():
         if t not in ("spr", "tga", "pcx", "ani") or is_light(e["name"]):
             continue
         if t == "ani":
-            for i, f in enumerate(e["frame_list"]):
-                if f["w"] and f["h"]:
-                    out.setdefault(f["hash"], Image(f["hash"], f"{e['name']}#{i}", t, e["format"], f["w"], f["h"],
-                                                    e["png"], (f["sheet_x"], f["sheet_y"]), (f["x"], f["y"])))
+            for i, (w, h, x, y, sx, sy, key) in enumerate(e["frame_list"]):
+                if w and h:
+                    out.setdefault(key, Image(key, f"{e['name']}#{i}", t, e["format"], w, h, e["png"], (sx, sy), (x, y)))
         elif e["w"] and e["h"]:
             out.setdefault(e["hash"], Image(e["hash"], e["name"], t, e["format"], e["w"], e["h"], e["png"], None,
                                             (e.get("x", 0), e.get("y", 0))))

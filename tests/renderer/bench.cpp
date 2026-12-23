@@ -1,11 +1,14 @@
 // CPU and GPU time per presented frame under the expected load. Run it through scripts/headless.sh:
-//   scripts/headless.sh --size 3840x2160 build/.../pc2_renderer_bench [frames]
+//   scripts/headless.sh --size 3840x2160 build/.../pc2_renderer_bench [frames] [vulkan|opengl] [scene number]
+// "CPU" is the processor time of the calling thread; "frame" is wall-clock time and includes waiting for the GPU.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <ctime>
 #include <random>
 #include "core/log.h"
 #include "renderer/canvas.h"
@@ -16,6 +19,11 @@ using Clock = std::chrono::steady_clock;
 namespace {
 constexpr int kGuestW = 1066, kGuestH = 600, kScale = 4, kTextures = 400, kSprites = 3000;
 
+double thread_ms() {
+    timespec t;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+    return double(t.tv_sec) * 1e3 + double(t.tv_nsec) * 1e-6;
+}
 double percentile(std::vector<double> v, double p) {
     std::ranges::sort(v);
     return v[size_t(p * double(v.size() - 1))];
@@ -27,7 +35,7 @@ struct Scene {
     bool upload, smooth, copies;
 };
 
-bool run(Backend backend, int frames) {
+bool run(Backend backend, int frames, int only) {
     WindowCanvas c = create_window_and_canvas({.title = "bench", .mode = WindowMode::Borderless, .vsync = false}, backend);
     if (!c.canvas) {
         std::printf("%s: %s\n", backend == Backend::Vulkan ? "vulkan" : "opengl", c.error.c_str());
@@ -64,25 +72,24 @@ bool run(Backend backend, int frames) {
                             {"3000 sprites", kSprites, false, false, false},
                             {"upload + 3000 sprites + copies", kSprites, true, false, true}};
     for (const Scene& s : scenes) {
+        if (only >= 0 && &s != &scenes[only]) continue;
         std::vector<double> cpu, gpu;
         const auto start = Clock::now();
         for (int i = 0; i < frames + 20; ++i) {
             SDL_Event e;
             while (SDL_PollEvent(&e)) {}
-            const auto t0 = Clock::now();
+            const double t0 = thread_ms();
             if (s.upload) canvas.upload_layer(back, {0, 0, kGuestW, kGuestH}, guest.data(), kGuestW * 2, PixelFormat::RGB565, s.smooth);
             if (s.sprites) canvas.draw(back, sprites);
             if (s.copies) {
                 canvas.copy_layer(back, 0, 0, back, {2, 0, kGuestW - 2, kGuestH});
                 canvas.copy_layer(primary, 0, 0, back, {0, 0, kGuestW, kGuestH});
             }
-            const auto t1 = Clock::now();
             const PresentQuad q{.layer = s.copies ? primary : back, .source = {0, 0, kGuestW, kGuestH}, .dest = {0, 0, float(w), float(h)}};
             canvas.present({&q, 1});
             if (i < 20) continue; // warm up
-            cpu.push_back(std::chrono::duration<double, std::milli>(Clock::now() - t0).count());
+            cpu.push_back(thread_ms() - t0);
             gpu.push_back(canvas.stats().gpu_ms);
-            (void)t1;
         }
         const double total = std::chrono::duration<double, std::milli>(Clock::now() - start).count() / (frames + 20);
         std::printf("  %-44s %9.3f %9.3f %9.3f %9.3f %6u\n", s.name, percentile(cpu, 0.5), percentile(cpu, 0.99), percentile(gpu, 0.5), total,
@@ -97,7 +104,11 @@ bool run(Backend backend, int frames) {
 int main(int argc, char** argv) {
     const int frames = argc > 1 ? std::atoi(argv[1]) : 300;
     log::set_level(log::Level::Warn);
-    const bool vulkan = run(Backend::Vulkan, frames), opengl = run(Backend::OpenGL, frames);
+    const char* backend = argc > 2 ? argv[2] : "";
+    const int only = argc > 3 ? std::atoi(argv[3]) : -1;
+    bool ok = true;
+    if (std::strcmp(backend, "opengl")) ok = run(Backend::Vulkan, frames, only);
+    if (std::strcmp(backend, "vulkan")) ok = run(Backend::OpenGL, frames, only) && ok;
     SDL_Quit();
-    return vulkan && opengl ? 0 : 1;
+    return ok ? 0 : 1;
 }

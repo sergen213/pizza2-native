@@ -64,14 +64,25 @@ private:
 class ProfileCard : public QAbstractButton {
 public:
     ProfileCard(const QString& title, const QString& text, bool enhanced, QWidget* parent = nullptr);
-    QSize sizeHint() const override;
-    int heightForWidth(int width) const override;
+    QSize sizeHint() const override { return {380, 118}; }
+    int height_at(int width) const; // the description wraps
 protected:
     void paintEvent(QPaintEvent*) override;
     bool event(QEvent*) override;
 private:
     QString description_;
     bool enhanced_;
+};
+
+// Two cards side by side, or stacked when narrow.
+class CardPair : public QWidget {
+public:
+    CardPair(ProfileCard* first, ProfileCard* second);
+protected:
+    void resizeEvent(QResizeEvent*) override;
+private:
+    QBoxLayout* layout_;
+    ProfileCard *first_, *second_;
 };
 
 enum class Tone { Info, Good, Warn, Bad };
@@ -82,10 +93,8 @@ public:
     explicit Banner(QWidget* parent = nullptr);
     void show_message(Tone, const QString& headline, const QString& detail = {});
     void clear();
-    QPushButton* add_action(const QString& text);
 private:
     QLabel *icon_, *text_;
-    QHBoxLayout* actions_;
 };
 
 // Rounded box of setting rows.
@@ -102,7 +111,6 @@ private:
 class Page : public QScrollArea {
 public:
     explicit Page(const QString& title, const QString& subtitle = {}, QWidget* parent = nullptr);
-    void fill_height(); // expanding content takes the free height instead of an empty bottom
     QVBoxLayout* body;
 protected:
     void resizeEvent(QResizeEvent*) override;

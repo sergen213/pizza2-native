@@ -290,7 +290,7 @@ TEST_F(Ui, LauncherLanguageDoesNotTouchTheGameLanguage) {
 // ---- saves page ----
 TEST_F(Ui, SavesCanBeBackedUpAndRestored) {
     world.install();
-    const fs::path save = world.paths.saves() / "games/save_000.piz";
+    const fs::path save = world.paths.saves() / "save/games/save_000.piz";
     put(save, save_bytes("First", "Ada", 5));
     open();
     window->open_page(SavesPage);
@@ -363,6 +363,12 @@ TEST_F(Ui, SelfTestResultsAreShownAsReported) {
     ASSERT_EQ(results->rowCount(), 2);
     EXPECT_EQ(results->item(1, 0)->text(), "UNVERIFIED");
     EXPECT_FALSE(banners().contains("All tests passed"));
+
+    script(world.binary, R"(echo '{"tests":[{"name":"a","status":"PASS"}]}' > "$3"; exit 1)");
+    click("self_test");
+    ASSERT_TRUE(idle());
+    EXPECT_FALSE(banners().contains("All tests passed")); // the exit code disagrees with the report
+    EXPECT_TRUE(banners().contains("error code 1"));
 
     script(world.binary, "echo broken; exit 1\n");
     click("self_test");

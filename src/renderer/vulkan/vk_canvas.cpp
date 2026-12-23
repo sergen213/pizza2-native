@@ -1,6 +1,7 @@
 #include "renderer/vulkan/vma.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
+#include <dlfcn.h>
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -26,7 +27,7 @@ constexpr VkBufferUsageFlags kChunkUsage =
     VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
 
 #define INSTANCE_FUNCTIONS(X) \
-    X(DestroyInstance) X(EnumeratePhysicalDevices) X(GetPhysicalDeviceProperties) X(GetPhysicalDeviceProperties2) \
+    X(EnumeratePhysicalDevices) X(GetPhysicalDeviceProperties) X(GetPhysicalDeviceProperties2) \
     X(GetPhysicalDeviceFeatures2) X(GetPhysicalDeviceQueueFamilyProperties) X(EnumerateDeviceExtensionProperties) \
     X(CreateDevice) X(GetDeviceProcAddr) X(GetPhysicalDeviceSurfaceSupportKHR) X(GetPhysicalDeviceSurfaceFormatsKHR) \
     X(GetPhysicalDeviceSurfacePresentModesKHR) X(GetPhysicalDeviceSurfaceCapabilitiesKHR)
@@ -128,7 +129,7 @@ private:
     struct Target { VkFormat format = VK_FORMAT_UNDEFINED; VkPipeline pipeline = VK_NULL_HANDLE; VkRenderPass passes[2] = {}; }; // [clear]
 
     bool check(VkResult, const char* what);
-    bool create_instance(std::string& error);
+    bool create_surface(std::string& error);
     bool pick_device(bool allow_software, std::string& error);
     bool create_device(std::string& error);
     bool create_objects(std::string& error);
@@ -202,20 +203,21 @@ bool VulkanCanvas::check(VkResult r, const char* what) {
 
 // ---------------------------------------------------------------------------------------------------- setup
 
-bool VulkanCanvas::create_instance(std::string& error) {
-    vk_.GetInstanceProcAddr = reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
-    if (!vk_.GetInstanceProcAddr) { error = SDL_GetError(); return false; }
-    const auto global = [this](const char* name) { return vk_.GetInstanceProcAddr(VK_NULL_HANDLE, name); };
-    const auto create = reinterpret_cast<PFN_vkCreateInstance>(global("vkCreateInstance"));
-    const auto version_of = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(global("vkEnumerateInstanceVersion"));
-    const auto list_layers = reinterpret_cast<PFN_vkEnumerateInstanceLayerProperties>(global("vkEnumerateInstanceLayerProperties"));
+// One instance serves the whole process and is never destroyed: after vkDestroyInstance, the NVIDIA Wayland driver
+// (580.196.11) jumps to a null pointer when a swapchain made through any other instance is destroyed.
+VkInstance shared_instance(PFN_vkGetInstanceProcAddr get, std::string& error) {
+    static VkInstance instance = VK_NULL_HANDLE;
+    if (instance) return instance;
+    const auto create = reinterpret_cast<PFN_vkCreateInstance>(get(VK_NULL_HANDLE, "vkCreateInstance"));
+    const auto version_of = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(get(VK_NULL_HANDLE, "vkEnumerateInstanceVersion"));
+    const auto list_layers = reinterpret_cast<PFN_vkEnumerateInstanceLayerProperties>(get(VK_NULL_HANDLE, "vkEnumerateInstanceLayerProperties"));
     uint32_t version = VK_API_VERSION_1_0;
     if (version_of) version_of(&version);
-    if (!create || !list_layers || version < VK_API_VERSION_1_2) { error = "the Vulkan loader is older than 1.2"; return false; }
+    if (!create || !list_layers || version < VK_API_VERSION_1_2) { error = "the Vulkan loader is older than 1.2"; return VK_NULL_HANDLE; }
 
     uint32_t count = 0;
     const char* const* wanted = SDL_Vulkan_GetInstanceExtensions(&count);
-    if (!wanted) { error = SDL_GetError(); return false; }
+    if (!wanted) { error = SDL_GetError(); return VK_NULL_HANDLE; }
     std::vector<const char*> extensions(wanted, wanted + count);
 
     constexpr const char* kValidation = "VK_LAYER_KHRONOS_validation";
@@ -228,15 +230,9 @@ bool VulkanCanvas::create_instance(std::string& error) {
         validate = std::ranges::any_of(layers, [](const auto& l) { return !std::strcmp(l.layerName, kValidation); });
         if (!validate) log::warn(Cat::Renderer, "PC2_VK_VALIDATION is set but {} is not installed", kValidation);
     }
-    VkDebugUtilsMessengerCreateInfoEXT messages{.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
-    messages.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
-    messages.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
-    messages.pfnUserCallback = on_message;
-    messages.pUserData = this;
     const VkBool32 on = VK_TRUE;
     const VkLayerSettingEXT setting{kValidation, "validate_sync", VK_LAYER_SETTING_TYPE_BOOL32_EXT, 1, &on};
     VkLayerSettingsCreateInfoEXT settings{.sType = VK_STRUCTURE_TYPE_LAYER_SETTINGS_CREATE_INFO_EXT};
-    settings.pNext = &messages;
     settings.settingCount = 1;
     settings.pSettings = &setting;
 
@@ -253,15 +249,29 @@ bool VulkanCanvas::create_instance(std::string& error) {
     }
     info.enabledExtensionCount = uint32_t(extensions.size());
     info.ppEnabledExtensionNames = extensions.data();
-    if (const VkResult r = create(&info, nullptr, &instance_); r != VK_SUCCESS) {
-        instance_ = VK_NULL_HANDLE;
+    if (const VkResult r = create(&info, nullptr, &instance); r != VK_SUCCESS) {
+        instance = VK_NULL_HANDLE;
         error = std::format("vkCreateInstance failed: VkResult {}", int(r));
-        return false;
+        return VK_NULL_HANDLE;
     }
+    dlopen("libvulkan.so.1", RTLD_NOW | RTLD_NODELETE); // SDL closes the loader with the last Vulkan window
+    return instance;
+}
+
+bool VulkanCanvas::create_surface(std::string& error) {
+    vk_.GetInstanceProcAddr = reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
+    if (!vk_.GetInstanceProcAddr) { error = SDL_GetError(); return false; }
+    instance_ = shared_instance(vk_.GetInstanceProcAddr, error);
+    if (!instance_) return false;
     if (!vk_.load_instance(instance_)) { error = "the Vulkan loader lacks core functions"; return false; }
-    if (validate) {
-        const auto make = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(vk_.GetInstanceProcAddr(instance_, "vkCreateDebugUtilsMessengerEXT"));
-        if (make) make(instance_, &messages, nullptr, &messenger_);
+    // Present only when the instance was created with validation.
+    if (const auto make = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(vk_.GetInstanceProcAddr(instance_, "vkCreateDebugUtilsMessengerEXT"))) {
+        VkDebugUtilsMessengerCreateInfoEXT messages{.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
+        messages.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
+        messages.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+        messages.pfnUserCallback = on_message;
+        messages.pUserData = this;
+        make(instance_, &messages, nullptr, &messenger_);
     }
     if (!SDL_Vulkan_CreateSurface(window_, instance_, nullptr, &surface_)) { error = SDL_GetError(); return false; }
     return true;
@@ -432,7 +442,7 @@ bool VulkanCanvas::create_objects(std::string& error) {
 }
 
 bool VulkanCanvas::init(bool allow_software, std::string& error) {
-    if (!create_instance(error) || !pick_device(allow_software, error) || !create_device(error) || !create_objects(error)) return false;
+    if (!create_surface(error) || !pick_device(allow_software, error) || !create_device(error) || !create_objects(error)) return false;
     VkPhysicalDeviceDriverProperties driver{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
     VkPhysicalDeviceProperties2 p{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
     p.pNext = &driver;
@@ -494,7 +504,7 @@ VulkanCanvas::Target* VulkanCanvas::target_for(VkFormat format) {
     VkPipelineMultisampleStateCreateInfo samples{.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
     samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
     const VkPipelineColorBlendAttachmentState blend{VK_TRUE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_SRC1_COLOR, VK_BLEND_OP_ADD,
-                                                    VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_SRC1_ALPHA, VK_BLEND_OP_ADD, 0xf};
+                                                    VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD, 0xf};
     VkPipelineColorBlendStateCreateInfo blends{.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
     blends.attachmentCount = 1;
     blends.pAttachments = &blend;
@@ -555,7 +565,6 @@ VulkanCanvas::~VulkanCanvas() {
         const auto destroy = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(vk_.GetInstanceProcAddr(instance_, "vkDestroyDebugUtilsMessengerEXT"));
         destroy(instance_, messenger_, nullptr);
     }
-    if (vk_.DestroyInstance) vk_.DestroyInstance(instance_, nullptr);
 }
 
 // ---------------------------------------------------------------------------------------------------- images and memory

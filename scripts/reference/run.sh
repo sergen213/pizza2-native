@@ -55,9 +55,11 @@ export DISPLAY
 # Sound: a private PipeWire whose only device is a null sink. The policy profile keeps WirePlumber off real hardware.
 if [ -z "${PC2_REF_NO_AUDIO:-}" ] && command -v pipewire-pulse >/dev/null; then
     { pipewire & wireplumber --profile=policy & pipewire-pulse & } >"$XDG_RUNTIME_DIR/pipewire.log" 2>&1 8>&-
-    for _ in {1..60}; do pactl info >/dev/null 2>&1 && break; sleep 0.05; done
-    pactl load-module module-null-sink sink_name=pc2ref rate=44100 channels=2 >/dev/null
-    pactl set-default-sink pc2ref
+    for _ in {1..100}; do
+        pactl load-module module-null-sink sink_name=pc2ref rate=44100 channels=2 >/dev/null 2>&1 && break
+        sleep 0.05
+    done
+    for _ in {1..100}; do pactl set-default-sink pc2ref 2>/dev/null && break; sleep 0.05; done
 fi
 
 unset WAYLAND_DISPLAY

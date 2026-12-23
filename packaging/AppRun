@@ -8,6 +8,6 @@
 bin="$(dirname "$(readlink -f "$0")")/usr/bin"
 case "${1-}" in
     '') exec "$bin/pizza2-launcher" ;;
-    --launcher) shift; exec "$bin/pizza2-launcher" "$@" ;;
+    --launcher) exec "$bin/pizza2-launcher" "$@" ;;
 esac
 exec "$bin/pizza2-native" "$@"

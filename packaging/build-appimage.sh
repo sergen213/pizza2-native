@@ -95,11 +95,11 @@ PATCHELF=$build/bin/patchelf python3 "$root/packaging/bundle_runtime.py" "$appdi
 
 # ---- desktop files, icon, notices ------------------------------------------------------------------------
 install -m755 "$root/packaging/AppRun" "$appdir/AppRun"
-install -Dm644 "$root/packaging/$app_id.desktop" "$appdir/usr/share/applications/$app_id.desktop"
+install -Dm644 "$root/packaging/pizza2-native.desktop" "$appdir/usr/share/applications/pizza2-native.desktop"
 install -Dm644 "$root/packaging/$app_id.metainfo.xml" "$appdir/usr/share/metainfo/$app_id.appdata.xml"
 icon=$root/packaging/icon/pizza2-native.svg
 install -Dm644 "$icon" "$appdir/usr/share/icons/hicolor/scalable/apps/pizza2-native.svg"
-ln -s "usr/share/applications/$app_id.desktop" "$appdir/$app_id.desktop"
+ln -s usr/share/applications/pizza2-native.desktop "$appdir/pizza2-native.desktop"
 if command -v rsvg-convert >/dev/null; then # many file managers show only PNG thumbnails
     mkdir -p "$appdir/usr/share/icons/hicolor/256x256/apps"
     rsvg-convert -w 256 -h 256 "$icon" -o "$appdir/usr/share/icons/hicolor/256x256/apps/pizza2-native.png"
@@ -122,7 +122,7 @@ if [[ -n $art ]]; then
 fi
 
 # ---- checks ----------------------------------------------------------------------------------------------
-if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$root/packaging/$app_id.desktop"; fi
+if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$root/packaging/pizza2-native.desktop"; fi
 if command -v appstreamcli >/dev/null; then appstreamcli validate --no-net "$root/packaging/$app_id.metainfo.xml" >&2; fi
 for program in pizza2-native pizza2-launcher innoextract; do # the loader must accept the patched files
     if ldd "$appdir/usr/bin/$program" | grep 'not found' >&2; then die "$program has unresolved libraries"; fi

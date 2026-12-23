@@ -58,6 +58,6 @@ read for facts or approach; *rejected* = looked suitable and is not.
 | Component | Source | Licence | Purpose | Adaptation needed | Decision |
 |---|---|---|---|---|---|
 | Hook addresses | pc2fix `f1ad4484` `main.cpp`, `types.h` | MIT | Timer, clock and window addresses | All checked against our executable | facts used, no code copied |
-| Function names | pc2fix `idapro/*.idc` | MIT | About 200 function and data names for analysis | Imported into the private Ghidra project | reference |
+| Function names | pc2fix `idapro/*.idc` | MIT | About 1,800 function and data names, C library included | Imported into the private Ghidra project | reference |
 | Widescreen addresses | Jodkas-Patch `544a1b9b` `docs/WIDESCREEN_DE.md`, `CAMERA_BOUNDS_DE.md` | MIT | Camera, culling and clipping addresses for 1920×1080 | Confirm each one; other sizes were not tested there | reference |
 | Function names and formats | openpizza2 `3c006252` | **none** | 3,029 names, save schema | – | facts only; copying is not allowed |

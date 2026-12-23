@@ -1,0 +1,9 @@
+{"about": "Types the original's own debug sequence Ctrl+S,T,O,L,P (0x57C5B4 becomes 1); F9 then toggles the fast clock.",
+ "steps": [
+  ["chord", "Control_L", "s"],
+  ["chord", "Control_L", "t"],
+  ["chord", "Control_L", "o"],
+  ["chord", "Control_L", "l"],
+  ["chord", "Control_L", "p"],
+  ["peek", "debug-keys", "0x57C5B4"]
+]}

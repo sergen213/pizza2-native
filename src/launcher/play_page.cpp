@@ -6,10 +6,24 @@
 namespace pc2::launcher {
 struct Play { Q_DECLARE_TR_FUNCTIONS(PlayPage) };
 
+namespace {
+// The picture takes the height the settings below it leave free.
+class PlayView : public Page {
+public:
+    PlayView() : Page({}), hero(new Hero) { hero->setFixedHeight(268); body->addWidget(hero); }
+    Hero* hero;
+protected:
+    void resizeEvent(QResizeEvent* e) override {
+        Page::resizeEvent(e);
+        const int others = widget()->layout()->heightForWidth(e->size().width()) - hero->height();
+        hero->setFixedHeight(std::clamp(e->size().height() - others, std::max(230, hero->minimumSizeHint().height()), 480));
+    }
+};
+} // namespace
+
 QWidget* make_play_page(Context& context) {
-    auto* page = new Page({});
-    auto* hero = new Hero;
-    hero->setMinimumHeight(268);
+    auto* page = new PlayView;
+    auto* hero = page->hero;
     auto* inside = new QVBoxLayout(hero);
     inside->setContentsMargins(30, 22, 30, 24);
     inside->setSpacing(8);
@@ -30,10 +44,6 @@ QWidget* make_play_page(Context& context) {
     inside->addSpacing(8);
     inside->addWidget(play, 0, Qt::AlignLeft);
     inside->addStretch(1);
-    hero->setMaximumHeight(430);
-    hero->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
-    page->body->addWidget(hero, 1);
-    page->fill_height();
 
     page->body->addWidget(text_label(Play::tr("How it looks"), "section"));
     page->body->addWidget(make_profile_cards(context));

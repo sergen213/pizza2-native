@@ -13,7 +13,7 @@ using namespace pc2::launcher;
 namespace {
 InstallerApi native_installer() {
     return {installer::inspect, installer::import_gog, installer::repair, installer::validate, installer::list_installations,
-            installer::detect_external, installer::register_directory, installer::remove_stale_staging};
+            installer::detect_external, installer::register_directory};
 }
 
 // Beside the launcher when installed; build trees keep every program in its module's directory.

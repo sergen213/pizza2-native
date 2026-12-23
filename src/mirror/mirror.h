@@ -1,28 +1,60 @@
 #pragma once
 // High-resolution mirror of the game's software drawing (docs/draw-hooks.md). Hooks on the drawing functions record
-// what is drawn, in order, per destination; the main thread replays it on GPU layers at `scale` times the guest
-// resolution, using replacement art where available. The original code always runs too, so guest state and pixel
-// reads are unaffected, and anything the recorder cannot express is uploaded from the guest's own pixels.
+// what is drawn, in order, per destination; a worker thread replays it in software at the original size and checks the
+// result against the guest's own picture, and turns it into GPU operations that the main thread runs on layers of
+// `scale` times the guest resolution, using replacement art where available. The original code always runs too, so
+// guest state and pixel reads are unaffected. Whatever the replay does not reproduce is uploaded from the guest's pixels.
+//
+// Replacement art: <art_dir>/index.json and PNG files.
+//   {"schema": 1,
+//    "images": {"<hash>": {"file": "ab/<hash>.png", "scale": 4, "w": 62, "h": 251, "name": "mauerbogen.spr"}},
+//    "glyphs": {"<hash>": {"file": "..."}},
+//    "wide":   {"<hash>": [{"file": "...", "rect": [x, y, w, h]}]}}
+// <hash> is formats::content_hash (glyphs: mirror::glyph_hash in art.h) as 16 hexadecimal digits. Only "file" and "rect"
+// are required. PNGs have straight alpha and any size; they cover the rectangle of the original image. "wide" lists art
+// around a full-screen picture, placed in guest pixels relative to that picture.
+#include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <string>
+#include <vector>
 #include "renderer/canvas.h"
 
 namespace pc2::mirror {
-struct Options { std::filesystem::path art_dir; int screen_width = 800, screen_height = 600; bool verify = false; };
-bool install(const Options&, std::string& error);     // before the game starts
+struct Options {
+    std::filesystem::path art_dir;                    // may be empty or missing: original pixels only
+    int screen_width = 800, screen_height = 600;
+    bool verify = false;                              // log every difference between replay and guest picture
+    std::function<void()> on_ready;                   // worker thread: Player::update() has something new
+};
+// After the game image is loaded and before it starts. Fails without changing anything when the code is not the known version.
+bool install(const Options&, std::string& error);
 
 // Guest thread: called by DirectDraw when the primary changed; publishes everything recorded so far as one frame.
-void publish_frame(const uint16_t* pixels, int pitch);
+void publish_frame(const uint16_t* pixels, int width, int height, int pitch); // pitch in pixels
 
-struct Stats { uint64_t frames = 0, draws = 0, replaced = 0, uploads = 0, fallbacks = 0; double replay_ms = 0; std::string mismatch; };
-// Main thread.
+struct Stats {
+    uint64_t frames = 0, iso_frames = 0, draws = 0, replaced = 0; // recorded draws, and those shown with replacement art
+    uint64_t uploads = 0;                             // rectangles taken from guest pixels by design (films, raw writers)
+    uint64_t fallbacks = 0;                           // rectangles corrected because the replay differed
+    uint64_t fallback_pixels = 0;
+    double record_ms = 0, worker_ms = 0, replay_ms = 0; // recent averages: guest thread per frame, worker per frame, update()
+    std::string mismatch;                             // last difference
+};
+Stats recorder_stats();                               // any thread, also without a Player
+
+// Main thread. At most one at a time; a new one starts from the current guest picture.
 class Player {
 public:
     Player(Canvas&, int scale);
     ~Player();
-    LayerId update();                                 // replays newly published frames; returns the screen layer (0 = nothing yet)
+    LayerId update();                                 // runs newly published work; returns the screen layer (0 = nothing yet)
     int scale() const;
     Stats stats() const;
+    // Art around the full-screen picture now shown; empty for other screens. dest is in guest pixels.
+    struct Backdrop { TextureId texture = 0; RectF source; RectF dest; };
+    std::vector<Backdrop> backdrop() const;
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

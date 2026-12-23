@@ -51,6 +51,7 @@ Qt 6 SVG: qt6-svg
 Qt 6 translations: qt6-tools
 OpenSSL: openssl
 zlib: zlib|zlib-ng-compat
+PNG: libpng
 JSON: nlohmann-json
 Vulkan headers: vulkan-headers
 Vulkan memory allocator: vulkan-memory-allocator
@@ -81,6 +82,7 @@ Qt 6 translations: qt6-tools-dev
 Qt 6 on Wayland: qt6-wayland
 OpenSSL: libssl-dev
 zlib: zlib1g-dev
+PNG: libpng-dev
 JSON: nlohmann-json3-dev
 Vulkan headers: libvulkan-dev
 Vulkan memory allocator: libvulkan-memory-allocator-dev
@@ -113,6 +115,7 @@ Qt 6 translations: qt6-qttools-devel
 Qt 6 on Wayland: qt6-qtwayland
 OpenSSL: openssl-devel
 zlib: zlib-ng-compat-devel|zlib-devel
+PNG: libpng-devel
 JSON: json-devel
 Vulkan headers: vulkan-headers
 Vulkan memory allocator: VulkanMemoryAllocator-devel
@@ -145,7 +148,7 @@ installed() {
 available() {
     case $family in
         arch) pacman -Si "$1" ;;
-        debian) [[ -n $(apt-cache policy "$1" 2>/dev/null | sed -n 's/^ *Candidate: \([^(]\)/\1/p') ]] ;;
+        debian) [[ $(apt-cache policy "$1" 2>/dev/null) == "$1:"*Candidate:\ [^\(]* ]] ;; # apt also matches names as patterns
         fedora) dnf -q info "$1" ;;
     esac >/dev/null 2>&1
 }
@@ -174,6 +177,10 @@ while IFS= read -r line; do
     if [[ -n $found ]]; then
         note=; [[ $found == "${candidates[0]}" ]] || note=" (instead of ${candidates[0]})"
         printf '  ok       %-26s %s%s\n' "$purpose" "$found" "$note"
+        continue
+    fi
+    if [[ $purpose == SDL3 ]] && sdl_ok; then
+        printf '  ok       %-26s from upstream\n' "$purpose"
         continue
     fi
     for package in "${candidates[@]}"; do available "$package" && { offer=$package; break; }; done
@@ -255,4 +262,11 @@ if ! sdl_ok; then
     rm -rf "$work"
     sdl_ok
 fi
-echo "Ready. Build with scripts/build.sh"
+qt=$(pkg-config --modversion Qt6Core 2>/dev/null || echo 0)
+if at_least 6.5 "$qt"; then
+    echo "Ready. Build with scripts/build.sh"
+else
+    echo "Qt $qt is older than 6.5, which the launcher needs. Without the launcher:"
+    echo "  scripts/build.sh -- -DPC2_BUILD_LAUNCHER=OFF"
+    echo "With it: packaging/build-in-container.sh, which brings Qt 6.8"
+fi

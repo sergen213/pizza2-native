@@ -8,10 +8,10 @@
 namespace pc2::installer {
 enum class ExitCode : int {
     Ok = 0,
-    Failed = 1,             // I/O or extraction error
+    Failed = 1,             // I/O error, or damaged data found while extracting
     Usage = 2,
     NotFound = 3,           // no such file, directory or installation
-    BadInstaller = 4,       // not GOG's Pizza Connection 2, damaged, or parts missing
+    BadInstaller = 4,       // not Pizza Connection 2, incomplete, parts missing, or unsafe names
     NoSpace = 5,
     AlreadyImported = 6,
     Invalid = 7,            // validation found missing or damaged files

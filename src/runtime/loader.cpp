@@ -102,7 +102,9 @@ std::optional<Module> load_module(const std::filesystem::path& path, bool is_dll
     m.base = opt.image_base;
     void* want = ptr(m.base);
     void* got = m.base >= kArenaBase && m.base < kArenaEnd ? (alloc_pages(m.size, true, m.base) ? want : MAP_FAILED)
-              : mmap(want, m.size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+              : m.base >= kImageBase && m.base + m.size <= kCodeBase && !is_dll
+              ? mmap(want, m.size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) // replaces the placeholder
+              : MAP_FAILED;
     if (got != want) {
         if (got != MAP_FAILED) munmap(got, m.size);
         if (!opt.dir[5].size) return bad("its fixed load address is occupied");

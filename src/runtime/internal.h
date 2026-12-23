@@ -32,6 +32,7 @@ uint32_t pc2_dispatch(Thread*, Regs*, uint32_t index);
 extern uint32_t pc2_has_fsgsbase;
 }
 
+constexpr addr kImageBase = 0x00400000;                          // up to kCodeBase: reserved for the main executable
 constexpr addr kCodeBase = 0x08000000, kCodeSize = 0x02000000;   // thunks, hook trampolines
 constexpr addr kArenaBase = 0x10000000, kArenaEnd = 0x7f000000;  // heap, stacks, TEBs, relocated DLLs
 constexpr uint32_t kTebThread = 0xf70;                           // TEB slot holding the Thread*

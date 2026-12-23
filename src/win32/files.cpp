@@ -1,7 +1,9 @@
 // The game's drive. Reads fall through from the writable overlay (saves, configuration) to the read-only installation;
 // every write goes to the overlay, so an original installation is never modified.
+#include "win32/files.h"
 #include "win32/internal.h"
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <deque>
 #include <fcntl.h>
@@ -72,12 +74,53 @@ uint32_t win_error(int e) {
 }
 bool fail(uint32_t e) { set_last_error(e); return false; }
 
+std::atomic<CommitCheck> g_commit_check{nullptr};
+
+fs::path partial_name(const fs::path& target) { return target.parent_path() / ("." + target.filename().string() + ".tmp"); }
+bool is_save(const std::string& rel) { return rel.size() > 5 && strncasecmp(rel.c_str(), "save\\", 5) == 0; }
+
 class FileObject final : public Object {
 public:
-    explicit FileObject(int f, std::string n) : fd(f), name(std::move(n)) {}
-    ~FileObject() override { if (fd >= 0) ::close(fd); }
+    explicit FileObject(int f, std::string n, fs::path t = {}) : fd(f), name(std::move(n)), target(std::move(t)) {}
+    ~FileObject() override {
+        if (!target.empty()) commit();
+        else if (fd >= 0) ::close(fd);
+    }
     int fd;
     std::string name;
+    fs::path target;             // replaced on close by the temporary file behind fd
+    bool failed = false;
+private:
+    void commit() {
+        const fs::path partial = partial_name(target);
+        std::string why;
+        std::error_code ec;
+        bool ok = !failed;
+        if (!ok) why = "writing failed";
+        if (::fsync(fd) != 0 && ok) { ok = false; why = std::strerror(errno); }
+        if (::close(fd) != 0 && ok) { ok = false; why = std::strerror(errno); }
+        if (const auto check = g_commit_check.load(); ok && check) ok = check(name, partial, why);
+        if (ok) {
+            // The previous generation stays as <name>.bak; the link keeps the old file in place until the rename.
+            const fs::path backup = target.string() + ".bak";
+            if (fs::exists(target, ec)) {
+                fs::remove(backup, ec);
+                fs::create_hard_link(target, backup, ec);
+                if (ec) fs::copy_file(target, backup, fs::copy_options::overwrite_existing, ec); // no links on FAT
+                if (ec) log::warn(Cat::Filesystem, "no backup of {}: {}", target.string(), ec.message());
+            }
+            fs::rename(partial, target, ec);
+            if (ec) { ok = false; why = ec.message(); }
+        }
+        if (!ok) {
+            fs::remove(partial, ec);
+            log::error(Cat::Filesystem, "{} was not saved: {}", target.string(), why);
+            g_host->message_box("The file could not be saved: " + target.filename().string() + "\n" + why + "\nThe previous version was kept.", "Pizza Connection 2", 0x10);
+            return;
+        }
+        if (const int d = ::open(target.parent_path().c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC); d >= 0) { ::fsync(d); ::close(d); }
+        log::info(Cat::Filesystem, "saved {}", target.string());
+    }
 };
 
 uint32_t CreateFileA(const char* name, uint32_t access, uint32_t, uint32_t, uint32_t disposition, uint32_t, uint32_t) {
@@ -92,7 +135,7 @@ uint32_t CreateFileA(const char* name, uint32_t access, uint32_t, uint32_t, uint
     auto real = existing(rel);
     if (real && fs::is_directory(*real)) { set_last_error(5); return kInvalidHandle; }
     int flags = O_CLOEXEC | (access & 0x40000000 ? (access & 0x80000000 ? O_RDWR : O_WRONLY) : O_RDONLY);
-    fs::path path;
+    fs::path path, final_path;
     if (write) {
         // 1 CREATE_NEW, 2 CREATE_ALWAYS, 3 OPEN_EXISTING, 4 OPEN_ALWAYS, 5 TRUNCATE_EXISTING
         if (disposition == 1 && real) { set_last_error(80); return kInvalidHandle; }
@@ -102,7 +145,8 @@ uint32_t CreateFileA(const char* name, uint32_t access, uint32_t, uint32_t, uint
         std::error_code ec;
         if (real && *real != *target && disposition != 2 && disposition != 5) fs::copy_file(*real, *target, ec); // copy up
         path = *target;
-        flags |= disposition == 3 ? 0 : O_CREAT;
+        if (is_save(rel) && (disposition == 2 || disposition == 5)) { final_path = path; path = partial_name(path); }
+        flags |= disposition == 3 || (disposition == 5 && final_path.empty()) ? 0 : O_CREAT;
         if (disposition == 2 || disposition == 5) flags |= O_TRUNC;
     } else {
         if (!real) { set_last_error(2); log::debug(Cat::Filesystem, "not found: {}", to_utf8(name)); return kInvalidHandle; }
@@ -112,7 +156,7 @@ uint32_t CreateFileA(const char* name, uint32_t access, uint32_t, uint32_t, uint
     if (fd < 0) { set_last_error(win_error(errno)); log::warn(Cat::Filesystem, "cannot open {}: {}", path.string(), std::strerror(errno)); return kInvalidHandle; }
     set_last_error(disposition == 2 || disposition == 4 ? (real ? 183 : 0) : 0);
     log::debug(Cat::Filesystem, "open {} {}", write ? "rw" : "r", path.string());
-    return handles().add(new FileObject(fd, rel));
+    return handles().add(new FileObject(fd, rel, std::move(final_path)));
 }
 uint32_t ReadFile(uint32_t h, void* buffer, uint32_t n, uint32_t* done, uint32_t) {
     auto f = handles().as<FileObject>(h);
@@ -135,7 +179,7 @@ uint32_t WriteFile(uint32_t h, const void* buffer, uint32_t n, uint32_t* done, u
     uint32_t total = 0;
     while (total < n) {
         const ssize_t r = ::write(f->fd, static_cast<const char*>(buffer) + total, n - total);
-        if (r < 0) { if (errno == EINTR) continue; log::error(Cat::Filesystem, "write {}: {}", f->name, std::strerror(errno)); return fail(win_error(errno)); }
+        if (r < 0) { if (errno == EINTR) continue; f->failed = true; log::error(Cat::Filesystem, "write {}: {}", f->name, std::strerror(errno)); return fail(win_error(errno)); }
         total += uint32_t(r);
     }
     if (done) *done = total;
@@ -279,6 +323,19 @@ uint32_t FileTimeToSystemTime(const uint64_t* in, SystemTime* s) {
     return 1;
 }
 } // namespace
+
+void set_commit_check(CommitCheck check) { g_commit_check = check; }
+void remove_partial_saves() {
+    const auto save = resolve_nocase(g_options.overlay_dir, "save");
+    std::error_code ec;
+    if (!save) return;
+    std::vector<fs::path> partial;
+    for (fs::recursive_directory_iterator it(*save, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+        if (name.starts_with('.') && name.ends_with(".tmp")) partial.push_back(it->path());
+    }
+    for (const auto& p : partial) { log::warn(Cat::Filesystem, "removing unfinished save {}", p.string()); fs::remove(p, ec); }
+}
 
 fs::path host_path(std::string_view guest, bool for_write) {
     std::string rel;

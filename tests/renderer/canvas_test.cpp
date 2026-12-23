@@ -67,7 +67,7 @@ struct Noise {
 class CanvasTest : public ::testing::TestWithParam<Mode> {
 protected:
     void SetUp() override {
-        WindowCanvas& c = canvases()[GetParam().name];
+        WindowCanvas& c = canvases()[GetParam().name]; // shared by all tests of a backend
         if (!c.canvas) c = open_canvas(GetParam(), {.title = "canvas test", .w = 640, .h = 480});
         ASSERT_TRUE(c.canvas) << c.error;
         canvas = c.canvas.get();
@@ -224,7 +224,8 @@ TEST_P(CanvasTest, BlendsTintedTranslucentSprites) {
             canvas->draw(id, draws);
             model.draw(draws[0], &texture);
             model.draw(draws[1], nullptr);
-            EXPECT_TRUE(layer_is(id, model, 1)) << "blend " << int(blend) << " tint " << std::hex << tint;
+            // Blend units may quantise both factors to 8 bits before the sum (observed on NVIDIA), hence 2.
+            EXPECT_TRUE(layer_is(id, model, blend == Blend::Opaque ? 1 : 2)) << "blend " << int(blend) << " tint " << std::hex << tint;
             canvas->destroy_layer(id);
         }
     canvas->destroy_texture(t);
@@ -485,7 +486,7 @@ TEST_P(CanvasTest, TheScreenShowsWhatReadWindowReports) {
     const char* session = std::getenv("PC2_HEADLESS_ID");
     if (!session || !std::strcmp(session, "offscreen") || std::system("command -v spectacle >/dev/null"))
         GTEST_SKIP() << "needs scripts/headless.sh with KWin and spectacle";
-    WindowCanvas c = open_canvas(GetParam(), {.title = "full screen", .mode = WindowMode::Borderless});
+    WindowCanvas c = open_canvas(GetParam(), {.title = "full screen", .mode = WindowMode::Borderless}); // next to the shared one
     ASSERT_TRUE(c.canvas) << c.error;
     SDL_SyncWindow(c.window);
     const LayerId id = c.canvas->create_layer(320, 200, 2);

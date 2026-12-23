@@ -14,6 +14,7 @@ import ctypes
 import json
 import os
 import pathlib
+import re
 import shlex
 import shutil
 import signal
@@ -207,6 +208,13 @@ class Player:
         self.key(name, False)
         time.sleep(0.1)
 
+    def do_chord(self, modifier, name):
+        self.key(modifier, True)
+        time.sleep(0.04)
+        self.do_key(name)
+        self.key(modifier, False)
+        time.sleep(0.04)
+
     def do_type(self, text):
         for letter in text:
             shifted = letter.isupper()
@@ -251,13 +259,20 @@ class Player:
         self.wait_for(lambda: self.clock() is not None, timeout, "game")
         self.note(event="game", clock=self.clock())
 
+    def do_wait_clock(self, season, quarter, timeout=240):
+        """Waits for a quarter (0..3) and a quarter of an hour (0..95) of the current year or later."""
+        def reached():
+            clock = self.clock()
+            return clock is not None and (clock["season"], clock["quarter"]) >= (season, quarter)
+        self.wait_for(reached, timeout, f"clock {season}/{quarter}")
+
     def wait_for(self, condition, timeout, what):
         end = time.monotonic() + timeout
         while time.monotonic() < end:
             if condition():
                 return
             time.sleep(0.02)
-        raise TimeoutError(f"{what} did not open")
+        raise TimeoutError(f"{what} was not reached")
 
     def clock(self):
         """(year, season, quarter of an hour, five-minute step) of the world clock 0x4DD300, or None."""
@@ -296,6 +311,61 @@ class Player:
     def do_peek(self, name, address, size=4):
         address = int(address, 0) if isinstance(address, str) else address
         self.note(event="peek", name=name, address=hex(address), value=self.peek(address, size).hex())
+
+    def usage(self):
+        ticks = os.sysconf("SC_CLK_TCK")
+        threads = {}
+        for task in pathlib.Path(f"/proc/{self.pid}/task").iterdir():
+            try:
+                fields = (task / "stat").read_text().rsplit(")", 1)[1].split()
+            except OSError:
+                continue
+            threads[int(task.name)] = (int(fields[11]) + int(fields[12])) / ticks
+        status = pathlib.Path(f"/proc/{self.pid}/status").read_text()
+        return threads, int(status.split("VmRSS:")[1].split()[0]) // 1024
+
+    def do_measure(self, name, seconds):
+        """CPU, memory, world clock and, with --trace +timestamp,+fps, presentation rate over the next seconds."""
+        log = self.out / "wine.log"
+        offset = log.stat().st_size if self.trace else 0
+        first_clock, (first, _) = self.clock(), self.usage()
+        start = time.monotonic()
+        time.sleep(seconds)
+        elapsed = time.monotonic() - start
+        last_clock, (last, memory) = self.clock(), self.usage()
+        used = {task: time_ - first.get(task, 0) for task, time_ in last.items()}
+        result = {"seconds": round(elapsed, 2), "threads": len(last), "rss_mib": memory,
+                  "cpu_percent": round(100 * sum(used.values()) / elapsed, 1),
+                  "busiest_threads_percent": sorted((round(100 * t / elapsed, 1) for t in used.values()), reverse=True)[:4]}
+        if first_clock and last_clock:
+            steps = [((c["year"] * 4 + c["season"]) * 96 + c["quarter"]) * 3 + c["step"] % 3
+                     for c in (first_clock, last_clock)]
+            result["game_minutes"] = 5 * (steps[1] - steps[0])
+            result["game_minutes_per_second"] = round(result["game_minutes"] / elapsed, 3)
+        if self.trace and "fps" in self.trace:
+            with open(log, "rb") as file:
+                file.seek(offset)
+                rates = [float(rate) for rate in re.findall(rb"approx ([0-9.]+)fps", file.read())]
+            result["fps"] = [min(rates), round(sum(rates) / len(rates), 1), max(rates)] if rates else None
+        self.note(event="measure", name=name, **result)
+
+    def do_latency(self, name, x0, y0, x1, y1, repeat=10):
+        """Time from moving the pointer from (x0,y0) to (x1,y1) until the picture around the target changes."""
+        times = []
+        for _ in range(repeat):
+            self.move(x0, y0)
+            time.sleep(0.5)
+            before = self.region(x1, y1)
+            start = time.monotonic()
+            self.move(x1, y1)
+            while time.monotonic() - start < 1:
+                if self.region(x1, y1) != before:
+                    times.append(round(1000 * (time.monotonic() - start), 1))
+                    break
+        self.note(event="latency", name=name, milliseconds=sorted(times), missed=repeat - len(times))
+
+    def region(self, x, y):
+        return self.root.get_image(max(0, x - 60), max(0, y - 16), 60, 16, X.ZPixmap, 0xFFFFFFFF).data
 
     def do_note(self, text):
         self.note(event="note", text=text)

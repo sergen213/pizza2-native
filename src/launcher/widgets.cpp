@@ -9,6 +9,7 @@
 #include <QPainterPath>
 #include <QResizeEvent>
 #include <QStyle>
+#include <QTimer>
 #include <QUrl>
 #include <QWheelEvent>
 #include "launcher/theme.h"
@@ -105,7 +106,7 @@ void Hero::paintEvent(QPaintEvent*) {
     const int art_height = std::min(height(), width() * 9 / 16);
     const QSize art(art_height * 16 / 9, art_height);
     if (art_.isNull() || art_.deviceIndependentSize().toSize() != art) art_ = svg_pixmap(":/art/oven.svg", art, devicePixelRatioF());
-    const int x = width() - art.width();
+    const int x = std::max(width() - art.width(), 190); // cut off on the right rather than run under the text
     p.drawPixmap(x, height() - art.height(), art_);
     QLinearGradient fade(x, 0, x + art.width() * 0.55, 0); // keeps text readable where it meets the picture
     fade.setColorAt(0, QColor("#241510"));
@@ -194,12 +195,9 @@ ProfileCard::ProfileCard(const QString& title, const QString& text, bool enhance
     setAccessibleDescription(text);
     setFocusPolicy(Qt::StrongFocus);
     setCursor(Qt::PointingHandCursor);
-    QSizePolicy policy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    policy.setHeightForWidth(true);
-    setSizePolicy(policy);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 }
-QSize ProfileCard::sizeHint() const { return {380, 118}; }
-int ProfileCard::heightForWidth(int width) const {
+int ProfileCard::height_at(int width) const {
     const int text_width = std::max(80, width - 14 - 128 - 16 - 36);
     const int text_height = fontMetrics().boundingRect(0, 0, text_width, 1000, Qt::TextWordWrap, description_).height();
     return std::max(118, 16 + 26 + text_height + 16);
@@ -248,6 +246,22 @@ void ProfileCard::paintEvent(QPaintEvent*) {
     if (on) { p.setPen(Qt::NoPen); p.setBrush(t.accent); p.drawEllipse(mark.adjusted(5, 5, -5, -5)); }
 }
 
+CardPair::CardPair(ProfileCard* first, ProfileCard* second) : layout_(new QBoxLayout(QBoxLayout::LeftToRight, this)), first_(first), second_(second) {
+    layout_->setContentsMargins(0, 0, 0, 0);
+    layout_->setSpacing(14);
+    layout_->addWidget(first, 1);
+    layout_->addWidget(second, 1);
+}
+void CardPair::resizeEvent(QResizeEvent* e) {
+    const int width = e->size().width();
+    const bool stacked = width < 640;
+    layout_->setDirection(stacked ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    const int card = stacked ? width : (width - layout_->spacing()) / 2;
+    const int height = std::max(first_->height_at(card), second_->height_at(card));
+    first_->setFixedHeight(height);
+    second_->setFixedHeight(height);
+}
+
 QColor tone_color(Tone tone) {
     switch (tone) {
     case Tone::Good: return theme().good;
@@ -258,7 +272,7 @@ QColor tone_color(Tone tone) {
     return theme().focus;
 }
 
-Banner::Banner(QWidget* parent) : QFrame(parent), icon_(new QLabel), text_(new QLabel), actions_(new QHBoxLayout) {
+Banner::Banner(QWidget* parent) : QFrame(parent), icon_(new QLabel), text_(new QLabel) {
     setObjectName("banner");
     auto* row = new QHBoxLayout(this);
     row->setContentsMargins(14, 11, 14, 11);
@@ -269,7 +283,6 @@ Banner::Banner(QWidget* parent) : QFrame(parent), icon_(new QLabel), text_(new Q
     text_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     row->addWidget(icon_, 0, Qt::AlignTop);
     row->addWidget(text_, 1);
-    row->addLayout(actions_);
     hide();
 }
 void Banner::show_message(Tone tone, const QString& headline, const QString& detail) {
@@ -279,15 +292,15 @@ void Banner::show_message(Tone tone, const QString& headline, const QString& det
     text_->setText("<b>" + headline.toHtmlEscaped() + "</b>" + (detail.isEmpty() ? QString() : "<br>" + detail.toHtmlEscaped().replace('\n', "<br>")));
     text_->setAccessibleName(headline + ". " + detail);
     show();
+    // The button that caused the message may be further down the page; wait for the new layout, then scroll up to it.
+    QTimer::singleShot(0, this, [this] {
+        for (auto* p = parentWidget(); p; p = p->parentWidget())
+            if (auto* area = qobject_cast<QScrollArea*>(p)) { area->ensureWidgetVisible(this, 0, 20); break; }
+    });
     QAccessibleEvent event(this, QAccessible::Alert);
     QAccessible::updateAccessibility(&event);
 }
 void Banner::clear() { hide(); }
-QPushButton* Banner::add_action(const QString& text) {
-    auto* b = new QPushButton(text);
-    actions_->addWidget(b);
-    return b;
-}
 
 Card::Card(const QString& title, QWidget* parent) : QFrame(parent), body(new QVBoxLayout(this)) {
     setObjectName("card");
@@ -340,10 +353,6 @@ Page::Page(const QString& title, const QString& subtitle, QWidget* parent) : QSc
         body->addLayout(head);
     }
     setWidget(content);
-}
-void Page::fill_height() {
-    outer_->setStretch(0, 1);
-    outer_->setStretch(1, 0);
 }
 void Page::resizeEvent(QResizeEvent* e) {
     const int side = std::max(e->size().width() < 700 ? 16 : 28, (e->size().width() - 1080) / 2);

@@ -1,5 +1,5 @@
 #version 450
-// Every draw goes through this shader and one dual-source blend state (dst = out_color + dst * out_keep), so neither
+// Every draw goes through this shader and one dual-source blend state (dst.rgb = out_color + dst * out_keep), so neither
 // blend mode, clip nor filter ends a batch. Images hold premultiplied, display-referred values.
 #ifdef VULKAN
 #define FLAT(n) layout(location = n) flat
@@ -101,24 +101,20 @@ void main() {
     position = v_map.xy + gl_FragCoord.xy * v_map.zw;
     kind = (v_data.x >> 4) & 7u;
     uint blend = (v_data.x >> 7) & 3u;
-    vec4 c = kind == SOLID    ? vec4(1.0)
-             : kind < STREAM  ? image_color()
-             : kind == STREAM ? vec4(stream_pixel(nearest_texel()), 1.0)
-                              : vec4(stream_smooth(), 1.0);
+    vec4 c = textureLod(images[0], clamp(position, v_bounds.xy, v_bounds.zw) / vec2(v_data.yz), v_lod);
+    if (blend != OPAQUE) c *= vec4(v_tint.rgb * v_tint.a, v_tint.a);
+    // Alpha is 1 and never blended: targets are opaque and must not drift.
     if (blend == OPAQUE) {
         out_color = vec4(c.rgb * v_tint.rgb, 1.0);
         out_keep = vec4(0.0);
-        return;
-    }
-    c *= vec4(v_tint.rgb * v_tint.a, v_tint.a);
-    if (blend == ALPHA) {
-        out_color = c;
+    } else if (blend == ALPHA) {
+        out_color = vec4(c.rgb, 1.0);
         out_keep = vec4(1.0 - c.a);
     } else if (blend == ADDITIVE) {
-        out_color = vec4(c.rgb, 0.0);
+        out_color = vec4(c.rgb, 1.0);
         out_keep = vec4(1.0);
     } else {
-        out_color = vec4(0.0);
+        out_color = vec4(0.0, 0.0, 0.0, 1.0);
         out_keep = vec4(1.0 - c.a + c.rgb, 1.0);
     }
 }

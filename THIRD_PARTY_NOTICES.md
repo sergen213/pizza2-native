@@ -1,0 +1,50 @@
+# Third-party notices
+
+pizza2-native is licensed under GPL-3.0 (see `LICENSE`). It contains no part of *Pizza Connection 2*.
+
+## Compiled into the programs
+
+| Component | Licence |
+|---|---|
+| [nlohmann/json](https://github.com/nlohmann/json) | MIT, © Niels Lohmann |
+| [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator) | MIT, © Advanced Micro Devices, Inc. |
+
+## Shared libraries
+
+| Component | Licence |
+|---|---|
+| [SDL 3](https://www.libsdl.org/) | zlib |
+| [Qt 6](https://www.qt.io/) (Widgets, Svg, Concurrent) | LGPL-3.0 |
+| [OpenSSL](https://www.openssl.org/) | Apache-2.0 |
+| [zlib](https://zlib.net/) | zlib |
+| [libpng](http://www.libpng.org/) | libpng-2.0 |
+
+The AppImage also contains libraries that these need. Each one is listed with version and licence in
+`usr/share/doc/pizza2-native/bundled-libraries.json`; the texts are in `usr/share/licenses`.
+
+## Separate programs in the AppImage
+
+| Component | Licence |
+|---|---|
+| [innoextract 1.9](https://constexpr.org/innoextract/), © Daniel Scharrer | zlib; contains Boost (BSL-1.0), liblzma (public domain), bzip2, zlib and libstdc++ (GPL-3.0 with runtime exception) |
+| [AppImage runtime](https://github.com/AppImage/type2-runtime) 20251108 | MIT; contains libfuse (LGPL-2.1), squashfuse (BSD-2-Clause), musl (MIT), zstd (BSD-3-Clause), zlib, mimalloc (MIT) |
+
+## MIT licence text (nlohmann/json, Vulkan Memory Allocator)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Knowledge, no code
+
+Addresses and names were cross-checked with [pc2fix](https://github.com/mallgrab/pc2fix) (MIT, © mallgrab) and
+[Jodkas Patch](https://github.com/JoDka22/Pizza-Connection-2-Jodkas-Patch) (MIT).

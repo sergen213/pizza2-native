@@ -78,6 +78,8 @@ bool init_memory() {
         if (p != MAP_FAILED) munmap(p, n);
         return false;
     };
+    // Placeholder for the fixed-base executable: graphics drivers also like low addresses and must not take it first.
+    if (!map(kImageBase, kCodeBase - kImageBase, PROT_NONE)) return false;
     if (!map(kCodeBase, kCodeSize, PROT_READ | PROT_WRITE | PROT_EXEC)) return false;
     if (!map(kArenaBase, kArenaEnd - kArenaBase, PROT_READ | PROT_WRITE)) return false;
     g_free_pages[kArenaBase] = kArenaEnd - kArenaBase;

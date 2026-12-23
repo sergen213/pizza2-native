@@ -1,3 +1,6 @@
+if(NOT TARGET pc2_launcher) # PC2_BUILD_LAUNCHER=OFF
+    return()
+endif()
 find_package(Qt6 REQUIRED COMPONENTS Test)
 add_executable(test_launcher test_saves.cpp test_ui.cpp)
 target_link_libraries(test_launcher PRIVATE pc2_launcher Qt6::Test GTest::gtest)

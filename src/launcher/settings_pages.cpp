@@ -101,16 +101,11 @@ QWidget* make_art_switch(Context& context) {
 }
 
 QWidget* make_profile_cards(Context& context) {
-    auto* box = new QWidget;
-    auto* grid = new QBoxLayout(QBoxLayout::LeftToRight, box);
-    grid->setContentsMargins(0, 0, 0, 0);
-    grid->setSpacing(14);
     auto* classic = new ProfileCard(P::tr("Classic"), P::tr("The game as it was in 2001: 4:3 picture, sharp pixels, original artwork."), false);
     auto* enhanced = new ProfileCard(P::tr("Enhanced"), P::tr("Fills a wide screen with smooth scaling and redrawn artwork. The rules of the game stay the same."), true);
     classic->setObjectName("classic");
     enhanced->setObjectName("enhanced");
-    grid->addWidget(classic, 1);
-    grid->addWidget(enhanced, 1);
+    auto* box = new CardPair(classic, enhanced);
     // Clicking the active card must not toggle it off, so the check mark always comes from the settings.
     const auto refresh = [&context, classic, enhanced] {
         const Profile p = profile_of(context.settings.get());
@@ -215,7 +210,7 @@ QWidget* make_gameplay_page(Context& context) {
     auto* start = new Card(P::tr("Start"));
     auto* skip = bind_toggle(context, &Settings::skip_launcher);
     skip->setObjectName("skip_launcher");
-    start->add_row(P::tr("Start the game directly"), P::tr("Skips this launcher. To see it again, start pizza2-launcher with --launcher."), skip);
+    start->add_row(P::tr("Start the game directly"), P::tr("Skips this launcher. To see it again, start pizza2-launcher with --launcher.").replace("--launcher", QString(u"-\u2060-\u2060launcher") /* no line break inside */), skip);
     start->add_row(P::tr("Game language"), P::tr("Set by your copy of the game. The language of this launcher does not change it."), nullptr);
     page->body->addWidget(start);
     return page;

@@ -296,6 +296,7 @@ void post_key(uint32_t vk, uint32_t scan, bool extended, bool down, bool repeat)
 void post_text(std::string_view utf8) {
     for (const char c : to_cp1252(utf8)) if (uint8_t(c) >= 32) post({g_hwnd, WM_CHAR, uint8_t(c), 1, now_ms(), g_mouse_x, g_mouse_y});
 }
+void post_control_char(uint32_t c) { post({g_hwnd, WM_CHAR, c, 1, now_ms(), g_mouse_x, g_mouse_y}); }
 void post_focus(bool focused) {
     if (!focused) for (auto& k : g_keys) k = false;
     // The game must not see a deactivation: it would stop presenting while the simulation continues (0x5244f5).

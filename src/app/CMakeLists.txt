@@ -1,0 +1,6 @@
+find_package(nlohmann_json REQUIRED)
+add_library(pc2_app STATIC display.cpp overlay.cpp options.cpp diagnostics.cpp session.cpp script.cpp frame_store.cpp keys.cpp)
+target_link_libraries(pc2_app PUBLIC pc2_win32 pc2_game pc2_mirror pc2_renderer pc2_audio pc2_formats pc2_installer pc2_core SDL3::SDL3 nlohmann_json::nlohmann_json)
+add_executable(pizza2-native main.cpp)
+target_link_libraries(pizza2-native PRIVATE pc2_app)
+install(TARGETS pizza2-native RUNTIME)

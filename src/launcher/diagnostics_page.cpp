@@ -158,7 +158,8 @@ private:
         QStringList counts;
         for (const auto s : kStatuses) if (const int n = report.count(s)) counts << QString("%1 %2").arg(n).arg(status_name(s));
         const int failed = report.count(TestStatus::Fail), passed = report.count(TestStatus::Pass), total = int(report.tests.size());
-        const bool bad_exit = r.crashed || (r.exit_code != 0 && failed == 0);
+        // The game exits with 1 for failed and 2 for blocked tests; any other mix means the report is not the whole story.
+        const bool bad_exit = r.crashed || (r.exit_code != 0 && failed == 0 && report.count(TestStatus::Blocked) == 0);
         if (bad_exit) counts << (r.crashed ? tr("The program stopped unexpectedly after writing its report.") : tr("The program returned error code %1.").arg(r.exit_code));
         if (failed) banner_->show_message(Tone::Bad, tr("%n tests failed", nullptr, failed), counts.join(", "));
         else if (passed == total && !bad_exit) banner_->show_message(Tone::Good, tr("All tests passed"), counts.join(", "));

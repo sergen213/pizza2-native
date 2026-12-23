@@ -13,7 +13,6 @@ struct InstallerApi {
     std::function<std::vector<installer::Installation>(const Paths&)> list_installations;
     std::function<std::vector<installer::Installation>()> detect_external;
     std::function<installer::Result(const Paths&, const std::filesystem::path& game_dir)> register_directory;
-    std::function<bool(const Paths&)> remove_stale_staging;
 };
 
 struct Services {

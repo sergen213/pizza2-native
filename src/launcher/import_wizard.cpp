@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QLineEdit>
+#include <QLocale>
 #include <QMimeData>
 #include <QProgressBar>
 #include <QStandardPaths>
@@ -53,13 +54,14 @@ ImportWizard::ImportWizard(Context& context, QWidget* parent) : QWidget(parent),
     layout->setContentsMargins(0, 8, 0, 0);
     layout->setSpacing(0);
     auto* strip = new QHBoxLayout;
-    strip->setContentsMargins(24, 0, 24, 0);
-    strip->setSpacing(10);
+    strip->setContentsMargins(8, 0, 8, 0);
+    strip->setSpacing(8);
     strip->addStretch(1);
     const QStringList names{tr("Choose"), tr("Check"), tr("Import"), tr("Play")};
     for (int i = 0; i < names.size(); ++i) {
-        if (i) { auto* dash = new QFrame; dash->setObjectName("line"); dash->setFixedWidth(28); strip->addWidget(dash); }
+        if (i) { auto* dash = new QFrame; dash->setObjectName("line"); dash->setFixedWidth(16); strip->addWidget(dash); }
         auto* label = new QLabel(QString("%1  %2").arg(i + 1).arg(names[i]));
+        label->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Preferred);
         steps_.push_back(label);
         strip->addWidget(label);
     }
@@ -266,7 +268,11 @@ void ImportWizard::show_info(const installer::InstallerInfo& info) {
     source_banner_->clear();
     info_ = info;
     QStringList languages, facts;
-    for (const auto& l : info.languages) languages << QString::fromStdString(l);
+    for (const auto& l : info.languages) { // "en-US" as GOG names it
+        const QString code = QString::fromStdString(l);
+        const auto language = QLocale(code).language();
+        languages << (language == QLocale::C ? code : QLocale::languageToString(language));
+    }
     facts << QString::fromStdString(info.title) << tr("File: %1 (%2)").arg(qs(info.path.filename()), human_size(info.file_size));
     if (!info.setup_version.empty()) facts << tr("Game version: %1").arg(QString::fromStdString(info.setup_version));
     if (!languages.isEmpty()) facts << tr("Languages: %1").arg(languages.join(", "));

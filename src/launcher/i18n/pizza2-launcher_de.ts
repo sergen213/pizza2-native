@@ -646,6 +646,10 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <source> (damaged)</source>
         <translation> (beschädigt)</translation>
     </message>
+    <message>
+        <source> (in the game folder)</source>
+        <translation> (im Spielordner)</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPages</name>
@@ -1045,15 +1049,15 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
     </message>
     <message>
         <source>Choose</source>
-        <translation>Auswählen</translation>
+        <translation>Auswahl</translation>
     </message>
     <message>
         <source>Check</source>
-        <translation>Prüfen</translation>
+        <translation>Prüfung</translation>
     </message>
     <message>
         <source>Import</source>
-        <translation>Importieren</translation>
+        <translation>Import</translation>
     </message>
     <message>
         <source>Play</source>

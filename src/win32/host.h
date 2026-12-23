@@ -39,6 +39,7 @@ void post_mouse_button(Button, bool down, int x, int y);
 void post_mouse_wheel(int delta, int x, int y);              // 120 per notch
 void post_key(uint32_t vk, uint32_t scancode, bool extended, bool down, bool repeat);
 void post_text(std::string_view utf8);
+void post_control_char(uint32_t c);                          // Ctrl+letter, 1..26
 void post_focus(bool focused);
 void post_close();
 bool window_ready();

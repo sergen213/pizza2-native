@@ -72,8 +72,23 @@ TEST_F(Saves, ImportAcceptsTheGamesFolderItselfAndRefusesItsOwn) {
     EXPECT_EQ(import_saves(original, saves).imported.size(), 1u);
     EXPECT_EQ(import_saves(saves, saves).error, SaveError::SameFolder);
     EXPECT_EQ(import_saves(saves / "games", saves).error, SaveError::SameFolder);
+    fs::create_directories(saves.parent_path() / "saves/save");
+    EXPECT_EQ(import_saves(saves, saves / "save").error, SaveError::SameFolder); // the folder around it
     fs::create_directories(temp.path / "nothing");
     EXPECT_EQ(import_saves(temp.path / "nothing", saves).error, SaveError::NothingFound);
+}
+
+TEST_F(Saves, SavesInTheGameFolderAreListedAndNeverHidden) {
+    const fs::path in_game = temp.path / "game/save";
+    put(in_game / "games/save_000.piz", save_bytes("in game", "p", 1));
+    put(in_game / "games/save_001.piz", save_bytes("shadowed", "p", 2));
+    put(saves / "games/SAVE_001.piz", save_bytes("own", "p", 3));
+    put(original / "save_000.piz", save_bytes("imported", "p", 4));
+    ASSERT_TRUE(import_saves(original, saves, in_game));
+    std::vector<std::pair<std::string, bool>> seen;
+    for (const auto& s : list_saves(saves, in_game)) seen.emplace_back(s.header->title, s.in_game_folder);
+    EXPECT_EQ(seen, (std::vector<std::pair<std::string, bool>>{{"imported", false}, {"own", false}, {"in game", true}}));
+    EXPECT_TRUE(fs::exists(saves / "games/save_002.piz"));
 }
 
 TEST_F(Saves, ListPutsTheNewestGameFirst) {
