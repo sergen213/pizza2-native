@@ -79,7 +79,9 @@ public:
     virtual void copy_layer(LayerId dst, int dx, int dy, LayerId src, Rect src_rect) = 0; // dst may equal src
     virtual void draw(LayerId dst, std::span<const SpriteDraw>) = 0;
 
-    virtual void present(std::span<const PresentQuad>) = 0; // clears to black, draws in order, swaps. A window that shows nothing is skipped
+    // Clears to black, draws in order, swaps. Vsync paces only a visible window: hidden, minimised or covered, this may
+    // return at once or take up to 0.1 s, so limit the frame rate yourself as well.
+    virtual void present(std::span<const PresentQuad>) = 0;
     virtual void resize() = 0;                               // window pixel size changed (also noticed by present)
     virtual void set_vsync(bool) = 0;
     // RGBA8 of the last present. The quads are composed again, so call it before drawing the next frame.

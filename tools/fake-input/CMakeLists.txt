@@ -1,0 +1,12 @@
+# Test tool; built only where the Wayland development files exist.
+find_program(WAYLAND_SCANNER wayland-scanner)
+find_library(WAYLAND_CLIENT wayland-client)
+if(NOT WAYLAND_SCANNER OR NOT WAYLAND_CLIENT)
+    return()
+endif()
+set(xml ${CMAKE_CURRENT_SOURCE_DIR}/fake-input.xml)
+add_custom_command(OUTPUT fake-input-client.h COMMAND ${WAYLAND_SCANNER} client-header ${xml} fake-input-client.h DEPENDS ${xml})
+add_custom_command(OUTPUT fake-input.c COMMAND ${WAYLAND_SCANNER} private-code ${xml} fake-input.c DEPENDS ${xml})
+add_executable(pc2-fake-input main.c ${CMAKE_CURRENT_BINARY_DIR}/fake-input-client.h ${CMAKE_CURRENT_BINARY_DIR}/fake-input.c)
+target_include_directories(pc2-fake-input PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(pc2-fake-input PRIVATE ${WAYLAND_CLIENT} m)

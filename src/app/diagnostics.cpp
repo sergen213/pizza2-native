@@ -24,7 +24,11 @@ namespace {
 std::string first_line(const char* file, std::string_view key) {
     std::ifstream in(file);
     for (std::string l; std::getline(in, l);)
-        if (l.starts_with(key)) { const auto c = l.find_first_of(":="); return c == l.npos ? l : l.substr(l.find_first_not_of(" \t\"", c + 1)); }
+        if (l.starts_with(key)) { 
+            const auto c = l.find_first_of(":=");
+            const auto from = c == l.npos ? c : l.find_first_not_of(" \t\"", c + 1);
+            return from == l.npos ? l : l.substr(from, l.find_last_not_of(" \t\"") - from + 1);
+        }
     return "unknown";
 }
 void check(std::vector<TestResult>& out, std::string name, const std::function<std::pair<std::string, std::string>()>& f) {
@@ -103,7 +107,7 @@ int self_test(const Settings& s, const Paths& paths, const fs::path& json) {
         audio::Mixer m;
         std::string e;
         if (!m.open(s.audio_device, e)) return {"BLOCKED", e};
-        SDL_Delay(150);
+        for (int i = 0; i < 100 && !m.mixed_frames(); ++i) SDL_Delay(10);
         return {m.mixed_frames() > 0 ? "PASS" : "FAIL", m.mixed_frames() ? "" : "the device does not request samples"};
     });
     check(t, "save_directory", [&]() -> std::pair<std::string, std::string> {

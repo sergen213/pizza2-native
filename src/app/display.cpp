@@ -172,6 +172,7 @@ void Display::pointer(double px, double py) {
     move_guest(std::floor((px - l.x) / l.scale) + l.view_x, std::floor((py - l.y) / l.scale));
 }
 void Display::button(win32::Button b, bool down) {
+    log::debug(log::Cat::Input, "button {} {} at {:.1f},{:.1f}", int(b), down ? "down" : "up", guest_x_, guest_y_);
     win32::post_mouse_button(b, down, int(guest_x_), int(guest_y_));
     if (b == win32::Button::Right) { // the original recentres the pointer on every move while the map is dragged
         relative_ = down;

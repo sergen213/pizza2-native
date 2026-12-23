@@ -138,6 +138,8 @@ void* thread_main(void* arg) {
 }
 
 uint32_t spawn(addr entry, addr param, uint32_t stack, bool suspended, uint32_t* id, bool is_main, std::vector<std::pair<addr, addr>> dlls) {
+    if (!init_memory()) return 0;
+    init_thunks();
     auto* t = new Thread;
     t->id = g_next_id.fetch_add(4);
     t->entry = entry; t->param = param;
