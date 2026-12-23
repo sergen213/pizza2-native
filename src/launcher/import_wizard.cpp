@@ -78,12 +78,16 @@ ImportWizard::~ImportWizard() { if (progress_) progress_->cancel = true; }
 
 void ImportWizard::go(Step step) {
     pages_->setCurrentIndex(step);
+    mark_step(step);
+    emit step_changed(step);
+}
+
+void ImportWizard::mark_step(int step) {
     for (int i = 0; i < int(steps_.size()); ++i) {
         const auto& t = theme();
         steps_[size_t(i)]->setStyleSheet(QString("padding: 5px 12px; border-radius: 13px; font-weight: %1; color: %2; background: %3;")
             .arg(i == step ? 700 : 500).arg((i == step ? t.on_accent : i < step ? t.good : t.muted).name(), i == step ? t.accent.name() : "transparent"));
     }
-    emit step_changed(step);
 }
 
 QWidget* ImportWizard::build_source() {
@@ -254,9 +258,8 @@ void ImportWizard::open_setup(const QString& file) {
 }
 
 void ImportWizard::show_info(const installer::InstallerInfo& info) {
-    if (!info.is_inno || !info.is_pizza2) {
-        source_banner_->show_message(Tone::Bad, error_headline(info.is_inno ? installer::Error::NotPizza2 : installer::Error::NotInno),
-                                     QString::fromStdString(info.error.empty() ? info.path.native() : info.error));
+    if (info.code != installer::Error::None && info.code != installer::Error::MissingBin) {
+        source_banner_->show_message(Tone::Bad, error_headline(info.code), QString::fromStdString(info.error));
         go(Source);
         return;
     }
@@ -265,7 +268,7 @@ void ImportWizard::show_info(const installer::InstallerInfo& info) {
     QStringList languages, facts;
     for (const auto& l : info.languages) languages << QString::fromStdString(l);
     facts << QString::fromStdString(info.title) << tr("File: %1 (%2)").arg(qs(info.path.filename()), human_size(info.file_size));
-    if (!info.setup_version.empty()) facts << tr("Installer version: %1").arg(QString::fromStdString(info.setup_version));
+    if (!info.setup_version.empty()) facts << tr("Game version: %1").arg(QString::fromStdString(info.setup_version));
     if (!languages.isEmpty()) facts << tr("Languages: %1").arg(languages.join(", "));
     if (!info.bin_files.empty()) facts << tr("Data files found: %1").arg(info.bin_files.size());
     check_facts_->setText(facts.join('\n'));
@@ -273,8 +276,7 @@ void ImportWizard::show_info(const installer::InstallerInfo& info) {
         QStringList missing;
         for (const auto& b : info.missing_bin_files) missing << qs(b.filename());
         check_banner_->show_message(Tone::Bad, error_headline(installer::Error::MissingBin), tr("Put these files next to the installer, then choose it again:\n%1").arg(missing.join('\n')));
-    } else if (!info.error.empty()) check_banner_->show_message(Tone::Bad, tr("This installer cannot be used"), QString::fromStdString(info.error));
-    else check_banner_->show_message(Tone::Good, tr("This installer works"));
+    } else check_banner_->show_message(Tone::Good, tr("This installer works"));
     refresh_space();
     go(Check);
     import_->setFocus();
@@ -289,7 +291,7 @@ void ImportWizard::refresh_space() {
     else if (!available) space_->setText(tr("The free space of this folder cannot be read."));
     else space_->setText(tr("Needed: %1. Free: %2.").arg(human_size(info_.required_bytes), human_size(*available)) + (enough ? QString() : " " + tr("Choose a folder on a drive with more space.")));
     space_->setStyleSheet(absolute && enough ? QString() : QString("color: %1; font-weight: 600;").arg(theme().bad.name()));
-    import_->setEnabled(absolute && enough && info_.error.empty() && info_.missing_bin_files.empty());
+    import_->setEnabled(absolute && enough && info_.code == installer::Error::None);
 }
 
 void ImportWizard::start_import() {
@@ -332,7 +334,7 @@ void ImportWizard::poll_progress() {
                                           QT_TR_NOOP("Verifying every file"), QT_TR_NOOP("Finishing"), QT_TR_NOOP("Done")};
     work_title_->setText(tr(kStages[int(p.stage)]));
     bar_->setValue(int(p.fraction * 1000));
-    work_percent_->setText(QString("%1 %").arg(int(p.fraction * 100)));
+    work_percent_->setText(tr("%1%", "percent").arg(int(p.fraction * 100)));
     work_file_->setText(work_file_->fontMetrics().elidedText(QString::fromStdString(p.current_file), Qt::ElideMiddle, std::max(60, work_file_->width())));
 }
 
@@ -402,6 +404,7 @@ void ImportWizard::show_result(const installer::Result& result) {
     other_->setVisible(!ok);
     logs_->setVisible(!ok);
     go(Finished);
+    if (!ok) mark_step(Working); // the import step is where it stopped
     (ok ? play_ : usable ? other_ : retry_)->setFocus();
 }
 

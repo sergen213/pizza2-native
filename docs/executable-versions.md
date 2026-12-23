@@ -190,12 +190,18 @@ list the **same** `fastfood2.exe` (md5 above), the same `FAST FOOD TYCOON II.VER
 | 49857001519743320 | 2017-01-31 | 1.004 (1.006 DE) | de, en |
 | 51199057373375775 | 2018-05-09 | same, hotfix | de, en |
 
-"1.006 DE" is a store label for the German data, not another executable. German and English differ in:
+"1.006 DE" is a store label for the German data, not another executable. Comparing every file of the manifests, German
+and English differ in five game files; each language is identical in all builds that carry it:
 
 | File | English md5, size | German md5, size |
 |---|---|---|
-| `language.ldf` | `e71d891c…`, 123 641 | `ae584dd0…`, 132 828 |
-| `UPDATE.PAK` | `da5b4d9e…`, 245 120 | `604523d0…`, 235 576 |
+| `language.ldf` | `e71d891c4f6011d74524c06ce27fd2b0`, 123 641 | `ae584dd03425295524f0687b49716e50`, 132 828 |
+| `main.pak` | `f31eb58193a59d1aefad01b3433ba48a`, 50 439 167 | `66df7d79cfc970726e3807bed3cc0442`, 50 429 859 |
+| `movie.pak` | `06b05a33d002d9dba9d7988043fcb115`, 143 582 272 | `9b093a70cbf19f3b86834d3a84535535`, 157 178 708 |
+| `sound.pak` | `b869b064136fab20619e00c11c5b93d4`, 101 793 940 | `4b837b6ca081c3d865ce82a7b6f1cda9`, 102 889 732 |
+| `update.pak` | `da5b4d9e2018c5b9f8e6556a00d115aa`, 245 120 | `604523d080a449817e19886011099fc5`, 235 576 |
+
+`iso.pak` is the same in both languages.
 
 One set of addresses and hooks therefore covers these GOG builds. Identify the program by the executable hash and the
 language by `language.ldf`; never by the store version.

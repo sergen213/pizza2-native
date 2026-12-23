@@ -10,8 +10,9 @@
 #   --headless     also the private test desktop of scripts/headless.sh (KWin, Spectacle)
 #   --yes          do not ask before installing
 #
-# Installed packages are detected first and left alone. When the distribution's SDL3 or CMake is missing or too old,
-# a pinned upstream release goes into build/deps, where scripts/build.sh finds it.
+# Installed packages are detected first and left alone. When the distribution's SDL3 or CMake is missing or too old, or
+# it has no Vulkan Memory Allocator (Arch), a pinned upstream release goes into build/deps, where scripts/build.sh
+# finds it.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 prefix=$root/build/deps
@@ -150,6 +151,11 @@ available() {
 }
 at_least() { [[ $(printf '%s\n' "$1" "$2" | sort -V | head -1) == "$1" ]]; } # minimum found
 cmake_ok() { command -v cmake >/dev/null && at_least $cmake_minimum "$(cmake --version | sed -nE '1s/[^0-9]*([0-9.]+).*/\1/p')"; }
+vma_ok() {
+    local header
+    for header in {"$prefix",/usr,/usr/local}/include/{,vma/}vk_mem_alloc.h; do [[ ! -f $header ]] || return 0; done
+    return 1
+}
 sdl_ok() { PKG_CONFIG_PATH=$prefix/lib/pkgconfig:${PKG_CONFIG_PATH-} pkg-config --atleast-version=$sdl_minimum sdl3 2>/dev/null; }
 
 root_do=()
@@ -176,8 +182,8 @@ while IFS= read -r line; do
         printf '  missing  %-26s %s%s\n' "$purpose" "$offer" "$note"
         wanted+=("$offer")
         missing=1
-    elif [[ $purpose == SDL3 ]]; then
-        printf '  missing  %-26s not packaged here: SDL 3.4.18 will be built into build/deps\n' "$purpose"
+    elif [[ $purpose == SDL3 || $purpose == 'Vulkan memory allocator' ]]; then
+        printf '  missing  %-26s not packaged here: upstream release goes into build/deps\n' "$purpose"
     else
         printf '  MISSING  %-26s none of: %s\n' "$purpose" "${candidates[*]}"
         missing=1
@@ -187,6 +193,7 @@ done <<<"$list"
 if ((check)); then
     sdl_ok || { echo "  SDL3 $sdl_minimum or newer was not found by pkg-config"; missing=1; }
     cmake_ok || { [[ -x $prefix/cmake/bin/cmake ]] || { echo "  CMake $cmake_minimum or newer was not found"; missing=1; }; }
+    vma_ok || { echo "  vk_mem_alloc.h (Vulkan Memory Allocator) was not found"; missing=1; }
     exit $missing
 fi
 if ((${#wanted[@]})); then
@@ -215,6 +222,14 @@ if ! cmake_ok && [[ ! -x $prefix/cmake/bin/cmake ]]; then
         mkdir -p "$prefix/cmake"
         tar -xzf "$work/cmake.tar.gz" -C "$prefix/cmake" --strip-components=1
         rm -rf "$work"
+    fi
+fi
+if ! vma_ok; then
+    echo "Vulkan Memory Allocator is not packaged here: installing the 3.3.0 header into build/deps"
+    if ((!dry)); then
+        mkdir -p "$prefix/include"
+        fetch https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/v3.3.0/include/vk_mem_alloc.h \
+            90ce12fc4a2466235a09ae02905dd0c13aee80c1bbf11b331ab61230c2ceb112 "$prefix/include/vk_mem_alloc.h"
     fi
 fi
 if ((dry)); then

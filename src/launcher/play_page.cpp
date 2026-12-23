@@ -30,7 +30,10 @@ QWidget* make_play_page(Context& context) {
     inside->addSpacing(8);
     inside->addWidget(play, 0, Qt::AlignLeft);
     inside->addStretch(1);
-    page->body->addWidget(hero);
+    hero->setMaximumHeight(430);
+    hero->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+    page->body->addWidget(hero, 1);
+    page->fill_height();
 
     page->body->addWidget(text_label(Play::tr("How it looks"), "section"));
     page->body->addWidget(make_profile_cards(context));

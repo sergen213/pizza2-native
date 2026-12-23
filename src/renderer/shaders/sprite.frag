@@ -66,9 +66,12 @@ vec3 stream_pixel(ivec2 at) {
     uint format = (v_data.x >> 9) & 3u; // PixelFormat
     uint x = uint(at.x), row = v_data.y + uint(at.y) * v_data.z;
     if (format < 2u) {
+        // Widened to 8 bits here: blend units round k/31 inconsistently when it lies near the middle of two steps.
         uint v = (word(row + (x >> 1)) >> ((x & 1u) * 16u)) & 0xffffu;
-        return format == 0u ? vec3(v >> 11, (v >> 5) & 63u, v & 31u) / vec3(31.0, 63.0, 31.0)
-                            : vec3((v >> 10) & 31u, (v >> 5) & 31u, v & 31u) / 31.0;
+        uvec3 five = uvec3(format == 0u ? v >> 11 : (v >> 10) & 31u, (v >> 5) & 31u, v & 31u);
+        uvec3 wide = (five * 527u + 23u) >> 6;
+        if (format == 0u) wide.g = (((v >> 5) & 63u) * 259u + 33u) >> 6;
+        return vec3(wide) / 255.0;
     }
     uint v = word(row + x);
     vec3 c = vec3(v & 255u, (v >> 8) & 255u, (v >> 16) & 255u) / 255.0;

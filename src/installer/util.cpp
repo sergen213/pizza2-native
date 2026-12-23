@@ -5,6 +5,7 @@
 #include <format>
 #include <memory>
 #include <openssl/evp.h>
+#include <stdexcept>
 #include <sys/statvfs.h>
 #include <unistd.h>
 
@@ -61,9 +62,9 @@ bool is_safe_relative(std::string_view p) {
 namespace {
 struct MdFree { void operator()(EVP_MD_CTX* c) const { EVP_MD_CTX_free(c); } };
 using Md = std::unique_ptr<EVP_MD_CTX, MdFree>;
-Md md_begin() {
+Md md_begin(const EVP_MD* algorithm) {
     Md ctx(EVP_MD_CTX_new());
-    if (!ctx || EVP_DigestInit_ex(ctx.get(), EVP_sha256(), nullptr) != 1) throw std::bad_alloc();
+    if (ctx && EVP_DigestInit_ex(ctx.get(), algorithm, nullptr) != 1) ctx.reset(); // MD5 under a FIPS policy
     return ctx;
 }
 std::string md_end(const Md& ctx) {
@@ -80,17 +81,19 @@ std::string md_end(const Md& ctx) {
 } // namespace
 
 std::string sha256_text(std::string_view s) {
-    const Md ctx = md_begin();
+    const Md ctx = md_begin(EVP_sha256());
+    if (!ctx) throw std::runtime_error("SHA-256 is not available");
     EVP_DigestUpdate(ctx.get(), s.data(), s.size());
     return md_end(ctx);
 }
 
-std::optional<FileHash> hash_file(const fs::path& path, const std::atomic<bool>* cancel, const BytesFn& on_bytes, bool sync) {
+std::optional<FileHash> hash_file(const fs::path& path, const std::atomic<bool>* cancel, const BytesFn& on_bytes, bool sync, Digest digest) {
     constexpr size_t kBlock = 1u << 20;
+    const Md ctx = md_begin(digest == Digest::Md5 ? EVP_md5() : EVP_sha256());
+    if (!ctx) { errno = ENOTSUP; return std::nullopt; }
     const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) return std::nullopt;
     ::posix_fadvise(fd, 0, 0, POSIX_FADV_SEQUENTIAL);
-    const Md ctx = md_begin();
     const auto buffer = std::make_unique_for_overwrite<unsigned char[]>(kBlock);
     FileHash out;
     int error = 0;
@@ -107,7 +110,7 @@ std::optional<FileHash> hash_file(const fs::path& path, const std::atomic<bool>*
     if (!error && sync && ::fsync(fd) != 0) error = errno;
     ::close(fd);
     if (error) { errno = error; return std::nullopt; }
-    out.sha256 = md_end(ctx);
+    out.digest = md_end(ctx);
     return out;
 }
 

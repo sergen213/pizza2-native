@@ -1,9 +1,11 @@
 #include "installer/internal.h"
+#include <algorithm>
 
 namespace pc2::installer::detail {
 namespace {
-// setup_pizza_connection_2_1.004_(1.006_de)_hotfix_(20623).exe: names, sizes and SHA-256 only.
-constexpr KnownFile kGog20623[] = {
+// Names, sizes and digests only. English, from setup_pizza_connection_2_1.004_(1.006_de)_hotfix_(20623).exe; GOG's
+// manifests list the same 52 files for its two earlier builds.
+constexpr KnownFile kEnglish[] = {
     {"FAST FOOD TYCOON II.VER", 13, "b4fecb585732ad231dd6c613b54ceaa0febaaf212326809df64137e06522b63d"},
     {"Isokarten/Ber.iso", 251732, "c68e8b95bf20c1f02eb7b68e8bda460703aeb857e0a6130050f21c569074a51c"},
     {"Isokarten/ISO_FILIALE_EDEL_GROSS.STY", 474, "a651c0ae9d41087172e4504bdfa881a816ef94a9fa45f9dba7fb14a766ea4408"},
@@ -57,20 +59,48 @@ constexpr KnownFile kGog20623[] = {
     {"language.ldf", 123641, "b0d96b13b15b283b3beed2b52b9abfc0f857ff41dfc15e63e50d33f90acac2a6"},
     {"texture.dat", 40, "798656fe941b5c6adc5711ca601ebc3709e7362448583a30baf2f5d34de65829"},
 };
-constexpr KnownRelease kReleases[] = {
-    {"gog-1.004-en-20623", "Pizza Connection 2 1.004 hotfix, English (GOG 20623)", kGog20623},
+// The other 47 German files are the English ones. From the manifests of builds 49857001519743320 and 51199057373375775.
+constexpr KnownFile kGerman[] = {
+    {"Resources/main.pak", 50429859, "66df7d79cfc970726e3807bed3cc0442"},
+    {"Resources/movie.pak", 157178708, "9b093a70cbf19f3b86834d3a84535535"},
+    {"Resources/sound.pak", 102889732, "4b837b6ca081c3d865ce82a7b6f1cda9"},
+    {"Resources/update.pak", 235576, "604523d080a449817e19886011099fc5"},
+    {"language.ldf", 132828, "ae584dd03425295524f0687b49716e50"},
 };
+constexpr KnownRelease kReleases[] = {
+    {"gog-1.004-en-20623", "Pizza Connection 2 1.004, English (GOG)", {}},
+    {"gog-1.004-de", "Pizza Connection 2 1.004 (1.006 DE), German (GOG)", kGerman},
+};
+constexpr std::string_view kLanguageFile = "language.ldf";
 } // namespace
 
-const KnownRelease* known_by_exe(std::string_view sha256) {
-    for (const auto& r : kReleases)
-        for (const auto& f : r.files)
-            if (f.path == kExeName && f.sha256 == sha256) return &r;
-    return nullptr;
-}
+constinit const std::string_view kSupportedExe = std::ranges::find(kEnglish, kExeName, &KnownFile::path)->digest;
+
+std::span<const KnownRelease> known_releases() { return kReleases; }
 const KnownRelease* known_by_id(std::string_view id) {
-    for (const auto& r : kReleases)
-        if (r.id == id) return &r;
+    const auto it = std::ranges::find(kReleases, id, &KnownRelease::id);
+    return it == std::end(kReleases) ? nullptr : it;
+}
+std::vector<FileEntry> files_of(const KnownRelease& r) {
+    std::vector<FileEntry> out;
+    for (const auto& f : kEnglish) {
+        const auto it = std::ranges::find(r.replaced, f.path, &KnownFile::path);
+        const KnownFile& use = it == r.replaced.end() ? f : *it;
+        out.push_back({std::string(use.path), use.size, std::string(use.digest)});
+    }
+    return out;
+}
+const KnownRelease* known_by_content(const fs::path& game_dir) {
+    const auto exe = resolve_nocase(game_dir, kExeName), language = resolve_nocase(game_dir, kLanguageFile);
+    if (!exe || !language) return nullptr;
+    const auto exe_hash = hash_file(*exe);
+    if (!exe_hash || exe_hash->digest != kSupportedExe) return nullptr;
+    for (const auto& r : kReleases) {
+        const auto files = files_of(r);
+        const auto& want = *std::ranges::find(files, kLanguageFile, &FileEntry::path);
+        const auto have = hash_file(*language, nullptr, {}, false, want.digest.size() == 32 ? Digest::Md5 : Digest::Sha256);
+        if (have && have->size == want.size && have->digest == want.digest) return &r;
+    }
     return nullptr;
 }
 } // namespace pc2::installer::detail

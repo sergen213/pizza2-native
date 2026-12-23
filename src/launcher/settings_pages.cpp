@@ -30,7 +30,7 @@ template <class Get, class Set> QWidget* make_slider(Context& context, int low, 
     follow(context, slider, [&context, slider, label, get] {
         const int value = get(context.settings.get());
         slider->setValue(value);
-        label->setText(QString("%1 %").arg(value));
+        label->setText(P::tr("%1%", "percent").arg(value));
     });
     QObject::connect(slider, &QSlider::valueChanged, slider, [&context, set](int v) { context.settings.change([&](Settings& s) { set(s, v); }); });
     return box;
@@ -146,7 +146,7 @@ QWidget* make_display_page(Context& context) {
     // SDL lists the primary display first; the game uses the same order.
     auto screens = QGuiApplication::screens();
     if (auto* primary = QGuiApplication::primaryScreen()) { screens.removeOne(primary); screens.prepend(primary); }
-    for (const auto* s : screens) displays.push_back({QString("%1: %2").arg(displays.size() + 1).arg(s->name()), int(displays.size())});
+    for (const auto* s : screens) displays.push_back({s->name().isEmpty() ? QString::number(displays.size() + 1) : QString("%1: %2").arg(displays.size() + 1).arg(s->name()), int(displays.size())});
     window->add_row(P::tr("Screen"), {}, bind_choice(context, &Settings::display, displays, [](int v) { return P::tr("%1: not connected").arg(v + 1); }));
     page->body->addWidget(window);
 

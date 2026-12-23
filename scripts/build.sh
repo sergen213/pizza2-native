@@ -8,7 +8,7 @@
 #   --no-test       do not run the tests
 #   --jobs N        parallel jobs
 #
-# Uses SDL3 and CMake from build/deps when scripts/install-deps.sh put them there.
+# Uses SDL3, CMake and headers from build/deps when scripts/install-deps.sh put them there.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 preset=linux-release clang=0 tests=1 jobs=$(nproc) extra=()
@@ -25,7 +25,7 @@ while (($#)); do
 done
 deps=$PWD/build/deps
 [[ ! -x $deps/cmake/bin/cmake ]] || PATH=$deps/cmake/bin:$PATH
-[[ ! -d $deps/lib/cmake/SDL3 ]] || export CMAKE_PREFIX_PATH=$deps${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}
+[[ ! -d $deps/lib && ! -d $deps/include ]] || export CMAKE_PREFIX_PATH=$deps${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}
 build=build/$preset
 if ((clang)); then
     build+=-clang

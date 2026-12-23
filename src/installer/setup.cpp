@@ -102,7 +102,7 @@ bool not_game_data(std::string_view lower) {
     static constexpr std::string_view kDirs[] = {"tmp", "app", "commonappdata", "userappdata", "localappdata", "win", "sys", "syswow64", "group", "__redist", "__support"};
     const size_t slash = lower.find('/');
     if (slash != lower.npos) return std::ranges::contains(kDirs, lower.substr(0, slash));
-    return lower.starts_with("goggame-") || lower.starts_with("goglog") || lower == "gog.ico" || lower == "webcache.zip" || lower == "support.ico" || lower == kManifestName
+    return lower.starts_with("goggame-") || (lower.starts_with("galaxy_") && lower.ends_with(".exe")) || lower.starts_with("goglog") || lower == "gog.ico" || lower == "webcache.zip" || lower == "support.ico" || lower == kManifestName
         || (lower.starts_with("unins") && (lower.ends_with(".exe") || lower.ends_with(".dat") || lower.ends_with(".msg") || lower.ends_with(".ini")));
 }
 } // namespace
@@ -125,7 +125,7 @@ Layout plan_layout(const std::vector<FileEntry>& entries) {
     const std::string root = ascii_lower(out.root);
     for (const auto& [name, e] : by_name) {
         if (!name.starts_with(root) || not_game_data(std::string_view(name).substr(best))) continue;
-        FileEntry kept{e->path.substr(best), e->size, e->sha256};
+        FileEntry kept{e->path.substr(best), e->size, e->digest};
         if (!is_safe_relative(kept.path)) { out.error = std::format("the installer contains an unsafe file name: \"{}\"", kept.path); return out; }
         out.kept.push_back(std::move(kept));
     }

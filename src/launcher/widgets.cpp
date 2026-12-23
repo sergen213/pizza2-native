@@ -42,16 +42,28 @@ public:
 private:
     static constexpr int kGap = 10;
     int arrange(const QRect& r, bool apply) const {
-        int x = r.x(), y = r.y(), line = 0;
-        for (auto* item : items_) {
-            if (item->isEmpty()) continue;
-            const QSize hint(std::min(item->sizeHint().width(), r.width()), item->sizeHint().height());
-            if (x > r.x() && x + hint.width() > r.x() + r.width()) { x = r.x(); y += line + kGap; line = 0; }
-            if (apply) item->setGeometry({{x, y}, hint});
-            x += hint.width() + kGap;
-            line = std::max(line, hint.height());
+        int y = r.y();
+        for (qsizetype first = 0; first < items_.size();) {
+            int x = r.x(), height = 0;
+            qsizetype end = first;
+            for (; end < items_.size(); ++end) {
+                if (items_[end]->isEmpty()) continue;
+                const QSize hint = items_[end]->sizeHint();
+                if (x > r.x() && x + hint.width() > r.x() + r.width()) break;
+                x += hint.width() + kGap;
+                height = std::max(height, hint.height());
+            }
+            x = r.x();
+            for (; apply && first < end; ++first) {
+                if (items_[first]->isEmpty()) continue;
+                const QSize hint = items_[first]->sizeHint().boundedTo({r.width(), height});
+                items_[first]->setGeometry({{x, y + (height - hint.height()) / 2}, hint});
+                x += hint.width() + kGap;
+            }
+            first = end;
+            y += height + (height ? kGap : 0);
         }
-        return y + line - r.y();
+        return std::max(0, y - kGap - r.y());
     }
     QList<QLayoutItem*> items_;
 };
@@ -73,7 +85,8 @@ void Awning::paintEvent(QPaintEvent*) {
         flap.lineTo(x + w, height() - drop - 2);
         flap.arcTo(QRectF(x, height() - 2 * drop - 2, w, 2 * drop), 0, -180);
         flap.closeSubpath();
-        p.fillPath(flap, i % 2 ? QColor("#fff3dc") : QColor("#c8372d"));
+        p.fillPath(flap.translated(0, 2), QColor(60, 20, 10, 50));
+        p.fillPath(flap, i % 2 ? QColor("#fff6e4") : QColor("#c8372d"));
     }
     QLinearGradient shade(0, 0, 0, height());
     shade.setColorAt(0, QColor(0, 0, 0, 0));
@@ -215,7 +228,7 @@ void ProfileCard::paintEvent(QPaintEvent*) {
     const double pizza = 64;
     const QRectF place(picture.center() - QPointF(pizza / 2, pizza / 2), QSizeF(pizza, pizza));
     if (enhanced_) p.drawPixmap(place, svg_pixmap(kPizza, {64, 64}, devicePixelRatioF()), QRectF(QPointF(), QSizeF(64, 64) * devicePixelRatioF()));
-    else p.drawPixmap(place, svg_pixmap(kPizza, {24, 24}, 1), QRectF(0, 0, 24, 24));
+    else p.drawPixmap(place, svg_pixmap(kPizza, {18, 18}, 1), QRectF(0, 0, 18, 18));
 
     const int x = int(screen.right()) + 16;
     QFont bold = font();
@@ -327,6 +340,10 @@ Page::Page(const QString& title, const QString& subtitle, QWidget* parent) : QSc
         body->addLayout(head);
     }
     setWidget(content);
+}
+void Page::fill_height() {
+    outer_->setStretch(0, 1);
+    outer_->setStretch(1, 0);
 }
 void Page::resizeEvent(QResizeEvent* e) {
     const int side = std::max(e->size().width() < 700 ? 16 : 28, (e->size().width() - 1080) / 2);

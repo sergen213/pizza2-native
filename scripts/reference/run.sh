@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs a script of the original game under Wine in a private, invisible session (development reference only).
 #
-#   scripts/reference/run.sh [--keep-display] <pc2ref.py arguments...>
+#   scripts/reference/run.sh <pc2ref.py arguments...>       PC2_REF_KEEP=1 keeps settings and saves of earlier runs
 #
 # Uses .local/reference-game (writable copy of .local/extracted) and the prefix .local/reference-prefix; creates both
 # when they are missing. The game sees an 800x600 X screen of its own (rootful Xwayland inside scripts/headless.sh)
@@ -37,9 +37,18 @@ fi
 
 # A screen of its own: XTEST input and XGetImage of the root window work here, unlike under a rootless Xwayland.
 display_file=$XDG_RUNTIME_DIR/display
-Xwayland -displayfd 6 -geometry 800x600 -ac -noreset -decorate 6>"$display_file" 2>"$XDG_RUNTIME_DIR/xwayland.log" 8>&- &
-for _ in {1..100}; do [ -s "$display_file" ] && break; sleep 0.05; done
-[ -s "$display_file" ] || { echo "reference: Xwayland did not start" >&2; exit 77; }
+for _ in 1 2 3; do     # two sessions that start together may pick the same display number; the loser gives up
+    : > "$display_file"
+    Xwayland -displayfd 6 -geometry 800x600 -ac -noreset 6>"$display_file" 2>>"$XDG_RUNTIME_DIR/xwayland.log" 8>&- &
+    server=$!
+    for _ in {1..200}; do
+        [ -s "$display_file" ] && break 2
+        kill -0 "$server" 2>/dev/null || break
+        sleep 0.05
+    done
+    kill "$server" 2>/dev/null || true
+done
+[ -s "$display_file" ] || { cat "$XDG_RUNTIME_DIR/xwayland.log" >&2; echo "reference: no X server" >&2; exit 77; }
 DISPLAY=:$(tr -d '\n' < "$display_file")
 export DISPLAY
 
@@ -58,6 +67,13 @@ if [ ! -f "$WINEPREFIX/system.reg" ]; then
 fi
 # Wine links the user folders to the real home directory: replace every such link by a plain directory.
 find "$WINEPREFIX/drive_c/users" -maxdepth 2 -type l | while read -r link; do rm "$link"; mkdir "$link"; done
+
+# Every run starts like the first one, without settings, highscores or saves (the folders are working copies).
+if [ -z "${PC2_REF_KEEP:-}" ]; then
+    WINEDEBUG=-all wine reg delete 'HKLM\Software\Software2000' /f /reg:32 8>&- >/dev/null 2>&1 || true
+    WINEDEBUG=-all wineserver -w
+    rm -rf "${PC2_REF_GAME:?}/Save"
+fi
 
 status=0
 python3 "$here/pc2ref.py" "$@" 8>&- || status=$?

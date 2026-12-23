@@ -21,7 +21,7 @@ constexpr uint32_t kHives = 0x80000000;
 class KeyObject final : public Object { public: explicit KeyObject(std::string p) : path(std::move(p)) {} std::string path; };
 std::mutex g_reg_mutex;
 IniFile g_registry;
-bool g_reg_loaded = false, g_reg_dirty = false;
+bool g_reg_loaded = false;
 
 std::string clean(std::string s) { for (char& c : s) if (c == '=' || c == '.' || c == '\n' || c == '[' || c == ']' || c == ';' || c == '#') c = '_'; else c = char(tolower(uint8_t(c))); return s; }
 std::string key_path(uint32_t root, const char* sub) {

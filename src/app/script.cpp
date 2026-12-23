@@ -4,13 +4,30 @@
 #include "formats/png.h"
 #include "runtime/guest.h"
 #include "win32/host.h"
+#include <atomic>
 #include <fstream>
+#include <iomanip>
 #include <sstream>
 #include <thread>
 
 namespace fs = std::filesystem;
 using namespace std::chrono_literals;
 namespace pc2::app {
+namespace {
+// Engine state the waits look at; the reference driver reads the same addresses.
+constexpr guest::addr kCurrentScreen = 0x57c5b8, kScreenState = 0x56386c, kFilm = 0x57df90, kGameLoop = 0x57c670;
+constexpr uint32_t kGameRunning = 0x2d94, kWorldClock = 0x94;
+uint32_t word(guest::addr a) { return guest::ref<volatile uint32_t>(a); }
+bool game_running() { const uint32_t g = word(kGameLoop); return g && guest::ref<volatile uint8_t>(g + kGameRunning); }
+std::string game_clock() {
+    if (!game_running()) return "none";
+    const guest::addr c = word(word(kGameLoop) + kWorldClock);
+    return std::format("year {} season {} quarter {} step {} period {}", guest::ref<uint16_t>(c + 4), guest::ref<uint8_t>(c + 0x18), guest::ref<uint8_t>(c + 0x19), word(c + 0x10), word(c + 0x14));
+}
+std::atomic<uint64_t> g_pointer{0};
+} // namespace
+
+void script_pointer_warped(int x, int y) { g_pointer = uint64_t(uint32_t(x)) << 32 | uint32_t(y); }
 bool save_picture(const Picture& p, const fs::path& file) {
     formats::Image image;
     image.width = p.width; image.height = p.height;
@@ -54,10 +71,23 @@ ScriptResult run_script(const fs::path& file, const fs::path& out, FrameStore& f
         else if (op == "drag") {
             int x1, y1, ms;
             s >> x >> y >> x1 >> y1 >> ms;
+            const auto b = button();
             win32::post_mouse_move(x, y); sleep(60);
-            win32::post_mouse_button(win32::Button::Left, true, x, y); sleep(60);
-            for (int i = 1, n = std::max(ms / 16, 1); i <= n; ++i) { win32::post_mouse_move(x + (x1 - x) * i / n, y + (y1 - y) * i / n); sleep(16); }
-            sleep(60); win32::post_mouse_button(win32::Button::Left, false, x1, y1); sleep(60);
+            win32::post_mouse_button(b, true, x, y); sleep(60);
+            // Relative motion from wherever the game last put the pointer: map scrolling recentres it on every move.
+            script_pointer_warped(x, y);
+            const auto at = [] { const uint64_t v = g_pointer; return std::pair(int(int32_t(v >> 32)), int(int32_t(v))); };
+            for (int i = 1, n = std::max(ms / 16, 1), px = 0, py = 0; i <= n; ++i) {
+                const int tx = (x1 - x) * i / n, ty = (y1 - y) * i / n;
+                auto [cx, cy] = at();
+                cx += tx - px; cy += ty - py; px = tx; py = ty;
+                script_pointer_warped(cx, cy);
+                win32::post_mouse_move(cx, cy);
+                sleep(16);
+            }
+            sleep(60);
+            const auto [ex, ey] = at();
+            win32::post_mouse_button(b, false, ex, ey); sleep(60);
         } else if (op == "key") {
             std::getline(s >> std::ws, a);
             const auto k = from_name(a);
@@ -78,6 +108,22 @@ ScriptResult run_script(const fs::path& file, const fs::path& out, FrameStore& f
             if (!save_picture(p, out / a)) return {false, "cannot write " + (out / a).string()};
         } else if (op == "window") { s >> a; if (save_window && !save_window(out / a)) return {false, "cannot save the window picture"}; }
         else if (op == "mark") { std::getline(s >> std::ws, a); log::info(log::Cat::App, "script: {} (presents {}, changed {})", a, frames.stored(), frames.changed()); }
+        else if (op == "clock") log::info(log::Cat::App, "script: clock {}", game_clock());
+        else if (op == "wait_films" || op == "wait_screen" || op == "wait_game") {
+            uint32_t screen = 0;
+            if (op == "wait_screen") s >> std::setbase(0) >> screen;
+            const auto end = std::chrono::steady_clock::now() + 180s;
+            const auto done = [&] {
+                if (op == "wait_films") return word(kCurrentScreen) != 0;
+                if (op == "wait_screen") return word(kCurrentScreen) == screen && word(kScreenState) == 0;
+                return game_running();
+            };
+            while (!done()) {
+                if (guest::has_exited() || std::chrono::steady_clock::now() > end) return {false, std::format("line {}: {} did not finish", number, op)};
+                if (op == "wait_films" && word(kFilm)) { win32::post_key(27, 1, false, true, false); sleep(60); win32::post_key(27, 1, false, false, false); }
+                sleep(op == "wait_films" ? 140 : 20);
+            }
+        }
         else if (op == "quit") { win32::post_close(); return {true, {}}; }
         else return {false, std::format("line {}: unknown command {}", number, op)};
     }

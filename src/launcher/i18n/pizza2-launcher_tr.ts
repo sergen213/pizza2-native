@@ -1,3 +1,1379 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
-<TS version="2.1" language="tr"></TS>
+<TS version="2.1" language="tr">
+<context>
+    <name>DiagnosticsPage</name>
+    <message>
+        <source>Diagnostics</source>
+        <translation>Tanılama</translation>
+    </message>
+    <message>
+        <source>Self-test</source>
+        <translation>Kendi kendini sınama</translation>
+    </message>
+    <message>
+        <source>Checks the game files, graphics, sound and input on this computer. Every result is shown as the game reports it.</source>
+        <translation>Bu bilgisayardaki oyun dosyalarını, grafikleri, sesi ve girişleri denetler. Her sonuç, oyunun bildirdiği gibi gösterilir.</translation>
+    </message>
+    <message>
+        <source>Run self-test</source>
+        <translation>Sınamayı başlat</translation>
+    </message>
+    <message>
+        <source>Run benchmark</source>
+        <translation>Hız testini başlat</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Durdur</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Çalışıyor</translation>
+    </message>
+    <message>
+        <source>Self-test results</source>
+        <translation>Sınama sonuçları</translation>
+    </message>
+    <message>
+        <source>Result</source>
+        <translation>Sonuç</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>Sınama</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>Ayrıntılar</translation>
+    </message>
+    <message>
+        <source>Program output</source>
+        <translation>Program çıktısı</translation>
+    </message>
+    <message>
+        <source>Help with a problem</source>
+        <translation>Sorun giderme</translation>
+    </message>
+    <message>
+        <source>Export report…</source>
+        <translation>Raporu kaydet…</translation>
+    </message>
+    <message>
+        <source>Diagnostic report</source>
+        <translation>Tanılama raporu</translation>
+    </message>
+    <message>
+        <source>Saves settings, logs and system details to one file. It contains no game files.</source>
+        <translation>Ayarları, günlükleri ve sistem bilgilerini tek dosyaya kaydeder. Oyun dosyası içermez.</translation>
+    </message>
+    <message>
+        <source>Open log folder</source>
+        <translation>Günlük klasörünü aç</translation>
+    </message>
+    <message>
+        <source>Log files</source>
+        <translation>Günlük dosyaları</translation>
+    </message>
+    <message>
+        <source>Log detail</source>
+        <translation>Günlük ayrıntısı</translation>
+    </message>
+    <message>
+        <source>Errors only</source>
+        <translation>Yalnızca hatalar</translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation>Uyarılar</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <source>Detailed</source>
+        <translation>Ayrıntılı</translation>
+    </message>
+    <message>
+        <source>Everything</source>
+        <translation>Her şey</translation>
+    </message>
+    <message>
+        <source>Performance display</source>
+        <translation>Performans göstergesi</translation>
+    </message>
+    <message>
+        <source>Shows frame rate and timing on top of the game.</source>
+        <translation>Kare hızını ve süreleri oyunun üzerinde gösterir.</translation>
+    </message>
+    <message>
+        <source>This computer</source>
+        <translation>Bu bilgisayar</translation>
+    </message>
+    <message>
+        <source>Renderer</source>
+        <translation>Görüntüleyici</translation>
+    </message>
+    <message>
+        <source>Shown after the self-test</source>
+        <translation>Sınamadan sonra gösterilir</translation>
+    </message>
+    <message>
+        <source>The benchmark did not finish</source>
+        <translation>Hız testi tamamlanmadı</translation>
+    </message>
+    <message>
+        <source>The program stopped unexpectedly.</source>
+        <translation>Program beklenmedik şekilde kapandı.</translation>
+    </message>
+    <message>
+        <source>Error code %1</source>
+        <translation>Hata kodu %1</translation>
+    </message>
+    <message>
+        <source>The benchmark has ended</source>
+        <translation>Hız testi bitti</translation>
+    </message>
+    <message>
+        <source>Its output is shown below.</source>
+        <translation>Çıktısı aşağıda gösteriliyor.</translation>
+    </message>
+    <message>
+        <source>Save the diagnostic report</source>
+        <translation>Tanılama raporunu kaydet</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Durduruldu</translation>
+    </message>
+    <message>
+        <source>There is no result.</source>
+        <translation>Sonuç yok.</translation>
+    </message>
+    <message>
+        <source>The game program could not be started</source>
+        <translation>Oyun programı başlatılamadı</translation>
+    </message>
+    <message>
+        <source>The self-test gave no results</source>
+        <translation>Sınama sonuç vermedi</translation>
+    </message>
+    <message>
+        <source>The program stopped unexpectedly after writing its report.</source>
+        <translation>Program raporu yazdıktan sonra beklenmedik şekilde kapandı.</translation>
+    </message>
+    <message>
+        <source>The program returned error code %1.</source>
+        <translation>Program %1 hata kodunu bildirdi.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tests failed</source>
+        <translation>
+            <numerusform>%n sınama başarısız</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>All tests passed</source>
+        <translation>Tüm sınamalar başarılı</translation>
+    </message>
+    <message>
+        <source>No test failed, but not everything was checked</source>
+        <translation>Başarısız sınama yok, ancak her şey denetlenmedi</translation>
+    </message>
+    <message>
+        <source>Not reported</source>
+        <translation>Bildirilmedi</translation>
+    </message>
+    <message>
+        <source>%1 (did not start)</source>
+        <translation>%1 (başlatılamadı)</translation>
+    </message>
+    <message>
+        <source>The report was not written</source>
+        <translation>Rapor yazılamadı</translation>
+    </message>
+    <message>
+        <source>Report saved</source>
+        <translation>Rapor kaydedildi</translation>
+    </message>
+</context>
+<context>
+    <name>InstallationPage</name>
+    <message>
+        <source>Installation</source>
+        <translation>Kurulum</translation>
+    </message>
+    <message>
+        <source>Game files</source>
+        <translation>Oyun dosyaları</translation>
+    </message>
+    <message>
+        <source>Verify files</source>
+        <translation>Dosyaları doğrula</translation>
+    </message>
+    <message>
+        <source>Repair…</source>
+        <translation>Onar…</translation>
+    </message>
+    <message>
+        <source>Open game folder</source>
+        <translation>Oyun klasörünü aç</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>İptal</translation>
+    </message>
+    <message>
+        <source>Add or change</source>
+        <translation>Ekle veya değiştir</translation>
+    </message>
+    <message>
+        <source>Import…</source>
+        <translation>İçe aktar…</translation>
+    </message>
+    <message>
+        <source>Import a GOG installer</source>
+        <translation>GOG kurulum dosyasını içe aktar</translation>
+    </message>
+    <message>
+        <source>Adds the game from a setup program. Existing imports are never overwritten.</source>
+        <translation>Oyunu bir kurulum programından ekler. Var olan kopyaların üzerine yazılmaz.</translation>
+    </message>
+    <message>
+        <source>Choose folder…</source>
+        <translation>Klasör seç…</translation>
+    </message>
+    <message>
+        <source>Use another game folder</source>
+        <translation>Başka bir oyun klasörü kullan</translation>
+    </message>
+    <message>
+        <source>Switch to an installed or extracted copy. It is used where it is.</source>
+        <translation>Kurulu veya çıkarılmış bir kopyaya geçer. Kopya bulunduğu yerde kullanılır.</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Ara</translation>
+    </message>
+    <message>
+        <source>Search this computer</source>
+        <translation>Bu bilgisayarda ara</translation>
+    </message>
+    <message>
+        <source>Looks in Steam, GOG, Heroic, Lutris and Minigalaxy folders.</source>
+        <translation>Steam, GOG, Heroic, Lutris ve Minigalaxy klasörlerine bakar.</translation>
+    </message>
+    <message>
+        <source>Other copies</source>
+        <translation>Diğer kopyalar</translation>
+    </message>
+    <message>
+        <source>Choose the GOG installer to repair from</source>
+        <translation>Onarım için GOG kurulum dosyasını seç</translation>
+    </message>
+    <message>
+        <source>GOG installer (setup_*.exe *.exe *.EXE)</source>
+        <translation>GOG kurulum dosyası (setup_*.exe *.exe *.EXE)</translation>
+    </message>
+    <message>
+        <source>Choose the folder that contains fastfood2.exe</source>
+        <translation>fastfood2.exe dosyasını içeren klasörü seç</translation>
+    </message>
+    <message>
+        <source>No other copy of the game was found.</source>
+        <translation>Oyunun başka bir kopyası bulunamadı.</translation>
+    </message>
+    <message>
+        <source>Using the copy found on this computer</source>
+        <translation>Bu bilgisayarda bulunan kopya kullanılıyor</translation>
+    </message>
+    <message>
+        <source>%1
+The earlier folder is no longer there: %2</source>
+        <translation>%1
+Önceki klasör artık yok: %2</translation>
+    </message>
+    <message>
+        <source>supported</source>
+        <translation>destekleniyor</translation>
+    </message>
+    <message>
+        <source>not supported</source>
+        <translation>desteklenmiyor</translation>
+    </message>
+    <message>
+        <source>Folder: %1</source>
+        <translation>Klasör: %1</translation>
+    </message>
+    <message>
+        <source>Imported by this program: %1</source>
+        <translation>Bu program tarafından içe aktarıldı: %1</translation>
+    </message>
+    <message>
+        <source>Used in place, not managed by this program</source>
+        <translation>Bulunduğu yerde kullanılıyor, bu program tarafından yönetilmiyor</translation>
+    </message>
+    <message>
+        <source>No game files yet. Import them to play.</source>
+        <translation>Henüz oyun dosyası yok. Oynamak için içe aktar.</translation>
+    </message>
+    <message>
+        <source>Use</source>
+        <translation>Kullan</translation>
+    </message>
+    <message>
+        <source>Only imported copies can be repaired here.</source>
+        <translation>Burada yalnızca içe aktarılan kopyalar onarılabilir.</translation>
+    </message>
+    <message>
+        <source>The launcher now uses this copy</source>
+        <translation>Başlatıcı artık bu kopyayı kullanıyor</translation>
+    </message>
+    <message>
+        <source>This version of the game is not supported</source>
+        <translation>Oyunun bu sürümü desteklenmiyor</translation>
+    </message>
+    <message>
+        <source>Supported is the GOG version 1.004. Import its offline installer to play.</source>
+        <translation>Desteklenen sürüm GOG 1.004. Oynamak için çevrimdışı kurulum dosyasını içe aktar.</translation>
+    </message>
+    <message>
+        <source>All files are in order</source>
+        <translation>Tüm dosyalar sağlam</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files checked.</source>
+        <translation>
+            <numerusform>%n dosya denetlendi.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>and %n more</source>
+        <translation>
+            <numerusform>ve %n dosya daha</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>missing</source>
+        <translation>eksik</translation>
+    </message>
+    <message>
+        <source>wrong size</source>
+        <translation>boyutu yanlış</translation>
+    </message>
+    <message>
+        <source>damaged</source>
+        <translation>bozuk</translation>
+    </message>
+    <message>
+        <source>unreadable</source>
+        <translation>okunamıyor</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files have a problem</source>
+        <translation>
+            <numerusform>%n dosyada sorun var</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Choose Repair to restore them from the installer. Saved games are not touched.</source>
+        <translation>Kurulum dosyasından geri yüklemek için Onar&apos;ı seç. Kayıtlı oyunlara dokunulmaz.</translation>
+    </message>
+    <message>
+        <source>Import the GOG installer to get a complete copy.</source>
+        <translation>Eksiksiz bir kopya için GOG kurulum dosyasını içe aktar.</translation>
+    </message>
+    <message>
+        <source>Reading every file…</source>
+        <translation>Tüm dosyalar okunuyor…</translation>
+    </message>
+    <message>
+        <source>Repair cancelled</source>
+        <translation>Onarım iptal edildi</translation>
+    </message>
+</context>
+<context>
+    <name>PlayPage</name>
+    <message>
+        <source>How it looks</source>
+        <translation>Görünüm</translation>
+    </message>
+    <message>
+        <source>Artwork</source>
+        <translation>Çizimler</translation>
+    </message>
+    <message>
+        <source>Switch the artwork alone; everything else stays as you set it.</source>
+        <translation>Yalnızca çizimleri değiştirir; diğer ayarlar olduğu gibi kalır.</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Oyna</translation>
+    </message>
+    <message>
+        <source>Repair the game</source>
+        <translation>Oyunu onar</translation>
+    </message>
+    <message>
+        <source>Some game files are missing or damaged.</source>
+        <translation>Bazı oyun dosyaları eksik veya bozuk.</translation>
+    </message>
+    <message>
+        <source>This version of the game is not supported.</source>
+        <translation>Oyunun bu sürümü desteklenmiyor.</translation>
+    </message>
+    <message>
+        <source>Import the game</source>
+        <translation>Oyunu içe aktar</translation>
+    </message>
+    <message>
+        <source>No game files yet.</source>
+        <translation>Henüz oyun dosyası yok.</translation>
+    </message>
+</context>
+<context>
+    <name>QObject</name>
+    <message>
+        <source>System</source>
+        <translation>Sistem</translation>
+    </message>
+    <message>
+        <source>Processor</source>
+        <translation>İşlemci</translation>
+    </message>
+    <message>
+        <source>Memory</source>
+        <translation>Bellek</translation>
+    </message>
+    <message>
+        <source>Graphics</source>
+        <translation>Grafik</translation>
+    </message>
+    <message>
+        <source>Display</source>
+        <translation>Ekran</translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation>Oturum</translation>
+    </message>
+    <message>
+        <source>Open log folder</source>
+        <translation>Günlük klasörünü aç</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Kapat</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>İptal</translation>
+    </message>
+</context>
+<context>
+    <name>SavesPage</name>
+    <message>
+        <source>%1 (made before a restore)</source>
+        <translation>%1 (geri yükleme öncesi)</translation>
+    </message>
+    <message>
+        <source>Saves</source>
+        <translation>Kayıtlar</translation>
+    </message>
+    <message>
+        <source>Import saves…</source>
+        <translation>Kayıtları içe aktar…</translation>
+    </message>
+    <message>
+        <source>Open save folder</source>
+        <translation>Kayıt klasörünü aç</translation>
+    </message>
+    <message>
+        <source>Your saves</source>
+        <translation>Kayıtların</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Ad</translation>
+    </message>
+    <message>
+        <source>Player</source>
+        <translation>Oyuncu</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>Kaydedildi</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Tür</translation>
+    </message>
+    <message>
+        <source>No saved games yet. Play the game, or import saves from an earlier installation.</source>
+        <translation>Henüz kayıtlı oyun yok. Oyunu oyna veya önceki bir kurulumdan kayıtları içe aktar.</translation>
+    </message>
+    <message>
+        <source>Import copies saved games, recipes and menus from a game folder or its “save” folder. The originals are not changed and nothing here is overwritten.</source>
+        <translation>İçe aktarma, kayıtlı oyunları, tarifleri ve yemek listelerini bir oyun klasöründen veya içindeki “save” klasöründen kopyalar. Asılları değişmez, buradaki hiçbir şeyin üzerine yazılmaz.</translation>
+    </message>
+    <message>
+        <source>Backups</source>
+        <translation>Yedekler</translation>
+    </message>
+    <message>
+        <source>No backups yet.</source>
+        <translation>Henüz yedek yok.</translation>
+    </message>
+    <message>
+        <source>Back up now</source>
+        <translation>Şimdi yedekle</translation>
+    </message>
+    <message>
+        <source>Restore selected…</source>
+        <translation>Seçileni geri yükle…</translation>
+    </message>
+    <message>
+        <source>Open backup folder</source>
+        <translation>Yedek klasörünü aç</translation>
+    </message>
+    <message>
+        <source>Save folder</source>
+        <translation>Kayıt klasörü</translation>
+    </message>
+    <message>
+        <source>Change…</source>
+        <translation>Değiştir…</translation>
+    </message>
+    <message>
+        <source>Use the standard folder</source>
+        <translation>Varsayılan klasörü kullan</translation>
+    </message>
+    <message>
+        <source>Choose the game folder or its save folder</source>
+        <translation>Oyun klasörünü veya kayıt klasörünü seç</translation>
+    </message>
+    <message>
+        <source>Backup made</source>
+        <translation>Yedek alındı</translation>
+    </message>
+    <message>
+        <source>Restore this backup?</source>
+        <translation>Bu yedek geri yüklensin mi?</translation>
+    </message>
+    <message>
+        <source>Your saves go back to %1. The current saves are backed up first.</source>
+        <translation>Kayıtların şu ana geri döner: %1. Önce şimdiki kayıtlar yedeklenir.</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Geri yükle</translation>
+    </message>
+    <message>
+        <source>Backup restored</source>
+        <translation>Yedek geri yüklendi</translation>
+    </message>
+    <message>
+        <source>The saves from before are kept in %1</source>
+        <translation>Önceki kayıtlar şurada saklanıyor: %1</translation>
+    </message>
+    <message>
+        <source>Choose the save folder</source>
+        <translation>Kayıt klasörünü seç</translation>
+    </message>
+    <message>
+        <source>No saves were found in that folder</source>
+        <translation>Bu klasörde kayıt bulunamadı</translation>
+    </message>
+    <message>
+        <source>That is the folder this launcher already uses</source>
+        <translation>Başlatıcı zaten bu klasörü kullanıyor</translation>
+    </message>
+    <message>
+        <source>There are no saves to back up</source>
+        <translation>Yedeklenecek kayıt yok</translation>
+    </message>
+    <message>
+        <source>That folder is not a backup</source>
+        <translation>Bu klasör bir yedek değil</translation>
+    </message>
+    <message>
+        <source>The files could not be read or written</source>
+        <translation>Dosyalar okunamadı veya yazılamadı</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n were already here</source>
+        <translation>
+            <numerusform>%n dosya zaten buradaydı</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n were skipped because the game cannot load them:</source>
+        <translation>
+            <numerusform>Oyun açamadığı için %n dosya atlandı:</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files imported</source>
+        <translation>
+            <numerusform>%n dosya içe aktarıldı</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Game</source>
+        <translation>Oyun</translation>
+    </message>
+    <message>
+        <source>Autosave</source>
+        <translation>Otomatik</translation>
+    </message>
+    <message>
+        <source>Recipe</source>
+        <translation>Tarif</translation>
+    </message>
+    <message>
+        <source>Menu</source>
+        <translation>Yemek listesi</translation>
+    </message>
+    <message>
+        <source> (damaged)</source>
+        <translation> (bozuk)</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsPages</name>
+    <message>
+        <source>%1%</source>
+        <comment>percent</comment>
+        <translation>%%1</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Otomatik</translation>
+    </message>
+    <message>
+        <source>Original</source>
+        <translation>Orijinal</translation>
+    </message>
+    <message>
+        <source>Enhanced</source>
+        <translation>Geliştirilmiş</translation>
+    </message>
+    <message>
+        <source>Classic</source>
+        <translation>Klasik</translation>
+    </message>
+    <message>
+        <source>The game as it was in 2001: 4:3 picture, sharp pixels, original artwork.</source>
+        <translation>2001&apos;deki gibi: 4:3 görüntü, keskin pikseller, orijinal çizimler.</translation>
+    </message>
+    <message>
+        <source>Fills a wide screen with smooth scaling and redrawn artwork. The rules of the game stay the same.</source>
+        <translation>Geniş ekranı doldurur; yumuşak ölçekleme ve yeniden çizilmiş görseller. Oyunun kuralları aynı kalır.</translation>
+    </message>
+    <message>
+        <source>Display</source>
+        <translation>Görüntü</translation>
+    </message>
+    <message>
+        <source>Changes are saved right away and used the next time the game starts.</source>
+        <translation>Değişiklikler hemen kaydedilir ve oyunun bir sonraki açılışında geçerli olur.</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Resim</translation>
+    </message>
+    <message>
+        <source>Artwork</source>
+        <translation>Çizimler</translation>
+    </message>
+    <message>
+        <source>Original shows the game&apos;s own pictures. Enhanced shows redrawn ones where they exist.</source>
+        <translation>Orijinal, oyunun kendi görsellerini gösterir. Geliştirilmiş, varsa yeniden çizilenleri gösterir.</translation>
+    </message>
+    <message>
+        <source>Aspect ratio</source>
+        <translation>En boy oranı</translation>
+    </message>
+    <message>
+        <source>Wide shows more of the city and never stretches the picture.</source>
+        <translation>Geniş seçeneği şehrin daha büyük bir bölümünü gösterir, görüntüyü asla esnetmez.</translation>
+    </message>
+    <message>
+        <source>Original 4:3</source>
+        <translation>Orijinal 4:3</translation>
+    </message>
+    <message>
+        <source>Wide, fill the screen</source>
+        <translation>Geniş, ekranı doldur</translation>
+    </message>
+    <message>
+        <source>Scaling</source>
+        <translation>Ölçekleme</translation>
+    </message>
+    <message>
+        <source>How the small original picture is enlarged.</source>
+        <translation>Küçük orijinal görüntünün nasıl büyütüleceği.</translation>
+    </message>
+    <message>
+        <source>Sharp pixels</source>
+        <translation>Keskin pikseller</translation>
+    </message>
+    <message>
+        <source>Smooth</source>
+        <translation>Yumuşak</translation>
+    </message>
+    <message>
+        <source>Whole steps only</source>
+        <translation>Yalnızca tam katlar</translation>
+    </message>
+    <message>
+        <source>Menu size</source>
+        <translation>Menü boyutu</translation>
+    </message>
+    <message>
+        <source>Size of the game&apos;s menus and text.</source>
+        <translation>Oyundaki menülerin ve yazıların boyutu.</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Pencere</translation>
+    </message>
+    <message>
+        <source>Window mode</source>
+        <translation>Pencere kipi</translation>
+    </message>
+    <message>
+        <source>Borderless full screen</source>
+        <translation>Kenarlıksız tam ekran</translation>
+    </message>
+    <message>
+        <source>Exclusive full screen</source>
+        <translation>Özel tam ekran</translation>
+    </message>
+    <message>
+        <source>Resolution</source>
+        <translation>Çözünürlük</translation>
+    </message>
+    <message>
+        <source>Borderless always uses the full desktop resolution.</source>
+        <translation>Kenarlıksız kip her zaman masaüstünün tam çözünürlüğünü kullanır.</translation>
+    </message>
+    <message>
+        <source>Screen</source>
+        <translation>Ekran</translation>
+    </message>
+    <message>
+        <source>%1: not connected</source>
+        <translation>%1: bağlı değil</translation>
+    </message>
+    <message>
+        <source>Speed and graphics card</source>
+        <translation>Hız ve ekran kartı</translation>
+    </message>
+    <message>
+        <source>Graphics system</source>
+        <translation>Grafik sistemi</translation>
+    </message>
+    <message>
+        <source>Automatic picks the best one for your computer.</source>
+        <translation>Otomatik, bilgisayarın için en iyisini seçer.</translation>
+    </message>
+    <message>
+        <source>Vertical sync</source>
+        <translation>Dikey eşitleme</translation>
+    </message>
+    <message>
+        <source>Prevents torn pictures.</source>
+        <translation>Görüntü yırtılmasını önler.</translation>
+    </message>
+    <message>
+        <source>%1 frames per second</source>
+        <translation>Saniyede %1 kare</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>Sınırsız</translation>
+    </message>
+    <message>
+        <source>Frame rate limit</source>
+        <translation>Kare hızı sınırı</translation>
+    </message>
+    <message>
+        <source>In the background</source>
+        <translation>Arka planda</translation>
+    </message>
+    <message>
+        <source>Lower rate while another window is in front. Saves battery.</source>
+        <translation>Başka bir pencere öndeyken hızı düşürür. Pil tasarrufu sağlar.</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>Ses</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Ses düzeyi</translation>
+    </message>
+    <message>
+        <source>Overall</source>
+        <translation>Genel</translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation>Müzik</translation>
+    </message>
+    <message>
+        <source>Sound effects</source>
+        <translation>Ses efektleri</translation>
+    </message>
+    <message>
+        <source>These come on top of the volumes set inside the game.</source>
+        <translation>Bunlar oyunun içindeki ses ayarlarına ek olarak uygulanır.</translation>
+    </message>
+    <message>
+        <source>Output</source>
+        <translation>Çıkış</translation>
+    </message>
+    <message>
+        <source>System default</source>
+        <translation>Sistem varsayılanı</translation>
+    </message>
+    <message>
+        <source>Audio device</source>
+        <translation>Ses aygıtı</translation>
+    </message>
+    <message>
+        <source>System default follows the choice in your desktop settings.</source>
+        <translation>Sistem varsayılanı, masaüstü ayarlarındaki seçimi izler.</translation>
+    </message>
+    <message>
+        <source>%1 (not connected)</source>
+        <translation>%1 (bağlı değil)</translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation>Giriş</translation>
+    </message>
+    <message>
+        <source>Mouse</source>
+        <translation>Fare</translation>
+    </message>
+    <message>
+        <source>Pointer</source>
+        <translation>İmleç</translation>
+    </message>
+    <message>
+        <source>The system pointer reacts at once. The game pointer is drawn with the picture.</source>
+        <translation>Sistem imleci anında tepki verir. Oyun imleci görüntüyle birlikte çizilir.</translation>
+    </message>
+    <message>
+        <source>System pointer</source>
+        <translation>Sistem imleci</translation>
+    </message>
+    <message>
+        <source>Drawn by the game</source>
+        <translation>Oyunun çizdiği</translation>
+    </message>
+    <message>
+        <source>Mouse sensitivity</source>
+        <translation>Fare hassasiyeti</translation>
+    </message>
+    <message>
+        <source>Moving around the city</source>
+        <translation>Şehirde gezinme</translation>
+    </message>
+    <message>
+        <source>Scroll at the screen edge</source>
+        <translation>Ekran kenarında kaydır</translation>
+    </message>
+    <message>
+        <source>Move the pointer to the edge to scroll.</source>
+        <translation>Kaydırmak için imleci kenara götür.</translation>
+    </message>
+    <message>
+        <source>Scroll speed</source>
+        <translation>Kaydırma hızı</translation>
+    </message>
+    <message>
+        <source>Keyboard and controller</source>
+        <translation>Klavye ve oyun kumandası</translation>
+    </message>
+    <message>
+        <source>Speed keys</source>
+        <translation>Hız tuşları</translation>
+    </message>
+    <message>
+        <source>The number keys change the game speed. Not part of the original game.</source>
+        <translation>Sayı tuşları oyun hızını değiştirir. Orijinal oyunda yoktur.</translation>
+    </message>
+    <message>
+        <source>Controller</source>
+        <translation>Oyun kumandası</translation>
+    </message>
+    <message>
+        <source>Move the pointer with a game controller. Mouse and keyboard keep working.</source>
+        <translation>İmleci oyun kumandasıyla hareket ettir. Fare ve klavye çalışmaya devam eder.</translation>
+    </message>
+    <message>
+        <source>Gameplay</source>
+        <translation>Oynanış</translation>
+    </message>
+    <message>
+        <source>Saved games work with every setting on this page.</source>
+        <translation>Kayıtlı oyunlar bu sayfadaki her ayarla çalışır.</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Profil</translation>
+    </message>
+    <message>
+        <source>Comfort</source>
+        <translation>Kolaylıklar</translation>
+    </message>
+    <message>
+        <source>Skip the intro films</source>
+        <translation>Açılış filmlerini atla</translation>
+    </message>
+    <message numerus="yes">
+        <source>Every %n minutes</source>
+        <translation>
+            <numerusform>Her %n dakikada bir</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Kapalı</translation>
+    </message>
+    <message>
+        <source>Extra automatic saves</source>
+        <translation>Ek otomatik kayıtlar</translation>
+    </message>
+    <message>
+        <source>In addition to the autosave in the game&apos;s own options.</source>
+        <translation>Oyunun kendi seçeneklerindeki otomatik kayda ek olarak.</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Başlangıç</translation>
+    </message>
+    <message>
+        <source>Start the game directly</source>
+        <translation>Oyunu doğrudan başlat</translation>
+    </message>
+    <message>
+        <source>Skips this launcher. To see it again, start pizza2-launcher with --launcher.</source>
+        <translation>Bu başlatıcıyı atlar. Yeniden görmek için pizza2-launcher programını --launcher ile başlat.</translation>
+    </message>
+    <message>
+        <source>Game language</source>
+        <translation>Oyun dili</translation>
+    </message>
+    <message>
+        <source>Set by your copy of the game. The language of this launcher does not change it.</source>
+        <translation>Oyun kopyana göre belirlenir. Bu başlatıcının dili onu değiştirmez.</translation>
+    </message>
+</context>
+<context>
+    <name>pc2::launcher::GameRunner</name>
+    <message>
+        <source>The game could not be started</source>
+        <translation>Oyun başlatılamadı</translation>
+    </message>
+    <message>
+        <source>The game stopped unexpectedly</source>
+        <translation>Oyun beklenmedik şekilde kapandı</translation>
+    </message>
+    <message>
+        <source>The game closed with error code %1</source>
+        <translation>Oyun %1 hata koduyla kapandı</translation>
+    </message>
+    <message>
+        <source>Game log: %1</source>
+        <translation>Oyun günlüğü: %1</translation>
+    </message>
+</context>
+<context>
+    <name>pc2::launcher::ImportWizard</name>
+    <message>
+        <source>The file or folder was not found</source>
+        <translation>Dosya veya klasör bulunamadı</translation>
+    </message>
+    <message>
+        <source>This is not a GOG offline installer</source>
+        <translation>Bu bir GOG çevrimdışı kurulum dosyası değil</translation>
+    </message>
+    <message>
+        <source>This is not Pizza Connection 2</source>
+        <translation>Bu, Pizza Connection 2 değil</translation>
+    </message>
+    <message>
+        <source>Part of the installer is missing</source>
+        <translation>Kurulum dosyasının bir parçası eksik</translation>
+    </message>
+    <message>
+        <source>There is not enough free space</source>
+        <translation>Yeterli boş alan yok</translation>
+    </message>
+    <message>
+        <source>The game files could not be unpacked</source>
+        <translation>Oyun dosyaları açılamadı</translation>
+    </message>
+    <message>
+        <source>Import cancelled</source>
+        <translation>İçe aktarma iptal edildi</translation>
+    </message>
+    <message>
+        <source>The game files are incomplete or damaged</source>
+        <translation>Oyun dosyaları eksik veya bozuk</translation>
+    </message>
+    <message>
+        <source>This version is already imported</source>
+        <translation>Bu sürüm zaten içe aktarılmış</translation>
+    </message>
+    <message>
+        <source>The files could not be read or written</source>
+        <translation>Dosyalar okunamadı veya yazılamadı</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Seç</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Denetle</translation>
+    </message>
+    <message>
+        <source>Import</source>
+        <translation>İçe aktar</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Oyna</translation>
+    </message>
+    <message>
+        <source>Import the game</source>
+        <translation>Oyunu içe aktar</translation>
+    </message>
+    <message>
+        <source>Welcome! Let&apos;s bring in your game.</source>
+        <translation>Hoş geldin! Oyununu ekleyelim.</translation>
+    </message>
+    <message>
+        <source>You need your own copy of Pizza Connection 2. The files are copied once and stay on this computer; your original is only read.</source>
+        <translation>Kendi Pizza Connection 2 kopyan gerekiyor. Dosyalar bir kez kopyalanır ve bu bilgisayarda kalır; asıl dosyaların yalnızca okunur.</translation>
+    </message>
+    <message>
+        <source>The game folder is no longer there</source>
+        <translation>Oyun klasörü artık yok</translation>
+    </message>
+    <message>
+        <source>%1
+Connect the drive it is on and start again, or import the game below.</source>
+        <translation>%1
+Bulunduğu sürücüyü bağlayıp yeniden başlat veya oyunu aşağıdan içe aktar.</translation>
+    </message>
+    <message>
+        <source>Drop the GOG installer here</source>
+        <translation>GOG kurulum dosyasını buraya bırak</translation>
+    </message>
+    <message>
+        <source>The file is named like setup_pizza_connection_2_….exe. Extra .bin files next to it are found automatically.</source>
+        <translation>Dosyanın adı setup_pizza_connection_2_….exe gibidir. Yanındaki ek .bin dosyaları kendiliğinden bulunur.</translation>
+    </message>
+    <message>
+        <source>Choose installer…</source>
+        <translation>Kurulum dosyasını seç…</translation>
+    </message>
+    <message>
+        <source>Already have it on this computer?</source>
+        <translation>Zaten bu bilgisayarda mı?</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Ara</translation>
+    </message>
+    <message>
+        <source>Search this computer</source>
+        <translation>Bu bilgisayarda ara</translation>
+    </message>
+    <message>
+        <source>Looks for Steam, GOG, Heroic, Lutris and Minigalaxy copies and for earlier imports.</source>
+        <translation>Steam, GOG, Heroic, Lutris ve Minigalaxy kopyalarını ve önceden içe aktarılanları arar.</translation>
+    </message>
+    <message>
+        <source>Choose folder…</source>
+        <translation>Klasör seç…</translation>
+    </message>
+    <message>
+        <source>Use a game folder</source>
+        <translation>Bir oyun klasörü kullan</translation>
+    </message>
+    <message>
+        <source>An installed copy, extracted files or data imported earlier. The folder is used where it is and not changed.</source>
+        <translation>Kurulu bir kopya, çıkarılmış dosyalar veya önceden içe aktarılmış veriler. Klasör bulunduğu yerde kullanılır ve değiştirilmez.</translation>
+    </message>
+    <message>
+        <source>Back to the launcher</source>
+        <translation>Başlatıcıya dön</translation>
+    </message>
+    <message>
+        <source>Open the launcher without the game</source>
+        <translation>Başlatıcıyı oyun olmadan aç</translation>
+    </message>
+    <message>
+        <source>Choose the GOG installer</source>
+        <translation>GOG kurulum dosyasını seç</translation>
+    </message>
+    <message>
+        <source>GOG installer (setup_*.exe *.exe *.EXE);;All files (*)</source>
+        <translation>GOG kurulum dosyası (setup_*.exe *.exe *.EXE);;Tüm dosyalar (*)</translation>
+    </message>
+    <message>
+        <source>Choose the folder that contains fastfood2.exe</source>
+        <translation>fastfood2.exe dosyasını içeren klasörü seç</translation>
+    </message>
+    <message>
+        <source>Ready to import</source>
+        <translation>İçe aktarmaya hazır</translation>
+    </message>
+    <message>
+        <source>Installer</source>
+        <translation>Kurulum dosyası</translation>
+    </message>
+    <message>
+        <source>Where to put the game</source>
+        <translation>Oyun nereye konsun?</translation>
+    </message>
+    <message>
+        <source>Destination folder</source>
+        <translation>Hedef klasör</translation>
+    </message>
+    <message>
+        <source>Change…</source>
+        <translation>Değiştir…</translation>
+    </message>
+    <message>
+        <source>Import game</source>
+        <translation>Oyunu içe aktar</translation>
+    </message>
+    <message>
+        <source>Choose another file</source>
+        <translation>Başka dosya seç</translation>
+    </message>
+    <message>
+        <source>Import progress</source>
+        <translation>İçe aktarma ilerlemesi</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>İptal</translation>
+    </message>
+    <message>
+        <source>Open launcher</source>
+        <translation>Başlatıcıyı aç</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Yeniden dene</translation>
+    </message>
+    <message>
+        <source>Choose something else</source>
+        <translation>Başka bir şey seç</translation>
+    </message>
+    <message>
+        <source>Open log folder</source>
+        <translation>Günlük klasörünü aç</translation>
+    </message>
+    <message>
+        <source>Checking the installer…</source>
+        <translation>Kurulum dosyası denetleniyor…</translation>
+    </message>
+    <message>
+        <source>File: %1 (%2)</source>
+        <translation>Dosya: %1 (%2)</translation>
+    </message>
+    <message>
+        <source>Game version: %1</source>
+        <translation>Oyun sürümü: %1</translation>
+    </message>
+    <message>
+        <source>Languages: %1</source>
+        <translation>Diller: %1</translation>
+    </message>
+    <message>
+        <source>Data files found: %1</source>
+        <translation>Bulunan veri dosyaları: %1</translation>
+    </message>
+    <message>
+        <source>Put these files next to the installer, then choose it again:
+%1</source>
+        <translation>Bu dosyaları kurulum dosyasının yanına koy, sonra onu yeniden seç:
+%1</translation>
+    </message>
+    <message>
+        <source>This installer works</source>
+        <translation>Bu kurulum dosyası uygun</translation>
+    </message>
+    <message>
+        <source>Enter a full path that starts with /.</source>
+        <translation>/ ile başlayan tam bir yol gir.</translation>
+    </message>
+    <message>
+        <source>The free space of this folder cannot be read.</source>
+        <translation>Bu klasördeki boş alan okunamıyor.</translation>
+    </message>
+    <message>
+        <source>Needed: %1. Free: %2.</source>
+        <translation>Gereken: %1. Boş: %2.</translation>
+    </message>
+    <message>
+        <source>Choose a folder on a drive with more space.</source>
+        <translation>Daha çok boş yeri olan bir sürücüde klasör seç.</translation>
+    </message>
+    <message>
+        <source>The game was not installed.</source>
+        <translation>Oyun kurulmadı.</translation>
+    </message>
+    <message>
+        <source>Cancelling…</source>
+        <translation>İptal ediliyor…</translation>
+    </message>
+    <message>
+        <source>Checking the installer</source>
+        <translation>Kurulum dosyası denetleniyor</translation>
+    </message>
+    <message>
+        <source>Checking free space</source>
+        <translation>Boş alan denetleniyor</translation>
+    </message>
+    <message>
+        <source>Unpacking the game</source>
+        <translation>Oyun açılıyor</translation>
+    </message>
+    <message>
+        <source>Verifying every file</source>
+        <translation>Tüm dosyalar doğrulanıyor</translation>
+    </message>
+    <message>
+        <source>Finishing</source>
+        <translation>Tamamlanıyor</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Bitti</translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <comment>percent</comment>
+        <translation>%%1</translation>
+    </message>
+    <message>
+        <source>Checking the folder…</source>
+        <translation>Klasör denetleniyor…</translation>
+    </message>
+    <message>
+        <source>That file is not an installer</source>
+        <translation>Bu dosya bir kurulum dosyası değil</translation>
+    </message>
+    <message>
+        <source>Drop the setup_….exe file or a folder with the installed game.</source>
+        <translation>setup_….exe dosyasını veya kurulu oyunun klasörünü bırak.</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Aranıyor…</translation>
+    </message>
+    <message>
+        <source>No copy of the game was found.</source>
+        <translation>Oyunun kopyası bulunamadı.</translation>
+    </message>
+    <message>
+        <source>Use %1 in %2</source>
+        <translation>Kullan: %1, %2</translation>
+    </message>
+    <message>
+        <source>Your game is ready</source>
+        <translation>Oyunun hazır</translation>
+    </message>
+    <message>
+        <source>This version of the game is not supported</source>
+        <translation>Oyunun bu sürümü desteklenmiyor</translation>
+    </message>
+</context>
+<context>
+    <name>pc2::launcher::MainWindow</name>
+    <message>
+        <source>Play</source>
+        <translation>Oyna</translation>
+    </message>
+    <message>
+        <source>Installation</source>
+        <translation>Kurulum</translation>
+    </message>
+    <message>
+        <source>Display</source>
+        <translation>Görüntü</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>Ses</translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation>Giriş</translation>
+    </message>
+    <message>
+        <source>Gameplay</source>
+        <translation>Oynanış</translation>
+    </message>
+    <message>
+        <source>Saves</source>
+        <translation>Kayıtlar</translation>
+    </message>
+    <message>
+        <source>Diagnostics</source>
+        <translation>Tanılama</translation>
+    </message>
+    <message>
+        <source>The settings could not be saved</source>
+        <translation>Ayarlar kaydedilemedi</translation>
+    </message>
+    <message>
+        <source>Language and look</source>
+        <translation>Dil ve görünüm</translation>
+    </message>
+    <message>
+        <source>Language and look of the launcher</source>
+        <translation>Başlatıcının dili ve görünümü</translation>
+    </message>
+    <message>
+        <source>Desktop language</source>
+        <translation>Masaüstü dili</translation>
+    </message>
+    <message>
+        <source>Look of the desktop</source>
+        <translation>Masaüstü görünümü</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Açık</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Koyu</translation>
+    </message>
+    <message>
+        <source>Stop the import?</source>
+        <translation>İçe aktarma durdurulsun mu?</translation>
+    </message>
+    <message>
+        <source>The game is still being imported. Unfinished files are removed.</source>
+        <translation>Oyun hâlâ içe aktarılıyor. Yarım kalan dosyalar silinir.</translation>
+    </message>
+    <message>
+        <source>Stop and close</source>
+        <translation>Durdur ve kapat</translation>
+    </message>
+</context>
+</TS>

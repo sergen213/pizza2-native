@@ -245,7 +245,7 @@ uint32_t CheckMenuItem(uint32_t, uint32_t, uint32_t) { return 0; }
 uint32_t GetDC(uint32_t) { return kDc; }
 uint32_t ReleaseDC(uint32_t, uint32_t) { return 1; }
 uint32_t GetSystemMetrics(uint32_t i) { return i == 0 ? uint32_t(g_options.screen_width) : i == 1 ? uint32_t(g_options.screen_height) : i == 19 ? 1 : 0; }
-uint32_t SetRect(WinRect* r, int32_t a, int32_t b, int32_t c, int32_t d) { *r = {a, b, c, d}; return 1; }
+uint32_t SetRect(WinRect* r, int32_t a, int32_t b, int32_t c, int32_t d) { if (!r) return 0; *r = {a, b, c, d}; return 1; } // the sprite cursor passes NULL (0x51ed46)
 uint32_t SetCapture(uint32_t hwnd) { return std::exchange(g_capture, hwnd); }
 uint32_t ReleaseCapture() { g_capture = 0; return 1; }
 uint32_t LoadCursorA(uint32_t, uint32_t id) { return id; }

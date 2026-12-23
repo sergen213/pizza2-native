@@ -2,6 +2,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include "core/log.h"
 #include "renderer/canvas_core.h"
@@ -67,7 +68,7 @@ struct Api {
     }
 };
 
-bool env_set(const char* name) { const char* v = SDL_getenv(name); return v && *v && *v != '0'; }
+bool env_set(const char* name) { const char* v = std::getenv(name); return v && *v && *v != '0'; }
 
 struct VulkanImage final : Image {
     VkImage image = VK_NULL_HANDLE;

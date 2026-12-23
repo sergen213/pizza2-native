@@ -2,6 +2,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include "core/log.h"
 #include "renderer/canvas_core.h"
@@ -135,11 +136,11 @@ bool GlCanvas::init(bool vsync, std::string& error) {
         debug |= !std::strcmp(name, "GL_KHR_debug");
         robust |= !std::strcmp(name, "GL_KHR_robustness");
     }
-    if (const char* off = SDL_getenv("PC2_GL_NO_PERSISTENT"); off && *off == '1') storage = false;
+    if (const char* off = std::getenv("PC2_GL_NO_PERSISTENT"); off && *off == '1') storage = false;
     Api::optional(gl_.BufferStorage, storage, "glBufferStorage");
     Api::optional(gl_.DebugMessageCallback, debug, "glDebugMessageCallback");
     Api::optional(gl_.GetGraphicsResetStatus, robust, "glGetGraphicsResetStatus");
-    if (const char* wanted = SDL_getenv("PC2_GL_DEBUG"); wanted && *wanted == '1' && gl_.DebugMessageCallback) {
+    if (const char* wanted = std::getenv("PC2_GL_DEBUG"); wanted && *wanted == '1' && gl_.DebugMessageCallback) {
         gl_.Enable(GL_DEBUG_OUTPUT);
         gl_.Enable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
         gl_.DebugMessageCallback(on_message, this);

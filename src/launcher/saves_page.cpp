@@ -44,7 +44,6 @@ public:
         table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
         table_->setSelectionBehavior(QAbstractItemView::SelectRows);
         table_->setTabKeyNavigation(false);
-        table_->setMinimumHeight(190);
         empty_ = text_label(tr("No saved games yet. Play the game, or import saves from an earlier installation."), "muted");
         empty_->setObjectName("no_saves");
         card->body->addWidget(table_);
@@ -57,8 +56,6 @@ public:
         backup_list_ = new QListWidget;
         backup_list_->setObjectName("backups");
         backup_list_->setAccessibleName(tr("Backups"));
-        backup_list_->setMinimumHeight(110);
-        backup_list_->setMaximumHeight(170);
         no_backups_ = text_label(tr("No backups yet."), "muted");
         backups->body->addWidget(backup_list_);
         backups->body->addWidget(no_backups_);
@@ -172,11 +169,16 @@ private:
             }
         }
         table_->resizeRowsToContents();
+        // As high as the content, up to about eight rows; longer lists scroll.
+        int height = table_->horizontalHeader()->sizeHint().height() + 6;
+        for (int row = 0; row < std::min(8, table_->rowCount()); ++row) height += table_->rowHeight(row);
+        table_->setFixedHeight(height);
         table_->setVisible(!saves.empty());
         empty_->setVisible(saves.empty());
         backups_ = list_backups(context_.backup_dir());
         backup_list_->clear();
         for (const auto& b : backups_) backup_list_->addItem(backup_name(b));
+        backup_list_->setFixedHeight(std::max(1, int(std::min<size_t>(5, backups_.size()))) * std::max(20, backup_list_->sizeHintForRow(0)) + 8);
         backup_list_->setVisible(!backups_.empty());
         no_backups_->setVisible(backups_.empty());
         restore_->setEnabled(backup_list_->currentRow() >= 0);

@@ -30,20 +30,29 @@ bool has_traversal(std::string_view);
 bool is_safe_relative(std::string_view);
 
 // ---- hashing -----------------------------------------------------------------------------------------------
-struct FileHash { std::string sha256; uint64_t size = 0; };
+struct FileHash { std::string digest; uint64_t size = 0; };
 using BytesFn = std::function<void(uint64_t)>;
 std::string sha256_text(std::string_view);
 // nullopt with errno set on I/O errors, with errno == ECANCELED when cancelled. sync also flushes the file to disk.
-std::optional<FileHash> hash_file(const fs::path&, const std::atomic<bool>* cancel = nullptr, const BytesFn& on_bytes = {}, bool sync = false);
+enum class Digest { Sha256, Md5 }; // MD5 only to compare with the checksums GOG publishes
+std::optional<FileHash> hash_file(const fs::path&, const std::atomic<bool>* cancel = nullptr, const BytesFn& on_bytes = {}, bool sync = false, Digest = Digest::Sha256);
 
 // ---- known releases ----------------------------------------------------------------------------------------
-struct KnownFile { std::string_view path; uint64_t size; std::string_view sha256; };
-struct KnownRelease { std::string_view id, label; std::span<const KnownFile> files; };
-const KnownRelease* known_by_exe(std::string_view sha256);
+// digest: 64 hex digits are SHA-256; 32 are MD5, for files we only know from GOG's public build manifests.
+struct FileEntry { std::string path; uint64_t size = 0; std::string digest; };
+struct KnownFile { std::string_view path; uint64_t size; std::string_view digest; };
+struct KnownRelease {
+    std::string_view id, label;
+    std::span<const KnownFile> replaced; // instead of the English files of the same name
+};
+// Every GOG build and language has this one executable; releases differ in data, told apart by language.ldf.
+extern const std::string_view kSupportedExe;
+std::span<const KnownRelease> known_releases();
 const KnownRelease* known_by_id(std::string_view id);
+const KnownRelease* known_by_content(const fs::path& game_dir); // nullptr for unknown or modified data
+std::vector<FileEntry> files_of(const KnownRelease&);
 
 // ---- installer contents -----------------------------------------------------------------------------------
-struct FileEntry { std::string path; uint64_t size = 0; std::string sha256; };
 
 // Which of the listed files are the game. Installers differ in where they put it (at the top level beside tmp/
 // and app/, or inside app/), so the root is wherever fastfood2.exe has Resources/main.pak next to it.

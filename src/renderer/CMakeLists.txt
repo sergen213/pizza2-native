@@ -25,4 +25,5 @@ add_library(pc2_renderer STATIC canvas_core.cpp window.cpp opengl/gl_canvas.cpp 
 target_include_directories(pc2_renderer PRIVATE ${generated})
 target_include_directories(pc2_renderer SYSTEM PRIVATE ${VULKAN_HEADERS_DIR} ${VMA_DIR})
 set_source_files_properties(vulkan/vma.cpp PROPERTIES COMPILE_OPTIONS -w)
+set_source_files_properties(vulkan/vk_canvas.cpp PROPERTIES COMPILE_OPTIONS -Wno-missing-field-initializers) # {.sType = …} zeroes the rest
 target_link_libraries(pc2_renderer PUBLIC SDL3::SDL3 pc2_core)

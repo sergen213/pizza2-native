@@ -102,6 +102,7 @@ private:
 class Page : public QScrollArea {
 public:
     explicit Page(const QString& title, const QString& subtitle = {}, QWidget* parent = nullptr);
+    void fill_height(); // expanding content takes the free height instead of an empty bottom
     QVBoxLayout* body;
 protected:
     void resizeEvent(QResizeEvent*) override;

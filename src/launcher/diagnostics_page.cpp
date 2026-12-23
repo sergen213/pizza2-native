@@ -55,7 +55,6 @@ public:
         results_->setEditTriggers(QAbstractItemView::NoEditTriggers);
         results_->setSelectionBehavior(QAbstractItemView::SelectRows);
         results_->setTabKeyNavigation(false);
-        results_->setMinimumHeight(230);
         results_->hide();
         tests->body->addWidget(results_);
         output_ = new QPlainTextEdit;
@@ -181,6 +180,9 @@ private:
             results_->setItem(row, 2, new QTableWidgetItem(details.join(" – ")));
         }
         results_->resizeRowsToContents();
+        int height = results_->horizontalHeader()->sizeHint().height() + 6;
+        for (int row = 0; row < std::min(12, total); ++row) height += results_->rowHeight(row);
+        results_->setFixedHeight(height);
         results_->show();
         renderer_->setText(report.backend.isEmpty() ? tr("Not reported") : report.renderer_initialized ? report.backend : tr("%1 (did not start)").arg(report.backend));
     }

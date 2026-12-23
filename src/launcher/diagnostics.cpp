@@ -66,8 +66,8 @@ std::vector<HardwareFact> hardware_facts() {
         add(QObject::tr("Graphics"), QString("%1, PCI %2:%3, %4").arg(maker, vendor.mid(2), read_word(device + "device").mid(2), QFileInfo(QFile::symLinkTarget(device + "driver")).fileName()));
     }
     for (const auto* screen : QGuiApplication::screens())
-        add(QObject::tr("Display"), QString("%1, %2×%3, %4 Hz, %5%").arg(screen->name()).arg(qRound(screen->size().width() * screen->devicePixelRatio())).arg(qRound(screen->size().height() * screen->devicePixelRatio()))
-                                        .arg(screen->refreshRate(), 0, 'f', 0).arg(qRound(screen->devicePixelRatio() * 100)));
+        add(QObject::tr("Display"), QString("%1 %2×%3, %4 Hz, %5 %").arg(screen->name()).arg(qRound(screen->size().width() * screen->devicePixelRatio())).arg(qRound(screen->size().height() * screen->devicePixelRatio()))
+                                        .arg(screen->refreshRate(), 0, 'f', 0).arg(qRound(screen->devicePixelRatio() * 100)).trimmed());
     add(QObject::tr("Session"), QStringList{qEnvironmentVariable("XDG_SESSION_TYPE"), qEnvironmentVariable("XDG_CURRENT_DESKTOP")}.join(' ').trimmed());
     return out;
 }

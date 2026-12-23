@@ -71,7 +71,7 @@ struct FakeInstaller {
         i.file_size = 458'000'000;
         i.is_inno = i.is_pizza2 = true;
         i.title = "Pizza Connection 2";
-        i.setup_version = "Inno Setup 5.6.0";
+        i.setup_version = "1.004 (1.006 DE) Hotfix";
         i.languages = {"English"};
         i.required_bytes = 1'000'000;
         return i;

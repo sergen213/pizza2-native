@@ -206,12 +206,12 @@ std::optional<Failure> hash_installer(InstallerInfo& info, ImportLog& log, const
         if (progress) progress({Stage::Inspect, info.file_size ? std::min(1.0, double(done) / double(info.file_size)) : 1.0, info.path.filename().string()});
     });
     if (!hash) return errno == ECANCELED ? cancelled() : Failure{Error::Io, std::format("The installer cannot be read: {}.", std::strerror(errno))};
-    info.sha256 = hash->sha256;
+    info.sha256 = hash->digest;
     log.line(std::format("installer {} ({} bytes, sha256 {}), \"{}\" {} build {}, Inno Setup {}, {} part(s)", info.path.string(), info.file_size, info.sha256, info.title, info.setup_version, info.build_id, info.inno_version, info.bin_files.size() + 1));
     return std::nullopt;
 }
 
-// Fills in sha256 and flushes each file. Paths are relative to dir.
+// Fills in the SHA-256 and flushes each file. Paths are relative to dir.
 MaybeFailure hash_files(const fs::path& dir, std::vector<FileEntry>& files, const ProgressFn& progress, const std::atomic<bool>& cancel) {
     uint64_t total = 0, done = 0;
     for (const auto& f : files) total += f.size;
@@ -221,7 +221,7 @@ MaybeFailure hash_files(const fs::path& dir, std::vector<FileEntry>& files, cons
             if (progress) progress({Stage::Verify, total ? std::min(1.0, double(done) / double(total)) : 1.0, f.path});
         }, true);
         if (!hash) return errno == ECANCELED ? cancelled() : Failure{errno == ENOSPC ? Error::NoSpace : Error::Io, std::format("\"{}\" could not be written: {}.", f.path, std::strerror(errno))};
-        f.sha256 = hash->sha256;
+        f.digest = hash->digest;
         f.size = hash->size;
     }
     return std::nullopt;
@@ -232,7 +232,7 @@ Manifest make_manifest(const InstallerInfo& info, std::string id, const GameVers
 }
 
 bool same_files(const std::vector<FileEntry>& a, const std::vector<FileEntry>& b) {
-    return std::ranges::equal(a, b, [](const FileEntry& x, const FileEntry& y) { return x.sha256 == y.sha256 && ascii_lower(x.path) == ascii_lower(y.path); });
+    return std::ranges::equal(a, b, [](const FileEntry& x, const FileEntry& y) { return x.digest == y.digest && ascii_lower(x.path) == ascii_lower(y.path); });
 }
 
 Result already_imported(const Paths& paths, const fs::path& dir) {
@@ -403,7 +403,7 @@ Result repair_impl(const Paths& paths, const Installation& installation, const f
     if (auto f = hash_files(source, fresh, progress, cancel)) return fail(std::move(*f));
     // Everything is checked before the first file is replaced.
     for (size_t i = 0; manifest && i < bad.size(); ++i)
-        if (fresh[i].sha256 != bad[i].sha256) return {Error::InvalidData, std::format("This installer has a different version of \"{}\". Use the installer the game was imported from.", bad[i].path), current};
+        if (fresh[i].digest != bad[i].digest) return {Error::InvalidData, std::format("This installer has a different version of \"{}\". Use the installer the game was imported from.", bad[i].path), current};
 
     if (progress) progress({Stage::Commit, 0, {}});
     size_t replaced = 0;
@@ -412,7 +412,7 @@ Result repair_impl(const Paths& paths, const Installation& installation, const f
         if (!manifest) {
             const auto existing = resolve_nocase(dir, bad[i].path);
             const auto hash = existing ? hash_file(*existing, &cancel) : std::nullopt;
-            if (hash && hash->sha256 == fresh[i].sha256) continue;
+            if (hash && hash->digest == fresh[i].digest) continue;
         }
         if (auto f = replace_file(dir, source / fresh[i].path, bad[i].path)) return fail(std::move(*f));
         log.line(std::format("restored {}", bad[i].path));

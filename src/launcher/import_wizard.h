@@ -37,6 +37,7 @@ private:
     QWidget* build_working();
     QWidget* build_finished();
     void go(Step);
+    void mark_step(int index);
     void show_info(const installer::InstallerInfo&);
     void refresh_space();
     void start_import();

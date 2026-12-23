@@ -124,11 +124,22 @@ TEST(InstallerLayout, SameFilesForEveryInstallerVariant) {
     EXPECT_EQ(names(in_app), reference);
     EXPECT_EQ(in_app.root, "app/");
     auto other_build = with_extras(game_files());
-    other_build["goggame-1175067557.script"] = other_build["tmp/another.dll"] = other_build["__support/x.txt"] = other_build["unins000.exe"] = "x";
+    other_build["goggame-1175067557.script"] = other_build["tmp/another.dll"] = other_build["__support/x.txt"] = other_build["unins000.exe"] = other_build["galaxy_pizza_tycoon2_2.0.0.3.exe"] = "x";
     EXPECT_EQ(names(detail::plan_layout(entries(other_build))), reference);
 }
 TEST(InstallerLayout, NeedsArchiveNextToExecutable) {
     EXPECT_FALSE(detail::plan_layout({{"fastfood2.exe", 1, {}}, {"other/Resources/main.pak", 1, {}}}).found);
+}
+TEST(InstallerKnown, ReleasesReplaceExistingFiles) {
+    for (const auto& r : detail::known_releases()) {
+        const auto files = detail::files_of(r);
+        EXPECT_EQ(files.size(), 52u) << r.id;
+        for (const auto& replaced : r.replaced) {
+            const auto it = std::ranges::find(files, replaced.path, &detail::FileEntry::path);
+            ASSERT_NE(it, files.end()) << replaced.path;
+            EXPECT_EQ(it->digest, replaced.digest);
+        }
+    }
 }
 TEST(InstallerOutput, ParsesProgress) {
     EXPECT_NEAR(*detail::parse_extract_line("\x1b[K[===>    ] 12.3%   170 MiB/s").fraction, 0.123, 1e-9);
@@ -534,14 +545,14 @@ TEST_F(Installer, RealGogInstaller) {
     EXPECT_EQ(r.installation->id, "gog-1.004-en-20623");
     EXPECT_TRUE(r.installation->version.supported);
     const fs::path game = r.installation->game_dir;
-    const auto* known = detail::known_by_id(r.installation->id);
+    const auto known = detail::files_of(*detail::known_by_id(r.installation->id));
     const auto m = detail::load_manifest(game);
-    ASSERT_TRUE(known && m);
-    ASSERT_EQ(m->files.size(), known->files.size());
+    ASSERT_TRUE(m);
+    ASSERT_EQ(m->files.size(), known.size());
     for (size_t i = 0; i < m->files.size(); ++i) {
-        EXPECT_EQ(m->files[i].path, known->files[i].path);
-        EXPECT_EQ(m->files[i].size, known->files[i].size);
-        EXPECT_EQ(m->files[i].sha256, known->files[i].sha256);
+        EXPECT_EQ(m->files[i].path, known[i].path);
+        EXPECT_EQ(m->files[i].size, known[i].size);
+        EXPECT_EQ(m->files[i].digest, known[i].digest);
     }
     EXPECT_EQ(import().error, Error::AlreadyImported);
     EXPECT_TRUE(timed("quick validation", [&] { return validate(game, false); }).ok);
@@ -561,4 +572,7 @@ TEST_F(Installer, RealGogInstaller) {
 
     fs::remove(game / "manifest.json"); // still recognised by its executable
     EXPECT_TRUE(validate(game, true).ok);
+    put(game / "language.ldf", "translated"); // runs with the same executable, but matches no release
+    EXPECT_TRUE(identify(game).supported);
+    EXPECT_EQ(identify(game).id, "gog-1.004");
 }

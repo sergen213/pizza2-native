@@ -14,12 +14,6 @@ namespace {
 // Files without which the game cannot start; used when neither a manifest nor a known release applies.
 constexpr std::string_view kRequired[] = {kExeName, "binkw32.dll", "language.ldf", kMainArchive, "Resources/iso.pak", "Resources/movie.pak", "Resources/sound.pak", "Resources/update.pak"};
 
-std::vector<FileEntry> entries_of(const KnownRelease& r) {
-    std::vector<FileEntry> out;
-    for (const auto& f : r.files) out.push_back({std::string(f.path), f.size, std::string(f.sha256)});
-    return out;
-}
-
 // "Version=1.004" as shipped in FAST FOOD TYCOON II.VER.
 std::string shipped_version(const fs::path& dir) {
     const auto file = resolve_nocase(dir, "FAST FOOD TYCOON II.VER");
@@ -42,10 +36,8 @@ std::string source_of(const fs::path& dir) {
 Expected expected_files(const fs::path& game_dir) {
     using From = Expected::From;
     if (auto m = load_manifest(game_dir)) return {From::Manifest, std::move(m->files)};
-    if (const auto exe = resolve_nocase(game_dir, kExeName))
-        if (const auto hash = hash_file(*exe))
-            if (const auto* known = known_by_exe(hash->sha256)) return {From::KnownRelease, entries_of(*known)};
-    if (const auto* known = known_by_id(game_dir.filename().string())) return {From::KnownRelease, entries_of(*known)};
+    if (const auto* known = known_by_content(game_dir)) return {From::KnownRelease, files_of(*known)};
+    if (const auto* known = known_by_id(game_dir.filename().string())) return {From::KnownRelease, files_of(*known)};
     Expected out;
     for (const auto f : kRequired) out.files.push_back({std::string(f), 0, {}});
     return out;
@@ -77,21 +69,21 @@ Validation validate(const fs::path& game_dir, bool full_hash, const ProgressFn& 
         if (!path) { out.issues.push_back({f.path, Kind::Missing, "missing"}); continue; }
         const auto status = fs::status(*path, ec);
         if (!fs::is_regular_file(status)) { out.issues.push_back({f.path, Kind::Damaged, "not a file"}); continue; }
-        if (!f.sha256.empty()) {
+        if (!f.digest.empty()) {
             const uint64_t size = fs::file_size(*path, ec);
             if (ec || size != f.size) { out.issues.push_back({f.path, Kind::WrongSize, std::format("{} bytes instead of {}", size, f.size)}); continue; }
         }
-        if (!full_hash || f.sha256.empty()) {
+        if (!full_hash || f.digest.empty()) {
             const int fd = ::open(path->c_str(), O_RDONLY | O_CLOEXEC);
             if (fd < 0) out.issues.push_back({f.path, Kind::Unreadable, std::strerror(errno)});
             else ::close(fd);
             continue;
         }
         uint64_t read = 0;
-        const auto hash = hash_file(*path, cancel, [&](uint64_t n) { read += n; report(double(base + read) / double(total)); });
+        const auto hash = hash_file(*path, cancel, [&](uint64_t n) { read += n; report(double(base + read) / double(total)); }, false, f.digest.size() == 32 ? Digest::Md5 : Digest::Sha256);
         if (!hash) {
             if (errno != ECANCELED) out.issues.push_back({f.path, Kind::Unreadable, std::strerror(errno)});
-        } else if (hash->sha256 != f.sha256) out.issues.push_back({f.path, Kind::Damaged, "the content differs from the original"});
+        } else if (hash->digest != f.digest) out.issues.push_back({f.path, Kind::Damaged, "the content differs from the original"});
     }
     out.ok = out.issues.empty() && !(cancel && *cancel);
     return out;
@@ -125,14 +117,15 @@ GameVersion identify(const fs::path& game_dir) {
         const auto exe = resolve_nocase(game_dir, kExeName);
         const auto hash = exe ? hash_file(*exe) : std::nullopt;
         if (!hash) return v;
-        v.exe_sha256 = hash->sha256;
-        if (const auto* known = known_by_exe(hash->sha256)) {
-            v.id = known->id;
-            v.label = known->label;
+        v.exe_sha256 = hash->digest;
+        if (hash->digest == kSupportedExe) {
+            const auto* known = known_by_content(game_dir);
+            v.id = known ? known->id : "gog-1.004";
+            v.label = known ? known->label : "Pizza Connection 2 1.004, unknown language or modified text";
             v.supported = true;
         } else {
             const std::string shipped = shipped_version(game_dir);
-            v.label = std::format("Pizza Connection 2{}{} (unrecognised executable {})", shipped.empty() ? "" : " ", shipped, hash->sha256.substr(0, 12));
+            v.label = std::format("Pizza Connection 2{}{} (unrecognised executable {})", shipped.empty() ? "" : " ", shipped, hash->digest.substr(0, 12));
         }
         return v;
     } catch (const std::exception& e) {

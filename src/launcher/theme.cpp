@@ -20,7 +20,7 @@ QLabel#section { font-size: 17px; font-weight: 700; }
 QLabel#muted, QLabel#status { color: @muted; }
 QLabel#rowtitle { font-weight: 600; }
 QLabel#facts { color: @text; }
-QLabel#big { font-size: 24px; font-weight: 800; }
+QLabel#big, QLabel#result_title { font-size: 24px; font-weight: 800; }
 QFrame#card { background: @surface; border: 1px solid @border; border-radius: 10px; }
 QFrame#line { background: @border; border: none; max-height: 1px; min-height: 1px; }
 
@@ -31,7 +31,7 @@ QPushButton:focus { border: 2px solid @focus; padding: 7px 15px; }
 QPushButton:disabled { color: @muted; border-color: @border; background: transparent; }
 QPushButton[primary="true"] { background: @accent; color: @on_accent; border-color: @accent; }
 QPushButton[primary="true"]:hover { background: @accent_hover; border-color: @accent_hover; }
-QPushButton[primary="true"]:focus { border: 2px solid @focus; }
+QPushButton[primary="true"]:focus { border: 2px solid @text; }
 QPushButton[primary="true"]:disabled { background: @border; color: @muted; border-color: @border; }
 QPushButton#play { font-size: 21px; font-weight: 800; padding: 13px 34px; border-radius: 9px; border: 2px solid transparent; }
 QPushButton#play:focus { border: 2px solid #ffffff; }
@@ -48,6 +48,11 @@ QWidget#sidebar QToolButton:hover { background: @sidebar_active; }
 QWidget#sidebar QToolButton:checked { background: @accent; color: @on_accent; }
 QWidget#sidebar QToolButton:focus { border-color: #f6d98b; }
 QWidget#sidebar QToolButton:disabled { color: #8fa197; }
+
+QToolButton::menu-indicator { image: none; width: 0; height: 0; }
+QToolButton#preferences { padding: 8px 10px; border: 2px solid transparent; border-radius: 8px; font-weight: 600; }
+QToolButton#preferences:hover { background: @border; }
+QToolButton#preferences:focus { border-color: @focus; }
 
 QLineEdit { background: @raised; border: 1px solid @control; border-radius: 7px; padding: 8px 10px; selection-background-color: @accent; }
 QLineEdit:focus { border: 2px solid @focus; padding: 7px 9px; }

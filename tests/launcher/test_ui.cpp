@@ -160,14 +160,17 @@ TEST_F(Ui, FailedImportExplainsAndOffersRetry) {
 TEST_F(Ui, UnusableInstallersCannotBeImported) {
     open();
     auto* wizard = window->wizard();
-    world.installer.info.is_inno = false;
-    wizard->open_setup("/tmp/other.exe");
-    ASSERT_TRUE(idle());
-    EXPECT_EQ(wizard->step(), ImportWizard::Source);
-    EXPECT_TRUE(banners().contains(error_headline(Error::NotInno)));
+    for (const auto code : {Error::NotInno, Error::NotPizza2, Error::InvalidData, Error::Io}) {
+        world.installer.info.code = code;
+        wizard->open_setup("/tmp/other.exe");
+        ASSERT_TRUE(idle());
+        EXPECT_EQ(wizard->step(), ImportWizard::Source);
+        EXPECT_TRUE(banners().contains(error_headline(code)));
+    }
 
     world.installer.info = FakeInstaller::good_setup({});
     world.installer.info.missing_bin_files = {"/tmp/setup-1.bin"};
+    world.installer.info.code = Error::MissingBin;
     wizard->open_setup("/tmp/setup.exe");
     ASSERT_TRUE(on_step(ImportWizard::Check));
     EXPECT_FALSE(find("import")->isEnabled());
@@ -256,6 +259,7 @@ TEST_F(Ui, ProfilesAndArtworkAreIndependentSettings) {
 TEST_F(Ui, ControlsWorkFromTheKeyboard) {
     world.install();
     open();
+    ASSERT_TRUE(QTest::qWaitForWindowActive(window.get()));
     QTest::keyClick(window.get(), Qt::Key_4, Qt::ControlModifier);
     ASSERT_EQ(window->page(), AudioPage);
     auto* slider = find<QSlider>("master_volume_slider");

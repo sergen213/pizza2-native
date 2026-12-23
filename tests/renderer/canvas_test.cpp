@@ -1,0 +1,558 @@
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#include <gtest/gtest.h>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <map>
+#include <random>
+#include "core/log.h"
+#include "reference.h"
+
+using namespace pc2;
+using namespace pc2::test;
+
+namespace {
+struct Mode { const char* name; Backend backend; const char* env; };
+constexpr Mode kModes[] = {{"Vulkan", Backend::Vulkan, nullptr},
+                           {"VulkanRenderPasses", Backend::Vulkan, "PC2_VK_RENDER_PASSES"},
+                           {"OpenGL", Backend::OpenGL, nullptr},
+                           {"OpenGLNoPersistent", Backend::OpenGL, "PC2_GL_NO_PERSISTENT"}};
+void PrintTo(const Mode& m, std::ostream* out) { *out << m.name; }
+
+WindowCanvas open_canvas(const Mode& mode, WindowRequest request) {
+    if (mode.env) setenv(mode.env, "1", 1);
+    WindowCanvas out = create_window_and_canvas(request, mode.backend);
+    if (mode.env) unsetenv(mode.env);
+    return out;
+}
+void close(WindowCanvas& c) {
+    c.canvas.reset();
+    if (c.window) SDL_DestroyWindow(c.window);
+    c.window = nullptr;
+}
+void pump() { SDL_Event e; while (SDL_PollEvent(&e)) {} }
+
+std::map<std::string, WindowCanvas>& canvases() { static std::map<std::string, WindowCanvas> all; return all; }
+
+int distance(uint32_t a, uint32_t b) {
+    int worst = 0;
+    for (int s = 0; s < 32; s += 8) worst = std::max(worst, std::abs(int(a >> s & 255) - int(b >> s & 255)));
+    return worst;
+}
+::testing::AssertionResult same(const std::vector<uint32_t>& got, int w, int h, const Picture& want, int tolerance) {
+    if (w != want.w || h != want.h) return ::testing::AssertionFailure() << "size " << w << "x" << h << ", expected " << want.w << "x" << want.h;
+    size_t wrong = 0, first = 0;
+    int worst = 0;
+    for (size_t i = 0; i < got.size(); ++i) {
+        const int d = distance(got[i], want.px[i]);
+        worst = std::max(worst, d);
+        if (d > tolerance && !wrong++) first = i;
+    }
+    if (!wrong) return ::testing::AssertionSuccess();
+    char text[200];
+    std::snprintf(text, sizeof text, "%zu of %zu pixels differ by more than %d (worst %d); first at %zu,%zu: %08x, expected %08x", wrong,
+                  got.size(), tolerance, worst, first % size_t(w), first / size_t(w), got[first], want.px[first]);
+    return ::testing::AssertionFailure() << text;
+}
+
+struct Noise {
+    std::mt19937 rng{12345};
+    int in(int lo, int hi) { return std::uniform_int_distribution(lo, hi)(rng); }
+    float real(float lo, float hi) { return std::uniform_real_distribution(lo, hi)(rng); }
+    uint32_t color() { return uint32_t(rng()) | 0xff000000u; }
+    std::vector<uint8_t> bytes(size_t n) { std::vector<uint8_t> v(n); for (auto& b : v) b = uint8_t(rng()); return v; }
+};
+
+class CanvasTest : public ::testing::TestWithParam<Mode> {
+protected:
+    void SetUp() override {
+        WindowCanvas& c = canvases()[GetParam().name];
+        if (!c.canvas) c = open_canvas(GetParam(), {.title = "canvas test", .w = 640, .h = 480});
+        ASSERT_TRUE(c.canvas) << c.error;
+        canvas = c.canvas.get();
+        window = c.window;
+        errors = canvas->stats().api_errors;
+        memory = canvas->stats().texture_bytes;
+    }
+    void TearDown() override {
+        if (!canvas) return;
+        EXPECT_EQ(canvas->stats().api_errors, errors) << "validation or debug errors, see the log";
+        EXPECT_FALSE(canvas->lost());
+    }
+    ::testing::AssertionResult layer_is(LayerId id, const Layer& want, int tolerance = 0) {
+        int w, h;
+        const auto got = canvas->read_layer(id, w, h);
+        return same(got, w, h, want.picture, tolerance);
+    }
+    // A layer and its model, filled with the same noise.
+    LayerId noisy_layer(Layer& model) {
+        const int w = model.picture.w / model.scale, h = model.picture.h / model.scale;
+        const LayerId id = canvas->create_layer(w, h, model.scale);
+        const auto px = noise.bytes(size_t(w * h * 4));
+        canvas->upload_layer(id, {0, 0, w, h}, px.data(), size_t(w * 4), PixelFormat::RGBA8, false);
+        model.upload({0, 0, w, h}, px.data(), size_t(w * 4), PixelFormat::RGBA8, false);
+        return id;
+    }
+    Canvas* canvas = nullptr;
+    SDL_Window* window = nullptr;
+    uint32_t errors = 0;
+    uint64_t memory = 0;
+    Noise noise;
+};
+INSTANTIATE_TEST_SUITE_P(Backends, CanvasTest, ::testing::ValuesIn(kModes), [](const auto& i) { return std::string(i.param.name); });
+
+TEST_P(CanvasTest, NewLayerIsOpaqueBlack) {
+    const LayerId id = canvas->create_layer(33, 17, 3);
+    EXPECT_TRUE(layer_is(id, Layer(33, 17, 3)));
+    canvas->destroy_layer(id);
+}
+
+TEST_P(CanvasTest, UploadsEvery16BitColour) {
+    std::vector<uint16_t> all(65536);
+    for (size_t i = 0; i < all.size(); ++i) all[i] = uint16_t(i);
+    for (const PixelFormat format : {PixelFormat::RGB565, PixelFormat::XRGB1555}) {
+        const LayerId id = canvas->create_layer(256, 256, 1);
+        Layer model(256, 256, 1);
+        canvas->upload_layer(id, {0, 0, 256, 256}, all.data(), 512, format, false);
+        model.upload({0, 0, 256, 256}, all.data(), 512, format, false);
+        EXPECT_TRUE(layer_is(id, model));
+        canvas->destroy_layer(id);
+    }
+}
+
+TEST_P(CanvasTest, UploadsPartsOfEachFormatAtEachScale) {
+    for (int scale = 1; scale <= 5; ++scale) {
+        Layer model(61, 47, scale);
+        const LayerId id = canvas->create_layer(61, 47, scale);
+        for (int i = 0; i < 40; ++i) {
+            const auto format = PixelFormat(i % 4);
+            const Rect r{noise.in(-10, 60), noise.in(-10, 46), noise.in(1, 30), noise.in(1, 30)}; // often partly outside
+            const size_t stride = size_t(r.w * pixel_size(format) + noise.in(0, 3) * 2);
+            const auto px = noise.bytes(stride * size_t(r.h));
+            canvas->upload_layer(id, r, px.data(), stride, format, false);
+            model.upload(r, px.data(), stride, format, false);
+        }
+        EXPECT_TRUE(layer_is(id, model)) << "scale " << scale;
+        canvas->destroy_layer(id);
+    }
+}
+
+TEST_P(CanvasTest, SmoothUploadsMatchTheBicubicModel) {
+    for (const int scale : {2, 3, 4}) {
+        Layer model(64, 48, scale);
+        const LayerId id = canvas->create_layer(64, 48, scale);
+        const Rect r{5, 3, 50, 40};
+        const auto px = noise.bytes(100 * 40);
+        canvas->upload_layer(id, r, px.data(), 100, PixelFormat::RGB565, true);
+        model.upload(r, px.data(), 100, PixelFormat::RGB565, true);
+        EXPECT_TRUE(layer_is(id, model, 1)) << "scale " << scale;
+        canvas->destroy_layer(id);
+    }
+}
+
+TEST_P(CanvasTest, TextureUpdatesKeepTheirPlaceInTheDrawingOrder) {
+    Layer model(200, 100, 2);
+    const LayerId id = canvas->create_layer(200, 100, 2);
+    std::vector<TextureId> ids;
+    std::vector<Texture> models;
+    for (int i = 0; i < 40; ++i) { // more than one batch can hold
+        const auto format = PixelFormat(i % 4);
+        ids.push_back(canvas->create_texture(16, 12, format, false));
+        models.emplace_back(16, 12, format, false);
+    }
+    for (int i = 0; i < 400; ++i) {
+        const size_t t = size_t(noise.in(0, 39));
+        if (i % 3 == 0) { // some are drawn before their first (partial) update and must be transparent there
+            const Rect r{noise.in(0, 8), noise.in(0, 6), noise.in(1, 8), noise.in(1, 6)};
+            const size_t stride = size_t(r.w * pixel_size(models[t].format));
+            auto px = noise.bytes(stride * size_t(r.h));
+            if (pixel_size(models[t].format) == 4) for (size_t a = 3; a < px.size(); a += 4) px[a] = px[a] & 1 ? 255 : 0;
+            canvas->update_texture(ids[t], r, px.data(), stride);
+            models[t].update(r, px.data(), stride);
+        }
+        const SpriteDraw d{.texture = ids[t], .source = {0, 0, 16, 12}, .dest = {float(noise.in(-8, 195)), float(noise.in(-8, 95)), 16, 12}, .linear = false};
+        canvas->draw(id, {&d, 1});
+        model.draw(d, &models[t]);
+    }
+    EXPECT_TRUE(layer_is(id, model));
+    for (const TextureId t : ids) canvas->destroy_texture(t);
+    canvas->destroy_layer(id);
+}
+
+TEST_P(CanvasTest, ClipsMirrorsAndFractionalPlacesAreExact) {
+    Texture texture(37, 29, PixelFormat::BGRA8, false);
+    const TextureId t = canvas->create_texture(37, 29, PixelFormat::BGRA8, false);
+    auto px = noise.bytes(37 * 29 * 4);
+    for (size_t a = 3; a < px.size(); a += 4) px[a] = px[a] & 1 ? 255 : 0;
+    canvas->update_texture(t, {0, 0, 37, 29}, px.data(), 37 * 4);
+    texture.update({0, 0, 37, 29}, px.data(), 37 * 4);
+    for (const int scale : {1, 3, 4}) {
+        Layer model(160, 120, scale);
+        const LayerId id = canvas->create_layer(160, 120, scale);
+        std::vector<SpriteDraw> draws;
+        for (int i = 0; i < 300; ++i) {
+            SpriteDraw d{.texture = i % 10 ? t : 0, .source = {float(noise.in(0, 20)), float(noise.in(0, 15)), float(noise.in(1, 17)), float(noise.in(1, 14))},
+                         .dest = {noise.real(-20, 160), noise.real(-20, 120), noise.real(0.2f, 60), noise.real(0.2f, 60)}, .linear = false};
+            if (!d.texture) d.color = noise.color();
+            if (i % 4 == 1) d.source.x += d.source.w, d.source.w = -d.source.w;
+            if (i % 5 == 1) d.source.y += d.source.h, d.source.h = -d.source.h;
+            if (i % 3 == 0) d.clip = {noise.in(-10, 150), noise.in(-10, 110), noise.in(1, 50), noise.in(0, 50)};
+            if (i % 7 == 0) d.blend = Blend::Opaque;
+            draws.push_back(d);
+            model.draw(d, d.texture ? &texture : nullptr);
+        }
+        canvas->draw(id, draws);
+        EXPECT_TRUE(layer_is(id, model)) << "scale " << scale;
+        canvas->destroy_layer(id);
+    }
+    canvas->destroy_texture(t);
+}
+
+TEST_P(CanvasTest, BlendsTintedTranslucentSprites) {
+    Texture texture(256, 64, PixelFormat::RGBA8, false);
+    const TextureId t = canvas->create_texture(256, 64, PixelFormat::RGBA8, false);
+    const auto px = noise.bytes(256 * 64 * 4);
+    canvas->update_texture(t, {0, 0, 256, 64}, px.data(), 1024);
+    texture.update({0, 0, 256, 64}, px.data(), 1024);
+    for (const Blend blend : {Blend::Opaque, Blend::Alpha, Blend::Additive, Blend::Multiply})
+        for (const uint32_t tint : {0xffffffffu, 0x80ffffffu, 0xc04080ffu}) {
+            Layer model(256, 128, 1);
+            const LayerId id = noisy_layer(model);
+            const SpriteDraw draws[] = {{.texture = t, .source = {0, 0, 256, 64}, .dest = {0, 0, 256, 64}, .color = tint, .blend = blend, .linear = false},
+                                        {.dest = {10, 70, 200, 40}, .color = tint, .blend = blend}};
+            canvas->draw(id, draws);
+            model.draw(draws[0], &texture);
+            model.draw(draws[1], nullptr);
+            EXPECT_TRUE(layer_is(id, model, 1)) << "blend " << int(blend) << " tint " << std::hex << tint;
+            canvas->destroy_layer(id);
+        }
+    canvas->destroy_texture(t);
+}
+
+TEST_P(CanvasTest, MinifiedAndEnlargedArtMatchesTheTrilinearModel) {
+    Texture texture(128, 128, PixelFormat::RGBA8, true);
+    const TextureId t = canvas->create_texture(128, 128, PixelFormat::RGBA8, true);
+    std::vector<uint32_t> px(128 * 128);
+    for (int y = 0; y < 128; ++y) // smooth, because hardware weights have only 8 bits
+        for (int x = 0; x < 128; ++x)
+            px[size_t(y * 128 + x)] = pack({0.5 + 0.5 * std::sin(x * 0.2), y / 127.0, 0.5 + 0.5 * std::cos((x + y) * 0.15), 0.5 + 0.5 * std::sin(y * 0.1)});
+    canvas->update_texture(t, {0, 0, 128, 128}, px.data(), 512);
+    texture.update({0, 0, 128, 128}, px.data(), 512);
+    Layer model(400, 300, 1);
+    const LayerId id = noisy_layer(model);
+    std::vector<SpriteDraw> draws;
+    float x = 0;
+    for (const float size : {128.f, 100.f, 64.f, 45.5f, 32.f, 9.f}) {
+        draws.push_back({.texture = t, .source = {0, 0, 128, 128}, .dest = {x, 0, size, size}});
+        draws.push_back({.texture = t, .source = {32, 16, 64, 80}, .dest = {x, 140, size, size}}); // part of a sheet
+        x += size + 1;
+    }
+    draws.push_back({.texture = t, .source = {40, 40, 20, 5}, .dest = {200, 60, 190, 50}});
+    canvas->draw(id, draws);
+    for (const auto& d : draws) model.draw(d, &texture);
+    EXPECT_TRUE(layer_is(id, model, 3));
+    canvas->destroy_texture(t);
+    canvas->destroy_layer(id);
+}
+
+TEST_P(CanvasTest, ScaledSpriteEdgesNeverShowTheColourKey) {
+    // A green disc on transparent magenta, over blue: red anywhere would be a halo, and darkness a wrong blend space.
+    std::vector<uint32_t> px(64 * 64);
+    for (int y = 0; y < 64; ++y)
+        for (int x = 0; x < 64; ++x) px[size_t(y * 64 + x)] = std::hypot(x - 31.5, y - 31.5) < 25 ? 0xff00ff00u : 0x00ff00ffu;
+    for (const bool mipmaps : {false, true}) {
+        const TextureId t = canvas->create_texture(64, 64, PixelFormat::RGBA8, mipmaps);
+        canvas->update_texture(t, {0, 0, 64, 64}, px.data(), 256);
+        const LayerId id = canvas->create_layer(300, 200, 1);
+        std::vector<SpriteDraw> draws{{.dest = {0, 0, 300, 200}, .color = 0xffff0000u}};
+        for (const float size : {170.f, 64.f, 40.3f, 17.f, 6.f}) draws.push_back({.texture = t, .source = {0, 0, 64, 64}, .dest = {300 - size, 100 - size / 2, size, size}});
+        canvas->draw(id, draws);
+        int w, h, partial = 0;
+        for (const uint32_t c : canvas->read_layer(id, w, h)) {
+            ASSERT_EQ(c & 255, 0u);
+            ASSERT_NEAR(int(c >> 8 & 255) + int(c >> 16 & 255), 255, 2);
+            partial += (c >> 8 & 255) > 20 && (c >> 8 & 255) < 235;
+        }
+        EXPECT_GT(partial, 300); // the edges are filtered at all
+        canvas->destroy_texture(t);
+        canvas->destroy_layer(id);
+    }
+}
+
+TEST_P(CanvasTest, CopiesBetweenLayers) {
+    for (const auto& [from, to] : {std::pair{2, 2}, {1, 3}, {4, 2}, {3, 1}}) {
+        Layer src_model(50, 40, from), dst_model(60, 30, to);
+        const LayerId src = noisy_layer(src_model), dst = noisy_layer(dst_model);
+        for (int i = 0; i < 12; ++i) {
+            const Rect r{noise.in(-10, 45), noise.in(-10, 35), noise.in(1, 40), noise.in(1, 40)};
+            const int dx = noise.in(-15, 55), dy = noise.in(-15, 25);
+            canvas->copy_layer(dst, dx, dy, src, r);
+            dst_model.copy(dx, dy, src_model, r);
+        }
+        EXPECT_TRUE(layer_is(dst, dst_model, from > to ? 1 : 0)) << from << " to " << to;
+        EXPECT_TRUE(layer_is(src, src_model));
+        canvas->destroy_layer(src);
+        canvas->destroy_layer(dst);
+    }
+}
+
+TEST_P(CanvasTest, OverlappingCopiesWithinOneLayer) {
+    Layer model(80, 60, 2);
+    const LayerId id = noisy_layer(model);
+    const int moves[][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {7, 5}, {-7, 3}, {30, -20}, {0, 0}};
+    for (const auto& m : moves) {
+        const Rect r{10, 8, 60, 45};
+        canvas->copy_layer(id, r.x + m[0], r.y + m[1], id, r);
+        model.copy(r.x + m[0], r.y + m[1], model, r);
+        const SpriteDraw d{.dest = {float(noise.in(0, 70)), float(noise.in(0, 50)), 9, 9}, .color = noise.color()};
+        canvas->draw(id, {&d, 1}); // interleaved with ordinary draws
+        model.draw(d, nullptr);
+    }
+    canvas->copy_layer(id, 20, 0, id, {0, 0, 80, 60}); // scrolling the whole layer
+    model.copy(20, 0, model, {0, 0, 80, 60});
+    EXPECT_TRUE(layer_is(id, model));
+    canvas->destroy_layer(id);
+}
+
+TEST_P(CanvasTest, DrawsBetweenLayersKeepTheirOrder) { // back buffer to primary and back, as the game does
+    Layer a(64, 48, 2), b(64, 48, 2);
+    const LayerId ia = noisy_layer(a), ib = noisy_layer(b);
+    for (int i = 0; i < 30; ++i) {
+        const SpriteDraw d{.dest = {float(noise.in(0, 60)), float(noise.in(0, 40)), 12, 12}, .color = noise.color()};
+        const Rect r{noise.in(0, 40), noise.in(0, 30), 20, 15};
+        const int x = noise.in(0, 40), y = noise.in(0, 30);
+        canvas->draw(i % 2 ? ia : ib, {&d, 1});
+        canvas->copy_layer(i % 2 ? ib : ia, x, y, i % 2 ? ia : ib, r);
+        (i % 2 ? a : b).draw(d, nullptr);
+        (i % 2 ? b : a).copy(x, y, i % 2 ? a : b, r);
+    }
+    EXPECT_TRUE(layer_is(ia, a));
+    EXPECT_TRUE(layer_is(ib, b));
+    canvas->destroy_layer(ia);
+    canvas->destroy_layer(ib);
+}
+
+TEST_P(CanvasTest, PresentsLayersAndTexturesThroughEachFilter) {
+    Layer big(100, 60, 4), small(100, 60, 1);
+    const LayerId big_id = noisy_layer(big), small_id = noisy_layer(small);
+    Texture cursor(32, 32, PixelFormat::RGBA8, false);
+    const TextureId cursor_id = canvas->create_texture(32, 32, PixelFormat::RGBA8, false);
+    const auto px = noise.bytes(32 * 32 * 4);
+    canvas->update_texture(cursor_id, {0, 0, 32, 32}, px.data(), 128);
+    cursor.update({0, 0, 32, 32}, px.data(), 128);
+    int w, h;
+    SDL_GetWindowSizeInPixels(window, &w, &h);
+    for (const Filter filter : {Filter::Nearest, Filter::Smooth, Filter::Integer})
+        for (const RectF dest : {RectF{0, 0, float(w), float(h)}, RectF{20, 30, 550, 330}, RectF{13, 7, 361, 216.6f}, RectF{5, 5, 90, 54}}) {
+            const PresentQuad quads[] = {{.layer = big_id, .source = {0, 0, 100, 60}, .dest = dest, .filter = filter},
+                                         {.layer = small_id, .source = {10, 10, 50, 30}, .dest = {300, 200, 220, 131}, .filter = filter},
+                                         {.texture = cursor_id, .source = {0, 0, 32, 32}, .dest = {40, 50, 48, 48}, .filter = filter, .blend = Blend::Alpha}};
+            pump();
+            canvas->present(quads);
+            int got_w, got_h;
+            const auto got = canvas->read_window(got_w, got_h);
+            Picture want(w, h, 0xff000000u);
+            present(want, quads[0], big.picture, 4);
+            present(want, quads[1], small.picture, 1);
+            present(want, quads[2], cursor.levels[0], 1);
+            EXPECT_TRUE(same(got, got_w, got_h, want, filter == Filter::Nearest ? 1 : 2)) << "filter " << int(filter) << " dest " << dest.w;
+        }
+    canvas->destroy_texture(cursor_id);
+    canvas->destroy_layer(big_id);
+    canvas->destroy_layer(small_id);
+}
+
+TEST(PresentRect, IntegerFloorsAndCentres) {
+    const RectF r = present_rect({.source = {0, 0, 800, 600}, .dest = {0, 0, 2560, 1440}, .filter = Filter::Integer});
+    EXPECT_EQ(r.x, 480);
+    EXPECT_EQ(r.y, 120);
+    EXPECT_EQ(r.w, 1600);
+    EXPECT_EQ(r.h, 1200);
+    EXPECT_EQ(present_rect({.source = {0, 0, 800, 600}, .dest = {0, 0, 640, 480}, .filter = Filter::Integer}).w, 640); // cannot fit once
+}
+
+TEST_P(CanvasTest, SurvivesLongWorkWithoutPresenting) {
+    const LayerId id = canvas->create_layer(1066, 600, 1);
+    std::vector<uint32_t> px(1066 * 600);
+    for (uint32_t i = 0; i < 60; ++i) { // 150 MB
+        std::ranges::fill(px, 0xff000000u | i);
+        canvas->upload_layer(id, {0, 0, 1066, 600}, px.data(), 1066 * 4, PixelFormat::RGBA8, false);
+    }
+    int w, h;
+    const auto got = canvas->read_layer(id, w, h);
+    EXPECT_EQ(got, px);
+    canvas->destroy_layer(id);
+}
+
+TEST_P(CanvasTest, StaleAndForeignIdsAreIgnored) {
+    const TextureId t = canvas->create_texture(8, 8, PixelFormat::RGBA8, false);
+    const LayerId id = canvas->create_layer(20, 20, 1);
+    const std::vector<uint32_t> red(64, 0xff0000ffu);
+    canvas->update_texture(t, {0, 0, 8, 8}, red.data(), 32);
+    SpriteDraw d{.texture = t, .source = {0, 0, 8, 8}, .dest = {0, 0, 8, 8}, .linear = false};
+    canvas->draw(id, {&d, 1});
+    canvas->destroy_texture(t); // still referenced by the recorded draw
+    const TextureId other = canvas->create_texture(8, 8, PixelFormat::RGBA8, false);
+    EXPECT_NE(other, t);
+    canvas->update_texture(t, {0, 0, 8, 8}, red.data(), 32);
+    d.dest.x = 10;
+    canvas->draw(id, {&d, 1});
+    canvas->copy_layer(id, 0, 10, 0xabcdef, {0, 0, 8, 8});
+    int w, h;
+    const auto got = canvas->read_layer(id, w, h);
+    EXPECT_EQ(got[0], 0xff0000ffu);
+    EXPECT_EQ(got[12], 0xff000000u);
+    canvas->destroy_layer(id);
+    EXPECT_TRUE(canvas->read_layer(id, w, h).empty());
+    canvas->destroy_texture(other);
+    EXPECT_EQ(canvas->create_texture(1 << 20, 8, PixelFormat::RGBA8, false), 0u);
+    EXPECT_EQ(canvas->create_layer(65536, 65536, 1), 0u);
+}
+
+TEST_P(CanvasTest, FollowsResizeVsyncAndVisibility) {
+    Layer model(80, 60, 2);
+    const LayerId id = noisy_layer(model);
+    const auto frame = [&](int frames) {
+        for (int i = 0; i < frames; ++i) {
+            pump();
+            int w, h;
+            SDL_GetWindowSizeInPixels(window, &w, &h);
+            const PresentQuad q{.layer = id, .source = {0, 0, 80, 60}, .dest = {0, 0, float(w), float(h)}};
+            canvas->present({&q, 1});
+        }
+    };
+    const auto start = std::chrono::steady_clock::now();
+    const int sizes[][2] = {{800, 600}, {333, 777}, {1280, 720}, {16, 16}, {640, 480}};
+    for (const auto& s : sizes) {
+        SDL_SetWindowSize(window, s[0], s[1]);
+        frame(4);
+        SDL_SyncWindow(window);
+        canvas->resize();
+        frame(4);
+        int w, h, got_w, got_h;
+        SDL_GetWindowSizeInPixels(window, &w, &h);
+        const auto got = canvas->read_window(got_w, got_h);
+        Picture want(w, h, 0xff000000u);
+        present(want, {.layer = id, .source = {0, 0, 80, 60}, .dest = {0, 0, float(w), float(h)}}, model.picture, 2);
+        EXPECT_TRUE(same(got, got_w, got_h, want, 2)) << s[0] << "x" << s[1];
+    }
+    for (const bool on : {false, true, false}) {
+        canvas->set_vsync(on);
+        frame(6);
+    }
+    SDL_MinimizeWindow(window);
+    SDL_SyncWindow(window);
+    frame(5);
+    SDL_RestoreWindow(window);
+    SDL_SyncWindow(window);
+    frame(5);
+    SDL_HideWindow(window);
+    frame(5);
+    SDL_ShowWindow(window);
+    SDL_SyncWindow(window);
+    frame(5);
+    set_window_mode(window, WindowMode::Borderless, 0);
+    SDL_SyncWindow(window);
+    frame(5);
+    set_window_mode(window, WindowMode::Windowed, 0);
+    SDL_SyncWindow(window);
+    frame(5);
+    canvas->set_vsync(true);
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(15));
+    canvas->destroy_layer(id);
+}
+
+TEST_P(CanvasTest, ReleasesAllMemory) {
+    for (int i = 0; i < 50; ++i) {
+        const TextureId t = canvas->create_texture(256, 256, PixelFormat::RGBA8, true);
+        const LayerId id = canvas->create_layer(100, 100, 2);
+        const uint32_t px = 0xffffffff;
+        canvas->update_texture(t, {0, 0, 1, 1}, &px, 4);
+        const SpriteDraw d{.texture = t, .source = {0, 0, 256, 256}, .dest = {0, 0, 100, 100}};
+        canvas->draw(id, {&d, 1});
+        canvas->destroy_texture(t);
+        canvas->destroy_layer(id);
+        canvas->present({});
+    }
+    for (int i = 0; i < 4; ++i) canvas->present({});
+    EXPECT_LE(canvas->stats().texture_bytes, memory);
+}
+
+// The compositor's own picture of a full-screen window must equal what read_window reports: proves the way through the
+// swapchain, its format and its orientation, with values passed through unchanged.
+TEST_P(CanvasTest, TheScreenShowsWhatReadWindowReports) {
+    const char* session = std::getenv("PC2_HEADLESS_ID");
+    if (!session || !std::strcmp(session, "offscreen") || std::system("command -v spectacle >/dev/null"))
+        GTEST_SKIP() << "needs scripts/headless.sh with KWin and spectacle";
+    WindowCanvas c = open_canvas(GetParam(), {.title = "full screen", .mode = WindowMode::Borderless});
+    ASSERT_TRUE(c.canvas) << c.error;
+    SDL_SyncWindow(c.window);
+    const LayerId id = c.canvas->create_layer(320, 200, 2);
+    std::vector<uint32_t> px(320 * 200);
+    for (uint32_t y = 0; y < 200; ++y)
+        for (uint32_t x = 0; x < 320; ++x) px[y * 320 + x] = 0xff000000u | (x * 4 / 5) | y << 8 | ((x ^ y) & 255) << 16;
+    c.canvas->upload_layer(id, {0, 0, 320, 200}, px.data(), 1280, PixelFormat::RGBA8, false);
+    const auto picture = std::filesystem::temp_directory_path() / (std::string("pc2-shot-") + session + ".png");
+    int w = 0, h = 0;
+    SDL_Process* shot = nullptr;
+    const char* args[] = {PC2_HEADLESS_SCRIPT, "shot", picture.c_str(), nullptr};
+    for (int i = 0; i < 1000; ++i) {
+        pump();
+        SDL_GetWindowSizeInPixels(c.window, &w, &h);
+        const PresentQuad q{.layer = id, .source = {0, 0, 320, 200}, .dest = {0, 0, float(w), float(h)}};
+        c.canvas->present({&q, 1});
+        if (i == 30) { ASSERT_TRUE(shot = SDL_CreateProcess(args, false)) << SDL_GetError(); }
+        int status = 0;
+        if (shot && SDL_WaitProcess(shot, false, &status)) { EXPECT_EQ(status, 0); break; }
+        SDL_Delay(5);
+    }
+    SDL_DestroyProcess(shot);
+    const auto got = c.canvas->read_window(w, h);
+    SDL_Surface* loaded = SDL_LoadPNG(picture.c_str());
+    ASSERT_TRUE(loaded) << SDL_GetError();
+    SDL_Surface* rgba = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32);
+    Picture want(rgba->w, rgba->h);
+    for (int y = 0; y < rgba->h; ++y) std::memcpy(&want.at(0, y), static_cast<uint8_t*>(rgba->pixels) + y * rgba->pitch, size_t(rgba->w) * 4);
+    for (uint32_t& v : want.px) v |= 0xff000000u;
+    SDL_DestroySurface(rgba);
+    SDL_DestroySurface(loaded);
+    std::filesystem::remove(picture);
+    EXPECT_TRUE(same(got, w, h, want, 0));
+    EXPECT_EQ(c.canvas->stats().api_errors, 0u);
+    close(c);
+}
+
+TEST(Fallback, AutoUsesOpenGLWithoutAVulkanDriverAndSaysWhy) {
+    const std::pair<const char*, std::string> saved[] = {{"VK_DRIVER_FILES", std::getenv("VK_DRIVER_FILES") ?: ""}, {"VK_ICD_FILENAMES", std::getenv("VK_ICD_FILENAMES") ?: ""}};
+    for (const auto& [name, value] : saved) setenv(name, "/nonexistent.json", 1);
+    WindowCanvas c = create_window_and_canvas({.title = "fallback", .hidden = true}, Backend::Auto);
+    WindowCanvas none = create_window_and_canvas({.title = "fallback", .hidden = true}, Backend::Vulkan);
+    for (const auto& [name, value] : saved) value.empty() ? unsetenv(name) : setenv(name, value.c_str(), 1);
+    ASSERT_TRUE(c.canvas) << c.error;
+    EXPECT_EQ(c.canvas->stats().backend, "opengl");
+    EXPECT_NE(c.error.find("Vulkan: "), std::string::npos) << c.error;
+    EXPECT_FALSE(none.canvas);
+    EXPECT_FALSE(none.window);
+    EXPECT_FALSE(none.error.empty());
+    close(c);
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    ::testing::InitGoogleTest(&argc, argv);
+    if (GTEST_FLAG_GET(list_tests)) return RUN_ALL_TESTS();
+    bool gpu = std::filesystem::exists("/dev/nvidiactl");
+    std::error_code ec;
+    for (const auto& node : std::filesystem::directory_iterator("/dev/dri", ec)) gpu |= node.path().filename().string().starts_with("renderD");
+    if (!gpu && !std::getenv("PC2_TEST_SOFTWARE_GPU")) {
+        std::puts("skipped: no GPU render node (set PC2_TEST_SOFTWARE_GPU=1 to test on a software renderer)");
+        return 77;
+    }
+    setenv("PC2_VK_VALIDATION", "1", 0);
+    setenv("PC2_GL_DEBUG", "1", 0);
+    const int result = RUN_ALL_TESTS();
+    for (auto& [name, c] : canvases()) close(c);
+    SDL_Quit();
+    return result;
+}

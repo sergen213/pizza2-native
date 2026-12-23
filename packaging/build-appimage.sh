@@ -88,9 +88,9 @@ for program in pizza2-native pizza2-launcher; do
     install -Dm755 "$file" "$appdir/usr/bin/$program"
     strip --strip-unneeded "$appdir/usr/bin/$program"
 done
-tar -xJf "$innoextract" -C "$build" innoextract-1.9-linux
+tar --no-same-owner -xJf "$innoextract" -C "$build" innoextract-1.9-linux
 install -Dm755 "$build/innoextract-1.9-linux/bin/amd64/innoextract" "$appdir/usr/bin/innoextract"
-tar -xzf "$patchelf" -C "$build" ./bin/patchelf
+tar --no-same-owner -xzf "$patchelf" -C "$build" ./bin/patchelf
 PATCHELF=$build/bin/patchelf python3 "$root/packaging/bundle_runtime.py" "$appdir"
 
 # ---- desktop files, icon, notices ------------------------------------------------------------------------

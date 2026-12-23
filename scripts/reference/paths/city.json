@@ -34,7 +34,7 @@
   ["key", "Pause"],
   ["wait", 0.8],
   ["shot", "paused"],
-  ["click", 300, 300],
+  ["click", 400, 326],
   ["wait", 0.8],
   ["click", 582, 327],
   ["wait", 0.8],

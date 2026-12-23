@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include <SDL3/SDL.h>
 #include "core/log.h"
 #include "renderer/canvas_core.h"
@@ -34,7 +35,7 @@ void gl_attributes(bool reset_notification) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     int flags = SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG;
-    if (const char* debug = SDL_getenv("PC2_GL_DEBUG"); debug && *debug == '1') flags |= SDL_GL_CONTEXT_DEBUG_FLAG;
+    if (const char* debug = std::getenv("PC2_GL_DEBUG"); debug && *debug == '1') flags |= SDL_GL_CONTEXT_DEBUG_FLAG;
     if (reset_notification) {
         flags |= SDL_GL_CONTEXT_ROBUST_ACCESS_FLAG;
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_RESET_NOTIFICATION, SDL_GL_CONTEXT_RESET_LOSE_CONTEXT);

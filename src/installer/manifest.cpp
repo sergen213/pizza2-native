@@ -39,7 +39,7 @@ fs::path registry_file(const Paths& p) { return p.data / "installations.json"; }
 
 std::string to_json(const Manifest& m) {
     json files = json::array();
-    for (const auto& f : m.files) files.push_back({{"path", f.path}, {"size", f.size}, {"sha256", f.sha256}});
+    for (const auto& f : m.files) files.push_back({{"path", f.path}, {"size", f.size}, {"sha256", f.digest}});
     return dump({
         {"format", kFormat},
         {"format_version", kFormatVersion},
@@ -73,7 +73,7 @@ std::optional<Manifest> load_manifest(const fs::path& game_dir) {
     for (const auto& f : files) {
         FileEntry e{text(f, "path"), number(f, "size"), text(f, "sha256")};
         // A manifest that was edited or torn is worthless as a whole: repair must not trust half of it.
-        if (!is_safe_relative(e.path) || e.sha256.size() != 64) return std::nullopt;
+        if (!is_safe_relative(e.path) || e.digest.size() != 64) return std::nullopt;
         m.files.push_back(std::move(e));
     }
     return m;

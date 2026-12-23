@@ -82,7 +82,7 @@ public:
         connect(&context_, &Context::busy_changed, this, [this] { refresh_buttons(); });
         refresh();
         if (context_.state.route == Route::Repair) show_validation(context_.state.validation);
-        else if (context_.state.switched)
+        else if (context_.state.switched && (!context_.state.missing.empty() || !context_.state.installation->managed))
             banner_->show_message(Tone::Info, tr("Using the copy found on this computer"), context_.state.missing.empty() ? qs(context_.state.installation->game_dir) : tr("%1\nThe earlier folder is no longer there: %2").arg(qs(context_.state.installation->game_dir), qs(context_.state.missing)));
     }
     ~InstallationView() override { if (progress_) progress_->cancel = true; }
