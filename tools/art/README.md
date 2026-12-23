@@ -32,6 +32,7 @@ changes.
 |---|---|---|
 | `ui` | everything that ships except the main menu; `--again` judges old sheets with the current checks | `gen.json`, `pieces.json` |
 | `scenes --only pe_startscreen`, then `wide --only pe_startscreen` | main menu and its surroundings | `scenes.json`, `wide.json` |
+| `menu` | main menu for wide windows: table without the column, cut-outs, clean column (needs `pe_startscreen` and `pe_loading` from `scenes`, and `wide`) | `menu/` |
 | `pack --variants --verify` | write both packs, check every shipped file | `pack/index.json`, `deferred/index.json` |
 | `gen [group ...]` | deferred: ingredients, faces, people, menus, houses, furniture | `gen.json` |
 | `scenes`, `wide` | deferred: other full-screen pictures and their surroundings | `scenes.json`, `wide.json` |

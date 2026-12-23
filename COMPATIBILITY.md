@@ -40,6 +40,7 @@ Real pointer input through the compositor (KWin, Wayland), every click on the in
 | 1920x1080, 2560x1440, 3840x2160, 3440x1440, 2560x1600, 1280x800 | 100, 125, 150, 175, 200 % in turn | Classic |
 | 1920x1080, 3440x1440, 5120x1440, 1280x1024, 1080x1920 | 100 % | Enhanced |
 | 2560x1440 | 150 % | Enhanced and Classic |
+| 1280x800, 2560x1600, 1920x1080, 3440x1440, 5120x1440 at 100 %, 2560x1440 at 150 % | as listed | Enhanced, main menu at the right edge, Vulkan and OpenGL in turn |
 
 ## Saves
 

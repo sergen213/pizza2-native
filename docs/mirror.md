@@ -68,3 +68,17 @@ the scene moved.
 - Not covered by the runs: mission briefing, video scene, won campaign, sprite cursor pixels (left out of the comparison).
 - Text in canvases that a pixel loop changed afterwards falls back to guest pixels.
 - Uploading a 3200x2400 picture happens in one step on the main thread and can miss a display refresh.
+
+## Split menu in wide windows
+
+The main menu is one 800x600 picture with the button column baked into it. In windows wider than 4:3, Enhanced shows the
+column (x >= 596) at the right edge of the window and the picture in the middle of a scene that has no column.
+
+- The art pack describes it under `menus` (`src/mirror/mirror.h`): `scene` pieces, `overlay` pieces that belong to the
+  column but start left of it (icons, notch), and `replace`: versions of the picture and of the page background without the
+  pizza that shines through the column. Without this entry, and at 4:3 or narrower, the menu stays in one piece.
+- The replay reports a split only when all pieces are loaded, the replacing pictures were used for everything on screen,
+  and the picture left of the split is untouched. A message box there puts the menu back into one piece.
+- The game is not changed: it still draws and hit-tests 800x600. `src/app/layout.h` maps both ways for drawing, mouse,
+  controller and pointer warps. The gap reports column 595, where no control lies.
+- The scene covers windows up to 2240:600.

@@ -7,7 +7,9 @@ from collections import Counter
 import cv2
 import numpy as np
 
-from . import assets, generate, ground, pieces, scenes, upscale, wide
+from . import assets, generate, ground
+from . import menu as main_menu
+from . import pieces, scenes, upscale, wide
 from .assets import ART
 
 PACK, DEFERRED = ART / "pack", ART / "deferred"
@@ -57,13 +59,13 @@ def names_by_hash():
     return out
 
 
-def write(root, images, glyphs, surround):
-    keep = {e["file"] for e in images.values()} | {e["file"] for e in glyphs.values()} | {e["file"] for v in surround.values() for e in v}
+def write(root, images, glyphs, surround, menus=None, extra=()):
+    keep = {e["file"] for e in images.values()} | {e["file"] for e in glyphs.values()} | {e["file"] for v in surround.values() for e in v} | set(extra)
     for f in root.rglob("*.png"):
         if str(f.relative_to(root)) not in keep:
             f.unlink()                    # only a link; the file stays in gen, det, glyphs or wide
     tmp = root / ".index.tmp"
-    tmp.write_text(json.dumps({"schema": 1, "scale": upscale.SCALE, "images": images, "glyphs": glyphs, "wide": surround}, separators=(",", ":")))
+    tmp.write_text(json.dumps({"schema": 1, "scale": upscale.SCALE, "images": images, "glyphs": glyphs, "wide": surround, **({"menus": menus} if menus else {})}, separators=(",", ":")))
     tmp.rename(root / "index.json")
     print(f"{root.name}: {len(images)} pictures {dict(Counter(e['from'] for e in images.values()))}, {len(glyphs)} glyphs, {len(surround)} surroundings, "
           f"{sum((root / f).stat().st_size for f in keep) / 1e6:.0f} MB", flush=True)
@@ -109,7 +111,10 @@ def build():
         for p, rect in parts:
             link(p, root, f"wide/{p.name}")
             target[h].append({"file": f"wide/{p.name}", "rect": rect})
-    write(PACK, ship, {}, menu)
+    right = main_menu.entry()
+    for src, rel in right[0] if right else ():
+        link(src, PACK, rel)
+    write(PACK, ship, {}, menu, right and right[1], [rel for _, rel in right[0]] if right else ())
     write(DEFERRED, later, glyphs, around)
     print(f"interface pictures left at original pixels: {len(original)}: {', '.join(sorted(n.split('/')[-1][:-4] for n in original))}")
     for c in sorted({k for k, _ in [*done, *missing]}):
@@ -133,4 +138,6 @@ def verify(root=PACK):
         v = np.array([m[k] for _, m in rows])
         worst = sorted(rows, key=lambda r: r[1][k], reverse=k != "ssim")[:3]
         print(f"{k}: mean {v.mean():.3f}, median {np.median(v):.3f}, worst " + ", ".join(f"{n.split('/')[-1]} {m[k]}" for n, m in worst))
+    for value in index.get("menus", {}).values():
+        main_menu.check(root, value)
     print(f"checked {len(rows)} pictures, bad files: {bad}")

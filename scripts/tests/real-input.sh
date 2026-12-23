@@ -2,14 +2,14 @@
 # Real compositor input against the real program: every click must arrive on the intended guest pixel.
 #   scripts/headless.sh --size WxH [--scale S] scripts/tests/real-input.sh BUILD_DIR GAME_DIR S W H [--enhanced [ART_DIR]]
 #   With an art pack that has a split main menu, the menu clicks go to the column at the right edge of a wide window.
-# Exit status 0 when all logged positions match, 1 otherwise. A picture is left in $PC2_SHOT when set.
+# PC2_RENDERER=vulkan|opengl chooses the backend. Exit status 0 when all logged positions match, 1 otherwise. A picture is left in $PC2_SHOT when set.
 set -u
 build=$1 game=$2 scale=$3 width=$4 height=$5 mode=${6:---classic} art=${7:-}
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 [ -n "$art" ] && mkdir -p "$work/d" && ln -s "$(realpath "$art")" "$work/d/art"
 program=$(find "$build" -name pizza2-native -type f -perm -u+x | head -1)
 feeder=$(find "$build" -name pc2-fake-input -type f | head -1)
-"$program" --game-dir "$game" --config-dir "$work/c" --data-dir "$work/d" --log-level debug --borderless "$mode" 2> "$work/log" &
+"$program" --game-dir "$game" --config-dir "$work/c" --data-dir "$work/d" --log-level debug --borderless "$mode" --renderer "${PC2_RENDERER:-auto}" 2> "$work/log" &
 pid=$!
 sleep 3
 for _ in 1 2 3; do printf 'key 1 1\nsleep 60\nkey 1 0\nsleep 900\n'; done | "$feeder"

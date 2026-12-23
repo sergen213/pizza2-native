@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pc2art import assets, fonts, generate, ground, pack, pieces, scenes, upscale, wide          # noqa: E402
+from pc2art import assets, fonts, generate, ground, menu, pack, pieces, scenes, upscale, wide          # noqa: E402
 
 
 def order(i):
@@ -63,6 +63,11 @@ def ui(args):
     pieces.sidebar(args.workers)
 
 
+def menu_right(args):
+    if not menu.build():
+        sys.exit("a generated part failed its check")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(required=True)
@@ -83,6 +88,7 @@ def main():
     c.add_argument("--only")
     c.add_argument("--workers", type=int, default=4)
     c.set_defaults(run=surround)
+    sub.add_parser("menu", help="main menu with the column at the right edge of wide windows").set_defaults(run=menu_right)
     sub.add_parser("ground", help="city ground pictures at 2x").set_defaults(run=city)
     sub.add_parser("fonts", help="glyphs from fitted outlines").set_defaults(run=lambda a: fonts.run())
     c = sub.add_parser("pack", help="write .local/art/pack")
