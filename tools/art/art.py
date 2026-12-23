@@ -33,6 +33,8 @@ def scene(args):
 
 def surround(args):
     wide.run(args.only, args.workers)
+    if not args.only:
+        wide.backdrop()
 
 
 def city(args):

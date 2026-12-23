@@ -27,6 +27,7 @@ void install_widescreen(int logical_width); // no-op at 800
 // mouse move when the view changes, because a resting pointer is then over another column.
 struct View { int x = 0, w = 800; bool wide = false; };
 View current_view();                        // any thread
+bool playing_film();                        // full-screen movie; any thread
 
 // saves.cpp: atomic save files, quick save/load, load validation
 void install_saves(const Settings&);

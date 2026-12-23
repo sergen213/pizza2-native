@@ -157,32 +157,51 @@ def enlarge(got, side):
     return cv2.resize(big, (size[0] * 2, size[1] * 2), interpolation=cv2.INTER_AREA).astype(np.float32), (x0, y0)
 
 
-def fit(big, origin, c4, side, reach=70):
-    """Cut the extension and let its tone run into the picture's border: the difference measured along the seam fades out.
-    Large differences are real edges, such as the end of a panel, and stay."""
+def tolerance(name, side):
+    """How large a brightness step at the seam still counts as haze to be continued, not as the end of a panel."""
+    veiled = "missionsbriefing_" not in name and "bg00" not in name
+    if name == "pictures/pe_loading.tga" or veiled and side == "left" or name == "pictures/pe_startscreen.tga" and side != "right":
+        return 90
+    return 26
+
+
+def across(a, side):
+    """View of an RGB block with the seam at row 0, running away from the picture, and the seam's direction as columns."""
+    return {"left": a[:, ::-1].transpose(1, 0, 2), "right": a.transpose(1, 0, 2), "top": a[::-1], "bottom": a}[side]
+
+
+def along(x, sigma):
+    """Smooth a line of values (n, channels) along the seam."""
+    return cv2.GaussianBlur(x[None].astype(np.float32), (0, 0), sigma, borderType=cv2.BORDER_REPLICATE)[0]
+
+
+def fit(big, origin, c4, side, limit=26, ease=(16, 230)):
+    """Cut the extension and let it start with the haze, brightness and contrast that the picture has at its border, easing
+    into the extension's own look. Large steps are the ends of panels and stay."""
     x0, y0 = origin
     _, (x, y, w, h) = SIDES[side]
-    band = 14
-    kx, ky = {"left": (0, None), "right": (W - band, None), "top": (None, 0), "bottom": (None, H - band)}[side]
-    if ky is None:
-        a = c4[:, kx * 4:(kx + band) * 4]
-        b = big[:, (kx - x0) * 4:(kx - x0 + band) * 4]
-        d = (a - b[:a.shape[0]]).mean(axis=1, keepdims=True)
-        dist = (-np.arange(x, x + w, 0.25) if side == "left" else np.arange(x, x + w, 0.25) - W).clip(0)
-        fade = np.exp(-(dist / reach) ** 1.5)[None, :, None]
-    else:
-        a = c4[ky * 4:(ky + band) * 4]
-        b = big[(ky - y0) * 4:(ky - y0 + band) * 4]
-        d = (a - b).mean(axis=0, keepdims=True)
-        dist = (-np.arange(y, y + h, 0.25) if side == "top" else np.arange(y, y + h, 0.25) - H).clip(0)
-        fade = np.exp(-(dist / reach) ** 1.5)[:, None, None]
-    k = cv2.getGaussianKernel(121, 14).ravel()
-    line = d.reshape(-1, 3).astype(np.float32)
-    line = np.stack([np.convolve(np.pad(line[:, i], 60, mode="edge"), k, "valid") for i in range(3)], axis=1).astype(np.float32)
-    line *= np.exp(-(np.abs(line).max(axis=1, keepdims=True) / 26) ** 2)
-    d = line[:, None] if ky is None else line[None]
-    part = big[(y - y0) * 4:(y - y0 + h) * 4, (x - x0) * 4:(x - x0 + w) * 4]
-    return np.clip(part + d * fade.astype(np.float32), 0, 255)
+    part = big[(y - y0) * 4:(y - y0 + h) * 4, (x - x0) * 4:(x - x0 + w) * 4].copy()
+    out = across(part, side)[LAP * 4:]                    # beyond the border
+    pic = across(c4, {"left": "right", "right": "left", "top": "bottom", "bottom": "top"}[side])
+    band = 22 * 4
+    mean = lambda b, s: along(b.mean(axis=0), s)
+    keep = lambda d: np.exp(-(np.abs(d).max(axis=1, keepdims=True) / limit) ** 4)
+
+    d = mean(pic[:band], 100) - mean(out[:band], 100)
+    detail = lambda b: along(np.abs(b - cv2.GaussianBlur(b, (0, 0), 24)).mean(axis=(0, 2))[:, None], 120)
+    gain = np.clip(detail(pic[:band]) / (detail(out[:band]) + 0.5), 0.35, 1.15)
+    k = keep(d)
+    t = np.clip((np.arange(len(out)) / 4 - ease[0]) / (ease[1] - ease[0]), 0, 1)
+    fade = (1 - t * t * (3 - 2 * t)).astype(np.float32)
+    n = int(ease[1] * 4)
+    near = out[:n]
+    base = cv2.GaussianBlur(near, (0, 0), 90, borderType=cv2.BORDER_REPLICATE)
+    near = near + fade[:n, None, None] * k[None] * (d[None] + (gain[None] - 1) * (near - base))
+    # what is left right at the border, at a finer scale and over a short way
+    e = mean(pic[:12], 12) - mean(near[:12], 12)
+    near += np.exp(-np.arange(n) / 4 / 9)[:, None, None].astype(np.float32) * (e * np.exp(-(np.abs(e).max(axis=1, keepdims=True) / min(limit, 40)) ** 4))[None]
+    out[:n] = near
+    return np.clip(part, 0, 255)
 
 
 def path(img, side):
@@ -220,7 +239,7 @@ def run(only=None, workers=6, tries=3):
                 for other in [img.name] + SHARED.get(img.name, []):
                     o = names[other]
                     upscale.deterministic([o])
-                    save(o, side, fit(big, origin, center(o), side))
+                    save(o, side, fit(big, origin, center(o), side, tolerance(other, side)))
             state[f"{img.stem}.{side}"] = {"ok": ok, "sheet": out.parent.name, "tries": attempt + 1, **m}
             save_state(state, STATE)
 
@@ -236,6 +255,43 @@ def index():
                 if t in names:
                     out[names[t].hash] = parts
     return out
+
+
+def seams(img, reach=200, thick=120):
+    """Strips across the four borders, 100 screen pixels of the seam's length each, for checking by eye."""
+    p, rows = preview(img), []
+    cut = {"left": (SIDE, None), "right": (SIDE + W, None), "top": (None, TALL), "bottom": (None, TALL + H)}
+    for s, (cx, cy) in cut.items():
+        for f in (0.2, 0.75):
+            if cy is None:
+                y = int((TALL + H * f) * 2)
+                r = p[y:y + thick, (cx - reach) * 2:(cx + reach) * 2]
+            else:
+                x = int((SIDE + W * f) * 2)
+                r = p[(cy - reach) * 2:(cy + reach) * 2, x:x + thick].transpose(1, 0, 2)
+            rows.append(np.pad(r, ((0, 4), (0, 0), (0, 0)), constant_values=255))
+    return np.vstack(rows)
+
+
+BACKDROP = """Create one picture: a calm, dark, slightly out-of-focus photograph-like background for a restaurant game from the late 1990s, 16:9.
+An empty dim wooden restaurant table fills the lower part, seen at a shallow angle; behind it a very dark, softly blurred dining room with two or three faint warm lamps far away.
+Dark brown and amber tones, low contrast, soft even light, no bright spots, quiet everywhere, so that interface panels can stand on it.
+No text, letters, logos, people, food, plates, cutlery or any other focal object. No frame, no vignette."""
+
+
+def backdrop():
+    """Neutral picture behind screens without surroundings of their own, 3840x2160."""
+    out = codex.run("backdrop", None, BACKDROP, codex.Throttle(1))
+    if out is None:
+        return None
+    a = cv2.imread(str(out))[..., ::-1].astype(np.float32)
+    h = min(a.shape[0], a.shape[1] * 9 // 16)
+    w = min(a.shape[1], h * 16 // 9)
+    y, x = (a.shape[0] - h) // 2, (a.shape[1] - w) // 2
+    big = upscale.esrgan([a[y:y + h, x:x + w]])[0]
+    WIDE.mkdir(exist_ok=True)
+    cv2.imwrite(str(WIDE / "backdrop.png"), cv2.resize(big, (3840, 2160), interpolation=cv2.INTER_AREA)[..., ::-1])
+    return WIDE / "backdrop.png"
 
 
 def preview(img):

@@ -167,7 +167,8 @@ camera minimum 65, maximum = width + offset - 96 - view (never below 0), if the 
    `x = (picture left + picture right - view) / 2`, by storing matching margins in `+0x1016c` and `+0x10168`. Otherwise the
    original range stays.
 2. **Bare margins** were never cleared. The call of the ground draw at 0x4efc73 now fills them first: over 160 columns
-   the mean colour of the picture's edge fades out (light 136 to 0), the rest is black. Colour and light go directly into
+   the mean colour of the picture's edge fades out (light 136 to 4; below 3 the dither of the compose step wraps around to
+   full light), the rest is black. Colour and light go directly into
    the 3-byte buffer; the content depends on the picture alone, so partial redraws match.
 3. **Culling corners** 0x4eda60 (upper left) and 0x4edaf0 (upper right): the originals look up the cell under the corner and
    read its contents, which only exist close to the room (in a small restaurant 984 <= x <= 2096), hence Jodka's crash at

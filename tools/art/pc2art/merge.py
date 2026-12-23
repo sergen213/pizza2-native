@@ -49,6 +49,7 @@ def compose(img, rgb, det, matte=S.MATTE):
     lrgb = U.bleed(lr, 0)
     raw = U.shrink(colour.astype(np.float32))
     hr = U.back_project(colour, lrgb, 0.25, None if (vis == 1).all() else 0.02 + vis)
+    hr = U.within(hr, lrgb)
     return np.dstack([(hr + 0.5).astype(np.uint8), det[..., 3]]), raw
 
 
@@ -79,6 +80,6 @@ def judge(img, raw, shift, cc):
 
 
 def passes(m):
-    if m["shift"] > 0.5:
+    if m["shift"] > 0.5 or m["stray"] > 0.03:
         return False
-    return (m["err"] <= 15 or m["err"] <= 19 and m["ssim"] >= 0.92) and m["err99"] <= 66 and m["ssim"] >= 0.8 and m["tone"] <= 48
+    return (m["err"] <= 15 or m["err"] <= 19 and m["ssim"] >= 0.92) and m["err99"] <= 66 and m["ssim"] >= 0.8 and m["ssim5"] >= 0.7 and m["tone"] <= 48

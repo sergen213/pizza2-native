@@ -50,6 +50,10 @@ SPECIAL = {
 }
 
 
+# Seen and turned down: floor samples whose template already had invented cracks. The deterministic version stays.
+REJECTED = re.compile(r"^menu_boden")
+
+
 def visible(img):
     """False for flat fields and key-coloured placeholders."""
     a = img.rgba()
@@ -98,9 +102,31 @@ def save_state(s, path=STATE):
     tmp.rename(path)
 
 
+def finished(sh):
+    """Output of an earlier run of the same sheet. The template is not compared: a better upscale of the source is no
+    reason to generate everything again."""
+    for d in sorted(codex.JOBS.glob(sh.name + "-*")):
+        c = d / "cells.json"
+        if c.exists() and (d / "out.png").exists() and json.loads(c.read_text()) == [k.img.hash for k in sh.cells]:
+            return d / "out.png"
+    return None
+
+
+def generated(sheets, workers):
+    """(sheet, output) in order; remembers which pictures each job holds."""
+    old = {s.name: finished(s) for s in sheets}
+    new = [s for s in sheets if old[s.name] is None]
+    results = codex.run_all([(s.name, s.picture(), s.prompt()) for s in new], workers)
+    for s in sheets:
+        out = old[s.name] or next(results)
+        if out is not None:
+            (out.parent / "cells.json").write_text(json.dumps([k.img.hash for k in s.cells]))
+        yield s, out
+
+
 def check(sh, out):
     """[(image, rgba, metrics)] for the cells of one finished sheet."""
-    template = sh.picture()[..., ::-1].astype(np.float32)
+    template = cv2.imread(str(out.with_name("in.png")))[..., ::-1].astype(np.float32)
     got = cv2.imread(str(out))[..., ::-1].astype(np.float32)
     if got.shape != template.shape:
         got = cv2.resize(got, (template.shape[1], template.shape[0]), interpolation=cv2.INTER_AREA)
@@ -109,7 +135,9 @@ def check(sh, out):
     for c in sh.cells:
         rgb, shift, cc = merge.cut(sh, template, got, c)
         rgba, raw = merge.compose(c.img, rgb, upscale.read(upscale.cached(c.img.hash)))
-        done.append((c.img, rgba, merge.judge(c.img, raw, shift, cc)))
+        m = merge.judge(c.img, raw, shift, cc)
+        m["stray"] = upscale.examine(c.img, rgba)["stray"]
+        done.append((c.img, rgba, m))
     return done
 
 
@@ -127,7 +155,7 @@ def run(only=None, workers=6, tries=2):
                     and state.get(m.hash, {}).get("tries", 0) <= attempt]
             if not todo:
                 continue
-            special = {m.hash: note for m in todo for p, note in SPECIAL.items() if re.match(p, m.stem)}
+            special = {m.hash: note for m in todo for p, note in SPECIAL.items() if attempt and re.match(p, m.stem)}
             sheets = sheets_for(g, [m for m in todo if m.hash not in special], f"a{attempt}", notes[g])
             for note in sorted(set(special.values())):
                 some = sheets_for(g, [m for m in todo if special.get(m.hash) == note], f"a{attempt}-special", notes[g] + " " + note)
@@ -137,14 +165,18 @@ def run(only=None, workers=6, tries=2):
             for s in sheets:
                 s.strict = attempt
             print(f"{g}: attempt {attempt}, {len(todo)} pictures on {len(sheets)} sheets", flush=True)
-            for s, out in zip(sheets, codex.run_all([(s.name, s.picture(), s.prompt()) for s in sheets], workers)):
+            for s, out in generated(sheets, workers):
                 if out is None:
                     continue
                 for img, rgba, m in check(s, out):
-                    ok = merge.passes(m)
+                    ok = merge.passes(m) and (attempt > 0 or not any(re.match(p, img.stem) for p in SPECIAL))
                     if ok:
                         upscale.write(result(img.hash), rgba)
-                    state[img.hash] = {"name": img.name, "group": g, "status": "generated" if ok else "failed", "tries": attempt + 1, "sheet": out.parent.name, **m}
+                    if REJECTED.match(img.stem):
+                        ok, status = False, "rejected"
+                    else:
+                        status = "generated" if ok else "failed"
+                    state[img.hash] = {"name": img.name, "group": g, "status": status, "tries": attempt + 1, "sheet": out.parent.name, **m}
                 save_state(state)
         variants(fams, state)
         save_state(state)
@@ -162,5 +194,5 @@ def variants(fams, state):
                 upscale.write(result(v.hash), family.transfer(lmap, upscale.read(result(m.hash)), v, det))
                 state[v.hash] = {"name": v.name, "group": state[m.hash]["group"], "status": "transferred", "from": m.hash}
             else:
-                state[v.hash] = {"name": v.name, "status": "failed", "from": m.hash}
+                state[v.hash] = {"name": v.name, "status": state.get(m.hash, {}).get("status", "failed"), "from": m.hash}
                 result(v.hash).unlink(missing_ok=True)

@@ -33,6 +33,7 @@ public:
     Display(const Settings&, const Paths&);
     ~Display() override;
     bool open(std::string& error);
+    void set_backdrop(const std::filesystem::path& png); // shown behind screens that do not fill the window; decoded in the background
     // Returns when the game has exited. While `uncapped` is set every iteration presents, for benchmarks.
     void run(const std::function<bool()>& keep_going, bool uncapped = false);
     bool save_window(const std::filesystem::path&);   // any thread; waits for the main thread
@@ -68,6 +69,8 @@ private:
     SDL_Window* window_ = nullptr;
     std::unique_ptr<Canvas> canvas_;
     std::unique_ptr<mirror::Player> player_;
+    TextureId backdrop_ = 0;
+    int backdrop_w_ = 0, backdrop_h_ = 0;
     LayerId layer_ = 0;
     Picture picture_;
     FrameStore frames_;

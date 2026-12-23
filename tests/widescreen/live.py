@@ -2,7 +2,7 @@
 """Plays the user's own game at several widths and checks the wide view. Exit code 77 (skipped) without game data.
 
     live.py --driver build/.../widescreen_driver --game .local/extracted [--widths 960,1066,1400,2234] [--shots DIR]
-            [--only layout,cities,rooms,windows,soak] [--minutes N] [--cities N]
+            [--only layout,cities,rooms,windows,campaign,soak] [--minutes N] [--cities N]
 
 The run at 800 columns without the module is the reference for positions and for the effect of clicks.
 """
@@ -223,6 +223,23 @@ def check_windows(g, check, shots):
     check.that(before == g.scene == 1, "the city is still open")
 
 
+# ---- introduction of the campaign ----------------------------------------------------------------------------------
+def campaign(g, check, shots):
+    def step(): return g.u32(g.u32(g.u32(g.gle + 0x224) + 0xAC) + 0xD4)
+    boxes = [r for _, r, gadgets in g.windows() if any(i == 1075 for i, *_ in gadgets) and r[1] == 0 and r[2] - r[0] == 800]
+    check.that([g.dx, 0, g.dx + 800, 600] in boxes, f"introduction at {boxes}")
+    if shots: g.shot(f"{shots}/introduction.png")
+    before = step()
+    g.click(535 + g.dx, 154)
+    check.that(step() == before + 1, "the button of the introduction does not react")
+    g.ui(582, 266)                                     # the box covers the whole screen but only its picture takes clicks
+    check.that(g.peek(g.gle + 0x298, 2)[1] == 1, "tabs do not react below the introduction")
+    for scene in (5, 1):
+        g.ui(*ICONS[scene], wait=1.2)
+        check.that(g.scene == scene, f"scene {g.scene} instead of {scene}")
+        if shots: g.shot(f"{shots}/introduction-{scene}.png")
+
+
 # ---- long random session -------------------------------------------------------------------------------------------
 def soak(g, check, shots, minutes, seed):
     rnd = random.Random(seed)
@@ -289,11 +306,13 @@ def run(options, width, part, base):
     g = Game(options.driver, options.game, width, log=log)
     try:
         g.menu()
-        g.free_game(int(index or 0))
+        if kind == "campaign": g.campaign()
+        else: g.free_game(int(index or 0))
         if kind == "layout": check_layout(g, base, check, shots)
         elif kind == "cities": check_city(g, check, shots, f"city{index}")
         elif kind == "rooms": rooms(g, check, shots)
         elif kind == "windows": check_windows(g, check, shots)
+        elif kind == "campaign": campaign(g, check, shots)
         elif kind == "soak": soak(g, check, shots, options.minutes, width + int(index or 0))
     except Exception as e:
         check.that(False, "".join(traceback.format_exception(e, limit=-3)))
@@ -313,7 +332,7 @@ def main():
     p.add_argument("--driver", required=True)
     p.add_argument("--game", default=os.environ.get("PC2_GAME_DIR", ""))
     p.add_argument("--widths", default="960,1066,1400,2234")
-    p.add_argument("--only", default="layout,cities,rooms,windows")
+    p.add_argument("--only", default="layout,cities,rooms,windows,campaign")
     p.add_argument("--shots", default="")
     p.add_argument("--minutes", type=float, default=10)
     p.add_argument("--cities", type=int, default=1)

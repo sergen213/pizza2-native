@@ -4,12 +4,14 @@
 #include "core/log.h"
 #include "formats/png.h"
 #include "game/game.h"
+#include "mirror/art.h"
 #include "mirror/mirror.h"
 #include "runtime/guest.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
 #include <ctime>
+#include <thread>
 #include <utility>
 
 namespace fs = std::filesystem;
@@ -18,7 +20,7 @@ using clock = std::chrono::steady_clock;
 
 Display::Display(const Settings& s, const Paths& p) : settings_(s), paths_(p), overlay_on_(s.overlay) {}
 Display::~Display() {
-    if (canvas_) { overlay_.release(*canvas_); player_.reset(); if (layer_) canvas_->destroy_layer(layer_); }
+    if (canvas_) { overlay_.release(*canvas_); if (backdrop_) canvas_->destroy_texture(backdrop_); player_.reset(); if (layer_) canvas_->destroy_layer(layer_); }
     canvas_.reset();
     if (pad_) SDL_CloseGamepad(pad_);
     SDL_DestroyCursor(arrow_); SDL_DestroyCursor(wait_);
@@ -59,6 +61,19 @@ bool Display::open(std::string& error) {
     SDL_StartTextInput(window_);
     log::info(log::Cat::Renderer, "{} window {}x{} px", renderer_name(), win_w_, win_h_);
     return true;
+}
+void Display::set_backdrop(const fs::path& png) {
+    std::thread([this, png] {
+        auto image = std::make_shared<formats::Image>();
+        std::string error;
+        if (!mirror::read_png(png, *image, error)) { log::warn(log::Cat::Resources, "{}: {}", png.string(), error); return; }
+        on_main([this, image] {
+            backdrop_w_ = image->width; backdrop_h_ = image->height;
+            backdrop_ = canvas_->create_texture(backdrop_w_, backdrop_h_, PixelFormat::RGBA8, true);
+            canvas_->update_texture(backdrop_, {0, 0, backdrop_w_, backdrop_h_}, image->rgba.data(), size_t(backdrop_w_) * 4);
+            dirty_ = true;
+        });
+    }).detach();
 }
 std::string Display::renderer_name() const { if (!canvas_) return "none"; const auto s = canvas_->stats(); return s.backend + " (" + s.device + ")"; }
 
@@ -135,6 +150,11 @@ void Display::draw() {
     }
     const Layout l = layout();
     std::vector<PresentQuad> quads;
+    if (backdrop_ && (l.x > 0 || l.y > 0) && !game::playing_film()) { // cropped to fill, never stretched
+        const double k = std::max(double(win_w_) / backdrop_w_, double(win_h_) / backdrop_h_);
+        const float w = float(win_w_ / k), h = float(win_h_ / k);
+        quads.push_back({0, backdrop_, {(float(backdrop_w_) - w) / 2, (float(backdrop_h_) - h) / 2, w, h}, {0, 0, float(win_w_), float(win_h_)}, Filter::Smooth, Blend::Opaque});
+    }
     if (player_ && !game::current_view().wide)
         for (const auto& b : player_->backdrop())
             quads.push_back({0, b.texture, b.source, {float(l.x + b.dest.x * l.scale), float(l.y + b.dest.y * l.scale), float(b.dest.w * l.scale), float(b.dest.h * l.scale)}, Filter::Smooth, Blend::Opaque});

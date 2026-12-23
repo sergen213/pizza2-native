@@ -506,14 +506,21 @@ private:
         }
         if (scale_ && !frame_layer_) frame_layer_ = new_layer(w_, h_);
         const Box all{0, 0, w_, h_};
+        bool full = false;
+        uint64_t picture = picture_;
         for (const Cmd& c : b.cmds) {
             if (c.op == Cmd::Cursor) { cursor_ = c; decode(*cursor_.image); continue; }
             if (c.op == Cmd::CursorOff) { cursor_.image.reset(); continue; }
             if (c.target != b.frame || !b.frame) { canvas(c); continue; }
             draw(screen(), c);
-            if (c.op == Cmd::Draw && c.x == 0 && c.y == 0 && c.image->w >= w_ && c.image->h >= h_) picture_ = c.image->hash;
+            // Menus put a sprite of the same size with the button frames over their picture.
+            if (c.op == Cmd::Draw && c.x == 0 && c.y == 0 && c.image->w >= 800 && c.image->h >= 600) {
+                if (c.image->opaque || !full || art_.wide(c.image->hash)) picture = c.image->hash;
+                full = true;
+            }
             if (scale_) emit(frame_layer_, c, 0, 0, all, -1);
         }
+        picture_ = picture;
         check(b);
         if (scale_) { show(); trim(); }
         {
@@ -586,6 +593,7 @@ private:
                     out_.sides.push_back({it->second.handle, {0, 0, float(it->second.w), float(it->second.h)}, {a.x, a.y, a.w, a.h}});
                 } else if (!pending_.contains(key)) { pending_[key] = {}; sides_of_.insert(key); art_.request(key, a.file); }
             }
+        if (const auto* wide = picture_ ? art_.wide(picture_) : nullptr; wide && out_.sides.size() < wide->size()) out_.sides.clear(); // all or none
     }
 
     // ---- iso view --------------------------------------------------------------------------------------------------------

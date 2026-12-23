@@ -170,11 +170,20 @@ class Game:
         self.until(lambda: self.u32(SCREEN) == 0x15 and self.u32(SCREEN_STATE) == 0, 120, "main menu")
         self.wait(1)
 
+    def campaign(self):
+        self.click(698, 27, wait=0.8)
+        self.click(698, 571, wait=1)
+        self.click(698, 571, wait=0)
+        self.city()
+
     def free_game(self, city=0):
         self.click(698, 68, wait=0.8)
         self.click(698, 571, wait=1)
         for _ in range(city):
             self.click(788, 45, wait=0.4)
         self.click(698, 571, wait=0)
+        self.city()
+
+    def city(self):
         self.until(lambda: self.scene == 1 and self.view and not self.u32(self.gle + 0x2DC), 240, "city")
         self.wait(1.5)

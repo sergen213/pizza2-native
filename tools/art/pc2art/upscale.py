@@ -70,6 +70,16 @@ def back_project(hr, lr, grain=0.35, weight=None, rounds=2, sigma=1.0):
     return np.clip(hr, 0, 255)
 
 
+def within(hr, lr, margin=16):
+    """Keep colours inside the range of the surrounding source pixels: corrections of a slightly different outline would
+    otherwise show as halos."""
+    k = np.ones((3, 3), np.uint8)
+    s = hr.shape[1] // lr.shape[1]
+    lo = grow(cv2.erode(lr, k), s, cv2.INTER_LINEAR) - margin
+    hi = grow(cv2.dilate(lr, k), s, cv2.INTER_LINEAR) + margin
+    return np.clip(hr, np.maximum(lo, 0), np.minimum(hi, 255))
+
+
 def alpha4(alpha, soft, abutting=False, s=SCALE, big=None):
     """Coverage at `s` times the size, from the mask upscaled by the line-art model (`big`, with PAD border). Values stay
     within the original pixel's neighbourhood; one-bit masks get an edge about one output pixel wide."""
@@ -193,12 +203,15 @@ def examine(img, rgba):
     ma, mb = mu(ga), mu(gb)
     ssim = ((2 * ma * mb + 40) * (2 * (mu(ga * gb) - ma * mb) + 60)) / ((ma * ma + mb * mb + 40) * (mu(ga * ga) - ma * ma + mu(gb * gb) - mb * mb + 60))
     shift = 0.0
-    if v.sum() >= 100 and ga[v].std() > 8:
-        try:
-            _, m = cv2.findTransformECC(ga, gb, np.eye(2, 3, dtype=np.float32), cv2.MOTION_TRANSLATION, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 50, 1e-5), v.astype(np.uint8) * 255, 3)
-            shift = float(np.abs(m[:, 2]).max())
-        except cv2.error:
-            shift = 9.0
+    if v.sum() >= 100 and ga[v].std() > 8 and min(ga.shape) >= 8:
+        # least squares over the gradients (Lucas-Kanade)
+        inner = cv2.erode(v.astype(np.uint8), np.ones((3, 3), np.uint8), borderValue=0) > 0
+        if inner.sum() >= 40:
+            sa, sb = cv2.GaussianBlur(ga, (0, 0), 0.8), cv2.GaussianBlur(gb, (0, 0), 0.8)
+            g = np.stack([cv2.Sobel(sa, cv2.CV_32F, 1, 0, scale=0.125)[inner], cv2.Sobel(sa, cv2.CV_32F, 0, 1, scale=0.125)[inner]], 1).astype(np.float64)
+            n = g.T @ g
+            if np.linalg.eigvalsh(n)[0] > 1.0 * len(g):
+                shift = float(np.abs(np.linalg.solve(n, g.T @ (sb - sa)[inner])).max())
     k = np.ones((5, 5), np.uint8)
     lo, hi = grow(cv2.erode(a, k), SCALE, cv2.INTER_NEAREST) - 48, grow(cv2.dilate(a, k), SCALE, cv2.INTER_NEAREST) + 48
     x = rgba[..., :3].astype(np.float32)
@@ -207,7 +220,7 @@ def examine(img, rgba):
             "stray": round(float(stray.mean()) if stray.size else 0.0, 4), "cover": round(float(np.abs(va - small[..., 3].astype(np.float32) / 255).mean()), 4)}
 
 
-LIMITS = {"colour": 6.0, "ssim": 0.85, "shift": 0.25, "stray": 0.02, "cover": 0.06}
+LIMITS = {"colour": 6.0, "ssim": 0.85, "shift": 0.2, "stray": 0.02, "cover": 0.06}
 
 
 def faults(m):
@@ -236,9 +249,13 @@ def note(img, model, m, bad):
 
 
 def settle(img, rgba, model):
-    """Store the result if it passes the gate, the CPU version otherwise."""
+    """Store the result if it passes the gate, the CPU version otherwise. A fault that the CPU version shows as well comes
+    from the measurement (posts a pixel wide have no reliable shift), not from the model."""
     m = examine(img, rgba)
     bad = faults(m)
+    if bad:
+        control = faults(examine(img, on_cpu(img)))
+        bad = [k for k in bad if k not in control]
     note(img, "cpu" if bad else model, m, bad)
     write(cached(img.hash), on_cpu(img) if bad else rgba)
     return bad
@@ -269,7 +286,7 @@ def recheck(images):
         if cached(i.hash).exists():
             m = examine(i, read(cached(i.hash)))
             bad = faults(m)
-            if bad:
+            if bad and set(bad) - set(faults(examine(i, on_cpu(i)))):
                 again.append(i)
                 cached(i.hash).unlink()
                 print(f"redo {i.name}: {bad} {m}", flush=True)

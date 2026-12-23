@@ -60,7 +60,9 @@ def build():
         for p, rect in parts:
             link(p, f"wide/{p.name}")
             surround[h].append({"file": f"wide/{p.name}", "rect": rect})
-    keep = {e["file"] for e in images.values()} | {e["file"] for e in glyphs.values()} | {e["file"] for v in surround.values() for e in v}
+    if (wide.WIDE / "backdrop.png").exists():
+        link(wide.WIDE / "backdrop.png", "backdrop.png")
+    keep = {"backdrop.png"} | {e["file"] for e in images.values()} | {e["file"] for e in glyphs.values()} | {e["file"] for v in surround.values() for e in v}
     for f in PACK.rglob("*.png"):
         if str(f.relative_to(PACK)) not in keep:
             f.unlink()

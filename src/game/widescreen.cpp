@@ -169,10 +169,11 @@ void open_view(Call& c) {
     c.r.eax = thiscall(g_open_view, c.r.ecx, {window});
 }
 // int create_window(x, y, skin name, callback), 0x523bb0. The sidebar panels, tabs and the town list belong to the right
-// edge, question boxes to the middle.
+// edge, question boxes to the middle. The introduction of the campaign is cut to fit the arch beside it.
 void create_window(Call& c) {
+    constexpr addr kIntroductionSkin = 0x566eb4; // "RQ_MISSION.spr"
     int32_t x = int32_t(c.args[0]);
-    if (g_wide) x += x >= 0x231 ? dx() : x == 0xbb ? dx() / 2 : 0;
+    if (g_wide) x += x >= 0x231 || c.args[2] == kIntroductionSkin ? dx() : x == 0xbb ? dx() / 2 : 0;
     c.r.eax = thiscall(g_create_window, c.r.ecx, {uint32_t(x), c.args[1], c.args[2], c.args[3]});
 }
 
@@ -275,7 +276,7 @@ void prepare_edges(addr sprite) {
     g_edges.right = layout::edge_colours(art, art.width - layout::kEdgeColumns);
     for (int d = 0; d < kGlow; ++d) {
         const float f = 1 - float(d) / kGlow;
-        g_edges.light[size_t(d)] = uint8_t(136 * f * f * (3 - 2 * f));
+        g_edges.light[size_t(d)] = uint8_t(std::max(4.f, 136 * f * f * (3 - 2 * f))); // dithering takes up to 3 off and wraps around below 0
     }
 }
 void room_ground(Call& c) { // (context, spans, x, y, light)

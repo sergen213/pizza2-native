@@ -15,7 +15,7 @@ from .assets import ART
 JOBS = ART / "jobs"
 LIMITED = re.compile(r"rate.?limit|too many requests|\b429\b|usage limit|quota|overloaded|try again later", re.I)
 
-HEAD = ("Use the built-in image generation tool exactly once (GPT Image 2), editing the attached image. "
+HEAD = ("Use the built-in image generation tool exactly once (GPT Image 2){}. "
         "Do not inspect anything else, do not write scripts, do not post-process the result. ")
 TAIL = ("\n\nSave the result as out.png in the current directory (copy the generated file unchanged). "
         "Reply with only the output path or the exact error.")
@@ -50,24 +50,28 @@ class Throttle:
 
 
 def key(image, prompt):
-    return hashlib.sha1(cv2.imencode(".png", image)[1].tobytes() + prompt.encode()).hexdigest()[:12]
+    data = b"" if image is None else cv2.imencode(".png", image)[1].tobytes()
+    return hashlib.sha1(data + prompt.encode()).hexdigest()[:12]
 
 
 def run(name, image, prompt, throttle, attempts=3, timeout=420):
-    """Edit one BGR image; returns the output path or None. A finished job is never run again."""
+    """Edit one BGR image, or create one from the prompt alone when it is None; returns the output path or None. A finished job is never run again."""
     d = JOBS / f"{name}-{key(image, prompt)}"
     out = d / "out.png"
     if out.exists() and cv2.imread(str(out)) is not None:
         return out
     d.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(d / "in.png"), image)
+    if image is not None:
+        cv2.imwrite(str(d / "in.png"), image)
+    attach = [] if image is None else ["-i", "in.png"]
+    text = HEAD.format("" if image is None else ", editing the attached image") + prompt + TAIL
     (d / "prompt.txt").write_text(prompt)
     for n in range(attempts * 4):
         throttle.enter()
         limited, t = False, time.time()
         try:
             p = subprocess.run(["codex", "exec", "--skip-git-repo-check", "--ephemeral", "-s", "workspace-write",
-                                "-c", "model_reasoning_effort=low", "-i", "in.png", "-o", "last.txt", HEAD + prompt + TAIL],
+                                "-c", "model_reasoning_effort=low", *attach, "-o", "last.txt", text],
                                cwd=d, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
             log = p.stdout + p.stderr
         except subprocess.TimeoutExpired as e:

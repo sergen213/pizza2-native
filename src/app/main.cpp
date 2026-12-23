@@ -113,6 +113,7 @@ int main(int argc, char** argv) {
         if (!display->open(error)) return fail("The window could not be opened.\n" + error, true);
         host = display.get();
         o.screen_width = game::logical_width(settings, display->window_width(), display->window_height());
+        if (settings.art == Art::Enhanced && fs::exists(o.art_dir / "backdrop.png")) display->set_backdrop(o.art_dir / "backdrop.png");
         o.picture_ready = [d = display.get()] { d->wake(); };
     }
     if (!app::start_game(o, *host, error)) return fail("The game could not be started.\n" + error, !cl.headless);

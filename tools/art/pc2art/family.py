@@ -58,14 +58,13 @@ def mapped(guide_img, target_img):
 def transfer(m, guide_hr, target_img, det):
     """The target's RGBA with the guide's high-resolution detail."""
     g = guide_hr[..., :3].astype(np.float32)
-    s = g.shape[1] // m.shape[1]
     big = cv2.resize(m.reshape(m.shape[0], m.shape[1], 12)[..., :4], (g.shape[1], g.shape[0]), interpolation=cv2.INTER_LINEAR)
     big = np.dstack([big] + [cv2.resize(m[..., k:k + 4], (g.shape[1], g.shape[0]), interpolation=cv2.INTER_LINEAR) for k in (4, 8)])
     hr = np.clip(apply_map(big, g), 0, 255)
     ta = target_img.rgba()
     vis = ta[..., 3].astype(np.float32) / 255
     hr = U.back_project(hr, U.bleed(ta, 0), 0.25, None if (vis == 1).all() else 0.02 + vis)
-    assert s * m.shape[1] == g.shape[1]
+    hr = U.within(hr, U.bleed(ta, 0))
     return np.dstack([(hr + 0.5).astype(np.uint8), det[..., 3]])
 
 

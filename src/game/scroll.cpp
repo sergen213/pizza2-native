@@ -51,6 +51,7 @@ void callback(Call& c) {
 }
 } // namespace
 
+bool playing_film() { return ref<volatile addr>(0x57df90) != 0 || !ref<volatile uint32_t>(0x57c5b8); } // movie window; no screen opened yet = start films
 void set_scroll(float x, float y) { g_x = x; g_y = y; }
 void install_scroll(const Settings& s) {
     if (!s.edge_scroll && !s.controller) return;
