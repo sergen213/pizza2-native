@@ -12,6 +12,8 @@ WIDE = ART / "wide"
 STATE = ART / "wide.json"
 W, H = 800, 600
 SIDE, TALL = 667, 411                     # 32:9 and 9:16
+RAW = WIDE / "raw"
+PAD = 24
 LAP = 2                                   # the extension continues this far under the picture
 
 # side: (region of the request in screen coordinates, extension rectangle)
@@ -143,10 +145,16 @@ def blank_share(got, side):
     return float(flat[mask].mean())
 
 
+def origin(side):
+    """Screen position of the enlarged picture's corner: the extension plus PAD pixels of the original."""
+    (rx, ry, _, _), (x, y, _, _) = SIDES[side]
+    return max(rx, x - (PAD if side == "right" else 0)), max(ry, y - (PAD if side == "bottom" else 0))
+
+
 def enlarge(got, side):
     """The extension rectangle at 4x from the registered request picture, before fitting."""
     (rx, ry, rw, rh), (x, y, w, h) = SIDES[side]
-    pad = 24                              # some of the original for measuring the tone at the seam
+    pad = PAD
     x0, y0 = max(rx, x - (pad if side == "right" else 0)), max(ry, y - (pad if side == "bottom" else 0))
     x1, y1 = min(rx + rw, x + w + (pad if side == "left" else 0)), min(ry + rh, y + h + (pad if side == "top" else 0))
     f = got.shape[1] / rw
@@ -235,13 +243,23 @@ def run(only=None, workers=6, tries=3):
             ok = got is not None and fine(m, blank)
             print(f"{img.stem}.{side}: {json.dumps(m)} blank {blank:.3f} {'ok' if ok else 'REJECTED'}", flush=True)
             if ok:
-                big, origin = enlarge(got, side)
-                for other in [img.name] + SHARED.get(img.name, []):
-                    o = names[other]
-                    upscale.deterministic([o])
-                    save(o, side, fit(big, origin, center(o), side, tolerance(other, side)))
+                big, _ = enlarge(got, side)
+                RAW.mkdir(parents=True, exist_ok=True)
+                cv2.imwrite(str(RAW / f"{img.stem}.{side}.png"), np.clip(big[..., ::-1] + 0.5, 0, 255).astype(np.uint8))
             state[f"{img.stem}.{side}"] = {"ok": ok, "sheet": out.parent.name, "tries": attempt + 1, **m}
             save_state(state, STATE)
+
+
+def join(only=None):
+    """Fit every finished surrounding to the borders of the pictures that use it."""
+    names = assets.by_name()
+    for n in SCENES:
+        for side in SIDES:
+            raw = RAW / f"{names[n].stem}.{side}.png"
+            if raw.exists() and (not only or only in n):
+                big = cv2.imread(str(raw))[..., ::-1].astype(np.float32)
+                for other in [n] + SHARED.get(n, []):
+                    save(names[other], side, fit(big, origin(side), center(names[other]), side, tolerance(other, side)))
 
 
 def index():

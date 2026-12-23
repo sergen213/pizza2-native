@@ -22,6 +22,8 @@ def det(args):
 
 
 def gen(args):
+    if args.again:
+        generate.judge_again()
     generate.run(args.group, args.workers)
 
 
@@ -33,6 +35,7 @@ def scene(args):
 
 def surround(args):
     wide.run(args.only, args.workers)
+    wide.join(args.only)
     if not args.only:
         wide.backdrop()
 
@@ -58,6 +61,7 @@ def main():
     c = sub.add_parser("gen", help="GPT Image 2 restoration of small art, checked and resumable")
     c.add_argument("group", nargs="*", help="groups to run; all when omitted")
     c.add_argument("--workers", type=int, default=6)
+    c.add_argument("--again", action="store_true", help="first judge all finished sheets with the current gate")
     c.set_defaults(run=gen)
     c = sub.add_parser("scenes", help="full-screen backgrounds")
     c.add_argument("--only")

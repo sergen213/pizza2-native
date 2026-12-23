@@ -102,26 +102,40 @@ def save_state(s, path=STATE):
     tmp.rename(path)
 
 
-def finished(sh):
-    """Output of an earlier run of the same sheet. The template is not compared: a better upscale of the source is no
-    reason to generate everything again."""
-    for d in sorted(codex.JOBS.glob(sh.name + "-*")):
-        c = d / "cells.json"
-        if c.exists() and (d / "out.png").exists() and json.loads(c.read_text()) == [k.img.hash for k in sh.cells]:
-            return d / "out.png"
-    return None
-
-
 def generated(sheets, workers):
-    """(sheet, output) in order; remembers which pictures each job holds."""
-    old = {s.name: finished(s) for s in sheets}
-    new = [s for s in sheets if old[s.name] is None]
-    results = codex.run_all([(s.name, s.picture(), s.prompt()) for s in new], workers)
-    for s in sheets:
-        out = old[s.name] or next(results)
+    """(sheet, output) in order; the layout is stored with the job, so results can be judged again later."""
+    for s, out in zip(sheets, codex.run_all([(s.name, s.picture(), s.prompt()) for s in sheets], workers)):
         if out is not None:
-            (out.parent / "cells.json").write_text(json.dumps([k.img.hash for k in s.cells]))
+            (out.parent / "cells.json").write_text(json.dumps([[k.img.hash, k.x, k.y, k.s] for k in s.cells]))
         yield s, out
+
+
+def store(state, img, group, rgba, m, attempt, job):
+    """Record one judged picture; a good earlier result is not replaced by a bad later one."""
+    if REJECTED.match(img.stem):
+        status = "rejected"
+    elif merge.passes(m) and (attempt > 0 or not any(re.match(p, img.stem) for p in SPECIAL)):
+        status = "generated"
+        upscale.write(result(img.hash), rgba)
+    elif state.get(img.hash, {}).get("status") == "generated":
+        return
+    else:
+        status = "failed"
+    state[img.hash] = {"name": img.name, "group": group, "status": status, "tries": attempt + 1, "sheet": job, **m}
+
+
+def judge_again():
+    """Apply the current registration, correction and gate to every sheet generated so far; nothing is generated."""
+    state, known = {}, assets.images()
+    result_dirs = [d for d in sorted(codex.JOBS.iterdir()) if (d / "cells.json").exists() and (d / "out.png").exists()]
+    for d in result_dirs:
+        cells = [sheet.Cell(known[h], x, y, s) for h, x, y, s in json.loads((d / "cells.json").read_text())]
+        size = cv2.imread(str(d / "in.png")).shape
+        for img, rgba, m in check(sheet.Sheet(d.name, cells, side=(size[1], size[0])), d / "out.png"):
+            store(state, img, group_of(img), rgba, m, int(d.name[1]), d.name)
+    save_state(state)
+    n = [s["status"] for s in state.values()]
+    print(f"judged {len(result_dirs)} sheets again: " + ", ".join(f"{k} {n.count(k)}" for k in sorted(set(n))), flush=True)
 
 
 def check(sh, out):
@@ -169,14 +183,7 @@ def run(only=None, workers=6, tries=2):
                 if out is None:
                     continue
                 for img, rgba, m in check(s, out):
-                    ok = merge.passes(m) and (attempt > 0 or not any(re.match(p, img.stem) for p in SPECIAL))
-                    if ok:
-                        upscale.write(result(img.hash), rgba)
-                    if REJECTED.match(img.stem):
-                        ok, status = False, "rejected"
-                    else:
-                        status = "generated" if ok else "failed"
-                    state[img.hash] = {"name": img.name, "group": g, "status": status, "tries": attempt + 1, "sheet": out.parent.name, **m}
+                    store(state, img, g, rgba, m, attempt, out.parent.name)
                 save_state(state)
         variants(fams, state)
         save_state(state)
