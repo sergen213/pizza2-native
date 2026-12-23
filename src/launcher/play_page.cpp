@@ -48,7 +48,7 @@ QWidget* make_play_page(Context& context) {
     page->body->addWidget(text_label(Play::tr("How it looks"), "section"));
     page->body->addWidget(make_profile_cards(context));
     auto* card = new Card;
-    card->add_row(Play::tr("Artwork"), Play::tr("Switch the artwork alone; everything else stays as you set it."), make_art_switch(context));
+    card->add_row(Play::tr("Artwork"), art_description(context), make_art_switch(context));
     page->body->addWidget(card);
 
     const auto refresh = [&context, state, play] {
@@ -56,11 +56,11 @@ QWidget* make_play_page(Context& context) {
         switch (s.route) {
         case Route::Play:
             play->setText(Play::tr("Play"));
-            state->setText(QString::fromStdString(s.installation->version.label));
+            state->setText(QString::fromStdString(s.installation->version.label) + (s.condition() == Condition::Playable ? "\n" + Play::tr("Some extra files have a problem; see Installation.") : QString()));
             break;
         case Route::Repair:
             play->setText(Play::tr("Repair the game"));
-            state->setText(s.validation.version.supported ? Play::tr("Some game files are missing or damaged.") : Play::tr("This version of the game is not supported."));
+            state->setText(s.condition() == Condition::Damaged ? Play::tr("Some game files are missing or damaged.") : Play::tr("This version of the game is not supported."));
             break;
         case Route::Import:
             play->setText(Play::tr("Import the game"));

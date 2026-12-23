@@ -19,21 +19,39 @@ namespace pc2::app {
 using clock = std::chrono::steady_clock;
 
 Display::Display(const Settings& s, const Paths& p) : settings_(s), paths_(p), overlay_on_(s.overlay) {}
-Display::~Display() {
-    if (canvas_) { overlay_.release(*canvas_); if (backdrop_) canvas_->destroy_texture(backdrop_); player_.reset(); if (layer_) canvas_->destroy_layer(layer_); }
-    canvas_.reset();
+Display::~Display() { close(); }
+void Display::close() {
+    if (backdrop_loader_.joinable()) backdrop_loader_.join();
+    release_canvas();
     if (pad_) SDL_CloseGamepad(pad_);
     SDL_DestroyCursor(arrow_); SDL_DestroyCursor(wait_);
+    pad_ = nullptr; arrow_ = wait_ = nullptr;
+}
+void Display::release_canvas() {
+    player_.reset();
+    if (canvas_) {
+        overlay_.release(*canvas_);
+        if (backdrop_) canvas_->destroy_texture(backdrop_);
+        if (layer_) canvas_->destroy_layer(layer_);
+    }
+    backdrop_ = 0; layer_ = 0;
+    canvas_.reset();
     if (window_) SDL_DestroyWindow(window_);
+    window_ = nullptr;
 }
 
 bool Display::open(std::string& error) {
-    SDL_SetHint(SDL_HINT_APP_ID, "io.github.sergen213.pizza2-native");
+    SDL_SetHint(SDL_HINT_APP_ID, "pizza2-native");
     SDL_SetHint(SDL_HINT_APP_NAME, "Pizza Connection 2");
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) { error = std::string("no display: ") + SDL_GetError(); return false; }
     if (settings_.controller && !SDL_InitSubSystem(SDL_INIT_GAMEPAD)) log::warn(log::Cat::Input, "no controller support: {}", SDL_GetError());
     wake_event_ = SDL_RegisterEvents(1);
+    arrow_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
+    wait_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_WAIT);
+    return create_canvas(error);
+}
+bool Display::create_canvas(std::string& error) {
     WindowRequest r;
     r.title = "Pizza Connection 2";
     r.mode = settings_.window_mode; r.display = settings_.display; r.vsync = settings_.vsync;
@@ -56,24 +74,24 @@ bool Display::open(std::string& error) {
     canvas_ = std::move(wc.canvas);
     SDL_SetWindowMinimumSize(window_, 400, 300);
     SDL_GetWindowSizeInPixels(window_, &win_w_, &win_h_);
-    arrow_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
-    wait_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_WAIT);
     SDL_StartTextInput(window_);
     log::info(log::Cat::Renderer, "{} window {}x{} px", renderer_name(), win_w_, win_h_);
     return true;
 }
 void Display::set_backdrop(const fs::path& png) {
-    std::thread([this, png] {
+    backdrop_loader_ = std::jthread([this, png] {
         auto image = std::make_shared<formats::Image>();
         std::string error;
         if (!mirror::read_png(png, *image, error)) { log::warn(log::Cat::Resources, "{}: {}", png.string(), error); return; }
-        on_main([this, image] {
-            backdrop_w_ = image->width; backdrop_h_ = image->height;
-            backdrop_ = canvas_->create_texture(backdrop_w_, backdrop_h_, PixelFormat::RGBA8, true);
-            canvas_->update_texture(backdrop_, {0, 0, backdrop_w_, backdrop_h_}, image->rgba.data(), size_t(backdrop_w_) * 4);
-            dirty_ = true;
-        });
-    }).detach();
+        on_main([this, image] { backdrop_image_ = image; dirty_ = true; });
+    });
+}
+void Display::fit_player() {
+    if (settings_.art != Art::Enhanced) return;
+    const int k = std::clamp(int(std::ceil(std::min(win_w_ / 800.0, win_h_ / 600.0))), 1, 4); // smallest whole scale at least as fine as the window
+    if (player_ && player_->scale() == k) return;
+    player_.reset(); // before the new one: they share the recorder
+    player_ = std::make_unique<mirror::Player>(*canvas_, k);
 }
 std::string Display::renderer_name() const { if (!canvas_) return "none"; const auto s = canvas_->stats(); return s.backend + " (" + s.device + ")"; }
 
@@ -84,7 +102,7 @@ void Display::wake() {
     e.type = wake_event_;
     SDL_PushEvent(&e);
 }
-void Display::present(const win32::Frame& f) { if (frames_.store(f.pixels, f.width, f.height, f.pitch)) wake(); }
+void Display::present(const win32::Frame& f) { if (frames_.store(f.pixels, f.width, f.height, f.pitch, game::current_view())) wake(); }
 void Display::set_cursor(uint32_t c) { cursor_ = c; on_main([this] {
     const uint32_t now = cursor_;
     if (!now) { SDL_HideCursor(); return; }
@@ -103,9 +121,9 @@ void Display::warp_mouse(int x, int y) {
     });
 }
 int Display::message_box(std::string_view text, std::string_view caption, uint32_t flags) {
-    std::promise<int> answer;
-    auto result = answer.get_future();
-    on_main([this, &answer, t = std::string(text), c = std::string(caption), flags] {
+    const auto answer = std::make_shared<std::promise<int>>(); // the caller may give up first when the game is told to exit
+    auto result = answer->get_future();
+    on_main([this, answer, t = std::string(text), c = std::string(caption), flags] {
         const uint32_t kind = flags & 0xf; // 1 OK/Cancel, 4 Yes/No
         const SDL_MessageBoxButtonData yes_no[] = {{SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 7, "No"}, {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 6, "Yes"}};
         const SDL_MessageBoxButtonData ok_cancel[] = {{SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 2, "Cancel"}, {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "OK"}};
@@ -117,7 +135,7 @@ int Display::message_box(std::string_view text, std::string_view caption, uint32
         d.numbuttons = kind == 4 || kind == 1 ? 2 : 1;
         int id = 1;
         if (!SDL_ShowMessageBox(&d, &id)) id = kind == 4 ? 7 : 1;
-        answer.set_value(id);
+        answer->set_value(id);
     });
     while (result.wait_for(std::chrono::milliseconds(100)) != std::future_status::ready) if (guest::has_exited()) return 2;
     return result.get();
@@ -126,7 +144,7 @@ void Display::on_main(std::function<void()> f) { { std::lock_guard l(tasks_mutex
 
 // ---- presentation ----------------------------------------------------------------------------------------------
 Display::Layout Display::layout() const {
-    const game::View v = game::current_view();
+    const game::View& v = picture_.view; // that of the picture on screen, not of the scene the game prepares
     Layout l;
     l.view_x = v.x; l.view_w = v.w; l.view_h = picture_.height ? picture_.height : 600;
     double s = std::min(double(win_w_) / l.view_w, double(win_h_) / l.view_h);
@@ -138,24 +156,43 @@ Display::Layout Display::layout() const {
     return l;
 }
 void Display::draw() {
+    if (canvas_ && canvas_->lost()) {
+        log::warn(log::Cat::Renderer, "the graphics device was lost; starting it again");
+        release_canvas();
+        std::string error;
+        if (!create_canvas(error)) {
+            log::error(log::Cat::Renderer, "{}", error);
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Pizza Connection 2", ("The graphics device was lost and could not be started again.\n" + error).c_str(), nullptr);
+            guest::request_exit(1);
+        }
+    }
     if (!canvas_ || win_w_ <= 0 || win_h_ <= 0) return;
+    fit_player();
     LayerId shown = 0;
     if (player_) shown = player_->update();
+    const game::View before = picture_.view;
     const bool fresh = frames_.take(picture_);
+    if (picture_.view != before && pointer_inside_ && !relative_) pointer(pointer_px_, pointer_py_); // another guest column is under the resting pointer
     if (fresh) ++stats_.content;
     if (!shown && picture_.width) {
-        if (!layer_) layer_ = canvas_->create_layer(picture_.width, picture_.height, 1);
-        if (fresh) canvas_->upload_layer(layer_, {0, 0, picture_.width, picture_.height}, picture_.pixels.data(), size_t(picture_.width) * 2, PixelFormat::RGB565, false);
+        const bool created = !layer_;
+        if (created) layer_ = canvas_->create_layer(picture_.width, picture_.height, 1);
+        if (fresh || created) canvas_->upload_layer(layer_, {0, 0, picture_.width, picture_.height}, picture_.pixels.data(), size_t(picture_.width) * 2, PixelFormat::RGB565, false);
         shown = layer_;
     }
     const Layout l = layout();
     std::vector<PresentQuad> quads;
-    if (backdrop_ && (l.x > 0 || l.y > 0) && !game::playing_film()) { // cropped to fill, never stretched
-        const double k = std::max(double(win_w_) / backdrop_w_, double(win_h_) / backdrop_h_);
-        const float w = float(win_w_ / k), h = float(win_h_ / k);
-        quads.push_back({0, backdrop_, {(float(backdrop_w_) - w) / 2, (float(backdrop_h_) - h) / 2, w, h}, {0, 0, float(win_w_), float(win_h_)}, Filter::Smooth, Blend::Opaque});
+    if (backdrop_image_ && !backdrop_) {
+        backdrop_ = canvas_->create_texture(backdrop_image_->width, backdrop_image_->height, PixelFormat::RGBA8, true);
+        canvas_->update_texture(backdrop_, {0, 0, backdrop_image_->width, backdrop_image_->height}, backdrop_image_->rgba.data(), size_t(backdrop_image_->width) * 4);
     }
-    if (player_ && !game::current_view().wide)
+    if (backdrop_ && (l.x > 0 || l.y > 0) && !game::playing_film()) { // cropped to fill, never stretched
+        const int image_w = backdrop_image_->width, image_h = backdrop_image_->height;
+        const double k = std::max(double(win_w_) / image_w, double(win_h_) / image_h);
+        const float w = float(win_w_ / k), h = float(win_h_ / k);
+        quads.push_back({0, backdrop_, {(float(image_w) - w) / 2, (float(image_h) - h) / 2, w, h}, {0, 0, float(win_w_), float(win_h_)}, Filter::Smooth, Blend::Opaque});
+    }
+    if (player_ && !picture_.view.wide)
         for (const auto& b : player_->backdrop())
             quads.push_back({0, b.texture, b.source, {float(l.x + b.dest.x * l.scale), float(l.y + b.dest.y * l.scale), float(b.dest.w * l.scale), float(b.dest.h * l.scale)}, Filter::Smooth, Blend::Opaque});
     if (shown) quads.push_back({shown, 0, {float(l.view_x), 0, float(l.view_w), float(l.view_h)}, {float(l.x), float(l.y), float(l.view_w * l.scale), float(l.view_h * l.scale)}, settings_.filter, Blend::Opaque});
@@ -236,9 +273,12 @@ void Display::handle(const SDL_Event& e) {
     const float density = SDL_GetWindowPixelDensity(window_);
     switch (e.type) {
     case SDL_EVENT_QUIT: case SDL_EVENT_WINDOW_CLOSE_REQUESTED: win32::post_close(); break;
-    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: SDL_GetWindowSizeInPixels(window_, &win_w_, &win_h_); canvas_->resize(); dirty_ = true; break;
+    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: SDL_GetWindowSizeInPixels(window_, &win_w_, &win_h_); if (canvas_) canvas_->resize(); dirty_ = true; break;
     case SDL_EVENT_WINDOW_EXPOSED: case SDL_EVENT_WINDOW_RESTORED: case SDL_EVENT_WINDOW_SHOWN: visible_ = true; dirty_ = true; break;
-    case SDL_EVENT_WINDOW_MINIMIZED: case SDL_EVENT_WINDOW_OCCLUDED: case SDL_EVENT_WINDOW_HIDDEN: visible_ = false; break;
+    case SDL_EVENT_WINDOW_MINIMIZED: case SDL_EVENT_WINDOW_OCCLUDED: case SDL_EVENT_WINDOW_HIDDEN:
+        visible_ = false;
+        player_.reset(); // nobody would take its work; the next draw starts a new one
+        break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE: pointer_inside_ = false; break;
     case SDL_EVENT_WINDOW_FOCUS_GAINED: focused_ = true; win32::post_focus(true); dirty_ = true; break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
@@ -280,12 +320,15 @@ void Display::handle(const SDL_Event& e) {
                 const time_t t = time(nullptr);
                 tm v; localtime_r(&t, &v);
                 std::strftime(name, sizeof name, "pizza2-%Y%m%d-%H%M%S.png", &v);
+                if (!canvas_) break;
                 int w, h;
                 const auto px = canvas_->read_window(w, h);
                 formats::Image image{w, h, px};
                 std::string err;
-                fs::create_directories(paths_.data / "screenshots");
+                std::error_code ec;
+                fs::create_directories(paths_.data / "screenshots", ec);
                 if (!px.empty() && formats::write_png(paths_.data / "screenshots" / name, image, err)) log::info(log::Cat::App, "saved screenshot {}", name);
+                else log::warn(log::Cat::App, "screenshot not saved: {}", err);
                 break;
             }
         }
@@ -325,11 +368,6 @@ void Display::handle(const SDL_Event& e) {
 void Display::run(const std::function<bool()>& keep_going, bool uncapped) {
     auto last = clock::now(), last_pad = last;
     const auto begin = last;
-    const bool art = settings_.art == Art::Enhanced;
-    if (art) { // the smallest whole scale that is at least as fine as the window
-        const int k = std::clamp(int(std::ceil(std::min(win_w_ / 800.0, win_h_ / 600.0))), 1, 4);
-        player_ = std::make_unique<mirror::Player>(*canvas_, k);
-    }
     while (keep_going()) {
         const auto now = clock::now();
         if (pad_) { pad_update(std::min(std::chrono::duration<double>(now - last_pad).count(), 0.1)); }
@@ -366,14 +404,14 @@ void Display::run(const std::function<bool()>& keep_going, bool uncapped) {
 FrameStats Display::take_stats() { return std::exchange(stats_, {}); }
 
 bool Display::save_window(const fs::path& file) {
-    std::promise<bool> done;
-    auto f = done.get_future();
-    on_main([this, &done, file] {
+    const auto done = std::make_shared<std::promise<bool>>();
+    auto f = done->get_future();
+    on_main([this, done, file] {
         draw();
         int w = 0, h = 0;
-        auto px = canvas_->read_window(w, h);
+        auto px = canvas_ ? canvas_->read_window(w, h) : decltype(canvas_->read_window(w, h)){};
         std::string err;
-        done.set_value(!px.empty() && formats::write_png(file, formats::Image{w, h, std::move(px)}, err));
+        done->set_value(!px.empty() && formats::write_png(file, formats::Image{w, h, std::move(px)}, err));
     });
     return f.wait_for(std::chrono::seconds(20)) == std::future_status::ready && f.get();
 }

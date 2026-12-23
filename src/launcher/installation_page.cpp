@@ -81,7 +81,7 @@ public:
         connect(&context_, &Context::installation_changed, this, [this] { refresh(); });
         connect(&context_, &Context::busy_changed, this, [this] { refresh_buttons(); });
         refresh();
-        if (context_.state.route == Route::Repair) show_validation(context_.state.validation);
+        if (context_.state.route == Route::Repair || context_.state.condition() == Condition::Playable) show_validation(context_.state.validation);
         else if (context_.state.switched && (!context_.state.missing.empty() || !context_.state.installation->managed))
             banner_->show_message(Tone::Info, tr("Using the copy found on this computer"), context_.state.missing.empty() ? qs(context_.state.installation->game_dir) : tr("%1\nThe earlier folder is no longer there: %2").arg(qs(context_.state.installation->game_dir), qs(context_.state.missing)));
     }
@@ -94,7 +94,7 @@ private:
             const auto& i = *s.installation;
             const auto& v = s.validation.version;
             QStringList lines;
-            lines << QString::fromStdString(v.label.empty() ? i.version.label : v.label) + " – " + (v.supported ? tr("supported") : tr("not supported"));
+            lines << QString::fromStdString(v.label.empty() ? i.version.label : v.label) + " – " + (s.condition() == Condition::Damaged ? tr("damaged") : v.supported ? tr("supported") : tr("not supported"));
             lines << tr("Folder: %1").arg(qs(i.game_dir));
             lines << (i.managed ? tr("Imported by this program: %1").arg(QLocale().toString(QDateTime::fromString(QString::fromStdString(i.imported_at), Qt::ISODate).toLocalTime(), QLocale::ShortFormat)) : tr("Used in place, not managed by this program"));
             facts_->setText(lines.join('\n'));
@@ -130,13 +130,14 @@ private:
         run_async(context_, this, [services = context_.services, dir] { return services.installer.register_directory(services.paths, dir); }, [this](const installer::Result& r) {
             if (!r.installation) return banner_->show_message(Tone::Bad, error_headline(r.error), QString::fromStdString(r.message));
             context_.use_installation(*r.installation);
-            if (context_.ready()) banner_->show_message(Tone::Good, tr("The launcher now uses this copy"), qs(r.installation->game_dir));
+            if (context_.state.condition() == Condition::Good) banner_->show_message(Tone::Good, tr("The launcher now uses this copy"), qs(r.installation->game_dir));
             else show_validation(context_.state.validation);
         });
     }
 
     void show_validation(const installer::Validation& v) {
-        if (!v.version.supported) return banner_->show_message(Tone::Bad, tr("This version of the game is not supported"), tr("Supported is the GOG version 1.004. Import its offline installer to play."));
+        const Condition condition = condition_of(*context_.state.installation, v);
+        if (condition == Condition::Unsupported) return banner_->show_message(Tone::Bad, tr("This version of the game is not supported"), tr("Supported is the GOG version 1.004. Import its offline installer to play."));
         if (v.ok) return banner_->show_message(Tone::Good, tr("All files are in order"), tr("%n files checked.", nullptr, int(v.checked_files)));
         QStringList lines;
         for (const auto& issue : v.issues) {
@@ -145,8 +146,10 @@ private:
             const QString what = issue.kind == Missing ? tr("missing") : issue.kind == WrongSize ? tr("wrong size") : issue.kind == Damaged ? tr("damaged") : tr("unreadable");
             lines << QString("%1: %2").arg(QString::fromStdString(issue.file), what);
         }
-        banner_->show_message(Tone::Bad, tr("%n files have a problem", nullptr, int(v.issues.size())), lines.join('\n') + "\n" +
-                              (context_.state.installation && context_.state.installation->managed ? tr("Choose Repair to restore them from the installer. Saved games are not touched.") : tr("Import the GOG installer to get a complete copy.")));
+        const bool playable = condition == Condition::Playable;
+        banner_->show_message(playable ? Tone::Warn : Tone::Bad, tr("%n files have a problem", nullptr, int(v.issues.size())), lines.join('\n') + "\n" +
+                              (playable ? tr("The game starts without them, but something may be missing in it. Import the GOG installer to get a complete copy.")
+                               : context_.state.installation->managed ? tr("Choose Repair to restore them from the installer. Saved games are not touched.") : tr("Import the GOG installer to get a complete copy.")));
     }
 
     void busy_look(bool on, bool exact) {

@@ -57,7 +57,7 @@ struct FakeInstaller {
     installer::Error import_error = installer::Error::None;
     std::atomic<bool> hold = false;         // import waits here until released or cancelled
     std::atomic<bool> saw_cancel = false, import_running = false;
-    std::vector<fs::path> damaged, unsupported;
+    std::vector<fs::path> damaged, unsupported, no_exe, incomplete; // incomplete: only a file the game starts without
     fs::path import_root;
 
     static installer::GameVersion version() { return {"gog-1.004-en-20623", "Pizza Connection 2 1.004 (GOG, English)", "gog", std::string(64, 'a'), true}; }
@@ -101,6 +101,11 @@ struct FakeInstaller {
             v.version.supported = std::ranges::find(unsupported, dir) == unsupported.end();
             if (std::ranges::find(damaged, dir) != damaged.end())
                 v.issues = {{"Resources/main.pak", installer::ValidationIssue::Kind::Damaged, {}}, {"Resources/sound.pak", installer::ValidationIssue::Kind::Missing, {}}};
+            if (std::ranges::find(no_exe, dir) != no_exe.end()) {
+                v.version = {"unknown", "No fastfood2.exe found", "gog", {}, false};
+                v.issues = {{"fastfood2.exe", installer::ValidationIssue::Kind::Missing, {}}};
+            }
+            if (std::ranges::find(incomplete, dir) != incomplete.end()) v.issues = {{"cs.txt", installer::ValidationIssue::Kind::Missing, {}, false}};
             v.ok = v.issues.empty();
             return v;
         };
@@ -119,7 +124,9 @@ struct World {
     Paths paths{temp.path / "data", temp.path / "config", temp.path / "cache", temp.path / "state"};
     FakeInstaller installer;
     fs::path binary = temp.path / "bin" / "pizza2-native";
-    Services services() { return {paths, installer.api(), binary}; }
+    std::vector<std::string> directory_arguments;
+    Services services() { return {paths, installer.api(), binary, directory_arguments}; }
+    void add_art() { put(paths.data / "art/index.json", "{}"); }
     fs::path install(const std::string& name = "gog-1.004-en-20623") {
         installer.known.push_back(FakeInstaller::at(paths.installs() / name));
         return installer.known.back().game_dir;

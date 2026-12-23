@@ -402,6 +402,20 @@ TEST_F(Installer, RepairRestoresOnlyWhatIsBroken) {
     EXPECT_EQ(fs::last_write_time(game / "Resources/sound.pak"), untouched);
     EXPECT_EQ(count(paths.installs()), 1u);
 }
+TEST_F(Installer, QuickValidationNoticesAChangedExecutable) {
+    make_setup(setup, game_files());
+    const auto r = import();
+    ASSERT_TRUE(r);
+    const fs::path game = r.installation->game_dir;
+    auto exe = game_files()["fastfood2.exe"];
+    exe.back() ^= 1;
+    put(game / "fastfood2.exe", exe);
+    fs::remove(game / "cs.txt");
+    const auto v = validate(game, false);
+    std::map<std::string, std::pair<Kind, bool>> found;
+    for (const auto& i : v.issues) found[i.file] = {i.kind, i.required};
+    EXPECT_EQ(found, (std::map<std::string, std::pair<Kind, bool>>{{"fastfood2.exe", {Kind::Damaged, true}}, {"cs.txt", {Kind::Missing, false}}}));
+}
 TEST_F(Installer, RepairWithOtherInstallerChangesNothing) {
     make_setup(setup, game_files());
     const auto r = import();
@@ -512,6 +526,9 @@ TEST_F(Installer, CommandLine) {
     EXPECT_EQ(Settings::load(paths.config_file()).game_dir, listed[0].game_dir);
     EXPECT_EQ(run({"--import-gog", setup.string(), "--data-dir", data}), 6);
     EXPECT_EQ(run({"--list-installations", "--data-dir", data}), 0);
+    EXPECT_EQ(run({"--config-dir", (dir / "other config").string(), "--list-installations"}), 0);
+    EXPECT_EQ(run({"--list-installations", "--config-dir"}), 2);
+    EXPECT_EQ(run({"--config-dir", (dir / "other config").string(), "--data-dir", (dir / "empty").string(), "--validate-assets"}), 3); // not the default configuration
     EXPECT_EQ(run({"--validate-assets"}), 0); // through the configured directory
     EXPECT_EQ(run({"--verify-installation"}), 8);
     put(listed[0].game_dir / "language.ldf", std::string(game_files()["language.ldf"].size(), 'x'));

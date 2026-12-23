@@ -26,7 +26,7 @@ Profile profile_of(const Settings& s) {
     const auto matches = [&](void (Settings::*apply)()) {
         Settings p = s;
         (p.*apply)();
-        return p.aspect == s.aspect && p.filter == s.filter && p.art == s.art && p.ui_scale == s.ui_scale && p.speed_keys == s.speed_keys;
+        return p.aspect == s.aspect && p.filter == s.filter && p.art == s.art && p.speed_keys == s.speed_keys && p.edge_scroll == s.edge_scroll;
     };
     if (matches(&Settings::apply_classic)) return Profile::Classic;
     if (matches(&Settings::apply_enhanced)) return Profile::Enhanced;

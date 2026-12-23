@@ -8,6 +8,7 @@
 #include <vector>
 
 struct SDL_AudioStream;
+union SDL_Event;
 
 namespace pc2::audio {
 struct Format { int rate = 22050, channels = 1, bits = 16; };
@@ -47,7 +48,11 @@ private:
     std::mutex mutex_;
     std::vector<Voice*> voices_;
     std::vector<float> block_;
+    static bool device_event(void* self, SDL_Event*); // a chosen device that disappears is replaced by the default one
+    std::mutex device_mutex_;                         // stream_ and device_; never taken by the audio callback
     SDL_AudioStream* stream_ = nullptr;
+    uint32_t device_ = 0;                             // chosen physical device; 0 = SDL follows the default itself
+    bool paused_ = false;
     float volumes_[2] = {1, 1};
     uint64_t mixed_ = 0;
 };

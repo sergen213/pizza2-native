@@ -26,6 +26,11 @@ public:
     std::filesystem::path save_folder() const { return resolve_nocase(save_dir(), "save", true).value_or(save_dir() / "save"); }
     std::filesystem::path game_save_folder() const { return settings.get().game_dir.empty() ? std::filesystem::path() : resolve_nocase(settings.get().game_dir, "save").value_or(std::filesystem::path()); }
     std::filesystem::path backup_dir() const { return services.paths.data / "save-backups"; }
+    // An artwork pack where the game looks for one (find_art_dir in src/app/main.cpp).
+    bool has_art() const;
+    QStringList game_arguments(QStringList) const; // with the launcher's own --config-dir and --data-dir
+    // False, and nothing stored, for the original game folder or a folder in it; the game refuses to start with that.
+    bool set_save_dir(const std::filesystem::path&);
     void use_installation(const installer::Installation&); // validates (sizes only), selects and stores it
     void set_validation(installer::Validation);
 

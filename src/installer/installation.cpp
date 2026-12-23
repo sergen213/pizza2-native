@@ -11,7 +11,7 @@
 namespace pc2::installer {
 namespace detail {
 namespace {
-// Files without which the game cannot start; used when neither a manifest nor a known release applies.
+// Files without which the game cannot start. Also the list to check when neither a manifest nor a known release applies.
 constexpr std::string_view kRequired[] = {kExeName, "binkw32.dll", "language.ldf", kMainArchive, "Resources/iso.pak", "Resources/movie.pak", "Resources/sound.pak", "Resources/update.pak"};
 
 // "Version=1.004" as shipped in FAST FOOD TYCOON II.VER.
@@ -24,6 +24,10 @@ std::string shipped_version(const fs::path& dir) {
     if (eq == line.npos) return {};
     line = line.substr(eq + 1, 12);
     return line.substr(0, line.find_first_not_of("0123456789."));
+}
+
+bool is_required(const std::string& file) {
+    return std::ranges::any_of(kRequired, [name = ascii_lower(file)](std::string_view r) { return ascii_lower(r) == name; });
 }
 
 std::string source_of(const fs::path& dir) {
@@ -75,8 +79,11 @@ Validation validate(const fs::path& game_dir, bool full_hash, const ProgressFn& 
         }
         if (!full_hash || f.digest.empty()) {
             const int fd = ::open(path->c_str(), O_RDONLY | O_CLOEXEC);
-            if (fd < 0) out.issues.push_back({f.path, Kind::Unreadable, std::strerror(errno)});
-            else ::close(fd);
+            if (fd < 0) { out.issues.push_back({f.path, Kind::Unreadable, std::strerror(errno)}); continue; }
+            ::close(fd);
+            // identify() has hashed the executable anyway. Without this a changed one looks like another game version.
+            if (f.digest.size() == 64 && ascii_lower(f.path) == kExeName && out.version.exe_sha256 != f.digest)
+                out.issues.push_back({f.path, Kind::Damaged, "the content differs from the original"});
             continue;
         }
         uint64_t read = 0;
@@ -85,6 +92,7 @@ Validation validate(const fs::path& game_dir, bool full_hash, const ProgressFn& 
             if (errno != ECANCELED) out.issues.push_back({f.path, Kind::Unreadable, std::strerror(errno)});
         } else if (hash->digest != f.digest) out.issues.push_back({f.path, Kind::Damaged, "the content differs from the original"});
     }
+    for (auto& i : out.issues) i.required = i.file == game_dir.string() || is_required(i.file);
     out.ok = out.issues.empty() && !(cancel && *cancel);
     return out;
 }

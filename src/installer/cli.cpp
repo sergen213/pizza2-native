@@ -75,7 +75,8 @@ int usage(std::string_view problem) {
         "  --validate-assets | --verify-installation  [--game-dir DIR]\n"
         "  --repair-installation [SETUP.exe]          [--game-dir DIR]\n"
         "  --list-installations\n"
-        "  --data-dir DIR   use DIR instead of $XDG_DATA_HOME/pizza2-native", problem);
+        "  --data-dir DIR   use DIR instead of $XDG_DATA_HOME/pizza2-native\n"
+        "  --config-dir DIR   use DIR instead of $XDG_CONFIG_HOME/pizza2-native", problem);
     return int(ExitCode::Usage);
 }
 
@@ -116,6 +117,10 @@ std::optional<int> run_cli(std::span<const std::string> args, Paths paths) {
             std::string dir;
             value(dir, true);
             if (!dir.empty()) paths.data = std::filesystem::absolute(dir);
+        } else if (name == "--config-dir") {
+            std::string dir;
+            value(dir, true);
+            if (!dir.empty()) paths.config = std::filesystem::absolute(dir);
         } else if (problem.empty()) problem = "Unknown option: " + args[i];
     }
     if (command == Command::None) return std::nullopt;

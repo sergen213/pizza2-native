@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 #include "app/frame_store.h"
 #include "app/overlay.h"
@@ -21,6 +22,7 @@ struct SDL_Cursor;
 struct SDL_Gamepad;
 
 namespace pc2::mirror { class Player; }
+namespace pc2::formats { struct Image; }
 namespace pc2::app {
 struct FrameStats { // milliseconds between presents
     std::vector<float> intervals;
@@ -33,6 +35,7 @@ public:
     Display(const Settings&, const Paths&);
     ~Display() override;
     bool open(std::string& error);
+    void close();                                     // main thread: window and GPU objects; other threads may still call in
     void set_backdrop(const std::filesystem::path& png); // shown behind screens that do not fill the window; decoded in the background
     // Returns when the game has exited. While `uncapped` is set every iteration presents, for benchmarks.
     void run(const std::function<bool()>& keep_going, bool uncapped = false);
@@ -56,6 +59,9 @@ private:
     struct Layout { double scale = 1, x = 0, y = 0; int view_x = 0, view_w = 800, view_h = 600; };
     Layout layout() const;
     void draw();
+    bool create_canvas(std::string& error);
+    void release_canvas();                            // everything that lives on the GPU
+    void fit_player();                                // mirror detail that suits the window
     void handle(const SDL_Event&);
     void pointer(double window_x, double window_y);   // physical pixels
     void move_guest(double x, double y);
@@ -70,7 +76,7 @@ private:
     std::unique_ptr<Canvas> canvas_;
     std::unique_ptr<mirror::Player> player_;
     TextureId backdrop_ = 0;
-    int backdrop_w_ = 0, backdrop_h_ = 0;
+    std::shared_ptr<const formats::Image> backdrop_image_; // null until decoded
     LayerId layer_ = 0;
     Picture picture_;
     FrameStore frames_;
@@ -90,5 +96,6 @@ private:
     std::atomic<bool> wake_pending_{false};
     std::mutex tasks_mutex_;
     std::vector<std::function<void()>> tasks_;
+    std::jthread backdrop_loader_;                    // last: ends before anything it uses
 };
 } // namespace pc2::app

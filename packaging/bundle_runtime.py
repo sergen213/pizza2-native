@@ -5,7 +5,9 @@
 
 Libraries that must match the host stay out: the C and C++ runtime, GPU drivers and loaders, and the display, audio
 and font services every desktop has. Everything else is bundled, because distributions disagree about the rest.
-Licence texts come from the package that owns each library. PC2_DEP_LICENCES covers libraries that no package owns:
+Only what the bundled files themselves need is followed, not what the host's libraries need. Licence texts come from
+the package that owns each library; component-licences.json names the licence of each Ubuntu library, and a library
+that is not in it stops the build. PC2_DEP_LICENCES covers libraries that no package owns:
 "GLOB=DIR:GLOB=DIR", first match wins.
 """
 from collections import defaultdict
@@ -17,6 +19,8 @@ import re
 import shutil
 import subprocess
 import sys
+
+import collect_sources
 
 HOST = re.compile(
     r"(ld-linux.*|libc|libm|libmvec|libdl|libpthread|librt|libresolv|libutil|libanl|libnss_.*|libstdc\+\+|libgcc_s"
@@ -37,25 +41,32 @@ def run(*command):
     return subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env).stdout
 
 
-def dependencies(binary):
-    """soname -> resolved path for the full closure of one ELF file."""
-    result = {}
+def dependencies(binary, patchelf):
+    """soname -> path of every library that the file needs, without looking behind the host's libraries."""
+    resolved = {}
     for line in run("ldd", str(binary)).splitlines():
         if "not found" in line:
             raise SystemExit(f"{binary}: {line.strip()}")
         if match := re.match(r"\s*([^\s/]+) => (/\S+)", line):
-            result[match[1]] = Path(match[2])
+            resolved[match[1]] = Path(os.path.normpath(match[2]))
+    result, open_files = {}, [Path(binary)]
+    while open_files:
+        for name in run(patchelf, "--print-needed", str(open_files.pop())).split():
+            if name in resolved and name not in result:
+                result[name] = resolved[name]
+                if not HOST.fullmatch(name):
+                    open_files.append(resolved[name])
     return result
 
 
 def owner(path):
-    """(package, version, licence id, licence files) of an installed library."""
+    """(package, version, licence id, licence files, source package) of an installed library."""
     for rule in filter(None, os.environ.get("PC2_DEP_LICENCES", "").split(":")):
         pattern, directory = rule.split("=", 1)
         if fnmatch(str(path), pattern):
             info = json.loads((Path(directory) / "package.json").read_text())
             texts = [p for p in sorted(Path(directory).iterdir()) if p.name != "package.json"]
-            return info["name"], info["version"], info["licence"], texts
+            return info["name"], info["version"], info["licence"], texts, f"{info['name']} {info['version']}"
     real = path.resolve()
     if shutil.which("pacman"):
         package, version = run("pacman", "-Qoq", str(real)).split()[0], ""
@@ -68,10 +79,10 @@ def owner(path):
                 common = Path("/usr/share/licenses/spdx") / folder / f"{token}.txt"
                 if common.is_file():
                     texts.append(common)
-        return package, version, licence, texts
+        return package, version, licence, texts, f"arch {package} {version}"
     if shutil.which("rpm") and not shutil.which("dpkg-query"):
         package, version, licence = run("rpm", "-qf", "--qf", "%{NAME}\t%{VERSION}-%{RELEASE}\t%{LICENSE}", str(real)).split("\t")
-        return package, version, licence, [Path(p) for p in run("rpm", "-qL", package).splitlines() if Path(p).is_file()]
+        return package, version, licence, [Path(p) for p in run("rpm", "-qL", package).splitlines() if Path(p).is_file()], f"fedora {package} {version}"
     for name in (str(real), str(real).removeprefix("/usr")):  # merged /usr: dpkg may know the old path
         try:
             package = run("dpkg-query", "-S", name).split(": ")[0].split(",")[0]
@@ -80,8 +91,24 @@ def owner(path):
             continue
     else:
         raise SystemExit(f"no package owns {path}; add it to PC2_DEP_LICENCES")
-    version = run("dpkg-query", "-W", "-f=${Version}", package)
-    return package.split(":")[0], version, "see copyright", [Path("/usr/share/doc") / package.split(":")[0] / "copyright"]
+    version, source = run("dpkg-query", "-W", "-f=${Version}\t${source:Package} ${source:Version}", package).split("\t")
+    package = package.split(":")[0]
+    licences = json.loads((Path(__file__).resolve().parent / "component-licences.json").read_text())
+    if package not in licences:
+        raise SystemExit(f"read /usr/share/doc/{package}/copyright and add the licence to component-licences.json")
+    return package, version, licences[package], [Path("/usr/share/doc") / package / "copyright"], f"ubuntu {source}"
+
+
+def common_licences(notices):
+    """Debian's copyright files refer to texts in a directory that does not exist elsewhere."""
+    names = {name for path in notices.rglob("*") if path.is_file()
+             for name in re.findall(r"/usr/share/common-licenses/([A-Za-z0-9+-]+(?:\.[0-9]+)*)", path.read_text(errors="replace"))}
+    for name in sorted(names):
+        text = Path("/usr/share/common-licenses") / name
+        if not text.is_file():
+            raise SystemExit(f"licence text {text} is missing")
+        (notices / "common").mkdir(exist_ok=True)
+        shutil.copyfile(text, notices / "common" / name)
 
 
 def main():
@@ -93,7 +120,7 @@ def main():
 
     wanted = {}
     for binary in binaries:
-        wanted |= dependencies(binary)
+        wanted |= dependencies(binary, patchelf)
     shipped = {}  # file in the AppDir -> its source
     if any(name.startswith("libQt6") for name in wanted):
         qmake = shutil.which("qmake6") or shutil.which("qmake-qt6") or shutil.which("qmake")
@@ -111,7 +138,7 @@ def main():
             target.chmod(0o755)
             run(patchelf, "--set-rpath", "$ORIGIN/../../..", str(target))
             shipped[target] = source / name
-            wanted |= dependencies(source / name)
+            wanted |= dependencies(source / name, patchelf)
         (appdir / "usr/bin/qt.conf").write_text("[Paths]\nPrefix = ..\nPlugins = lib/qt6/plugins\n")
 
     host = sorted(name for name in wanted if HOST.fullmatch(name))
@@ -128,11 +155,11 @@ def main():
 
     packages = defaultdict(list)
     for target, source in shipped.items():
-        package, version, licence, texts = owner(source)
-        packages[package, version, licence, tuple(texts)].append(target)
+        package, version, licence, texts, origin = owner(source)
+        packages[package, version, licence, tuple(texts), origin].append(target)
     inventory = {}
     notices = appdir / "usr/share/licenses"
-    for (package, version, licence, texts), targets in sorted(packages.items()):
+    for (package, version, licence, texts, origin), targets in sorted(packages.items()):
         folder = notices / re.sub(r"[^A-Za-z0-9_+.-]", "_", package)
         folder.mkdir(parents=True, exist_ok=True)
         for text in texts:
@@ -140,11 +167,13 @@ def main():
                 shutil.copyfile(text, folder / re.sub(r"[^A-Za-z0-9_+.-]", "_", text.name))
         if not any(folder.iterdir()):
             raise SystemExit(f"no licence text for {package} ({licence})")
-        inventory[package] = {"version": version, "licence": licence,
+        inventory[package] = {"version": version, "licence": licence, "source": origin,
                               "files": sorted(t.relative_to(appdir).as_posix() for t in targets)}
+    common_licences(notices)
     document = appdir / "usr/share/doc/pizza2-native/bundled-libraries.json"
     document.parent.mkdir(parents=True, exist_ok=True)
     document.write_text(json.dumps({"from_host": host, "packages": inventory}, indent=2) + "\n")
+    (document.parent / "SOURCES.md").write_text(collect_sources.document(inventory))
     print(f"bundled {len(shipped)} libraries and plugins from {len(inventory)} packages; from the host: {' '.join(host)}")
 
 

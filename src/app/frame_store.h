@@ -5,16 +5,17 @@
 #include <cstdint>
 #include <mutex>
 #include <vector>
+#include "game/game.h"
 
 namespace pc2::app {
 // Latest complete guest picture (RGB565). The guest thread stores, the main thread takes; neither waits for the other
 // longer than one copy.
-struct Picture { std::vector<uint16_t> pixels; int width = 0, height = 0; uint64_t sequence = 0; };
+struct Picture { std::vector<uint16_t> pixels; int width = 0, height = 0; uint64_t sequence = 0; game::View view; };
 
 class FrameStore {
 public:
     // Returns false when the pixels equal the previous picture, so unchanged frames are not counted as content.
-    bool store(const uint16_t* pixels, int w, int h, int pitch);
+    bool store(const uint16_t* pixels, int w, int h, int pitch, const game::View& = {});
     // Swaps the newest picture into out if it is newer than out.sequence.
     bool take(Picture& out);
     uint64_t stored() const { return stored_; }   // presents by the game

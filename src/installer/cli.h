@@ -26,8 +26,8 @@ enum class ExitCode : int {
 //   --repair-installation [SETUP]    restore bad files; SETUP defaults to the installer the game was imported from
 //   --list-installations             imported, registered and detected installations
 // Options: --game-dir DIR selects the installation (default: the configured one, else the first imported one);
-//   --data-dir DIR replaces paths.data.
-// Returns nullopt without side effects when args contain no command, so that --game-dir and --data-dir can also
+//   --data-dir DIR replaces paths.data; --config-dir DIR replaces paths.config.
+// Returns nullopt without side effects when args contain no command, so that these options can also
 // be options of a normal start. args exclude argv[0] and options that only the main program knows; anything else
 // unknown next to a command is a usage error. Results go to stdout, progress and errors to stderr. SIGINT and
 // SIGTERM cancel cleanly while a command runs.

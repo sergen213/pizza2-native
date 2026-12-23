@@ -10,3 +10,4 @@ Terminal=false
 Categories=Game;Simulation;
 Keywords=pizza;tycoon;management;restaurant;
 StartupNotify=true
+StartupWMClass=pizza2-native

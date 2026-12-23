@@ -27,7 +27,6 @@ enum class Art { Original, Enhanced };
 struct Settings {
     std::filesystem::path game_dir;               // imported or user-selected installation
     std::filesystem::path save_dir;               // empty = Paths::saves()
-    std::string language;                         // empty = whatever the installation ships
 
     Backend renderer = Backend::Auto;
     WindowMode window_mode = WindowMode::Borderless;
@@ -36,7 +35,6 @@ struct Settings {
     Aspect aspect = Aspect::Original;
     Filter filter = Filter::Nearest;
     Art art = Art::Original;
-    double ui_scale = 1.0;
     bool vsync = true;
     int fps_limit = 0;                            // 0 = uncapped (vsync still applies)
     int background_fps = 30;
@@ -44,7 +42,6 @@ struct Settings {
     int master_volume = 100, music_volume = 100, effects_volume = 100;
     std::string audio_device;                     // empty = system default
 
-    bool hardware_cursor = true;
     double mouse_sensitivity = 1.0;
     bool edge_scroll = false;                     // also enables W A S D; not in the original
     int scroll_speed = 100;                       // percent

@@ -19,20 +19,27 @@ jobs:
   guard:
     runs-on: ubuntu-24.04
     steps:
-      - name: Require a tag and the confirmation
+      - uses: actions/checkout@v7
+      - name: Require a tag, the confirmation and release notes
         env:
           CONFIRM: ${{ inputs.confirm }}
           TAG: ${{ inputs.tag }}
         run: |
           [ "$CONFIRM" = publish ]
           [ "$GITHUB_REF" = "refs/tags/$TAG" ] || { echo "Start this workflow from the tag $TAG, not from a branch"; exit 1; }
+          [ -s "docs/release-notes/$TAG.md" ] || { echo "docs/release-notes/$TAG.md is missing"; exit 1; }
+          if grep -q '^DRAFT' "docs/release-notes/$TAG.md"; then echo "The release notes are still a draft"; exit 1; fi
+
+  ci:
+    needs: guard
+    uses: ./.github/workflows/ci.yml
 
   appimage:
-    needs: guard
+    needs: [guard, ci]
     uses: ./.github/workflows/appimage.yml
 
   publish:
-    needs: appimage
+    needs: [ci, appimage]
     runs-on: ubuntu-24.04
     environment: release
     permissions:
@@ -47,9 +54,13 @@ jobs:
         run: |
           chmod +x dist/*.AppImage
           (cd dist && sha256sum --check ./*.sha256)
-          python3 packaging/content_gate.py dist/*.AppImage
+          [ "$(find dist -name '*.AppImage' | wc -l)" = 1 ]
+          image=$(echo dist/*.AppImage)
+          python3 packaging/check_repository.py
+          python3 packaging/content_gate.py "$image"
+          python3 packaging/collect_sources.py --check "$image" "${image%.AppImage}-sources.tar"
       - name: Create a draft release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-        run: gh release create "$TAG" dist/*.AppImage dist/*.sha256 --verify-tag --draft --title "$TAG" --notes-file CHANGELOG.md
+        run: gh release create "$TAG" dist/*.AppImage dist/*-sources.tar dist/*.sha256 --verify-tag --draft --title "$TAG" --notes-file "docs/release-notes/$TAG.md"

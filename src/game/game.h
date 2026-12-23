@@ -25,7 +25,7 @@ void install_widescreen(int logical_width); // no-op at 800
 // It changes on the guest thread just before Host::present receives the first picture of the new screen, so read it
 // there and keep it with that picture. The pointer's guest column is its shown column + x, limited to the view; send a
 // mouse move when the view changes, because a resting pointer is then over another column.
-struct View { int x = 0, w = 800; bool wide = false; };
+struct View { int x = 0, w = 800; bool wide = false; bool operator==(const View&) const = default; };
 View current_view();                        // any thread
 bool playing_film();                        // full-screen movie; any thread
 

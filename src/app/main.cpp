@@ -91,8 +91,14 @@ int main(int argc, char** argv) {
     o.save_dir = settings.save_dir.empty() ? paths.saves() : settings.save_dir;
     // Bundled art lives beside the program; a pack in the data directory wins.
     for (const fs::path& p : {paths.data / "art", sibling("../share/pizza2-native/art")}) if (fs::exists(p / "index.json")) { o.art_dir = p; break; }
+    std::error_code ec;
+    const fs::path saves = fs::weakly_canonical(o.save_dir, ec), original = fs::weakly_canonical(settings.game_dir, ec);
+    if (std::ranges::mismatch(original, saves).in1 == original.end())
+        return fail("The save folder must not be the folder of the original game, which is never changed.\nTo use old saves, import them in the launcher.\n" + o.save_dir.string(), !cl.headless);
     // Two running games would overwrite each other's saves.
-    fs::create_directories(o.save_dir);
+    fs::create_directories(o.save_dir, ec);
+    if (!fs::is_directory(o.save_dir, ec) || access(o.save_dir.c_str(), W_OK) != 0)
+        return fail("The save folder cannot be written: " + o.save_dir.string(), !cl.headless);
     const int lock = open((o.save_dir / ".lock").c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0644);
     if (lock >= 0 && flock(lock, LOCK_EX | LOCK_NB) != 0) return fail("The game is already running with this save directory.", !cl.headless);
 
@@ -153,10 +159,14 @@ int main(int argc, char** argv) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         fail("The game stopped because of an internal error. Your last save is untouched.\n\nLog: " + paths.log_file().string(), !cl.headless && cl.script.empty() && !cl.benchmark);
         result = 1;
+    } else if (code != 0 && cl.script.empty() && !cl.benchmark) {
+        fail("The game stopped unexpectedly (code " + std::to_string(code) + ").\n\nLog: " + paths.log_file().string(), !cl.headless);
+        result = 1;
     }
     log::info(log::Cat::App, "game ended with code {} after {} pictures ({} different)", code, frames.stored(), frames.changed());
     win32::shutdown();
-    display.reset();
+    if (display) display->close();
+    display.release();                                // guest and mirror threads may still call it until the process ends
     if (!script_ok) result = 1;
     // Guest threads may still be blocked in host calls; leave without running destructors under them.
     std::cout.flush();

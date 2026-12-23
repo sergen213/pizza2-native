@@ -36,7 +36,7 @@ struct InstallerInfo {
     Error code = Error::None;         // category of `error`
 };
 
-struct ValidationIssue { std::string file; enum class Kind { Missing, WrongSize, Damaged, Unreadable } kind; std::string detail; };
+struct ValidationIssue { std::string file; enum class Kind { Missing, WrongSize, Damaged, Unreadable } kind; std::string detail; bool required = true; /* the game cannot start without the file */ };
 struct Validation { bool ok = false; GameVersion version; std::vector<ValidationIssue> issues; uint64_t checked_files = 0; };
 
 struct Installation {
@@ -63,7 +63,7 @@ Result import_gog(const Paths&, const std::filesystem::path& setup_exe, const st
 // Re-extracts only what validation reports as bad. Leaves unknown files (saves, mods, configs) untouched.
 // Refuses installations that are only referenced in place (managed == false): those are read-only to us.
 Result repair(const Paths&, const Installation&, const std::filesystem::path& setup_exe, const ProgressFn&, const std::atomic<bool>& cancel);
-// Never writes. full_hash == false checks presence, size and readability only. ok says the files are intact;
+// Never writes. full_hash == false checks presence, size and readability, and the content of the executable only. ok says the files are intact;
 // whether the runtime can run them is version.supported.
 Validation validate(const std::filesystem::path& game_dir, bool full_hash);
 GameVersion identify(const std::filesystem::path& game_dir);

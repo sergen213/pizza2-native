@@ -6,7 +6,7 @@ pizza2-native is licensed under GPL-3.0 (see `LICENSE`). It contains no part of 
 
 | Component | Licence |
 |---|---|
-| [nlohmann/json](https://github.com/nlohmann/json) | MIT, © Niels Lohmann |
+| [nlohmann/json](https://github.com/nlohmann/json) | MIT, © Niels Lohmann. Parts: © Björn Hoehrmann (MIT), © Florian Loitsch (MIT), © The Abseil Authors (Apache-2.0), © Evan Nemerson (CC0-1.0) |
 | [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator) | MIT, © Advanced Micro Devices, Inc. |
 
 ## Shared libraries
@@ -14,13 +14,16 @@ pizza2-native is licensed under GPL-3.0 (see `LICENSE`). It contains no part of 
 | Component | Licence |
 |---|---|
 | [SDL 3](https://www.libsdl.org/) | zlib |
-| [Qt 6](https://www.qt.io/) (Widgets, Svg, Concurrent) | LGPL-3.0 |
+| [Qt 6](https://www.qt.io/) (Widgets, Svg, Concurrent) | LGPL-3.0; third-party parts are listed in `usr/share/licenses/qt/THIRD-PARTY.txt` |
+| [GLib](https://gitlab.gnome.org/GNOME/glib) (needed by Qt) | LGPL-2.1-or-later |
 | [OpenSSL](https://www.openssl.org/) | Apache-2.0 |
 | [zlib](https://zlib.net/) | zlib |
 | [libpng](http://www.libpng.org/) | libpng-2.0 |
 
 The AppImage also contains libraries that these need. Each one is listed with version and licence in
-`usr/share/doc/pizza2-native/bundled-libraries.json`; the texts are in `usr/share/licenses`.
+`usr/share/doc/pizza2-native/bundled-libraries.json`; the texts are in `usr/share/licenses`. `SOURCES.md` in the same
+directory names the source code of the LGPL components and contains the offer to provide it. Full notices for the code
+compiled in are in `packaging/licences/compiled-in`.
 
 ## Separate programs in the AppImage
 

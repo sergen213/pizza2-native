@@ -92,17 +92,25 @@ QWidget* bind_slider(Context& context, double Settings::* member, int low, int h
     return make_slider(context, low, high, step, [member](const Settings& s) { return qRound(s.*member * 100); }, [member](Settings& s, int v) { s.*member = v / 100.0; });
 }
 
+QString art_description(const Context& context) {
+    return context.has_art() ? P::tr("Enhanced shows redrawn menus and controls. The city, people, furniture and ingredients keep their original pixels.")
+                             : P::tr("Not available: no artwork pack is installed.");
+}
 QWidget* make_art_switch(Context& context) {
     auto* art = new Segmented({P::tr("Original"), P::tr("Enhanced")});
     art->setObjectName("art");
-    follow(context, art, [&context, art] { art->set_index(int(context.settings.get().art)); });
-    art->on_change([&context](int i) { if (Art(i) != context.settings.get().art) context.settings.change([&](Settings& s) { s.art = Art(i); }); });
+    // Without a pack the game shows its own pictures whatever is stored; the stored choice is kept.
+    const bool available = context.has_art();
+    art->setEnabled(available);
+    follow(context, art, [&context, art, available] { art->set_index(int(available ? context.settings.get().art : Art::Original)); });
+    art->on_change([&context, available](int i) { if (available && Art(i) != context.settings.get().art) context.settings.change([&](Settings& s) { s.art = Art(i); }); });
     return art;
 }
 
 QWidget* make_profile_cards(Context& context) {
     auto* classic = new ProfileCard(P::tr("Classic"), P::tr("The game as it was in 2001: 4:3 picture, sharp pixels, original artwork."), false);
-    auto* enhanced = new ProfileCard(P::tr("Enhanced"), P::tr("Fills a wide screen with smooth scaling and redrawn artwork. The rules of the game stay the same."), true);
+    auto* enhanced = new ProfileCard(P::tr("Enhanced"), context.has_art() ? P::tr("Fills a wide screen with smooth scaling, and redraws menus and controls. The city, people, furniture and ingredients keep their original pixels.")
+                                                                                : P::tr("Fills a wide screen with smooth scaling. The rules of the game stay the same."), true);
     classic->setObjectName("classic");
     enhanced->setObjectName("enhanced");
     auto* box = new CardPair(classic, enhanced);
@@ -121,22 +129,19 @@ QWidget* make_profile_cards(Context& context) {
 QWidget* make_display_page(Context& context) {
     auto* page = new Page(P::tr("Display"), P::tr("Changes are saved right away and used the next time the game starts."));
     auto* picture = new Card(P::tr("Picture"));
-    picture->add_row(P::tr("Artwork"), P::tr("Original shows the game's own pictures. Enhanced shows redrawn ones where they exist."), make_art_switch(context));
+    picture->add_row(P::tr("Artwork"), art_description(context), make_art_switch(context));
     picture->add_row(P::tr("Aspect ratio"), P::tr("Wide shows more of the city and never stretches the picture."),
                      bind_choice<Aspect>(context, &Settings::aspect, {{P::tr("Original 4:3"), Aspect::Original}, {P::tr("Wide, fill the screen"), Aspect::Wide}}));
     picture->add_row(P::tr("Scaling"), P::tr("How the small original picture is enlarged."),
                      bind_choice<Filter>(context, &Settings::filter, {{P::tr("Sharp pixels"), Filter::Nearest}, {P::tr("Smooth"), Filter::Smooth}, {P::tr("Whole steps only"), Filter::Integer}}));
-    auto* scale = bind_slider(context, &Settings::ui_scale, 50, 400, 25);
-    scale->setObjectName("ui_scale");
-    picture->add_row(P::tr("Menu size"), P::tr("Size of the game's menus and text."), scale);
     page->body->addWidget(picture);
 
     auto* window = new Card(P::tr("Window"));
     window->add_row(P::tr("Window mode"), {}, bind_choice<WindowMode>(context, &Settings::window_mode, {{P::tr("Window"), WindowMode::Windowed}, {P::tr("Borderless full screen"), WindowMode::Borderless}, {P::tr("Exclusive full screen"), WindowMode::Fullscreen}}));
     auto* size = resolution_choice(context);
     size->setObjectName("resolution");
-    enable_when(context, size, [](const Settings& s) { return s.window_mode != WindowMode::Borderless; });
-    window->add_row(P::tr("Resolution"), P::tr("Borderless always uses the full desktop resolution."), size);
+    enable_when(context, size, [](const Settings& s) { return s.window_mode == WindowMode::Windowed; });
+    window->add_row(P::tr("Resolution"), P::tr("Size of the window. Full screen always uses the desktop resolution."), size);
     std::vector<Option<int>> displays;
     // SDL lists the primary display first; the game uses the same order.
     auto screens = QGuiApplication::screens();
@@ -180,9 +185,7 @@ QWidget* make_audio_page(Context& context) {
 QWidget* make_input_page(Context& context) {
     auto* page = new Page(P::tr("Input"));
     auto* mouse = new Card(P::tr("Mouse"));
-    mouse->add_row(P::tr("Pointer"), P::tr("The system pointer reacts at once. The game pointer is drawn with the picture."),
-                   bind_choice<bool>(context, &Settings::hardware_cursor, {{P::tr("System pointer"), true}, {P::tr("Drawn by the game"), false}}));
-    mouse->add_row(P::tr("Mouse sensitivity"), {}, bind_slider(context, &Settings::mouse_sensitivity, 10, 400, 10));
+    mouse->add_row(P::tr("Mouse sensitivity"), P::tr("For dragging the map with the right mouse button and for the controller pointer. The normal pointer follows your desktop settings."), bind_slider(context, &Settings::mouse_sensitivity, 10, 400, 10));
     page->body->addWidget(mouse);
     auto* scroll = new Card(P::tr("Moving around the city"));
     scroll->add_row(P::tr("Scroll at the screen edge"), P::tr("Move the pointer to the edge to scroll."), bind_toggle(context, &Settings::edge_scroll));
@@ -203,9 +206,9 @@ QWidget* make_gameplay_page(Context& context) {
     auto* extras = new Card(P::tr("Comfort"));
     extras->add_row(P::tr("Skip the intro films"), {}, bind_toggle(context, &Settings::skip_intro));
     const auto minutes = [](int v) { return P::tr("Every %n minutes", nullptr, v); };
-    std::vector<Option<int>> autosave{{P::tr("Off"), 0}};
-    for (const int v : {5, 10, 15, 30, 60}) autosave.push_back({minutes(v), v});
-    extras->add_row(P::tr("Extra automatic saves"), P::tr("In addition to the autosave in the game's own options."), bind_choice(context, &Settings::autosave_minutes, autosave, minutes));
+    std::vector<Option<int>> autosave{{P::tr("As set in the game"), 0}};
+    for (const int v : {2, 5, 10, 15, 20, 30}) autosave.push_back({minutes(v), v});
+    extras->add_row(P::tr("Automatic saves"), P::tr("Replaces the autosave interval in the game's own options."), bind_choice(context, &Settings::autosave_minutes, autosave, minutes));
     page->body->addWidget(extras);
     auto* start = new Card(P::tr("Start"));
     auto* skip = bind_toggle(context, &Settings::skip_launcher);

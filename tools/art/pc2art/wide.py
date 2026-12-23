@@ -159,10 +159,9 @@ def enlarge(got, side):
     x1, y1 = min(rx + rw, x + w + (pad if side == "left" else 0)), min(ry + rh, y + h + (pad if side == "top" else 0))
     f = got.shape[1] / rw
     m = np.array([[f, 0, (x0 - rx) * f], [0, f, (y0 - ry) * f]], np.float32)
-    size = (round((x1 - x0) * 2), round((y1 - y0) * 2))
-    half = cv2.warpAffine(got, m @ np.diag([0.5, 0.5, 1]).astype(np.float32), size, flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
-    big = upscale.esrgan([np.clip(half, 0, 255)])[0]
-    return cv2.resize(big, (size[0] * 2, size[1] * 2), interpolation=cv2.INTER_AREA).astype(np.float32), (x0, y0)
+    m[0, 0] = m[1, 1] = f / 4
+    size = (round((x1 - x0) * 4), round((y1 - y0) * 4))
+    return cv2.warpAffine(got, m, size, flags=cv2.INTER_LANCZOS4 | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
 
 
 def tolerance(name, side):
@@ -180,7 +179,7 @@ def across(a, side):
 
 def along(x, sigma):
     """Smooth a line of values (n, channels) along the seam."""
-    return cv2.GaussianBlur(x[None].astype(np.float32), (0, 0), sigma, borderType=cv2.BORDER_REPLICATE)[0]
+    return cv2.GaussianBlur(x[None].astype(np.float32), (0, 0), sigma, borderType=cv2.BORDER_REPLICATE).reshape(x.shape)
 
 
 def fit(big, origin, c4, side, limit=26, ease=(16, 230)):
@@ -195,7 +194,8 @@ def fit(big, origin, c4, side, limit=26, ease=(16, 230)):
     mean = lambda b, s: along(b.mean(axis=0), s)
     keep = lambda d: np.exp(-(np.abs(d).max(axis=1, keepdims=True) / limit) ** 4)
 
-    d = mean(pic[:band], 100) - mean(out[:band], 100)
+    smooth = 100 if side in ("left", "right") else 260     # above and below, single bright objects touch the border
+    d = mean(pic[:band], smooth) - mean(out[:band], smooth)
     detail = lambda b: along(np.abs(b - cv2.GaussianBlur(b, (0, 0), 24)).mean(axis=(0, 2))[:, None], 120)
     gain = np.clip(detail(pic[:band]) / (detail(out[:band]) + 0.5), 0.35, 1.15)
     k = keep(d)
@@ -228,7 +228,7 @@ def run(only=None, workers=6, tries=3):
     for attempt in range(tries):
         ask = []
         for img, side in todo:
-            if state.get(f"{img.stem}.{side}", {}).get("ok"):
+            if state.get(f"{img.stem}.{side}", {}).get("ok") and (RAW / f"{img.stem}.{side}.png").exists():
                 continue
             t = SCENES[img.name]
             sent = request(center(img), side)
@@ -243,14 +243,14 @@ def run(only=None, workers=6, tries=3):
             ok = got is not None and fine(m, blank)
             print(f"{img.stem}.{side}: {json.dumps(m)} blank {blank:.3f} {'ok' if ok else 'REJECTED'}", flush=True)
             if ok:
-                big, _ = enlarge(got, side)
+                big = enlarge(got, side)
                 RAW.mkdir(parents=True, exist_ok=True)
                 cv2.imwrite(str(RAW / f"{img.stem}.{side}.png"), np.clip(big[..., ::-1] + 0.5, 0, 255).astype(np.uint8))
             state[f"{img.stem}.{side}"] = {"ok": ok, "sheet": out.parent.name, "tries": attempt + 1, **m}
             save_state(state, STATE)
 
 
-def join(only=None):
+def join(only=None, shared=True):
     """Fit every finished surrounding to the borders of the pictures that use it."""
     names = assets.by_name()
     for n in SCENES:
@@ -258,7 +258,7 @@ def join(only=None):
             raw = RAW / f"{names[n].stem}.{side}.png"
             if raw.exists() and (not only or only in n):
                 big = cv2.imread(str(raw))[..., ::-1].astype(np.float32)
-                for other in [n] + SHARED.get(n, []):
+                for other in [n] + (SHARED.get(n, []) if shared else []):
                     save(names[other], side, fit(big, origin(side), center(names[other]), side, tolerance(other, side)))
 
 

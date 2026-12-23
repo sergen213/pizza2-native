@@ -1,6 +1,6 @@
 // launcher_capture <output directory> [language] [light|dark]
 // Renders every page and wizard state offscreen with made-up data. QT_SCALE_FACTOR=2 renders at 200 %;
-// PC2_CAPTURE_SIZE=1280x800 sets the logical window size.
+// PC2_CAPTURE_SIZE=1280x800 sets the logical window size, PC2_CAPTURE_ART pretends that an artwork pack exists.
 #include <QApplication>
 #include <QScrollBar>
 #include <QTest>
@@ -50,6 +50,7 @@ exit 1)");
     {
         World world;
         settings(world);
+        if (qEnvironmentVariableIsSet("PC2_CAPTURE_ART")) world.add_art();
         world.install();
         world.install("gog-1.004-en-20623-deck");
         put(world.paths.saves() / "save/games/save_000.piz", save_bytes("Berlin, second try", "Ada", 12));

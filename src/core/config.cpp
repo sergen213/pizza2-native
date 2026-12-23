@@ -57,13 +57,13 @@ struct Writer {
     }
 };
 template <class S, class V> void visit(S& s, V&& f) {
-    f("game.directory", s.game_dir); f("game.saves", s.save_dir); f("game.language", s.language);
+    f("game.directory", s.game_dir); f("game.saves", s.save_dir);
     f("display.renderer", s.renderer); f("display.window_mode", s.window_mode);
     f("display.width", s.width, 0, 16384); f("display.height", s.height, 0, 16384); f("display.display", s.display, 0, 64);
-    f("display.aspect", s.aspect); f("display.filter", s.filter); f("display.art", s.art); f("display.ui_scale", s.ui_scale, 0.5, 4);
+    f("display.aspect", s.aspect); f("display.filter", s.filter); f("display.art", s.art);
     f("display.vsync", s.vsync); f("display.fps_limit", s.fps_limit, 0, 1000); f("display.background_fps", s.background_fps, 1, 1000);
     f("audio.master", s.master_volume, 0, 100); f("audio.music", s.music_volume, 0, 100); f("audio.effects", s.effects_volume, 0, 100); f("audio.device", s.audio_device);
-    f("input.hardware_cursor", s.hardware_cursor); f("input.mouse_sensitivity", s.mouse_sensitivity, 0.1, 10); f("input.edge_scroll", s.edge_scroll);
+    f("input.mouse_sensitivity", s.mouse_sensitivity, 0.1, 10); f("input.edge_scroll", s.edge_scroll);
     f("input.scroll_speed", s.scroll_speed, 10, 1000); f("input.controller", s.controller);
     f("gameplay.skip_intro", s.skip_intro); f("gameplay.speed_keys", s.speed_keys); f("gameplay.autosave_minutes", s.autosave_minutes, 0, 240);
     f("launcher.skip", s.skip_launcher); f("launcher.language", s.launcher_language); f("launcher.theme", s.launcher_theme);
@@ -112,6 +112,6 @@ bool Settings::save(const fs::path& p) const {
     visit(*this, Writer{ini});
     return ini.save(p);
 }
-void Settings::apply_classic() { aspect = Aspect::Original; filter = Filter::Nearest; art = Art::Original; ui_scale = 1.0; speed_keys = false; edge_scroll = false; }
+void Settings::apply_classic() { aspect = Aspect::Original; filter = Filter::Nearest; art = Art::Original; speed_keys = false; edge_scroll = false; }
 void Settings::apply_enhanced() { aspect = Aspect::Wide; filter = Filter::Smooth; art = Art::Enhanced; edge_scroll = true; }
 } // namespace pc2

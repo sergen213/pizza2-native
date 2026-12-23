@@ -38,11 +38,15 @@ def compose(img, rgb, det, matte=S.MATTE):
     if (det[..., 3] == 255).all():
         colour = rgb
     else:
-        solid = cv2.erode(det[..., 3], np.ones((3, 3), np.uint8)) >= 250
+        # decided on smoothed coverage: along an edge it flickers by a few levels, which would leave specks of shadow colour
+        even = cv2.GaussianBlur(alpha, (0, 0), 1.5)
+        solid = (cv2.erode(det[..., 3], np.ones((3, 3), np.uint8)) >= 235) & (even > 0.95)
+        if not solid.any():
+            solid = cv2.erode(det[..., 3], np.ones((3, 3), np.uint8)) >= 235
         # near the contour the matte shines through: continue the inner colours outwards for up to a source pixel
         near = ndimage.distance_transform_edt(~solid) <= 5 if solid.any() else np.zeros_like(solid)
         inside = border_fill(rgb, solid)
-        full = cv2.GaussianBlur((alpha > 0.85).astype(np.float32), (0, 0), 0.8)
+        full = np.clip((cv2.GaussianBlur(alpha, (0, 0), 0.8) - 0.62) / 0.25, 0, 1)
         w = np.where(solid, 1.0, np.where(near, full, 0.0))[..., None]
         colour = inside * w + det[..., :3].astype(np.float32) * (1 - w)
     vis = lr[..., 3].astype(np.float32) / 255
@@ -73,7 +77,8 @@ def judge(img, raw, shift, cc):
     mu = lambda x: cv2.GaussianBlur(x, (0, 0), 1.5)
     ma, mb = mu(ga), mu(gb)
     va, vb, cab = mu(ga * ga) - ma * ma, mu(gb * gb) - mb * mb, mu(ga * gb) - ma * mb
-    ssim = ((2 * ma * mb + 40) * (2 * cab + 60)) / ((ma * ma + mb * mb + 40) * (va + vb + 60))
+    # 400: in plain black fields a few levels of difference are invisible and say nothing about the structure
+    ssim = ((2 * ma * mb + 400) * (2 * cab + 60)) / ((ma * ma + mb * mb + 400) * (va + vb + 60))
     tone = float(np.abs(b[v].mean(axis=0) - a[v].mean(axis=0)).max())
     return {"shift": round(shift, 3), "cc": round(cc, 3), "err": round(float(d[v].mean()), 2), "err99": round(float(np.percentile(d[v], 99)), 1),
             "ssim": round(float(ssim[v].mean()), 3), "ssim5": round(float(np.percentile(ssim[v], 5)), 3), "tone": round(tone, 1)}

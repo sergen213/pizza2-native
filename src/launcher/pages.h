@@ -19,7 +19,8 @@ QWidget* make_diagnostics_page(Context&);
 
 // The two profile cards and the artwork switch, shared by Play and Gameplay.
 QWidget* make_profile_cards(Context&);
-QWidget* make_art_switch(Context&);
+QWidget* make_art_switch(Context&); // disabled without an artwork pack
+QString art_description(const Context&);
 
 // ---- controls bound to one Settings member; each follows changes made elsewhere ----
 template <class Read> void follow(Context& context, QWidget* control, Read refresh) {

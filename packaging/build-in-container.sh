@@ -34,7 +34,7 @@ podman | docker)
     ;;
 bwrap)
     rootfs=$state/noble
-    stamp=$(cat "$root/packaging/container/setup-noble.sh" "$0" | sha256sum | cut -c1-16)
+    stamp=$(cat "$root"/packaging/container/{setup-noble.sh,qt_notices.py} "$0" | sha256sum | cut -c1-16)
     box=(bwrap --unshare-user --unshare-pid --uid 0 --gid 0 --bind "$rootfs" / --proc /proc --dev /dev --tmpfs /tmp
         --clearenv --setenv PATH /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin --setenv LANG C.UTF-8)
     if [[ $(cat "$rootfs/.pizza2-ready" 2>/dev/null) != "$stamp" ]]; then

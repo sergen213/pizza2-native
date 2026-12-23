@@ -50,7 +50,7 @@ QWidget* make_page(PageId id, Context& context) {
     return kMakers[id](context);
 }
 
-MainWindow::MainWindow(Services services) : context_(std::move(services)), game_(context_.services.paths, context_.services.game_binary) {
+MainWindow::MainWindow(Services services) : context_(std::move(services)), game_(context_.services.paths, context_.services.game_binary, context_.game_arguments({"--skip-launcher"})) {
     setWindowTitle("Pizza Connection 2");
     setWindowIcon(QIcon(svg_pixmap(":/icon/pizza2-native.svg", {128, 128}, 1)));
     setMinimumSize(600, 380);
@@ -123,7 +123,7 @@ void MainWindow::open_wizard(const QString& setup_file) {
     foot->addWidget(preferences_button());
     foot->addStretch(1);
     layout->addLayout(foot);
-    connect(wizard_, &ImportWizard::closed, this, [this] { page_ = PlayPage; leave_wizard(); });
+    connect(wizard_, &ImportWizard::closed, this, [this] { page_ = context_.state.route == Route::Repair ? InstallationPage : PlayPage; leave_wizard(); });
     connect(wizard_, &ImportWizard::play, this, [this] { page_ = PlayPage; leave_wizard(); play(); });
     setCentralWidget(root); // deletes the previous one later
     if (!setup_file.isEmpty()) wizard_->open_setup(setup_file);

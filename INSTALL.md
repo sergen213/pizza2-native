@@ -1,0 +1,42 @@
+# Installation
+
+You need the GOG offline installer of Pizza Connection 2 (`setup_pizza_connection_2_….exe`) or an installed copy.
+Requirements: [README.md](README.md#requirements).
+
+## AppImage
+
+No release has been published yet. Build the file yourself ([BUILDING.md](BUILDING.md)); later it will be on the project's
+release page.
+
+```sh
+sha256sum --check PizzaConnection2-Native-*-x86_64.AppImage.sha256
+chmod +x PizzaConnection2-Native-*-x86_64.AppImage
+./PizzaConnection2-Native-*-x86_64.AppImage
+```
+
+In the launcher choose the GOG installer. The game is copied once (about 455 MB) and checked; the installer is only read
+and is not needed again except for repairs. Then press Play.
+
+The same without the launcher:
+
+```sh
+./PizzaConnection2-Native-*-x86_64.AppImage --import-gog setup_pizza_connection_2_….exe
+./PizzaConnection2-Native-*-x86_64.AppImage --verify-installation
+./PizzaConnection2-Native-*-x86_64.AppImage --skip-launcher
+```
+
+## Where things are
+
+| Path | Content |
+|---|---|
+| `~/.local/share/pizza2-native/installations` | imported game |
+| `~/.local/share/pizza2-native/saves` | saved games |
+| `~/.config/pizza2-native/config.ini` | settings |
+| `~/.local/state/pizza2-native/logs` | logs |
+
+## Update and remove
+
+To update, replace the AppImage. To remove everything, delete the AppImage and the three `pizza2-native` directories
+above. **That includes your saved games**; copy `saves` first if you want to keep them.
+
+Something does not work: [TROUBLESHOOTING.md](TROUBLESHOOTING.md).

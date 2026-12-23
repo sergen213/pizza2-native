@@ -4,6 +4,8 @@
     content_gate.py [--local-art] [--originals DIR] APPDIR|IMAGE.AppImage
     content_gate.py --write-hashes DIR          refresh original-files.sha256 from an extracted game
 
+The licence texts and the source list for the bundled libraries must be complete.
+
 A file must pass every rule: its path is on the allow list, its content matches its type (ELF, text, icon), it is not
 an original game file (SHA-256), its extension is not a game or media format, and it is below the size limits.
 original-files.sha256 holds only hashes, so CI can check without owning the game. With --originals (an extracted
@@ -11,6 +13,7 @@ game) the project's executables are also searched for embedded pieces of those f
 """
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -106,6 +109,26 @@ def fingerprints(originals):
     return result
 
 
+def licence_errors(root):
+    """Every licence text that a notice refers to must be in the package, and every library must be named."""
+    notices = root / "usr/share/licenses"
+    texts = [p.read_text(errors="replace") for p in notices.rglob("*") if p.is_file()] if notices.is_dir() else []
+    names = {n for t in texts for n in re.findall(r"/usr/share/common-licenses/([A-Za-z0-9+-]+(?:\.[0-9]+)*)", t)}
+    problems = [f"licence text {n} is referred to but missing" for n in sorted(names) if not (notices / "common" / n).is_file()]
+    listing = root / "usr/share/doc/pizza2-native/bundled-libraries.json"
+    if listing.is_file():
+        packages = json.loads(listing.read_text())["packages"]
+        problems += [f"{name}: licence is not named" for name, entry in packages.items() if not entry.get("licence") or "see " in entry["licence"]]
+        named = {f for entry in packages.values() for f in entry["files"]}
+        problems += [f"{p.relative_to(root)}: not in bundled-libraries.json" for p in sorted((root / "usr/lib").rglob("*.so*"))
+                     if p.relative_to(root).as_posix() not in named]
+        if not (listing.parent / "SOURCES.md").is_file():
+            problems.append("SOURCES.md is missing")
+    elif (root / "usr/lib").is_dir():
+        problems.append("bundled-libraries.json is missing")
+    return problems
+
+
 def check(root, *, local_art=False, originals=None, hashes=None):
     """Returns the list of violations; empty means the tree may be packaged."""
     root = Path(root)
@@ -147,6 +170,7 @@ def check(root, *, local_art=False, originals=None, hashes=None):
                 fail(error)
             if relative.startswith("usr/bin/pizza2-") and (error := embedded_error(path, samples)):
                 fail(error)
+    problems += licence_errors(root)
     if total > MAX_TOTAL and not local_art:
         problems.append(f"{total} bytes in total, more than {MAX_TOTAL}")
     return problems

@@ -2,14 +2,12 @@
 import subprocess
 import threading
 import time
-from collections import defaultdict
 from types import SimpleNamespace
 
 import cv2
 import numpy as np
 
 from . import assets, review, upscale
-from .assets import ART
 
 CHOICE = {
     "buildings": ["isodaten/sprites/h_bank0.spr", "isodaten/sprites/w_alt_a0.spr", "isodaten/sprites/h_kran0.spr", "isodaten/sprites/s_bigben.spr"],

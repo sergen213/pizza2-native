@@ -1,0 +1,63 @@
+{
+  "qt": {
+    "version": "6.8.3",
+    "files": [
+      {
+        "file": "qtbase-everywhere-src-6.8.3.tar.xz",
+        "url": "https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz",
+        "sha256": "56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80"
+      },
+      {
+        "file": "qtwayland-everywhere-src-6.8.3.tar.xz",
+        "url": "https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtwayland-everywhere-src-6.8.3.tar.xz",
+        "sha256": "20fe385887d21190165a3180c17dcfc8b9a0e1da4ec76865b6334bdc709994b0"
+      },
+      {
+        "file": "qtsvg-everywhere-src-6.8.3.tar.xz",
+        "url": "https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtsvg-everywhere-src-6.8.3.tar.xz",
+        "sha256": "35eb516460f00f264eb504baa253432384351cf23fb9980a5857190e8deef438"
+      }
+    ]
+  },
+  "appimage-runtime": {
+    "version": "20251108",
+    "licence": "MIT, with libfuse (LGPL-2.1-only) linked in",
+    "files": [
+      {
+        "file": "type2-runtime-dd6cebedcbddde9c82f89b011e8e1d40b6e43868.tar.gz",
+        "url": "https://codeload.github.com/AppImage/type2-runtime/tar.gz/dd6cebedcbddde9c82f89b011e8e1d40b6e43868",
+        "sha256": "f5fec23be76e50e2445ed2d018bac49b367490fc483c62c4637e99ec705d27ba"
+      },
+      {
+        "file": "fuse-3.15.0.tar.xz",
+        "url": "https://github.com/libfuse/libfuse/releases/download/fuse-3.15.0/fuse-3.15.0.tar.xz",
+        "sha256": "70589cfd5e1cff7ccd6ac91c86c01be340b227285c5e200baa284e401eea2ca0"
+      },
+      {
+        "file": "squashfuse-0.5.2.tar.gz",
+        "url": "https://codeload.github.com/vasi/squashfuse/tar.gz/refs/tags/0.5.2",
+        "sha256": "db0238c5981dabbd80ee09ae15387f390091668ca060a7bc38047912491443d3"
+      },
+      {
+        "file": "musl-1.2.5.tar.gz",
+        "url": "https://musl.libc.org/releases/musl-1.2.5.tar.gz",
+        "sha256": "a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4"
+      },
+      {
+        "file": "zstd-794ea1b0afca0f020f4e57b6732332231fb23c70.tar.gz",
+        "url": "https://codeload.github.com/facebook/zstd/tar.gz/794ea1b0afca0f020f4e57b6732332231fb23c70",
+        "sha256": "33eaa5611d330dbc037e32554521d4e4a8edf2358df7d9b74d586c510a4bcec6"
+      },
+      {
+        "file": "zlib-da607da739fa6047df13e66a2af6b8bec7c2a498.tar.gz",
+        "url": "https://codeload.github.com/madler/zlib/tar.gz/da607da739fa6047df13e66a2af6b8bec7c2a498",
+        "sha256": "b9258cf6254e7f7c37f1cd61dba943a1c5ea3cff5718c789834dac359094f5f7"
+      },
+      {
+        "file": "mimalloc-8c532c32c3c96e5ba1f2283e032f69ead8add00f.tar.gz",
+        "url": "https://codeload.github.com/microsoft/mimalloc/tar.gz/8c532c32c3c96e5ba1f2283e032f69ead8add00f",
+        "sha256": "5b419de5ed9273f63b8537d26ff9d49549808224036f483589ed8524a56461f7"
+      }
+    ]
+  }
+}

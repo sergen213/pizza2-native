@@ -108,6 +108,48 @@ TEST_F(Ui, DamagedInstallationOpensTheInstallationPage) {
     EXPECT_FALSE(window->game().running());
 }
 
+TEST_F(Ui, MissingExecutableOfAnImportSuggestsRepair) {
+    const auto dir = world.install();
+    world.installer.no_exe = {dir};
+    open(); // not configured: found as an earlier import, and still no wizard
+    EXPECT_FALSE(window->wizard());
+    EXPECT_EQ(window->page(), InstallationPage);
+    EXPECT_TRUE(banners().contains("fastfood2.exe: missing")) << banners().toStdString();
+    EXPECT_TRUE(banners().contains("Repair"));
+    EXPECT_FALSE(banners().contains("not supported"));
+    EXPECT_TRUE(find("repair")->isEnabled());
+
+    window->open_wizard(); // importing again leads to the same answer
+    window->wizard()->open_folder(qs(dir)); // the test double registers it as a copy used in place
+    ASSERT_TRUE(on_step(ImportWizard::Finished));
+    EXPECT_EQ(find<QLabel>("result_title")->text(), error_headline(Error::InvalidData));
+}
+TEST_F(Ui, OtherGameVersionIsReportedAsUnsupported) {
+    const auto dir = world.install();
+    world.installer.unsupported = {dir};
+    edit_config([&](Settings& s) { s.game_dir = dir; });
+    open();
+    EXPECT_EQ(window->page(), InstallationPage);
+    EXPECT_TRUE(banners().contains("not supported"));
+}
+TEST_F(Ui, CopyUsedInPlaceIsBlockedOnlyByRequiredFiles) {
+    world.installer.external = {FakeInstaller::at(world.temp.path / "steam/PC2", false)};
+    world.installer.incomplete = {world.installer.external[0].game_dir};
+    open();
+    EXPECT_FALSE(window->wizard());
+    EXPECT_EQ(window->page(), PlayPage);
+    EXPECT_EQ(find<QPushButton>("play")->text(), "Play");
+    window->open_page(InstallationPage);
+    EXPECT_TRUE(banners().contains("cs.txt")) << banners().toStdString();
+    EXPECT_TRUE(banners().contains("starts without"));
+    window.reset();
+
+    world.installer.incomplete.clear();
+    world.installer.damaged = {world.installer.external[0].game_dir};
+    open();
+    EXPECT_FALSE(window->context().ready());
+}
+
 // ---- import wizard ----
 TEST_F(Ui, ImportEndsWithPlay) {
     open();
@@ -224,7 +266,7 @@ TEST_F(Ui, OpeningEveryPageKeepsUnusualSettings) {
     edit_config([&](Settings& s) {
         s.game_dir = world.install();
         s.width = 1234; s.height = 777; s.fps_limit = 75; s.background_fps = 7; s.display = 5; s.audio_device = "Gone";
-        s.ui_scale = 1.1; s.mouse_sensitivity = 5.5; s.scroll_speed = 900; s.autosave_minutes = 7; s.log_level = "off";
+        s.mouse_sensitivity = 5.5; s.scroll_speed = 900; s.autosave_minutes = 7; s.log_level = "off";
     });
     std::ofstream(world.paths.config_file(), std::ios::app) << "[future]\noption = 1\n";
     const auto before = Settings::load(world.paths.config_file());
@@ -234,14 +276,15 @@ TEST_F(Ui, OpeningEveryPageKeepsUnusualSettings) {
     window->context().settings.flush();
     const auto after = saved();
     EXPECT_FALSE(after.vsync);
-    EXPECT_EQ(std::tie(after.width, after.height, after.fps_limit, after.background_fps, after.display, after.audio_device, after.ui_scale, after.mouse_sensitivity, after.scroll_speed, after.autosave_minutes, after.log_level),
-              std::tie(before.width, before.height, before.fps_limit, before.background_fps, before.display, before.audio_device, before.ui_scale, before.mouse_sensitivity, before.scroll_speed, before.autosave_minutes, before.log_level));
+    EXPECT_EQ(std::tie(after.width, after.height, after.fps_limit, after.background_fps, after.display, after.audio_device, after.mouse_sensitivity, after.scroll_speed, after.autosave_minutes, after.log_level),
+              std::tie(before.width, before.height, before.fps_limit, before.background_fps, before.display, before.audio_device, before.mouse_sensitivity, before.scroll_speed, before.autosave_minutes, before.log_level));
     IniFile ini;
     ini.load(world.paths.config_file());
     EXPECT_EQ(ini.get("future.option"), "1");
 }
 TEST_F(Ui, ProfilesAndArtworkAreIndependentSettings) {
     world.install();
+    world.add_art();
     open();
     click("enhanced");
     window->context().settings.flush();
@@ -271,9 +314,8 @@ TEST_F(Ui, ControlsWorkFromTheKeyboard) {
     EXPECT_EQ(saved().master_volume, 95);
     EXPECT_TRUE(saved().skip_launcher);
 }
-TEST_F(Ui, LauncherLanguageDoesNotTouchTheGameLanguage) {
+TEST_F(Ui, LauncherLanguageChangesAtOnce) {
     world.install();
-    edit_config([](Settings& s) { s.language = "en"; });
     open();
     const QString english = page_info(SavesPage).name;
     for (const char* language : {"de", "tr"}) {
@@ -281,9 +323,34 @@ TEST_F(Ui, LauncherLanguageDoesNotTouchTheGameLanguage) {
         ASSERT_TRUE(QTest::qWaitFor([&] { return page_info(SavesPage).name != english; }));
         window->context().settings.flush();
         EXPECT_EQ(saved().launcher_language, language);
-        EXPECT_EQ(saved().language, "en");
         window->context().settings.change([](Settings& s) { s.launcher_language = "en"; });
         ASSERT_TRUE(QTest::qWaitFor([&] { return page_info(SavesPage).name == english; }));
+    }
+}
+
+TEST_F(Ui, ArtworkSwitchNeedsAPack) {
+    world.install();
+    edit_config([](Settings& s) { s.art = Art::Enhanced; });
+    open();
+    EXPECT_FALSE(find("art")->isEnabled());
+    EXPECT_FALSE(find<QAbstractButton>("enhanced")->accessibleDescription().contains("redraw"));
+    window->context().settings.change([](Settings& s) { s.vsync = false; });
+    window->context().settings.flush();
+    EXPECT_EQ(saved().art, Art::Enhanced); // the stored choice waits for a pack
+    window.reset();
+
+    put(world.binary.parent_path().parent_path() / "share/pizza2-native/art/index.json", "{}"); // next to the program
+    open();
+    EXPECT_TRUE(find("art")->isEnabled());
+    EXPECT_TRUE(find<QAbstractButton>("enhanced")->accessibleDescription().contains("menus and controls"));
+}
+TEST_F(Ui, ResolutionBelongsToWindowedMode) {
+    world.install();
+    open();
+    window->open_page(DisplayPage);
+    for (const auto& [mode, enabled] : {std::pair{WindowMode::Fullscreen, false}, {WindowMode::Windowed, true}, {WindowMode::Borderless, false}}) {
+        window->context().settings.change([&](Settings& s) { s.window_mode = mode; });
+        EXPECT_EQ(find("resolution")->isEnabled(), enabled);
     }
 }
 
@@ -310,6 +377,20 @@ TEST_F(Ui, SavesCanBeBackedUpAndRestored) {
     ASSERT_TRUE(idle());
     EXPECT_EQ(table->item(0, 0)->text(), "First");
     EXPECT_EQ(backups->count(), 2); // the saves from before the restore are kept
+}
+
+TEST_F(Ui, SaveFolderInTheOriginalGameIsRefused) {
+    const auto game = world.install();
+    open();
+    auto& context = window->context();
+    fs::create_directories(game / "save");
+    fs::create_directory_symlink(game, world.temp.path / "link");
+    for (const auto& dir : {game, game / "save", world.temp.path / "link/save", world.paths.data / "other/.." / fs::relative(game, world.paths.data)}) {
+        EXPECT_FALSE(context.set_save_dir(dir)) << dir;
+        EXPECT_TRUE(context.settings.get().save_dir.empty());
+    }
+    EXPECT_TRUE(context.set_save_dir(game.string() + "-saves")); // a sibling with the same beginning
+    EXPECT_EQ(context.settings.get().save_dir, game.string() + "-saves");
 }
 
 // ---- running the game ----
@@ -340,6 +421,21 @@ TEST_F(Ui, FailedGameShowsReasonAndLog) {
         }
         window.reset();
     }
+}
+
+TEST_F(Ui, DirectoryOptionsReachTheGameAndTheTools) {
+    world.install();
+    world.directory_arguments = {"--config-dir", "/a b"};
+    script(world.binary, "for a; do echo \"$a\"; done > '" + (world.temp.path / "arguments").string() + "'\n");
+    open();
+    QSignalSpy stopped(&window->game(), &GameRunner::stopped);
+    window->play();
+    ASSERT_TRUE(stopped.wait(5000));
+    EXPECT_EQ(slurp(world.temp.path / "arguments"), "--config-dir\n/a b\n--skip-launcher\n");
+    window->open_page(DiagnosticsPage);
+    click("self_test");
+    ASSERT_TRUE(idle());
+    EXPECT_TRUE(slurp(world.temp.path / "arguments").starts_with("--config-dir\n/a b\n--self-test\n"));
 }
 
 // ---- diagnostics ----

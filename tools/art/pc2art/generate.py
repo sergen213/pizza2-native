@@ -36,6 +36,15 @@ GROUPS = [
 ]
 
 
+# What the pack ships: the interface. Everything else stays under .local/art/deferred (README.md).
+INTERFACE = re.compile(r"^sprites/(r_|hilfebutton|help_|hpb|pb|sk(?!_personal)|rb|zoom|karte|undo|redo|piloesch|schl|schu|scharf|panzer|new|wach|bewertung|anz_|knopf|sp_ring|"
+                       r"sl|sc_|scspezial|scvertical|star_|medaill|geschlecht|tabellen|playlog|logos|logorahmen|brief|blase|ff_|symb|zutaticons|zutatenrahmen|"
+                       r"stimmungs|glossar_persblasen|glossarrahmen|duech|ratte|wurm|kakerlake|perso|perbalk|poliz|pistole|uzi|sniper|bazooka|maschinen|punki|mitgl|"
+                       r"lieferant|uhr|fotor|foto\.|moebelrahmen|ring|m_(bonzen|fatman|grufties|kids|koch|laufbursche|manager|prolls|promies|service|studies|teens|"
+                       r"touries|yuppies)\.|mauerbogen|uebman|tabhq|tabpb|textpb|texto_|textzeile|citybut|leuchtfeld|rahmen|numb|scala|trennzeile|messaged|"
+                       r"dummy_rest_08|submenue|hscreenzoom|pe_rq_loading|logofenster|bg001|pe_sub_startscreen)|^pictures/(stadtueberl|submenue|pe_startscreen)")
+
+
 def group_of(img):
     if img.kind != "spr" or img.w * img.h > 130000 or min(img.w, img.h) < 5 or SKIP.match(img.stem):
         return None
@@ -148,16 +157,24 @@ def check(sh, out):
     done = []
     for c in sh.cells:
         rgb, shift, cc = merge.cut(sh, template, got, c)
-        rgba, raw = merge.compose(c.img, rgb, upscale.read(upscale.cached(c.img.hash)))
+        rgba, raw = merge.compose(c.img, rgb, sheet.finest(c.img))
         m = merge.judge(c.img, raw, shift, cc)
         m["stray"] = upscale.examine(c.img, rgba)["stray"]
         done.append((c.img, rgba, m))
     return done
 
 
-def run(only=None, workers=6, tries=2):
+def restore_variants():
+    """Colour variants of every generated master, without generating anything."""
     state = load_state()
-    work = plan()
+    for fams in plan().values():
+        variants([(m, vs) for m, vs in fams if m.hash in state and vs], state)
+    save_state(state)
+
+
+def run(only=None, workers=6, tries=2, scope=INTERFACE):
+    state = load_state()
+    work = {g: f for g, fams in plan().items() if (f := [(m, vs) for m, vs in fams if scope.match(m.name)])}
     notes = {g: n for g, _, n in GROUPS}
     for g, fams in work.items():
         if only and g not in only:

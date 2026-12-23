@@ -19,5 +19,6 @@ struct Services {
     Paths paths;
     InstallerApi installer;
     std::filesystem::path game_binary; // pizza2-native
+    std::vector<std::string> directory_arguments; // --config-dir and --data-dir as given to the launcher; for every run of the game
 };
 } // namespace pc2::launcher

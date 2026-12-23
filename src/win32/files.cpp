@@ -61,10 +61,12 @@ std::optional<fs::path> writable(const std::string& rel) {
     const std::string parent = rel.substr(0, cut);
     const auto real = existing(parent);
     if (!real || !fs::is_directory(*real)) return std::nullopt;
-    std::string slashes = parent;
-    std::ranges::replace(slashes, '\\', '/');
-    std::error_code ec;
-    fs::create_directories(g_options.overlay_dir / slashes, ec);
+    // One level at a time: a level that exists under another spelling must not get a second directory.
+    for (size_t end = parent.find('\\');; end = parent.find('\\', end + 1)) {
+        std::error_code ec;
+        if (const auto level = resolve_nocase(g_options.overlay_dir, parent.substr(0, end), true)) fs::create_directory(*level, ec);
+        if (end == parent.npos) break;
+    }
     return resolve_nocase(g_options.overlay_dir, rel, true);
 }
 uint32_t win_error(int e) {

@@ -12,8 +12,8 @@
         <translation>Selbsttest</translation>
     </message>
     <message>
-        <source>Checks the game files, graphics, sound and input on this computer. Every result is shown as the game reports it.</source>
-        <translation>Prüft Spieldateien, Grafik, Ton und Eingabe auf diesem Computer. Jedes Ergebnis wird so angezeigt, wie das Spiel es meldet.</translation>
+        <source>Checks the game files, graphics, sound and the save folder on this computer. Every result is shown as the game reports it.</source>
+        <translation>Prüft Spieldateien, Grafik, Ton und den Speicherordner auf diesem Computer. Jedes Ergebnis wird so angezeigt, wie das Spiel es meldet.</translation>
     </message>
     <message>
         <source>Run self-test</source>
@@ -381,6 +381,10 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         </translation>
     </message>
     <message>
+        <source>The game starts without them, but something may be missing in it. Import the GOG installer to get a complete copy.</source>
+        <translation>Das Spiel startet auch so, aber es kann etwas fehlen. Importiere den GOG-Installer, um eine vollständige Kopie zu erhalten.</translation>
+    </message>
+    <message>
         <source>Choose Repair to restore them from the installer. Saved games are not touched.</source>
         <translation>Mit „Reparieren“ werden sie aus dem Installer wiederhergestellt. Spielstände bleiben unverändert.</translation>
     </message>
@@ -408,12 +412,12 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Grafiken</translation>
     </message>
     <message>
-        <source>Switch the artwork alone; everything else stays as you set it.</source>
-        <translation>Wechselt nur die Grafiken; alles andere bleibt wie eingestellt.</translation>
-    </message>
-    <message>
         <source>Play</source>
         <translation>Spielen</translation>
+    </message>
+    <message>
+        <source>Some extra files have a problem; see Installation.</source>
+        <translation>Einige Zusatzdateien haben ein Problem, siehe „Installation“.</translation>
     </message>
     <message>
         <source>Repair the game</source>
@@ -586,6 +590,14 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Speicherordner wählen</translation>
     </message>
     <message>
+        <source>The save folder cannot be in the original game folder</source>
+        <translation>Der Speicherordner darf nicht im Ordner des Originalspiels liegen</translation>
+    </message>
+    <message>
+        <source>That folder is never changed. To use the saves in it, choose Import saves.</source>
+        <translation>Dieser Ordner wird nie verändert. Wähle „Spielstände importieren“, um die Spielstände darin zu verwenden.</translation>
+    </message>
+    <message>
         <source>No saves were found in that folder</source>
         <translation>In diesem Ordner wurden keine Spielstände gefunden</translation>
     </message>
@@ -663,6 +675,14 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Automatisch</translation>
     </message>
     <message>
+        <source>Enhanced shows redrawn menus and controls. The city, people, furniture and ingredients keep their original pixels.</source>
+        <translation>„Verbessert“ zeigt neu gezeichnete Menüs und Bedienelemente. Stadt, Personen, Möbel und Zutaten behalten ihre Originalpixel.</translation>
+    </message>
+    <message>
+        <source>Not available: no artwork pack is installed.</source>
+        <translation>Nicht verfügbar: Es ist kein Grafikpaket installiert.</translation>
+    </message>
+    <message>
         <source>Original</source>
         <translation>Original</translation>
     </message>
@@ -679,10 +699,6 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Das Spiel wie im Jahr 2001: 4:3-Bild, scharfe Pixel, Originalgrafiken.</translation>
     </message>
     <message>
-        <source>Fills a wide screen with smooth scaling and redrawn artwork. The rules of the game stay the same.</source>
-        <translation>Füllt breite Bildschirme, mit weicher Skalierung und neu gezeichneten Grafiken. Die Spielregeln bleiben gleich.</translation>
-    </message>
-    <message>
         <source>Display</source>
         <translation>Anzeige</translation>
     </message>
@@ -697,10 +713,6 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
     <message>
         <source>Artwork</source>
         <translation>Grafiken</translation>
-    </message>
-    <message>
-        <source>Original shows the game&apos;s own pictures. Enhanced shows redrawn ones where they exist.</source>
-        <translation>„Original“ zeigt die Bilder des Spiels. „Verbessert“ zeigt neu gezeichnete, soweit vorhanden.</translation>
     </message>
     <message>
         <source>Aspect ratio</source>
@@ -739,14 +751,6 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Nur ganze Stufen</translation>
     </message>
     <message>
-        <source>Menu size</source>
-        <translation>Menügröße</translation>
-    </message>
-    <message>
-        <source>Size of the game&apos;s menus and text.</source>
-        <translation>Größe der Menüs und Texte im Spiel.</translation>
-    </message>
-    <message>
         <source>Window</source>
         <translation>Fenster</translation>
     </message>
@@ -767,8 +771,16 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Auflösung</translation>
     </message>
     <message>
-        <source>Borderless always uses the full desktop resolution.</source>
-        <translation>Rahmenlos verwendet immer die volle Desktop-Auflösung.</translation>
+        <source>Fills a wide screen with smooth scaling, and redraws menus and controls. The city, people, furniture and ingredients keep their original pixels.</source>
+        <translation>Füllt breite Bildschirme, skaliert weich und zeigt neu gezeichnete Menüs und Bedienelemente. Stadt, Personen, Möbel und Zutaten behalten ihre Originalpixel.</translation>
+    </message>
+    <message>
+        <source>Fills a wide screen with smooth scaling. The rules of the game stay the same.</source>
+        <translation>Füllt breite Bildschirme mit weicher Skalierung. Die Spielregeln bleiben gleich.</translation>
+    </message>
+    <message>
+        <source>Size of the window. Full screen always uses the desktop resolution.</source>
+        <translation>Größe des Fensters. Vollbild verwendet immer die Desktop-Auflösung.</translation>
     </message>
     <message>
         <source>Screen</source>
@@ -871,24 +883,24 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Maus</translation>
     </message>
     <message>
-        <source>Pointer</source>
-        <translation>Mauszeiger</translation>
+        <source>As set in the game</source>
+        <translation>Wie im Spiel eingestellt</translation>
     </message>
     <message>
-        <source>The system pointer reacts at once. The game pointer is drawn with the picture.</source>
-        <translation>Der Systemzeiger reagiert sofort. Der Spielzeiger wird mit dem Bild gezeichnet.</translation>
+        <source>Automatic saves</source>
+        <translation>Automatisches Speichern</translation>
     </message>
     <message>
-        <source>System pointer</source>
-        <translation>Systemzeiger</translation>
-    </message>
-    <message>
-        <source>Drawn by the game</source>
-        <translation>Vom Spiel gezeichnet</translation>
+        <source>Replaces the autosave interval in the game&apos;s own options.</source>
+        <translation>Ersetzt das Speicherintervall in den Optionen des Spiels.</translation>
     </message>
     <message>
         <source>Mouse sensitivity</source>
         <translation>Mausempfindlichkeit</translation>
+    </message>
+    <message>
+        <source>For dragging the map with the right mouse button and for the controller pointer. The normal pointer follows your desktop settings.</source>
+        <translation>Für das Ziehen der Karte mit der rechten Maustaste und den Zeiger des Controllers. Der normale Zeiger folgt deinen Desktop-Einstellungen.</translation>
     </message>
     <message>
         <source>Moving around the city</source>
@@ -952,18 +964,6 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
             <numerusform>Jede Minute</numerusform>
             <numerusform>Alle %n Minuten</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>Aus</translation>
-    </message>
-    <message>
-        <source>Extra automatic saves</source>
-        <translation>Zusätzliche automatische Spielstände</translation>
-    </message>
-    <message>
-        <source>In addition to the autosave in the game&apos;s own options.</source>
-        <translation>Zusätzlich zur automatischen Speicherung in den Spieloptionen.</translation>
     </message>
     <message>
         <source>Start</source>
@@ -1311,6 +1311,10 @@ Schließe das Laufwerk an und starte neu oder importiere das Spiel unten.</trans
     <message>
         <source>This version of the game is not supported</source>
         <translation>Diese Version des Spiels wird nicht unterstützt</translation>
+    </message>
+    <message>
+        <source>Open the launcher and choose Repair to restore the files.</source>
+        <translation>Öffne den Launcher und wähle „Reparieren“, um die Dateien wiederherzustellen.</translation>
     </message>
 </context>
 <context>

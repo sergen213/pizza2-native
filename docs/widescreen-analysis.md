@@ -214,7 +214,7 @@ without a window, and compares with a run at 800 columns without the module:
 |---|---|
 | layout | every icon and tab of every screen, scenes back and forth: same scene and panel as at 800, position of every window and gadget |
 | cities | every city and zoom, camera in the four corners by minimap clicks, right-button dragging, no unpainted pixel in the map buffer |
-| rooms | three sizes, building sites, furniture of four kinds moved and put down all over the view, cell under the pointer |
+| rooms | three sizes, building sites, chairs and tables moved and put down all over the view, cell under the pointer |
 | windows | tooltips at both edges, question boxes, list of buildings |
 | campaign | introduction box, its button, clicks beside it |
 | soak | random play at 4x speed including quick save and load |

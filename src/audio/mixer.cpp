@@ -21,12 +21,30 @@ bool Mixer::open(const std::string& name, std::string& error) {
     stream_ = SDL_OpenAudioDeviceStream(id, &spec, &Mixer::feed, this);
     if (!stream_ && id != SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK) stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, &Mixer::feed, this);
     if (!stream_) { error = SDL_GetError(); SDL_QuitSubSystem(SDL_INIT_AUDIO); return false; }
+    device_ = id == SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK ? 0 : id;
+    SDL_AddEventWatch(&Mixer::device_event, this);
     SDL_ResumeAudioStreamDevice(stream_);
     log::info(log::Cat::Audio, "playing through {} ({})", SDL_GetCurrentAudioDriver(), name.empty() ? "default device" : name);
     return true;
 }
+bool Mixer::device_event(void* self, SDL_Event* e) {
+    auto& m = *static_cast<Mixer*>(self);
+    if (e->type != SDL_EVENT_AUDIO_DEVICE_REMOVED || e->adevice.recording) return true;
+    std::lock_guard l(m.device_mutex_);
+    if (!m.device_ || e->adevice.which != m.device_) return true;
+    m.device_ = 0;
+    const SDL_AudioSpec spec{SDL_AUDIO_F32, 2, kRate};
+    SDL_AudioStream* next = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, &Mixer::feed, self);
+    if (!next) { log::warn(log::Cat::Audio, "the sound device is gone and there is no other: {}", SDL_GetError()); return true; }
+    SDL_DestroyAudioStream(m.stream_); // waits for a running callback, so the two never mix at once
+    m.stream_ = next;
+    if (!m.paused_) SDL_ResumeAudioStreamDevice(next);
+    log::info(log::Cat::Audio, "the sound device is gone, playing through the default device");
+    return true;
+}
 void Mixer::close() {
     if (!stream_) return;
+    SDL_RemoveEventWatch(&Mixer::device_event, this);
     SDL_DestroyAudioStream(stream_);
     stream_ = nullptr;
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
@@ -36,7 +54,7 @@ void Mixer::set_volumes(int master, int music, int effects) {
     volumes_[int(Group::Music)] = float(master * music) / 10000.f;
     volumes_[int(Group::Effects)] = float(master * effects) / 10000.f;
 }
-void Mixer::set_paused(bool p) { if (stream_) { if (p) SDL_PauseAudioStreamDevice(stream_); else SDL_ResumeAudioStreamDevice(stream_); } }
+void Mixer::set_paused(bool p) { std::lock_guard l(device_mutex_); paused_ = p; if (stream_) { if (p) SDL_PauseAudioStreamDevice(stream_); else SDL_ResumeAudioStreamDevice(stream_); } }
 void Mixer::add(Voice* v) { std::lock_guard l(mutex_); voices_.push_back(v); }
 void Mixer::remove(Voice* v) { std::lock_guard l(mutex_); std::erase(voices_, v); }
 

@@ -7,7 +7,8 @@
 | `smoke-test.sh` | starts an image in a clean Ubuntu 24.04 |
 | `content_gate.py` | refuses game files, art packs and anything unexpected |
 | `bundle_runtime.py` | copies libraries, Qt plugins and their licence texts |
-| `check_repository.py` | the gate's rules for tracked files |
+| `check_repository.py` | refuses game files, images, art packs and decompiler output among tracked and new files |
+| `collect_sources.py` | packs and checks the source code of the bundled LGPL components |
 
 Result: `dist/PizzaConnection2-Native-<version>-x86_64.AppImage` and `.sha256`. `<version>` is the CMake version on a
 release tag, otherwise `<version>-dev.<commit>`, with `-dirty` for uncommitted changes.
@@ -37,6 +38,8 @@ root: it unpacks Ubuntu's base image below `build/container` and runs the same `
 
 ## Images with enhanced art
 
+Public images contain no replacement art. Its scope is the user interface and the main menu.
+
 ```sh
 packaging/build-appimage.sh --with-art DIR
 ```
@@ -64,8 +67,26 @@ Refresh the hashes with `packaging/content_gate.py --write-hashes .local/extract
 tag, with a typed confirmation, and waits for approval of the `release` environment. **That environment must be created
 with required reviewers in the repository settings first; without them GitHub does not ask.** It creates a draft.
 
-LGPL libraries (Qt and others) are bundled unmodified as shared files and can be replaced after
-`--appimage-extract`. Whoever publishes an image must also offer their source code; this is **not automated yet**.
+The release job needs a passed CI run, a passed content gate, release notes in `docs/release-notes/<tag>.md` without the
+`DRAFT` line, and a complete source archive. It stops when one of them is missing.
+
+## Licences and source code
+
+`bundle_runtime.py` puts into the image:
+
+- the notice of each library, and every text in Debian's `common-licenses` that a notice refers to
+- notices for code compiled into our programs (`licences/compiled-in`) and for third-party code inside Qt and SDL
+- `bundled-libraries.json` with name, version, licence and origin of each library. The licence of an Ubuntu library comes
+  from `component-licences.json`; a library that is not in it stops the build
+- `SOURCES.md`: exact source packages of the LGPL components, a written offer, and how to replace a library
+
+```sh
+packaging/collect_sources.py IMAGE.AppImage IMAGE-sources.tar
+packaging/collect_sources.py --check IMAGE.AppImage IMAGE-sources.tar
+```
+
+The first command downloads those sources (Qt, GLib, the AppImage runtime with libfuse) and checks their hashes. Publish
+the archive beside the image. Images built directly on Arch or Fedora are refused here, because they are for local use.
 
 ## Problems
 

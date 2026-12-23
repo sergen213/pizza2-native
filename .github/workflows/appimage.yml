@@ -20,10 +20,17 @@ jobs:
           fetch-depth: 0 # the version in the file name comes from git describe
       - run: packaging/build-in-container.sh --engine docker
       - run: packaging/smoke-test.sh --engine docker dist/PizzaConnection2-Native-*-x86_64.AppImage
+      - name: Pack the sources of the bundled LGPL components
+        run: |
+          for image in dist/*.AppImage; do
+            python3 packaging/collect_sources.py "$image" "${image%.AppImage}-sources.tar"
+            (cd dist && sha256sum "$(basename "${image%.AppImage}-sources.tar")" >"$(basename "${image%.AppImage}-sources.tar").sha256")
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: PizzaConnection2-Native
           path: |
             dist/*.AppImage
+            dist/*-sources.tar
             dist/*.sha256
           if-no-files-found: error

@@ -330,8 +330,10 @@ bool start_main(const Module& m, uint32_t stack, std::string& error) {
     return true;
 }
 void request_exit(uint32_t code) {
-    if (g_exited.exchange(true)) return;
-    g_exit_code = code;
+    static std::atomic<bool> claimed{false};
+    if (claimed.exchange(true)) return;
+    if (!g_crashed) g_exit_code = code;               // before the flag: has_exited() reads both
+    g_exited = true;
     wake_all_waiters();
 }
 bool has_exited(uint32_t* code) {

@@ -4,8 +4,8 @@
 #include "launcher/diagnostics.h"
 
 namespace pc2::launcher {
-GameRunner::GameRunner(Paths paths, std::filesystem::path binary, QObject* parent)
-    : QObject(parent), paths_(std::move(paths)), binary_(std::move(binary)), output_file_(paths_.state / "logs" / "game-output.log") {
+GameRunner::GameRunner(Paths paths, std::filesystem::path binary, QStringList arguments, QObject* parent)
+    : QObject(parent), paths_(std::move(paths)), binary_(std::move(binary)), output_file_(paths_.state / "logs" / "game-output.log"), arguments_(std::move(arguments)) {
     connect(&process_, &QProcess::started, this, &GameRunner::started);
     connect(&process_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) emit failed(tr("The game could not be started"), qs(binary_) + "\n" + process_.errorString());
@@ -23,7 +23,7 @@ void GameRunner::start() {
     std::filesystem::create_directories(output_file_.parent_path(), ec);
     process_.setProcessChannelMode(QProcess::MergedChannels);
     process_.setStandardOutputFile(qs(output_file_));
-    process_.start(qs(binary_), {"--skip-launcher"});
+    process_.start(qs(binary_), arguments_);
 }
 
 QString GameRunner::failure_detail() const {

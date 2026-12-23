@@ -2,6 +2,7 @@
 #include <QCommandLineParser>
 #include <QThreadPool>
 #include <QtConcurrent/QtConcurrentRun>
+#include <cstdio>
 #include "core/log.h"
 #include "launcher/main_window.h"
 #include "version.h"
@@ -38,16 +39,28 @@ int main(int argc, char** argv) {
     const QCommandLineOption show("launcher", "Show the launcher even when it is set to be skipped.");
     const QCommandLineOption skip("skip-launcher", "Start the game at once when it is installed.");
     const QCommandLineOption import("import-gog", "Open the import wizard with this GOG installer.", "setup.exe");
-    arguments.addOptions({show, skip, import});
+    const QCommandLineOption config("config-dir", "Settings directory (default $XDG_CONFIG_HOME/pizza2-native).", "directory");
+    const QCommandLineOption data("data-dir", "Imported games, saves and art packs (default $XDG_DATA_HOME/pizza2-native).", "directory");
+    arguments.addOptions({show, skip, import, config, data});
     arguments.process(app);
 
-    const Paths paths = Paths::from_environment();
+    Paths paths = Paths::from_environment();
+    std::vector<std::string> directories;
+    for (const auto& [option, path] : {std::pair{&config, &paths.config}, {&data, &paths.data}}) {
+        if (!arguments.isSet(*option)) continue;
+        if (arguments.value(*option).isEmpty()) {
+            std::fprintf(stderr, "--%s needs a value\n", qPrintable(option->names().first()));
+            return 2;
+        }
+        *path = fs::absolute(fp(arguments.value(*option)));
+        directories.insert(directories.end(), {"--" + option->names().first().toStdString(), path->string()});
+    }
     log::open_file(paths.state / "logs" / "pizza2-launcher.log");
     installer::remove_stale_staging(paths);
 
     int result = 0;
     {
-        MainWindow window({paths, native_installer(), find_game_binary()});
+        MainWindow window({paths, native_installer(), find_game_binary(), directories});
         const bool wants_import = arguments.isSet(import);
         const bool direct = !wants_import && !arguments.isSet(show) && (arguments.isSet(skip) || window.context().settings.get().skip_launcher);
         if (direct && window.context().ready()) {

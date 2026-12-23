@@ -57,16 +57,16 @@ TEST_F(Core, PathsIgnoreRelativeXdgVariables) {
 }
 TEST_F(Core, SettingsRoundTripKeepsUnknownKeys) {
     const fs::path file = dir / "sub/config.ini";
-    put(file, "[future]\noption = 7\nbroken line\n[game]\nlanguage = de\n");
+    put(file, "[future]\noption = 7\nbroken line\n[launcher]\nlanguage = de\n");
     Settings s = Settings::load(file);
-    EXPECT_EQ(s.language, "de");
+    EXPECT_EQ(s.launcher_language, "de");
     s.game_dir = "/oyunlar/Türkçe klasör/Größe = 1";
-    s.ui_scale = 1.25;
+    s.mouse_sensitivity = 1.25;
     s.window_mode = WindowMode::Fullscreen;
     ASSERT_TRUE(s.save(file));
     const Settings again = Settings::load(file);
     EXPECT_EQ(again.game_dir, s.game_dir);
-    EXPECT_EQ(again.ui_scale, 1.25);
+    EXPECT_EQ(again.mouse_sensitivity, 1.25);
     EXPECT_EQ(again.window_mode, WindowMode::Fullscreen);
     IniFile ini;
     ini.load(file);
@@ -74,9 +74,9 @@ TEST_F(Core, SettingsRoundTripKeepsUnknownKeys) {
     EXPECT_EQ(std::distance(fs::directory_iterator(file.parent_path()), {}), 1);
 }
 TEST_F(Core, SettingsKeepDefaultsForGarbage) {
-    put(dir / "c.ini", "[display]\nui_scale = nan\nvsync = maybe\nfps_limit = 99999\nwidth = 12x\nrenderer = metal\n");
+    put(dir / "c.ini", "[input]\nmouse_sensitivity = nan\n[display]\nvsync = maybe\nfps_limit = 99999\nwidth = 12x\nrenderer = metal\n");
     const Settings s = Settings::load(dir / "c.ini");
-    EXPECT_EQ(s.ui_scale, 1.0);
+    EXPECT_EQ(s.mouse_sensitivity, 1.0);
     EXPECT_TRUE(s.vsync);
     EXPECT_EQ(s.fps_limit, 1000);
     EXPECT_EQ(s.width, 0);

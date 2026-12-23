@@ -16,7 +16,7 @@ namespace {
 struct Rect { int32_t left, top, right, bottom; };
 
 // ---- objects of the verified build (docs/rendering-analysis.md, 2.6) ---------------------------------------------
-constexpr uint32_t kGameScene = 0x290, kGameNextScene = 0x2dc, kGameMap = 0x2fc, kGameZoom = 0x2da0, kGameMinimap = 0x2dac;
+constexpr uint32_t kGameNextScene = 0x2dc, kGameMap = 0x2fc, kGameMinimap = 0x2dac;
 constexpr uint32_t kMenuLock = 0x1c8, kMenuRedraw = 0x238, kMenuWidth = 0x270;
 constexpr uint32_t kWindowRect = 8, kWindowContent = 0x18, kWindowSkin = 0x94, kWindowRedraw = 0xe0, kWindowGadgets = 0xec, kWindowGadgetCount = 0xf0;
 constexpr uint32_t kGadgetId = 4, kGadgetRect = 0x28, kGadgetX = 0x38, kGadgetSprite = 0x94;

@@ -39,6 +39,7 @@ QPushButton[segment="true"] { border-radius: 0px; padding: 7px 18px; border: 1px
 QPushButton[segment="first"] { border-radius: 0px; border-top-left-radius: 7px; border-bottom-left-radius: 7px; padding: 7px 18px; border-right: none; }
 QPushButton[segment="last"] { border-radius: 0px; border-top-right-radius: 7px; border-bottom-right-radius: 7px; padding: 7px 18px; }
 QPushButton[segment="first"]:checked, QPushButton[segment="last"]:checked, QPushButton[segment="true"]:checked { background: @accent; color: @on_accent; border-color: @accent; }
+QPushButton[segment="first"]:checked:disabled, QPushButton[segment="last"]:checked:disabled, QPushButton[segment="true"]:checked:disabled { background: @border; color: @muted; border-color: @border; }
 QPushButton[segment="first"]:focus, QPushButton[segment="last"]:focus, QPushButton[segment="true"]:focus { border: 2px solid @focus; padding: 6px 17px; }
 
 QWidget#sidebar { background: @sidebar; }

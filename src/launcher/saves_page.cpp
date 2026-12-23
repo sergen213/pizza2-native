@@ -98,7 +98,8 @@ public:
         });
         connect(change, &QPushButton::clicked, this, [this] {
             const QString dir = QFileDialog::getExistingDirectory(this, tr("Choose the save folder"), qs(context_.save_dir()));
-            if (!dir.isEmpty()) context_.settings.change([&](Settings& s) { s.save_dir = fp(dir); });
+            if (!dir.isEmpty() && !context_.set_save_dir(fp(dir)))
+                banner_->show_message(Tone::Bad, tr("The save folder cannot be in the original game folder"), tr("That folder is never changed. To use the saves in it, choose Import saves."));
         });
         connect(standard_, &QPushButton::clicked, this, [this] { context_.settings.change([](Settings& s) { s.save_dir.clear(); }); });
         connect(&context_, &Context::installation_changed, this, [this] { refresh(); });

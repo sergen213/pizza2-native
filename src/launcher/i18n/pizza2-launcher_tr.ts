@@ -12,8 +12,8 @@
         <translation>Kendi kendini sınama</translation>
     </message>
     <message>
-        <source>Checks the game files, graphics, sound and input on this computer. Every result is shown as the game reports it.</source>
-        <translation>Bu bilgisayardaki oyun dosyalarını, grafikleri, sesi ve girişleri denetler. Her sonuç, oyunun bildirdiği gibi gösterilir.</translation>
+        <source>Checks the game files, graphics, sound and the save folder on this computer. Every result is shown as the game reports it.</source>
+        <translation>Bu bilgisayardaki oyun dosyalarını, grafikleri, sesi ve kayıt klasörünü denetler. Her sonuç, oyunun bildirdiği gibi gösterilir.</translation>
     </message>
     <message>
         <source>Run self-test</source>
@@ -377,6 +377,10 @@ The earlier folder is no longer there: %2</source>
         </translation>
     </message>
     <message>
+        <source>The game starts without them, but something may be missing in it. Import the GOG installer to get a complete copy.</source>
+        <translation>Oyun bunlar olmadan başlar, ancak içinde bir şeyler eksik olabilir. Eksiksiz bir kopya için GOG kurulum dosyasını içe aktar.</translation>
+    </message>
+    <message>
         <source>Choose Repair to restore them from the installer. Saved games are not touched.</source>
         <translation>Kurulum dosyasından geri yüklemek için Onar&apos;ı seç. Kayıtlı oyunlara dokunulmaz.</translation>
     </message>
@@ -404,12 +408,12 @@ The earlier folder is no longer there: %2</source>
         <translation>Çizimler</translation>
     </message>
     <message>
-        <source>Switch the artwork alone; everything else stays as you set it.</source>
-        <translation>Yalnızca çizimleri değiştirir; diğer ayarlar olduğu gibi kalır.</translation>
-    </message>
-    <message>
         <source>Play</source>
         <translation>Oyna</translation>
+    </message>
+    <message>
+        <source>Some extra files have a problem; see Installation.</source>
+        <translation>Bazı ek dosyalarda sorun var; Kurulum sayfasına bak.</translation>
     </message>
     <message>
         <source>Repair the game</source>
@@ -582,6 +586,14 @@ The earlier folder is no longer there: %2</source>
         <translation>Kayıt klasörünü seç</translation>
     </message>
     <message>
+        <source>The save folder cannot be in the original game folder</source>
+        <translation>Kayıt klasörü orijinal oyun klasörünün içinde olamaz</translation>
+    </message>
+    <message>
+        <source>That folder is never changed. To use the saves in it, choose Import saves.</source>
+        <translation>O klasör hiçbir zaman değiştirilmez. İçindeki kayıtları kullanmak için “Kayıtları içe aktar” seçeneğini kullan.</translation>
+    </message>
+    <message>
         <source>No saves were found in that folder</source>
         <translation>Bu klasörde kayıt bulunamadı</translation>
     </message>
@@ -656,6 +668,14 @@ The earlier folder is no longer there: %2</source>
         <translation>Otomatik</translation>
     </message>
     <message>
+        <source>Enhanced shows redrawn menus and controls. The city, people, furniture and ingredients keep their original pixels.</source>
+        <translation>Geliştirilmiş, yeniden çizilmiş menüleri ve düğmeleri gösterir. Şehir, insanlar, mobilyalar ve malzemeler orijinal pikselleriyle kalır.</translation>
+    </message>
+    <message>
+        <source>Not available: no artwork pack is installed.</source>
+        <translation>Kullanılamıyor: Yüklü çizim paketi yok.</translation>
+    </message>
+    <message>
         <source>Original</source>
         <translation>Orijinal</translation>
     </message>
@@ -672,10 +692,6 @@ The earlier folder is no longer there: %2</source>
         <translation>2001&apos;deki gibi: 4:3 görüntü, keskin pikseller, orijinal çizimler.</translation>
     </message>
     <message>
-        <source>Fills a wide screen with smooth scaling and redrawn artwork. The rules of the game stay the same.</source>
-        <translation>Geniş ekranı doldurur; yumuşak ölçekleme ve yeniden çizilmiş görseller. Oyunun kuralları aynı kalır.</translation>
-    </message>
-    <message>
         <source>Display</source>
         <translation>Görüntü</translation>
     </message>
@@ -690,10 +706,6 @@ The earlier folder is no longer there: %2</source>
     <message>
         <source>Artwork</source>
         <translation>Çizimler</translation>
-    </message>
-    <message>
-        <source>Original shows the game&apos;s own pictures. Enhanced shows redrawn ones where they exist.</source>
-        <translation>Orijinal, oyunun kendi görsellerini gösterir. Geliştirilmiş, varsa yeniden çizilenleri gösterir.</translation>
     </message>
     <message>
         <source>Aspect ratio</source>
@@ -732,14 +744,6 @@ The earlier folder is no longer there: %2</source>
         <translation>Yalnızca tam katlar</translation>
     </message>
     <message>
-        <source>Menu size</source>
-        <translation>Menü boyutu</translation>
-    </message>
-    <message>
-        <source>Size of the game&apos;s menus and text.</source>
-        <translation>Oyundaki menülerin ve yazıların boyutu.</translation>
-    </message>
-    <message>
         <source>Window</source>
         <translation>Pencere</translation>
     </message>
@@ -760,8 +764,16 @@ The earlier folder is no longer there: %2</source>
         <translation>Çözünürlük</translation>
     </message>
     <message>
-        <source>Borderless always uses the full desktop resolution.</source>
-        <translation>Kenarlıksız kip her zaman masaüstünün tam çözünürlüğünü kullanır.</translation>
+        <source>Fills a wide screen with smooth scaling, and redraws menus and controls. The city, people, furniture and ingredients keep their original pixels.</source>
+        <translation>Geniş ekranı yumuşak ölçeklemeyle doldurur, menüleri ve düğmeleri yeniden çizilmiş gösterir. Şehir, insanlar, mobilyalar ve malzemeler orijinal pikselleriyle kalır.</translation>
+    </message>
+    <message>
+        <source>Fills a wide screen with smooth scaling. The rules of the game stay the same.</source>
+        <translation>Geniş ekranı yumuşak ölçeklemeyle doldurur. Oyunun kuralları aynı kalır.</translation>
+    </message>
+    <message>
+        <source>Size of the window. Full screen always uses the desktop resolution.</source>
+        <translation>Pencerenin boyutu. Tam ekran her zaman masaüstü çözünürlüğünü kullanır.</translation>
     </message>
     <message>
         <source>Screen</source>
@@ -864,24 +876,24 @@ The earlier folder is no longer there: %2</source>
         <translation>Fare</translation>
     </message>
     <message>
-        <source>Pointer</source>
-        <translation>İmleç</translation>
+        <source>As set in the game</source>
+        <translation>Oyunda ayarlandığı gibi</translation>
     </message>
     <message>
-        <source>The system pointer reacts at once. The game pointer is drawn with the picture.</source>
-        <translation>Sistem imleci anında tepki verir. Oyun imleci görüntüyle birlikte çizilir.</translation>
+        <source>Automatic saves</source>
+        <translation>Otomatik kayıt</translation>
     </message>
     <message>
-        <source>System pointer</source>
-        <translation>Sistem imleci</translation>
-    </message>
-    <message>
-        <source>Drawn by the game</source>
-        <translation>Oyunun çizdiği</translation>
+        <source>Replaces the autosave interval in the game&apos;s own options.</source>
+        <translation>Oyunun kendi seçeneklerindeki otomatik kayıt aralığının yerine geçer.</translation>
     </message>
     <message>
         <source>Mouse sensitivity</source>
         <translation>Fare hassasiyeti</translation>
+    </message>
+    <message>
+        <source>For dragging the map with the right mouse button and for the controller pointer. The normal pointer follows your desktop settings.</source>
+        <translation>Haritayı sağ fare düğmesiyle sürüklerken ve oyun kumandasının imleci için geçerlidir. Normal imleç masaüstü ayarlarını izler.</translation>
     </message>
     <message>
         <source>Moving around the city</source>
@@ -944,18 +956,6 @@ The earlier folder is no longer there: %2</source>
         <translation>
             <numerusform>Her %n dakikada bir</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>Kapalı</translation>
-    </message>
-    <message>
-        <source>Extra automatic saves</source>
-        <translation>Ek otomatik kayıtlar</translation>
-    </message>
-    <message>
-        <source>In addition to the autosave in the game&apos;s own options.</source>
-        <translation>Oyunun kendi seçeneklerindeki otomatik kayda ek olarak.</translation>
     </message>
     <message>
         <source>Start</source>
@@ -1303,6 +1303,10 @@ Bulunduğu sürücüyü bağlayıp yeniden başlat veya oyunu aşağıdan içe a
     <message>
         <source>This version of the game is not supported</source>
         <translation>Oyunun bu sürümü desteklenmiyor</translation>
+    </message>
+    <message>
+        <source>Open the launcher and choose Repair to restore the files.</source>
+        <translation>Dosyaları geri yüklemek için başlatıcıyı aç ve Onar&apos;ı seç.</translation>
     </message>
 </context>
 <context>

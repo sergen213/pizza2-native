@@ -5,11 +5,11 @@
 #include "core/paths.h"
 
 namespace pc2::launcher {
-// One running pizza2-native. The game reads its settings from the config file; nothing is passed but --skip-launcher.
+// One running pizza2-native. The game reads its settings from the config file.
 class GameRunner : public QObject {
     Q_OBJECT
 public:
-    GameRunner(Paths, std::filesystem::path binary, QObject* parent = nullptr);
+    GameRunner(Paths, std::filesystem::path binary, QStringList arguments, QObject* parent = nullptr);
     void start();
     bool running() const { return process_.state() != QProcess::NotRunning; }
 
@@ -22,6 +22,7 @@ private:
     QString failure_detail() const;
     Paths paths_;
     std::filesystem::path binary_, output_file_;
+    QStringList arguments_;
     QProcess process_;
 };
 } // namespace pc2::launcher

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Builds the private high-resolution art pack in .local/art. See `art.py --help`; needs numpy, scipy, opencv."""
 import argparse
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pc2art import assets, fonts, generate, ground, pack, scenes, upscale, wide          # noqa: E402
+from pc2art import assets, fonts, generate, ground, pack, pieces, scenes, upscale, wide          # noqa: E402
 
 
 def order(i):
@@ -24,7 +25,7 @@ def det(args):
 def gen(args):
     if args.again:
         generate.judge_again()
-    generate.run(args.group, args.workers)
+    generate.run(args.group, args.workers, scope=re.compile(""))
 
 
 def scene(args):
@@ -46,9 +47,20 @@ def city(args):
 
 
 def build(args):
+    if args.variants:
+        generate.restore_variants()
     pack.build()
     if args.verify:
         pack.verify()
+
+
+def ui(args):
+    """Everything the shipped pack needs."""
+    if args.again:
+        generate.judge_again()
+    generate.run(None, args.workers)
+    pieces.run(args.workers)
+    pieces.sidebar(args.workers)
 
 
 def main():
@@ -75,7 +87,12 @@ def main():
     sub.add_parser("fonts", help="glyphs from fitted outlines").set_defaults(run=lambda a: fonts.run())
     c = sub.add_parser("pack", help="write .local/art/pack")
     c.add_argument("--verify", action="store_true")
+    c.add_argument("--variants", action="store_true", help="first derive all colour variants again from their masters")
     c.set_defaults(run=build)
+    c = sub.add_parser("ui", help="interface art: sheets, assemblies, pictograms, sidebar")
+    c.add_argument("--workers", type=int, default=6)
+    c.add_argument("--again", action="store_true", help="first judge all finished sheets with the current gate")
+    c.set_defaults(run=ui)
     a = p.parse_args()
     a.run(a)
 

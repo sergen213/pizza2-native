@@ -50,7 +50,7 @@ class Sheet:
         c = np.full((self.side[1], self.side[0], 3), MATTE, np.float32)
         for k in self.cells:
             w, h = k.size()
-            big = U.read(U.cached(k.img.hash)) if not self.extra.get("plain") else None
+            big = finest(k.img) if not self.extra.get("plain") else None
             if big is None:
                 big = cv2.resize(premultiply(k.rgba()), (w, h), interpolation=cv2.INTER_CUBIC)
             else:
@@ -68,6 +68,11 @@ class Sheet:
         if self.strict:
             notes += "\n- IMPORTANT: an earlier attempt moved or redrew objects. Trace the template exactly, line by line, like an overlay that must match it pixel for pixel."
         return COMMON.format(what=what, matte=matte, notes=("- " + notes) if notes else "")
+
+
+def finest(img):
+    """The upscaled source; assemblies and crops build it from their parts."""
+    return img.det() if hasattr(img, "det") else U.read(U.cached(img.hash))
 
 
 def premultiply(rgba):

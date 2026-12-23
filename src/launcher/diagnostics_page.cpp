@@ -30,7 +30,7 @@ public:
         banner_ = new Banner;
         body->addWidget(banner_);
         auto* tests = new Card(tr("Self-test"));
-        tests->body->addWidget(text_label(tr("Checks the game files, graphics, sound and input on this computer. Every result is shown as the game reports it."), "muted"));
+        tests->body->addWidget(text_label(tr("Checks the game files, graphics, sound and the save folder on this computer. Every result is shown as the game reports it."), "muted"));
         self_test_ = button(tr("Run self-test"), "diagnostics", true);
         self_test_->setObjectName("self_test");
         benchmark_ = button(tr("Run benchmark"));
@@ -123,7 +123,7 @@ private:
         stop_->show();
         stop_->setFocus();
         context_.begin_job();
-        process_ = run_tool(this, context_.services.game_binary, arguments, [this, done = std::move(done)](const ToolResult& r) {
+        process_ = run_tool(this, context_.services.game_binary, context_.game_arguments(arguments), [this, done = std::move(done)](const ToolResult& r) {
             context_.end_job();
             for (auto* b : {self_test_, benchmark_, export_}) b->setEnabled(true);
             bar_->hide();

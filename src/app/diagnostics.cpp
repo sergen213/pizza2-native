@@ -74,7 +74,10 @@ int self_test(const Settings& s, const Paths& paths, const fs::path& json) {
     check(t, "installation_integrity", [&]() -> std::pair<std::string, std::string> {
         if (!have_game) return {"BLOCKED", "no game directory is configured"};
         v = installer::validate(s.game_dir, true);
-        if (!v.ok) return {"FAIL", v.issues.empty() ? "invalid" : v.issues.front().file + ": " + v.issues.front().detail};
+        const auto bad = std::ranges::find_if(v.issues, &installer::ValidationIssue::required);
+        if (bad != v.issues.end()) return {"FAIL", bad->file + ": " + bad->detail};
+        if (!v.issues.empty()) return {"PASS", std::format("playable, but {} other files differ, first {}: {}", v.issues.size(), v.issues.front().file, v.issues.front().detail)};
+        if (!v.ok) return {"FAIL", "invalid"};
         return {v.version.supported ? "PASS" : "FAIL", v.version.label};
     });
     check(t, "resource_archives", [&]() -> std::pair<std::string, std::string> {
@@ -172,7 +175,7 @@ std::string report(const Settings& s, const Paths& paths) {
     r += "\nSettings\n";
     IniFile ini;
     ini.load(paths.config_file());
-    constexpr const char* keys[] = {"display.renderer", "display.window_mode", "display.width", "display.height", "display.aspect", "display.filter", "display.art", "display.vsync", "display.fps_limit", "audio.master", "input.hardware_cursor", "input.edge_scroll", "input.controller", "gameplay.speed_keys", "gameplay.autosave_minutes"};
+    constexpr const char* keys[] = {"display.renderer", "display.window_mode", "display.width", "display.height", "display.aspect", "display.filter", "display.art", "display.vsync", "display.fps_limit", "audio.master", "input.edge_scroll", "input.controller", "gameplay.speed_keys", "gameplay.autosave_minutes"};
     for (const char* k : keys) r += std::format("  {} = {}\n", k, ini.get(k, "(default)"));
     r += "\nLast log\n";
     std::ifstream log(paths.log_file());
@@ -182,6 +185,7 @@ std::string report(const Settings& s, const Paths& paths) {
     // Names of people and mount points do not belong in a report.
     const auto hide = [&](std::string what, std::string_view with) { if (what.size() > 1) for (size_t p = 0; (p = r.find(what, p)) != r.npos; p += with.size()) r.replace(p, what.size(), with); };
     hide(s.game_dir.string(), "<game>");
+    hide(s.save_dir.string(), "<saves>");
     hide(paths.data.string(), "<data>");
     if (const char* home = std::getenv("HOME")) hide(home, "~");
     if (const char* user = std::getenv("USER"); user && std::string_view(user).size() > 2) hide(user, "<user>");

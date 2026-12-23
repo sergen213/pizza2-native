@@ -14,7 +14,6 @@ Start
   --save-dir DIR                saved games
   --config-dir DIR              settings (default $XDG_CONFIG_HOME/pizza2-native)
   --classic | --enhanced        original look, or widescreen and restored art
-  --language CODE               language of the imported resources
   --safe-mode                   OpenGL, windowed, original look; ignores the display settings
 
 Display
@@ -82,7 +81,6 @@ CommandLine parse(int argc, char** argv, Paths& paths, Settings& s) {
         else if (a == "--save-dir") s.save_dir = value(i);
         else if (a == "--classic") s.apply_classic();
         else if (a == "--enhanced") s.apply_enhanced();
-        else if (a == "--language") s.language = value(i);
         else if (a == "--safe-mode") c.safe_mode = true;
         else if (a == "--renderer") {
             const auto v = value(i);

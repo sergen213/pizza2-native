@@ -398,8 +398,9 @@ void ImportWizard::show_result(const installer::Result& result) {
         result_title_->setText(result ? tr("Your game is ready") : error_headline(result.error));
         result_text_->setText(QString::fromStdString(result.installation->version.label) + "\n" + qs(result.installation->game_dir));
     } else if (usable) {
-        result_title_->setText(context_.state.validation.version.supported ? error_headline(installer::Error::InvalidData) : tr("This version of the game is not supported"));
-        result_text_->setText(qs(result.installation->game_dir));
+        const bool damaged = context_.state.condition() == Condition::Damaged;
+        result_title_->setText(damaged ? error_headline(installer::Error::InvalidData) : tr("This version of the game is not supported"));
+        result_text_->setText(qs(result.installation->game_dir) + (damaged && result.installation->managed ? "\n" + tr("Open the launcher and choose Repair to restore the files.") : QString()));
     } else {
         result_title_->setText(error_headline(result.error));
         result_text_->setText(QString::fromStdString(result.message));
@@ -411,7 +412,7 @@ void ImportWizard::show_result(const installer::Result& result) {
     logs_->setVisible(!ok);
     go(Finished);
     if (!ok) mark_step(Working); // the import step is where it stopped
-    (ok ? play_ : usable ? other_ : retry_)->setFocus();
+    (ok ? play_ : usable ? open_launcher_ : retry_)->setFocus();
 }
 
 void ImportWizard::dragEnterEvent(QDragEnterEvent* e) {

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The content gate against a synthetic AppDir and synthetic "original" files."""
 import hashlib
+import json
 from pathlib import Path
 import random
 import sys
@@ -26,6 +27,12 @@ class ContentGate(unittest.TestCase):
         self.put("usr/bin/pizza2-native", ELF)
         self.put("usr/lib/libSDL3.so.0", ELF + b"sdl")
         self.put("usr/share/licenses/sdl3/LICENSE.txt", b"text\n")
+        self.libraries("Zlib", "usr/lib/libSDL3.so.0")
+        self.put("usr/share/doc/pizza2-native/SOURCES.md", b"text\n")
+
+    def libraries(self, licence, *files):
+        data = {"packages": {"sdl3": {"version": "3", "licence": licence, "files": files}}}
+        self.put("usr/share/doc/pizza2-native/bundled-libraries.json", json.dumps(data).encode())
 
     def put(self, name, data):
         path = self.app / name
@@ -89,6 +96,21 @@ class ContentGate(unittest.TestCase):
     def test_link_leaving_the_package(self):
         (self.app / "usr/lib/libx.so").symlink_to("/etc/hostname")
         self.refused("link leaves the package")
+
+    def test_missing_common_licence(self):
+        self.put("usr/share/licenses/x/copyright", b"see /usr/share/common-licenses/LGPL-2.1.\n")
+        self.refused("LGPL-2.1 is referred to but missing")
+        self.put("usr/share/licenses/common/LGPL-2.1", b"text\n")
+        self.assertEqual(self.problems(), [])
+
+    def test_unnamed_licence_and_unlisted_library(self):
+        self.libraries("see copyright")
+        self.refused("sdl3: licence is not named")
+        self.refused("libSDL3.so.0: not in bundled-libraries.json")
+
+    def test_missing_source_list(self):
+        (self.app / "usr/share/doc/pizza2-native/SOURCES.md").unlink()
+        self.refused("SOURCES.md is missing")
 
     def test_no_hashes_at_all(self):
         self.assertTrue(content_gate.check(self.app, hashes=set()))

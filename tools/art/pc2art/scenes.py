@@ -198,10 +198,13 @@ def follow(only=None):
     """Screens that repeat a master's artwork: detail through local colour maps where they fit, deterministic elsewhere."""
     names, state = assets.by_name(), generate.load_state(STATE)
     done = [names[n] for n in MASTERS if state.get(names[n].hash, {}).get("status") == "generated"]
+    side = names["sprites/bg001.spr"]
+    if generate.load_state(ART / "pieces.json").get(side.hash, {}).get("status") == "generated":
+        done.append(side)                 # generated in its own windows, see pieces.sidebar
     source = [(i, canvas(i, keyed(i.rgba()), 1)) for i in done]
     for name in FOLLOW:
         img = names.get(name)
-        if img is None or (only and only not in name):
+        if img is None or img in done or (only and only not in name):
             continue
         lr = canvas(img, keyed(img.rgba()), 1)
         upscale.deterministic([img])
@@ -219,7 +222,8 @@ def follow(only=None):
             m = family.local_map(g, t, both, r=3)
             e = np.abs(family.apply_map(m, g) - t).max(axis=2)
             # flat target areas fit any guide; the guide must also carry detail of the same kind
-            e = cv2.GaussianBlur(e * both + 40 * (1 - both), (0, 0), 2.5)
+            near = cv2.GaussianBlur(both, (0, 0), 2.5)
+            e = np.where(both > 0, cv2.GaussianBlur(e * both, (0, 0), 2.5) / (near + 1e-3), 40)
             gain = np.abs(m.reshape(H, W, 4, 3)[..., :3, :]).sum(axis=2).max(axis=2)
             e = e + 3 * np.clip(gain - 2.5, 0, 4)
             layers.append((e, i, m))

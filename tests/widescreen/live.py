@@ -126,6 +126,20 @@ def check_city(g, check, shots, tag):
 
 
 # ---- restaurants ---------------------------------------------------------------------------------------------------
+def try_cell(g, check, tag, x, y):
+    """Points at a place with a piece of furniture; true if it may be put down there."""
+    game, view = g.gle, g.view
+    g.poke(game + 0x348, -1)
+    g.move(x, y, wait=0.05)
+    col, row = g.i32(game + 0x348), g.i32(game + 0x34C)
+    if col == -1:
+        return False
+    x0, y0 = [s32(q) for q in g.peek(g.u32(view + 0x4C), 2)]
+    cx, cy = x0 + (col - row) * 8 + 8 - g.i32(view + 0x24), y0 + (col + row) * 4 + 8 - g.i32(view + 0x28)
+    check.that(abs(cx - x) <= 24 and abs(cy - y) <= 24, f"{tag}: pointer {x},{y} selects the cell at {cx},{cy}")
+    return True
+
+
 def check_room(g, check, shots, tag):
     left, w, h = g.unpainted()
     check.that(left[0] == 0, f"{tag}: {left} of {w}x{h} not painted")
@@ -133,12 +147,11 @@ def check_room(g, check, shots, tag):
     check.that(c["min_x"] <= c["x"] <= c["max_x"], f"{tag}: camera outside ({c})")
     if shots: g.shot(f"{shots}/{tag}.png")
     g.ui(580, 327)                                     # furniture
-    game, view = g.gle, g.view
-    free = 0
+    game, free = g.gle, 0
     g.wait(0.5)
-    # Every category once, so that pieces of one to four cells are tried.
-    for item, page in enumerate((675, 705, 735, 765)):
-        g.ui(page if page > 675 else 675, 267); g.ui(675, 304)
+    # Chairs and tables; the later pages are empty at the start of a game.
+    for item, page in enumerate((675, 705)):
+        g.ui(page, 267); g.ui(675, 304)
         if g.i32(game + 0x344) == -1:
             continue
         ys = [2, 80 + item * 9, 160 + item * 9, 235 + item * 9, 310 + item * 9, 390 + item * 9, 470 + item * 9, 548]
@@ -146,17 +159,14 @@ def check_room(g, check, shots, tag):
         for y in ys:
             for x in xs:
                 g.move(x, y, wait=0.03)
-            for x in xs[::3]:
-                g.poke(game + 0x348, -1)
-                g.move(x, y, wait=0.08)
-                col, row = g.i32(game + 0x348), g.i32(game + 0x34C)
-                if col != -1:                          # the item may be put down here
-                    free += 1
-                    x0, y0 = [s32(q) for q in g.peek(g.u32(view + 0x4C), 2)]
-                    cx, cy = x0 + (col - row) * 8 + 8 - g.i32(view + 0x24), y0 + (col + row) * 4 + 8 - g.i32(view + 0x28)
-                    check.that(abs(cx - x) <= 24 and abs(cy - y) <= 24, f"{tag}: pointer {x},{y} selects the cell at {cx},{cy}")
+            for x in [x for x in xs if x < w - 36][::3]: # the tabs lie over the right end of the view
+                free += try_cell(g, check, tag, x, y)
                 g.click(x, y, wait=0.05)
         g.click(w // 2, 60, "right", wait=0.2)
+        g.key("Space")
+    if not free:                                       # a small room comes furnished: look for a gap
+        g.ui(705, 267); g.ui(675, 304)
+        free = any(try_cell(g, check, tag, w // 2 - 300 + i % 20 * 31, 200 + i // 20 * 21 + i % 2 * 9) for i in range(300))
         g.key("Space")
     check.that(free > 0, f"{tag}: furniture fits nowhere")
     if shots: g.shot(f"{shots}/{tag}-furniture.png")

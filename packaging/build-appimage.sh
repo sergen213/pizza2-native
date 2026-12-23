@@ -112,6 +112,7 @@ fi
 licences=$appdir/usr/share/licenses
 install -Dm644 "$root/LICENSE" "$licences/pizza2-native/LICENSE"
 install -Dm644 -t "$licences/innoextract" "$build"/innoextract-1.9-linux/license/*
+install -Dm644 -t "$licences/compiled-in" "$root"/packaging/licences/compiled-in/*.txt
 install -Dm644 -t "$licences/appimage-runtime" "$root"/packaging/licences/appimage-runtime/*.txt
 for document in THIRD_PARTY_NOTICES.md README.md; do
     install -Dm644 "$root/$document" "$appdir/usr/share/doc/pizza2-native/$document"
