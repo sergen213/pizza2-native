@@ -132,6 +132,41 @@ ScriptResult run_script(const fs::path& file, const fs::path& out, FrameStore& f
                 sleep(op == "wait_films" ? 140 : 20);
             }
         }
+        else if (op == "wait_clock") { // season 0..3, quarter of an hour 0..95, timeout in seconds
+            int season = 0, quarter = 0, timeout = 240;
+            s >> season >> quarter >> timeout;
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(timeout);
+            for (;;) {
+                if (game_running()) {
+                    const guest::addr c = word(word(kGameLoop) + kWorldClock);
+                    if (std::pair(int(guest::ref<uint8_t>(c + 0x18)), int(guest::ref<uint8_t>(c + 0x19))) >= std::pair(season, quarter)) break;
+                }
+                if (guest::has_exited() || std::chrono::steady_clock::now() > end) return {false, std::format("line {}: the clock was not reached", number)};
+                sleep(20);
+            }
+        } else if (op == "copy") { // a file the game wrote, by its Windows path
+            std::string to;
+            s >> a >> to;
+            const fs::path from = win32::host_path(a, false);
+            std::error_code ec;
+            if (from.empty() || !fs::copy_file(from, out / to, fs::copy_options::overwrite_existing, ec)) return {false, std::format("line {}: {} does not exist", number, a)};
+        } else if (op == "wait_exit") {
+            s >> x;
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(x ? x : 20);
+            while (!guest::has_exited()) if (std::chrono::steady_clock::now() > end) return {false, std::format("line {}: the game did not exit", number)}; else sleep(20);
+            return {true, {}};
+        } else if (op == "chord") { // Ctrl+S and the like
+            std::string mod;
+            s >> mod >> a;
+            const auto m = from_name(mod), k = from_name(a);
+            if (!m || !k) return {false, std::format("line {}: unknown keys {} {}", number, mod, a)};
+            win32::post_key(m->vk, m->scan, m->extended, true, false); sleep(40);
+            win32::post_key(k->vk, k->scan, k->extended, true, false);
+            if (m->vk == 0x11 && k->vk >= 'A' && k->vk <= 'Z') win32::post_control_char(k->vk - 'A' + 1);
+            sleep(60);
+            win32::post_key(k->vk, k->scan, k->extended, false, false); sleep(40);
+            win32::post_key(m->vk, m->scan, m->extended, false, false); sleep(60);
+        }
         else if (op == "quit") { win32::post_close(); return {true, {}}; }
         else return {false, std::format("line {}: unknown command {}", number, op)};
     }

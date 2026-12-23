@@ -14,6 +14,12 @@ def lines(path):
             yield f"wait {round(args[0] * 1000)}"
         elif op == "shot":
             yield f"shot {args[0]}.png"
+        elif op == "type":
+            yield f"text {args[0]}"
+        elif op == "save_copy":
+            yield "copy " + args[0].replace("/", "\\") + " " + args[1]
+        elif op in ("burst", "measure", "latency", "peek"):
+            yield f"# {op} is specific to the reference driver"
         elif op == "drag":
             x0, y0, x1, y1, *button = args
             yield f"drag {x0} {y0} {x1} {y1} 400 {button[0] if button else 'left'}"

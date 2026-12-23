@@ -53,6 +53,10 @@ std::optional<WinKey> from_scancode(SDL_Scancode s) {
     return std::nullopt;
 }
 std::optional<WinKey> from_name(std::string_view n) {
+    // X11 names used by the reference paths.
+    if (n == "Control_L" || n == "Ctrl") n = "Left Ctrl";
+    else if (n == "Alt_L" || n == "Alt") n = "Left Alt";
+    else if (n == "Shift_L" || n == "Shift") n = "Left Shift";
     const SDL_Scancode s = SDL_GetScancodeFromName(std::string(n).c_str());
     return s == SDL_SCANCODE_UNKNOWN ? std::nullopt : from_scancode(s);
 }
