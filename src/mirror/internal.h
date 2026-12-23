@@ -36,6 +36,7 @@ struct Image {
     // Replay only.
     bool decoded = false, opaque = false;
     uint64_t hash = 0;                          // content hash, 0 = malformed
+    uint64_t plain_hash = 0;                    // the same before recolouring
     uint64_t texture = 0;                       // texture cache key
     std::vector<uint16_t> px;                   // 565; pixels with 0 < level < 15 stay 555
     std::vector<uint8_t> level;                 // 0..15, empty when all pixels are opaque
@@ -121,6 +122,7 @@ struct GpuOp {
 };
 struct Side { Handle texture = 0; RectF source, dest; };
 struct Batch {
+    bool reset = false;                         // everything created earlier is void
     std::vector<GpuOp> ops;
     std::vector<SpriteDraw> sprites;
     // State after a Show.

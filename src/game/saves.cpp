@@ -94,9 +94,7 @@ void quick_load(addr game) {
         thiscall(0x482b70, game, {0xfffe7976, ref<addr>(0x582464), ref<addr>(kLoadError), 0});
         return;
     }
-    // What the load page does after success (0x4a0da0): tell the open window, show the note for 7 s.
-    thiscall(0x5301c0, ref<addr>(game + 0x25c), {uint32_t(-0x18689), 0x23, 1});
-    thiscall(0x54adc0, game + 0x304, {ref<addr>(game + 0x25c), 7000});
+    thiscall(0x4850a0, game, {1, 0}); // the city, as after a load from the main menu; leaving the system view ends the pause
     log::info(log::Cat::App, "quick load done");
 }
 } // namespace

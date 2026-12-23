@@ -504,7 +504,7 @@ VulkanCanvas::Target* VulkanCanvas::target_for(VkFormat format) {
     VkPipelineMultisampleStateCreateInfo samples{.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
     samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
     const VkPipelineColorBlendAttachmentState blend{VK_TRUE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_SRC1_COLOR, VK_BLEND_OP_ADD,
-                                                    VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD, 0xf};
+                                                    VK_BLEND_FACTOR_ZERO, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD, 0xf};
     VkPipelineColorBlendStateCreateInfo blends{.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
     blends.attachmentCount = 1;
     blends.pAttachments = &blend;
@@ -844,7 +844,7 @@ VkDescriptorSet VulkanCanvas::allocate_set() {
 void VulkanCanvas::record(VkCommandBuffer cb, const Pass& pass, VulkanImage& target, VkFormat format) {
     const Stream instances = stream(std::max<size_t>(pass.instances.size(), 1) * sizeof(Instance));
     if (!instances.data) return;
-    std::memcpy(instances.data, pass.instances.data(), pass.instances.size() * sizeof(Instance));
+    std::ranges::copy(pass.instances, reinterpret_cast<Instance*>(instances.data));
     const VkBuffer instance_buffer = chunks_[instances.buffer - 1].buffer;
 
     const auto sample = [&](VulkanImage& i) {
@@ -1077,7 +1077,8 @@ bool VulkanCanvas::create_swapchain(int w, int h) {
 bool VulkanCanvas::begin_present(int& w, int& h) {
     int pixel_w = 0, pixel_h = 0;
     window_size(pixel_w, pixel_h);
-    if (SDL_GetWindowFlags(window_) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN) || pixel_w <= 0 || pixel_h <= 0) return false;
+    // SDL_WINDOW_MINIMIZED is not consulted: on Wayland SDL 3.4 leaves it set after the window is back.
+    if (SDL_GetWindowFlags(window_) & SDL_WINDOW_HIDDEN || pixel_w <= 0 || pixel_h <= 0) return false;
     if (!start()) return false;
     for (int attempt = 0; attempt < 3; ++attempt) {
         if (pixel_w != asked_w_ || pixel_h != asked_h_) suboptimal_seen_ = false;

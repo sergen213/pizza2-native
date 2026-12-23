@@ -54,12 +54,21 @@ export DISPLAY
 
 # Sound: a private PipeWire whose only device is a null sink. The policy profile keeps WirePlumber off real hardware.
 if [ -z "${PC2_REF_NO_AUDIO:-}" ] && command -v pipewire-pulse >/dev/null; then
-    { pipewire & wireplumber --profile=policy & pipewire-pulse & } >"$XDG_RUNTIME_DIR/pipewire.log" 2>&1 8>&-
+    pipewire >"$XDG_RUNTIME_DIR/pipewire.log" 2>&1 8>&- &
+    for _ in {1..200}; do [ -S "$XDG_RUNTIME_DIR/pipewire-0" ] && break; sleep 0.05; done
+    { wireplumber --profile=policy & pipewire-pulse & } >>"$XDG_RUNTIME_DIR/pipewire.log" 2>&1 8>&-
     for _ in {1..100}; do
         pactl load-module module-null-sink sink_name=pc2ref rate=44100 channels=2 >/dev/null 2>&1 && break
         sleep 0.05
     done
-    for _ in {1..100}; do pactl set-default-sink pc2ref 2>/dev/null && break; sleep 0.05; done
+    # WirePlumber may still be starting. Wine's sound driver hangs for minutes when it meets a server without a sink.
+    ready=
+    for _ in {1..100}; do
+        pactl set-default-sink pc2ref 2>/dev/null || true
+        [ "$(pactl get-default-sink 2>/dev/null)" = pc2ref ] && { ready=1; break; }
+        sleep 0.05
+    done
+    [ -n "$ready" ] || { cat "$XDG_RUNTIME_DIR/pipewire.log" >&2; echo "reference: no sound server" >&2; exit 77; }
 fi
 
 unset WAYLAND_DISPLAY

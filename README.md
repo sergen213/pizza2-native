@@ -3,7 +3,7 @@
 Runs your own copy of *Pizza Connection 2* (2001, also sold as *Fast Food Tycoon 2*) on 64-bit Linux without Wine or
 Proton. The program from your copy runs directly on the CPU; the Windows functions it needs are replaced by native ones.
 
-**Status: in development, no release yet.** What has been verified is in [TEST_RESULTS.md](TEST_RESULTS.md), what is
+**Status: in development, no release yet.** The original main menu runs; playing has not been verified. What has been verified is in [TEST_RESULTS.md](TEST_RESULTS.md), what is
 missing in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 **No game files are included.** You need the GOG offline installer or an installed copy. Only the GOG version 1.004 is

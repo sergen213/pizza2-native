@@ -54,6 +54,10 @@ class Game:
     def i32(self, at): return s32(self.peek(at)[0])
     def poke(self, at, v): self.ask(f"poke {at:x} {v & 0xffffffff:x}")
 
+    def call(self, function, this, *args):
+        """Runs a thiscall function of the game on its main thread."""
+        return int(self.ask(f"call {function:x} {this:x} " + " ".join(f"{a & 0xffffffff:x}" for a in args)), 16)
+
     @property
     def gle(self): return self.u32(GLE)
 
@@ -132,6 +136,31 @@ class Game:
             self.wait(0.05)
         raise TimeoutError(what)
 
+    # ---- the map
+    def camera(self):
+        """Visible part of the map in map coordinates, the zoom, and the limits set by its picture."""
+        v = self.view
+        z, w, h = self.i32(0x580A50), self.i32(0x571950), self.i32(0x571954)
+        x, y = self.i32(v + 0xE8), self.i32(v + 0xEC)
+        left, top, right, bottom = [s32(q) for q in self.peek(v + 0x2C, 4)]
+        mr, ml, mb, mt = [s32(q) for q in self.peek(v + 0x10168, 4)]
+        return dict(x=x, y=y, w=w, h=h, zoom=z, min_x=left + ml, max_x=right - mr, min_y=top - mt, max_y=bottom + mb,
+                    art_right=self.i32(v + 0x10160))
+
+    def unpainted(self):
+        """Marks the buffer of the map view, waits for a complete redraw, returns (pixels left, l, t, r, b) and its size."""
+        iso = self.u32(0x57C5CC)
+        sprite, w, h = self.u32(iso + 0x2F884), self.i32(0x571950), self.i32(0x571954)
+        data, stride = self.u32(sprite + 0x2C), self.u32(sprite + 6) & 0xFFFF
+        for _ in range(3):  # a redraw may be running while the buffer is being marked
+            self.ask(f"fill {data:x} {stride * h} a7")
+            self.poke(self.view + 0xF4, 1)
+            self.wait(0.35)
+            left = [int(v) for v in self.ask(f"marked {data:x} {w} {h} {stride} a7").split()]
+            if not left[0]:
+                break
+        return left, w, h
+
     # ---- places
     def menu(self):
         while self.u32(SCREEN) == 0:
@@ -143,9 +172,9 @@ class Game:
 
     def free_game(self, city=0):
         self.click(698, 68, wait=0.8)
+        self.click(698, 571, wait=1)
         for _ in range(city):
             self.click(788, 45, wait=0.4)
-        self.click(698, 571, wait=1)
         self.click(698, 571, wait=0)
-        self.until(lambda: self.scene == 1, 120, "city")
+        self.until(lambda: self.scene == 1 and self.view and not self.u32(self.gle + 0x2DC), 240, "city")
         self.wait(1.5)

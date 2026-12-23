@@ -1,0 +1,93 @@
+// Main thread: runs the replay's operations on a Canvas.
+#include "mirror/internal.h"
+#include <chrono>
+#include <unordered_map>
+
+namespace pc2::mirror {
+struct Player::Impl {
+    Canvas& canvas;
+    int scale;
+    std::unordered_map<Handle, TextureId> textures;
+    std::unordered_map<Handle, LayerId> layers;
+    Batch state;                    // of the last Show; ops and sprites unused
+    LayerId composed = 0, result = 0; // composed: the screen with the sprite cursor on it
+    int composed_w = 0, composed_h = 0;
+    double ms = 0;
+
+    void clear() {
+        for (const auto& [h, t] : textures) canvas.destroy_texture(t);
+        for (const auto& [h, l] : layers) canvas.destroy_layer(l);
+        textures.clear(); layers.clear();
+        state = {};
+        result = 0;
+    }
+    TextureId texture(Handle h) const { const auto i = textures.find(h); return i == textures.end() ? 0 : i->second; }
+    LayerId layer(Handle h) const { const auto i = layers.find(h); return i == layers.end() ? 0 : i->second; }
+
+    void run(Batch& b) {
+        if (b.reset) clear();
+        std::vector<SpriteDraw> draws;
+        for (const GpuOp& o : b.ops) switch (o.kind) {
+            case GpuOp::CreateTexture:
+                textures[o.a] = canvas.create_texture(o.rect.w, o.rect.h, o.format, o.flag);
+                [[fallthrough]];
+            case GpuOp::UpdateTexture: canvas.update_texture(texture(o.a), o.rect, o.data.get(), o.stride); break;
+            case GpuOp::DestroyTexture: canvas.destroy_texture(texture(o.a)); textures.erase(o.a); break;
+            case GpuOp::CreateLayer: layers[o.a] = canvas.create_layer(o.rect.w, o.rect.h, scale); break;
+            case GpuOp::DestroyLayer: canvas.destroy_layer(layer(o.a)); layers.erase(o.a); break;
+            case GpuOp::Upload: canvas.upload_layer(layer(o.a), o.rect, o.data.get(), o.stride, PixelFormat::RGB565, o.flag); break;
+            case GpuOp::Copy: if (const LayerId from = layer(o.b)) canvas.copy_layer(layer(o.a), o.x, o.y, from, o.rect); break;
+            case GpuOp::Draw:
+                draws.clear();
+                for (uint32_t i = 0; i < o.count; ++i) {
+                    SpriteDraw d = b.sprites[o.first + i];
+                    if (d.texture && !(d.texture = texture(d.texture))) continue; // never a solid box for a missing image
+                    draws.push_back(d);
+                }
+                canvas.draw(layer(o.a), draws);
+                break;
+            case GpuOp::Show: break;
+        }
+        if (!b.shown) return;
+        b.ops.clear(); b.sprites.clear();
+        state = std::move(b);
+    }
+    void compose() {
+        result = layer(state.screen);
+        const TextureId cursor = state.cursor ? texture(state.cursor) : 0;
+        if (!result || !cursor) return;
+        if (composed_w != state.w || composed_h != state.h) {
+            if (composed) canvas.destroy_layer(composed);
+            composed = canvas.create_layer(composed_w = state.w, composed_h = state.h, scale);
+        }
+        canvas.copy_layer(composed, 0, 0, result, {0, 0, state.w, state.h});
+        SpriteDraw d;
+        d.texture = cursor; d.source = state.cursor_source; d.dest = state.cursor_dest;
+        canvas.draw(composed, {&d, 1});
+        result = composed;
+    }
+};
+
+Player::Player(Canvas& c, int scale) : impl_(new Impl{c, std::max(scale, 1), {}, {}, {}}) { attach(impl_->scale); }
+Player::~Player() {
+    detach();
+    impl_->clear();
+    if (impl_->composed) impl_->canvas.destroy_layer(impl_->composed);
+}
+LayerId Player::update() {
+    auto batches = take_batches();
+    if (batches.empty()) return impl_->result;
+    const auto begin = std::chrono::steady_clock::now();
+    for (Batch& b : batches) impl_->run(b);
+    impl_->compose();
+    impl_->ms += (std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count() - impl_->ms) / 16;
+    return impl_->result;
+}
+int Player::scale() const { return impl_->scale; }
+Stats Player::stats() const { Stats s = recorder_stats(); s.replay_ms = impl_->ms; return s; }
+std::vector<Player::Backdrop> Player::backdrop() const {
+    std::vector<Backdrop> out;
+    for (const Side& s : impl_->state.sides) if (const TextureId t = impl_->texture(s.texture)) out.push_back({t, s.source, s.dest});
+    return out;
+}
+} // namespace pc2::mirror

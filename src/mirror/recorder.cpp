@@ -7,6 +7,7 @@
 #include <atomic>
 #include <chrono>
 #include <unordered_map>
+#include <utility>
 #include <x86intrin.h>
 
 namespace pc2::mirror {
@@ -14,7 +15,7 @@ using guest::addr, guest::ref, guest::ptr;
 namespace {
 struct Site { addr at; const char* name; guest::Handler handler; uint32_t pops, length; uint8_t bytes[10]; addr original = 0; };
 enum Id { kSprite, kGlyph, kPicture, kCopy, kClear, kFill, kSpriteFill, kRotate, kChecker, kSpriteDtor, kAniDtor, kPictureDtor, kCapture, kFilm,
-          kLine, kCanvasFill, kDisc, kBullet, kCursorDraw, kCursorErase, kDrawGame, kRecolour,
+          kLine, kCanvasFill, kDisc, kBullet, kSliderBake, kCursorDraw, kCursorErase, kDrawGame, kRecolour,
           kIsoView, kIsoGround, kIsoSprite, kIsoMode, kIsoCompose, kBake, kBakeBlock, kCount };
 extern Site g_sites[kCount];
 
@@ -32,8 +33,8 @@ constexpr addr kSpriteVtable = 0x55c82c, kBufferWidth = 0x571958, kBufferHeight 
 
 // ---- what is known about guest memory ----------------------------------------------------------------
 struct Variant { addr palette; uint64_t palette_print; ImagePtr image; };
-struct Source { uint64_t print = 0; bool live = false; std::vector<Variant> variants; };
-struct Canvas { int w = 0, h = 0; bool pristine = false; uint16_t color = 0; };
+struct Source { uint64_t print = 0; size_t size = 0; bool live = false; std::vector<Variant> variants; };
+struct Canvas { int w = 0, h = 0; bool pristine = false; uint16_t color = 0; uint64_t captured = 0; /* print of a screen copy */ };
 struct Recolour { int variant; addr master; };
 
 std::mutex g_mutex; // everything below; never held while guest code runs
@@ -125,7 +126,7 @@ ImagePtr image_at(addr owner, addr data, addr palette, const Shape& s) {
     const uint64_t palette_print = palette ? print_palette(palette) : 0;
     if (!source.variants.empty()) {
         const Image& m = *source.variants.front().image;
-        if (m.w != s.w || m.h != s.h || m.flags != s.flags || m.bpp != s.bpp || m.key != s.key || print_bytes(bytes, m.bytes.empty() ? 0 : m.bytes.size()) != source.print)
+        if (m.w != s.w || m.h != s.h || m.flags != s.flags || m.bpp != s.bpp || m.key != s.key || print_bytes(bytes, source.size) != source.print)
             source.variants.clear();
     }
     for (Variant& v : source.variants)
@@ -133,10 +134,10 @@ ImagePtr image_at(addr owner, addr data, addr palette, const Shape& s) {
     auto m = std::make_shared<Image>();
     m->w = s.w; m->h = s.h; m->flags = s.flags; m->bpp = s.bpp; m->key = s.key; m->glyph = s.glyph; m->guest = data;
     if (source.variants.empty()) {
-        const size_t n = s.glyph ? glyph_size(bytes, s.w, s.h) : encoded_size(bytes, s.w, s.h, s.flags, s.bpp, s.key);
-        m->bytes.assign(bytes, bytes + n);
-        source.print = print_bytes(bytes, n);
-    } else m->bytes = source.variants.front().image->bytes;
+        source.size = s.glyph ? glyph_size(bytes, s.w, s.h) : encoded_size(bytes, s.w, s.h, s.flags, s.bpp, s.key);
+        source.print = print_bytes(bytes, source.size);
+    }
+    m->bytes.assign(bytes, bytes + source.size);
     if (palette) {
         std::memcpy(m->palette.data(), ptr(palette), 512);
         m->palette_565 = ref<uint8_t>(palette + 0x204) != 0;
@@ -196,7 +197,7 @@ addr target_of(Ctx c) {
         if (g_iso_canvas == p) g_iso_canvas = 0;
         g_canvases[p] = {c.w(), c.h(), false, 0};
         push_base(p, c.w(), c.h(), c.pitch());
-    } else settle(p, it->second);
+    } else { it->second.captured = 0; settle(p, it->second); }
     return p;
 }
 Box bounds(Ctx c) { return c.clip() & Box{0, 0, c.w(), c.h()}; }
@@ -222,6 +223,8 @@ void push_stamp(addr target, Ctx c, Box b, uint16_t color) {
 // Draws `source` (a canvas, the iso canvas or anything else in 16-bit raw form). Returns false when it is unknown. Lock held.
 bool push_surface(addr target, Ctx c, addr source, int x, int y, Box clip, int key) {
     if (const auto it = g_canvases.find(source); it != g_canvases.end()) {
+        const Canvas& k = it->second;
+        if (k.captured && k.captured != (print_bytes(ptr<uint8_t>(source), size_t(k.w) * size_t(k.h) * 2) | 1)) { drop(source); return false; } // 0x406910 turns its copy grey
         settle(source, it->second);
         Cmd& cmd = push(Cmd::Surface, target);
         cmd.source = source; cmd.x = x; cmd.y = y; cmd.clip = clip; cmd.key = key;
@@ -413,6 +416,12 @@ void round_shape(Id id, guest::Call& c, uint16_t color) { // (ctx, x, y, radius,
 void h_disc(guest::Call& c) { round_shape(kDisc, c, uint16_t(c.args[4])); }           // 0x53e5a0 cdecl
 void h_bullet(guest::Call& c) { round_shape(kBullet, c, color_565(c.args[4])); }      // 0x52d1c0 stdcall
 
+void h_slider_bake(guest::Call& c) { // 0x52a440 mixes drawing with pixel loops: use the finished sprite as it is
+    original(kSliderBake, c);
+    Locked l;
+    if (const addr sprite = ref<addr>(c.r.ecx + 0x344)) drop(ref<addr>(sprite + 0x2c));
+}
+
 // ---- lifetime ------------------------------------------------------------------------------------------------
 void h_rotate(guest::Call& c) { original(kRotate, c); Locked l; drop(ref<addr>(c.r.ecx + 0x30)); }
 void h_checker(guest::Call& c) { const addr s = c.r.ecx; original(kChecker, c); Locked l; drop(ref<addr>(s + 0x2c)); drop(ref<addr>(s + 0x30)); }
@@ -449,7 +458,7 @@ void h_capture(guest::Call& c) { // 0x537390 (ctx, x, y): the picture becomes a 
     Locked l;
     drop(data);
     if (!ctx.direct_draw() || ctx.pixels() != g_frame || !data || x < 0 || y < 0 || x + w > ctx.w() || y + h > ctx.h()) return;
-    g_canvases[data] = {w, h, false, 0};
+    g_canvases[data] = {w, h, false, 0, print_bytes(ptr<uint8_t>(data), size_t(w) * size_t(h) * 2) | 1};
     Cmd& cmd = push(Cmd::Capture, data);
     cmd.source = g_frame; cmd.x = x; cmd.y = y; cmd.w = w; cmd.h = h;
 }
@@ -511,6 +520,9 @@ void h_iso_view(guest::Call& c) {
     t_iso = true;
     t_iso_cmds.clear();
     t_iso_cycles = 0;
+    // Redraw the whole view, not only the parts the game marked. It misses some changed decorations, which then show
+    // pieces of two pictures; complete frames also spare the replay the row-wise clipping.
+    ref<int>(c.r.ecx + 0xf4) = 1;
     original(kIsoView, c);
     t_iso = false;
 }
@@ -576,6 +588,13 @@ void h_iso_mode(guest::Call& c) { // 0x53b8f0 (ctx, data, palette, x, y, mode, c
 }
 void h_iso_compose(guest::Call& c) { // 0x4ea400
     const addr iso = c.r.ecx;
+    if (t_iso && ref<addr>(iso + 0x2f880)) { // the main thread may show the canvas at any moment from here on
+        const addr canvas = ref<addr>(ref<addr>(iso + 0x2f880) + 0x28);
+        std::lock_guard l(g_mutex);
+        if (g_canvases.erase(canvas)) push(Cmd::Drop, canvas);
+        g_sources.erase(canvas);
+        g_iso_canvas = canvas;
+    }
     original(kIsoCompose, c);
     if (!t_iso) return;
     Timer t;
@@ -602,9 +621,6 @@ void h_iso_compose(guest::Call& c) { // 0x4ea400
         std::lock_guard l(g_mutex);
         b.ground = std::move(g_ground);
         g_ground.clear();
-        if (g_canvases.erase(b.canvas)) push(Cmd::Drop, b.canvas);
-        g_sources.erase(b.canvas);
-        g_iso_canvas = b.canvas;
     }
     submit(std::move(b));
     t.pause();
@@ -670,9 +686,10 @@ Site g_sites[kCount] = {
     {0x5219a0, "canvas_fill", h_canvas_fill, 0x14, 5, {0x83, 0xec, 0x08, 0x53, 0x55}},
     {0x53e5a0, "disc", h_disc, 0, 7, {0x8b, 0x4c, 0x24, 0x10, 0x83, 0xec, 0x3c}},
     {0x52d1c0, "bullet", h_bullet, 0x14, 7, {0x83, 0xec, 0x24, 0x8b, 0x44, 0x24, 0x38}},
+    {0x52a440, "bake_slider", h_slider_bake, 0, 6, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8}},
     {0x51ebf0, "draw_cursor", h_cursor_draw, 0x10, 6, {0x64, 0xa1, 0x00, 0x00, 0x00, 0x00}},
     {0x51eb50, "erase_cursor", h_cursor_erase, 8, 6, {0x83, 0xec, 0x08, 0x56, 0x8b, 0xf1}},
-    {0x526100, "draw_game", h_draw_game, 0, 0, {}},
+    {0x526100, "draw_game", h_draw_game, 0, 7, {0x56, 0x8b, 0xf1, 0x57, 0x83, 0xcf, 0xff}},
     {0x48ce70, "recolour", h_recolour, 0xc, 7, {0x83, 0xec, 0x08, 0x8b, 0x44, 0x24, 0x0c}},
     {0x4ef9e0, "iso_view", h_iso_view, 0x10, 5, {0x83, 0xec, 0x50, 0x53, 0x55}},
     {0x5376b0, "iso_ground", h_iso_ground, 0x18, 6, {0x55, 0x8b, 0xec, 0x83, 0xec, 0x18}},

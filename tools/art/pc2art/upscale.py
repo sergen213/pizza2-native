@@ -1,8 +1,16 @@
-"""Deterministic 4x upscaling: Real-ESRGAN (ncnn) for colour, contour-preserving reconstruction for the silhouette, then
-back-projection, so that averaging the result down gives the original picture again."""
+"""Deterministic 4x upscaling on the GPU: Real-ESRGAN (ncnn, Vulkan) for colour and silhouette, then back-projection, so
+that averaging the result down gives the original picture again. A gate checks every result; Lanczos on the CPU replaces
+the ones that fail.
+
+Tool and weights: https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-ubuntu.zip
+sha256 e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285a40c96, unpacked to .local/art/tools. Never shipped."""
+import contextlib
+import fcntl
+import json
 import re
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 import cv2
@@ -15,6 +23,10 @@ SCALE = 4
 PAD = 12
 TOOL = ART / "tools/realesrgan-ncnn-vulkan"
 CACHE = ART / "det"
+RECORD = ART / "det.jsonl"
+# LINE keeps to the source; PAINT looks sharper but draws scratches and letter-like marks into floors, paving and walls
+# (review/gpu-against-cpu.png), so it only served as a template for generated art.
+PAINT, LINE = "realesrgan-x4plus", "realesr-animevideov3"
 
 # Parts of one object that the engine draws edge to edge. Their contours are widened by a fraction of a pixel, so two
 # anti-aliased edges on the same line leave no gap.
@@ -42,18 +54,18 @@ def grow(x, s=SCALE, how=cv2.INTER_CUBIC):
     return cv2.resize(x, (x.shape[1] * s, x.shape[0] * s), interpolation=how)
 
 
-def back_project(hr, lr, grain=0.35, weight=None, rounds=2):
+def back_project(hr, lr, grain=0.35, weight=None, rounds=2, sigma=1.0):
     """Correct `hr` so its average equals `lr`. Differences at the source's pixel scale (noise, dithering, 5-bit banding)
-    are added only by the share `grain`; wider ones completely. `weight` limits the correction to visible pixels."""
+    are added only by the share `grain`; wider ones (than `sigma` source pixels) completely. `weight` limits the correction to visible pixels."""
     hr = hr.astype(np.float32)
     s = hr.shape[1] // lr.shape[1]
     for _ in range(rounds):
         d = lr - shrink(hr, s)
         if weight is None:
-            soft = cv2.GaussianBlur(d, (0, 0), 1.0)
+            soft = cv2.GaussianBlur(d, (0, 0), sigma)
         else:
             w = weight[..., None] if weight.ndim == 2 else weight
-            soft = cv2.GaussianBlur(d * w, (0, 0), 1.0) / (cv2.GaussianBlur(np.broadcast_to(w, d.shape).astype(np.float32), (0, 0), 1.0) + 1e-3)
+            soft = cv2.GaussianBlur(d * w, (0, 0), sigma) / (cv2.GaussianBlur(np.broadcast_to(w, d.shape).astype(np.float32), (0, 0), sigma) + 1e-3)
         hr = hr + grow(soft + (d - soft) * grain, s)
     return np.clip(hr, 0, 255)
 
@@ -80,7 +92,23 @@ def alpha4(alpha, soft, abutting=False, s=SCALE, big=None):
     return (up * 255 + 0.5).astype(np.uint8)
 
 
-def esrgan(pictures, model="realesrgan-x4plus", side=1500):
+BULK = False          # set by the long pass, which lets everyone else go first
+
+
+@contextlib.contextmanager
+def gpu():
+    """One upscaler at a time: parallel runs only slow each other down. Waiting jobs hold `want` shared; the bulk pass
+    needs it exclusively, so it gets the GPU only when nobody else asks."""
+    with open(ART / "gpu.want", "w") as want, open(ART / "gpu.lock", "w") as lock:
+        fcntl.flock(want, fcntl.LOCK_EX if BULK else fcntl.LOCK_SH)
+        if BULK:
+            fcntl.flock(want, fcntl.LOCK_UN)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        fcntl.flock(want, fcntl.LOCK_UN)
+        yield
+
+
+def esrgan(pictures, model=LINE, side=1500):
     """4x of many small BGR/RGB pictures, packed into sheets because starting the tool costs more than the work."""
     todo = sorted(range(len(pictures)), key=lambda i: -pictures[i].shape[0])
     sheets, places = [], {}
@@ -111,8 +139,9 @@ def esrgan(pictures, model="realesrgan-x4plus", side=1500):
         src.mkdir(), dst.mkdir()
         for n, c in enumerate(canvas):
             cv2.imwrite(str(src / f"{n:05}.png"), c, [cv2.IMWRITE_PNG_COMPRESSION, 1])
-        p = subprocess.run(["nice", str(TOOL), "-i", str(src), "-o", str(dst), "-n", model, "-s", "4", "-m", str(ART / "tools/models"), "-f", "png"],
-                           capture_output=True, text=True)
+        with gpu():
+            p = subprocess.run(["nice", str(TOOL), "-i", str(src), "-o", str(dst), "-n", model, "-s", "4", "-t", "200", "-m", str(ART / "tools/models"), "-f", "png"],
+                               capture_output=True, text=True)
         big = [cv2.imread(str(dst / f"{n:05}.png")) for n in range(len(canvas))]
         if any(b is None for b in big):
             raise RuntimeError("upscaler failed: " + p.stderr[-500:])
@@ -142,6 +171,49 @@ def mask_picture(img):
     return np.repeat(np.pad(a, PAD, mode="edge")[..., None], 3, axis=2).astype(np.float32)
 
 
+def on_cpu(img):
+    """The same steps with Lanczos instead of the model; the fallback and the baseline for comparisons."""
+    return assemble(img, grow(bleed(img.rgba()), SCALE, cv2.INTER_LANCZOS4), alpha=None)
+
+
+def examine(img, rgba):
+    """Gate numbers of a finished 4x picture. colour: mean difference to the source at its own size; ssim: structure at
+    source size; shift: displacement in source pixels; stray: share of pixels far outside the colours around the
+    source pixel, i.e. invented detail; cover: mean silhouette difference."""
+    lr = img.rgba()
+    va = lr[..., 3].astype(np.float32) / 255
+    small = shrink(rgba)
+    a, b = bleed(lr, 0), small[..., :3].astype(np.float32)
+    v = va > 0.6 if (va > 0.6).sum() >= 12 else va > 0
+    if not v.any():
+        return {"colour": 0.0, "ssim": 1.0, "shift": 0.0, "stray": 0.0, "cover": 0.0}
+    d = np.abs(cv2.GaussianBlur(a, (0, 0), 1) - cv2.GaussianBlur(b, (0, 0), 1)).max(axis=2)
+    ga, gb = (cv2.cvtColor(np.clip(x, 0, 255).astype(np.uint8), cv2.COLOR_RGB2GRAY).astype(np.float32) for x in (a, b))
+    mu = lambda x: cv2.GaussianBlur(x, (0, 0), 1.5)
+    ma, mb = mu(ga), mu(gb)
+    ssim = ((2 * ma * mb + 40) * (2 * (mu(ga * gb) - ma * mb) + 60)) / ((ma * ma + mb * mb + 40) * (mu(ga * ga) - ma * ma + mu(gb * gb) - mb * mb + 60))
+    shift = 0.0
+    if v.sum() >= 100 and ga[v].std() > 8:
+        try:
+            _, m = cv2.findTransformECC(ga, gb, np.eye(2, 3, dtype=np.float32), cv2.MOTION_TRANSLATION, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 50, 1e-5), v.astype(np.uint8) * 255, 3)
+            shift = float(np.abs(m[:, 2]).max())
+        except cv2.error:
+            shift = 9.0
+    k = np.ones((5, 5), np.uint8)
+    lo, hi = grow(cv2.erode(a, k), SCALE, cv2.INTER_NEAREST) - 48, grow(cv2.dilate(a, k), SCALE, cv2.INTER_NEAREST) + 48
+    x = rgba[..., :3].astype(np.float32)
+    stray = ((x < lo) | (x > hi)).any(axis=2)[rgba[..., 3] > 128]
+    return {"colour": round(float(d[v].mean()), 2), "ssim": round(float(ssim[v].mean()), 3), "shift": round(shift, 3),
+            "stray": round(float(stray.mean()) if stray.size else 0.0, 4), "cover": round(float(np.abs(va - small[..., 3].astype(np.float32) / 255).mean()), 4)}
+
+
+LIMITS = {"colour": 6.0, "ssim": 0.85, "shift": 0.25, "stray": 0.02, "cover": 0.06}
+
+
+def faults(m):
+    return [k for k, limit in LIMITS.items() if (m[k] < limit if k == "ssim" else m[k] > limit)]
+
+
 def cached(h):
     return CACHE / h[:2] / f"{h}.png"
 
@@ -158,19 +230,50 @@ def read(path):
     return None if a is None else cv2.cvtColor(a, cv2.COLOR_BGRA2RGBA if a.shape[2] == 4 else cv2.COLOR_BGR2RGBA)
 
 
-def deterministic(images, batch_pixels=6_000_000, log=print):
+def note(img, model, m, bad):
+    with open(RECORD, "a") as f:
+        f.write(json.dumps({"hash": img.hash, "name": img.name, "model": model, "faults": bad, **m}) + "\n")
+
+
+def settle(img, rgba, model):
+    """Store the result if it passes the gate, the CPU version otherwise."""
+    m = examine(img, rgba)
+    bad = faults(m)
+    note(img, "cpu" if bad else model, m, bad)
+    write(cached(img.hash), on_cpu(img) if bad else rgba)
+    return bad
+
+
+def deterministic(images, batch_pixels=2_500_000, log=print):
     """Fill the cache for all given pictures; already finished ones are skipped."""
     todo = [i for i in images if not cached(i.hash).exists()]
-    n = 0
+    n = failed = 0
+    start = time.time()
     while n < len(todo):
         batch, pixels = [], 0
-        while n < len(todo) and (not batch or pixels < batch_pixels):
+        while n < len(todo) and (not batch or pixels < batch_pixels) and len(batch) < 1500:
             batch.append(todo[n])
             pixels += (todo[n].w + 2 * PAD) * (todo[n].h + 2 * PAD)
             n += 1
         masks = {i: m for i, img in enumerate(batch) if (m := mask_picture(img)) is not None}
         big = esrgan([bleed(i.rgba()) for i in batch])
-        cover = dict(zip(masks, esrgan(list(masks.values()), "realesr-animevideov3"))) if masks else {}
-        for i, img in enumerate(batch):
-            write(cached(img.hash), assemble(img, big[i], alpha=cover.get(i)))
-        log(f"deterministic: {n}/{len(todo)}", flush=True)
+        cover = dict(zip(masks, esrgan(list(masks.values())))) if masks else {}
+        failed += sum(bool(settle(img, assemble(img, big[i], alpha=cover.get(i)), LINE)) for i, img in enumerate(batch))
+        log(f"{time.strftime('%H:%M:%S')} upscaled {n}/{len(todo)}, {n / (time.time() - start):.1f}/s, {failed} on the CPU", flush=True)
+
+
+def recheck(images):
+    """Gate over results that already exist; the ones that fail are made again."""
+    again = []
+    for i in images:
+        if cached(i.hash).exists():
+            m = examine(i, read(cached(i.hash)))
+            bad = faults(m)
+            if bad:
+                again.append(i)
+                cached(i.hash).unlink()
+                print(f"redo {i.name}: {bad} {m}", flush=True)
+            else:
+                note(i, "kept", m, bad)
+    deterministic(again)
+    return len(again)

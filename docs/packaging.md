@@ -29,7 +29,7 @@ to `pizza2-native`. No library path is exported to child programs.
 
 | Build | glibc | CPU | Use |
 |---|---|---|---|
-| Container | 2.38 with stub programs; the build fails above 2.39 | x86-64 | distribution |
+| Container | 2.38; the build fails above 2.39 | x86-64 | distribution |
 | Directly on CachyOS | 2.43 or newer | x86-64-v3, because CachyOS packages need it | this computer |
 
 `build-in-container.sh` uses podman, docker or bubblewrap, in this order. The bubblewrap path needs no daemon and no

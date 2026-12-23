@@ -1,0 +1,13 @@
+{"about": "Loads a save written by the native build (.local/saves-native) in the original.",
+ "steps": [
+  ["put_save", "saves-native/save_004.piz"],
+  ["include", "_continue"],
+  ["key", "F2"],
+  ["wait", 1.5],
+  ["shot", "restaurant"],
+  ["key", "F4"],
+  ["wait", 1],
+  ["click", 580, 387],
+  ["wait", 0.8],
+  ["shot", "balance"]
+]}

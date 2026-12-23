@@ -165,7 +165,7 @@ bool GlCanvas::init(bool vsync, std::string& error) {
     gl_.Disable(GL_CULL_FACE);
     gl_.Disable(GL_FRAMEBUFFER_SRGB);
     gl_.Enable(GL_BLEND);
-    gl_.BlendFuncSeparate(GL_ONE, GL_SRC1_COLOR, GL_ONE, GL_ZERO);
+    gl_.BlendFuncSeparate(GL_ONE, GL_SRC1_COLOR, GL_ZERO, GL_ONE);
     gl_.ClearColor(0, 0, 0, 1);
     set_vsync(vsync);
     stats_.backend = "opengl";
@@ -452,7 +452,7 @@ bool GlCanvas::still_there() {
 bool GlCanvas::begin_present(int& w, int& h) {
     if (!still_there()) return false;
     window_size(w, h);
-    if (SDL_GetWindowFlags(window_) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN) || w <= 0 || h <= 0) return false;
+    if (SDL_GetWindowFlags(window_) & SDL_WINDOW_HIDDEN || w <= 0 || h <= 0) return false;
     return start();
 }
 

@@ -64,7 +64,7 @@ bool run(Backend backend, int frames, int only) {
     const RendererStats info = canvas.stats();
     std::printf("%s (%s), window %dx%d, layers %dx%d, %.0f MB of images\n", info.backend.c_str(), info.device.c_str(), w, h, kGuestW * kScale,
                 kGuestH * kScale, double(info.texture_bytes) / 1e6);
-    std::printf("  %-44s %9s %9s %9s %9s %6s\n", "", "CPU ms", "CPU p99", "GPU ms", "frame ms", "draws");
+    std::printf("  %-34s %8s %8s %8s %8s %10s %10s %6s\n", "", "CPU ms", "CPU p99", "GPU ms", "GPU p99", "frame p50", "frame p99", "draws");
     const Scene scenes[] = {{"present only", 0, false, false, false},
                             {"full guest upload", 0, true, false, false},
                             {"full guest upload, smooth", 0, true, true, false},
@@ -73,8 +73,8 @@ bool run(Backend backend, int frames, int only) {
                             {"upload + 3000 sprites + copies", kSprites, true, false, true}};
     for (const Scene& s : scenes) {
         if (only >= 0 && &s != &scenes[only]) continue;
-        std::vector<double> cpu, gpu;
-        const auto start = Clock::now();
+        std::vector<double> cpu, gpu, frame;
+        auto last = Clock::now();
         for (int i = 0; i < frames + 20; ++i) {
             SDL_Event e;
             while (SDL_PollEvent(&e)) {}
@@ -87,12 +87,16 @@ bool run(Backend backend, int frames, int only) {
             }
             const PresentQuad q{.layer = s.copies ? primary : back, .source = {0, 0, kGuestW, kGuestH}, .dest = {0, 0, float(w), float(h)}};
             canvas.present({&q, 1});
+            const auto now = Clock::now();
+            const double wall = std::chrono::duration<double, std::milli>(now - last).count();
+            last = now;
             if (i < 20) continue; // warm up
+            frame.push_back(wall);
             cpu.push_back(thread_ms() - t0);
             gpu.push_back(canvas.stats().gpu_ms);
         }
-        const double total = std::chrono::duration<double, std::milli>(Clock::now() - start).count() / (frames + 20);
-        std::printf("  %-44s %9.3f %9.3f %9.3f %9.3f %6u\n", s.name, percentile(cpu, 0.5), percentile(cpu, 0.99), percentile(gpu, 0.5), total,
+        std::printf("  %-34s %8.3f %8.3f %8.3f %8.3f %10.3f %10.3f %6u\n", s.name, percentile(cpu, 0.5), percentile(cpu, 0.99),
+                    percentile(gpu, 0.5), percentile(gpu, 0.99), percentile(frame, 0.5), percentile(frame, 0.99),
                     canvas.stats().draws);
     }
     c.canvas.reset();

@@ -1,0 +1,8 @@
+add_executable(test_save_format test_save_format.cpp)
+target_link_libraries(test_save_format PRIVATE pc2_game GTest::gtest_main)
+gtest_discover_tests(test_save_format)
+
+# Runs the real game without a window; skipped unless PC2_GAME_DIR names an installation. One session per process.
+add_executable(test_live_game test_live_game.cpp)
+target_link_libraries(test_live_game PRIVATE pc2_app GTest::gtest)
+gtest_discover_tests(test_live_game PROPERTIES TIMEOUT 120 LABELS "live" RUN_SERIAL TRUE)

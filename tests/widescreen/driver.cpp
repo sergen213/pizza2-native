@@ -9,6 +9,7 @@
 #include "game/game.h"
 #include "runtime/guest.h"
 #include "win32/host.h"
+#include <algorithm>
 #include <cstdio>
 #include <iostream>
 #include <sstream>
@@ -26,6 +27,25 @@ struct Host : win32::Host {
     int message_box(std::string_view t, std::string_view, uint32_t) override { log::warn(log::Cat::App, "message box: {}", t); return 1; }
 } host;
 
+// "call" requests run on the game's main thread between two frames (0x526100, called once per tick without a lock).
+struct Request { uint32_t function, self; std::vector<uint32_t> args; uint32_t result = 0; };
+std::atomic<Request*> request{nullptr};
+guest::addr draw_game = 0;
+void on_draw_game(guest::Call& c) {
+    if (Request* r = request.load()) {
+        std::vector<uint32_t>& a = r->args;
+        a.resize(6);
+        switch (a.back()) { // number of arguments, stored behind them
+        case 0: r->result = guest::thiscall(r->function, r->self); break;
+        case 1: r->result = guest::thiscall(r->function, r->self, {a[0]}); break;
+        case 2: r->result = guest::thiscall(r->function, r->self, {a[0], a[1]}); break;
+        default: r->result = guest::thiscall(r->function, r->self, {a[0], a[1], a[2]}); break;
+        }
+        request = nullptr;
+    }
+    guest::thiscall(draw_game, c.r.ecx);
+}
+
 bool start(const std::filesystem::path& game_dir, const std::filesystem::path& save_dir, int width, std::string& error) {
     win32::Options o;
     o.game_dir = game_dir; o.overlay_dir = save_dir; o.registry_file = save_dir / "registry.ini";
@@ -36,7 +56,11 @@ bool start(const std::filesystem::path& game_dir, const std::filesystem::path& s
     if (!guest::load_module(*bink, true, error)) return false;
     const auto game = guest::load_module(*exe, false, error);
     if (!game) return false;
+    Settings settings;
+    game::install_timing(settings);
+    game::install_saves(settings);
     if (width) game::install_widescreen(width);
+    draw_game = guest::hook(0x526100, "test requests", on_draw_game, 0, 7);
     return guest::start_main(*game, 0x100000, error);
 }
 bool readable(uint32_t a, uint32_t words) { // a probe that cannot fault: the kernel copies
@@ -76,6 +100,34 @@ int main(int argc, char** argv) {
             if (!readable(at, n)) reply = "fault";
             else { reply.clear(); for (uint32_t i = 0; i < n; ++i) reply += std::format("{:x} ", guest::ref<uint32_t>(at + i * 4)); }
         } else if (op == "poke") { uint32_t at = 0, v = 0; s >> std::hex >> at >> v; if (readable(at, 1)) guest::ref<uint32_t>(at) = v; else reply = "fault"; }
+        else if (op == "fill" || op == "count") { // address, bytes, value: marks a buffer, counts what is still marked
+            uint32_t at = 0, n = 0, v = 0; s >> std::hex >> at >> std::dec >> n >> std::hex >> v;
+            if (!readable(at, n / 4)) reply = "fault";
+            else if (op == "fill") std::memset(guest::ptr(at), int(v), n);
+            else reply = std::to_string(std::count(guest::ptr<uint8_t>(at), guest::ptr<uint8_t>(at) + n, uint8_t(v)));
+        } else if (op == "marked") { // address, width, height, stride, value: rows and columns of 3-byte pixels still marked
+            uint32_t at = 0, w = 0, h = 0, stride = 0, v = 0; s >> std::hex >> at >> std::dec >> w >> h >> stride >> std::hex >> v;
+            uint32_t n = 0, l = w, r = 0, t = h, b = 0;
+            if (!readable(at, h * stride / 4)) reply = "fault";
+            else {
+                for (uint32_t y = 0; y < h; ++y)
+                    for (uint32_t x = 0; x < w; ++x)
+                        if (const uint8_t* p = guest::ptr<uint8_t>(at + y * stride + x * 3); p[0] == v && p[1] == v && p[2] == v) { ++n; l = std::min(l, x); r = std::max(r, x + 1); t = std::min(t, y); b = std::max(b, y + 1); }
+                reply = std::format("{} {} {} {} {}", n, l, t, r, b);
+            }
+        }
+        else if (op == "call") { // function, this, up to 3 arguments
+            Request r;
+            s >> std::hex >> r.function >> r.self;
+            for (uint32_t v; s >> v;) r.args.push_back(v);
+            const uint32_t n = uint32_t(r.args.size());
+            r.args.resize(6); r.args[5] = n;
+            request = &r;
+            while (request.load() && !guest::has_exited()) nap(1);
+            reply = std::format("{:x}", r.result);
+        } else if (op == "quicksave") game::request_quick_save();
+        else if (op == "quickload") game::request_quick_load();
+        else if (op == "speed") { double v = 1; s >> v; game::set_speed(v); }
         else if (op == "shot") {
             s >> a; app::Picture p;
             if (!host.frames.take(p) || !app::save_picture(p, a)) reply = "failed";

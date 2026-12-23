@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pc2art import assets, upscale          # noqa: E402
+from pc2art import assets, fonts, generate, ground, pack, scenes, upscale, wide          # noqa: E402
 
 
 def order(i):
@@ -14,8 +14,36 @@ def order(i):
 
 
 def det(args):
+    upscale.BULK = True
     every = sorted((i for i in assets.images().values() if not i.name.startswith("backgrounds/") and args.only in i.name), key=order)
+    if args.recheck:
+        upscale.recheck(every)
     upscale.deterministic(every)
+
+
+def gen(args):
+    generate.run(args.group, args.workers)
+
+
+def scene(args):
+    scenes.masters(args.workers, only=args.only)
+    scenes.singles(args.workers)
+    scenes.follow(only=args.only)
+
+
+def surround(args):
+    wide.run(args.only, args.workers)
+
+
+def city(args):
+    upscale.BULK = True
+    ground.run()
+
+
+def build(args):
+    pack.build()
+    if args.verify:
+        pack.verify()
 
 
 def main():
@@ -23,7 +51,25 @@ def main():
     sub = p.add_subparsers(required=True)
     c = sub.add_parser("det", help="deterministic 4x of everything except the city ground")
     c.add_argument("--only", default="", help="substring of the name")
+    c.add_argument("--recheck", action="store_true", help="first run the gate over existing results and redo failures")
     c.set_defaults(run=det)
+    c = sub.add_parser("gen", help="GPT Image 2 restoration of small art, checked and resumable")
+    c.add_argument("group", nargs="*", help="groups to run; all when omitted")
+    c.add_argument("--workers", type=int, default=6)
+    c.set_defaults(run=gen)
+    c = sub.add_parser("scenes", help="full-screen backgrounds")
+    c.add_argument("--only")
+    c.add_argument("--workers", type=int, default=4)
+    c.set_defaults(run=scene)
+    c = sub.add_parser("wide", help="outpainted surroundings of the 4:3 screens")
+    c.add_argument("--only")
+    c.add_argument("--workers", type=int, default=4)
+    c.set_defaults(run=surround)
+    sub.add_parser("ground", help="city ground pictures at 2x").set_defaults(run=city)
+    sub.add_parser("fonts", help="glyphs from fitted outlines").set_defaults(run=lambda a: fonts.run())
+    c = sub.add_parser("pack", help="write .local/art/pack")
+    c.add_argument("--verify", action="store_true")
+    c.set_defaults(run=build)
     a = p.parse_args()
     a.run(a)
 

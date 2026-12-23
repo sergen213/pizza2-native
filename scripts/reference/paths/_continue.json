@@ -1,0 +1,14 @@
+{"about": "Loads the first entry of the main menu's list and shows it after one and after six seconds.",
+ "steps": [
+  ["include", "_menu"],
+  ["click", 698, 110],
+  ["wait", 0.8],
+  ["shot", "list"],
+  ["click", 692, 285],
+  ["wait_game"],
+  ["clock"],
+  ["wait", 1],
+  ["shot", "loaded"],
+  ["wait", 5],
+  ["clock"]
+]}

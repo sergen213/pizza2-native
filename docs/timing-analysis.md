@@ -2,7 +2,8 @@
 
 Target: GOG 1.004 `fastfood2.exe` (see `executable-versions.md`). Addresses and bytes were read from the file.
 "Emulated" = the original machine code ran in Unicorn with a fake clock (synthetic objects, no game data).
-"Inferred" = follows from the code, not run.
+"Live" = measured in the running native build. "Inferred" = follows from the code, not run.
+Implementation: `src/game/timing.cpp`, `src/game/input.cpp`. Live results: section 9.
 
 ## 1. Summary
 
@@ -151,7 +152,7 @@ All single-byte operands unless noted. Verified original bytes:
 | Address | Original | New | Effect | Safe |
 |---|---|---|---|---|
 | 0x481713 | `53` (in `6A 53`) | `10` (16 ms), `08` (8 ms) | iso redraw period. Signed byte: 1..127 | yes, with the next row |
-| 0x4EE308 | `3C` (in `83 F8 3C`) | `0C` for 16 ms, `06` for 8 ms | keeps the decoration probability per second: 59 × period / 83, + 1 | cosmetic |
+| 0x4EE308 | `3C` (in `83 F8 3C`) | `0C` for 16 ms, `07` for 8 ms | keeps the decoration probability per second: round(59 × period / 83) + 1 | cosmetic |
 | 0x404E48 | `14` (in `6A 14`) | `01` | main loop waits 1 ms instead of 20: faster input and menus | yes, all users are time-based; costs CPU |
 | 0x40537D | `0A` (in `6A 0A`) | `01` | the same in the main menu | yes |
 | 0x404196, 0x4041B1 | `E8 35 A8 0C 00`, `E8 1A A8 0C 00` | five `90` | skip the two intro movies (cdecl, the caller cleans the stack at 0x4041CB) | yes |
@@ -159,13 +160,13 @@ All single-byte operands unless noted. Verified original bytes:
 
 Do **not** touch 0x55C4C8 (the double 1000.0), 0x403C73 (250 ms limit) or the entity period 0x482596 at 1×.
 
-Recommended order for the native host:
+What the native build does: the period is 16 ms and is written into the timer record (+8) from inside the redraw
+callback, which owns the timer list; the decoration threshold follows. The byte at 0x481713 stays 83 and only delays the
+first redraw. The 20 ms and 10 ms loop waits stay as well, but end at once when input arrives (`input-analysis.md`).
+Presentation runs on the main thread from the last complete picture and never blocks the guest.
 
-1. Keep 83 ms first and compare against the reference; then lower the period as an option.
-2. Present on the main thread at the display rate from the last complete guest frame. Never block the guest.
-3. For smooth walkers, interpolate sprite positions on the canvas. The true step interval and next step time are in the
-   sprite record (+0x3A, +4). Interpolation adds up to one step (83 ms) of visual delay and must not be written back.
-4. Instead of a shorter 0x404E48 wait, wake `WaitForMultipleObjects` when input is queued (`input-analysis.md`).
+Smoother walking needs sprite positions interpolated on the canvas. The step interval and next step time are in the
+sprite record (+0x3A, +4). This adds up to one step (83 ms) of visual delay and must not be written back.
 
 ## 6. pc2fix
 
@@ -191,25 +192,22 @@ Recommended order for the native host:
 Step intervals are whole milliseconds: 83 ms / 8 gives 10 instead of 10.4 (4 % fast), and sprites keep their old
 interval until their next animation starts.
 
-## 7. Speed control for the native host
+## 7. Speed control
 
-Give the simulation its own clock instead of editing constants:
+`game::set_speed()` scales one game clock, `base + (t − t0) × speed`, continuous across changes. The import slots of
+`timeGetTime`, `Sleep` and the wait functions point to replacements that look at the return address:
 
-* `virtual(t) = base + (t − t0) × speed`, monotonic, `base` and `t0` renewed when the speed changes. Speed 0 is not
-  needed: use the game's pause (0x488CC0 / 0x488D20).
-* The `timeGetTime` thunk returns virtual time when the return address belongs to the timer, clock, AI or movement
-  rows of section 3, and real time otherwise. Movement must be included at every site: sprite records created by the
-  main thread are compared with times read on the timer thread.
-* Divide the timeouts of 0x403CA5, 0x4DD39D, 0x4DD33D and 0x4F7130 by the speed, in slices of at most 50 ms so that a
-  speed change acts at once.
-* Leave interface, scrolling, seeds and sound on real time.
-* The redraw callback is on the same timer. Multiply its period (record of 0x485120, +8) by the speed to keep the real
-  redraw rate.
-* Autosave: the 60 s counter is inside the clock thread and would follow virtual time (more frequent saves in real
-  time). To keep real minutes return real time to 0x4DD316, 0x4DD343, 0x4DD349, 0x4DD3B8 and 0x4DD3BE.
-* Limit: ticks are dropped when a redraw takes longer than 200 ms / speed. Measure, and offer only speeds that hold.
+* Game time: timers 0x403C5B, 0x403C92; world clock 0x4DD30F, 0x4DD379, 0x4DD38E; computer players 0x4F70C4, 0x4F710D,
+  0x4F713C; movement 0x4D35C1, 0x4F2717, 0x507900, 0x507A4D, 0x507B0B, 0x534191, 0x534201.
+* Waits in game time: 0x403CAB, 0x4DD3A3, 0x4F7136. They sleep in slices of at most 50 ms, so a change acts at once.
+* Real time: everything else. The autosave minute inside the clock thread (0x4DD318, 0x4DD345, 0x4DD34B, 0x4DD3BA,
+  0x4DD3C0) stays real too.
+* The redraw period is multiplied by the speed, because its timer runs on game time.
 
-This scales clock, entities, walking and AI by the same factor, so balance is kept. Not yet run in the game.
+Clock, entities, walking and computer players therefore keep their proportions. Keys 1 to 4 select 1×, 2×, 4×, 8× when
+`speed_keys` is on. They are read in the game's own callback 0x4058D0, which text fields do not pass keys to.
+
+Limit: an entity tick is dropped when a redraw takes longer than 200 ms / speed (25 ms at 8×).
 
 ## 8. Random numbers and reproducibility
 
@@ -222,8 +220,38 @@ A fixed clock value for the five seed sites makes seeds repeatable, but the orde
 lock still depends on scheduling. Bit-identical replays would need a single-threaded scheduler for the guest. Compare
 rates (hours, ticks, distance per second), not exact states.
 
-## 9. Not verified
+## 9. Live measurements
 
-* Nothing here has been measured in the running game; the timer and movement results are emulated functions.
-* Cost of one iso redraw on real hardware, and so the highest usable speed.
-* Whether decoration frequency was meant to be per redraw.
+Native build, headless, null sound, Ryzen 7 5700X3D, shared with other jobs. Nominal is one clock step per 3125 ms /
+speed. "Walk" is the mean speed of all walkers and cars that stayed on one path leg.
+
+Berlin, new free game, about 19 s per row:
+
+| Period, speed | Clock / nominal | Redraws/s | Redraw mean, max ms | Entity ticks/s | AI turns/s | Walk px/s | CPU of one core |
+|---|---|---|---|---|---|---|---|
+| 83 ms, 1× | 1.0001 | 12.0 | 2.9, 13 | 5.00 | 9.95 | 22.6 | 3.7 % |
+| 16 ms, 1× | 1.0000 | 62.5 | 1.7, 9 | 5.00 | 10.00 | 22.6 | 13.0 % |
+| 8 ms, 1× | 1.0000 | 124.8 | 3.2, 24 | 5.00 | 9.95 | 23.0 | 28.0 % |
+| 16 ms, 2× | 1.0002 | 62.4 | 4.4, 16 | 10.00 | 19.95 | 45.4 | 17.3 % |
+| 16 ms, 4× | 1.0003 | 62.3 | 7.3, 59 | 19.95 | 39.80 | – | 19.7 % |
+| 16 ms, 8× | 1.0001 | 62.4 | 5.6, 44 | 40.00 | 79.35 | – | 18.4 % |
+| 83 ms, 8× | 1.0001 | 12.0 | 8.3, 22 | 40.00 | 78.10 | – | 8.4 % |
+| 8 ms, 8× | 1.0001 | 123.2 | 4.4, 32 | 40.00 | 79.00 | – | 33.8 % |
+
+Reference save "day one noon" (open restaurant with staff), about 11 s per row: clock 1.0000 to 1.0004 in all nine
+combinations; redraw mean 1.2 to 2.5 ms, maximum 11.6 ms.
+
+| 16 ms period | 1× | 2× | 4× | 8× |
+|---|---|---|---|---|
+| Entity ticks/s | 5.00 | 10.00 | 20.00 | 40.00 |
+| AI turns/s | 10.00 | 20.00 | 39.92 | 79.58 |
+| Walk px/s | 18.5 | 37.8 | 74.5 | 145.5 |
+
+* **All speeds up to 8× hold** in these games. Single redraws above 25 ms occurred while the machine was busy; the tick
+  rate stayed at 40.00. Late games with many large restaurants have not been measured.
+* The walk column has no value where the sampling interval was too long for the speed; the second table sampled in
+  game time.
+* Idle CPU use in the city at 1×: 3.2 % of a core at 83 ms, 16.8 % at 16 ms, 24.5 % at 8 ms.
+* Autosave set to 1 minute at 8×: first file after 60.7 s of real time.
+
+Tests: `tests/game/test_live_game.cpp` (needs `PC2_GAME_DIR`) checks the clock at 1× and 8× within 3 %, and the keys.

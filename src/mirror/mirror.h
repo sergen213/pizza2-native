@@ -25,7 +25,7 @@ namespace pc2::mirror {
 struct Options {
     std::filesystem::path art_dir;                    // may be empty or missing: original pixels only
     int screen_width = 800, screen_height = 600;
-    bool verify = false;                              // log every difference between replay and guest picture
+    bool verify = false;                              // log every difference between replay and guest picture (also: PC2_MIRROR_VERIFY=1)
     std::function<void()> on_ready;                   // worker thread: Player::update() has something new
 };
 // After the game image is loaded and before it starts. Fails without changing anything when the code is not the known version.

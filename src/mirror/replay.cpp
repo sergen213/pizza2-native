@@ -1,0 +1,806 @@
+// Worker thread: replays the recorded drawing at original size (the reference check) and as GPU operations.
+#include "core/log.h"
+#include "mirror/internal.h"
+#include "runtime/guest.h"
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <deque>
+#include <set>
+#include <unordered_map>
+#include <utility>
+#include <variant>
+
+namespace pc2::mirror {
+namespace {
+using clock = std::chrono::steady_clock;
+constexpr size_t kTextureBudget = size_t(1) << 30; // bytes of cached textures before the oldest are dropped
+constexpr size_t kMaxPending = 90;                 // batches kept for a player that does not run
+
+struct Texture {
+    Handle handle = 0;
+    int w = 0, h = 0;
+    size_t bytes = 0;
+    uint64_t used = 0;
+    bool replaced = false;
+};
+struct Surface {                    // a canvas or picture the game draws into
+    int w = 0, h = 0;
+    std::vector<uint16_t> px;       // what it holds at original size
+    uint16_t color = 0;             // before anything in `list`
+    std::vector<Cmd> list;          // what made it, for redrawing at high resolution
+    Handle layer = 0;               // instead of the list: a copy of screen content
+    View view() { return {px.data(), w, h, w}; }
+};
+struct Ground {
+    ImagePtr base;
+    int w = 0, h = 0;
+    std::vector<uint16_t> px;       // with shadows, original size
+    std::vector<uint8_t> shade;
+    std::array<uint16_t, 256> palette{};
+    Handle plain = 0, shades = 0;
+    std::vector<Box> stale;         // areas not yet in the textures
+};
+struct Pending { int turn = 0, recolour = -1; };
+struct Loaded { uint64_t key; formats::Image image; };
+
+struct Queue {
+    std::mutex mutex;
+    std::condition_variable_any wake, drained;
+    std::deque<std::variant<UiBatch, IsoBatch>> work;
+    std::vector<Loaded> loaded;
+    std::vector<std::vector<uint16_t>> spare;
+    int attach = 0;                 // scale of a new player, -1 = detached
+    std::vector<Batch> out;
+    Stats stats;
+} g_queue;
+std::jthread g_thread;
+std::atomic<bool> g_alive = false;
+
+uint32_t light_rgba(uint8_t light) { // average of the 16 dither steps of 0x53c130: colour * (light + dither >> 3) / 32
+    static const std::array<uint32_t, 256> table = [] {
+        const int8_t* dither = guest::ptr<int8_t>(0x574798);
+        std::array<uint32_t, 256> t{};
+        for (int l = 0; l < 256; ++l) {
+            int sum = 0;
+            for (int i = 0; i < 16; ++i) {
+                const int v = l + dither[i];
+                sum += (v > 255 ? 255 : v < 0 ? v + 256 : v) >> 3;
+            }
+            const uint32_t c = uint32_t(std::lround(sum / 16.0 / 32 * 255));
+            t[size_t(l)] = c | c << 8 | c << 16 | 0xff000000u;
+        }
+        return t;
+    }();
+    return table[light];
+}
+
+// Turn: bit 2 swaps the axes first, then bit 0 mirrors x and bit 1 mirrors y.
+template <class T> std::vector<T> turned(const std::vector<T>& in, int w, int h, int turn, int& ow, int& oh) {
+    ow = turn & 4 ? h : w; oh = turn & 4 ? w : h;
+    std::vector<T> out(in.size());
+    for (int y = 0; y < oh; ++y)
+        for (int x = 0; x < ow; ++x) {
+            const int u = turn & 1 ? ow - 1 - x : x, v = turn & 2 ? oh - 1 - y : y;
+            out[size_t(y) * size_t(ow) + size_t(x)] = turn & 4 ? in[size_t(u) * size_t(w) + size_t(v)] : in[size_t(v) * size_t(w) + size_t(u)];
+        }
+    return out;
+}
+int find_turn(const Image& from, const Image& to) {
+    for (int t = 0; t < 8; ++t) {
+        int w, h;
+        if ((t & 4 ? from.h : from.w) != to.w || (t & 4 ? from.w : from.h) != to.h) continue;
+        if (turned(from.px, from.w, from.h, t, w, h) == to.px && (from.level.empty() ? to.level.empty() : turned(from.level, from.w, from.h, t, w, h) == to.level)) return t;
+    }
+    return -1;
+}
+void recolour(formats::Image& m, int variant) { // 0x48ce70 on 8-bit channels
+    for (uint32_t& p : m.rgba) {
+        const uint32_t r = p & 255, g = p >> 8 & 255, b = p >> 16 & 255, m2 = (r + g) / 2;
+        uint32_t x = r, y = g, z = b;
+        switch (variant) {
+        case 0: y = b; break;
+        case 1: y = r; break;
+        case 2: x = g; z = r; break;
+        case 3: x = b; y = r; z = g; break;
+        case 4: x = m2; z = m2; break;
+        case 5: x = b; y = r; z = r; break;
+        case 7: x = b; y = m2; z = m2; break;
+        default: break;
+        }
+        p = (p & 0xff000000u) | x | y << 8 | z << 16;
+    }
+}
+
+class Replay {
+public:
+    explicit Replay(const Options& o) : options_(o) {
+        if (std::getenv("PC2_MIRROR_VERIFY")) options_.verify = true;
+        std::string error;
+        if (!o.art_dir.empty()) {
+            if (art_.open(o.art_dir, [](uint64_t key, formats::Image m) {
+                    { std::lock_guard l(g_queue.mutex); g_queue.loaded.push_back({key, std::move(m)}); }
+                    g_queue.wake.notify_one();
+                }, error)) log::info(log::Cat::Resources, "replacement art: {} images", art_.size());
+            else log::info(log::Cat::Resources, "no replacement art: {}", error);
+        }
+    }
+    void run(std::stop_token stop) {
+        for (;;) {
+            std::variant<UiBatch, IsoBatch> job;
+            std::vector<Loaded> loaded;
+            int attach = 0;
+            bool work = false;
+            {
+                std::unique_lock l(g_queue.mutex);
+                if (!g_queue.wake.wait(l, stop, [] { return !g_queue.work.empty() || !g_queue.loaded.empty() || g_queue.attach; })) return;
+                attach = std::exchange(g_queue.attach, 0);
+                loaded.swap(g_queue.loaded);
+                if (!g_queue.work.empty()) { job = std::move(g_queue.work.front()); g_queue.work.pop_front(); work = true; }
+            }
+            g_queue.drained.notify_all();
+            const auto begin = clock::now();
+            if (attach) restart(attach);
+            for (auto& a : loaded) use_art(std::move(a));
+            if (work) {
+                if (auto* ui = std::get_if<UiBatch>(&job)) frame(*ui);
+                else iso(std::get<IsoBatch>(job));
+            }
+            finish(work ? std::chrono::duration<double, std::milli>(clock::now() - begin).count() : -1);
+        }
+    }
+
+private:
+    // ---- output ------------------------------------------------------------------------------------------
+    GpuOp& op(GpuOp::Kind k, Handle a) { GpuOp& o = out_.ops.emplace_back(); o.kind = k; o.a = a; return o; }
+    void sprite(Handle layer, const SpriteDraw& d) {
+        if (out_.ops.empty() || out_.ops.back().kind != GpuOp::Draw || out_.ops.back().a != layer) {
+            GpuOp& o = op(GpuOp::Draw, layer);
+            o.first = uint32_t(out_.sprites.size());
+        }
+        out_.sprites.push_back(d);
+        ++out_.ops.back().count;
+    }
+    void upload(Handle layer, Box b, std::shared_ptr<const std::vector<uint16_t>> px, size_t offset, int pitch) {
+        GpuOp& o = op(GpuOp::Upload, layer);
+        o.rect = b.rect(); o.flag = true; o.stride = size_t(pitch) * 2;
+        o.data = std::shared_ptr<const void>(px, px->data() + offset);
+    }
+    void upload_view(Handle layer, const View& v, Box b) {
+        auto px = std::make_shared<std::vector<uint16_t>>(size_t(b.w()) * size_t(b.h()));
+        for (int y = 0; y < b.h(); ++y) std::memcpy(px->data() + y * b.w(), v.px + (b.t + y) * v.pitch + b.l, size_t(b.w()) * 2);
+        upload(layer, b, std::move(px), 0, b.w());
+    }
+    Handle new_layer(int w, int h) {
+        const Handle a = ++handles_;
+        op(GpuOp::CreateLayer, a).rect = {0, 0, w, h};
+        return a;
+    }
+    template <class T> Handle new_texture(int w, int h, PixelFormat f, std::shared_ptr<std::vector<T>> px, bool mipmaps) {
+        const Handle a = ++handles_;
+        GpuOp& o = op(GpuOp::CreateTexture, a);
+        o.rect = {0, 0, w, h}; o.format = f; o.flag = mipmaps; o.stride = size_t(w) * sizeof(T);
+        o.data = std::shared_ptr<const void>(px, px->data());
+        return a;
+    }
+    void finish(double ms) {
+        std::unique_lock l(g_queue.mutex);
+        Stats& s = g_queue.stats;
+        if (ms >= 0) s.worker_ms += (ms - s.worker_ms) / 16;
+        if (scale_ > 0 && !g_queue.attach && !out_.ops.empty()) {
+            const bool shown = out_.shown;
+            if (g_queue.out.size() >= kMaxPending) { g_queue.out.clear(); g_queue.attach = scale_; g_queue.wake.notify_one(); } // start over
+            else g_queue.out.push_back(std::move(out_));
+            l.unlock();
+            if (shown && options_.on_ready) options_.on_ready();
+        }
+        out_ = {};
+    }
+    void restart(int scale) {
+        scale_ = scale > 0 ? scale : 0;
+        out_ = {};
+        textures_.clear();
+        texture_bytes_ = 0;
+        for (auto& [a, g] : grounds_) { g.plain = g.shades = 0; g.stale.clear(); }
+        frame_layer_ = iso_layer_ = light_texture_ = 0;
+        iso_canvas_ = 0;
+        if (!scale_) { for (auto& [a, s] : surfaces_) if (s.layer) s.layer = ~0u; return; }
+        out_.reset = true;
+        for (auto& [a, s] : surfaces_) if (s.layer) { s.layer = new_layer(s.w, s.h); upload_view(s.layer, s.view(), {0, 0, s.w, s.h}); }
+        if (!frame_.empty()) {
+            frame_layer_ = new_layer(w_, h_);
+            upload_view(frame_layer_, screen(), {0, 0, w_, h_});
+            show();
+            request_full_redraw();
+        }
+    }
+    View screen() { return {frame_.data(), w_, h_, w_}; }
+
+    // ---- textures ------------------------------------------------------------------------------------------
+    Texture& remember(uint64_t key, Texture t) {
+        t.used = ++ticks_;
+        texture_bytes_ += t.bytes;
+        Texture& slot = textures_[key];
+        if (slot.handle) { op(GpuOp::DestroyTexture, slot.handle); texture_bytes_ -= slot.bytes; }
+        return slot = t;
+    }
+    void trim() {
+        if (texture_bytes_ <= kTextureBudget) return;
+        std::vector<std::pair<uint64_t, uint64_t>> order;
+        for (const auto& [k, t] : textures_) if (t.used < batch_start_) order.push_back({t.used, k});
+        std::sort(order.begin(), order.end());
+        for (const auto& [used, k] : order) {
+            if (texture_bytes_ <= kTextureBudget / 4 * 3) break;
+            const auto it = textures_.find(k);
+            op(GpuOp::DestroyTexture, it->second.handle);
+            texture_bytes_ -= it->second.bytes;
+            textures_.erase(it);
+        }
+    }
+    // Art for an image, directly or through what it was recoloured or rotated from.
+    const std::string* find_art(Image& m, Pending& how) {
+        if (m.glyph) return art_.glyph(m.hash);
+        if (const auto* f = art_.image(m.hash)) return f;
+        if (m.upright) {
+            decode(*m.upright);
+            const std::string* f = find_art(*m.upright, how);
+            if (!f) return nullptr;
+            how.turn = find_turn(*m.upright, m);
+            return how.turn < 0 ? nullptr : f;
+        }
+        if (m.recolour >= 0 && m.plain_hash) { how.recolour = m.recolour; return art_.image(m.plain_hash); }
+        return nullptr;
+    }
+    const Texture& texture_of(Image& m, bool mipmaps) {
+        if (const auto it = textures_.find(m.texture); it != textures_.end()) { it->second.used = ++ticks_; return it->second; }
+        Pending how;
+        if (art_.size())
+            if (const auto* file = find_art(m, how); file && !pending_.contains(m.texture)) { pending_[m.texture] = how; art_.request(m.texture, *file); }
+        const size_t n = size_t(m.w) * size_t(m.h);
+        Texture t{0, m.w, m.h, 0, 0, false};
+        if (m.opaque) {
+            t.handle = new_texture(m.w, m.h, PixelFormat::RGB565, std::make_shared<std::vector<uint16_t>>(m.px), mipmaps);
+            t.bytes = n * 2;
+        } else {
+            auto px = std::make_shared<std::vector<uint32_t>>(n);
+            for (size_t i = 0; i < n; ++i)
+                if (const uint32_t l = m.level[i]) {
+                    const uint16_t c = m.glyph ? 0xffff : l == 15 ? m.px[i] : uint16_t((m.px[i] & 0x7fe0) << 1 | (m.px[i] & 31));
+                    (*px)[i] = (rgba_565(c) & 0xffffff) | l * 17 << 24;
+                }
+            t.handle = new_texture(m.w, m.h, PixelFormat::RGBA8, std::move(px), mipmaps);
+            t.bytes = n * 4;
+        }
+        return remember(m.texture, t);
+    }
+    void use_art(Loaded a) {
+        const auto it = pending_.find(a.key);
+        if (it == pending_.end()) return;
+        if (a.image.rgba.empty()) return; // stays pending, so a broken file is tried only once
+        const Pending how = it->second;
+        pending_.erase(it);
+        if (!scale_) return;
+        if (how.recolour >= 0) recolour(a.image, how.recolour);
+        if (how.turn) { int w, h; a.image.rgba = turned(a.image.rgba, a.image.width, a.image.height, how.turn, w, h); a.image.width = w; a.image.height = h; }
+        const int w = a.image.width, h = a.image.height;
+        Texture t{0, w, h, a.image.rgba.size() * 4, 0, true};
+        t.handle = new_texture(w, h, PixelFormat::RGBA8, std::make_shared<std::vector<uint32_t>>(std::move(a.image.rgba)), true);
+        remember(a.key, t);
+        if (sides_of_.contains(a.key)) { show(); return; }
+        request_full_redraw();
+    }
+
+    // ---- high-resolution drawing -----------------------------------------------------------------------------
+    // Draws cmd moved by dx, dy into a layer. key: transparent colour of the canvas the command belongs to, or -1.
+    void emit(Handle layer, const Cmd& c, int dx, int dy, Box clip, int key) {
+        clip = clip & c.clip.moved(dx, dy);
+        if (clip.empty()) return;
+        SpriteDraw d;
+        d.clip = clip.rect();
+        const auto whole = [&](int w, int h, const Texture& t) {
+            d.texture = t.handle;
+            d.source = {0, 0, float(t.w), float(t.h)};
+            d.dest = {float(c.x + dx), float(c.y + dy), float(w), float(h)};
+            if (t.replaced) ++replaced_;
+        };
+        switch (c.op) {
+        case Cmd::Draw: {
+            if (!c.image->hash) return;
+            whole(c.image->w, c.image->h, texture_of(*c.image, false));
+            break;
+        }
+        case Cmd::Glyph:
+            if (!c.image->hash) return;
+            whole(c.image->w, c.image->h, texture_of(*c.image, false));
+            d.color = rgba_565(c.color);
+            break;
+        case Cmd::Fill:
+            if (key >= 0 && c.color == uint16_t(key)) return;
+            d.color = rgba_565(c.color);
+            d.dest = {float(clip.l), float(clip.t), float(clip.w()), float(clip.h())};
+            d.blend = Blend::Opaque;
+            break;
+        case Cmd::Patch: {
+            Pixels& p = *c.pixels;
+            const int hole = c.key >= 0 ? c.key : key;
+            if (hole < 0) {
+                const std::shared_ptr<const std::vector<uint16_t>> px(c.pixels, &p.px);
+                upload(layer, clip, px, size_t(clip.t - c.y - dy) * size_t(p.w) + size_t(clip.l - c.x - dx), p.w);
+                return;
+            }
+            if (!p.texture) p.texture = ++serial_ | 1ull << 62;
+            auto it = textures_.find(p.texture);
+            if (it == textures_.end()) {
+                auto px = std::make_shared<std::vector<uint32_t>>(p.px.size());
+                for (size_t i = 0; i < p.px.size(); ++i) if (p.px[i] != hole) (*px)[i] = rgba_565(p.px[i]);
+                Texture t{0, p.w, p.h, p.px.size() * 4, 0, false};
+                t.handle = new_texture(p.w, p.h, PixelFormat::RGBA8, std::move(px), false);
+                remember(p.texture, t);
+                it = textures_.find(p.texture);
+            }
+            it->second.used = ++ticks_;
+            whole(p.w, p.h, it->second);
+            break;
+        }
+        case Cmd::Surface: emit_surface(layer, c, dx, dy, clip); return;
+        default: return;
+        }
+        sprite(layer, d);
+    }
+    void emit_surface(Handle layer, const Cmd& c, int dx, int dy, Box clip) {
+        const int x = c.x + dx, y = c.y + dy;
+        Handle from = 0;
+        if (c.pixels) { // the iso view
+            if (!iso_layer_ || iso_canvas_ != c.source) { emit_pixels(layer, c, dx, dy, clip); return; }
+            from = iso_layer_;
+            clip = clip & Box{x, y, x + iso_w_, y + iso_h_};
+        } else {
+            const auto it = surfaces_.find(c.source);
+            if (it == surfaces_.end()) return;
+            Surface& s = it->second;
+            clip = clip & Box{x, y, x + s.w, y + s.h};
+            if (clip.empty()) return;
+            if (!s.layer) {
+                if (c.key < 0 || s.color != uint16_t(c.key)) {
+                    SpriteDraw d;
+                    d.dest = {float(clip.l), float(clip.t), float(clip.w()), float(clip.h())};
+                    d.color = rgba_565(s.color); d.blend = Blend::Opaque;
+                    sprite(layer, d);
+                }
+                for (const Cmd& k : s.list) emit(layer, k, x, y, clip, c.key);
+                return;
+            }
+            from = s.layer;
+        }
+        if (clip.empty()) return;
+        GpuOp& o = op(GpuOp::Copy, layer);
+        o.b = from; o.x = clip.l; o.y = clip.t;
+        o.rect = clip.moved(-x, -y).rect();
+    }
+    void emit_pixels(Handle layer, const Cmd& c, int dx, int dy, Box clip) {
+        const Box at = c.clip.moved(dx, dy);
+        const std::shared_ptr<const std::vector<uint16_t>> px(c.pixels, &c.pixels->px);
+        upload(layer, clip, px, size_t(clip.t - at.t) * size_t(c.pixels->w) + size_t(clip.l - at.l), c.pixels->w);
+    }
+
+    // ---- original size ------------------------------------------------------------------------------------------
+    void draw(const View& v, const Cmd& c) {
+        switch (c.op) {
+        case Cmd::Draw: decode(*c.image); draw_image(v, *c.image, c.x, c.y, c.clip); break;
+        case Cmd::Glyph: decode(*c.image); draw_glyph(v, *c.image, c.x, c.y, c.clip, c.color, c.tint); break;
+        case Cmd::Fill: draw_fill(v, c.clip, c.color); break;
+        case Cmd::Patch: draw_pixels(v, c.pixels->px.data(), c.pixels->w, c.pixels->h, c.pixels->w, c.x, c.y, c.clip, c.key); break;
+        case Cmd::Surface:
+            if (c.pixels) draw_pixels(v, c.pixels->px.data(), c.pixels->w, c.pixels->h, c.pixels->w, c.clip.l, c.clip.t, c.clip, -1);
+            else if (const auto it = surfaces_.find(c.source); it != surfaces_.end())
+                draw_pixels(v, it->second.px.data(), it->second.w, it->second.h, it->second.w, c.x, c.y, c.clip, c.key);
+            break;
+        default: break;
+        }
+    }
+
+    // ---- canvases --------------------------------------------------------------------------------------------------
+    static bool covers(const Cmd& c, Box b) { // hides everything drawn earlier in b
+        if (!c.clip.contains(b)) return false;
+        return c.op == Cmd::Fill || (c.op == Cmd::Patch && c.key < 0) || (c.op == Cmd::Draw && c.image->opaque && c.image->hash);
+    }
+    void append(Surface& s, Cmd c) {
+        c.clip = c.clip & Box{0, 0, s.w, s.h};
+        if (c.clip.empty()) return;
+        if (covers(c, {0, 0, s.w, s.h})) {
+            s.list.clear();
+            if (c.op == Cmd::Fill) { s.color = c.color; return; }
+        } else if (s.list.size() >= 24) std::erase_if(s.list, [&](const Cmd& k) { return covers(c, k.clip); });
+        s.list.push_back(std::move(c));
+        if (s.list.size() > 4000) flatten(s);
+    }
+    void flatten(Surface& s) {
+        Cmd& c = (s.list.clear(), s.list.emplace_back());
+        c.op = Cmd::Patch; c.clip = {0, 0, s.w, s.h};
+        c.pixels = std::make_shared<Pixels>(s.w, s.h, s.px);
+    }
+    void forget(uint32_t a) {
+        if (iso_canvas_ == a) iso_canvas_ = 0;
+        const auto it = surfaces_.find(a);
+        if (it == surfaces_.end()) return;
+        if (it->second.layer && scale_) op(GpuOp::DestroyLayer, it->second.layer);
+        surfaces_.erase(it);
+    }
+    void canvas(const Cmd& c) {
+        switch (c.op) {
+        case Cmd::Drop: forget(c.target); return;
+        case Cmd::Base: {
+            forget(c.target);
+            Surface& s = surfaces_[c.target];
+            s.w = c.w; s.h = c.h; s.color = c.color;
+            if (c.pixels) { s.px = c.pixels->px; flatten(s); }
+            else s.px.assign(size_t(s.w) * size_t(s.h), c.color);
+            return;
+        }
+        case Cmd::Capture: {
+            forget(c.target);
+            if (c.x + c.w > w_ || c.y + c.h > h_) return;
+            Surface& s = surfaces_[c.target];
+            s.w = c.w; s.h = c.h;
+            s.px.resize(size_t(s.w) * size_t(s.h));
+            for (int y = 0; y < s.h; ++y) std::memcpy(s.px.data() + y * s.w, frame_.data() + (c.y + y) * w_ + c.x, size_t(s.w) * 2);
+            s.layer = ~0u;
+            if (scale_) {
+                s.layer = new_layer(s.w, s.h);
+                GpuOp& o = op(GpuOp::Copy, s.layer);
+                o.b = frame_layer_; o.rect = {c.x, c.y, c.w, c.h};
+            }
+            return;
+        }
+        default: break;
+        }
+        const auto it = surfaces_.find(c.target);
+        if (it == surfaces_.end()) return;
+        Surface& s = it->second;
+        draw(s.view(), c);
+        if (s.layer) { if (scale_) emit(s.layer, c, 0, 0, {0, 0, s.w, s.h}, -1); return; }
+        if (c.op != Cmd::Surface) { append(s, c); return; }
+        // Copy what the other canvas holds now; it may change before this one is shown.
+        const auto from = surfaces_.find(c.source);
+        const Box clip = c.clip & Box{0, 0, s.w, s.h};
+        if (c.pixels || from == surfaces_.end() || from->second.layer || from == it) {
+            Cmd p;
+            p.op = Cmd::Patch; p.x = clip.l; p.y = clip.t; p.clip = clip;
+            p.pixels = std::make_shared<Pixels>(clip.w(), clip.h(), std::vector<uint16_t>());
+            for (int y = clip.t; y < clip.b; ++y) p.pixels->px.insert(p.pixels->px.end(), s.px.begin() + y * s.w + clip.l, s.px.begin() + y * s.w + clip.r);
+            append(s, std::move(p));
+            return;
+        }
+        const Surface& f = from->second;
+        if (c.key < 0 || f.color != uint16_t(c.key)) {
+            Cmd fill;
+            fill.op = Cmd::Fill; fill.color = f.color;
+            fill.clip = clip & Box{c.x, c.y, c.x + f.w, c.y + f.h};
+            append(s, std::move(fill));
+        }
+        for (Cmd k : f.list) {
+            if (k.op == Cmd::Fill && c.key >= 0 && k.color == uint16_t(c.key)) continue;
+            k.x += c.x; k.y += c.y;
+            k.clip = k.clip.moved(c.x, c.y) & clip;
+            if (k.op == Cmd::Patch && k.key < 0) k.key = c.key;
+            append(s, std::move(k));
+        }
+    }
+
+    // ---- frames ------------------------------------------------------------------------------------------------------
+    void ensure_blend() {
+        if (blend_) return;
+        set_blend_table(guest::ptr<int>(0x584518)); // filled by the game's static initialisers
+        blend_ = true;
+    }
+    void frame(UiBatch& b) {
+        ensure_blend();
+        batch_start_ = ticks_;
+        ++b_count_;
+        if (w_ != b.w || h_ != b.h || frame_.empty()) {
+            w_ = b.w; h_ = b.h;
+            frame_.assign(size_t(w_) * size_t(h_), 0);
+            if (scale_ && frame_layer_) op(GpuOp::DestroyLayer, frame_layer_);
+            frame_layer_ = 0;
+        }
+        if (scale_ && !frame_layer_) frame_layer_ = new_layer(w_, h_);
+        const Box all{0, 0, w_, h_};
+        for (const Cmd& c : b.cmds) {
+            if (c.op == Cmd::Cursor) { cursor_ = c; decode(*cursor_.image); continue; }
+            if (c.op == Cmd::CursorOff) { cursor_.image.reset(); continue; }
+            if (c.target != b.frame || !b.frame) { canvas(c); continue; }
+            draw(screen(), c);
+            if (c.op == Cmd::Draw && c.x == 0 && c.y == 0 && c.image->w >= w_ && c.image->h >= h_) picture_ = c.image->hash;
+            if (scale_) emit(frame_layer_, c, 0, 0, all, -1);
+        }
+        check(b);
+        if (scale_) { show(); trim(); }
+        {
+            std::lock_guard l(g_queue.mutex);
+            ++g_queue.stats.frames;
+            g_queue.stats.replaced += std::exchange(replaced_, 0);
+            if (g_queue.spare.size() < 4) g_queue.spare.push_back(std::move(b.picture));
+        }
+    }
+    void check(const UiBatch& b) {
+        Box ignore;
+        if (cursor_.image) ignore = {cursor_.x, cursor_.y, cursor_.x + cursor_.image->w, cursor_.y + cursor_.image->h};
+        const auto wrong = differences(screen(), b.picture.data(), b.w, ignore);
+        if (wrong.empty()) return;
+        uint64_t pixels = 0;
+        std::set<uint32_t> suspects;
+        for (const Box& d : wrong) {
+            pixels += uint64_t(d.w() * d.h());
+            std::string who;
+            for (auto c = b.cmds.rbegin(); c != b.cmds.rend(); ++c) {
+                if (c->target != b.frame || (c->clip & d).empty()) continue;
+                if (c->image) suspects.insert(c->image->guest);
+                else if (c->op == Cmd::Surface && !c->pixels) suspects.insert(c->source);
+                if (who.size() < 200) who += describe(*c);
+            }
+            report(std::format("frame {}: {},{} {}x{} differs; drawn there:{}", b_count_, d.l, d.t, d.w(), d.h(), who.empty() ? " nothing" : who));
+            for (int y = d.t; y < d.b; ++y) // the cursor's own pixels must not become part of the picture
+                for (int x = d.l; x < d.r; ++x)
+                    if (!(x >= ignore.l && x < ignore.r && y >= ignore.t && y < ignore.b)) frame_[size_t(y * w_ + x)] = b.picture[size_t(y * b.w + x)];
+            if (scale_) upload_view(frame_layer_, screen(), d);
+        }
+        for (const uint32_t a : suspects) distrust(a);
+        std::lock_guard l(g_queue.mutex);
+        g_queue.stats.fallbacks += wrong.size();
+        g_queue.stats.fallback_pixels += pixels;
+    }
+    static std::string describe(const Cmd& c) {
+        static constexpr const char* names[] = {"image", "glyph", "fill", "pixels", "canvas", "base", "capture", "drop", "cursor", "cursor off", "ground", "marker", "reveal"};
+        std::string s = std::format(" {}@{},{}", names[c.op], c.op == Cmd::Fill ? c.clip.l : c.x, c.op == Cmd::Fill ? c.clip.t : c.y);
+        if (c.image) s += std::format("[{:x} {}x{} f{:x} b{} {:016x}]", c.image->guest, c.image->w, c.image->h, c.image->flags, c.image->bpp, c.image->hash);
+        if (c.op == Cmd::Surface) s += std::format("[{:x} key {}]", c.source, c.key);
+        return s;
+    }
+    void report(const std::string& text) {
+        if (options_.verify) log::warn(log::Cat::Renderer, "mirror {}", text);
+        else log::debug(log::Cat::Renderer, "mirror {}", text);
+        std::lock_guard l(g_queue.mutex);
+        g_queue.stats.mismatch = text;
+    }
+    void show() {
+        if (!frame_layer_) return;
+        op(GpuOp::Show, frame_layer_);
+        out_.shown = true;
+        out_.screen = frame_layer_;
+        out_.w = w_; out_.h = h_;
+        out_.cursor = 0;
+        if (cursor_.image && cursor_.image->hash) {
+            const Texture& t = texture_of(*cursor_.image, false);
+            out_.cursor = t.handle;
+            out_.cursor_source = {0, 0, float(t.w), float(t.h)};
+            out_.cursor_dest = {float(cursor_.x), float(cursor_.y), float(cursor_.image->w), float(cursor_.image->h)};
+        }
+        out_.sides.clear();
+        if (const auto* wide = picture_ ? art_.wide(picture_) : nullptr)
+            for (size_t i = 0; i < wide->size(); ++i) {
+                const WideArt& a = (*wide)[i];
+                const uint64_t key = (picture_ * 31 + i) | 3ull << 62;
+                if (const auto it = textures_.find(key); it != textures_.end()) {
+                    it->second.used = ++ticks_;
+                    out_.sides.push_back({it->second.handle, {0, 0, float(it->second.w), float(it->second.h)}, {a.x, a.y, a.w, a.h}});
+                } else if (!pending_.contains(key)) { pending_[key] = {}; sides_of_.insert(key); art_.request(key, a.file); }
+            }
+    }
+
+    // ---- iso view --------------------------------------------------------------------------------------------------------
+    void update_ground(GroundUpdate& u) {
+        if (u.drop) {
+            if (const auto it = grounds_.find(u.picture); it != grounds_.end()) {
+                if (scale_) for (const Handle t : {it->second.plain, it->second.shades}) if (t) op(GpuOp::DestroyTexture, t);
+                grounds_.erase(it);
+            }
+            return;
+        }
+        Ground& g = grounds_[u.picture];
+        if (u.base) {
+            g.base = std::move(u.base);
+            g.w = g.base->w; g.h = g.base->h;
+            g.palette = g.base->palette;
+            decode(*g.base);
+            g.px = g.base->px;
+            g.shade.assign(g.px.size(), 255);
+            if (g.plain) g.stale.push_back({0, 0, g.w, g.h});
+            if (!art_.image(g.base->hash)) std::vector<uint16_t>().swap(g.base->px);
+            return;
+        }
+        if (g.px.empty()) return;
+        for (int y = 0; y < u.h; ++y) {
+            const size_t to = size_t(u.y + y) * size_t(g.w) + size_t(u.x), from = size_t(y) * size_t(u.w);
+            for (size_t x = 0; x < size_t(u.w); ++x) { g.px[to + x] = g.palette[u.index[from + x]]; g.shade[to + x] = u.shade[from + x]; }
+        }
+        if (g.plain || g.shades) g.stale.push_back({u.x, u.y, u.x + u.w, u.y + u.h});
+    }
+    std::shared_ptr<std::vector<uint16_t>> ground_pixels(const Ground& g, Box b, bool shades) const {
+        auto px = std::make_shared<std::vector<uint16_t>>(size_t(b.w()) * size_t(b.h()));
+        for (int y = b.t; y < b.b; ++y)
+            for (int x = b.l; x < b.r; ++x) {
+                const size_t i = size_t(y) * size_t(g.w) + size_t(x);
+                const uint16_t s = shades ? g.shade[i] : 0;
+                (*px)[size_t(y - b.t) * size_t(b.w()) + size_t(x - b.l)] = shades ? uint16_t((s >> 3) << 11 | (s >> 2) << 5 | s >> 3) : g.px[i];
+            }
+        return px;
+    }
+    void emit_ground(Ground& g, int sx, int sy, int zoom) {
+        const Box all{0, 0, g.w, g.h};
+        const Texture* art = nullptr;
+        if (art_.image(g.base->hash)) {
+            const Texture& t = texture_of(*g.base, true);
+            if (t.replaced) { art = &t; ++replaced_; if (!g.base->px.empty()) std::vector<uint16_t>().swap(g.base->px); }
+        }
+        Handle& own = art ? g.shades : g.plain;
+        for (const Box& b : g.stale)
+            for (const bool shades : {false, true})
+                if (const Handle t = shades ? g.shades : g.plain) {
+                    GpuOp& o = op(GpuOp::UpdateTexture, t);
+                    auto px = ground_pixels(g, b, shades);
+                    o.rect = b.rect(); o.stride = size_t(b.w()) * 2; o.data = std::shared_ptr<const void>(px, px->data());
+                }
+        g.stale.clear();
+        if (!own) own = new_texture(g.w, g.h, PixelFormat::RGB565, ground_pixels(g, all, art != nullptr), true);
+        const Box src = Box{sx, sy, sx + (iso_w_ << zoom), sy + (iso_h_ << zoom)} & all;
+        if (src.empty()) return;
+        const float f = 1.0f / float(1 << zoom);
+        SpriteDraw d;
+        d.dest = {float(src.l - sx) * f, float(src.t - sy) * f, float(src.w()) * f, float(src.h()) * f};
+        d.source = {float(src.l), float(src.t), float(src.w()), float(src.h())};
+        if (art) {
+            const float kx = float(art->w) / float(g.w), ky = float(art->h) / float(g.h);
+            SpriteDraw a = d;
+            a.texture = art->handle; a.blend = Blend::Opaque;
+            a.source = {d.source.x * kx, d.source.y * ky, d.source.w * kx, d.source.h * ky};
+            sprite(iso_layer_, a);
+        }
+        d.texture = own;
+        d.blend = art ? Blend::Multiply : Blend::Opaque;
+        sprite(iso_layer_, d);
+    }
+    void iso(IsoBatch& b) {
+        ensure_blend();
+        batch_start_ = ticks_;
+        for (GroundUpdate& u : b.ground) update_ground(u);
+        if (iso_w_ != b.w || iso_h_ != b.h || iso_px_.empty()) {
+            iso_w_ = b.w; iso_h_ = b.h;
+            iso_px_.assign(size_t(b.w) * size_t(b.h), 0);
+            if (scale_ && iso_layer_) op(GpuOp::DestroyLayer, iso_layer_);
+            if (scale_ && light_texture_) op(GpuOp::DestroyTexture, light_texture_);
+            iso_layer_ = light_texture_ = 0;
+        }
+        if (scale_ && !iso_layer_) iso_layer_ = new_layer(b.w, b.h);
+        iso_canvas_ = b.canvas;
+        const View v{iso_px_.data(), b.w, b.h, b.w};
+        const float f = 1.0f / float(1 << b.zoom);
+        // Rooms can be smaller than the view, and a new zoom level starts with a new buffer.
+        if (std::exchange(iso_zoom_, b.zoom) != b.zoom || (!b.cmds.empty() && b.cmds.front().op != Cmd::Ground)) {
+            std::fill(iso_px_.begin(), iso_px_.end(), uint16_t(0));
+            SpriteDraw d;
+            d.color = 0xff000000u; d.blend = Blend::Opaque; d.dest = {0, 0, float(b.w), float(b.h)};
+            if (scale_) sprite(iso_layer_, d);
+        }
+        for (const Cmd& c : b.cmds) {
+            if (c.op == Cmd::Ground) {
+                const auto it = grounds_.find(c.source);
+                if (it == grounds_.end() || !it->second.base) continue;
+                Ground& g = it->second;
+                for (int y = 0; y < b.h; ++y) {
+                    const int gy = c.y + (y << b.zoom);
+                    if (gy < 0 || gy >= g.h) continue;
+                    for (int x = 0, gx = c.x; x < b.w; ++x, gx += 1 << b.zoom)
+                        if (gx >= 0 && gx < g.w) iso_px_[size_t(y * b.w + x)] = g.px[size_t(gy) * size_t(g.w) + size_t(gx)];
+                }
+                if (scale_) emit_ground(g, c.x, c.y, b.zoom);
+                continue;
+            }
+            decode(*c.image);
+            draw_iso(v, *c.image, c.x, c.y, b.zoom, c.op);
+            if (!scale_ || c.op == Cmd::Reveal || !c.image->hash) continue;
+            if (c.x >= b.w << b.zoom || c.y >= b.h << b.zoom) continue;
+            const Texture& t = texture_of(*c.image, true);
+            if (t.replaced) ++replaced_;
+            SpriteDraw d;
+            d.texture = t.handle;
+            d.source = {0, 0, float(t.w), float(t.h)};
+            d.dest = {float(c.x) * f, float(c.y) * f, float(c.image->w) * f, float(c.image->h) * f};
+            sprite(iso_layer_, d);
+        }
+        const auto wrong = differences(v, b.color.data(), b.w, {});
+        uint64_t pixels = 0;
+        for (const Box& d : wrong) {
+            pixels += uint64_t(d.w() * d.h());
+            std::string who;
+            for (auto c = b.cmds.rbegin(); c != b.cmds.rend() && who.size() < 300; ++c)
+                if (c->image && !(Box{c->x >> b.zoom, c->y >> b.zoom, (c->x + c->image->w) >> b.zoom, (c->y + c->image->h) >> b.zoom} & d).empty()) who += describe(*c);
+            report(std::format("iso view zoom {}: {},{} {}x{} differs; drawn there:{}", b.zoom, d.l, d.t, d.w(), d.h(), who));
+            for (int y = d.t; y < d.b; ++y) std::memcpy(iso_px_.data() + y * b.w + d.l, b.color.data() + y * b.w + d.l, size_t(d.w()) * 2);
+            if (scale_) upload_view(iso_layer_, v, d);
+        }
+        if (scale_) { emit_light(b); trim(); }
+        std::lock_guard l(g_queue.mutex);
+        ++g_queue.stats.iso_frames;
+        g_queue.stats.fallbacks += wrong.size();
+        g_queue.stats.fallback_pixels += pixels;
+        g_queue.stats.replaced += std::exchange(replaced_, 0);
+    }
+    void emit_light(const IsoBatch& b) {
+        SpriteDraw d;
+        d.blend = Blend::Multiply;
+        d.dest = {0, 0, float(b.w), float(b.h)};
+        if (std::all_of(b.light.begin(), b.light.end(), [l = b.light[0]](uint8_t v) { return v == l; })) d.color = light_rgba(b.light[0]);
+        else {
+            auto px = std::make_shared<std::vector<uint32_t>>(b.light.size());
+            std::transform(b.light.begin(), b.light.end(), px->begin(), light_rgba);
+            if (!light_texture_) light_texture_ = new_texture(b.w, b.h, PixelFormat::RGBA8, px, false);
+            else {
+                GpuOp& o = op(GpuOp::UpdateTexture, light_texture_);
+                o.rect = {0, 0, b.w, b.h}; o.stride = size_t(b.w) * 4; o.data = std::shared_ptr<const void>(px, px->data());
+            }
+            d.texture = light_texture_;
+            d.source = {0, 0, float(b.w), float(b.h)};
+        }
+        sprite(iso_layer_, d);
+    }
+
+    Options options_;
+    Art art_;
+    int scale_ = 0;                 // 0 = no player, only the reference check runs
+    Batch out_;
+    Handle handles_ = 0;
+    uint64_t serial_ = 0, ticks_ = 0, batch_start_ = 0, b_count_ = 0, replaced_ = 0;
+    std::unordered_map<uint64_t, Texture> textures_;
+    std::unordered_map<uint64_t, Pending> pending_;
+    std::set<uint64_t> sides_of_;
+    size_t texture_bytes_ = 0;
+    std::unordered_map<uint32_t, Surface> surfaces_;
+    std::unordered_map<uint32_t, Ground> grounds_;
+    int w_ = 0, h_ = 0;
+    std::vector<uint16_t> frame_;
+    Handle frame_layer_ = 0;
+    Cmd cursor_;
+    uint64_t picture_ = 0;          // last full-screen picture
+    int iso_w_ = 0, iso_h_ = 0, iso_zoom_ = -1;
+    uint32_t iso_canvas_ = 0;       // the canvas that iso_layer_ stands for
+    std::vector<uint16_t> iso_px_;
+    Handle iso_layer_ = 0, light_texture_ = 0;
+    bool blend_ = false;
+};
+} // namespace
+
+bool start_replay(const Options& o) {
+    if (g_alive.exchange(true)) return false;
+    g_thread = std::jthread([o](std::stop_token s) { Replay(o).run(s); });
+    return true;
+}
+void submit(UiBatch&& b) {
+    {
+        std::unique_lock l(g_queue.mutex);
+        g_queue.drained.wait_for(l, std::chrono::milliseconds(100), [] { return g_queue.work.size() < 24; });
+        g_queue.work.emplace_back(std::move(b));
+    }
+    g_queue.wake.notify_one();
+}
+void submit(IsoBatch&& b) {
+    { std::lock_guard l(g_queue.mutex); g_queue.work.emplace_back(std::move(b)); }
+    g_queue.wake.notify_one();
+}
+void attach(int scale) { { std::lock_guard l(g_queue.mutex); g_queue.attach = scale; g_queue.out.clear(); } g_queue.wake.notify_one(); }
+void detach() { attach(-1); }
+std::vector<Batch> take_batches() { std::lock_guard l(g_queue.mutex); return std::exchange(g_queue.out, {}); }
+Stats recorder_stats() { std::lock_guard l(g_queue.mutex); return g_queue.stats; }
+void add_record_time(double ms, uint64_t draws, uint64_t uploads) {
+    std::lock_guard l(g_queue.mutex);
+    Stats& s = g_queue.stats;
+    s.record_ms += (ms - s.record_ms) / 16;
+    s.draws += draws; s.uploads += uploads;
+}
+std::vector<uint16_t> take_buffer(size_t n) {
+    std::vector<uint16_t> v;
+    { std::lock_guard l(g_queue.mutex); if (!g_queue.spare.empty()) { v = std::move(g_queue.spare.back()); g_queue.spare.pop_back(); } }
+    v.resize(n);
+    return v;
+}
+} // namespace pc2::mirror

@@ -92,11 +92,12 @@ void decode(Image& m) {
             colors.pixels_are_565 = !(m.flags & formats::kAlpha);
             const formats::PixelView view{m.flags, m.bpp, m.w, m.h, m.key, m.bytes};
             m.hash = formats::content_hash(view, colors);
+            if (m.recolour >= 0) { formats::Colors plain; plain.bgr = m.bgr; m.plain_hash = formats::content_hash(view, plain); }
         }
         if (!m.level.empty() && std::all_of(m.level.begin(), m.level.end(), [](uint8_t l) { return l == 15; })) m.level.clear();
         m.opaque = m.level.empty();
     }
-    // Recoloured and rotated images also need the hash of what they were made from.
+    std::vector<uint8_t>().swap(m.bytes);
     m.texture = m.hash ? m.hash : uint64_t(reinterpret_cast<uintptr_t>(&m)) | 1ull << 63;
 }
 

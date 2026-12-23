@@ -160,8 +160,7 @@ void install_timing(const Settings& s) {
     replace_import(kWaitForMultipleObjects, stdcall_thunk<WaitForMultipleObjects>("WaitForMultipleObjects"));
     g_sleep = replace_import(kSleep, stdcall_thunk<Sleep>("Sleep"));
     g_dispatch = replace_import(kDispatchMessageA, stdcall_thunk<DispatchMessageA>("DispatchMessageA"));
-    // Merge only mouse moves in the input ring; the original also overwrote queued button presses.
-    patch_bytes(0x525e95, {0x8b, 0x44, 0x24, 0x24, 0x33, 0xd2, 0x3b, 0xc2, 0x75, 0x30}, {0x33, 0xd2, 0x81, 0xfd, 0x00, 0x02, 0x00, 0x00, 0x75, 0x30});
+    install_input();
     g_redraw = hook(0x485120, "redraw", redraw, 0, 10);
     if (s.skip_intro) { // the two film calls in WinMain; the caller cleans the stack
         patch_bytes(0x404196, {0xe8, 0x35, 0xa8, 0x0c, 0x00}, {0x90, 0x90, 0x90, 0x90, 0x90});

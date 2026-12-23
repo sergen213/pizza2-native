@@ -69,6 +69,9 @@ protected:
     void SetUp() override {
         WindowCanvas& c = canvases()[GetParam().name]; // shared by all tests of a backend
         if (!c.canvas) c = open_canvas(GetParam(), {.title = "canvas test", .w = 640, .h = 480});
+        const char* session = std::getenv("PC2_HEADLESS_ID");
+        if (!c.canvas && GetParam().backend == Backend::Vulkan && session && !std::strcmp(session, "offscreen"))
+            GTEST_SKIP() << "SDL's offscreen driver needs VK_EXT_headless_surface: " << c.error;
         ASSERT_TRUE(c.canvas) << c.error;
         canvas = c.canvas.get();
         window = c.window;
@@ -442,12 +445,6 @@ TEST_P(CanvasTest, FollowsResizeVsyncAndVisibility) {
         canvas->set_vsync(on);
         frame(6);
     }
-    SDL_MinimizeWindow(window);
-    SDL_SyncWindow(window);
-    frame(5);
-    SDL_RestoreWindow(window);
-    SDL_SyncWindow(window);
-    frame(5);
     SDL_HideWindow(window);
     frame(5);
     SDL_ShowWindow(window);
@@ -462,6 +459,61 @@ TEST_P(CanvasTest, FollowsResizeVsyncAndVisibility) {
     canvas->set_vsync(true);
     EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(15));
     canvas->destroy_layer(id);
+}
+
+TEST_P(CanvasTest, MinimisedWindowDoesNotHang) {
+    WindowCanvas c = open_canvas(GetParam(), {.title = "minimised", .w = 320, .h = 200});
+    ASSERT_TRUE(c.canvas) << c.error;
+    const LayerId id = c.canvas->create_layer(32, 20, 1);
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < 30; ++i) {
+        if (i == 5) SDL_MinimizeWindow(c.window);
+        if (i == 20) SDL_RestoreWindow(c.window); // Wayland has no such request; the window stays minimised there
+        if (i % 5 == 0) SDL_SyncWindow(c.window);
+        pump();
+        const SpriteDraw d{.dest = {float(i), 0, 1, 20}}; // work must keep reaching the layer
+        c.canvas->draw(id, {&d, 1});
+        const PresentQuad q{.layer = id, .source = {0, 0, 32, 20}, .dest = {0, 0, 320, 200}};
+        c.canvas->present({&q, 1});
+    }
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(6));
+    int w, h;
+    const auto got = c.canvas->read_layer(id, w, h);
+    EXPECT_EQ(std::ranges::count(got, 0xffffffffu), 30 * 20);
+    EXPECT_EQ(c.canvas->stats().api_errors, 0u);
+    close(c);
+}
+
+TEST_P(CanvasTest, VsyncPacesAndACoveredWindowDoesNotHang) {
+    const auto frames_ms = [&](int frames) {
+        const auto start = std::chrono::steady_clock::now();
+        for (int i = 0; i < frames; ++i) {
+            pump();
+            canvas->present({});
+        }
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    };
+    const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+    ASSERT_TRUE(mode);
+    const char* session = std::getenv("PC2_HEADLESS_ID");
+    if (mode->refresh_rate <= 0 || !session || !std::strcmp(session, "offscreen")) GTEST_SKIP() << "no real refresh rate here";
+    const double period = 1000.0 / double(mode->refresh_rate);
+    canvas->set_vsync(true);
+    frames_ms(10);
+    EXPECT_NEAR(frames_ms(60) / 60, period, period * 0.15);
+    canvas->set_vsync(false);
+    frames_ms(10);
+    EXPECT_LT(frames_ms(60) / 60, period * 0.5);
+    canvas->set_vsync(true);
+    WindowCanvas cover = open_canvas(GetParam(), {.title = "cover", .mode = WindowMode::Borderless});
+    ASSERT_TRUE(cover.canvas) << cover.error;
+    SDL_SyncWindow(cover.window);
+    for (int i = 0; i < 5; ++i) { pump(); cover.canvas->present({}); }
+    const double covered = frames_ms(20);
+    std::printf("covered: %.1f ms per frame\n", covered / 20);
+    EXPECT_LT(covered, 20 * 110.0);
+    close(cover);
+    frames_ms(5);
 }
 
 TEST_P(CanvasTest, ReleasesAllMemory) {
@@ -552,7 +604,9 @@ int main(int argc, char** argv) {
     }
     setenv("PC2_VK_VALIDATION", "1", 0);
     setenv("PC2_GL_DEBUG", "1", 0);
-    const int result = RUN_ALL_TESTS();
+    int result = RUN_ALL_TESTS();
+    const auto& all = *::testing::UnitTest::GetInstance();
+    if (!result && !all.successful_test_count() && all.skipped_test_count()) result = 77;
     for (auto& [name, c] : canvases()) close(c);
     SDL_Quit();
     return result;

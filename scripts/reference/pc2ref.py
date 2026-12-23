@@ -377,6 +377,13 @@ class Player:
         shutil.copy2(GAME / source, folder / target)
         self.note(event="save", source=source, target=target, size=(folder / target).stat().st_size)
 
+    def do_put_save(self, source, slot=0):
+        """Offers a save from a folder below .local to the game as save\\games\\save_<slot>.piz; before the list is opened."""
+        folder = GAME / "Save" / "Games"
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(OUT.parent.parent / source, folder / f"save_{slot:03d}.piz")
+        self.note(event="put-save", source=source, slot=slot)
+
     def do_include(self, name):
         self.play(json.loads((HERE / "paths" / f"{name}.json").read_text())["steps"])
 

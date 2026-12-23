@@ -19,6 +19,9 @@ void set_scroll(float x, float y);          // direction and strength, -1..1, fr
 int logical_width(const Settings&, int window_w, int window_h);
 void install_widescreen(int logical_width); // no-op at 800
 // What the presenter shows: guest columns [x, x+w) of the picture, centred. Fixed 4:3 screens return {0, 800}.
+// It changes on the guest thread just before Host::present receives the first picture of the new screen, so read it
+// there and keep it with that picture. The pointer's guest column is its shown column + x, limited to the view; send a
+// mouse move when the view changes, because a resting pointer is then over another column.
 struct View { int x = 0, w = 800; bool wide = false; };
 View current_view();                        // any thread
 

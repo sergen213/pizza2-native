@@ -1,0 +1,5 @@
+{"about": "Loads a save written by the native build (.local/saves-native) in the original.",
+ "steps": [
+  ["put_save", "saves-native/save_000.piz"],
+  ["include", "_continue"]
+]}

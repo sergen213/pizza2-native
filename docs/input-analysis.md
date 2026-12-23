@@ -71,17 +71,25 @@ A slow present therefore stalls the message queue.
 **Shared coordinates.** Callbacks carry a pointer to one static point (0x584220). Two mouse events must not be
 processed before the callbacks of the first have run, so a plain "empty the ring" loop inside step 3 is wrong.
 
-### Fixes
+### Fixes (`src/game/input.cpp`, `src/game/timing.cpp`)
 
-| Fix | Bytes | Status |
+| Fix | How |
+|---|---|
+| Merge only moves | 0x525E95: `8B 44 24 24 33 D2 3B C2 75 30` → `33 D2 81 FD 00 02 00 00 75 30` (`xor edx,edx; cmp ebp,0x200; jne 0x525ECF`) |
+| No waiting while input is queued | the waits of the main loop (0x404E51), main menu (0x40537F) and modal dialogs (0x406E50, 0x498867, 0x49EE69, 0x526CA1) return at once when +0x32B4 ≠ +0x32B8. `DispatchMessageA` sets an event that ends them |
+
+Several events per tick were not added: with the second fix an event waits for one pass of the loop only, and the
+shared coordinate makes it risky.
+
+Live, native build, posted from another thread:
+
+| Test | Original waits and merging | Fixed |
 |---|---|---|
-| Merge only moves | 0x525E95: `8B 44 24 24 33 D2 3B C2 75 30` → `33 D2 81 FD 00 02 00 00 75 30` (`xor edx,edx; cmp ebp,0x200; jne 0x525ECF`) | emulated: both sequences above are kept complete, 50 moves still become 2 entries |
-| No waiting while input is queued | host: `WaitForMultipleObjects` at 0x404E51 and `WaitForSingleObject` at 0x40537F return at once (not 0) when +0x32B4 ≠ +0x32B8; wake them when WndProc returns | not run |
-| Several events per tick | hook 0x525AA7 (after the callbacks): if +0x32B4 ≠ +0x32B8 continue at 0x525A40. Stack and registers match: ESI object, EBX argument, EBP counter function | not run |
-| Shorter wait | 0x404E48 `14` → `01`, 0x40537D `0A` → `01` | alternative to the second row |
+| Button press until handled, 200 presses | median 16.6 ms, 95 % 31.2, max 33.7 | median 0.03 ms, 95 % 1.1, max 3.1 |
+| 100 complete clicks at different places without a pause | 1 press arrived, its release at another place | 100 of 100, in order and in place |
+| Press during 1000 moves per second | median 40.6 ms, max 58.9 | median 0.02 ms, max 1.6 |
 
-The host must also not call WndProc on the SDL thread: post to a guest queue. Merge consecutive moves there, keep the
-order of moves and buttons, and do not drop events when the queue is long.
+At 1000 Hz 4887 of 5000 moves reached the game; the others were merged. CPU use 15 % of a core.
 
 ## 4. Keyboard
 
@@ -133,20 +141,26 @@ Right button on the map (0x4894D0):
   (`SetCursorPos`, 0x527E20) and removes queued moves.
 * Every move: adds the delta to 0x57C660/0x57C664, asks for an immediate redraw and **recentres the cursor again**.
 * Redraw without Ctrl (mode 1): camera += delta × zoom, then the sums are cleared. Option 0x57BA08 inverts it.
-* Redraw with Ctrl (mode 2): camera += sum × zoom × seconds, a constant-speed glide.
+* Redraw with Ctrl (mode 2): the sums are not cleared and act as a speed: camera += sum × zoom × seconds.
 * Release: cursor restored to the press position. Less than 3 px of movement within 200 ms opens the building list.
 
-Deltas are computed against +0x248/+0x24C, which 0x527E20 sets to the recentred position. Requirements for the host:
+Deltas are computed against +0x248/+0x24C, which 0x527E20 sets to the recentred position.
 
-* `SetCursorPos` must change the position reported by the next move even when the real pointer cannot be moved
-  (Wayland). Keep a virtual cursor: after `SetCursorPos(x, y)` report `x + relative motion`. Use relative mouse mode
-  while the right button is down. If the warp is ignored the map drifts to one side; a Steam user reports exactly that
-  ([guide comments](https://steamcommunity.com/sharedfiles/filedetails?id=1080677307)).
-* Windows sends a move after a warp. Its delta is 0, so it may be sent or omitted.
+**The original loses distance (live).** Moves that happen between a move and its recentring are measured from the wrong
+place, and the sums are changed on the main thread while the timer thread reads and clears them. With a pointer that
+obeys `SetCursorPos`, 400 px of mouse movement scrolled the map by 212 to 279 px, at every redraw period.
 
-The sums are changed on the main thread and read, then cleared, on the timer thread without a common lock
-(0x4896A3..0x4896BF, 0x4853DF..0x485406, with the camera update in between). A delta that arrives in this gap is lost.
-At high polling rates this makes scrolling slightly short (inferred).
+The native build does not move the pointer during a drag:
+
+* The host locks the pointer and lets its position run on, also past the edges of the screen.
+* 0x525FD0 is hooked: during a drag each event is presented as a step from the middle of the view, so it always hits the
+  map. At most 250 px per event; the rest follows with the next one.
+* The calls of 0x527E20 at the start (0x489616) and on each move (0x489740) do nothing. The call at the release
+  (0x489531) still puts the pointer back to where the drag began.
+* Adding (0x4896A3) and reading (0x4853C3, 0x4853C9, 0x4853DF, 0x4853EB) are atomic, and the clearing at 0x485400 is gone.
+
+Live: 400 px gives exactly 400 px, at 83, 16 and 8 ms, with moves every 8 ms and every 1 ms. Ctrl glide with 50 px
+offset: 51 px in one second.
 
 Edge or keyboard scrolling can be added by calling 0x48B8A0 (this = game 0x57C670, map = game+0x2FC, new x, new y) on
 the timer thread while holding the iso lock game+0x240. Current position: map+0x24, map+0x28. Scale by elapsed time.
@@ -168,5 +182,5 @@ timer is global: a press on any text field counts. No other control has a double
 
 ## 8. Not verified
 
-* Nothing was run in the live game. Entries marked "not run" need a test there, also with a 1000 Hz mouse.
+* Real hardware: all live numbers come from posted events, without SDL and the compositor.
 * Exact purpose of Ctrl+F and of the developer system-menu commands.

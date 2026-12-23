@@ -16,8 +16,8 @@ Values: **verified** (evidence in [TEST_RESULTS.md](TEST_RESULTS.md)), **expecte
 
 | System | Kernel support | AppImage |
 |---|---|---|
-| CachyOS, kernel 7.4 | verified with a prototype | starts with stub programs |
-| Ubuntu 24.04 | configuration checked | starts with stub programs in a clean root file system |
+| CachyOS, kernel 7.4 | verified | reaches the main menu |
+| Ubuntu 24.04 | configuration checked | launcher starts in a clean root file system (on the host's kernel) |
 | Arch, SteamOS 3.10, Debian 13, Fedora | configuration checked | expected |
 | Ubuntu 22.04, Debian 12 | – | no, glibc is too old |
 | Kernel with `ia32_emulation=0` | verified with a prototype in a virtual machine | unverified |
@@ -28,5 +28,5 @@ Values: **verified** (evidence in [TEST_RESULTS.md](TEST_RESULTS.md)), **expecte
 
 | GPU | Vulkan | OpenGL |
 |---|---|---|
-| NVIDIA GTX 1080 Ti | see TEST_RESULTS | see TEST_RESULTS |
+| NVIDIA GTX 1080 Ti | main menu shown | self-test only |
 | AMD, Intel, Steam Deck | unverified | unverified |

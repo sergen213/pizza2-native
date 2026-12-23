@@ -1,7 +1,8 @@
 # Save compatibility
 
-Target: GOG 1.004 `fastfood2.exe`. Everything here comes from reading the code. **No real save file was available**,
-so sizes and field meanings are not yet checked against one. "Inferred" marks conclusions.
+Target: GOG 1.004 `fastfood2.exe`. The format was read from the code and checked against four saves made by the original
+under Wine (`.local/saves-reference`): header, directory order, end marker and entry 7 = size all match.
+"Live" = tested in the native build. "Inferred" marks conclusions.
 
 The port runs the original save and load code, so the format is compatible by construction. The host only supplies the
 files: where they are stored, that writes are safe, and how original saves are found.
@@ -47,7 +48,7 @@ Little-endian, no compression, no encryption, **no checksum**.
 |---|---|---|
 | 0x00 | 64 | title (Windows-1252, NUL-terminated) |
 | 0x40 | 64 | company name |
-| 0x80 | 64 | city name |
+| 0x80 | 64 | name of the player character |
 | 0xC0 | 1 | number of companies |
 | 0xC1 | 6 | slot: 0 none, 1 player, 2 other |
 | 0xC8 | 4 | hour |
@@ -103,7 +104,7 @@ What happens on failure:
   (game+0x2E24 ≠ 0) the quit event is set and **the program ends** (0x404D6B).
 * In a game (0x4A0B80) the running game was already discarded by then, so it cannot continue (inferred).
 
-A check by the host before the original loader runs is therefore worthwhile.
+The native build therefore checks the file before the original loader runs (section 7.2).
 
 After loading, the clock period is forced back to 3125 ms (0x4DD616), whatever the file says.
 
@@ -130,19 +131,27 @@ directory. This must also cover `mkdir`, `chdir Save`, `chdir ..`, `FindFirstFil
 `Get/SetFileAttributesA`. `chdir ..` must return to the virtual program directory, not to the parent of the real save
 directory. The installed game data stays read-only.
 
-### 7.2 Atomic writes
+### 7.2 Safe writing and loading (`src/win32/files.cpp`, `src/game/saves.cpp`, `src/game/save_format.cpp`)
 
-For `CREATE_ALWAYS` under `save\`:
+Writing, for every file below `save\` that the game creates or truncates:
 
-1. Create a temporary file in the same directory, with a name that does not end in `.piz` or `.men`.
-2. The game writes, seeks back to 0xF0 and forward again, all on one handle.
-3. On `CloseHandle`: if every write succeeded, and for `save\games` entry 7 equals the file size, the magic is correct and
-   the last dword is 0x2A, then `fsync`, keep the old file as backup, `rename`, `fsync` the directory.
-4. Otherwise keep the old file, move the temporary one aside and tell the user. The game believes that the save
-   succeeded, so the message has to come from the host.
+1. The data goes to `.<name>.tmp` in the same directory. The old file stays visible until the end.
+2. On close: `fsync`; for `save\games` the structural check below; the old file becomes `<name>.bak` (one generation); `rename`;
+   `fsync` of the directory.
+3. On any error the temporary file is deleted, the old file stays and the user sees a message.
+4. Temporary files of a killed process are removed at the next start.
 
-Until the handle is closed the final name must still refer to the old file. If the process dies, a stale temporary file is
-removed at the next start.
+Check: size ≥ 0x6CC, magic, version 0x29..0x2E, directory entries rising in file order, entry 7 = size, end marker. It runs
+before a load from the main menu (0x404AF0), from the page in the game (0x4A0B80) and before a quick load. A refused file
+shows its reason in the game's own window; the running game continues. **Damage that keeps all section sizes is not detected**,
+because the format has no checksum.
+
+Quick save and quick load run on the game's main thread between two passes of its main loop, only in views 1 to 7 and
+not while a modal dialog is open (requests expire after 2 s). The slot is `save_999.piz`, title "Quicksave", also listed on
+the normal pages. A quick load first opens the system view, because loading frees the objects the restaurant views use,
+and ends in the city.
+
+`autosave_minutes` sets +0x148 to the nearest value the options page offers, once, after the options were read.
 
 ### 7.3 Import of original saves
 
@@ -170,10 +179,15 @@ versions were not analysed.
 Saves hold names as Windows-1252 text. Loading a German save in the English version should work (inferred: the version
 number is the same and the GOG executable is identical), but has not been tried.
 
-## 8. Tests still needed
+## 8. Tests
 
-1. Save in the reference run (Wine) and check it against section 3: entry 7 = size, marker, header fields.
-2. Load that file in the port, save again at once and compare the structure.
-3. Load a port save in the original.
-4. Cut and damage files: the host check must refuse them before the original loader runs.
-5. Kill the process while saving: the old save must survive.
+| Test | Result |
+|---|---|
+| Four Wine saves (new game, leased branch, open restaurant, campaign) loaded from the main menu, run at 8× for 5 s, saved again | all loaded and ran; new files pass the check |
+| Two native saves loaded in the original under Wine, one from the main menu and one from the page in the game | both loaded with the right clock and ran on |
+| Quick save, 4 s at 8×, quick load; from views 1, 7 and 6 | clock back at the saved step; load 128 to 147 ms, save 51 to 66 ms |
+| Save right after a load, compared with the loaded file | characters, cities, players, companies identical; maps, persons, cars and AI slots differ by animation state that moved on |
+| Save file cut in half: quick load, page in the game, main menu | refused with a message; the running game continues, or the main menu returns |
+| Process killed (`SIGKILL`) 12 times during continuous saving | current file and `.bak` complete every time; leftovers removed at the next start |
+
+Not tested: a full disk, power loss, saves of other versions, damage inside a section.

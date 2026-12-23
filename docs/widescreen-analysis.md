@@ -1,9 +1,10 @@
 # Widescreen analysis
 
-Subject: `fastfood2.exe` GOG 1.004. Addresses verified against the bytes. "Jodka" is the MIT-licensed patch
-(github project by Jodka), which runs city and restaurant at 1920x1080; its results are reported, not reproduced here.
+Subject: `fastfood2.exe` GOG 1.004. Implemented in `src/game/widescreen.cpp` (hooks) and `widescreen_layout.*`
+(arithmetic); everything below was checked in the running game unless it is marked. "Jodka" is the MIT-licensed patch
+(github project by Jodka), which runs city and restaurant at 1920x1080.
 
-## 1. Proposal
+## 1. Layout
 
 Keep the logical height at 600 and widen only the city and restaurant screens. `W` = logical width (even), `dx` = W - 800.
 
@@ -11,7 +12,12 @@ Keep the logical height at 600 and widen only the city and restaurant screens. `
 |---|---|---|---|---|---|
 | 4:3 | 800 | 0 | 596x551 | 1192x1102 | 2384x2204 |
 | 16:9 | 1066 | 266 | 862x551 | 1724x1102 | 3448x2204 |
-| 21:9 | 1400 | 600 | 1196x551 | 2392x1102 | 4784x2204 |
+| 21:9 (2560x1080) | 1422 | 622 | 1218x551 | 2436x1102 | not offered |
+| 32:9 | 2132 | 1332 | 1928x551 | 3856x1102 | not offered |
+| widest | 2234 | 1434 | 2030x551 | 4060x1102 | not offered |
+
+W = 600 x window width / window height, rounded down to an even number, from 800 to 2234. Narrower and portrait windows
+get 800. Beyond 2234 the presenter pads: the first zoom level would no longer fit into the smallest city (5.1).
 
 Vertical layout, art and text size stay the same, so no vertical re-anchoring is needed. Jodka also grows the height,
 which is where most of its extra work (tiling panels downwards, vertical camera limits) comes from.
@@ -19,7 +25,7 @@ which is where most of its extra work (tiling panels downwards, vertical camera 
 | Screen | Treatment |
 |---|---|
 | City (scenes 1, 2, 3) | wide |
-| Restaurant interior (scene 4) | wide, with margin clearing |
+| Restaurant interior (scene 4) | wide, room in the middle if it is narrower than the view |
 | Pizza editor 5, statistics 6, options 7 | 800x600 centred |
 | Main menu, briefing, free play, results 9/0xa/0xb, video 0xc, movies, loading | 800x600 centred |
 
@@ -44,21 +50,23 @@ its own copy of 596 or 551.
 
 ## 3. Values to change
 
-### 3.1 At start, before the window manager is created
+### 3.1 At start
 
-| Address | Original | New | Effect | Risk |
-|---|---|---|---|---|
-| 0x574734 (data) | 800 | W | SetDisplayMode, menu limit | none |
-| 0x406827 (immediate of `push 0x320` at 0x406826) | 20 03 00 00 | W | frame width, `wm+0x270` | none; every wm rectangle follows |
-| host `GetSystemMetrics(SM_CXSCREEN)` | – | W | fullscreen window size | none |
+Only `[0x571950]` and `[0x571958]` = W - 204, before the game runs. All users derive their sizes from them: 0x4859c0 makes
+the canvas gadget 0x2a and the buffers, restaurants are constructed with them while a game loads. The fixed screens do not
+use them. The primary surface, `GetSystemMetrics` and the window rectangle are W wide from the host's side; the drawing
+context takes its size from every `Lock`.
 
-Height immediate at 0x406822 (`push 0x258` at 0x406821) and `[0x574738]` stay 600.
+### 3.2 On every scene change
 
-### 3.2 Per scene
+0x485bb0 rebuilds the windows when `GLE+0x2dc` holds a new scene. Before it runs, under the lock `*(wm+0x1c8)`:
 
-Write `[0x571958]` = W - 204 at entry of 0x4859c0 (thiscall, pops 4, safe prologue 7 bytes `53 55 56 8b 74 24 10`; only
-scenes 1..4 call it). At that point the previous view is gone and `GLE+0x290` already has the new scene. 0x4859c0 derives `[0x571950]`, the canvas
-gadget 0x2a and the buffers. Do not write `[0x571950]` alone: buffer size and culling must agree.
+| Value | Scenes 1..4 | Others | Use |
+|---|---|---|---|
+| `wm+0x270`, `[0x574734]` | W | 800 | limits of tooltips and menus, middle of message boxes |
+| `[0x405d02]` (operand of `push 0x320`) | W | 800 | width of the game's own screenshot |
+| minimap window, left edge | 635 + dx | 635 | the only window that lives through all scenes |
+| `wm+0x238` | 1 if the mode changed | same | clear and draw everything |
 
 ### 3.3 Other 800x600 constants, leave unchanged
 
@@ -66,8 +74,8 @@ gadget 0x2a and the buffers. Do not write `[0x571950]` alone: buffer size and cu
 |---|---|---|
 | 0x40442c, 0x404448 | 0x404427, 0x40443c | static rectangles for the windowed mode |
 | 0x404828 | 0x404823 | windowed `CreateWindow` |
-| 0x405d01 | 0x405cfc | screenshot. 800 columns of a wide frame; widen if screenshots from the game are kept |
-| 0x406955 (and pixel count 480000 at 0x40697e) | 0x406950 | grey background behind the loading window, see 6 |
+| 0x405d01 | 0x405cfc | screenshot, see 3.2 |
+| 0x406955 (and pixel count 480000 at 0x40697e) | 0x406950 | grey background behind the loading window. Only reached from fixed screens |
 | 0x4a05a8 | 0x4a05a3 | gamma preview |
 | 0x4cea18 | 0x4cea13 | movie background, stays centred |
 | 0x524468 | 0x524463 | dead transition code |
@@ -86,12 +94,15 @@ At entry of 0x4859c0 its argument is the window object and all its static gadget
 3 can keep this window (`GLE+0x294` = 1); 0x4859c0 is then not called and the window is already adjusted.
 
 - Window: `+8` RECT and `+0x18` content RECT: right = W.
-- Each gadget in `+0xec` (count `+0xf0`, 8 bytes per entry) with hit RECT left (`+0x28`) >= 534 (0x216): add dx to
-  `+0x28`, `+0x30` and `+0x38`. All others stay. Gadget 0x2a is created afterwards at (0,0) and stays.
+- Each gadget in `+0xec` (count `+0xf0`, 8 bytes per entry) with hit RECT left (`+0x28`) >= 534 (0x216) and top < 551:
+  add dx to `+0x28`, `+0x30` and `+0x38`. All others stay. Gadget 0x2a is created afterwards at (0,0) and stays.
 - 0x216 is the arch `mauerbogen`, the leftmost element of the sidebar; it overlaps the view's right edge as before.
 - Set `window+0xe0` = 1.
 
-Status bar text and icons left of 534 stay left. The zoom-2 bar 0x1f4e and its label 0x1f4f stay left, but see 5.3.
+The status bar stays left, including the message icons (7000 and up, x = 290 + 32 n), which are added later and can lie
+right of 534. The bar of the last zoom level (0x1f4e in the city; the same number is the arch in the restaurant) gets
+dx wider, its label 0x1f4f moves by dx/2. No other gadget is created in the main window after 0x4859c0: positions of
+all gadgets were compared with a run at 800 columns on every tab of every screen.
 
 ### 4.2 Sidebar windows
 
@@ -110,120 +121,106 @@ The minimap window is created once and is **not** hidden in scenes 5, 6 and 7. M
 0x528040(`GLE+0x2dac`, 0), set `+8` and `+0x18` RECTs to x = 635 + dx in scenes 1..4 and 635 otherwise, then set
 `wm+0x238` = 1.
 
-Dialogs at (187,248) (426 wide) can be centred the same way with dx/2. Optional.
+The three question boxes at (187,248), 426 wide, move by dx/2 in the same hook.
 
 ### 4.3 Background `bg001.spr`
 
-800x600 sprite, drawn at (0,0) by 0x52f2e0 → 0x53d570. In scenes 1..4 replace that one draw by clipped draws of the same
-sprite (0x539660 sets the clip; restore it afterwards):
+800x600 sprite, drawn at (0,0) by the call at 0x52f400. In scenes 1..4 this one call is replaced by clipped draws of the
+same sprite: x W-204..W, y 0..551 with offset dx, and the bar y 551..600 in pieces. The first piece shows the left end, the
+last one (offset dx) the right end, and between them the picture is continued by jumping back to an earlier column that
+looks alike. `layout::stretch` picks the jumps from the pixels of the plain columns 300..585: the cheapest combination that
+adds up to dx, where a difference in the local mean colour counts more than one between single, dithered pixels. No seam is visible at the tested widths; at 21:9 and wider one can
+see that the texture repeats.
 
-| Destination | Sprite x |
-|---|---|
-| x W-204..W, y 0..600 | dx |
-| x 0..596, y 551..600 | 0 |
-| x 596..W-204, y 551..600 | tile a plain part of the bar. Jodka uses source columns 300..500 |
-
-With replacement art, one drawn wide picture is better. *Hypothesis: the tiled bar has no visible seam; check on a
-screenshot.*
+All draws go through 0x53d570 with the clip in the context, so a recorder of the drawing functions sees them.
 
 ## 5. Limits of the art
 
 ### 5.1 City
 
-All ten city pictures `backgrounds\*.tga` are 4096x2048, 8 bit. From the limits in 0x4ed0a0, the margins of 0x4eae00 and
-the source position computed for 0x5376b0 the reachable part is source x 1..4095 and y 2..2046, i.e. **4094 pixels
-wide**. This matches the picture size exactly and confirms the formula.
+All ten city pictures `backgrounds\*.tga` are 4096x2048, 8 bit. Measured camera range plus view:
 
-- W = 1066: 3448 at zoom 2. Fits.
-- W = 1400: 4784 at zoom 2. **Does not fit.** The largest W that allows zoom 2 is 1227.
-- 0x4ed360 applies the minimum first and the maximum last. If the view is wider than the art, the camera goes left of the
+| City | Grid | Columns | Limited by |
+|---|---|---|---|
+| Paris | 66x66 cells of 152x152 | 4062 | grid |
+| the other nine | 72x72 of 164x164 | 4094 | picture |
+
+- So zoom 2 is possible up to W = 1219 and zoom 1 up to W = 2235, in every city.
+- 0x4ed360 applies the minimum first and the maximum last. If the view is wider than the map, the camera goes left of the
   minimum and 0x5376b0 reads before the start of the row; it has no left clip. Jodka reports a crash at 0x53779f from
   this.
-
-Fix: at 0x485a80 `(zoom)`, the only setter of the zoom, limit the value to 1 when `(W-204)<<2` > 4094, and let 0x485ac0
-return the same maximum (it controls the zoom-out button and already returns 1 on weak machines). Better alternative
-later: a non-integer GPU zoom, limited to 4094 pixels.
-
-The right limit is the smaller of art edge and grid edge. *Hypothesis: in all cities the art edge is the smaller one.*
-Check at run time in each city: `[view+0x10160] - [view+0x10168] - [view+0x2c] - [view+0x1016c]` must be >= the view
-width.
+- The zoom is limited in 0x485a80, its only setter, and in 0x485ac0, which decides whether the button is shown.
 
 ### 5.2 Restaurant interior
 
 Backgrounds `filiale_*_back.spr`, zoom always 0. Horizontal positions relative to `view+0x2c`: art starts at offset - 48;
 camera minimum 65, maximum = width + offset - 96 - view (never below 0), if the grid edge is not smaller.
 
-| Size | Width, x offset | Art covers | W=1066 view | W=1400 view |
-|---|---|---|---|---|
-| small | 799, 74 | 26..825 | 0..862, bare 26 left, 37 right | 0..1196, bare 26 and 371 |
-| medium | 927, 74 | 26..953 | 43..905, covered | 0..1196, bare 26 and 243 |
-| large | 1055, 73 | 25..1080 | scrolls, covered | 0..1196, bare 25 and 116 |
+| Size | Width, x offset | Middle of the view at W = 1066 / 1400 / 2234 |
+|---|---|---|
+| small | 799, 74 | yes / yes / yes |
+| medium | 927, 74 | yes (picture covers the view) / yes / yes |
+| large | 1055, 73 | scrolls / yes / yes |
 
-Consequences:
-
-1. **Bare margins are never cleared** and keep old pixels. Before the ground draw (call 0x4efc73) fill the parts of the
-   3-byte buffer outside the art with colour 0 and light 0xf8.
-2. **Null dereference in 0x4edaf0**: it looks up the cell under the **top right** corner of the drawn rectangle (`right` = rect+8,
-   `top` = rect+4). When there is none it only logs and still reads `cell+8` (0x4edb47); for an unused cell the payload is
-   null and 0x4edb4a faults. Jodka saw the crash at 0x4edb4a. Replace the function:
-   `(RECT*, int* col, int* row)` pops 0xc. When the cell has no payload, compute the index from its address:
-   `(cell - [view+0x4c]) / 12`, then `% [view+0x1c]` and `/ [view+0x1c]`; when there is no cell, use the last column and
-   row.
-3. The same missing check is in the placement test 0x489180 (cell from 0x4ed5a0, then `cell+8`). Return 0 and set
-   `GLE+0x358` = 0 when the cell or its payload is null.
-4. Optional: centre small rooms by moving the camera, `x = (art left + art right - view) / 2`, instead of leaving all bare
-   space on the right.
-
-In the city the visible rectangle stays inside the area that the original camera can already reach (5.1), so points 2 and
-3 should not occur there. *[Inference, not tested.]*
-
-At W = 1400 a small room fills about two thirds of the view. If that looks poor, use a smaller view for scene 4
-(for example W = 1066 content centred); it is only another value for `[0x571958]` plus the matching dx.
+1. **Camera** (hook on 0x4ed0a0): when the original minimum exceeds the maximum the room is put in the middle,
+   `x = (picture left + picture right - view) / 2`, by storing matching margins in `+0x1016c` and `+0x10168`. Otherwise the
+   original range stays.
+2. **Bare margins** were never cleared. The call of the ground draw at 0x4efc73 now fills them first: over 160 columns
+   the mean colour of the picture's edge fades out (light 136 to 0), the rest is black. Colour and light go directly into
+   the 3-byte buffer; the content depends on the picture alone, so partial redraws match.
+3. **Culling corners** 0x4eda60 (upper left) and 0x4edaf0 (upper right): the originals look up the cell under the corner and
+   read its contents, which only exist close to the room (in a small restaurant 984 <= x <= 2096), hence Jodka's crash at
+   0x4edb4a. Both are replaced: the cell's number comes from its address, and outside the grid column and row are computed
+   from `x = x0 + (column - row) * w/2`, `y = y0 + (column + row) * h/2`, which holds for every cell of both kinds of map.
+   All readers check column and row.
+4. **Placing furniture** 0x489180: refused (`GLE+0x358` = 0) unless the cells up to two steps around the pointer have
+   contents. A piece covers up to that many, and the original reads them unchecked.
+5. **Building site**: the 596x551 picture `GLE+0x300`, drawn at 0x4851f9, is centred on a cleared canvas.
 
 ### 5.3 Zoom-2 bar
 
 At zoom 2 the view is 2204 rows high but the art has 2046, which leaves 39 screen rows without ground. The game hides them
-with gadget 0x1f4e `hscreenzoom.spr` (597x39 at y 512), shown only at zoom 2 (0x485140). In a wide view the bar must
-be extended from 597 to W-204, by tiling or wide art; otherwise uncleared pixels show there.
+with gadget 0x1f4e `hscreenzoom.spr` (597x39 at y 512), shown only at zoom 2 (0x485140). It is drawn by the call at 0x52b3e5 and extended to W-204 like the status bar, with the
+plain columns 45..540. Up to six rows of the buffer above the bar have no ground at the lowest camera position; the
+original has the same.
 
 ### 5.4 Cost
 
 The iso buffer at zoom 2 grows from 15.8 MB to 22.8 MB (W=1066). It is filled on the CPU every 83 ms at most. Expected
 time grows with the width (x1.45); not measured.
 
-## 6. Fixed screens
+## 6. Fixed screens and what the application has to do
 
-The frame stays W wide all the time (recreating the window manager per scene is not possible). Fixed screens draw into its
-left 800 columns. The presenter shows columns 0..800 centred, and input subtracts the same offset. Rules:
+The frame stays W wide all the time. Fixed screens draw into its left 800 columns; the rest is black or old.
 
-- `mode = wide` if `GLE` exists, `GLE+0x2d94` (byte, loop running) is not 0 and `GLE+0x290` is 1..4, else fixed. Switch together with
-  the first frame after 0x485bb0, not before.
-- Mouse: `x_guest = x_logical - (W - 800) / 2`, clamped to 0..799 in fixed screens. `GetCursorPos`, `SetCursorPos`
-  (0x527e20) and `ScreenToClient` must use the same mapping.
-- Set `wm+0x238` = 1 on every change so that nothing old remains.
-- Set `wm+0x270` and `[0x574734]` to 800 while a fixed screen is active, under the lock `*(wm+0x1c8)`. Otherwise tooltips
-  and menus can lie beyond column 800 and message boxes (0x5268c0 centres on `wm+0x270`) are off centre. All other users
-  of `wm+0x270` were read: whole-screen rectangles (0x523fe0, 0x5243c0, 0x526e50), windowed-mode size and retarget
-  (0x523e20, 0x525cf0, 0x5246e0, 0x526200). In fullscreen mode none of them sets the surface size. The host must ignore the
-  width of a later SetDisplayMode (sent again on `WM_ACTIVATEAPP`).
-- The grey loading background (0x406910) copies 800 columns of the frame. From a wide screen the copy is the left part
-  of the city. Cosmetic.
+- `current_view()` gives the columns to show: {0, W} or {0, 800}. It changes in the hook on Flip (0x539860), directly
+  before `Host::present` receives the first picture of the new screen. **Read it in `Host::present`** and keep it with that
+  picture; reading it later can pair an old picture with the new view for one frame.
+- Mouse: `x_guest = x_shown + view.x`, limited to the view. `warp_mouse` uses guest columns, so the presenter adds its
+  offset. When the view changes under a resting pointer, send a mouse move: the same place on the display is now another
+  guest column.
+- The width of later SetDisplayMode calls is ignored by the host.
 
-## 7. Order of work and risk
+Films and results run inside 0x485bb0, so the mode is switched before it, not after.
 
-| Step | Risk | Check |
-|---|---|---|
-| 1. 3.1 + centred presentation for everything, view unchanged | low | all screens identical to 4:3, mouse exact |
-| 2. City: 3.2, 4.1 to 4.3 | medium | hit areas of every sidebar icon and tab; minimap frame; panel after scene change |
-| 3. Zoom limit and bar (5.1, 5.3) | medium | all cities, all zooms, all four corners |
-| 4. Interior (5.2) | high | all three sizes, placing furniture at the edges and outside the room, both upper corners |
+## 7. Tests
 
-The parts most likely to be missed: gadgets created in the main window *after* 0x4859c0 keep their original x and need the
-same rule; the exact list was not established. Log gadgets whose left is in 534..800 while W > 800.
+`tests/widescreen/layout_test.cpp` covers the arithmetic. `live.py` plays the user's game through `widescreen_driver`,
+without a window, and compares with a run at 800 columns without the module:
+
+| Part | Checks |
+|---|---|
+| layout | every icon and tab of every screen, scenes back and forth: same scene and panel as at 800, position of every window and gadget |
+| cities | every city and zoom, camera in the four corners by minimap clicks, right-button dragging, no unpainted pixel in the map buffer |
+| rooms | three sizes, building sites, furniture of four kinds moved and put down all over the view, cell under the pointer |
+| windows | tooltips at both edges, question boxes, list of buildings |
+| soak | random play at 4x speed including quick save and load |
 
 ## 8. Alternatives rejected
 
 - **Stretch 4:3**: no gain in view, distorted.
+- **Non-integer zoom**, so that ultrawide displays could see the complete city: the compose step takes every 2^z-th pixel.
+  Possible later with GPU filtering.
 - **Larger height as well** (Jodka): shows more, but UI gets smaller, needs vertical tiling, and zoom 1 and 2 exceed the
   art height. Higher output resolution is the job of the GPU mirror, not of the logical size.
 - **Rewriting all position constants**: more than 80 sites in window builders; one hook does the same.

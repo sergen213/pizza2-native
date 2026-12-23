@@ -13,7 +13,8 @@
 #
 # The exit status is the command's own; 77 means that no private session could be started (ctest: skipped).
 # WAYLAND_DISPLAY and DISPLAY are both set. A call made inside a session reuses that session.
-# Without kwin_wayland the command runs on SDL's offscreen driver (Vulkan: VK_EXT_headless_surface, OpenGL: EGL).
+# Without kwin_wayland the command runs on SDL's offscreen driver. OpenGL works there through EGL; Vulkan needs
+# VK_EXT_headless_surface, which the NVIDIA driver 580.196.11 lacks.
 set -uo pipefail
 self=$(realpath "${BASH_SOURCE[0]}")
 die() { echo "headless: $*" >&2; exit 77; }
