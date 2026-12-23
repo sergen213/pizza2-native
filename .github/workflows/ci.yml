@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# No game data exists here: tests that need it report SKIPPED. GPU tests skip without a device.
+jobs:
+  build:
+    name: Arch Linux (${{ matrix.compiler }})
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {compiler: gcc, options: ''}
+          - {compiler: clang, options: --clang}
+    steps:
+      - run: pacman -Syu --noconfirm --needed git clang
+      - uses: actions/checkout@v7
+      - run: scripts/install-deps.sh --yes
+      - run: scripts/build.sh ${{ matrix.options }} -- -DPC2_WERROR=ON
+
+  sanitizers:
+    name: Address and undefined behaviour sanitizers
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    steps:
+      - run: pacman -Syu --noconfirm --needed git
+      - uses: actions/checkout@v7
+      - run: scripts/install-deps.sh --yes
+      - run: scripts/build.sh --preset linux-asan
+      - run: scripts/build.sh --preset linux-ubsan
+
+  hygiene:
+    name: Scripts and repository content
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck desktop-file-utils appstream
+      - run: shellcheck packaging/*.sh packaging/container/*.sh packaging/AppRun scripts/install-deps.sh scripts/build.sh
+      - run: python3 packaging/tests/test_content_gate.py
+      - run: python3 packaging/check_repository.py
+      - run: desktop-file-validate packaging/*.desktop
+      - run: appstreamcli validate --no-net packaging/*.metainfo.xml

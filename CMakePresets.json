@@ -1,0 +1,29 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {"name": "base", "hidden": true, "generator": "Ninja", "binaryDir": "${sourceDir}/build/${presetName}"},
+    {"name": "linux-debug", "inherits": "base", "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug"}},
+    {"name": "linux-release", "inherits": "base", "cacheVariables": {"CMAKE_BUILD_TYPE": "Release"}},
+    {"name": "linux-relwithdebinfo", "inherits": "base", "cacheVariables": {"CMAKE_BUILD_TYPE": "RelWithDebInfo"}},
+    {"name": "linux-asan", "inherits": "base", "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug", "CMAKE_CXX_FLAGS": "-fsanitize=address -fno-omit-frame-pointer"}},
+    {"name": "linux-ubsan", "inherits": "base", "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug", "CMAKE_CXX_FLAGS": "-fsanitize=undefined -fno-omit-frame-pointer"}},
+    {"name": "linux-tsan", "inherits": "base", "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug", "CMAKE_CXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer"}},
+    {"name": "linux-profile", "inherits": "base", "cacheVariables": {"CMAKE_BUILD_TYPE": "RelWithDebInfo", "CMAKE_CXX_FLAGS": "-fno-omit-frame-pointer"}}
+  ],
+  "buildPresets": [
+    {"name": "linux-debug", "configurePreset": "linux-debug"},
+    {"name": "linux-release", "configurePreset": "linux-release"},
+    {"name": "linux-relwithdebinfo", "configurePreset": "linux-relwithdebinfo"},
+    {"name": "linux-asan", "configurePreset": "linux-asan"},
+    {"name": "linux-ubsan", "configurePreset": "linux-ubsan"},
+    {"name": "linux-tsan", "configurePreset": "linux-tsan"},
+    {"name": "linux-profile", "configurePreset": "linux-profile"}
+  ],
+  "testPresets": [
+    {"name": "linux-debug", "configurePreset": "linux-debug", "output": {"outputOnFailure": true}},
+    {"name": "linux-release", "configurePreset": "linux-release", "output": {"outputOnFailure": true}},
+    {"name": "linux-relwithdebinfo", "configurePreset": "linux-relwithdebinfo", "output": {"outputOnFailure": true}},
+    {"name": "linux-asan", "configurePreset": "linux-asan", "output": {"outputOnFailure": true}},
+    {"name": "linux-ubsan", "configurePreset": "linux-ubsan", "output": {"outputOnFailure": true}}
+  ]
+}

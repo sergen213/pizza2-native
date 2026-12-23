@@ -1,0 +1,11 @@
+{"about": "Main menu to a running free game: Berlin, one rival, otherwise the proposed values.",
+ "steps": [
+  ["include", "_menu"],
+  ["click", 698, 68],
+  ["wait", 0.8],
+  ["click", 698, 571],
+  ["wait", 1],
+  ["click", 698, 571],
+  ["wait_game"],
+  ["wait", 1]
+]}

@@ -1,0 +1,12 @@
+{"about": "_free-game, then leases the proposed small building and opens it.",
+ "steps": [
+  ["include", "_free-game"],
+  ["click", 582, 327],
+  ["wait", 0.8],
+  ["click", 745, 503],
+  ["wait", 0.8],
+  ["click", 745, 576],
+  ["wait", 1],
+  ["click", 658, 197],
+  ["wait", 1.5]
+]}

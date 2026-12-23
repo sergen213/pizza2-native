@@ -1,0 +1,377 @@
+#include <QApplication>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QSignalSpy>
+#include <QSlider>
+#include <QTableWidget>
+#include <QTest>
+#include <gtest/gtest.h>
+#include "fixture.h"
+#include "launcher/diagnostics.h"
+#include "launcher/import_wizard.h"
+#include "launcher/main_window.h"
+
+using namespace pc2;
+using namespace pc2::launcher;
+using namespace pc2::launcher::test;
+using installer::Error;
+
+namespace {
+struct Ui : testing::Test {
+    World world;
+    std::unique_ptr<MainWindow> window;
+    void SetUp() override {
+        Settings s;
+        s.launcher_language = "en";
+        s.launcher_theme = "light";
+        s.save(world.paths.config_file());
+        world.installer.info = FakeInstaller::good_setup("setup.exe");
+        script(world.binary, "exit 0\n");
+    }
+    MainWindow& open() {
+        window = std::make_unique<MainWindow>(world.services());
+        window->show();
+        return *window;
+    }
+    void edit_config(auto&& f) { auto s = saved(); f(s); s.save(world.paths.config_file()); }
+    Settings saved() const { return Settings::load(world.paths.config_file()); }
+    template <class T = QWidget> T* find(const char* name) const {
+        auto* w = window->centralWidget()->findChild<T*>(name);
+        EXPECT_TRUE(w) << name;
+        return w;
+    }
+    void click(const char* name) { QTest::mouseClick(find<QAbstractButton>(name), Qt::LeftButton); }
+    bool on_step(ImportWizard::Step step) { return QTest::qWaitFor([&] { return window->wizard() && window->wizard()->step() == step && !window->context().busy(); }, 5000); }
+    bool idle() { return QTest::qWaitFor([&] { return !window->context().busy(); }, 5000); }
+    // Text of the message strips that can be seen.
+    QString banners() const {
+        QString out;
+        for (auto* b : window->centralWidget()->findChildren<QFrame*>("banner"))
+            if (b->isVisible()) for (auto* l : b->findChildren<QLabel*>()) out += l->accessibleName();
+        return out;
+    }
+};
+} // namespace
+
+// ---- which screen opens ----
+TEST_F(Ui, ValidInstallationOpensTheLauncherNotTheWizard) {
+    const auto dir = world.install();
+    edit_config([&](Settings& s) { s.game_dir = dir; });
+    open();
+    EXPECT_FALSE(window->wizard());
+    EXPECT_EQ(window->page(), PlayPage);
+    EXPECT_TRUE(find<QPushButton>("play")->isEnabled());
+    EXPECT_EQ(find<QPushButton>("play")->text(), "Play");
+}
+TEST_F(Ui, NothingInstalledOpensTheWizard) {
+    open();
+    ASSERT_TRUE(window->wizard());
+    EXPECT_EQ(window->wizard()->step(), ImportWizard::Source);
+    click("skip"); // still usable without the game
+    EXPECT_FALSE(window->wizard());
+    EXPECT_EQ(find<QPushButton>("play")->text(), "Import the game");
+    click("play");
+    EXPECT_TRUE(window->wizard());
+}
+TEST_F(Ui, EarlierImportIsFoundWithoutConfiguration) {
+    const auto dir = world.install();
+    open();
+    EXPECT_FALSE(window->wizard());
+    window->context().settings.flush();
+    EXPECT_EQ(saved().game_dir, dir);
+}
+TEST_F(Ui, MissingFolderFallsBackToAnotherImport) {
+    const auto dir = world.install();
+    edit_config([&](Settings& s) { s.game_dir = world.temp.path / "unplugged"; });
+    open();
+    EXPECT_FALSE(window->wizard());
+    EXPECT_EQ(window->context().settings.get().game_dir, dir);
+}
+TEST_F(Ui, StoreCopyIsUsedWithoutTheWizard) {
+    world.installer.external = {FakeInstaller::at(world.temp.path / "steam/Pizza Connection 2", false)};
+    open();
+    EXPECT_FALSE(window->wizard());
+    EXPECT_EQ(window->context().settings.get().game_dir, world.installer.external[0].game_dir);
+}
+TEST_F(Ui, DamagedInstallationOpensTheInstallationPage) {
+    const auto dir = world.install();
+    world.installer.damaged = {dir};
+    world.install("other-copy"); // a damaged choice is reported, never swapped silently
+    edit_config([&](Settings& s) { s.game_dir = dir; });
+    open();
+    EXPECT_FALSE(window->wizard());
+    EXPECT_EQ(window->page(), InstallationPage);
+    EXPECT_TRUE(banners().contains("Resources/main.pak")) << banners().toStdString();
+    window->play();
+    EXPECT_FALSE(window->game().running());
+}
+
+// ---- import wizard ----
+TEST_F(Ui, ImportEndsWithPlay) {
+    open();
+    window->wizard()->open_setup("/tmp/setup.exe");
+    ASSERT_TRUE(on_step(ImportWizard::Check));
+    EXPECT_TRUE(find<QPushButton>("import")->isEnabled());
+    world.installer.hold = true;
+    click("import");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return world.installer.import_running.load(); }));
+    EXPECT_EQ(window->wizard()->step(), ImportWizard::Working);
+    world.installer.hold = false;
+    ASSERT_TRUE(on_step(ImportWizard::Finished));
+    EXPECT_EQ(saved().game_dir, world.paths.installs() / "gog-1.004-en-20623");
+    EXPECT_TRUE(find("play")->isVisible());
+
+    script(world.binary, "echo \"$@\" > '" + (world.temp.path / "arguments").string() + "'\n");
+    QSignalSpy stopped(&window->game(), &GameRunner::stopped);
+    click("play");
+    ASSERT_TRUE(stopped.wait(5000));
+    EXPECT_EQ(slurp(world.temp.path / "arguments"), "--skip-launcher\n");
+    EXPECT_FALSE(window->wizard());
+}
+TEST_F(Ui, CancelledImportInstallsNothing) {
+    open();
+    window->wizard()->open_setup("/tmp/setup.exe");
+    ASSERT_TRUE(on_step(ImportWizard::Check));
+    world.installer.hold = true;
+    click("import");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return world.installer.import_running.load(); }));
+    click("cancel");
+    ASSERT_TRUE(on_step(ImportWizard::Check));
+    EXPECT_TRUE(world.installer.saw_cancel);
+    EXPECT_TRUE(saved().game_dir.empty());
+    EXPECT_TRUE(find("import")->isEnabled()); // can be started again
+}
+TEST_F(Ui, FailedImportExplainsAndOffersRetry) {
+    world.installer.import_error = Error::ExtractFailed;
+    open();
+    window->wizard()->open_setup("/tmp/setup.exe");
+    ASSERT_TRUE(on_step(ImportWizard::Check));
+    click("import");
+    ASSERT_TRUE(on_step(ImportWizard::Finished));
+    EXPECT_EQ(find<QLabel>("result_title")->text(), error_headline(Error::ExtractFailed));
+    EXPECT_FALSE(find("play")->isVisible());
+    EXPECT_TRUE(saved().game_dir.empty());
+    world.installer.import_error = Error::None;
+    click("retry");
+    ASSERT_TRUE(on_step(ImportWizard::Check));
+}
+TEST_F(Ui, UnusableInstallersCannotBeImported) {
+    open();
+    auto* wizard = window->wizard();
+    world.installer.info.is_inno = false;
+    wizard->open_setup("/tmp/other.exe");
+    ASSERT_TRUE(idle());
+    EXPECT_EQ(wizard->step(), ImportWizard::Source);
+    EXPECT_TRUE(banners().contains(error_headline(Error::NotInno)));
+
+    world.installer.info = FakeInstaller::good_setup({});
+    world.installer.info.missing_bin_files = {"/tmp/setup-1.bin"};
+    wizard->open_setup("/tmp/setup.exe");
+    ASSERT_TRUE(on_step(ImportWizard::Check));
+    EXPECT_FALSE(find("import")->isEnabled());
+    EXPECT_TRUE(banners().contains("setup-1.bin"));
+
+    world.installer.info = FakeInstaller::good_setup({});
+    world.installer.info.required_bytes = uint64_t(1) << 60;
+    click("back");
+    wizard->open_setup("/tmp/setup.exe");
+    ASSERT_TRUE(on_step(ImportWizard::Check));
+    EXPECT_FALSE(find("import")->isEnabled());
+}
+TEST_F(Ui, DroppedFilesChooseTheSetupProgram) {
+    open();
+    window->wizard()->open_paths({"/tmp/setup-1.bin"});
+    EXPECT_EQ(window->wizard()->step(), ImportWizard::Source);
+    EXPECT_FALSE(window->context().busy());
+    window->wizard()->open_paths({"/tmp/setup-1.bin", "/tmp/SETUP.EXE"});
+    ASSERT_TRUE(on_step(ImportWizard::Check));
+}
+TEST_F(Ui, ChosenDestinationReachesTheInstaller) {
+    open();
+    window->wizard()->open_setup("/tmp/setup.exe");
+    ASSERT_TRUE(on_step(ImportWizard::Check));
+    find<QLineEdit>("destination")->setText("relative");
+    EXPECT_FALSE(find("import")->isEnabled());
+    const fs::path target = world.temp.path / "Büyük Disk";
+    find<QLineEdit>("destination")->setText(qs(target));
+    click("import");
+    ASSERT_TRUE(on_step(ImportWizard::Finished));
+    EXPECT_EQ(world.installer.import_root, target);
+}
+TEST_F(Ui, ClosingDuringAnImportAsksFirst) {
+    open();
+    window->wizard()->open_setup("/tmp/setup.exe");
+    ASSERT_TRUE(on_step(ImportWizard::Check));
+    world.installer.hold = true;
+    click("import");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return world.installer.import_running.load(); }));
+    window->close();
+    EXPECT_TRUE(window->isVisible());
+    auto* question = window->findChild<QMessageBox*>("question");
+    ASSERT_TRUE(question);
+    for (auto* b : question->buttons()) if (question->buttonRole(b) == QMessageBox::AcceptRole) b->click();
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !window->isVisible(); }));
+    EXPECT_TRUE(world.installer.saw_cancel);
+}
+
+// ---- settings ----
+TEST_F(Ui, OpeningEveryPageKeepsUnusualSettings) {
+    edit_config([&](Settings& s) {
+        s.game_dir = world.install();
+        s.width = 1234; s.height = 777; s.fps_limit = 75; s.background_fps = 7; s.display = 5; s.audio_device = "Gone";
+        s.ui_scale = 1.1; s.mouse_sensitivity = 5.5; s.scroll_speed = 900; s.autosave_minutes = 7; s.log_level = "off";
+    });
+    std::ofstream(world.paths.config_file(), std::ios::app) << "[future]\noption = 1\n";
+    const auto before = Settings::load(world.paths.config_file());
+    open();
+    for (int i = 0; i < PageCount; ++i) window->open_page(PageId(i));
+    window->context().settings.change([](Settings& s) { s.vsync = false; });
+    window->context().settings.flush();
+    const auto after = saved();
+    EXPECT_FALSE(after.vsync);
+    EXPECT_EQ(std::tie(after.width, after.height, after.fps_limit, after.background_fps, after.display, after.audio_device, after.ui_scale, after.mouse_sensitivity, after.scroll_speed, after.autosave_minutes, after.log_level),
+              std::tie(before.width, before.height, before.fps_limit, before.background_fps, before.display, before.audio_device, before.ui_scale, before.mouse_sensitivity, before.scroll_speed, before.autosave_minutes, before.log_level));
+    IniFile ini;
+    ini.load(world.paths.config_file());
+    EXPECT_EQ(ini.get("future.option"), "1");
+}
+TEST_F(Ui, ProfilesAndArtworkAreIndependentSettings) {
+    world.install();
+    open();
+    click("enhanced");
+    window->context().settings.flush();
+    EXPECT_EQ(saved().art, Art::Enhanced);
+    EXPECT_EQ(saved().aspect, Aspect::Wide);
+    auto* art = find("art");
+    QTest::mouseClick(art->findChildren<QPushButton*>()[0], Qt::LeftButton);
+    window->context().settings.flush();
+    EXPECT_EQ(saved().art, Art::Original);
+    EXPECT_EQ(saved().aspect, Aspect::Wide);
+    EXPECT_FALSE(find<QAbstractButton>("enhanced")->isChecked());
+    click("classic");
+    EXPECT_EQ(profile_of(window->context().settings.get()), Profile::Classic);
+}
+TEST_F(Ui, ControlsWorkFromTheKeyboard) {
+    world.install();
+    open();
+    QTest::keyClick(window.get(), Qt::Key_4, Qt::ControlModifier);
+    ASSERT_EQ(window->page(), AudioPage);
+    auto* slider = find<QSlider>("master_volume_slider");
+    slider->setFocus();
+    QTest::keyClick(slider, Qt::Key_Left);
+    window->open_page(GameplayPage);
+    QTest::keyClick(find("skip_launcher"), Qt::Key_Space);
+    window->context().settings.flush();
+    EXPECT_EQ(saved().master_volume, 95);
+    EXPECT_TRUE(saved().skip_launcher);
+}
+TEST_F(Ui, LauncherLanguageDoesNotTouchTheGameLanguage) {
+    world.install();
+    edit_config([](Settings& s) { s.language = "en"; });
+    open();
+    const QString english = page_info(SavesPage).name;
+    for (const char* language : {"de", "tr"}) {
+        window->context().settings.change([&](Settings& s) { s.launcher_language = language; });
+        ASSERT_TRUE(QTest::qWaitFor([&] { return page_info(SavesPage).name != english; }));
+        window->context().settings.flush();
+        EXPECT_EQ(saved().launcher_language, language);
+        EXPECT_EQ(saved().language, "en");
+        window->context().settings.change([](Settings& s) { s.launcher_language = "en"; });
+        ASSERT_TRUE(QTest::qWaitFor([&] { return page_info(SavesPage).name == english; }));
+    }
+}
+
+// ---- saves page ----
+TEST_F(Ui, SavesCanBeBackedUpAndRestored) {
+    world.install();
+    const fs::path save = world.paths.saves() / "games/save_000.piz";
+    put(save, save_bytes("First", "Ada", 5));
+    open();
+    window->open_page(SavesPage);
+    auto* table = find<QTableWidget>("saves");
+    ASSERT_EQ(table->rowCount(), 1);
+    EXPECT_EQ(table->item(0, 0)->text(), "First");
+    click("backup");
+    ASSERT_TRUE(idle());
+    put(save, save_bytes("Second", "Ada", 6));
+    auto* backups = find<QListWidget>("backups");
+    ASSERT_EQ(backups->count(), 1);
+    backups->setCurrentRow(0);
+    click("restore");
+    auto* question = window->findChild<QMessageBox*>("question");
+    ASSERT_TRUE(question);
+    for (auto* b : question->buttons()) if (question->buttonRole(b) == QMessageBox::AcceptRole) b->click();
+    ASSERT_TRUE(idle());
+    EXPECT_EQ(table->item(0, 0)->text(), "First");
+    EXPECT_EQ(backups->count(), 2); // the saves from before the restore are kept
+}
+
+// ---- running the game ----
+TEST_F(Ui, WindowHidesWhileTheGameRunsAndReturns) {
+    world.install();
+    script(world.binary, "sleep 0.3\n");
+    open();
+    window->play();
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !window->isVisible(); }));
+    EXPECT_TRUE(window->game().running());
+    ASSERT_TRUE(QTest::qWaitFor([&] { return window->isVisible(); }));
+    EXPECT_FALSE(window->findChild<QMessageBox*>("problem"));
+}
+TEST_F(Ui, FailedGameShowsReasonAndLog) {
+    world.install();
+    for (const auto& [body, headline] : {std::pair{"echo no graphics device >&2; exit 3\n", "error code 3"}, {"kill -SEGV $$\n", "unexpectedly"}, {"", "could not be started"}}) {
+        if (*body) script(world.binary, body);
+        else fs::remove(world.binary);
+        open();
+        window->play();
+        QMessageBox* box = nullptr;
+        ASSERT_TRUE(QTest::qWaitFor([&] { return (box = window->findChild<QMessageBox*>("problem")) != nullptr; })) << headline;
+        EXPECT_TRUE(window->isVisible());
+        EXPECT_TRUE(box->text().contains(headline)) << box->text().toStdString();
+        if (box->text().contains('3')) {
+            EXPECT_TRUE(box->informativeText().contains("no graphics device"));
+            EXPECT_TRUE(box->informativeText().contains(qs(world.paths.state / "logs"))) << box->informativeText().toStdString();
+        }
+        window.reset();
+    }
+}
+
+// ---- diagnostics ----
+TEST(SelfTestReport, UnknownResultsAreNeverPasses) {
+    const auto r = parse_self_test(R"({"tests":[{"name":"a","status":"PASS","duration_ms":12},{"name":"b","status":"pass"},{"name":"c"},{"name":"d","status":"BLOCKED","reason":"no GPU"}]})");
+    ASSERT_TRUE(r.valid);
+    EXPECT_EQ(r.count(TestStatus::Pass), 1);
+    EXPECT_EQ(r.count(TestStatus::Unverified), 2);
+    EXPECT_EQ(r.count(TestStatus::Blocked), 1);
+    EXPECT_FALSE(parse_self_test("{").valid);
+    EXPECT_FALSE(parse_self_test(R"({"tests":[]})").valid);
+}
+TEST_F(Ui, SelfTestResultsAreShownAsReported) {
+    world.install();
+    script(world.binary, R"(echo '{"tests":[{"name":"a","status":"PASS"},{"name":"b","status":"UNVERIFIED","reason":"later"}]}' > "$3"; exit 0)");
+    open();
+    window->open_page(DiagnosticsPage);
+    click("self_test");
+    ASSERT_TRUE(idle());
+    auto* results = find<QTableWidget>("results");
+    ASSERT_EQ(results->rowCount(), 2);
+    EXPECT_EQ(results->item(1, 0)->text(), "UNVERIFIED");
+    EXPECT_FALSE(banners().contains("All tests passed"));
+
+    script(world.binary, "echo broken; exit 1\n");
+    click("self_test");
+    ASSERT_TRUE(idle());
+    EXPECT_FALSE(results->isVisible());
+    EXPECT_TRUE(banners().contains("no results")) << banners().toStdString();
+}
+
+int main(int argc, char** argv) {
+    testing::InitGoogleTest(&argc, argv);
+    qputenv("QT_QPA_PLATFORM", "offscreen"); // never a window on the desktop, also when started by hand
+    qputenv("SDL_AUDIODRIVER", "dummy");
+    QApplication app(argc, argv);
+    QApplication::setQuitOnLastWindowClosed(false);
+    return RUN_ALL_TESTS();
+}

@@ -1,0 +1,18 @@
+{"about": "Start films, loading picture, main menu.",
+ "steps": [
+  ["wait", 1],
+  ["shot", "film1-1s"],
+  ["wait", 2],
+  ["shot", "film1-3s"],
+  ["key", "Escape"],
+  ["wait", 1],
+  ["shot", "film2-1s"],
+  ["wait", 3],
+  ["shot", "film2-4s"],
+  ["key", "Escape"],
+  ["burst", "loading", 4],
+  ["wait_screen", 21],
+  ["move", 300, 300],
+  ["wait", 1],
+  ["shot", "main-menu"]
+]}

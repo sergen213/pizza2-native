@@ -1,0 +1,22 @@
+{"about": "The six statistics pages with one restaurant.",
+ "steps": [
+  ["include", "_restaurant"],
+  ["click", 737, 197],
+  ["wait", 0.8],
+  ["shot", "page-recipes"],
+  ["click", 580, 297],
+  ["wait", 0.8],
+  ["shot", "page-staff"],
+  ["click", 580, 327],
+  ["wait", 0.8],
+  ["shot", "page-branch"],
+  ["click", 580, 387],
+  ["wait", 0.8],
+  ["shot", "page-balance"],
+  ["click", 580, 417],
+  ["wait", 0.8],
+  ["shot", "page-glossary"],
+  ["click", 714, 563],
+  ["wait", 0.8],
+  ["shot", "glossary-buildings"]
+]}

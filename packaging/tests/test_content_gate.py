@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""The content gate against a synthetic AppDir and synthetic "original" files."""
+import hashlib
+from pathlib import Path
+import random
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import content_gate  # noqa: E402
+
+ELF = b"\x7fELF\x02\x01\x01" + bytes(11) + b"\x3e\x00" + bytes(200)
+ORIGINAL = random.Random(1).randbytes(9000)
+PE32 = b"MZ" + bytes(58) + (128).to_bytes(4, "little") + bytes(64) + b"PE\0\0\x4c\x01" + bytes(64)
+
+
+class ContentGate(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.app, self.game = Path(scratch.name) / "app", Path(scratch.name) / "game"
+        self.game.mkdir()
+        (self.game / "daten.pak").write_bytes(ORIGINAL)
+        self.put("AppRun", b"#!/bin/sh\n")
+        self.put("usr/bin/pizza2-native", ELF)
+        self.put("usr/lib/libSDL3.so.0", ELF + b"sdl")
+        self.put("usr/share/licenses/sdl3/LICENSE.txt", b"text\n")
+
+    def put(self, name, data):
+        path = self.app / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+    def problems(self, **options):
+        return content_gate.check(self.app, originals=self.game, hashes=set(), **options)
+
+    def refused(self, expected, **options):
+        problems = self.problems(**options)
+        self.assertTrue(any(expected in p for p in problems), problems)
+
+    def test_clean_tree_passes(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_original_under_an_expected_name(self):
+        self.put("usr/lib/libdaten.so.1", ORIGINAL)
+        self.refused("libdaten.so.1: is an original game file")
+
+    def test_original_known_only_by_hash(self):
+        self.put("usr/share/licenses/x/NOTICE", b"readme of the game\n")
+        digest = hashlib.sha256(b"readme of the game\n").hexdigest()
+        self.assertTrue(any("original" in p for p in content_gate.check(self.app, hashes={digest})))
+
+    def test_modified_original_by_extension(self):
+        self.put("usr/lib/daten.pak", ORIGINAL + b"x")
+        self.refused("extension .pak")
+
+    def test_unknown_file(self):
+        self.put("usr/share/extra", b"text")
+        self.refused("usr/share/extra: not on the list")
+
+    def test_binary_disguised_as_licence(self):
+        self.put("usr/share/licenses/x/NOTICE", ORIGINAL + b"\0")
+        self.refused("not a text file")
+
+    def test_game_data_inside_our_program(self):
+        self.put("usr/bin/pizza2-native", ELF + ORIGINAL)
+        self.refused("data from the original file daten.pak")
+
+    def test_windows_program_inside_our_program(self):
+        self.put("usr/bin/pizza2-native", ELF + PE32)
+        self.refused("32-bit Windows program")
+
+    def test_art_only_in_local_images(self):
+        self.put("usr/share/pizza2-native/art/ui/menu.png", b"\x89PNG")
+        self.refused("art packs")
+        self.assertEqual(self.problems(local_art=True), [])
+
+    def test_original_inside_a_local_art_pack(self):
+        self.put("usr/share/pizza2-native/art/daten.bin", ORIGINAL)
+        self.refused("is an original game file", local_art=True)
+
+    def test_oversized_file(self):
+        with (self.app / "usr/lib/libbig.so").open("wb") as f:
+            f.write(ELF)
+            f.truncate(content_gate.MAX_FILE + 1)
+        self.refused("larger than")
+
+    def test_link_leaving_the_package(self):
+        (self.app / "usr/lib/libx.so").symlink_to("/etc/hostname")
+        self.refused("link leaves the package")
+
+    def test_no_hashes_at_all(self):
+        self.assertTrue(content_gate.check(self.app, hashes=set()))
+
+
+if __name__ == "__main__":
+    unittest.main()

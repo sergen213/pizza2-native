@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Refuses a package that contains anything except this project's own files and reviewed runtime libraries.
+
+    content_gate.py [--local-art] [--originals DIR] APPDIR|IMAGE.AppImage
+    content_gate.py --write-hashes DIR          refresh original-files.sha256 from an extracted game
+
+A file must pass every rule: its path is on the allow list, its content matches its type (ELF, text, icon), it is not
+an original game file (SHA-256), its extension is not a game or media format, and it is below the size limits.
+original-files.sha256 holds only hashes, so CI can check without owning the game. With --originals (an extracted
+game) the project's executables are also searched for embedded pieces of those files.
+"""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+HASHES = HERE / "original-files.sha256"
+APP_ID = "io.github.sergen213.Pizza2Native"
+MAX_FILE = 48 << 20
+MAX_TOTAL = 320 << 20
+ART = "usr/share/pizza2-native/art/"
+
+# path pattern -> kind of content
+ALLOWED = [(re.compile(p), kind) for p, kind in [
+    (r"AppRun", "script"),
+    (r"usr/bin/(pizza2-native|pizza2-launcher|innoextract)", "elf"),
+    (r"usr/bin/qt\.conf", "text"),
+    (r"usr/lib/[A-Za-z0-9_+.-]+\.so(\.[0-9]+)*", "elf"),
+    (r"usr/lib/qt6/plugins/[a-z-]+/[A-Za-z0-9_-]+\.so", "elf"),
+    (rf"(usr/share/applications/)?{re.escape(APP_ID)}\.desktop", "text"),
+    (rf"usr/share/metainfo/{re.escape(APP_ID)}\.(metainfo|appdata)\.xml", "text"),
+    (r"(\.DirIcon|pizza2-native\.(svg|png)|usr/share/icons/hicolor/[a-z0-9]+/apps/pizza2-native\.(svg|png))", "icon"),
+    (r"usr/share/licenses/[A-Za-z0-9_+./-]+", "text"),
+    (r"usr/share/doc/pizza2-native/[A-Za-z0-9_-]+\.(md|txt|json)", "text"),
+]]
+GAME_EXTENSIONS = frozenset(
+    ".exe .dll .bin .pak .spr .ani .fnt .tab .iso .idx .pix .piz .ldf .sty .dat .db .ver .hashdb .info .cab .msi .zip .7z .rar"
+    " .bik .smk .avi .mpg .wav .ogg .mp3 .mid .tga .pcx .bmp .jpg .jpeg .gif .webp .dds .ktx .ttf .otf .reg .dmp .sav".split())
+
+
+def sha256(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def originals_in(directory):
+    return sorted(p for p in directory.rglob("*") if p.is_file() and not p.is_symlink() and p.stat().st_size)
+
+
+def content_error(path, kind):
+    data = path.read_bytes()
+    if kind == "elf":
+        if data[:6] != b"\x7fELF\x02\x01" or data[18:20] != b"\x3e\x00":
+            return "not an x86-64 ELF file"
+    elif kind == "icon":
+        if len(data) > 512 << 10:
+            return "icon larger than 512 KiB"
+        if data[:8] != b"\x89PNG\r\n\x1a\n" and data != (HERE / "icon/pizza2-native.svg").read_bytes():
+            return "not the project icon"
+    else:
+        if len(data) > 2 << 20 or b"\0" in data:
+            return "not a text file"
+    return None
+
+
+def embedded_error(path, samples):
+    """Looks for a 32-bit Windows program, a Bink movie or a piece of an original file inside one of our programs."""
+    data = path.read_bytes()
+    at = data.find(b"MZ")
+    while at >= 0:
+        header = int.from_bytes(data[at + 60:at + 64], "little")
+        if 64 <= header < 4096 and data[at + header:at + header + 6] == b"PE\0\0\x4c\x01":
+            return f"contains a 32-bit Windows program at offset {at:#x}"
+        at = data.find(b"MZ", at + 1)
+    for magic in (b"BIKf", b"BIKg", b"BIKh", b"BIKi"):
+        at = data.find(magic)
+        while at >= 0:
+            size, frames = (int.from_bytes(data[at + o:at + o + 4], "little") for o in (4, 8))
+            if 0 < frames < 100000 and 1024 < size <= len(data) - at:
+                return f"contains a Bink movie at offset {at:#x}"
+            at = data.find(magic, at + 1)
+    for name, sample in samples:
+        if sample in data:
+            return f"contains data from the original file {name}"
+    return None
+
+
+def fingerprints(originals):
+    """Up to eight varied 64-byte samples from every original, spread over the file."""
+    result = []
+    for path in originals:
+        size = path.stat().st_size
+        with path.open("rb") as f:
+            for part in range(8 if size >= 1 << 16 else 1):
+                f.seek(size * (2 * part + 1) // 16 if size >= 1 << 16 else size // 3)
+                block = f.read(8192)
+                windows = (block[i:i + 64] for i in range(0, max(len(block) - 63, 0), 32))
+                best = max(windows, key=lambda w: len(set(w)), default=b"")
+                if len(set(best)) >= 16:
+                    result.append((path.name, best))
+    return result
+
+
+def check(root, *, local_art=False, originals=None, hashes=None):
+    """Returns the list of violations; empty means the tree may be packaged."""
+    root = Path(root)
+    problems, total = [], 0
+    if hashes is None:
+        hashes = set(HASHES.read_text().split()) if HASHES.is_file() else set()
+    files = originals_in(Path(originals)) if originals else []
+    hashes = hashes | {sha256(p) for p in files}
+    if not hashes:
+        problems.append("no original-file hashes are available, so the check would be incomplete")
+    samples = fingerprints(files)
+    for directory, _, names in os.walk(root):
+        for name in names:
+            path = Path(directory) / name
+            relative = path.relative_to(root).as_posix()
+            fail = lambda reason: problems.append(f"{relative}: {reason}")
+            if path.is_symlink():
+                target = Path(os.path.realpath(path))
+                if not target.is_relative_to(root.resolve()) or not target.is_file():
+                    fail("link leaves the package or is broken")
+                continue
+            size = path.stat().st_size
+            total += size
+            if sha256(path) in hashes:
+                fail("is an original game file")
+            if relative.startswith(ART):
+                if not local_art:
+                    fail("art packs are derived from the game and must not be in a public image")
+                continue
+            if path.suffix.lower() in GAME_EXTENSIONS:
+                fail(f"extension {path.suffix} is not allowed")
+            if size > MAX_FILE:
+                fail(f"{size} bytes, larger than {MAX_FILE}")
+                continue
+            kind = next((k for pattern, k in ALLOWED if pattern.fullmatch(relative)), None)
+            if kind is None:
+                fail("not on the list of expected files")
+            elif error := content_error(path, kind):
+                fail(error)
+            if relative.startswith("usr/bin/pizza2-") and (error := embedded_error(path, samples)):
+                fail(error)
+    if total > MAX_TOTAL and not local_art:
+        problems.append(f"{total} bytes in total, more than {MAX_TOTAL}")
+    return problems
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("target", nargs="?", type=Path)
+    parser.add_argument("--local-art", action="store_true", help="allow an art pack (images named -local only)")
+    parser.add_argument("--originals", type=Path, metavar="DIR", help="extracted game to compare with")
+    parser.add_argument("--write-hashes", type=Path, metavar="DIR")
+    args = parser.parse_args()
+    if args.write_hashes:
+        found = sorted({sha256(p) for p in originals_in(args.write_hashes)})
+        HASHES.write_text("\n".join(found) + "\n")
+        print(f"{HASHES}: {len(found)} hashes")
+        return 0
+    if not args.target:
+        parser.error("an AppDir or AppImage is required")
+    target = args.target.resolve(strict=True)
+    if args.local_art and target.is_file() and "-local-" not in target.name:
+        print("content gate: an image with art must have -local in its name", file=sys.stderr)
+        return 1
+    with tempfile.TemporaryDirectory(prefix="pc2-gate-") as scratch:
+        if target.is_file():
+            subprocess.run([target, "--appimage-extract"], cwd=scratch, check=True, stdout=subprocess.DEVNULL)
+            target = Path(scratch) / "squashfs-root"
+        problems = check(target, local_art=args.local_art, originals=args.originals)
+    for problem in problems:
+        print("content gate:", problem, file=sys.stderr)
+    print(f"content gate: {'REFUSED, ' + str(len(problems)) + ' problem(s)' if problems else 'passed'}")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

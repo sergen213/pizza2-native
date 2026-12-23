@@ -1,0 +1,2 @@
+#pragma once
+#define PC2_VERSION "@PROJECT_VERSION@"

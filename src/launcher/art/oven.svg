@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ff9d3a" stop-opacity=".75"/><stop offset=".55" stop-color="#d9541e" stop-opacity=".28"/><stop offset="1" stop-color="#d9541e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="dome" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a65a3a"/><stop offset="1" stop-color="#6b3322"/></linearGradient>
+    <radialGradient id="mouth" cx="50%" cy="85%" r="85%">
+      <stop offset="0" stop-color="#ffcf5c"/><stop offset=".4" stop-color="#f07a22"/><stop offset="1" stop-color="#5a1a0c"/>
+    </radialGradient>
+    <radialGradient id="cheese" cx="50%" cy="35%" r="75%"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#efa737"/></radialGradient>
+  </defs>
+  <circle cx="400" cy="205" r="235" fill="url(#glow)"/>
+  <!-- chimney and dome -->
+  <path d="M372 0h56v70h-56z" fill="#5a2b1e"/><path d="M364 58h72v14h-72z" fill="#7d4129"/>
+  <path d="M212 292C206 140 288 62 400 62s194 78 188 230z" fill="url(#dome)"/>
+  <!-- bricks around the mouth -->
+  <path d="M276 292c-6-100 48-150 124-150s130 50 124 150" fill="none" stroke="#c98456" stroke-width="30" stroke-dasharray="33 5"/>
+  <path d="M292 292c-4-86 40-134 108-134s112 48 108 134z" fill="url(#mouth)"/>
+  <!-- fire -->
+  <path d="M432 290c-18-24 6-38 0-66 22 12 20 30 28 36 2-12 8-18 6-32 20 20 24 44 10 62z" fill="#ffb02e"/>
+  <path d="M444 290c-10-14 4-22 4-36 12 10 20 24 14 36z" fill="#fff0a8"/>
+  <path d="M424 288l52-9 3 7-52 8z" fill="#4a2413"/><path d="M428 279l50 10-2 6-50-9z" fill="#6b3a1d"/>
+  <!-- counter -->
+  <path d="M176 292h464v18H176z" fill="#e9d3b0"/><path d="M196 310h444v50H196z" fill="#4b241a"/>
+  <g fill="#5d2f22"><path d="M206 318h60v14h-60zM274 318h60v14h-60zM342 318h60v14h-60zM410 318h60v14h-60zM478 318h60v14h-60zM546 318h60v14h-60z"/><path d="M240 338h60v14h-60zM308 338h60v14h-60zM376 338h60v14h-60zM444 338h60v14h-60zM512 338h60v14h-60zM580 338h60v14h-60z"/></g>
+  <!-- pizza on the peel, half way out of the oven -->
+  <path d="M150 334l104-39c-3-10 14-18 62-18 58 0 84 9 84 19s-28 20-84 20c-34 0-54-4-62-10L156 346z" fill="#c99257"/>
+  <ellipse cx="318" cy="289" rx="70" ry="16" fill="#b86a25"/><ellipse cx="318" cy="285" rx="70" ry="16" fill="#e8a852"/>
+  <ellipse cx="318" cy="284" rx="60" ry="12" fill="#c8372d"/><ellipse cx="318" cy="283" rx="56" ry="10.500" fill="url(#cheese)"/>
+  <g fill="#b92b22"><ellipse cx="288" cy="282" rx="9" ry="3.200"/><ellipse cx="318" cy="277" rx="9" ry="3"/><ellipse cx="346" cy="284" rx="9" ry="3.200"/><ellipse cx="312" cy="289" rx="9" ry="3.200"/></g>
+  <g fill="#3a7d3c"><path d="M300 278c5-3 10-2 12 0-4 3-9 3-12 0zM328 286c5-3 10-2 12 0-4 3-9 3-12 0z"/></g>
+  <!-- steam -->
+  <g fill="none" stroke="#fff3df" stroke-opacity=".3" stroke-width="4" stroke-linecap="round"><path d="M292 262c-8-12 8-18 0-32"/><path d="M322 256c-8-12 8-18 0-32"/></g>
+  <!-- hanging lamp and herbs -->
+  <path d="M570 0v52" stroke="#6b3a28" stroke-width="3"/><path d="M546 74c2-16 12-22 24-22s22 6 24 22z" fill="#2f6b34"/><ellipse cx="570" cy="75" rx="13" ry="6" fill="#ffe9a8"/>
+</svg>

@@ -1,0 +1,6 @@
+{"about": "Skips both start films and waits for the main menu.",
+ "steps": [
+  ["wait_films"],
+  ["wait_screen", 21],
+  ["wait", 1]
+]}

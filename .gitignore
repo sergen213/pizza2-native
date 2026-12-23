@@ -1,0 +1,12 @@
+# proprietary / local-only: whitelist nothing from here
+/.local/
+/.references/
+/build/
+/build-*/
+/setup_*.exe
+/setup_*.bin
+*.AppImage
+/dist/
+compile_commands.json
+.cache/
+__pycache__/

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.sergen213.Pizza2Native</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Pizza Connection 2 Native</name>
+  <summary>Run your own copy of Pizza Connection 2 without Wine</summary>
+  <description>
+    <p>
+      A native Linux host for the 2001 management game Pizza Connection 2 (Fast Food Tycoon 2). It runs the program
+      from your own copy of the game and replaces the Windows services it needs with native ones.
+    </p>
+    <p>
+      No game files are included. You need the GOG offline installer or an installed copy of the game; the launcher
+      imports it on first start.
+    </p>
+  </description>
+  <url type="homepage">https://github.com/sergen213/pizza2-native</url>
+  <developer id="io.github.sergen213">
+    <name>pizza2-native contributors</name>
+  </developer>
+  <launchable type="desktop-id">io.github.sergen213.Pizza2Native.desktop</launchable>
+  <icon type="stock">pizza2-native</icon>
+  <provides>
+    <binary>pizza2-launcher</binary>
+    <binary>pizza2-native</binary>
+  </provides>
+  <categories>
+    <category>Game</category>
+    <category>Simulation</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+</component>

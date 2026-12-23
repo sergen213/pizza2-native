@@ -1,0 +1,13 @@
+#!/bin/sh
+# AppImage entry point.
+#   PizzaConnection2-Native.AppImage                      launcher (import, settings, play)
+#   PizzaConnection2-Native.AppImage --launcher [...]     launcher
+#   PizzaConnection2-Native.AppImage <any other option>   pizza2-native with the same arguments
+# No library path is exported: the executables find usr/lib through their RUNPATH, so programs started from
+# here (file managers, browsers) keep the host's libraries.
+bin="$(dirname "$(readlink -f "$0")")/usr/bin"
+case "${1-}" in
+    '') exec "$bin/pizza2-launcher" ;;
+    --launcher) shift; exec "$bin/pizza2-launcher" "$@" ;;
+esac
+exec "$bin/pizza2-native" "$@"
