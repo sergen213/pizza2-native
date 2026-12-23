@@ -121,7 +121,8 @@ The minimap window is created once and is **not** hidden in scenes 5, 6 and 7. M
 0x528040(`GLE+0x2dac`, 0), set `+8` and `+0x18` RECTs to x = 635 + dx in scenes 1..4 and 635 otherwise, then set
 `wm+0x238` = 1.
 
-The three question boxes at (187,248), 426 wide, move by dx/2 in the same hook.
+The three question boxes at (187,248), 426 wide, move by dx/2 in the same hook. The introduction of the campaign (skin
+`RQ_MISSION.spr`, 0x566eb4, created at (0,0) by 0x46d290) moves by dx: its right end is cut to fit the arch.
 
 ### 4.3 Background `bg001.spr`
 
@@ -214,6 +215,7 @@ without a window, and compares with a run at 800 columns without the module:
 | cities | every city and zoom, camera in the four corners by minimap clicks, right-button dragging, no unpainted pixel in the map buffer |
 | rooms | three sizes, building sites, furniture of four kinds moved and put down all over the view, cell under the pointer |
 | windows | tooltips at both edges, question boxes, list of buildings |
+| campaign | introduction box, its button, clicks beside it |
 | soak | random play at 4x speed including quick save and load |
 
 ## 8. Alternatives rejected
