@@ -12,4 +12,6 @@ void install_restaurant();
 void install_windows();
 void install_map();
 void install_recipes();
+void install_sound();
+void install_films();
 } // namespace pc2::port

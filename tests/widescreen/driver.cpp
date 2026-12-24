@@ -7,6 +7,7 @@
 #include "core/log.h"
 #include "core/paths.h"
 #include "game/game.h"
+#include "port/films.h"
 #include "runtime/guest.h"
 #include "win32/host.h"
 #include <algorithm>
@@ -52,9 +53,9 @@ bool start(const std::filesystem::path& game_dir, const std::filesystem::path& s
     o.game_dir = game_dir; o.overlay_dir = save_dir; o.registry_file = save_dir / "registry.ini";
     o.screen_width = width ? width : 800;
     win32::install(o, host);
-    const auto bink = resolve_nocase(game_dir, "binkw32.dll"), exe = resolve_nocase(game_dir, "fastfood2.exe");
-    if (!bink || !exe) { error = "game files are missing"; return false; }
-    if (!guest::load_module(*bink, true, error)) return false;
+    const auto exe = resolve_nocase(game_dir, "fastfood2.exe");
+    if (!exe) { error = "game files are missing"; return false; }
+    port::provide_films();
     const auto game = guest::load_module(*exe, false, error);
     if (!game) return false;
     Settings settings;

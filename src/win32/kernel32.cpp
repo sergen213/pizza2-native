@@ -41,15 +41,13 @@ uint32_t LoadLibraryA(const char* name) { return GetModuleHandleA(name); }
 uint32_t FreeLibrary(uint32_t) { return 1; }
 uint32_t GetProcAddress(uint32_t module, const char* name) {
     const uint32_t key = to_guest(name);
-    for (const Module* m : {find_module(""), find_module("binkw32")})
-        if (m && m->base == module) return key < 0x10000 ? module_export(*m, "", key) : module_export(*m, name);
+    if (const Module* const m = find_module(""); m && m->base == module) return key < 0x10000 ? module_export(*m, "", key) : module_export(*m, name);
     const addr f = key < 0x10000 ? find_export(ptr<char>(module), "#" + std::to_string(key)) : find_export(ptr<char>(module), name);
     if (!f) set_last_error(127);
     return f;
 }
-uint32_t GetModuleFileNameA(uint32_t module, char* out, uint32_t size) {
-    const Module* bink = find_module("binkw32");
-    const std::string s = std::string(kGuestDir) + (bink && bink->base == module ? "\\binkw32.dll" : "\\fastfood2.exe");
+uint32_t GetModuleFileNameA(uint32_t, char* out, uint32_t size) {
+    const std::string s = std::string(kGuestDir) + "\\fastfood2.exe";
     if (!size) return 0;
     const uint32_t n = std::min<uint32_t>(uint32_t(s.size()), size - 1);
     std::memcpy(out, s.data(), n); out[n] = 0;

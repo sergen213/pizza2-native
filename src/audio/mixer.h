@@ -28,6 +28,14 @@ struct Voice {
     float ramp_left = 0, ramp_right = 0; // gains reached at the end of the previous block, to avoid clicks
 };
 
+// Prepares its voices before they are mixed.
+class BlockListener {
+public:
+    virtual void before_block(int frames) = 0;                     // with the lock of the mixer; must be quick
+protected:
+    ~BlockListener() = default;
+};
+
 class Mixer {
 public:
     ~Mixer();
@@ -38,6 +46,8 @@ public:
 
     void add(Voice*);
     void remove(Voice*);                                           // afterwards the voice is never touched again
+    void add(BlockListener*);
+    void remove(BlockListener*);
     std::unique_lock<std::mutex> lock() { return std::unique_lock(mutex_); }
     void mix(float* stereo, int frames);                           // for tests and the device callback
     int output_rate() const { return kRate; }
@@ -47,6 +57,7 @@ private:
     static void feed(void*, SDL_AudioStream*, int additional, int total);
     std::mutex mutex_;
     std::vector<Voice*> voices_;
+    std::vector<BlockListener*> listeners_;
     std::vector<float> block_;
     static bool device_event(void* self, SDL_Event*); // a chosen device that disappears is replaced by the default one
     std::mutex device_mutex_;                         // stream_ and device_; never taken by the audio callback
