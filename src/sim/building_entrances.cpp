@@ -1,4 +1,5 @@
 #include "sim/building_entrances.h"
+#include <algorithm>
 
 namespace pc2::sim {
 namespace {
@@ -59,6 +60,22 @@ constexpr Entrance kEntrances[] = {
     {2348, -12, -6, 1}, {2349, -12, 6, 2}, {2350, 12, 6, 3}, {2351, 12, -6, 0}, {2318, 0, 0, 1}, {2322, 0, 0, 2},
     {2327, 0, 0, 3}, {2332, 0, 0, 0}, {1789, 0, 0, 1}, {1790, 0, 0, 2}, {1791, 0, 0, 3}, {1792, 0, 0, 0},
 };
+using Type = BuildingType;
+constexpr struct { Type type; int32_t first, last; } kPictures[] = {
+    {Type::Stadium, 2433, 2444}, {Type::Residence, 2174, 2317}, {Type::School, 2429, 2432}, {Type::DepartmentStore, 2377, 2380},
+    {Type::Cinema, 2381, 2384}, {Type::Pavilion, 2417, 2420}, {Type::Playground, 1789, 1792}, {Type::Pub, 2389, 2392},
+    {Type::University, 2463, 2466}, {Type::Office, 2340, 2343}, {Type::Factory, 2356, 2359}, {Type::Bank, 2336, 2339},
+    {Type::Hotel, 2373, 2376}, {Type::Restaurant, 2136, 2147}, {Type::Supplier, 2393, 2412}, {Type::EmptyRestaurant, 2124, 2127},
+    {Type::EmptyRestaurant2, 2128, 2131}, {Type::EmptyRestaurant3, 2132, 2135}, {Type::Jail, 2360, 2372}, {Type::Administration, 2445, 2456},
+    {Type::Police, 2421, 2428}, {Type::Poster, 1712, 1715}, {Type::Poster, 1758, 1759}, {Type::Warehouse, 2100, 2111},
+    {Type::Church, 2385, 2388}, {Type::SpecialBuilding, 2152, 2173}, {Type::Headquarters, 2076, 2099}, {Type::EmptyWarehouse, 2112, 2115},
+    {Type::EmptyWarehouse2, 2116, 2119}, {Type::EmptyWarehouse3, 2120, 2123}, {Type::UndergroundStation, 2457, 2462}, {Type::Opera, 2413, 2416},
+    {Type::Dock, 2344, 2355}, {Type::TrainStation, 2318, 2335},
+};
 } // namespace
 std::span<const Entrance> entrances() { return kEntrances; }
+BuildingType type_by_sprite(int32_t sprite) {
+    const auto found = std::ranges::find_if(kPictures, [&](const auto& p) { return sprite >= p.first && sprite <= p.last; });
+    return found == std::end(kPictures) ? BuildingType::Any : found->type;
+}
 } // namespace pc2::sim

@@ -1,7 +1,7 @@
 // Buildings, what they cost, and warehouses.
 #include "port/guest_io.h"
 #include "port/recipes.h"
-#include "sim/city_ports.h"
+#include "sim/city.h"
 #include "sim/company.h"
 #include "sim/game.h"
 #include "sim/host.h"
@@ -72,14 +72,6 @@ struct BuildingAdapter final : sim::BuildingPorts {
     void send_visitors_away(sim::Building& b) override { thiscall(0x48b500, game_at(), {at(b)}); }
 } g_buildings;
 
-struct CityAdapter final : sim::CityPorts {
-    sim::Map* map(int32_t number) override { return ptr<sim::Map>(thiscall(0x4eacd0, ref<addr>(kSpriteLibrary), {uint32_t(number)})); }
-    int32_t count_buildings(sim::City& c, sim::BuildingType t) override { return int32_t(thiscall(0x4d8780, at(c), {uint32_t(t)})); }
-    int32_t visits_planned(sim::Building& b) override { return int32_t(thiscall(0x48cdd0, game_at(), {at(b), at(scratch<int32_t[8][8]>())})); }
-    int32_t player_company() override { return int32_t(thiscall(0x482820, game_at())); }
-    void load_small_picture(sim::City& c) override { thiscall(0x4d4880, at(c)); }
-} g_city;
-
 struct WarehouseAdapter final : sim::WarehousePorts {
     static void send(uint32_t message) { if (const addr view = ref<addr>(game_at() + kWarehouseView)) thiscall(0x5301c0, view, {message, 0x23, 0}); }
     void notify(Notice n) override {
@@ -92,7 +84,7 @@ struct WarehouseAdapter final : sim::WarehousePorts {
     void pay(sim::Restaurant& r, sim::Warehouse::Cost kind, float amount) override { thiscall(0x477e40, at(r), {uint32_t(kind), bits(amount), 0, kAll}); }
     void pay(sim::Company& c, sim::Warehouse::Cost kind, float amount) override { thiscall(0x4e0b60, at(c), {uint32_t(kind), bits(amount), 0, kAll}); }
     void earn_from_stock(sim::Company& c, float amount) override { thiscall(0x4e0b60, at(c), {12, bits(amount), 0, kAll}); }
-    bool is_delivery_on_its_way(sim::Building& to) override { return int32_t(thiscall(0x48a130, game_at(), {uint32_t(sim::State::Unloading), uint32_t(sim::Role::Supplier), at(to), kAll})) > 0; }
+    bool is_delivery_on_its_way(sim::Building& to) override { return int32_t(thiscall(0x48a130, game_at(), {uint32_t(sim::Job::DeliverStock), uint32_t(sim::Role::Supplier), at(to), kAll})) > 0; }
     void send_suppliers(sim::City& c, sim::Warehouse& w, int32_t from_place) override {
         const addr from = thiscall(0x4d7600, at(c), {uint32_t(from_place)});
         thiscall(0x4dc1a0, at(c), {at(w), from});
@@ -162,6 +154,7 @@ constexpr Replacement kFunctions[] = {
     native<&sim::Building::can_be_bought>(0x4d2fd0, "can be bought", {0x56, 0x8b, 0xf1, 0x8b, 0x0d}),
     native<&sim::Building::set_owner>(0x4d3020, "set owner of building", {0x8b, 0x44, 0x24, 0x08, 0x56}),
     native<&sim::Building::is_inside_city>(0x4d3080, "is inside city", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
+    {0x4d31b0, "middle of building", {0xa1, 0x70, 0xc6, 0x57, 0x00}, [](Call& c) { sim::Map& shown = *sim::game().city(sim::game().current_city())->map(); ref<int32_t>(c.args[0]) = building(c).middle_x(shown); ref<int32_t>(c.args[1]) = building(c).middle_y(shown); }, 8, true},
     native<&sim::City::find_stations>(0x4d5940, "find stations", {0x55, 0x56, 0x57, 0x6a, 0x00}),
     native<&sim::City::buildings_of>(0x4d59c0, "buildings of type", {0x6a, 0xff, 0x68, 0xdb, 0x8f}),
     native<&sim::City::phoning_buildings>(0x4d5ab0, "phoning buildings", {0x6a, 0xff, 0x68, 0xfb, 0x8f}),
@@ -198,7 +191,6 @@ constexpr Replacement kFunctions[] = {
 std::span<const Replacement> building_functions() { return kFunctions; }
 void set_building_ports() {
     sim::set_building_ports(g_buildings);
-    sim::set_city_ports(g_city);
     sim::set_warehouse_ports(g_warehouses);
 }
 } // namespace pc2::port

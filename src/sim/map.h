@@ -41,6 +41,8 @@ static_assert(sizeof(Node) == 0x28);
 struct Map : Object {
     int32_t& cell_width() { return field<int32_t>(0x0c); }
     int32_t& cell_height() { return field<int32_t>(0x10); }
+    int32_t& columns() { return field<int32_t>(0x1c); }
+    int32_t& rows() { return field<int32_t>(0x20); }
     int32_t& view_x() { return field<int32_t>(0x24); }              // upper left corner of the view, on the map
     int32_t& view_y() { return field<int32_t>(0x28); }
     Ptr<Cell>& cells() { return field<Ptr<Cell>>(0x4c); }

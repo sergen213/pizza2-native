@@ -102,6 +102,8 @@ void install_recipes() {
     install(employee_functions());
     set_building_ports();
     install(building_functions());
+    set_city_ports();
+    install(city_functions());
     replace(0x4d1b30, "create topping", {0x8b, 0x44, 0x24, 0x04, 0x56}, create_topping, 4);
     replace(0x4d1ba0, "save topping", {0x56, 0x8b, 0xf1, 0x57, 0x8b}, save_topping, 4);
     replace(0x4d1c20, "load topping", {0x56, 0x8b, 0xf1, 0x57, 0x8b}, load_topping, 4);

@@ -18,8 +18,8 @@ template <class T> uint32_t at(T& object) { return to_guest(&object); }
 addr game_at() { return at(sim::game()); }
 
 struct Ports final : sim::EmployeePorts {
-    void create_person(sim::Person& p, sim::Role role, int32_t city, int32_t sex, sim::Profession job) override {
-        thiscall(0x504610, at(p), {uint32_t(role), uint32_t(city), uint32_t(sex), 0, uint32_t(job)});
+    void create_person(sim::Person& p, sim::Role role, int32_t city, int32_t sex, sim::Restaurant* r, sim::Profession job) override {
+        thiscall(0x504610, at(p), {uint32_t(role), uint32_t(city), uint32_t(sex), to_guest(r), job == sim::Profession::Any ? kAll : uint32_t(job)});
     }
     int32_t add_person(sim::Person& p) override { return int32_t(thiscall(0x482790, game_at(), {at(p)})); }
     const sim::NameTable& names() override { return ref<sim::NameTable>(ref<addr>(kNames)); }

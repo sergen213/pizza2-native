@@ -73,12 +73,14 @@ void Building::create_advertising(int32_t kind) { advertising() = g_ports->new_a
 City* Building::home() { return game().city(city()); }
 int32_t Building::x() {
     Map* const m = home()->map().get();
-    return m ? cell(*m)->x + (m->cell_width() >> 1) : kNone;
+    return m ? middle_x(*m) : kNone;
 }
 int32_t Building::y() {
     Map* const m = home()->map().get();
-    return m ? cell(*m)->y + (m->cell_height() >> 1) + m->cell_height() : kNone;
+    return m ? middle_y(*m) : kNone;
 }
+void Building::set_area(Map& m, Cell& c) { area() = moved(g_ports->object_area(m, c), m.view_x(), m.view_y()); }
+void Building::update_lights(Map& m) { g_ports->light(m, place(), visitors().count > 0 ? 2 : 1); }
 void Building::set_door(Node& n) {
     door() = n.index;
     n.kind = type() == BuildingType::UndergroundStation ? Node::kStation : Node::kAddress;
@@ -116,7 +118,7 @@ void Building::change_to(BuildingType new_type, int32_t new_sprite) {
         g_ports->redraw(*m, old);
         g_ports->load_animations(*m, new_sprite, picture);
         if (type() == BuildingType::Restaurant) show_sign(true);
-        area() = moved(g_ports->object_area(*m, c), m->view_x(), m->view_y());
+        set_area(*m, c);
     }
     g_ports->update_label(*this);
 }
@@ -175,7 +177,7 @@ void Building::enter(Person& p) {
     if (visitors().id_of(uint32_t(p.id())) != kNone) return;
     visitors().add(uint32_t(p.id()));
     p.listed_in() = this;
-    if (visitors().count == 1) g_ports->light(*home()->map(), place(), 2);
+    if (visitors().count == 1) update_lights(*home()->map());
 }
 bool Building::strike_off(Person& p) {
     const bool was_here = visitors().remove_item(uint32_t(p.id()));
@@ -185,7 +187,7 @@ bool Building::strike_off(Person& p) {
 bool Building::leave(Person& p, bool keeps_place) {
     const bool was_here = strike_off(p);
     if (!keeps_place) p.building() = nullptr;
-    if (visitors().count == 0) g_ports->light(*home()->map(), place(), 1);
+    if (visitors().count == 0) update_lights(*home()->map());
     return was_here;
 }
 Person* Building::visitor(int32_t position) { return game().people().at<Person>(int32_t(visitors().find(position))); }

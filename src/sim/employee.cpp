@@ -31,6 +31,11 @@ template <class Visit> void visit_saved(Employee& e, Visit visit) {
 } // namespace
 void set_employee_ports(EmployeePorts& p) { g_ports = &p; }
 EmployeePorts& employee_ports() { return *g_ports; }
+Person& new_person(Role role, int32_t city, int32_t sex, Restaurant* at, Profession job) {
+    Person& p = *static_cast<Person*>(host().allocate(Person::kBytes));
+    g_ports->create_person(p, role, city, sex, at, job);
+    return p;
+}
 
 void Employee::create(int32_t city_id, Profession p) {
     vtable() = host().vtable(Class::Employee);
@@ -51,9 +56,7 @@ void Employee::create(int32_t city_id, Profession p) {
     history(MotivationThen, 0) = motivation();
     history(HealthThen, 0) = health();
     if (city_id != -1) {
-        Person& figure = *static_cast<Person*>(host().allocate(Person::kBytes));
-        const int32_t sex = p == Profession::ErrandBoy ? 0 : random().next() & 1;
-        g_ports->create_person(figure, Role::JobSeeker, city_id, sex, p);
+        Person& figure = new_person(Role::JobSeeker, city_id, p == Profession::ErrandBoy ? 0 : random().next() & 1, nullptr, p);
         g_ports->names().full_name(figure.look(), figure.name(), g_ports->space());
         const int32_t id = g_ports->add_person(figure);
         set_portrait(figure.look());

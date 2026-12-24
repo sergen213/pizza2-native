@@ -8,7 +8,6 @@
 namespace pc2::sim {
 // The lists of buildings and applicants exist and are empty. The order is that of the file.
 void City::load(Reader& r) {
-    constexpr uint32_t kFileBytes = 0xc18;      // of what the city's text file said
     const auto get = [&](size_t offset, uint32_t bytes) { r.read(&field<uint8_t>(offset), bytes); };
     map() = city_ports().map(r.get<int32_t>());
     get(0xc1c, 4);

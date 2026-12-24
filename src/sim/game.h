@@ -15,6 +15,7 @@ struct Game : Object {
     List& cities() { return field<List>(0x04); }
     List& staff() { return field<List>(0x20); }                                 // everybody who is or can be employed
     List& people() { return field<List>(0x3c); }
+    List& cars() { return field<List>(0x58); }
     Clock& clock() { return *reinterpret_cast<Clock*>(field<Ptr<std::byte>>(0x94).get() + 4); } // behind a vtable
     Object& pizza_view() { return *field<Ptr<Object>>(0xa0); }
     Ptr<Ingredient>& ingredient(int32_t number) { return field<Ptr<Ingredient>>(0xa8 + size_t(number) * 4); }

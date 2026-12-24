@@ -32,6 +32,8 @@ struct GameHost final : sim::Host {
         case sim::Class::NameTable: return 0x55c2f4;
         case sim::Class::Employee: return 0x55c4fc;
         case sim::Class::Building: return 0x55c4ec;
+        case sim::Class::Car: return 0x55c4f8;
+        case sim::Class::City: return 0x55c500;
         }
         return 0;
     }
