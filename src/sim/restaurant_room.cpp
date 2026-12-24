@@ -7,8 +7,13 @@ template <class Fits> Furniture* first(List& list, Fits fits) {
     for (int i = 0; i < list.count; ++i) if (Furniture* const f = list.at<Furniture>(i); f && fits(*f)) return f;
     return nullptr;
 }
-void remove_picture(Map& map, Map::Tile& tile) { ports().set_picture(map, tile, -1); }
-constexpr int kLitterWidth = 16, kLitterHeight = 8; // half of it, on the picture
+void remove_sprite(Map& map, Cell& cell) { map.put_sprite(cell, kNoSprite, kObjects); }
+void redraw_litter(Map& map, const Cell& cell) {
+    constexpr int kWidth = 16, kHeight = 8;     // half of it
+    const Point middle = map.middle(cell);
+    const int x = middle.x - map.view_x(), y = middle.y - map.view_y();
+    map_ports().changed_area().add({x - kWidth, y - kHeight, x + kWidth, y + kHeight});
+}
 } // namespace
 
 List* Restaurant::furniture_of(uint32_t kind) {
@@ -28,7 +33,7 @@ Furniture* Restaurant::litter_on(int tile) { return first(litter(), [tile](Furni
 bool Restaurant::stands_at_table(Furniture& chair) {
     if (game().kind_of(chair) != FurnitureKind::Chair) return false;
     const auto usable = [&](int column, int row) { Furniture* const f = furniture_at(chair.column() + column, chair.row() + row); return f && f->condition() > 0; };
-    switch (ports().direction_of(chair, map()->tile(chair.tile()).contents->graphic())) {
+    switch (ports().direction_of(chair, map()->cell(chair.tile())->state->object.sprite)) {
     case 0: return usable(0, 4) || usable(1, 4) || usable(2, 4);
     case 1: return usable(4, 0) || usable(4, 1) || usable(4, 2);
     case 2: return usable(0, -2) || usable(1, -2) || usable(2, -2);
@@ -98,8 +103,8 @@ bool Restaurant::repair_all(int really, int below, float* price) {
     for (int i = 0; i < furniture().count; ++i) {
         Furniture& f = *furniture().at<Furniture>(i);
         if (f.condition() >= below) continue;
-        if (f.condition()) ports().set_condition(f, Furniture::kNew);
-        else { ports().replace_broken(f, *map()); replaced = true; }
+        if (f.condition()) f.set_condition(Furniture::kNew);
+        else { f.repair(*map()); replaced = true; }
     }
     if (replaced) ports().change_reputation(company(), 5);
     return true;
@@ -110,14 +115,14 @@ void Restaurant::repair_by_manager() {
 }
 bool Restaurant::repair(Furniture& f) {
     spend(int(Expense::Repairs), float(repair_price(f, nullptr)), false, kAll);
-    ports().set_condition(f, Furniture::kNew);
+    f.set_condition(Furniture::kNew);
     return true;
 }
 void Restaurant::sell(Furniture* f) {
-    if (Map::Tile& tile = map()->tile(f->tile()); tile.contents) {
-        ports().unlink(*f, *map());
-        ports().clear_tile(*map(), tile);
-        remove_picture(*map(), tile);
+    if (Cell& cell = *map()->cell(f->tile()); cell.state) {
+        f->redraw(*map());
+        map_ports().clear_marks(cell);
+        remove_sprite(*map(), cell);
     }
     remove_furniture(f);
     float value;
@@ -125,13 +130,13 @@ void Restaurant::sell(Furniture* f) {
     earn(int(Income::Furniture), value, kAll);
     ports().destroy(f);
 }
-// Tables that stand together are drawn as one. The others have to look right again when one of them goes.
-void Restaurant::sell_and_rejoin(Furniture* f) {
-    List* const joined = ports().tables_joined_to(*map(), *f);
-    ports().split_tables(*map(), joined);
+// People can walk where it stood.
+void Restaurant::sell_from_room(Furniture* f) {
+    List* const cells = map()->cells_under(*f);
+    map()->unblock(*cells);
     sell(f);
-    delete_list(joined);
-    ports().join_tables(*map(), *this);
+    delete_list(cells);
+    map()->mark_furniture(*this);
 }
 
 // Every day. Better furniture lasts longer.
@@ -142,9 +147,9 @@ void Restaurant::wear_out() {
         int left = f.condition() - kWear[game().type_of(f)->grade()];
         if (left < 0) {
             left = 0;
-            ports().break_down(f, *this);
+            f.break_down(*this);
         }
-        ports().set_condition(f, left);
+        f.set_condition(uint8_t(left));
     }
 }
 
@@ -155,17 +160,17 @@ void Restaurant::clear_room(int keep_money) {
     remove_all_litter();
     while (furniture().count > 0) {
         Furniture* const f = furniture().at<Furniture>(0);
-        List* const joined = ports().tables_joined_to(m, *f);
-        ports().split_tables(m, joined);
-        delete_list(joined);
-        Map::Tile& tile = m.tile(f->tile());
-        ports().clear_tile(m, tile);
-        remove_picture(m, tile);
+        List* const cells = m.cells_under(*f);
+        m.unblock(*cells);
+        delete_list(cells);
+        Cell& cell = *m.cell(f->tile());
+        map_ports().clear_marks(cell);
+        remove_sprite(m, cell);
         remove_furniture(f);
         value = float(double(ports().furniture_value(*f, p)) + value);
         ports().destroy(f);
     }
-    ports().join_tables(m, *this);
+    m.mark_furniture(*this);
     if (!keep_money) earn(int(Income::Furniture), value, kAll);
     expel_intruders();
     room_rated() = 0;
@@ -179,58 +184,56 @@ void Restaurant::drop_litter() {
     if (!is_open(0)) return;
     int32_t type;
     FurnitureType* const t = ports().furniture_type(FurnitureKind::Litter, kNoStyle, 3, type);
-    MapNode* const where = ports().random_node(*map());
+    Node* const where = ports().random_node(*map());
     if (!where) return;
-    void* const memory = host().allocate(Furniture::kBytes);
-    Furniture& f = *ports().construct_furniture(memory, type, int(random().in_range(0, 7)));
-    int column, row;
-    ports().tile_of(*map(), *where, column, row);
+    Furniture& f = *new_furniture(type, int(random().in_range(0, 7)));
+    Cell& cell = *map()->cell_at(where->x, where->y, Map::From::Map);
     room_rated() = 0;
     litter().add(&f);
-    f.column() = column;
-    f.row() = row;
-    f.tile() = map()->columns() * row + column;
-    Map::Tile& tile = *map()->tile_at(column, row);
+    f.tile() = cell.state->number;
+    f.column() = f.tile() % map()->columns();
+    f.row() = f.tile() / map()->columns();
     const int picture = t->tiles(f.variant())[0];
     const Locked lock(game().map_lock());
-    ports().set_picture(*map(), tile, picture);
-    ports().redraw(*map(), tile, kLitterWidth, kLitterHeight);
+    map()->put_sprite(cell, picture, kObjects);
+    redraw_litter(*map(), cell);
 }
 void Restaurant::remove_litter(Furniture* f) {
     litter().remove_item(address_of(f));
-    Map::Tile& tile = map()->tile(f->tile());
-    remove_picture(*map(), tile);
-    ports().redraw(*map(), tile, kLitterWidth, kLitterHeight);
+    Cell& cell = *map()->cell(f->tile());
+    remove_sprite(*map(), cell);
+    redraw_litter(*map(), cell);
 }
 void Restaurant::remove_all_litter() {
     if (!litter().count) return;
     while (litter().count > 0) {
         Furniture* const f = litter().at<Furniture>(0);
-        Map::Tile& tile = map()->tile(f->tile());
-        tile.contents->signs() = -1;
-        remove_picture(*map(), tile);
+        Cell& cell = *map()->cell(f->tile());
+        cell.state->marks = -1;
+        remove_sprite(*map(), cell);
         litter().remove_item(address_of(f));
         ports().destroy(f);
     }
     room_rated() = 0;
 }
 // Also tells in which of eight directions it lies.
-MapNode* Restaurant::nearest_litter(MapNode& from, int32_t* tile, uint32_t* direction) {
-    MapNode* nearest = nullptr;
+Node* Restaurant::nearest_litter(Node& from, int32_t* tile, uint32_t* direction) {
+    Node* nearest = nullptr;
+    uint16_t path[Map::kLongestPath];
     int shortest = 0;
     const int count = litter().count;
     for (int i = 0; i < count; ++i) {
         const int at = litter().at<Furniture>(i)->tile();
-        MapNode* const node = map()->node(map()->tile(at).contents->node());
-        const int length = ports().path_length(*map(), from, *node);
+        Node* const node = map()->node(Graph::Footpaths, map()->cell(at)->state->node);
+        const int length = map()->distance(from, *node, path);
         if (i && length >= shortest) continue;
         shortest = length;
         nearest = node;
         *tile = at;
     }
     if (!nearest) return nullptr;
-    const float dx = float(nearest->x() - from.x());
-    float dy = float(nearest->y() - from.y());
+    const float dx = float(nearest->x - from.x);
+    float dy = float(nearest->y - from.y);
     if (dy == 0) dy = 1;
     constexpr float kHalfTurn = 3.14159f, kFullTurn = 6.28318f, kEighthsPerRadian = 1.2732406f, kHalfAnEighth = 0.39269876f;
     double angle = std::atan(double(dx) / dy);

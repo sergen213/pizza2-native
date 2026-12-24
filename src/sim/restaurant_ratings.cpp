@@ -188,7 +188,7 @@ int Restaurant::room_rating(int type) {
     rating = with_malus(*this, rating);
     if (is_users(*this)) {
         for (int i = 0; i < Player::Tasks::kActive; ++i)
-            if (first.tasks()->kind(i) == Player::Tasks::kCustomWalls && (walls() == 0 || walls() == 2 || walls() == kBare)) return 0;
+            if (first.tasks()->kind(i) == Player::Tasks::kCustomWalls && (style_of_room() == 0 || style_of_room() == 2 || style_of_room() == kBare)) return 0;
     }
     return percent(rating);
 }
@@ -217,7 +217,7 @@ void Restaurant::rate_style() {
     for (int t = 0; t < kGuestTypes; ++t) {
         // The middle two styles are mixed up between city and furniture. Floor and walls count with their number.
         const int liked = (c.furniture_taste(0)[t] * share[0] + c.furniture_taste(1)[t] * share[2] + c.furniture_taste(2)[t] * share[1] + c.furniture_taste(3)[t] * share[3]) / 100;
-        style_ratings()[t] = (9 * liked + walls() + flooring()) / 5;
+        style_ratings()[t] = (9 * liked + style_of_room() + flooring()) / 5;
     }
 }
 void Restaurant::rate_layout() {

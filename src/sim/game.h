@@ -15,7 +15,7 @@ struct Restaurant;
 struct Ingredient : Object {
     double& price() { return field<double>(0xc0); }         // of 1000 grams
 };
-constexpr int kIngredients = 86, kCompanies = 6, kGuestTypes = 8;
+constexpr int kIngredients = 86, kGuestTypes = 8;
 
 // The current game.
 struct Game : Object {

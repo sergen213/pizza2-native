@@ -8,9 +8,12 @@
 #include <format>
 #include <random>
 #include <sys/mman.h>
+#include <thread>
 #include "port/bind.h"
+#include "port/map.h"
 #include "port/port.h"
 #include "sim/host.h"
+#include "sim/map_ports.h"
 #include "sim/restaurant.h"
 
 namespace pc2::live {
@@ -24,6 +27,7 @@ public:
     void load_save() {
         ASSERT_NO_FATAL_FAILURE(load(GetParam()));
         if (IsSkipped()) return;
+        sim::set_map_ports(port::map_ports());              // usually done by install_map()
         results = guest::alloc_pages(kMostResults * 4);
         labels = static_cast<char (*)[kLabel]>(mmap(nullptr, size_t(kMostResults) * kLabel, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0));
     }
@@ -57,13 +61,25 @@ public:
 
     // Runs work with the original's functions and with the native ones. Call it on a guest thread. at_least: results that work
     // has to note, a guard against empty loops.
-    static void check(const char* what, uint32_t at_least, const std::function<void()>& work, const CompareOptions& options = {}) {
+    static void check(const char* what, uint32_t at_least, const std::function<void()>& work, CompareOptions options = {}) {
+        const port::MapPorts& m = port::map_ports();
+        options.ignore.insert(options.ignore.end(), {{m.scratch(), m.kScratchBytes}, {m.stream_buffer(), 1u << 16}}); // of native maps only
         const auto run = [&work] { used = 0; work(); return used; };
         std::memset(labels, 0, size_t(kMostResults) * kLabel);
         // While this thread holds the locks no other can hold one at the moment of the fork and block the copies for ever.
         std::vector<sim::Lock*> locks;
         for (const uint32_t offset : {0x23cu, 0x240u, 0x244u, 0x248u}) locks.push_back(guest::ptr<sim::Lock>(game_object().field<uint32_t>(offset)));
-        for (sim::Lock* const l : locks) l->enter();
+        // The same for the clock, the computer players and the figures at work: stop_planning() and enlarge() wait for them.
+        const auto busy = [] {
+            sim::Game& g = game_object();
+            return g.field<int32_t>(0x24c) || g.field<int32_t>(0x250) || g.field<int32_t>(0x254) || guest::ref<int32_t>(g.field<uint32_t>(0x90) + 0x38);
+        };
+        for (;;) {
+            for (sim::Lock* const l : locks) l->enter();
+            if (!busy()) break;
+            for (sim::Lock* const l : locks) l->leave();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
         const Comparison c = compare(run, [&] { port::install_restaurant(); return run(); }, options);
         for (sim::Lock* const l : locks) l->leave();
         EXPECT_TRUE(c) << what << ": " << c;
@@ -100,7 +116,7 @@ inline void shake(sim::Restaurant& r, sim::Game& g, Dice& dice) {
     c.guard_weight() = dice(0, 3);
 
     r.stars() = dice(0, 5); r.music() = dice(-1, 8); r.victims() = std::max(dice(-5, 3), 0);
-    r.walls() = dice(0, 4); r.flooring() = dice(0, 4); r.size() = dice(0, 2);
+    r.style_of_room() = dice(0, 4); r.flooring() = dice(0, 4); r.size() = dice(0, 2);
     r.haggling() = dice(-100, 100); r.courtesy() = dice(-100, 100); r.staff_pressure() = dice(-100, 100);
     for (int h = 0; h < 24; ++h) r.open_hours()[h] = uint8_t(dice(0, 3) != 0);
     r.menu_rated() = r.room_rated() = 0;

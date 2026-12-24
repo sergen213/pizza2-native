@@ -14,9 +14,15 @@ constexpr const char* kEmptyRooms[] = {"Iso_Filiale_roh_klein.iso", "Iso_Filiale
 template <class Visit> void each_list(Restaurant& r, Visit visit) {
     for (List* const l : {&r.accounts(), &r.staff(), &r.furniture(), &r.orders(), &r.meals(), &r.replacements(), &r.stocks(), &r.served(), &r.litter()}) visit(*l);
 }
+List& maps() { return map_ports().library().maps(); }
 Map* load_empty_room(Restaurant& r, int size) {
-    Map* const map = ports().load_map(host().allocate(Map::kBytes), kEmptyRooms[size]);
-    if (!ports().has_nodes(*map)) ports().create_nodes(*map, r);
+    Map* const map = static_cast<Map*>(host().allocate(Map::kBytes));
+    map->vtable() = host().vtable(Class::Map);
+    map->create(map_ports().library(), kEmptyRooms[size]);
+    if (!map->footpath_count()) {
+        map->mark_furniture(r);
+        map->build_footpaths();
+    }
     return map;
 }
 
@@ -32,8 +38,6 @@ constexpr Part kParts[] = {
     {0x1a38, 4}, {0x1a24, 4}, {0x14b8, 4}, {0x14bc, 4}};
 constexpr int kFirstVersionWithPlans = 0x2c;    // that saves computer_plans()
 
-void write(SaveStream& out, int32_t v) { out.write(&v, 4); }
-int32_t read(SaveStream& in) { int32_t v; in.read(&v, 4); return v; }
 } // namespace
 
 void Restaurant::construct(int size, int company, int city) {
@@ -72,7 +76,7 @@ void Restaurant::construct(int size, int company, int city) {
     std::fill_n(&guests_by_sex()[0][0], kGuestTypes * 2, 0);
     std::fill_n(&guests_lost_to()[0][0], kGuestTypes * kCompanies, 0);
     std::fill_n(&field<int32_t>(0x19b4), 4, 0);
-    flooring() = walls() = kBare;
+    flooring() = style_of_room() = kBare;
     wallpaper() = 0;
     dark() = field<uint8_t>(0x1a21) = 0;
     sold_out_told() = 0;
@@ -82,8 +86,8 @@ void Restaurant::construct(int size, int company, int city) {
 
     map() = load_empty_room(*this, size);
     show_flooring(flooring(), wallpaper());
-    show_walls(walls());
-    ports().add_map(map().get());
+    show_style(style_of_room());
+    maps().add(map().get());
     const Clock& now = game().clock();
     opened_on() = now.days;
     accounts().add(ports().create_account(now.days, now.year));
@@ -152,10 +156,10 @@ void Restaurant::show_flooring(int kind, int pattern) {
     else std::snprintf(file, sizeof file, "FILIALE_%s_BODEN%s%02d.spr", kSizes[size()], kFloors[kind], pattern + 1);
     ports().load_floor(*map(), file);
 }
-void Restaurant::show_walls(int kind) {
-    ports().set_walls(*map(), size(), kind);
+void Restaurant::show_style(int kind) {
+    map()->apply_style(Map::RoomSize(size()), Map::Style(kind));
     map()->changed() = 1;
-    walls() = kind;
+    style_of_room() = kind;
 }
 
 // The next larger room, empty. Until the builders have finished the restaurant stays closed.
@@ -179,16 +183,16 @@ void Restaurant::enlarge() {
     }
     forget_reports();
     Map* const larger = load_empty_room(*this, size() + 1);
-    ports().add_map(larger);
+    maps().add(larger);
     ports().lock_views();
     ++size();
-    ports().remove_map(map().get());
+    maps().remove_item(address_of(map().get()));
     ports().destroy(map().get());
     map() = larger;
     constexpr int kInside = 4;
     if (game().view() == kInside && !game().shown_map() && game().shown_restaurant().get() == this) ports().show_map(larger);
     show_flooring(kBare, wallpaper());
-    show_walls(kBare);
+    show_style(kBare);
     ports().resize_room(*building()->room(), size());
     ports().unlock_views();
     create_stocks();
@@ -201,94 +205,97 @@ void Restaurant::enlarge() {
     map()->changed() = 1;
 }
 
-void Restaurant::save(SaveStream& out) {
+void Restaurant::save(Writer& out) {
     City& c = *game().city(city());
     for (const Part& p : kParts) out.write(&field<uint8_t>(p.offset), p.bytes);
-    out.write(&computer_plans(), 4);
-    write(out, own_pizza() ? 1 : 0);
-    if (own_pizza()) write(out, company_of(*this).pizzas().position_of(address_of(own_pizza().get())));
-    write(out, ports().number_of_map(map().get()));
-    write(out, accounts().count);
+    out.put(computer_plans());
+    out.put(own_pizza() ? 1 : 0);
+    if (own_pizza()) out.put(company_of(*this).pizzas().position_of(address_of(own_pizza().get())));
+    out.put(maps().id_of(address_of(map().get())));
+    out.put(accounts().count);
     for (int i = 0; i < accounts().count; ++i) ports().save_account(*accounts().at<Account>(i), out);
-    write(out, c.buildings().position_of(address_of(building().get())));
-    write(out, staff().count);
+    out.put(c.buildings().position_of(address_of(building().get())));
+    out.put(staff().count);
     for (int i = 0; i < staff().count; ++i) {
         const Shift& s = *staff().at<Shift>(i);
-        write(out, s.slot);
-        write(out, game().employees().id_of(address_of(s.employee.get())));
+        out.put(s.slot);
+        out.put(game().employees().id_of(address_of(s.employee.get())));
     }
     const auto save_furniture = [&out](List& list) {
-        write(out, list.count);
+        out.put(list.count);
         for (int i = 0; i < list.count; ++i) {
             int32_t id;
             Furniture& f = *entry<Furniture>(list, i, id);
-            write(out, id);
-            ports().save_furniture(f, out);
+            out.put(id);
+            f.save(out);
         }
     };
     save_furniture(furniture());
     for (List* const guests : {&orders(), &meals(), &replacements()}) {
-        write(out, guests->count);
-        for (int i = 0; i < guests->count; ++i) write(out, int32_t(guests->find(i)));
+        out.put(guests->count);
+        for (int i = 0; i < guests->count; ++i) out.put(int32_t(guests->find(i)));
     }
-    write(out, stocks().count);
+    out.put(stocks().count);
     for (int i = 0; i < stocks().count; ++i) {
         int32_t id;
         Stock* const s = entry<Stock>(stocks(), i, id);
-        write(out, id);
-        out.write(s, sizeof *s);
+        out.put(id);
+        out.put(*s);
     }
-    write(out, served().count);
-    for (int i = 0; i < served().count; ++i) out.write(served().at<Order>(i), sizeof(Order));
+    out.put(served().count);
+    for (int i = 0; i < served().count; ++i) out.put(*served().at<Order>(i));
     save_furniture(litter());
 }
-void Restaurant::construct(SaveStream& in, Company& owner) {
+void Restaurant::construct(Reader& in, Company& owner) {
     each_list(*this, [](List& l) { l.create(0); });
     vtable() = host().vtable(Class::Restaurant);
     rivals() = nullptr;
     load(in, owner);
 }
-void Restaurant::load(SaveStream& in, Company& owner) {
+void Restaurant::load(Reader& in, Company& owner) {
     for (const Part& p : kParts) in.read(&field<uint8_t>(p.offset), p.bytes);
-    if (in.version() < kFirstVersionWithPlans) computer_plans() = 0;
-    else in.read(&computer_plans(), 4);
+    if (map_ports().save_version() < kFirstVersionWithPlans) computer_plans() = 0;
+    else in.get(computer_plans());
     City& c = *game().city(city());
-    own_pizza() = read(in) == 1 ? owner.pizzas().at<Pizza>(read(in)) : nullptr;
-    map() = ports().map_by_number(read(in));
+    own_pizza() = in.get<int32_t>() == 1 ? owner.pizzas().at<Pizza>(in.get<int32_t>()) : nullptr;
+    map() = maps().at<Map>(in.get<int32_t>());
     show_flooring(flooring(), wallpaper());
-    show_walls(walls());
-    for (int left = read(in); left > 0; --left) accounts().add(ports().load_account(host().allocate(Account::kBytes), in));
-    const int house = read(in);
+    show_style(style_of_room());
+    for (int left = in.get<int32_t>(); left > 0; --left) accounts().add(ports().load_account(host().allocate(Account::kBytes), in));
+    const int house = in.get<int32_t>();
     building() = house == -1 ? nullptr : c.buildings().at<Building>(house);
-    for (int left = read(in); left > 0; --left) {
-        const int slot = read(in), employee = read(in);
+    for (int left = in.get<int32_t>(); left > 0; --left) {
+        const int slot = in.get<int32_t>(), employee = in.get<int32_t>();
         Shift* const s = static_cast<Shift*>(host().allocate(sizeof(Shift)));
         s->employee = game().employees().at<Employee>(employee);
         s->slot = slot;
         staff().add(s);
     }
     const auto load_furniture = [&in](List& list) {
-        for (int left = read(in); left > 0; --left) {
-            const int id = read(in);
-            list.add(address_of(ports().load_furniture(host().allocate(Furniture::kBytes), in)), id);
+        for (int left = in.get<int32_t>(); left > 0; --left) {
+            const int id = in.get<int32_t>();
+            Furniture* const f = static_cast<Furniture*>(host().allocate(Furniture::kBytes));
+            f->vtable() = host().vtable(Class::Furniture);
+            f->load(in);
+            list.add(address_of(f), id);
         }
     };
     load_furniture(furniture());
     for (List* const guests : {&orders(), &meals(), &replacements()})
-        for (int left = read(in); left > 0; --left) if (const int id = read(in); id > 0 || guests != &orders()) guests->add(uint32_t(id));
-    for (int left = read(in); left > 0; --left) {
-        const int id = read(in);
+        for (int left = in.get<int32_t>(); left > 0; --left) if (const int id = in.get<int32_t>(); id > 0 || guests != &orders()) guests->add(uint32_t(id));
+    for (int left = in.get<int32_t>(); left > 0; --left) {
+        const int id = in.get<int32_t>();
         Stock* const s = static_cast<Stock*>(host().allocate(sizeof(Stock)));
-        in.read(s, sizeof *s);
+        in.get(*s);
         stocks().add(address_of(s), id);
     }
-    for (int left = read(in); left > 0; --left) {
+    for (int left = in.get<int32_t>(); left > 0; --left) {
         Order* const o = static_cast<Order*>(host().allocate(sizeof(Order)));
-        in.read(o, sizeof *o);
+        in.get(*o);
         served().add(o);
     }
     load_furniture(litter());
-    ports().join_tables(*map(), *this);
+    map()->mark_furniture(*this);
     if (dark()) switch_off(1);
     manager() = nullptr;
     for (int i = 0; i < staff().count; ++i) if (Employee& e = employee_at(staff(), i); e.job() == Job::Manager) { manager() = &e; break; }

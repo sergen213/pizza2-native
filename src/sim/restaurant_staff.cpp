@@ -52,7 +52,7 @@ int Restaurant::hire(Shift* s, uint32_t job, int slot) {
     // Somewhere to live, as near as possible.
     Building* home = nullptr;
     for (int radius = 200; !home; radius += 100) {
-        List* const homes = ports().homes_near(c, *c.map()->node(building()->entrance()), radius);
+        List* const homes = ports().homes_near(c, *c.map()->node(Graph::Footpaths, building()->entrance()), radius);
         if (homes->count) home = homes->at<Building>(int(random().in_range(0, uint32_t(homes->count - 1))));
         delete_list(homes);
     }
@@ -95,7 +95,7 @@ void Restaurant::staff_changed() {
     for (int i = 0; i < staff().count; ++i) {
         const Shift& s = *staff().at<Shift>(i);
         if (s.employee->job() != Job::Cook) continue;
-        // For a cook without a shift, slot -1, the first three writes hit walls() in front of the table.
+        // For a cook without a shift, slot -1, the first three writes hit style_of_room() in front of the table.
         for (int hour = s.slot * 3, left = 9; left; --left, hour = hour >= 23 ? 0 : hour + 1) open_hours()[hour] = 1;
     }
     ports().notify(RestaurantPorts::Notice::StaffHours);

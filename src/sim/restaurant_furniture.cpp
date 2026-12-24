@@ -174,7 +174,7 @@ void Restaurant::measure_evenness(int cells, const FloorPlan& plan) {
 }
 // A seat is a chair that faces a table.
 bool Restaurant::is_seat(int row, int column, Furniture& chair, const FloorPlan& plan) {
-    const int graphic = map()->tile_at(chair.column(), chair.row())->contents->graphic();
+    const int graphic = map()->cell(chair.column(), chair.row())->state->object.sprite;
     const auto table = [&](int r, int c) { return plan.use(row + r, column + c) == FloorPlan::TableUse; };
     switch (ports().direction_of(chair, graphic)) {
     case 0: return table(2, 0) && table(2, 1);

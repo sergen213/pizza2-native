@@ -1,9 +1,10 @@
 #pragma once
+#include "sim/figure.h"
 #include "sim/object.h"
 
 namespace pc2::sim {
 struct Map;
-struct MapNode;
+struct Node;
 struct Building;
 
 // Anybody who walks on a map: guests, staff, vermin, crooks.
@@ -17,11 +18,6 @@ struct Person : Object {
     enum Errand : int32_t { NoErrand = -1, Restocking = 4 };
     static constexpr int32_t kNoSlot = 0xff;
 
-    struct Sprite : Object {
-        int32_t& index() { return field<int32_t>(0x00); }
-        Ptr<MapNode>& node() { return field<Ptr<MapNode>>(0x20); }
-        Ptr<Object>& pictures() { return field<Ptr<Object>>(0x58); }
-    };
     int32_t& woman() { return field<int32_t>(0x24); }
     int32_t& expected_rating() { return field<int32_t>(0x2c); }
     int32_t& kind() { return field<int32_t>(0x30); }
@@ -40,7 +36,7 @@ struct Person : Object {
     int32_t& errand() { return field<int32_t>(0xa4); }
     int32_t& opinion(int company) { return field<int32_t>(size_t(0xac + company * 4)); }
     Ptr<Map>& map() { return field<Ptr<Map>>(0xc4); }
-    Ptr<Sprite>& sprite() { return field<Ptr<Sprite>>(0xc8); }
+    Ptr<Figure>& figure() { return field<Ptr<Figure>>(0xc8); }
     Ptr<Building>& home() { return field<Ptr<Building>>(0xcc); }
     Ptr<Building>& last_building() { return field<Ptr<Building>>(0xf4); }
     uint8_t& waits_for_shift() { return field<uint8_t>(0x104); }
@@ -51,6 +47,6 @@ struct Person : Object {
 
     bool is_outside() { return activity() == Outside1 || activity() == Outside2; }
     bool is_vermin() { return kind() >= Vermin1 && kind() <= Vermin3; }
-    MapNode* node() { return sprite() ? sprite()->node().get() : nullptr; }
+    Node* node() { return figure() ? figure()->node().get() : nullptr; }
 };
 } // namespace pc2::sim

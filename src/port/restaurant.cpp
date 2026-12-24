@@ -10,13 +10,13 @@ using namespace guest;
 namespace {
 // The original's code and data that the restaurants still need. Nearly all of it lies outside their part of the program.
 constexpr addr kPlayers = 0x90, kMessages = 0x304;                          // objects in or behind the game object
-constexpr addr kSound = 0x57ba0c, kScreen = 0x58072c, kMaps = 0x57c5cc;     // objects behind these pointers
+constexpr addr kSound = 0x57ba0c;                                           // an object behind this pointer
 constexpr uint32_t kUsualPrice = uint32_t(-999), kEverything = uint32_t(-1);
 
 uint32_t at(const void* p) { return to_guest(p); }
 
 // A stream of the original's library.
-struct Stream final : sim::SaveStream {
+struct Stream final : sim::Reader, sim::Writer {
     const addr stream;
     explicit Stream(addr s) : stream(s) {}
     void read(void* to, uint32_t bytes) override {
@@ -29,9 +29,8 @@ struct Stream final : sim::SaveStream {
         std::memcpy(ptr(copy.at()), from, bytes);
         thiscall(0x54cc2b, stream, {copy.at(), bytes});
     }
-    int version() override { return ref<int32_t>(0x57c668); }
+    void fail() override {}
 };
-addr stream_of(sim::SaveStream& s) { return static_cast<Stream&>(s).stream; }
 
 struct Ports final : sim::RestaurantPorts {
     sim::Game& game() override { return *ref<Ptr<sim::Game>>(game::kGame); }
@@ -110,7 +109,7 @@ struct Ports final : sim::RestaurantPorts {
     sim::Account* create_account(int day, int year) override { return ptr<sim::Account>(thiscall(0x4010f0, at(sim::host().allocate(sim::Account::kBytes)), {uint32_t(day), uint32_t(year)})); }
     int count_people(sim::Building& b, int kind) override { return int(thiscall(0x4d2ae0, at(&b), {uint32_t(kind)})); }
     int outside_temperature(sim::City& c) override { return int(thiscall(0x4dc6a0, at(&c))); }
-    sim::List* homes_near(sim::City& c, sim::MapNode& node, int radius) override { return ptr<sim::List>(thiscall(0x4d8470, at(&c), {at(c.map().get()), 0, at(&node), uint32_t(radius), 0})); }
+    sim::List* homes_near(sim::City& c, sim::Node& node, int radius) override { return ptr<sim::List>(thiscall(0x4d8470, at(&c), {at(c.map().get()), 0, at(&node), uint32_t(radius), 0})); }
     sim::List* find_rivals(sim::City& c, sim::Building& b) override { return ptr<sim::List>(thiscall(0x4dd130, at(&c), {at(&b)})); }
     void set_sign(sim::City& c, sim::Building& b, int sign, bool visible) override { thiscall(visible ? 0x4d2d10 : 0x4d2d80, at(&b), {at(c.map().get()), uint32_t(sign)}); }
     void show_company_sign(sim::City& c, sim::Building& b, sim::Company& owner) override { thiscall(0x4dc420, at(&c), {1, at(&b), at(&owner)}); }
@@ -129,17 +128,7 @@ struct Ports final : sim::RestaurantPorts {
         map_row = ref<int32_t>(out.at(4));
     }
     int direction_of(sim::Furniture& f, int graphic) override { return int(thiscall(0x489b20, at(&game()), {uint32_t(graphic), uint32_t(f.type()), uint32_t(f.variant())})); }
-    void set_picture(sim::Map& m, sim::Map::Tile& t, int picture) override { thiscall(0x4ed330, at(&m), {at(&t), uint32_t(picture), 1}); }
-    void clear_tile(sim::Map& m, sim::Map::Tile& t) override { thiscall(0x4f5db0, at(&m), {at(&t)}); }
-    void redraw(sim::Map& m, sim::Map::Tile& t, int half_width, int half_height) override {
-        const StackMemory memory(16);
-        auto* const rectangle = ptr<int32_t>(memory.at());
-        thiscall(0x4f34c0, at(&m), {at(&t), memory.at(), memory.at(4)});
-        const int x = rectangle[0] - m.field<int32_t>(0x24), y = rectangle[1] - m.field<int32_t>(0x28);
-        rectangle[0] = x - half_width; rectangle[1] = y - half_height; rectangle[2] = x + half_width; rectangle[3] = y + half_height;
-        thiscall(0x534e20, ref<addr>(kScreen), {memory.at()});
-    }
-    void redraw_table(sim::Map& m, sim::Map::Tile& t) override { thiscall(0x4f5bb0, at(&m), {at(&t)}); }
+    void redraw_table(sim::Map& m, sim::Cell& t) override { thiscall(0x4f5bb0, at(&m), {at(&t)}); }
     void end_rebuilding_view() override { thiscall(0x4858d0, at(&game()), {0}); }
     int find_store_tiles(sim::Map& m, int32_t (&columns_and_rows)[160]) override {
         const StackMemory out(sizeof columns_and_rows + 8);
@@ -147,20 +136,7 @@ struct Ports final : sim::RestaurantPorts {
         std::memcpy(columns_and_rows, ptr(out.at()), size_t(count) * 8);
         return count;
     }
-    sim::MapNode* random_node(sim::Map& m) override { return ptr<sim::MapNode>(thiscall(0x4f50d0, at(&m), {1, 0, 0})); }
-    void tile_of(sim::Map& m, sim::MapNode& n, int& column, int& row) override {
-        const StackMemory out(8);
-        thiscall(0x4f4e90, at(&m), {uint32_t(n.x()), uint32_t(n.y()), out.at(), out.at(4), 1});
-        column = ref<int32_t>(out.at());
-        row = ref<int32_t>(out.at(4));
-    }
-    int path_length(sim::Map& m, sim::MapNode& from, sim::MapNode& to) override {
-        const StackMemory path(0x320);
-        return int(thiscall(0x4f14a0, at(&m), {at(&from), at(&to), path.at()}));
-    }
-    sim::List* tables_joined_to(sim::Map& m, sim::Furniture& f) override { return ptr<sim::List>(thiscall(0x4f2b60, at(&m), {at(&f), 0})); }
-    void split_tables(sim::Map& m, sim::List* tables) override { thiscall(0x4f2fc0, at(&m), {0, at(tables)}); }
-    void join_tables(sim::Map& m, sim::Restaurant& r) override { thiscall(0x4f2e50, at(&m), {at(&r), 1}); }
+    sim::Node* random_node(sim::Map& m) override { return ptr<sim::Node>(thiscall(0x4f50d0, at(&m), {1, 0, 0})); }
     sim::FurnitureType* furniture_type(sim::FurnitureKind kind, int style, int grade, int32_t& number) override {
         const StackMemory out(4);
         ref<int32_t>(out.at()) = number;
@@ -168,37 +144,18 @@ struct Ports final : sim::RestaurantPorts {
         number = ref<int32_t>(out.at());
         return type;
     }
-    sim::Furniture* construct_furniture(void* memory, int type, int variant) override { thiscall(0x4e5d60, at(memory), {uint32_t(type), uint32_t(variant)}); return static_cast<sim::Furniture*>(memory); }
     double furniture_price(sim::FurnitureType& t, sim::Player& p) override { thiscall(0x4e4060, at(&t), {at(&p)}); return take_float(); }
     int furniture_value(sim::Furniture& f, sim::Player& p) override {
         const StackMemory value(4);
         thiscall(0x4e5f40, at(&f), {at(&p), value.at()});
         return ref<int32_t>(value.at());
     }
-    void set_condition(sim::Furniture& f, int condition) override { thiscall(0x4e6300, at(&f), {uint32_t(condition)}); }
-    void break_down(sim::Furniture& f, sim::Restaurant& r) override { thiscall(0x4e6170, at(&f), {at(&r)}); }
-    void replace_broken(sim::Furniture& f, sim::Map& m) override { thiscall(0x4e6020, at(&f), {at(&m)}); }
-    void unlink(sim::Furniture& f, sim::Map& m) override { thiscall(0x4e6340, at(&f), {at(&m)}); }
 
-    sim::Map* load_map(void* memory, const char* file) override {
-        const StackMemory name(64);
-        std::strncpy(ptr<char>(name.at()), file, 63)[63] = 0;
-        return ptr<sim::Map>(thiscall(0x4eb0f0, at(memory), {maps(), name.at()}));
-    }
-    addr maps() { return ref<addr>(kMaps); }
-    addr list_of_maps() { return maps() + 0x2c3f8; }
-    bool has_nodes(sim::Map& m) override { return thiscall(0x4f1250, at(&m), {1}) != 0; }
-    void create_nodes(sim::Map& m, sim::Restaurant& r) override { thiscall(0x4f3200, at(&m), {at(&r)}); }
     void load_floor(sim::Map& m, const char* file) override {
         const StackMemory name(128);
         std::strncpy(ptr<char>(name.at()), file, 127)[127] = 0;
         thiscall(0x4f5660, at(&m), {name.at()});
     }
-    void set_walls(sim::Map& m, int size, int kind) override { thiscall(0x4eb4f0, at(&m), {uint32_t(size), uint32_t(kind)}); }
-    void add_map(sim::Map* m) override { ref<sim::List>(list_of_maps()).add(m); }
-    void remove_map(sim::Map* m) override { ref<sim::List>(list_of_maps()).remove_item(at(m)); }
-    int number_of_map(sim::Map* m) override { return ref<sim::List>(list_of_maps()).id_of(at(m)); }
-    sim::Map* map_by_number(int number) override { return ptr<sim::Map>(thiscall(0x4eacd0, maps(), {uint32_t(number)})); }
     void show_map(sim::Map* m) override { thiscall(0x4858a0, at(&game()), {at(m)}); }
     void show_background(const char* file) override {
         const StackMemory name(64);
@@ -215,47 +172,13 @@ struct Ports final : sim::RestaurantPorts {
     void resize_room(Room& r, int size) override { thiscall(0x4e43a0, at(&r), {uint32_t(size)}); }
     void building_is_free(sim::Building& b) override { thiscall(0x4d28b0, at(&b)); }
     void start_building(sim::City& c, sim::Building& b, int company) override { thiscall(0x4d77b0, at(&c), {at(&b), 1, uint32_t(company), kEverything, kEverything}); }
-    sim::Account* load_account(void* memory, sim::SaveStream& s) override { return ptr<sim::Account>(thiscall(0x401000, at(memory), {stream_of(s)})); }
-    void save_account(sim::Account& a, sim::SaveStream& s) override { thiscall(0x401200, at(&a), {stream_of(s)}); }
-    sim::Furniture* load_furniture(void* memory, sim::SaveStream& s) override { return ptr<sim::Furniture>(thiscall(0x4e5dc0, at(memory), {stream_of(s)})); }
-    void save_furniture(sim::Furniture& f, sim::SaveStream& s) override { thiscall(0x4e5e30, at(&f), {stream_of(s)}); }
+    sim::Account* load_account(void* memory, sim::Reader& r) override { return ptr<sim::Account>(thiscall(0x401000, at(memory), {static_cast<Stream&>(r).stream})); }
+    void save_account(sim::Account& a, sim::Writer& w) override { thiscall(0x401200, at(&a), {static_cast<Stream&>(w).stream}); }
 
-    addr picture_of(sim::Furniture& f, sim::Map& m) { return thiscall(0x4eab50, maps(), {uint32_t(m.tile(f.tile()).contents->graphic())}); }
-    sim::Box box_of(sim::Person& p, sim::Map& m) override {
-        const StackMemory out(24);              // position, size, offset of the picture
-        auto* const v = ptr<int32_t>(out.at());
-        const addr pictures = at(p.sprite()->pictures().get());
-        const uint32_t index = uint32_t(p.sprite()->index());
-        thiscall(0x534370, pictures, {index, out.at(0), out.at(4)});
-        thiscall(0x534060, pictures, {index, out.at(8), out.at(12), out.at(16), out.at(20)});
-        thiscall(0x5340d0, pictures, {index, out.at(16), out.at(20)});
-        const int left = v[0] + v[4] - m.field<int32_t>(0x24), top = v[1] + v[5] - m.field<int32_t>(0x28);
-        return {left, top, left + v[2], top + v[3]};
-    }
-    void box_of(sim::Furniture& f, sim::Map& m, sim::Box& box) override {
-        const addr picture = picture_of(f, m);
-        if (!picture) return;
-        const StackMemory out(24);              // position, size, offset
-        auto* const v = ptr<int32_t>(out.at());
-        thiscall(0x4ed780, at(&m), {at(&m.tile(f.tile())), picture, out.at(0), out.at(4)});
-        thiscall(0x53d090, picture, {out.at(8), out.at(12)});
-        thiscall(0x53d100, picture, {out.at(16), out.at(20)});
-        box = {v[0] + v[4], v[1] + v[5], v[0] + v[4] + v[2], v[1] + v[5] + v[3]};
-    }
-    int tile_under(sim::Person& p, sim::Map& m) override {
-        const StackMemory out(8);
-        thiscall(0x533560, at(p.sprite()->pictures().get()), {uint32_t(p.sprite()->index()), out.at(0), out.at(4)});
-        const addr tile = thiscall(0x4ed5a0, at(&m), {ref<uint32_t>(out.at(0)) + 0xa0, ref<uint32_t>(out.at(4)) + 0xd0, 1, 0});
-        return ref<sim::Map::Tile>(tile).contents->index();
-    }
-    bool is_on_picture(sim::Furniture& f, sim::Map& m, int x, int y) override {
-        const addr picture = picture_of(f, m);
-        if (!picture) return false;
-        const StackMemory out(8);
-        thiscall(0x4ed780, at(&m), {at(&m.tile(f.tile())), picture, out.at(0), out.at(4)});
-        const int left = ref<int32_t>(out.at(0)), top = ref<int32_t>(out.at(4));
-        if (!ref<uint8_t>(picture + 0x39)) thiscall(0x53cea0, picture);     // loads it
-        return thiscall(0x53a3f0, picture, {ref<uint32_t>(picture + 0x2c), uint32_t(x - left), uint32_t(y - top), 0}) != 0;
+    bool covers(sim::Sprite& s, int x, int y) override {
+        const addr sprite = at(&s);
+        if (!ref<uint8_t>(sprite + 0x39)) thiscall(0x53cea0, sprite);       // loads it
+        return thiscall(0x53a3f0, sprite, {ref<uint32_t>(sprite + 0x2c), uint32_t(x), uint32_t(y), 0}) != 0;
     }
     sim::Hit& picked() override { return ref<sim::Hit>(0x57c618); }
     int skill(sim::Employee& e) override { return int(thiscall(0x4d3f90, at(&e))); }
@@ -279,18 +202,9 @@ struct Ports final : sim::RestaurantPorts {
     void show_bubble(sim::Person& p, int bubble) override { thiscall(0x507550, at(&p), {uint32_t(bubble)}); }
     void set_patience(sim::Person& p, int patience) override { thiscall(0x504a90, at(&p), {uint32_t(patience)}); }
     void remember_visit(sim::Person& p, sim::Restaurant& r, int rating) override { thiscall(0x5094a0, at(&p), {at(&r), uint32_t(rating)}); }
-    sim::Map::Tile* leave_seat(sim::Person& p) override { return ptr<sim::Map::Tile>(thiscall(0x50ad00, at(&p))); }
+    sim::Cell* leave_seat(sim::Person& p) override { return ptr<sim::Cell>(thiscall(0x50ad00, at(&p))); }
     void set_dark(sim::Person& p, bool dark) override { thiscall(dark ? 0x509240 : 0x509220, at(&p)); }
-    void place(sim::Person& p, sim::MapNode* n) override { thiscall(0x505e60, at(&p), {1, at(n)}); }
-    void position(sim::Person& p, int& x, int& y) override {
-        const StackMemory out(8);
-        ref<int32_t>(out.at()) = x;
-        ref<int32_t>(out.at(4)) = y;
-        sim::Person::Sprite* const s = p.sprite().get();
-        thiscall(0x534370, s ? at(s->pictures().get()) : 0, {s ? uint32_t(s->index()) : kEverything, out.at(), out.at(4)});
-        x = ref<int32_t>(out.at());
-        y = ref<int32_t>(out.at(4));
-    }
+    void place(sim::Person& p, sim::Node* n) override { thiscall(0x505e60, at(&p), {1, at(n)}); }
     void remove_person(sim::Building& b, sim::Person& p) override { thiscall(0x4d29d0, at(&b), {at(&p)}); }
     void expel_person(sim::Building& b, sim::Person& p) override { thiscall(0x4d2960, at(&b), {at(&p), 0}); }
     void delete_person(sim::Person& p) override { thiscall(0x48c860, at(&game()), {at(&p)}); }
@@ -448,7 +362,7 @@ void install_restaurant() {
     install<&sim::Restaurant::repair>(0x480a70, "repair", {0x56, 0x57, 0x8b, 0x7c, 0x24});
     install<&sim::Restaurant::sell>(0x480ab0, "sell", {0x53, 0x8b, 0x5c, 0x24, 0x08});
     install<&sim::Restaurant::owns>(0x480bf0, "owns", {0x53, 0x8b, 0xd9, 0x55, 0x56});
-    install<&sim::Restaurant::sell_and_rejoin>(0x481050, "sell and rejoin", {0x53, 0x8b, 0x5c, 0x24, 0x08});
+    install<&sim::Restaurant::sell_from_room>(0x481050, "sell and rejoin", {0x53, 0x8b, 0x5c, 0x24, 0x08});
 
     install<&sim::Restaurant::bake>(0x47d4a0, "bake", {0x55, 0x8b, 0xec, 0x83, 0xe4});
     install<&sim::Restaurant::create_stocks>(0x47e6e0, "create stocks", {0x81, 0xec, 0x80, 0x02, 0x00});
@@ -530,7 +444,7 @@ void install_restaurant() {
     install<&sim::Restaurant::move_into>(0x47c2b0, "move into", {0x64, 0xa1, 0x00, 0x00, 0x00});
     install<&sim::Restaurant::destroy>(0x47e220, "destroy", {0x6a, 0xff, 0x68, 0x5e, 0x80});
     install<&sim::Restaurant::show_flooring>(0x47e5e0, "show flooring", {0x81, 0xec, 0xa0, 0x00, 0x00});
-    install<&sim::Restaurant::show_walls>(0x47e6a0, "show walls", {0x56, 0x8b, 0xf1, 0x57, 0x8b});
+    install<&sim::Restaurant::show_style>(0x47e6a0, "show walls", {0x56, 0x8b, 0xf1, 0x57, 0x8b});
     install<&sim::Restaurant::enlarge>(0x47f780, "enlarge", {0x6a, 0xff, 0x68, 0xa6, 0x80});
     install<&sim::release_all>(0x47ec30, "release all", {0x53, 0x56, 0x57, 0x8b, 0x7c});
 

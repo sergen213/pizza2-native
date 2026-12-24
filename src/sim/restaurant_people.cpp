@@ -48,23 +48,23 @@ int Restaurant::count_armed() { return building() ? count(*this, [](Person& p) {
 // For the waiter: the nearest guest who sits at a table. Guests who are on another map by now leave the list.
 Person* Restaurant::nearest_eater(Person& waiter) {
     if (!building()) return nullptr;
-    MapNode* const here = waiter.node();
+    Node* const here = waiter.node();
     Person* nearest = nullptr;
     int shortest = 0;
     for (int i = building()->people().count - 1; i >= 0; --i) {
         Person* const p = person(i);
         if (p->activity() != Person::Eating) continue;
         if (p->map() != waiter.map()) { ports().remove_person(*building(), *p); continue; }
-        const int dx = here->x() - p->node()->x(), dy = here->y() - p->node()->y(), distance = dx * dx + dy * dy;
+        const int dx = here->x - p->node()->x, dy = here->y - p->node()->y, distance = dx * dx + dy * dy;
         if (!nearest || distance < shortest) { nearest = p; shortest = distance; }
     }
     return nearest;
 }
 Person* Restaurant::nearest_vermin(Person& hunter) {
     const auto position = [this](Person& p, int& x, int& y) {
-        ports().position(p, x, y);
-        x += map()->offset_x();
-        y += map()->offset_y();
+        if (Figure* const f = p.figure().get()) f->animations()->any_position(f->animation(), x, y);
+        x += map()->feet_x();
+        y += map()->feet_y();
     };
     int x = 0, y = 0, shortest = 90'000'000;
     position(hunter, x, y);
@@ -72,7 +72,7 @@ Person* Restaurant::nearest_vermin(Person& hunter) {
     int px = 0, py = 0;
     for (int i = 0; i < building()->people().count; ++i) {
         Person& p = *person(i);
-        if (!p.is_vermin() || !p.sprite() || p.activity() == Person::Vanishing) continue;
+        if (!p.is_vermin() || !p.figure() || p.activity() == Person::Vanishing) continue;
         position(p, px, py);
         if (const int distance = std::abs(x - px) * 3 + std::abs(y - py) * 4; distance < shortest) { shortest = distance; nearest = &p; }
     }
@@ -149,13 +149,13 @@ void Restaurant::switch_off(int yes) {
 void Restaurant::switch_on(int yes) {
     if (yes != 1) return;
     dark() = 0;
-    for (int i = 0; i < building()->people().count; ++i) if (Person& p = *person(i); p.is_vermin() && p.sprite()) ports().set_dark(p, false);
+    for (int i = 0; i < building()->people().count; ++i) if (Person& p = *person(i); p.is_vermin() && p.figure()) ports().set_dark(p, false);
 }
 
 namespace {
 void leave_table(Restaurant& r, Person& p) {
     constexpr int kEatingBubble = 9;
-    if (p.bubble() == kEatingBubble) if (Map::Tile* const t = ports().leave_seat(p)) ports().redraw_table(*r.map(), *t);
+    if (p.bubble() == kEatingBubble) if (Cell* const t = ports().leave_seat(p)) ports().redraw_table(*r.map(), *t);
 }
 } // namespace
 // Everybody runs away who is a guest or works here.

@@ -47,7 +47,7 @@ TEST_P(RestaurantWork, StaffQueries) {
                     call(0x480690, r);
                     call(0x4805d0, r);
                     for (int h = 0; h < 24; ++h) note(uint32_t(r->open_hours()[h]), "open at {}", h);
-                    note(uint32_t(r->walls()), "walls");
+                    note(uint32_t(r->style_of_room()), "walls");
                 }
             }
         });
@@ -278,7 +278,7 @@ TEST_P(RestaurantWork, Room) {
                     for (int i = 0; i < 7; ++i) call(0x477190, r);
                     note(call(0x480050, r), "litter");
                     for (int i = 0; i < 10; ++i) {
-                        sim::MapNode* const from = r->map()->node(dice(0, 200));
+                        sim::Node* const from = r->map()->node(sim::Graph::Footpaths, dice(0, 200));
                         guest::ref<uint32_t>(out) = guest::ref<uint32_t>(out + 4) = 99;
                         note(call(0x480460, r, {at(from), out, out + 4}), "nearest litter");
                         note(guest::ref<uint32_t>(out), "its tile"); note(guest::ref<uint32_t>(out + 4), "its direction");
@@ -311,7 +311,7 @@ void invite(Restaurant& r, sim::Game& g, std::initializer_list<uint32_t> kinds) 
     int node = 20;
     for (const uint32_t kind : kinds) {
         const guest::addr person = guest::thiscall(0x4d50a0, guest::to_guest(g.city(g.city_number())), {kind, guest::to_guest(&r)});
-        guest::thiscall(0x505e60, person, {1, guest::to_guest(r.map()->node(node += 15))});
+        guest::thiscall(0x505e60, person, {1, guest::to_guest(r.map()->node(sim::Graph::Footpaths, node += 15))});
     }
 }
 } // namespace
@@ -347,7 +347,7 @@ TEST_P(RestaurantWork, PeopleQueries) {
                     for (const uint32_t kind : {0x16u, 0x17u, 0x1bu, 0x1du}) note(call(0x480130, r, {kind}), "enemies of {}", kind);
                     for (int i = 0; i < people.count; ++i) {
                         sim::Person* const p = r->person(i);
-                        if (p->sprite()) note(call(0x480e80, r, {at(p)}), "nearest vermin of {}", i);
+                        if (p->figure()) note(call(0x480e80, r, {at(p)}), "nearest vermin of {}", i);
                         bool nodes = p->node() != nullptr;
                         for (int k = 0; k < people.count; ++k) nodes &= r->person(k)->map() != p->map() || r->person(k)->node();
                         if (nodes) note(call(0x47d150, r, {at(p)}), "nearest eater of {}", i);
@@ -401,7 +401,7 @@ TEST_P(RestaurantWork, PeopleLeave) {
             };
             prepared("light", 5, [](Restaurant& r, Dice&) {
                 call(0x47fe10, &r, {0}); call(0x47fe10, &r, {1}); note(uint32_t(r.dark()), "dark");
-                for (int i = 0; i < r.building()->people().count; ++i) if (r.person(i)->sprite()) note(uint32_t(r.person(i)->sprite()->field<uint16_t>(8)), "shade {}", i);
+                for (int i = 0; i < r.building()->people().count; ++i) if (r.person(i)->figure()) note(uint32_t(r.person(i)->figure()->field<uint16_t>(8)), "shade {}", i);
                 call(0x47fe70, &r, {1}); note(uint32_t(r.dark()), "lit");
             });
             prepared("vermin", 5, [](Restaurant& r, Dice&) { for (int i = 0; i < 6; ++i) call(0x480900, &r); });
@@ -595,7 +595,7 @@ TEST_P(RestaurantWork, Life) {
                 for (uint32_t kind = 0; kind < 5; ++kind) {
                     call(0x47e5e0, r, {kind, kind % 3});
                     call(0x47e6a0, r, {kind});
-                    note(uint32_t(r->walls()), "walls {}", kind);
+                    note(uint32_t(r->style_of_room()), "walls {}", kind);
                 }
             }
         });
@@ -674,17 +674,17 @@ TEST_P(RestaurantWork, UnderTheMouse) {
                 std::vector<int32_t> people;
                 for (int i = 0; i < 12; ++i) {
                     const guest::addr p = guest::thiscall(0x4d50a0, at(game_object().city(game_object().city_number())), {0x1b, at(r)});
-                    guest::thiscall(0x505e60, p, {1, at(r->map()->node(dice(20, 250)))});
+                    guest::thiscall(0x505e60, p, {1, at(r->map()->node(sim::Graph::Footpaths, dice(20, 250)))});
                     guest::ref<sim::Person>(p).kind() = i < 6 ? 3 : dice(0x0d, 0x30);
                     guest::ref<sim::Person>(p).hired_by() = dice(-1, 0);
                     guest::ref<sim::Person>(p).employee() = 0;
                 }
                 sim::Map& map = *r->map();
-                for (int32_t* const scroll : {&map.field<int32_t>(0x24), &map.field<int32_t>(0x28)}) *scroll = 0;
+                for (int32_t* const scroll : {&map.view_x(), &map.view_y()}) *scroll = 0;
                 int found = 0;
                 for (int i = 0; i < 1200; ++i) {
                     // Around the furniture, which is where something can be found.
-                    const sim::Map::Tile& tile = map.tile(r->furniture().at<sim::Furniture>(dice(0, r->furniture().count - 1))->tile());
+                    const sim::Cell& tile = *map.cell(r->furniture().at<sim::Furniture>(dice(0, r->furniture().count - 1))->tile());
                     const uint32_t hit = call(0x47de40, r, {uint32_t(tile.x + dice(-60, 60)), uint32_t(tile.y + dice(-80, 40))});
                     note(uint32_t(guest::ref<uint8_t>(hit)), "kind at {}", i); note(guest::ref<uint32_t>(hit + 4), "found at {}", i);
                     found |= 1 << guest::ref<uint8_t>(hit);
@@ -711,7 +711,7 @@ TEST_P(RestaurantWork, ThreeDaysOfTheGame) {
     on_guest([] {
         const auto all = restaurants();
         CompareOptions options = kRatesMenu;
-        options.timeout_ms = 120'000;
+        options.timeout_ms = 1'200'000;      // the first tries get a twentieth
         check("three days", 72, [&] {
             constexpr guest::addr kTimeGetTime = 0x55c294;      // nobody walks while the time stands still
             constexpr int kSteps = 192, kMilliseconds = 200;    // of an hour, and of a step

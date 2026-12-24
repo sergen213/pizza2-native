@@ -1,10 +1,12 @@
 #pragma once
 #include "sim/account.h"
 #include "sim/building.h"
+#include "sim/floor_plan.h"
 #include "sim/game.h"
 #include "sim/list.h"
 #include "sim/map.h"
 #include "sim/object.h"
+#include "sim/stream.h"
 
 namespace pc2::sim {
 struct Pizza;
@@ -21,15 +23,6 @@ struct Hit {
     Ptr<Object> what;
 };
 static_assert(sizeof(Hit) == 8);
-
-class SaveStream {
-public:
-    virtual void read(void* to, uint32_t bytes) = 0;
-    virtual void write(const void* from, uint32_t bytes) = 0;
-    virtual int version() = 0;                                  // of the game that is loaded
-protected:
-    ~SaveStream() = default;
-};
 
 // The staff list: who works from which three-hour slot on, for three slots.
 struct Shift { Ptr<Employee> employee; int32_t slot; };
@@ -156,7 +149,7 @@ struct Restaurant : Object {
     List& litter() { return field<List>(0x19e0); }              // Furniture
     static constexpr int kBare = 4;
     int32_t& flooring() { return field<int32_t>(0x19fc); }      // kBare: none
-    int32_t& walls() { return field<int32_t>(0x1a04); }         // kBare: none
+    int32_t& style_of_room() { return field<int32_t>(0x1a04); } // Map::Style: walls and ground
     int32_t& wallpaper() { return field<int32_t>(0x1a00); }
     uint8_t* open_hours() { return &field<uint8_t>(0x1a08); }   // [24]: a cook is at work
     uint8_t& dark() { return field<uint8_t>(0x1a20); }
@@ -170,15 +163,15 @@ struct Restaurant : Object {
 
     // Beginning and end: restaurant_life.cpp
     void construct(int size, int company, int city);            // in uninitialized memory
-    void construct(SaveStream&, Company& owner);
-    void load(SaveStream&, Company& owner);
-    void save(SaveStream&);
+    void construct(Reader&, Company& owner);
+    void load(Reader&, Company& owner);
+    void save(Writer&);
     void destroy();
     void* destroy_and_release(int release);                     // original code calls it through the vtable
     void choose_name();
     void move_into(Building*);
     void show_flooring(int kind, int pattern);
-    void show_walls(int kind);
+    void show_style(int kind);
     void enlarge();
 
     // Books: restaurant_accounts.cpp
@@ -292,13 +285,13 @@ struct Restaurant : Object {
     void repair_by_manager();
     bool repair(Furniture&);
     void sell(Furniture*);
-    void sell_and_rejoin(Furniture*);
+    void sell_from_room(Furniture*);
     void wear_out();
     void clear_room(int keep_money);
     void drop_litter();
     void remove_litter(Furniture*);
     void remove_all_litter();
-    MapNode* nearest_litter(MapNode& from, int32_t* tile, uint32_t* direction);
+    Node* nearest_litter(Node& from, int32_t* tile, uint32_t* direction);
     void start_furnishing(float money);
     void finish_furnishing();
 
@@ -307,7 +300,7 @@ struct Restaurant : Object {
     Stock* stock(int id);
     int choose_empty_stock();                                   // id, or -1
     int choose_full_stock();
-    MapNode* beside_stock(Stock*);
+    Node* beside_stock(Stock*);
     void deliver(int id);
     void clear_stock(Stock&);
     void stocks_changed();
@@ -426,7 +419,7 @@ public:
     virtual Account* create_account(int day, int year) = 0;
     virtual int count_people(Building&, int kind) = 0;
     virtual int outside_temperature(City&) = 0;
-    virtual List* homes_near(City&, MapNode& node, int radius) = 0;     // to be deleted by the caller
+    virtual List* homes_near(City&, Node& node, int radius) = 0;     // to be deleted by the caller
     virtual List* find_rivals(City&, Building&) = 0;
     virtual void set_sign(City&, Building&, int sign, bool visible) = 0;
     virtual void show_company_sign(City&, Building&, Company&) = 0;
@@ -436,36 +429,15 @@ public:
     virtual void draw_floor_plan(Map&, FloorPlan&) = 0;         // the plan has to be empty
     virtual void plan_to_map(Map&, int column, int row, int& map_column, int& map_row) = 0;
     virtual int direction_of(Furniture&, int graphic) = 0;      // -1: this is not one of its pictures
-    virtual void set_picture(Map&, Map::Tile&, int picture) = 0;
-    virtual void clear_tile(Map&, Map::Tile&) = 0;
-    virtual void redraw(Map&, Map::Tile&, int half_width, int half_height) = 0;
-    virtual void redraw_table(Map&, Map::Tile&) = 0;
+    virtual void redraw_table(Map&, Cell&) = 0;
     virtual void end_rebuilding_view() = 0;
     virtual int find_store_tiles(Map&, int32_t (&columns_and_rows)[160]) = 0;
-    virtual MapNode* random_node(Map&) = 0;
-    virtual void tile_of(Map&, MapNode&, int& column, int& row) = 0;
-    virtual int path_length(Map&, MapNode& from, MapNode& to) = 0;
-    virtual List* tables_joined_to(Map&, Furniture&) = 0;       // to be destroyed by the caller
-    virtual void split_tables(Map&, List*) = 0;
-    virtual void join_tables(Map&, Restaurant&) = 0;
+    virtual Node* random_node(Map&) = 0;
     virtual FurnitureType* furniture_type(FurnitureKind, int style, int grade, int32_t& number) = 0;
-    virtual Furniture* construct_furniture(void* memory, int type, int variant) = 0;
     virtual double furniture_price(FurnitureType&, Player&) = 0;
     virtual int furniture_value(Furniture&, Player&) = 0;       // when it is sold
-    virtual void set_condition(Furniture&, int) = 0;
-    virtual void break_down(Furniture&, Restaurant&) = 0;
-    virtual void replace_broken(Furniture&, Map&) = 0;
-    virtual void unlink(Furniture&, Map&) = 0;
 
-    virtual Map* load_map(void* memory, const char* file) = 0;
-    virtual bool has_nodes(Map&) = 0;
-    virtual void create_nodes(Map&, Restaurant&) = 0;
     virtual void load_floor(Map&, const char* file) = 0;
-    virtual void set_walls(Map&, int size, int kind) = 0;
-    virtual void add_map(Map*) = 0;                             // to the list of all maps
-    virtual void remove_map(Map*) = 0;
-    virtual int number_of_map(Map*) = 0;
-    virtual Map* map_by_number(int) = 0;
     virtual void show_map(Map*) = 0;                            // nullptr: none
     virtual void show_background(const char* file) = 0;
     virtual void lock_views() = 0;
@@ -478,16 +450,11 @@ public:
     virtual void resize_room(Building::RentedRoom&, int size) = 0;
     virtual void building_is_free(Building&) = 0;
     virtual void start_building(City&, Building&, int company) = 0;
-    virtual Account* load_account(void* memory, SaveStream&) = 0;
-    virtual void save_account(Account&, SaveStream&) = 0;
-    virtual Furniture* load_furniture(void* memory, SaveStream&) = 0;
-    virtual void save_furniture(Furniture&, SaveStream&) = 0;
+    virtual Account* load_account(void* memory, Reader&) = 0;
+    virtual void save_account(Account&, Writer&) = 0;
 
     // People
-    virtual Box box_of(Person&, Map&) = 0;
-    virtual void box_of(Furniture&, Map&, Box&) = 0;            // leaves the box alone when there is no picture
-    virtual int tile_under(Person&, Map&) = 0;
-    virtual bool is_on_picture(Furniture&, Map&, int x, int y) = 0;
+    virtual bool covers(Sprite&, int x, int y) = 0;             // a point of its canvas
     virtual Hit& picked() = 0;
     virtual int skill(Employee&) = 0;                           // with age and other influences
     virtual int speed(Employee&) = 0;
@@ -510,10 +477,9 @@ public:
     virtual void show_bubble(Person&, int) = 0;
     virtual void set_patience(Person&, int) = 0;
     virtual void remember_visit(Person&, Restaurant&, int rating) = 0;
-    virtual Map::Tile* leave_seat(Person&) = 0;                 // frees the place at the table
+    virtual Cell* leave_seat(Person&) = 0;                 // frees the place at the table
     virtual void set_dark(Person&, bool) = 0;
-    virtual void place(Person&, MapNode*) = 0;
-    virtual void position(Person&, int& x, int& y) = 0;
+    virtual void place(Person&, Node*) = 0;
     virtual void remove_person(Building&, Person&) = 0;         // it stays alive
     virtual void expel_person(Building&, Person&) = 0;
     virtual void delete_person(Person&) = 0;

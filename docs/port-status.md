@@ -6,9 +6,9 @@
 | | Functions | Code |
 |---|---|---|
 | Game and engine code in `fastfood2.exe` (below 0x54CB80) | 3,031 | 1,310,251 bytes |
-| Rewritten | 23 | 2,469 bytes |
-| Of these, compared with the original by running both | 15 | 2,193 bytes |
-| Not rewritten | 3,008 | 1,307,782 bytes |
+| Rewritten | 140 | 437,772 bytes (33 %) |
+| Of these, compared with the original by running both | 132 | 437,496 bytes |
+| Not rewritten | 2,891 | 872,479 bytes |
 
 The counts come from Ghidra's function list. They include small compiler-made functions, and a few functions it missed are absent. The other
 1,172 functions are mostly the C and C++ library and clean-up code of the compiler; they are not rewritten but become unnecessary.
@@ -23,6 +23,11 @@ The counts come from Ghidra's function list. They include small compiler-made fu
 | World clock: small functions | 0x4DD270, 0x4DD4A0, 0x4DD4D0, 0x4DD4E0, 0x4DD650, 0x4DD670 | `src/sim/clock`, `src/port/clock.cpp` | read from the machine code and used by the live game tests; **not** compared one by one |
 | List of pointers with ids | 0x4013A0, 0x401440, 0x401480, 0x4014B0, 0x4015B0, 0x4016B0, 0x401790, 0x4017F0, 0x4018C0, 0x401900, 0x401930 | `src/sim/list` | `ListCompare`: about 4,500 random operations on lists of four sizes, same results and same memory. Not installed: too small and too often called; original code keeps using its own |
 | Lock | 0x401320, 0x401340 | `src/sim/lock` | used by the list test, not compared alone. Not installed, same reason |
+| Windows and panels: which elements they have, where, with which pictures, fonts and texts | 117 functions from 0x40BB00 to 0x476100, listed in `src/port/windows.cpp` | `src/sim/window.h`, `src/sim/windows_*.cpp` | `WindowCompare`: every window built both ways, same memory except for fields that the original demonstrably never sets. Five planted errors were found |
+
+The bytes overstate the windows: they are a third of the code, but simple. The rules of the game are most of the remaining functions.
+What the windows do when they are used (their handlers) and the window system itself are still original code, and so are the 194
+placeholder texts of the layouts, which are read from the user's program.
 
 Not compared: the clock's message once per real minute, which starts automatic saves, and its exact waiting times. The live test
 `SpeedScalesTheClockExactly` checks the speed of the running clock.

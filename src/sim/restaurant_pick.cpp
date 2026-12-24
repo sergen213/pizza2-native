@@ -19,13 +19,31 @@ void add(List& hits, Hit::Kind kind, Object* what) {
     hit->what = what;
     hits.add(hit);
 }
+// Where a person is drawn, in the view.
+Box box_of(Person& p, Map& map) {
+    AnimationSet& set = *p.figure()->animations();
+    const int i = p.figure()->animation();
+    int x = 0, y = 0, dx, dy;
+    set.any_position(i, x, y);
+    set.frame_corner(i, dx, dy);
+    const auto frame = set.frame_box(i);
+    x += dx - map.view_x();
+    y += dy - map.view_y();
+    return {x, y, x + frame.width, y + frame.height};
+}
+Sprite* sprite_of(Furniture& f, Map& map) { return map_ports().library().sprite(map.cell(f.tile())->state->object.sprite); }
+int cell_under(Person& p, Map& map) {
+    int x = 0, y = 0;
+    p.figure()->animations()->position(p.figure()->animation(), x, y);
+    return map.cell_at(x + Map::kWheelsX, y + Map::kWheelsY, Map::From::Map)->state->number;
+}
 } // namespace
 
 void Restaurant::pick_people(List* hits, int x, int y) {
     const Locked lock(game().sprite_lock());
     for (int i = 0; i < building()->people().count; ++i) {
         Person& p = *person(i);
-        if (can_be_picked(p) && p.sprite() && ports().box_of(p, *map()).contains(x, y)) add(*hits, Hit::PersonHit, &p);
+        if (can_be_picked(p) && p.figure() && box_of(p, *map()).contains(x, y)) add(*hits, Hit::PersonHit, &p);
     }
 }
 void Restaurant::pick_furniture(List* hits, int x, int y) {
@@ -33,7 +51,11 @@ void Restaurant::pick_furniture(List* hits, int x, int y) {
     for (int i = 0; i < furniture().count; ++i) {
         Furniture* const f = furniture().at<Furniture>(i);
         if (!f) continue;
-        ports().box_of(*f, *map(), box);
+        if (Sprite* const sprite = sprite_of(*f, *map())) {
+            const Point corner = map()->place_in_view(*map()->cell(f->tile()), *sprite), inside = sprite->position();
+            const Size size = sprite->picture();
+            box = {corner.x + inside.x, corner.y + inside.y, corner.x + inside.x + size.width, corner.y + inside.y + size.height};
+        }
         if (box.contains(x, y)) add(*hits, Hit::FurnitureHit, f);
     }
 }
@@ -52,9 +74,13 @@ Hit* Restaurant::pick(int x, int y) {
         int tile = -1;
         if (hit.kind == Hit::PersonHit) {
             const Locked lock(game().sprite_lock());
-            if (Person& p = static_cast<Person&>(*hit.what); p.sprite()) tile = ports().tile_under(p, *map());
+            if (Person& p = static_cast<Person&>(*hit.what); p.figure()) tile = cell_under(p, *map());
         } else if (hit.kind == Hit::FurnitureHit) {
-            if (Furniture& f = static_cast<Furniture&>(*hit.what); ports().is_on_picture(f, *map(), x, y)) tile = f.tile();
+            Furniture& f = static_cast<Furniture&>(*hit.what);
+            if (Sprite* const sprite = sprite_of(f, *map())) {
+                const Point corner = map()->place_in_view(*map()->cell(f.tile()), *sprite);
+                if (ports().covers(*sprite, x - corner.x, y - corner.y)) tile = f.tile();
+            }
         }
         if (tile <= front) continue;
         front = tile;

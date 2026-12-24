@@ -3,6 +3,8 @@
 #include "sim/object.h"
 
 namespace pc2::sim {
+constexpr int kCompanies = 6;
+
 struct Company : Object {
     static constexpr double kMostMoney = 999'999'999.0;
     int32_t& number() { return field<int32_t>(0x48); }

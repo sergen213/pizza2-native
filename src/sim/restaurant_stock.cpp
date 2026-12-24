@@ -3,7 +3,7 @@
 
 namespace pc2::sim {
 namespace {
-constexpr int kBoxGraphic = 0x65;
+constexpr int kBoxSprite = 0x65;
 constexpr int kLowGrams = 50'000;
 int random_index(int count) { return int(random().in_range(0, uint32_t(count - 1))); }
 } // namespace
@@ -50,9 +50,9 @@ int Restaurant::choose_full_stock() {
     return chosen;
 }
 // The stocks stand in two rows, back to back.
-MapNode* Restaurant::beside_stock(Stock* s) {
+Node* Restaurant::beside_stock(Stock* s) {
     const int column = s->column + (stocks().id_of(address_of(s)) % 2 ? -3 : 3);
-    return map()->node(map()->tile_at(column, s->row)->contents->node());
+    return map()->node(Graph::Footpaths, map()->cell(column, s->row)->state->node);
 }
 
 void Restaurant::deliver(int id) {
@@ -60,14 +60,14 @@ void Restaurant::deliver(int id) {
     if (!s) return;
     s->delivered = 1;
     Map& m = *map();
-    Map::Tile& tile = *m.tile_at(s->column, s->row);
-    ports().set_picture(m, tile, kBoxGraphic);
+    Cell& cell = *m.cell(s->column, s->row);
+    m.put_sprite(cell, kBoxSprite, kObjects);
     int32_t type = id;
     ports().furniture_type(FurnitureKind::IngredientBox, kNoStyle, 3, type);
-    Furniture& box = *ports().construct_furniture(host().allocate(Furniture::kBytes), type, 0);
+    Furniture& box = *new_furniture(type, 0);
     box.column() = s->column;
     box.row() = s->row;
-    box.tile() = tile.contents->index();
+    box.tile() = cell.state->number;
     furniture().add(&box);
     m.changed() = 1;
     stocks_changed();
@@ -76,7 +76,7 @@ void Restaurant::deliver(int id) {
 void Restaurant::clear_stock(Stock& s) {
     s.delivered = 0;
     Map& m = *map();
-    ports().set_picture(m, *m.tile_at(s.column, s.row), -1);
+    m.put_sprite(*m.cell(s.column, s.row), kNoSprite, kObjects);
     m.changed() = 1;
     if (Furniture* const box = furniture_at(s.column, s.row)) remove_furniture(box);
 }
