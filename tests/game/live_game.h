@@ -34,6 +34,7 @@ public:
     Settings settings;
     std::filesystem::path save_dir;
     std::string error;
+    bool native_code = true;
 
     bool start(const std::filesystem::path& game_dir, const std::filesystem::path& saves) {
         setenv("SDL_AUDIO_DRIVER", "dummy", 1);
@@ -42,6 +43,7 @@ public:
         settings.skip_intro = true;
         save_dir = o.save_dir = o.paths.config = saves;
         o.settings = settings;
+        o.native_code = native_code;
         return app::start_game(o, host, error);
     }
     static bool wait(const std::function<bool()>& done, int timeout_ms) {

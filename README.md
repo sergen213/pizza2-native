@@ -2,6 +2,8 @@
 
 Runs your own copy of *Pizza Connection 2* (2001, also sold as *Fast Food Tycoon 2*) on 64-bit Linux without Wine or
 Proton. The program from your copy runs directly on the CPU; the Windows functions it needs are replaced by native ones.
+The game itself is now being rewritten as Linux source code, so that the original program is no longer needed. That has only just
+begun: [port status](docs/port-status.md).
 
 **Status: first release.** The game can be imported, played, saved and loaded with sound and
 videos. What was tested is in [TEST_RESULTS.md](TEST_RESULTS.md), what was not in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).

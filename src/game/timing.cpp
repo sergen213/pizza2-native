@@ -146,6 +146,7 @@ void set_speed(double multiplier) {
     }
     log::info(log::Cat::App, "game speed {}x", multiplier);
 }
+bool wait_game_time(uint32_t handle, uint32_t ms) { return game_wait({&handle, 1}, ms) != kWaitTimeout || has_exited(); }
 void set_redraw_period(int ms) { g_period = std::clamp(ms, 1, 1000); }
 RedrawStats redraw_stats(bool reset) {
     if (reset) return {g_redraws.exchange(0), g_redraw_ns.exchange(0), g_redraw_max.exchange(0)};

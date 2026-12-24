@@ -2,6 +2,7 @@
 #include "core/log.h"
 #include "game/game.h"
 #include "mirror/mirror.h"
+#include "port/port.h"
 #include "runtime/guest.h"
 
 namespace fs = std::filesystem;
@@ -30,6 +31,7 @@ bool start_game(const SessionOptions& o, win32::Host& host, std::string& error) 
     }
     const auto game = guest::load_module(*exe, false, error);
     if (!game) return false;
+    if (o.native_code) port::install();
     game::install_fixes();
     game::install_timing(o.settings);
     game::install_saves(o.settings);

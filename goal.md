@@ -7,8 +7,9 @@ preservation specialist.
 
 Your objective is to develop a complete native Linux
 compatibility solution for Pizza Connection 2 (2001),
-using the user's legally owned original game installation
-and its existing game resources and logic.
+using the game resources of the user's legally owned
+original installation. The game logic is reimplemented as
+native source code.
 
 The original GOG offline setup installer is already
 available inside the current working directory.
@@ -36,6 +37,48 @@ process and start playing.
 
 Do not redistribute proprietary game executables, artwork,
 music, videos or other copyrighted game resources.
+
+==========================================================
+0. NATIVE PORT RULE (2026-12-24, OVERRIDES EVERYTHING BELOW)
+==========================================================
+
+This project is a true native Linux port. The game itself is
+rewritten as readable source code.
+
+The finished game must:
+
+- Play from start to end without the original .exe and .dll
+  files.
+- Read only the user's data files: art, sound, music, video,
+  levels, text and saves.
+- Contain no PE loader, no 32-bit code segment, no emulated
+  Win32, DirectX or COM layer, and no original machine code.
+- Behave like the original: rules, timing, random numbers,
+  physics, AI and save format.
+
+These do not count as a port:
+
+- Running the original program, with or without Wine.
+- Static recompilation or machine-translated code.
+- Pasted decompiler output.
+- Stubs, or guessed behavior in place of the original rules.
+
+A runtime that executes the original program is allowed only
+as a development tool: to compare the new code with the
+original, and to keep the game playable while parts are still
+missing. It must not be part of the finished game.
+
+Until no original code runs any more, the README and all
+reports must say plainly that the original program still runs.
+
+Rewriting the game logic is required. Art, sound, levels,
+text and other game content are still never recreated or
+distributed. Registration, trial and disc checks keep their
+original behavior.
+
+Where a later section says to run, preserve or stay compatible
+with the original executable or its modules, this rule applies
+instead.
 
 ==========================================================
 1. PRIMARY PROJECT OBJECTIVES
@@ -803,10 +846,9 @@ Evaluate:
 
 - Replacement of legacy operating system dependencies
 - Native platform compatibility interfaces
-- User-side static translation where feasible
 - Existing execution infrastructure from our repositories
 - Native adapters for original platform services
-- Compatibility with original installed game modules
+- Reimplementation of the game logic as native source code
 
 Determine the architecture through evidence gathered
 from the actual installation.
@@ -1247,8 +1289,8 @@ Pay particular attention to platform differences involving:
 Do not introduce arbitrary economic formulas, replacement
 balancing rules or unsupported gameplay assumptions.
 
-Preserve original simulation behavior using the user's
-existing game logic.
+Preserve original simulation behavior by reimplementing the
+original game logic exactly.
 
 Keep optional improvements isolated from compatibility
 behavior.
@@ -2479,6 +2521,10 @@ the following have been demonstrated:
 [ ] Native Linux executable builds successfully.
 
 [ ] Application runs without Wine or Proton.
+
+[ ] Game plays to the end without the original .exe and .dll.
+
+[ ] No original machine code is run or distributed.
 
 [ ] GOG offline installer import works from the GUI.
 

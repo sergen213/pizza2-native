@@ -15,6 +15,7 @@ struct SessionOptions {
     int screen_width = 800, screen_height = 600;
     std::filesystem::path art_dir;                 // replacement art, used when settings.art is Enhanced
     std::function<void()> picture_ready;           // the high-resolution mirror has something new; any thread
+    bool native_code = true;                       // false: only the original's functions, to compare with
 };
 // Loads the user's executable and starts it. One session per process.
 bool start_game(const SessionOptions&, win32::Host&, std::string& error);

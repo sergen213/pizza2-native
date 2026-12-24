@@ -4,6 +4,26 @@ Each entry: decision, reasons, alternatives, consequences. Measurements are from
 7.4.0-2-cachyos, GCC 16.2) on 2026-12-23 unless a line says otherwise. How each fact was checked is in
 [section 9](#9-evidence).
 
+## 0. Rewrite the game as native source code (2026-12-24, replaces decision 1)
+
+**Decision.** The game becomes a true native port: its logic is rewritten as readable C++, and the finished program plays without
+`fastfood2.exe` and `binkw32.dll`. Decided by the owner; the rule is section 0 of `goal.md`.
+
+**How.**
+
+- `src/sim` holds the game itself. It knows neither the runtime nor addresses of the original.
+- `src/port` puts it in the place of the original's functions while the rest of the original still runs, so the game stays
+  playable. Data that original code still reads stays at its original address and layout.
+- A function counts as proven when a test ran the original's code and the native code with the same inputs and found the same results
+  (`tests/port`). `SessionOptions::native_code = false` starts the game with the original's functions only.
+- What is done and what is missing: [port-status.md](port-status.md).
+
+**Not accepted.** Machine-translated code, pasted decompiler output, stubs, guessed rules.
+
+**Consequences.** Until the last original function is replaced, the original program still runs and decision 1 describes how. After
+that the loader, the 32-bit code segment and `src/win32` leave the finished program. Whether reconstructed code may be
+published is the owner's decision.
+
 ## 1. Run the user's original executable directly on the CPU
 
 **Decision.** `fastfood2.exe` is mapped at its fixed base 0x400000 inside a 64-bit Linux process and its code runs on

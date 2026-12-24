@@ -3,7 +3,13 @@
 Native Linux x86-64 host for the user's own copy of Pizza Connection 2 (GOG 1.004, `fastfood2.exe`
 sha256 `18cfd32e0ac5…9922fd`). `goal.md` is the specification.
 
-## Architecture in one paragraph
+## Direction (2026-12-24)
+True native port: rewrite the game as readable C++ in `src/sim` until `fastfood2.exe` is not needed any more (`goal.md` section 0,
+`docs/architecture-decisions.md` decision 0). Bridge each part with `src/port`, prove it against the original in `tests/port`, and
+update `docs/port-status.md` in the same change. No machine-translated code and no pasted decompiler output. Until it is finished, say
+plainly that the original program still runs.
+
+## Architecture in one paragraph (while original code still runs)
 `fastfood2.exe` is a 1.5 MB VC6 PE32 with no relocations. We map it at 0x400000 inside our 64-bit process and run
 its code directly through a 32-bit code segment (`src/runtime`). Everything it imports (kernel32, user32, gdi32,
 ddraw, DirectSound through COM, …) is native C++ in `src/win32`. No Wine, no Proton, no recompiled game code in the
@@ -15,6 +21,8 @@ GPU canvas so replacement art can be shown at higher resolution without touching
 | Path | Purpose |
 |---|---|
 | `src/core` | log, XDG paths, case-insensitive lookup, typed settings |
+| `src/sim` | the game itself as native code; no dependencies |
+| `src/port` | puts `src/sim` in the place of the original's functions |
 | `src/runtime` | guest memory, PE loader, thunks, threads, hooks (`guest.h`) |
 | `src/win32` | native implementations of the imported APIs |
 | `src/renderer` | `canvas.h` with Vulkan and OpenGL backends |
