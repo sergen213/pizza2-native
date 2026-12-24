@@ -1,0 +1,226 @@
+#pragma once
+#include <vector>
+#include "sim/figure.h"
+#include "sim/list.h"
+#include "sim/sprite.h"
+#include "sim/sprite_library.h"
+
+namespace pc2::sim {
+// One of the animations of the picture on a cell, such as leaves of a tree.
+struct CellAnimation {
+    int32_t animation;                              // place in the animation set
+    int32_t runs;
+    Ptr<SpriteAnimation> kind;
+};
+static_assert(sizeof(CellAnimation) == 0xc);
+struct Layer {
+    int32_t sprite;                                 // index in the library; -1 = nothing, -2 = nothing, but taken by furniture beside it
+    int32_t animation_count;
+    Ptr<CellAnimation> animations;
+};
+constexpr int32_t kNoSprite = -1, kTaken = -2;
+
+struct CellState {
+    int32_t number;                                 // row * columns + column
+    Layer ground, object;
+    Layer& layer(int32_t i) { return (&ground)[i]; }
+    int32_t marks;                                  // of a chair: from its kind and direction; -1 = none
+    Ptr<Figure> figures;                            // that are drawn with this cell, back to front
+    int16_t node;                                   // of the footpaths, rooms only; -1 = none
+    uint16_t reserved_26;
+    int32_t walkable;                               // rooms only
+    uint8_t flags[4];                               // [1]: windows are lit at night
+    int32_t cars;                                   // -1 = no road
+    int32_t people;                                 // on a road
+    int32_t claimed;                                // by a car
+};
+static_assert(sizeof(CellState) == 0x3c);
+struct Cell {
+    int32_t x, y;                                   // of the upper left corner on the map
+    Ptr<CellState> state;                           // null outside of the visible part
+};
+static_assert(sizeof(Cell) == 0xc);
+
+// A point where figures can turn, with links along the eight directions of the grid.
+struct Node {
+    static constexpr int kLinks = 8;
+    uint8_t flags;                                  // kClosed: a room's floor that nobody can reach
+    uint8_t reserved_01;
+    uint16_t id;                                    // in files and saved games
+    uint16_t index;
+    uint8_t kind;
+    uint8_t reserved_07;
+    int32_t cell;
+    int32_t x, y;                                   // on the map
+    int16_t links[kLinks];                          // indices; -1 = unused
+    uint8_t unknown_24, reserved_25[3];
+
+    static constexpr uint8_t kClosed = 1, kStation = 2;
+    bool is_station() const { return kind == kStation; } // linked with all other stations
+    int32_t link_count() const;
+    bool leads_to(int32_t index) const;
+    void add_link(int32_t index);                   // nothing happens when all are used
+    void remove_link(int32_t index);
+};
+static_assert(sizeof(Node) == 0x28);
+enum class Graph : int32_t { Roads, Footpaths };
+
+// Neighbours of a cell, in the grid. Not in the order of Heading.
+enum class Side : int32_t { NextRow, NextColumn, PreviousRow, PreviousColumn, Below, Right, Above, Left };
+Side side_of(Heading);
+
+// A list of numbers, with their count in front.
+struct NumberList { int32_t count, numbers[1]; };
+
+// A city or a room of a restaurant.
+struct Map : Object {
+    Ptr<SpriteLibrary>& library() { return field<Ptr<SpriteLibrary>>(0x04); }
+    int32_t& cell_width() { return field<int32_t>(0x0c); }          // 64 in cities, 16 in rooms
+    int32_t& cell_height() { return field<int32_t>(0x10); }         // 32 and 8
+    int32_t& shown_columns() { return field<int32_t>(0x14); }       // of the middle part that the player can see
+    int32_t& shown_rows() { return field<int32_t>(0x18); }
+    int32_t& columns() { return field<int32_t>(0x1c); }
+    int32_t& rows() { return field<int32_t>(0x20); }
+    int32_t& view_x() { return field<int32_t>(0x24); }              // upper left corner of the view, on the map
+    int32_t& view_y() { return field<int32_t>(0x28); }
+    int32_t& view_min_x() { return field<int32_t>(0x2c); }
+    int32_t& view_min_y() { return field<int32_t>(0x30); }
+    int32_t& view_max_x() { return field<int32_t>(0x34); }
+    int32_t& view_max_y() { return field<int32_t>(0x38); }
+    Ptr<Cell>& cells() { return field<Ptr<Cell>>(0x4c); }
+    Ptr<Cell>& ghost() { return field<Ptr<Cell>>(0x64); }           // copy of a cell with the sprite that the player is placing
+    int32_t& ghost_sprite() { return field<int32_t>(0x68); }
+    Ptr<Object>& picture() { return field<Ptr<Object>>(0x70); }     // ground of a city
+    Ptr<Sprite>& ground() { return field<Ptr<Sprite>>(0x74); }      // ground of a room
+    Ptr<Node>& footpaths() { return field<Ptr<Node>>(0x9c); }
+    Ptr<Node>& roads() { return field<Ptr<Node>>(0xa0); }
+    int32_t& footpath_count() { return field<int32_t>(0xa4); }
+    int32_t& road_count() { return field<int32_t>(0xa8); }
+    Ptr<Node>& chosen_node() { return field<Ptr<Node>>(0xb4); }     // new nodes are linked with it
+    uint16_t& last_node_id() { return field<uint16_t>(0xba); }
+    Ptr<Figure>& figures() { return field<Ptr<Figure>>(0xbc); }
+    void* path_section() { return &field<uint32_t>(0xc0); }
+    int32_t& two_cells_wide() { return field<int32_t>(0xd8); }
+    int32_t& two_cells_wide_again() { return field<int32_t>(0xdc); }
+    int32_t& two_cells_high() { return field<int32_t>(0xe0); }
+    int32_t& three_cells_high() { return field<int32_t>(0xe4); }
+    int32_t& wanted_view_x() { return field<int32_t>(0xe8); }
+    int32_t& wanted_view_y() { return field<int32_t>(0xec); }
+    int32_t& feet_x() { return field<int32_t>(0xf8); }              // from a person's position to its feet
+    int32_t& feet_y() { return field<int32_t>(0xfc); }
+    int32_t& stock_column() { return field<int32_t>(0x100); }       // corners of a room, with some distance
+    int32_t& stock_row() { return field<int32_t>(0x104); }
+    int32_t& guests_end_column() { return field<int32_t>(0x108); }
+    int32_t& kitchen_end_row() { return field<int32_t>(0x10c); }
+    Ptr<NumberList>& entrances() { return field<Ptr<NumberList>>(0x110); }  // nodes
+    Ptr<NumberList>& exits() { return field<Ptr<NumberList>>(0x114); }      // nodes
+    Ptr<NumberList>& kitchen() { return field<Ptr<NumberList>>(0x118); }    // cells
+    List& stations() { return field<List>(0x11c); }                         // nodes
+    Ptr<CellState>& states() { return field<Ptr<CellState>>(0x138); }
+    int32_t& state_count() { return field<int32_t>(0x13c); }
+    List& changed_parts() { return field<List>(0x140); }                    // rectangles of the ground to draw again
+    int32_t& view_margin_right() { return field<int32_t>(0x10168); }
+    int32_t& view_margin_left() { return field<int32_t>(0x1016c); }
+    int32_t& view_margin_bottom() { return field<int32_t>(0x10170); }
+    int32_t& view_margin_top() { return field<int32_t>(0x10174); }
+
+    static constexpr int32_t kRoomCell = 16;
+    // The position of a car is the corner of a picture; its wheels are here. People have feet_x and feet_y.
+    static constexpr int32_t kWheelsX = 160, kWheelsY = 208;
+    bool is_room() { return cell_width() == kRoomCell; }
+
+    // ---- cells (map_cells.cpp)
+    int32_t cell_count() { return columns() * rows(); }
+    Cell* cell(int32_t column, int32_t row);        // null outside
+    Cell* cell(int32_t number) { return cells().get() + number; }
+    // The cell whose middle is nearest. Positions are in the view, or on the map.
+    enum class From { View, Map };
+    Cell* cell_at(int32_t x, int32_t y, From, bool even = false); // even: first of a block of 2 x 2
+    Cell* neighbour(Cell*, Side);
+    Cell* beside_seat(int32_t cell, int32_t sequence); // where somebody with this sitting sequence gets up
+    Point middle(const Cell&);
+    Point place_in_view(const Cell&, Sprite&);      // where a sprite of the cell is drawn
+    Point place_in_view(const Cell&, AnimationSet&);
+    Sprite* largest_sprite(const Cell&, Size&);     // of both layers; returns the object
+    void put_sprite(Cell&, int32_t sprite, int32_t layer); // -1 = the layer where the sprite belongs
+    void set_ghost(const Cell&);
+    bool move_view(int32_t x, int32_t y);           // only wanted_view; true when it changed
+    void set_view_margins();
+    void set_cell_sizes();
+    void choose_empty_sprites();                    // the library's, for this kind of map
+    void drop_hidden_cells(Size view_cells);        // after loading
+
+    // ---- nodes (map_nodes.cpp)
+    Node* node(Graph, int32_t index);
+    int32_t& node_count(Graph g) { return g == Graph::Footpaths ? footpath_count() : road_count(); }
+    Ptr<Node>& nodes(Graph g) { return g == Graph::Footpaths ? footpaths() : roads(); }
+    Node* node_with_id(Graph, int32_t id);
+    Node* node_at(Graph, int32_t x, int32_t y);     // position in the view, exactly
+    Node* add_node(Graph, int32_t x, int32_t y);    // makes room for it
+    Node* append_node(Graph, int32_t x, int32_t y); // the room is there
+    Node* choose_node(Graph, int32_t x, int32_t y, bool* existed); // adds it when it is missing, and links it with the last one
+    // Links along the grid only; other pairs stay as they are. Footpaths work in both directions.
+    void link(Graph, Node&, Node&);
+    void open_nodes(Graph);
+    void close_isolated_nodes();
+    Node* random_node(Graph);
+    Node* random_plain_node(Graph);
+    Node* random_entrance() { return random_of(entrances().get()); }
+    Node* random_exit() { return random_of(exits().get()); }
+    enum class Place { Outside = 1, BehindGuests = 2 };
+    Node* random_place(Place);                      // null when there is none
+    void nodes_near(List& to, const Node&, int32_t most, int32_t distance);
+    Node* connect_door(int32_t x, int32_t y, int32_t side); // a new node before a house, linked with the nearest footpath
+    void build_footpaths();                         // of a room, from its cells
+    void find_special_places(bool entrances, bool kitchen, bool exits);
+    void find_room_corners();
+    void block(const List& cells);                  // furniture stands on them now
+    void unblock(const List& cells);
+
+    // ---- paths (map_paths.cpp)
+    int32_t step_cost(const Node&, const Node&);
+    // Fills previous[] and distance[] from the start; both are by index.
+    struct Reached { uint32_t distance; uint16_t previous; };
+    std::vector<Reached> reach(Graph, const Node& from);
+    static constexpr int32_t kLongestPath = 400;
+    // Footpaths. Without a buffer: the length, 0 = no way. With one: the number of nodes, from the target back.
+    int32_t distance(const Node& from, const Node& to, uint16_t* path);
+    bool find_path(const Node& from, const Node& to, Figure&, Graph);
+    bool plan_path(Graph, Figure&, Node& from, Node& to); // keeps the path that a figure has
+
+    // ---- figures (map_figures.cpp)
+    void add_figure(Figure&);
+    bool remove_figure(Figure&);
+    void restart_clocks();
+    void move_figures();                            // and planes, up to the present time
+    void move_figure(Figure&, uint32_t now);
+    void put_in_drawing_order(Cell&, Figure&);
+    // Cars and people do not enter a cell with the other kind on it. Cars also claim the cell they are on and the next one.
+    void leave_cells(Figure&);
+    void enter_cells(Figure&, int32_t x, int32_t y);        // with the figure's position there
+    bool way_is_blocked(Figure&, int32_t x, int32_t y);     // notes what it has to wait for
+    bool must_wait(Figure&);                                // starts the animation again when the way is free
+    void claim(Cell&, int32_t& number);
+    void give_up_claims(Figure&);
+    bool claimed_by_other(Cell&, const Figure&, int32_t& number, bool* taken_over = nullptr); // a car that waited long takes it over
+private:
+    int32_t distance_to_cell(int32_t x, int32_t y, int32_t cell);
+    Node* fill_node(Graph, Node&, int32_t x, int32_t y);
+    Node* random_of(const NumberList*);
+    int32_t baseline(Figure&);
+    Cell* standing_on(const Figure&, int32_t x, int32_t y);
+    bool walk_on(Figure&, uint32_t now, bool& arrived); // false when the way is blocked
+    void ride_to_next_station(Figure&);
+    void turn_to_next_node(Figure&, const Node& from, const Node& to);
+    void end_path(Figure&);
+    void move_planes();
+};
+
+int32_t map_distance(int32_t x1, int32_t y1, int32_t x2, int32_t y2); // rows count more than columns
+// Kinds of cells in rooms, by their ground sprite.
+bool is_floor(int32_t sprite);
+bool is_kitchen(int32_t sprite);
+bool is_stock(int32_t sprite);
+bool is_for_guests(int32_t sprite);
+bool can_walk_over(int32_t object_sprite);
+} // namespace pc2::sim
