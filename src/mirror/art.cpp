@@ -42,25 +42,56 @@ bool read_png(const fs::path& file, formats::Image& out, std::string& error) {
     return true;
 }
 
-bool Art::open(const fs::path& dir, Done done, std::string& error) {
+namespace {
+bool read_index(const fs::path& dir, nlohmann::json& json, std::string& error) {
     std::ifstream in(dir / "index.json");
     if (!in) { error = "no index.json in " + dir.string(); return false; }
-    const auto json = nlohmann::json::parse(in, nullptr, false);
+    json = nlohmann::json::parse(in, nullptr, false);
     if (json.is_discarded() || !json.is_object()) { error = "index.json is not valid JSON"; return false; }
     if (!json.contains("schema") || json["schema"] != 1) { error = "index.json has an unknown schema"; return false; }
+    return true;
+}
+std::string file_of(const nlohmann::json& e, const char* key = "file") {
+    if (!e.is_object() || !e.contains(key) || !e[key].is_string()) return {};
+    const fs::path p = e[key].get<std::string>();
+    if (p.is_absolute()) return {};
+    for (const auto& part : p) if (part == "..") return {}; // art packs are data, they stay inside their directory
+    return p.string();
+}
+bool place(const nlohmann::json& e, WideArt& w) {
+    w.file = file_of(e);
+    if (w.file.empty() || !e.contains("rect") || !e["rect"].is_array() || e["rect"].size() != 4) return false;
+    float r[4]{};
+    for (size_t i = 0; i < 4; ++i) if (e["rect"][i].is_number()) r[i] = e["rect"][i].get<float>();
+    w.x = r[0]; w.y = r[1]; w.w = r[2]; w.h = r[3];
+    return w.w > 0 && w.h > 0;
+}
+} // namespace
+
+std::map<std::string, std::vector<SceneArt>> read_scenes(const fs::path& dir) {
+    std::map<std::string, std::vector<SceneArt>> out;
+    nlohmann::json json;
+    std::string error;
+    if (!read_index(dir, json, error) || !json.contains("scenes") || !json["scenes"].is_object()) return out;
+    for (const auto& [name, list] : json["scenes"].items()) {
+        if (!list.is_array()) continue;
+        std::vector<SceneArt> scene;
+        for (const auto& e : list) if (SceneArt a; place(e, a.art) && !(a.base = file_of(e, "base")).empty()) scene.push_back(std::move(a));
+        if (!scene.empty() && scene.size() == list.size()) out[name] = std::move(scene);
+    }
+    return out;
+}
+
+bool Art::open(const fs::path& dir, Done done, std::string& error) {
+    nlohmann::json json;
+    if (!read_index(dir, json, error)) return false;
     dir_ = dir;
     const auto key = [](const std::string& s) {
         uint64_t v = 0;
         const auto r = std::from_chars(s.data(), s.data() + s.size(), v, 16);
         return r.ec == std::errc() && r.ptr == s.data() + s.size() ? v : 0;
     };
-    const auto file = [](const nlohmann::json& e) -> std::string {
-        if (!e.is_object() || !e.contains("file") || !e["file"].is_string()) return {};
-        const fs::path p = e["file"].get<std::string>();
-        if (p.is_absolute()) return {};
-        for (const auto& part : p) if (part == "..") return {}; // art packs are data, they stay inside their directory
-        return p.string();
-    };
+    const auto file = [](const nlohmann::json& e) { return file_of(e); };
     const auto each = [&](const char* name, auto use) {
         if (!json.contains(name) || !json[name].is_object()) return;
         for (const auto& [k, v] : json[name].items()) if (const uint64_t h = key(k)) use(h, v);
@@ -69,14 +100,7 @@ bool Art::open(const fs::path& dir, Done done, std::string& error) {
     each("glyphs", [&](uint64_t h, const auto& v) { if (auto f = file(v); !f.empty()) glyphs_[h] = std::move(f); });
     const auto pieces = [&](const nlohmann::json& v, std::vector<WideArt>& out) {
         if (!v.is_array()) return;
-        for (const auto& e : v) {
-            WideArt w{file(e)};
-            if (w.file.empty() || !e.contains("rect") || !e["rect"].is_array() || e["rect"].size() != 4) continue;
-            float r[4]{};
-            for (size_t i = 0; i < 4; ++i) if (e["rect"][i].is_number()) r[i] = e["rect"][i].get<float>();
-            w.x = r[0]; w.y = r[1]; w.w = r[2]; w.h = r[3];
-            if (w.w > 0 && w.h > 0) out.push_back(std::move(w));
-        }
+        for (const auto& e : v) if (WideArt w; place(e, w)) out.push_back(std::move(w));
     };
     each("wide", [&](uint64_t h, const auto& v) {
         std::vector<WideArt> w;
@@ -87,6 +111,7 @@ bool Art::open(const fs::path& dir, Done done, std::string& error) {
         if (!v.is_object() || !v.contains("split") || !v["split"].is_number_integer() || !v.contains("scene")) return;
         MenuArt m;
         m.split = v["split"].template get<int>();
+        m.live = v.contains("live") && v["live"].is_boolean() && v["live"].template get<bool>();
         pieces(v["scene"], m.scene);
         if (v.contains("overlay")) pieces(v["overlay"], m.overlay);
         if (m.split <= 0 || m.split >= 800 || m.scene.empty()) return;

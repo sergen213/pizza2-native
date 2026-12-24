@@ -51,6 +51,7 @@ uint64_t g_cycles = 0, g_draws = 0, g_uploads = 0;
 double g_ms_per_cycle = 0;
 
 std::atomic<bool> g_active = false, g_redraw = false;
+std::filesystem::path g_art_dir;                // set before g_active
 thread_local bool t_iso = false, t_quiet = false; // inside the iso renderer / inside the sprite cursor
 thread_local std::vector<Cmd> t_iso_cmds;
 thread_local uint64_t t_iso_cycles = 0;
@@ -714,8 +715,41 @@ bool install(const Options& o, std::string& error) {
         s.original = guest::hook(s.at, s.name, s.handler, s.at == 0x53e5a0 ? 0 : s.pops, s.length);
         if (!s.original) { error = std::format("cannot hook {:#x}", s.at); return false; }
     }
+    g_art_dir = o.art_dir;
     g_active = true;
     return true;
+}
+
+std::vector<ScenePicture> scene(const std::string& name) {
+    static std::mutex mutex;
+    std::lock_guard l(mutex);
+    if (!g_active || g_art_dir.empty()) return {};
+    static const auto scenes = read_scenes(g_art_dir);
+    const auto found = scenes.find(name);
+    if (found == scenes.end()) return {};
+    std::vector<ScenePicture> out;
+    std::vector<uint64_t> hashes;
+    for (const SceneArt& s : found->second) {
+        formats::Image png;
+        std::string error;
+        if (!read_png(g_art_dir / s.base, png, error)) { log::warn(log::Cat::Resources, "scene {}: {}: {}", name, s.base, error); return {}; }
+        if (png.width != int(s.art.w) || png.height != int(s.art.h)) { log::warn(log::Cat::Resources, "scene {}: {} has the wrong size", name, s.base); return {}; }
+        ScenePicture p{int(s.art.x), int(s.art.y), png.width, png.height, {}};
+        p.pixels.reserve(png.rgba.size());
+        for (const uint32_t c : png.rgba) { // nearest level of each channel
+            const auto level = [&](int shift, uint32_t top) { return ((c >> shift & 255) * top + 127) / 255; };
+            p.pixels.push_back(uint16_t(level(0, 31) << 11 | level(8, 63) << 5 | level(16, 31)));
+        }
+        Image m; // as h_picture will see it
+        m.w = p.w; m.h = p.h; m.bpp = 16;
+        const auto* bytes = reinterpret_cast<const uint8_t*>(p.pixels.data());
+        m.bytes.assign(bytes, bytes + p.pixels.size() * 2);
+        decode(m);
+        hashes.push_back(m.hash);
+        out.push_back(std::move(p));
+    }
+    for (size_t i = 0; i < out.size(); ++i) replace_image(hashes[i], found->second[i].art.file);
+    return out;
 }
 
 void publish_frame(const uint16_t* pixels, int w, int h, int pitch) {

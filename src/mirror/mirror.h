@@ -10,10 +10,12 @@
 //    "images": {"<hash>": {"file": "ab/<hash>.png", "scale": 4, "w": 62, "h": 251, "name": "mauerbogen.spr"}},
 //    "glyphs": {"<hash>": {"file": "..."}},
 //    "wide":   {"<hash>": [{"file": "...", "rect": [x, y, w, h]}]},
-//    "menus":  {"<hash>": {"split": 596, "scene": [as wide], "overlay": [as wide], "replace": {"<hash>": "file"}}}}
+//    "menus":  {"<hash>": {"split": 596, "live": true, "scene": [as wide], "overlay": [as wide], "replace": {"<hash>": "file"}}},
+//    "scenes": {"<name>": [{"file": "...", "base": "...", "rect": [x, y, w, h]}]}}
 // <hash> is formats::content_hash (glyphs: mirror::glyph_hash in art.h) as 16 hexadecimal digits. Only "file" and "rect"
 // are required. PNGs have straight alpha and any size; they cover the rectangle of the original image. "wide" lists art
-// around a full-screen picture, placed in guest pixels relative to that picture.
+// around a full-screen picture, placed in guest pixels relative to that picture. "scenes" are backgrounds the game draws
+// itself on wide pages (game::SceneArt): "base" has the size of the rectangle, "file" replaces it on the GPU.
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -34,6 +36,10 @@ bool install(const Options&, std::string& error);
 
 // Guest thread: called by DirectDraw when the primary changed; publishes everything recorded so far as one frame.
 void publish_frame(const uint16_t* pixels, int width, int height, int pitch); // pitch in pixels
+
+// Any thread, after install(). The small pictures of a scene, or nothing when the pack lacks one of its files.
+struct ScenePicture { int x = 0, y = 0, w = 0, h = 0; std::vector<uint16_t> pixels; };
+std::vector<ScenePicture> scene(const std::string& name);
 
 struct Stats {
     uint64_t frames = 0, iso_frames = 0, draws = 0, replaced = 0; // recorded draws, and those shown with replacement art
@@ -58,8 +64,9 @@ public:
     struct Backdrop { TextureId texture = 0; RectF source; RectF dest; };
     std::vector<Backdrop> backdrop() const;
     // Split menu: `scene` replaces the picture and its surroundings; the layer from column `split` on and `overlay` (in
-    // picture coordinates) belong at the right edge of the window. split = 0: show the layer in one piece.
-    struct Menu { int split = 0; std::vector<Backdrop> scene, overlay; };
+    // picture coordinates) belong at the right edge of the window. live: the layer left of the split is shown on the
+    // scene as well. split = 0: show the layer in one piece.
+    struct Menu { int split = 0; bool live = false; std::vector<Backdrop> scene, overlay; };
     Menu menu() const;
 private:
     struct Impl;

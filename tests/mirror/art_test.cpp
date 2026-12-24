@@ -51,6 +51,17 @@ TEST_F(ArtTest, RejectsPathsOutsideThePackAndUnknownSchemas) {
         EXPECT_FALSE(other.open(dir, [](uint64_t, formats::Image) {}, error)) << text;
     }
 }
+TEST_F(ArtTest, ListsOnlyCompleteScenes) {
+    index(R"({"schema":1,"scenes":{"good":[{"file":"a.png","base":"a1.png","rect":[-10,0,20,551]},{"file":"b.png","base":"b1.png","rect":[10,0,20,551]}],
+              "no base":[{"file":"a.png","rect":[0,0,1,1]}],"outside":[{"file":"a.png","base":"../a.png","rect":[0,0,1,1]}],
+              "one bad":[{"file":"a.png","base":"a1.png","rect":[0,0,1,1]},{"base":"b1.png","rect":[1,0,1,1]}],"odd":7}})");
+    const auto scenes = mirror::read_scenes(dir);
+    ASSERT_EQ(scenes.size(), 1u);
+    ASSERT_EQ(scenes.at("good").size(), 2u);
+    EXPECT_EQ(scenes.at("good")[1].base, "b1.png");
+    EXPECT_FLOAT_EQ(scenes.at("good")[0].art.x, -10);
+    EXPECT_TRUE(mirror::read_scenes(dir / "missing").empty());
+}
 TEST(GlyphHash, DependsOnCoverageNotOnRunSplitting) {
     const uint8_t a[] = {0, 2, 15, 7}, b[] = {0, 1, 0, 1, 15, 7}, c[] = {0, 2, 15, 8};
     size_t used = 0;

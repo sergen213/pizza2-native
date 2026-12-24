@@ -3,13 +3,13 @@
 PASS, FAIL, SKIPPED, BLOCKED or UNVERIFIED. A test that did not run is never PASS.
 
 Machine: Ryzen 7 5700X3D, NVIDIA GTX 1080 Ti (580.196.11), CachyOS, Linux 7.4.0-2. Date: 2026-12-23, commit `727529e` unless
-a row says otherwise; rows marked (b) were run on `b0b0fdf`. Graphics ran in a private KWin session, never on a visible desktop.
+a row says otherwise; rows marked (b) were run on `b0b0fdf`, rows marked (c) on the release's code. Graphics ran in a private KWin session, never on a visible desktop.
 
 ## Builds and automated tests
 
 | Test | Result |
 |---|---|
-| Complete test suite with game data and installer, GCC 16.2 (b) | PASS: 164 of 165; 1 SKIPPED (Turkish locale not installed) |
+| Complete test suite with game data and installer, GCC 16.2 (c) | PASS: 168 of 169; 1 SKIPPED (Turkish locale not installed) |
 | Container build, GCC 14, Ubuntu 24.04 | PASS |
 | Content gate, source archive and repository check tests | PASS: 27 |
 | Clang 23.1 build of an earlier snapshot | tests PASS; not repeated on this commit |
@@ -27,6 +27,9 @@ a row says otherwise; rows marked (b) were run on `b0b0fdf`. Graphics ran in a p
 | 10 minutes at 1x, Enhanced, late save | PASS: no crash, 150 MB |
 | 10 minutes at 8x, late save, through the turn of a game year, with autosaves | PASS: no crash, 168 MB at most |
 | 10 minutes of random play at 4x at each of 800, 960, 1066, 1400 and 2234 columns | PASS |
+| Wide recipes, statistics and computer page at 960, 1066, 1400 and 2234 columns with placeholder art: every window and gadget against the game at 800 columns (c) | PASS: 22,442 checks, with the city, rooms and dialogs |
+| Tomatoes put on a pizza at eight places, stored positions against the game at 800 columns (c) | PASS at all four widths |
+| 8 minutes of random play on all pages at 4x at each of these widths (c) | PASS: no crash |
 | Campaign from start to end | UNVERIFIED |
 | Suspend and resume, monitor change while playing | UNVERIFIED |
 
@@ -44,9 +47,11 @@ a row says otherwise; rows marked (b) were run on `b0b0fdf`. Graphics ran in a p
 
 | Test | Result |
 |---|---|
-| Pictures at 16:10, 16:9, 21:9, 32:9, 5:4 and portrait, Vulkan and OpenGL | PASS, checked by eye; bars on fixed screens, see KNOWN_ISSUES |
+| Pictures at 16:10, 16:9, 21:9, 32:9, 5:4 and portrait, Vulkan and OpenGL | PASS, checked by eye; without an art pack bars on fixed screens, see KNOWN_ISSUES |
 | Real pointer clicks at the sizes and scales in [COMPATIBILITY.md](COMPATIBILITY.md) | PASS: every position exact |
 | Main menu at the right edge, 16:10 to 32:9, both renderers, with the local art pack (b) | PASS: pictures checked by eye, every click exact. One run failed while the art files were being replaced under it; 13 repeats passed |
+| Character selection, free game, briefing, results, recipes, statistics, computer page in windows from 16:10 to 32:9, both renderers, with the local art pack (c) | PASS: no bars, pictures checked by eye, no difference between mirror and game; London's briefing and Berlin's computer page in the program, the other cities as pictures only |
+| Real pointer clicks on these pages at 1920x1200, 2560x1440 (1.5x), 3440x1440, 5120x1440, 1920x1080 (1.25x), 1024x768, and Classic (c) | PASS: every position exact |
 | Menu music against its file | PASS: correlation 1.000, no drift in 10 s |
 | Chosen sound device removed while playing | PASS: continues on the default device |
 | Graphics device loss (simulated), both renderers | PASS: window and picture come back |

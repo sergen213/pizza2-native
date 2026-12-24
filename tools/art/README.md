@@ -5,7 +5,15 @@ Builds the private art pack that `src/mirror` shows in place of the game's own p
 
 ## What ships
 
-`.local/art/pack` holds interface art and the main menu only, made with GPT Image 2 (through the `codex` command line).
+`.local/art/pack` holds interface art, the main menu and the pages for wide windows, made with GPT Image 2 (through the
+`codex` command line):
+
+- scenes without interface for the pizza editor (`bg002`), the statistics (`bg003`) and the computer page of the ten cities
+  (`op_back.<city>`), each from x -728 to 1324 of the original screen, at 4x and as a dithered picture at the original size;
+- the start pages (character choice, free game, briefings, results) with a centred live panel and a clean column at the right
+  edge, on the main menu's table or on the city's scene;
+- the pictures `bg002.tga` and `bg003.tga`, from which sidebar and status bar are cut, and the ruled papers of the statistics.
+
 A picture that fails the checks after its retry is left out, so the game shows its original pixels. The pattern
 `INTERFACE` in `pc2art/generate.py` decides what belongs to the interface.
 
@@ -30,16 +38,18 @@ changes.
 
 | Command | Does | State |
 |---|---|---|
-| `ui` | everything that ships except the main menu; `--again` judges old sheets with the current checks | `gen.json`, `pieces.json` |
+| `ui` | the interface art; `--again` judges old sheets with the current checks | `gen.json`, `pieces.json` |
 | `scenes --only pe_startscreen`, then `wide --only pe_startscreen` | main menu and its surroundings | `scenes.json`, `wide.json` |
 | `menu` | main menu for wide windows: table without the column, cut-outs, clean column (needs `pe_startscreen` and `pe_loading` from `scenes`, and `wide`) | `menu/` |
-| `pack --variants --verify` | write both packs, check every shipped file | `pack/index.json`, `deferred/index.json` |
+| `pages` | everything else for wide windows (needs `menu`, the pictures of `scenes`, and the left sides of `wide`); `--only bg002` builds one scene, `--again` assembles finished ones again | `pages/` |
+| `pack --variants --verify` | write both packs, check every shipped file; `--previews` draws every page at four window widths into `review/pages-*.png` | `pack/index.json`, `deferred/index.json` |
 | `gen [group ...]` | deferred: ingredients, faces, people, menus, houses, furniture | `gen.json` |
 | `scenes`, `wide` | deferred: other full-screen pictures and their surroundings | `scenes.json`, `wide.json` |
 | `det` | deferred: upscaling of all sprites and animation frames on the GPU | `det/`, `det.jsonl` |
 | `ground`, `fonts` | deferred: city ground at 2x, glyphs | `ground/`, `glyphs.json` |
 
-Still to do for the deferred part: `gen furniture`, `det`, `ground`, and `wide` for New York. The surroundings of the
+Still to do for the deferred part: `gen furniture`, `det`, `ground`, and `wide` for New York (its scene in the pack does not
+need it). The surroundings of the
 other screens were fitted with an older version of the seam code; a new `wide` run fits them again and may have to generate
 some of them once more.
 
@@ -50,5 +60,8 @@ some of them once more.
 - Silhouettes come from the original coverage, never from the generated picture. Flat pictograms are the exception: their
   outline is generated and compared with the original.
 - Buttons and sliders are generated assembled and cut afterwards; the repeated middle is made periodic.
+- Scenes: pieces without gap or overlap, registration and tone against the original where the game shows it, tone steps at
+  every join compared with the picture beside it. A step can also be a wall that stands there: look at the previews. `SKIP`,
+  `AGAIN`, `BESIDE` and `NOTE` in `pages.py` record what was turned down or repaired after looking.
 - Look at `.local/art/review` before accepting a new batch. `REJECTED` in `generate.py` and `pieces.py` lists what was
   turned down by eye.

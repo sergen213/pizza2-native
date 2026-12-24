@@ -26,7 +26,7 @@ which is where most of its extra work (tiling panels downwards, vertical camera 
 |---|---|
 | City (scenes 1, 2, 3) | wide |
 | Restaurant interior (scene 4) | wide, room in the middle if it is narrower than the view |
-| Pizza editor 5, statistics 6, options 7 | 800x600 centred |
+| Pizza editor 5, statistics 6, options 7 | wide with an art pack (section 6.1), else 800x600 centred |
 | Main menu, briefing, free play, results 9/0xa/0xb, video 0xc, movies, loading | 800x600 centred |
 
 ## 2. Layout and dependencies
@@ -205,6 +205,27 @@ The frame stays W wide all the time. Fixed screens draw into its left 800 column
 
 Films and results run inside 0x485bb0, so the mode is switched before it, not after.
 
+### 6.1 Wide pages: pizza editor, statistics, computer
+
+With pictures for the space around them (`SceneLoader`, `mirror.h` "scenes") scenes 5 to 7 also use the whole width. The
+sidebar moves by dx as in the city, the status bar grows, and the content stands in the middle of the space left of the
+sidebar, moved by cx = dx / 2.
+
+| Place | Change |
+|---|---|
+| Window background, calls at 0x52f400 (sprite) and 0x52f422 (picture) | page art, then sidebar, brick arch and status bar out of the original picture |
+| 0x523bb0 and 0x523c90 with position (0,0) | the window becomes W wide. Statistics put a second one over the main window; its 800x600 sprite is drawn in two parts: the paper left of column 577 by cx, the panel by dx |
+| 0x530f80, the one function that adds a gadget to a window | content + cx, sidebar + dx, status bar unchanged. Sidebar begins at column 525 (main window) or 565 (statistics) |
+| 0x5314a0, 0x5314f0 (get position), 0x531400 (set) | the game keeps working with its own positions. 0x5211a0 hands over a position already moved |
+| 0x4062fa, 0x4063cc, 0x4063fa | columns where the pointer changes between arrow and ingredient, + dx |
+
+The brick arch is a hidden gadget in scenes 5 and 6, because the pictures `bg002.tga` and `bg003.tga` contain it; it is
+drawn with the background there.
+
+**Recipes store screen positions** of their ingredients, and these go into saved games. The pointer's column is therefore
+reduced by cx where it reaches the recipe: 0x49da50 and 0x499d20 (put down) and 0x53d720 (is the ingredient on the dough,
+a mask with 800 bytes per row). The gadgets that show them (numbers from 100000) get cx like all content.
+
 ## 7. Tests
 
 `tests/widescreen/layout_test.cpp` covers the arithmetic. `live.py` plays the user's game through `widescreen_driver`,
@@ -215,6 +236,7 @@ without a window, and compares with a run at 800 columns without the module:
 | layout | every icon and tab of every screen, scenes back and forth: same scene and panel as at 800, position of every window and gadget |
 | cities | every city and zoom, camera in the four corners by minimap clicks, right-button dragging, no unpainted pixel in the map buffer |
 | rooms | three sizes, building sites, chairs and tables moved and put down all over the view, cell under the pointer |
+| pizza | tomatoes put down at the same places of the picture: the recipe stores the same positions as at 800 |
 | windows | tooltips at both edges, question boxes, list of buildings |
 | campaign | introduction box, its button, clicks beside it |
 | soak | random play at 4x speed including quick save and load |

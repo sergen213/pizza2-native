@@ -132,10 +132,12 @@ struct Batch {
     int w = 0, h = 0;
     std::vector<Side> sides;
     int split = 0;                              // > 0: show the menu split, with these pieces
+    bool live = false;
     std::vector<Side> scene, overlay;
 };
 
 bool start_replay(const Options&);
+void replace_image(uint64_t hash, std::string file); // any thread; art for an image the index does not name
 void submit(UiBatch&&);
 void submit(IsoBatch&&);
 bool replay_alive();

@@ -34,7 +34,13 @@ bool start_game(const SessionOptions& o, win32::Host& host, std::string& error) 
     game::install_timing(o.settings);
     game::install_saves(o.settings);
     game::install_scroll(o.settings);
-    game::install_widescreen(o.screen_width);
+    game::SceneLoader scenes;
+    if (o.settings.art == Art::Enhanced) scenes = [](const std::string& name) {
+        std::vector<game::SceneArt> out;
+        for (mirror::ScenePicture& p : mirror::scene(name)) out.push_back({p.x, p.y, p.w, p.h, std::move(p.pixels)});
+        return out;
+    };
+    game::install_widescreen(o.screen_width, std::move(scenes));
     if (o.settings.art == Art::Enhanced) {
         mirror::Options m;
         m.art_dir = o.art_dir; m.screen_width = o.screen_width; m.screen_height = o.screen_height; m.on_ready = o.picture_ready;

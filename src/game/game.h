@@ -2,6 +2,10 @@
 // Changes to the original program, applied after the executable is mapped and before it starts. Each function owns its
 // addresses, verifies the original bytes (guest::patch does) and does nothing when its setting is off.
 #include <atomic>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
 #include "core/config.h"
 
 namespace pc2::game {
@@ -20,7 +24,12 @@ void set_scroll(float x, float y);          // direction and strength, -1..1, fr
 // widescreen.cpp
 // Logical guest width (even, >= 800) for a window of this shape; 800 when the setting is Aspect::Original.
 int logical_width(const Settings&, int window_w, int window_h);
-void install_widescreen(int logical_width); // no-op at 800
+// Pictures that continue the background of a page to both sides; RGB565, placed on its original 800x600 screen. Names:
+// "bg002" pizza editor, "bg003" statistics, "op_back.<city>" computer page. The game draws them itself.
+struct SceneArt { int x = 0, y = 0, width = 0, height = 0; std::vector<uint16_t> pixels; };
+using SceneLoader = std::function<std::vector<SceneArt>(const std::string& name)>; // called on the guest's main thread
+// No-op at 800. City and restaurant always use the width; the pages above only when the loader has their pictures.
+void install_widescreen(int logical_width, SceneLoader = {});
 // What the presenter shows: guest columns [x, x+w) of the picture, centred. Fixed 4:3 screens return {0, 800}.
 // It changes on the guest thread just before Host::present receives the first picture of the new screen, so read it
 // there and keep it with that picture. The pointer's guest column is its shown column + x, limited to the view; send a

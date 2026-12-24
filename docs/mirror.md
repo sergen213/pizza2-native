@@ -71,7 +71,8 @@ the scene moved.
 
 ## Split menu in wide windows
 
-The main menu is one 800x600 picture with the button column baked into it. In windows wider than 4:3, Enhanced shows the
+The main menu, character selection, free game, briefings and results are 800x600 pictures with the button column baked into
+them. In windows wider than 4:3, Enhanced shows the
 column (x >= 596) at the right edge of the window and the picture in the middle of a scene that has no column.
 
 - The art pack describes it under `menus` (`src/mirror/mirror.h`): `scene` pieces, `overlay` pieces that belong to the
@@ -79,6 +80,14 @@ column (x >= 596) at the right edge of the window and the picture in the middle 
   pizza that shines through the column. Without this entry, and at 4:3 or narrower, the menu stays in one piece.
 - The replay reports a split only when all pieces are loaded, the replacing pictures were used for everything on screen,
   and the picture left of the split is untouched. A message box there puts the menu back into one piece.
+- An entry with `"live": true` also shows the page's own layer left of the split, on top of the scene. All present entries
+  use it. Such a page is split as soon as its pieces are loaded, and only a box that crosses column 596 puts it back into
+  one piece. The game's own boxes (426 wide) are moved from column 187 to 85 in these menus so that they do not.
+- The loading box stands on a copy of the page. The game makes that copy grey in its own memory, which would end the split;
+  in wide menus this step is left out (0x406910).
 - The game is not changed: it still draws and hit-tests 800x600. `src/app/layout.h` maps both ways for drawing, mouse,
   controller and pointer warps. The gap reports column 595, where no control lies.
 - The scene covers windows up to 2240:600.
+
+The pages of a running game (recipes, statistics, computer) are not split here. The game itself draws them wide, see
+`widescreen-analysis.md` 6.1. It gets small pictures from `mirror::scene()`; the replay replaces them like any other image.

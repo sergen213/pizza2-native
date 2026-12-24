@@ -195,6 +195,7 @@ void Display::draw() {
     if (player_ && !picture_.view.wide) for (const auto& b : player_->backdrop()) place(b, l.x + b.dest.x * l.scale, Blend::Opaque);
     if (l.split) {
         for (const auto& b : menu_.scene) place(b, l.x + b.dest.x * l.scale, Blend::Opaque);
+        if (menu_.live) quads.push_back({shown, 0, {0, 0, float(l.split), float(l.view_h)}, {float(l.x), float(l.y), float(l.split * l.scale), float(l.view_h * l.scale)}, settings_.filter, Blend::Opaque});
         const float w = float(l.view_w - l.split);
         quads.push_back({shown, 0, {float(l.split), 0, w, float(l.view_h)}, {float(l.column_x), float(l.y), float(w * l.scale), float(l.view_h * l.scale)}, settings_.filter, Blend::Opaque});
         for (const auto& b : menu_.overlay) place(b, l.column_x + (b.dest.x - l.split) * l.scale, Blend::Alpha);

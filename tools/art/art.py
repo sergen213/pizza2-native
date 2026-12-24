@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Builds the private high-resolution art pack in .local/art. See `art.py --help`; needs numpy, scipy, opencv."""
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pc2art import assets, fonts, generate, ground, menu, pack, pieces, scenes, upscale, wide          # noqa: E402
+from pc2art import assets, fonts, generate, ground, menu, pack, pages, pieces, scenes, upscale, wide          # noqa: E402
 
 
 def order(i):
@@ -52,6 +53,8 @@ def build(args):
     pack.build()
     if args.verify:
         pack.verify()
+    if args.previews:
+        pages.previews(pack.PACK, json.loads((pack.PACK / "index.json").read_text()))
 
 
 def ui(args):
@@ -65,6 +68,11 @@ def ui(args):
 
 def menu_right(args):
     if not menu.build():
+        sys.exit("a generated part failed its check")
+
+
+def in_game(args):
+    if not pages.build(args.only, args.workers, args.again):
         sys.exit("a generated part failed its check")
 
 
@@ -89,10 +97,16 @@ def main():
     c.add_argument("--workers", type=int, default=4)
     c.set_defaults(run=surround)
     sub.add_parser("menu", help="main menu with the column at the right edge of wide windows").set_defaults(run=menu_right)
+    c = sub.add_parser("pages", help="pizza editor, statistics, computer and start pages for wide windows")
+    c.add_argument("--only", help="substring of a scene's name")
+    c.add_argument("--workers", type=int, default=6)
+    c.add_argument("--again", action="store_true", help="assemble finished scenes again; finished requests are not repeated")
+    c.set_defaults(run=in_game)
     sub.add_parser("ground", help="city ground pictures at 2x").set_defaults(run=city)
     sub.add_parser("fonts", help="glyphs from fitted outlines").set_defaults(run=lambda a: fonts.run())
     c = sub.add_parser("pack", help="write .local/art/pack")
     c.add_argument("--verify", action="store_true")
+    c.add_argument("--previews", action="store_true", help="draw every page at four window widths into review/pages-*.png")
     c.add_argument("--variants", action="store_true", help="first derive all colour variants again from their masters")
     c.set_defaults(run=build)
     c = sub.add_parser("ui", help="interface art: sheets, assemblies, pictograms, sidebar")

@@ -2,13 +2,13 @@
 """Plays the user's own game at several widths and checks the wide view. Exit code 77 (skipped) without game data.
 
     live.py --driver build/.../widescreen_driver --game .local/extracted [--widths 960,1066,1400,2234] [--shots DIR]
-            [--only layout,cities,rooms,windows,campaign,soak] [--minutes N] [--cities N]
+            [--only layout,pizza,cities,rooms,windows,campaign,soak] [--minutes N] [--cities N]
 
 The run at 800 columns without the module is the reference for positions and for the effect of clicks.
 """
 import argparse, os, random, sys, time, traceback
 from concurrent.futures import ThreadPoolExecutor
-from game import CITY, INTERIOR, WM, Crashed, Game, s32
+from game import CITY, INTERIOR, PAGES, WM, Crashed, Game, s32
 
 LEASE = [(582, 327), (745, 503), (745, 576)]            # rent panel, lease, yes
 ICONS = {1: (618, 197), 4: (658, 197), 5: (697, 197), 6: (737, 197), 7: (777, 197)}
@@ -64,7 +64,8 @@ def check_layout(g, base, check, shots):
         want = base[name]
         check.that(now["scene"] == want["scene"], f"{name}: scene {now['scene']} instead of {want['scene']}")
         check.that(now["tabs"] == want["tabs"], f"{name}: panel state {now['tabs']} instead of {want['tabs']}")
-        wide = now["scene"] in CITY or now["scene"] == INTERIOR
+        page = now["scene"] in PAGES and g.dx > 0
+        wide = now["scene"] in CITY or now["scene"] == INTERIOR or page
         check.that(now["wide"] == int(wide and g.dx > 0), f"{name}: wide={now['wide']} in scene {now['scene']}")
         dx = g.dx if wide else 0
         check.that(len(now["windows"]) == len(want["windows"]), f"{name}: number of windows")
@@ -73,15 +74,58 @@ def check_layout(g, base, check, shots):
             expected = [0, 0, 800 + dx, 600] if main else [r0[0] + dx, r0[1], r0[2] + dx, r0[3]]
             check.that(r == expected, f"{name}: window {r0} is at {r}")
             old = {(i, t): q for i, t, _, q in gadgets0}
+            bottom = gadgets is now["windows"][0][2]
             for i, t, visible, q in gadgets:
                 if (i, t) not in old or i >= 100000 or t == 3:
                     continue  # food in random places and sizes; the width of texts depends on their contents
                 q0 = old[i, t]
-                if i == 42: shift, grow = 0, dx
+                if page and main:                      # content in the middle, sidebar at the right, status bar stays
+                    if now["scene"] == 7 and i == 0x1F4C: shift, grow = 0, g.width - 204 - q0[2]
+                    elif bottom and q0[1] >= 545: shift, grow = 0, 0
+                    else: shift, grow = dx if q0[0] >= (525 if bottom else 565) else dx // 2, 0
+                elif i == 42: shift, grow = 0, dx
                 elif main and i == 8014 and q0[0] == 0: shift, grow = 0, dx
                 elif main: shift, grow = dx if q0[0] >= 534 and q0[1] < 551 else 0, 0
                 else: shift, grow = dx, 0
                 check.that(q == [q0[0] + shift, q0[1], q0[2] + shift + grow, q0[3]], f"{name}: gadget {i} {q0} is at {q}")
+
+
+# ---- the pages of a game: pizza editor, statistics, computer ---------------------------------------------------------
+def ingredients(g):
+    """What the open recipe stores: [(x, y)] on the original screen."""
+    recipe = g.u32(0x57CDA0)
+    items = [g.call(0x4017F0, recipe + 0x48, i, 0) for i in range(g.i32(recipe + 0x5C))]
+    return [(g.i32(p + 8), g.i32(p + 12)) for p in items]
+
+
+SPOTS = [(265, 275), (180, 200), (350, 350), (100, 260), (430, 270), (265, 120), (20, 20), (500, 60)]  # the last two miss the dough
+
+
+def bake(g, shots=None):
+    """A new recipe with tomatoes at fixed places; returns what is stored after every click."""
+    lease(g)
+    g.ui(*ICONS[5], wait=1.2)
+    g.ui(580, 297); g.ui(745, 503)                      # ingredients, new recipe
+    g.ui(644, 304, wait=0.4)                            # tomatoes stay on the pointer
+    stored = []
+    for x, y in SPOTS:
+        g.move(g.x(x), y, wait=0.3)
+        g.ui(x, y, wait=0.4)
+        stored.append(ingredients(g))
+        if shots and x == 350: g.shot(f"{shots}/pizza.png")
+    return stored
+
+
+def check_pizza(g, base, check, shots):
+    now = bake(g, shots)
+    for spot, a, b in zip(SPOTS, now, base):
+        check.that(a == b, f"tomato at {spot}: stored {a} instead of {b}")
+    check.that(len(base[-1]) == 6, f"the original stores {base[-1]}")
+    drawn = {i: q for _, _, gadgets in g.windows() for i, _, _, q in gadgets if i >= 100000}
+    check.that(len(drawn) == len(now[-1]), f"{len(drawn)} tomatoes shown")
+    for i, (x, y) in enumerate(now[-1]):
+        q = drawn.get(100000 + i)
+        check.that(q and abs(q[0] - x - g.dx // 2) <= 60 and abs(q[1] - y) <= 60, f"tomato {i} stored at {x},{y} is shown at {q}")
 
 
 def record_layout(g):
@@ -202,8 +246,7 @@ def check_windows(g, check, shots):
     lease(g)
     for scene in (1, 7, 5, 1, 4):
         g.ui(*ICONS[scene], wait=1.2)
-        wide = scene in (1, 4)
-        width = g.width if wide else 800
+        wide, width = True, g.width
         check.that(g.i32(wm + 0x270) == width and g.i32(0x574734) == width, f"scene {scene}: menu width {g.i32(wm + 0x270)}")
         for x in (3, width // 2, width - 5):
             tip = g.u32(wm + 0x244)
@@ -269,10 +312,10 @@ def soak(g, check, shots, minutes, seed):
                 g.free_game(rnd.randrange(3)); lease(g)
             continue
         scene, view = g.scene, g.state()
-        wide = scene in (1, 2, 3, 4) and g.dx > 0
+        wide = scene in (1, 2, 3, 4, *PAGES) and g.dx > 0
         if view["wide"] != int(wide):
             g.wait(0.5)
-            check.that(g.state()["wide"] == int(g.scene in (1, 2, 3, 4) and g.dx > 0), f"wide={view['wide']} in scene {scene}")
+            check.that(g.state()["wide"] == int(g.scene in (1, 2, 3, 4, *PAGES) and g.dx > 0), f"wide={view['wide']} in scene {scene}")
         width = g.width if wide else 800
         roll = rnd.random()
         if scene > 7:                                  # results and briefings: use the way out
@@ -318,7 +361,8 @@ def run(options, width, part, base):
         g.menu()
         if kind == "campaign": g.campaign()
         else: g.free_game(int(index or 0))
-        if kind == "layout": check_layout(g, base, check, shots)
+        if kind == "layout": check_layout(g, base["layout"], check, shots)
+        elif kind == "pizza": check_pizza(g, base["pizza"], check, shots)
         elif kind == "cities": check_city(g, check, shots, f"city{index}")
         elif kind == "rooms": rooms(g, check, shots)
         elif kind == "windows": check_windows(g, check, shots)
@@ -342,7 +386,7 @@ def main():
     p.add_argument("--driver", required=True)
     p.add_argument("--game", default=os.environ.get("PC2_GAME_DIR", ""))
     p.add_argument("--widths", default="960,1066,1400,2234")
-    p.add_argument("--only", default="layout,cities,rooms,windows,campaign")
+    p.add_argument("--only", default="layout,pizza,cities,rooms,windows,campaign")
     p.add_argument("--shots", default="")
     p.add_argument("--minutes", type=float, default=10)
     p.add_argument("--cities", type=int, default=1)
@@ -355,11 +399,12 @@ def main():
     parts = []
     for name in options.only.split(","):
         parts += [f"cities#{i}" for i in range(options.cities)] if name == "cities" else [name]
-    base = None
-    if "layout" in parts:
+    base = {}
+    for part, record in (("layout", record_layout), ("pizza", bake)):
+        if part not in parts: continue
         g = Game(options.driver, options.game, 0)
         try:
-            g.menu(); g.free_game(); base = record_layout(g)
+            g.menu(); g.free_game(); base[part] = record(g)
         finally:
             g.close()
     jobs = [(int(w), part) for w in options.widths.split(",") for part in parts]

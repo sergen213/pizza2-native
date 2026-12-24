@@ -4,6 +4,7 @@
 #include <deque>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -17,7 +18,8 @@ uint64_t glyph_hash(int width, int height, const uint8_t* data, size_t size, siz
 
 struct WideArt { std::string file; float x = 0, y = 0, w = 0, h = 0; };
 // A menu picture whose controls, from column `split` on, move to the right edge of a wide window (mirror.h).
-struct MenuArt { int split = 0; std::vector<WideArt> scene, overlay; };
+struct MenuArt { int split = 0; bool live = false; std::vector<WideArt> scene, overlay; };
+struct SceneArt { WideArt art; std::string base; };
 
 class Art {
 public:
@@ -30,6 +32,7 @@ public:
     const std::vector<WideArt>* wide(uint64_t hash) const { const auto i = wide_.find(hash); return i == wide_.end() ? nullptr : &i->second; }
     const MenuArt* menu(uint64_t hash) const { const auto i = menus_.find(hash); return i == menus_.end() ? nullptr : &i->second; }
     const std::string* menu_image(uint64_t hash) const { return find(menu_images_, hash); } // used instead of image() in that layout
+    void add_image(uint64_t hash, std::string file) { images_[hash] = std::move(file); }
     void request(uint64_t key, const std::string& file);
     size_t size() const { return images_.size() + glyphs_.size(); }
 
@@ -47,5 +50,6 @@ private:
     std::deque<std::pair<uint64_t, std::string>> queue_;
     std::vector<std::jthread> threads_;
 };
+std::map<std::string, std::vector<SceneArt>> read_scenes(const std::filesystem::path& dir); // the index's "scenes"
 bool read_png(const std::filesystem::path&, formats::Image&, std::string& error);
 } // namespace pc2::mirror

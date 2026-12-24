@@ -12,10 +12,11 @@
 
 ## Enhanced mode
 
-- Screens that the original draws as a fixed 800x600 picture (character selection, recipes, statistics, computer) are centred
-  with black bars in wide windows. Only the main menu fills them, and only with an art pack: the part of the picture under
-  its buttons does not exist in the original file. The credits are a black page of their own. See [ROADMAP.md](ROADMAP.md).
-- With an art pack, only the interface and the main menu are redrawn. City, people, furniture, portraits and ingredients keep
+- Screens that the original draws as a fixed 800x600 picture (menus, character selection, briefings, results, recipes,
+  statistics, computer) fill wide windows only with an art pack: what continues them to the sides does not exist in the
+  original files. Without a pack they are centred with black bars. Films and credits always keep them.
+- In wide menus the page behind "Please wait a little..." stays in colour; the original turns it grey.
+- With an art pack, the interface, the menus and the backgrounds of these pages are redrawn. City, people, furniture, portraits and ingredients keep
   their original pixels. 23 interface pictures stay original because their generated versions were not good enough.
 - From about 21:9 on, the texture of the status bar visibly repeats and small rooms have wide dark margins.
 - The farthest zoom needs about 20 ms per redraw, so the city moves at about 50 pictures per second there.

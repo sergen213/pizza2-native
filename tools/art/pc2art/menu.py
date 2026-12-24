@@ -71,12 +71,13 @@ def veil():
     return np.where(x < 300, np.nan, k).astype(np.float32)
 
 
-def outpaint(name, prompt, sent, blank):
-    """Generated 1000x600 region registered to its known part, as RGB float at the size of the request."""
+def outpaint(name, prompt, sent, blank, span=1000, first=0, throttle=None):
+    """Generated region, `span` screen pixels wide, registered to its known part, as RGB float at the size of the request.
+    Attempts before `first` were turned down by eye."""
     known = ~cv2.dilate(blank.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
-    for attempt in range(4):
+    for attempt in range(first, first + 4):
         extra = wide.STRICT * bool(attempt) + "\n" * max(0, attempt - 1)
-        out = codex.run(f"menu-{name}-{attempt}", np.clip(sent[..., ::-1] + 0.5, 0, 255).astype(np.uint8), prompt.format(extra=extra), codex.Throttle(1))
+        out = codex.run(f"menu-{name}-{attempt}", np.clip(sent[..., ::-1] + 0.5, 0, 255).astype(np.uint8), prompt.format(extra=extra), throttle or codex.Throttle(1))
         if out is None:
             continue
         got = cv2.imread(str(out))[..., ::-1].astype(np.float32)
@@ -90,7 +91,7 @@ def outpaint(name, prompt, sent, blank):
             cc = 0.0
         h, w = a.shape
         c = np.array([[0, 0, 1], [w, 0, 1], [0, h, 1], [w, h, 1]], np.float32)
-        shift = float(np.abs(c @ m.T - c[:, :2]).max()) * 1000 / w
+        shift = float(np.abs(c @ m.T - c[:, :2]).max()) * span / w
         got = cv2.warpAffine(got, m, (w, h), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REFLECT)
         err = float(np.abs(cv2.GaussianBlur(got, (0, 0), 3) - cv2.GaussianBlur(sent, (0, 0), 3))[known].mean())
         grey = float((np.abs(got - 128).max(axis=2) < 6)[blank].mean())
@@ -373,6 +374,7 @@ def build():
     for name in (MENU, SUB):
         a = finished(name)
         a[:, SPLIT * S:, :3] = clean
+        a[:, :SPLIT * S, :3] = np.clip(table[:, -LEFT * S:(SPLIT - LEFT) * S] + 0.5, 0, 255).astype(np.uint8)       # icons and notch are in the overlay
         save(OUT / f"{names[name].hash}.png", a)
     return True
 
@@ -382,7 +384,7 @@ def entry():
     names = assets.by_name()
     first, sub = names[MENU].hash, names[SUB].hash
     link = [(OUT / f"pe_startscreen.scene.{n}.png", f"wide/pe_startscreen.scene.{n}.png") for n in range(len(cuts()))]
-    value = {"split": SPLIT, "scene": [{"file": f, "rect": [x, 0, w, H]} for (_, f), (x, w) in zip(link, cuts())],
+    value = {"split": SPLIT, "live": True, "scene": [{"file": f, "rect": [x, 0, w, H]} for (_, f), (x, w) in zip(link, cuts())],
              "overlay": [{"file": "wide/pe_startscreen.overlay.png", "rect": [BOX, 0, SPLIT - BOX, H]}],
              "replace": {h: f"images/menu/{h}.png" for h in (first, sub)}}
     link += [(OUT / "pe_startscreen.overlay.png", "wide/pe_startscreen.overlay.png")] + [(OUT / f"{h}.png", f"images/menu/{h}.png") for h in (first, sub)]

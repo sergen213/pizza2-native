@@ -2,7 +2,7 @@
 import os, shutil, struct, subprocess, tempfile, time
 
 WM, GLE, SCREEN, SCREEN_STATE, FILM = 0x57C5E0, 0x57C670, 0x57C5B8, 0x56386C, 0x57DF90
-CITY, INTERIOR = (1, 2, 3), 4
+CITY, INTERIOR, PAGES = (1, 2, 3), 4, (5, 6, 7)
 
 
 class Crashed(Exception):
@@ -100,7 +100,8 @@ class Game:
     # ---- input
     def x(self, x):
         """Column of the original 800x600 layout to the column in the running game."""
-        return x + self.dx if self.state()["wide"] and x >= 534 else x
+        if not self.state()["wide"]: return x
+        return x + self.dx if x >= 534 else x + self.dx // 2 if self.scene in PAGES else x
 
     def click(self, x, y, button="left", wait=0.5):
         self.ask(f"click {x} {y} {button}")

@@ -1,7 +1,8 @@
 #!/bin/bash
 # Real compositor input against the real program: every click must arrive on the intended guest pixel.
 #   scripts/headless.sh --size WxH [--scale S] scripts/tests/real-input.sh BUILD_DIR GAME_DIR S W H [--enhanced [ART_DIR]]
-#   With an art pack that has a split main menu, the menu clicks go to the column at the right edge of a wide window.
+#   With an art pack, clicks on the menus go to the column at the right edge of a wide window, and the recipe,
+#   statistics and computer pages are checked as well.
 # PC2_RENDERER=vulkan|opengl chooses the backend. Exit status 0 when all logged positions match, 1 otherwise. A picture is left in $PC2_SHOT when set.
 set -u
 build=$1 game=$2 scale=$3 width=$4 height=$5 mode=${6:---classic} art=${7:-}
@@ -36,7 +37,10 @@ if split and column - ox > 640 * s:                                 # where the 
     press(column - 2 * s, oy + 200.5 * s, 595, 200, 250) if column - 2 * s > ox + 596 * s else None
 menu(698, 110, 900); menu(698, 153, 900); menu(698, 153, 500)       # load list, then options: the column stays
 if len(sys.argv) > 7: print("sleep 1500")
-menu(698, 68, 900); click(698, 571, 1100); click(698, 571, 4000)    # free game
+menu(698, 27, 1800)                                                 # character selection: both sides of the split
+for p in ((191, 151), (478, 217), (572, 3), (596, 60), (750, 219), (799, 599)): menu(*p)
+menu(698, 530, 1500)
+menu(698, 68, 1500); menu(698, 571, 1500); menu(698, 571, 5000)     # free game
 print(f"move {(ox + 300.5 * s) / S} {(oy + 300.5 * s) / S}\nsleep 80\ndown right\nsleep 100")
 for _ in range(20):
     print("rel 6 4\nsleep 16")                                        # the pointer is locked while the map is dragged
@@ -46,6 +50,10 @@ s = min(W / view, H / 600)
 ox, oy = round((W - view * s) / 2), round((H - 600 * s) / 2)
 click(20, 300, 600); click(view - 230, 450, 600)                     # both ends of the city view
 click(view - 218, 327, 600)                                         # tab of the sidebar
+if split:                                                           # pages that are wide with an art pack
+    for icon in (697, 737, 777):
+        click(icon + view - 800, 197, 1800)
+        click(300 + (view - 800) // 2, 275, 400); click(view - 210, 300, 400)
 P
 [ -n "${PC2_SHOT:-}" ] && "$(dirname "$0")/../headless.sh" shot "$PC2_SHOT"
 kill -TERM $pid; wait $pid; status=$?

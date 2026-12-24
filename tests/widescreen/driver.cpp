@@ -10,6 +10,7 @@
 #include "runtime/guest.h"
 #include "win32/host.h"
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <iostream>
 #include <sstream>
@@ -59,7 +60,14 @@ bool start(const std::filesystem::path& game_dir, const std::filesystem::path& s
     Settings settings;
     game::install_timing(settings);
     game::install_saves(settings);
-    if (width) game::install_widescreen(width);
+    // Stands in for the art of the fixed pages: green left of their content, red right of it.
+    const auto scene = [](const std::string&) {
+        std::vector<game::SceneArt> art;
+        for (const auto [x, w, colour] : {std::array{-728, 728, 0x07e0}, std::array{0, 596, 0x8410}, std::array{596, 728, 0xf800}})
+            art.push_back({x, 0, w, 551, std::vector<uint16_t>(size_t(w) * 551, uint16_t(colour))});
+        return art;
+    };
+    if (width) game::install_widescreen(width, getenv("PC2_NO_PAGES") ? game::SceneLoader{} : scene);
     draw_game = guest::hook(0x526100, "test requests", on_draw_game, 0, 7);
     return guest::start_main(*game, 0x100000, error);
 }

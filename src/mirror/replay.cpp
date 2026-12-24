@@ -31,6 +31,7 @@ struct Surface {                    // a canvas or picture the game draws into
     uint16_t color = 0;             // before anything in `list`
     std::vector<Cmd> list;          // what made it, for redrawing at high resolution
     Handle layer = 0;               // instead of the list: a copy of screen content
+    uint64_t page = 0;              // it is a copy of this whole page
     View view() { return {px.data(), w, h, w}; }
 };
 struct Ground {
@@ -50,6 +51,7 @@ struct Queue {
     std::condition_variable_any wake, drained;
     std::deque<std::variant<UiBatch, IsoBatch>> work;
     std::vector<Loaded> loaded;
+    std::vector<std::pair<uint64_t, std::string>> replacements;
     std::vector<std::vector<uint16_t>> spare;
     int attach = 0;                 // scale of a new player, -1 = detached
     bool wide_menu = false;
@@ -139,6 +141,8 @@ public:
                 attach = std::exchange(g_queue.attach, 0);
                 if (attach) wide_menu_ = g_queue.wide_menu;
                 loaded.swap(g_queue.loaded);
+                for (auto& [hash, file] : g_queue.replacements) art_.add_image(hash, std::move(file)); // before the work that draws them
+                g_queue.replacements.clear();
                 if (!g_queue.work.empty()) { job = std::move(g_queue.work.front()); g_queue.work.pop_front(); work = true; }
             }
             g_queue.drained.notify_all();
@@ -453,6 +457,7 @@ private:
             s.px.resize(size_t(s.w) * size_t(s.h));
             for (int y = 0; y < s.h; ++y) std::memcpy(s.px.data() + y * s.w, frame_.data() + (c.y + y) * w_ + c.x, size_t(s.w) * 2);
             s.layer = ~0u;
+            if (c.x == 0 && c.y == 0 && c.w >= 800 && c.h >= 600 && box_.empty()) s.page = picture_;
             if (scale_) {
                 s.layer = new_layer(s.w, s.h);
                 GpuOp& o = op(GpuOp::Copy, s.layer);
@@ -523,8 +528,11 @@ private:
             // Menus put a sprite of the same size with the button frames over their picture.
             if (c.op == Cmd::Draw && c.x == 0 && c.y == 0 && c.image->w >= 800 && c.image->h >= 600) {
                 if (c.image->opaque || !full || art_.wide(c.image->hash)) { picture = c.image->hash; picture_image_ = c.image; menu_ready_ = true; }
+                if (c.clip.contains(box_)) box_ = {};
                 full = true;
             }
+            else if (copy_of_page(c, picture)) { if (c.clip.contains(box_)) box_ = {}; }
+            else if (const MenuArt* menu = wide_menu_ ? art_.menu(picture) : nullptr; menu && menu->live && crosses(c, menu->split)) box_ = c.clip & Box{0, 0, 800, 600}; // the frame may be wider
             if (scale_) emit(frame_layer_, c, 0, 0, all, -1);
         }
         picture_ = picture;
@@ -591,20 +599,21 @@ private:
             out_.cursor_dest = {float(cursor_.x), float(cursor_.y), float(cursor_.image->w), float(cursor_.image->h)};
         }
         out_.sides.clear(); out_.scene.clear(); out_.overlay.clear();
-        out_.split = 0;
+        out_.split = 0; out_.live = false;
         if (!picture_) return;
         if (const MenuArt* menu = wide_menu_ ? art_.menu(picture_) : nullptr) {
-            const bool scene = pieces(menu->scene, 100, out_.scene), overlay = pieces(menu->overlay, 200, out_.overlay);
-            if (scene && overlay && menu_ready_ && untouched(menu->split)) { out_.split = menu->split; return; }
+            const bool scene = pieces(menu->scene, out_.scene), overlay = pieces(menu->overlay, out_.overlay);
+            // A live page shows its original pixels until its art is loaded, which is quieter than changing the layout twice.
+            if (scene && overlay && (menu->live ? box_.empty() : menu_ready_ && untouched(menu->split))) { out_.split = menu->split; out_.live = menu->live; return; }
             out_.scene.clear(); out_.overlay.clear();
         }
-        if (const auto* wide = art_.wide(picture_)) pieces(*wide, 0, out_.sides);
+        if (const auto* wide = art_.wide(picture_)) pieces(*wide, out_.sides);
     }
     // Art around or under the picture: all or none, so that it does not appear bit by bit.
-    bool pieces(const std::vector<WideArt>& from, uint64_t first, std::vector<Side>& out) {
+    bool pieces(const std::vector<WideArt>& from, std::vector<Side>& out) {
         for (size_t i = 0; i < from.size(); ++i) {
             const WideArt& a = from[i];
-            const uint64_t key = (picture_ * 31 + first + i) | 3ull << 62;
+            const uint64_t key = std::hash<std::string>{}(a.file) | 3ull << 62; // pages share the scene around them
             if (const auto it = textures_.find(key); it != textures_.end()) {
                 it->second.used = ++ticks_;
                 out.push_back({it->second.handle, {0, 0, float(it->second.w), float(it->second.h)}, {a.x, a.y, a.w, a.h}});
@@ -614,6 +623,13 @@ private:
         out.clear();
         return false;
     }
+    bool copy_of_page(const Cmd& c, uint64_t picture) { // the background of a loading box
+        if (c.op != Cmd::Surface || c.x || c.y || c.clip.w() < 800 || c.clip.h() < 600) return false;
+        const auto from = surfaces_.find(c.source);
+        return from != surfaces_.end() && picture && from->second.page == picture;
+    }
+    // A box on both sides of the split, which must not be cut. Tooltips are lower and stay for a moment only.
+    static bool crosses(const Cmd& c, int split) { return c.clip.l < split - 8 && c.clip.r > split + 8 && c.clip.h() >= 60; }
     // Only the picture itself is visible left of the split. A message box there needs the picture in one piece.
     bool untouched(int split) {
         if (!picture_image_ || picture_image_->hash != picture_ || w_ < split) return false;
@@ -801,6 +817,7 @@ private:
     Cmd cursor_;
     uint64_t picture_ = 0;          // last full-screen picture
     ImagePtr picture_image_;
+    Box box_;                       // last one that crosses the split of a live menu
     bool wide_menu_ = false;        // the window has room for the split menu
     bool menu_ready_ = false;       // the picture and what was drawn on it since used the art for that layout
     int iso_w_ = 0, iso_h_ = 0, iso_zoom_ = -1;
@@ -816,6 +833,7 @@ bool start_replay(const Options& o) {
     g_thread = std::jthread([o](std::stop_token s) { Replay(o).run(s); });
     return true;
 }
+void replace_image(uint64_t hash, std::string file) { std::lock_guard l(g_queue.mutex); g_queue.replacements.emplace_back(hash, std::move(file)); }
 void submit(UiBatch&& b) {
     {
         std::unique_lock l(g_queue.mutex);

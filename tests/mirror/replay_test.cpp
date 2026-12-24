@@ -93,6 +93,7 @@ Cmd canvas(uint32_t target, uint32_t source, int x, int y, int w, int h, int key
 
 constexpr int MW = 800, MH = 600;
 uint64_t menu_hash() { static const uint64_t h = [] { auto m = picture(MW, MH, kRed); decode(*m); return m->hash; }(); return h; }
+uint64_t page_hash() { auto m = picture(MW, MH, kGreen); decode(*m); return m->hash; }
 uint64_t art_hash() { auto m = picture(3, 3, kBlue); decode(*m); return m->hash; }
 
 struct Replay : testing::Test {
@@ -104,7 +105,7 @@ struct Replay : testing::Test {
         std::filesystem::create_directories(dir);
         std::string error;
         formats::write_png(dir / "hd.png", formats::Image{6, 6, std::vector<uint32_t>(36, 0xff00ffffu)}, error);
-        std::ofstream(dir / "index.json") << std::format(R"({{"schema":1,"images":{{"{:016x}":{{"file":"hd.png"}}}},"menus":{{"{:016x}":{{"split":596,"scene":[{{"file":"hd.png","rect":[-100,0,1000,600]}}],"overlay":[{{"file":"hd.png","rect":[536,0,60,600]}}],"replace":{{"{:016x}":"hd.png"}}}}}}}})", art_hash(), menu_hash(), menu_hash());
+        std::ofstream(dir / "index.json") << std::format(R"({{"schema":1,"images":{{"{:016x}":{{"file":"hd.png"}}}},"menus":{{"{:016x}":{{"split":596,"scene":[{{"file":"hd.png","rect":[-100,0,1000,600]}}],"overlay":[{{"file":"hd.png","rect":[536,0,60,600]}}],"replace":{{"{:016x}":"hd.png"}}}},"{:016x}":{{"split":596,"live":true,"scene":[{{"file":"hd.png","rect":[-100,0,1000,600]}}]}}}}}})", art_hash(), menu_hash(), menu_hash(), page_hash());
         Options o;
         o.art_dir = dir;
         o.on_ready = [] { ++ready; };
@@ -248,4 +249,60 @@ TEST_F(Replay, SplitsAMenuOnlyWhileNothingElseIsLeftOfTheColumn) {
     paint({0, 0, MW, MH}, kRed);
     publish({menu()});
     EXPECT_EQ(split(p), 596);
+}
+TEST_F(Replay, ALiveMenuStaysSplitUnlessABoxCrossesTheColumn) {
+    std::vector<uint16_t> px(size_t(MW * MH), kGreen);
+    const auto publish = [&](std::vector<Cmd> cmds) {
+        const uint64_t before = recorder_stats().frames;
+        submit(UiBatch{kFrame, MW, MH, std::move(cmds), px});
+        wait([&] { return recorder_stats().frames > before; });
+    };
+    const auto paint = [&](Box b, uint16_t c) { draw_fill({px.data(), MW, MH, MW}, b, c); publish({fill(kFrame, b, c)}); };
+    const auto page = [&](Box clip) {
+        draw_fill({px.data(), MW, MH, MW}, clip, kGreen);
+        Cmd c = draw(kFrame, picture(MW, MH, kGreen), 0, 0);
+        c.clip = clip;
+        publish({c});
+    };
+    SoftCanvas c;
+    Player p(c, 1, true);
+    const auto split = [&] { std::this_thread::sleep_for(std::chrono::milliseconds(30)); p.update(); return p.menu().split; };
+    ASSERT_TRUE(wait([&] { page({0, 0, MW, MH}); return split() == 596; }));
+    EXPECT_TRUE(p.menu().live);
+    paint({85, 200, 511, 300}, kBlue);  // a box in the left part
+    EXPECT_EQ(split(), 596);
+    paint({500, 200, 700, 220}, kBlue); // a tooltip
+    EXPECT_EQ(split(), 596);
+    paint({187, 200, 700, 300}, kBlue);
+    EXPECT_EQ(split(), 0);
+    page({0, 0, MW, 250});              // only a part of the box is gone
+    EXPECT_EQ(split(), 0);
+    page({180, 190, 710, 310});
+    EXPECT_EQ(split(), 596);
+}
+TEST_F(Replay, AClearedWideFrameDoesNotKeepALiveMenuInOnePiece) {
+    constexpr int wide = 1066;
+    std::vector<uint16_t> px(size_t(wide * MH), 0);
+    draw_fill({px.data(), wide, MH, wide}, {0, 0, MW, MH}, kGreen);
+    SoftCanvas c;
+    Player p(c, 1, true);
+    EXPECT_TRUE(wait([&] {
+        const uint64_t before = recorder_stats().frames;
+        submit(UiBatch{kFrame, wide, MH, {fill(kFrame, {0, 0, wide, MH}, 0), draw(kFrame, picture(MW, MH, kGreen), 0, 0)}, px});
+        wait([&] { return recorder_stats().frames > before; });
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        p.update();
+        return p.menu().split == 596;
+    }));
+}
+TEST_F(Replay, ShowsArtForAPictureNamedAtRunTime) {
+    SoftCanvas c;
+    Player p(c, 2);
+    auto named = picture(5, 4, kGreen);
+    decode(*named);
+    replace_image(named->hash, "hd.png");
+    guest_fill({0, 0, W, H}, 0);
+    guest_fill({10, 5, 15, 9}, kGreen);
+    const auto frame = [&] { return publish({fill(kFrame, {0, 0, W, H}, 0), draw(kFrame, picture(5, 4, kGreen), 10, 5)}); };
+    EXPECT_TRUE(wait([&] { EXPECT_EQ(frame(), 0u); return shown(c, p)[size_t(10 * W * 2 + 20)] == 0xff00ffffu; }));
 }

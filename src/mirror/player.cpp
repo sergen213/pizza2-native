@@ -96,6 +96,6 @@ std::vector<Player::Backdrop> Player::backdrop() const {
 }
 Player::Menu Player::menu() const {
     if (!impl_->state.split) return {};
-    return {impl_->state.split, impl_->placed(impl_->state.scene), impl_->placed(impl_->state.overlay)};
+    return {impl_->state.split, impl_->state.live, impl_->placed(impl_->state.scene), impl_->placed(impl_->state.overlay)};
 }
 } // namespace pc2::mirror

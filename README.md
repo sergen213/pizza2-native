@@ -3,7 +3,7 @@
 Runs your own copy of *Pizza Connection 2* (2001, also sold as *Fast Food Tycoon 2*) on 64-bit Linux without Wine or
 Proton. The program from your copy runs directly on the CPU; the Windows functions it needs are replaced by native ones.
 
-**Status: release candidate, nothing published yet.** The game can be imported, played, saved and loaded with sound and
+**Status: first release.** The game can be imported, played, saved and loaded with sound and
 videos. What was tested is in [TEST_RESULTS.md](TEST_RESULTS.md), what was not in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 - **Classic**: the 4:3 picture of 2001, sharp pixels, original timing.
@@ -15,7 +15,8 @@ videos. What was tested is in [TEST_RESULTS.md](TEST_RESULTS.md), what was not i
 
 **Artwork.** Public builds contain no replacement art, because it would be derived from the game. Owners can generate a
 pack from their own copy with `tools/art`; it is found in `~/.local/share/pizza2-native/art` or beside the program in
-`share/pizza2-native/art`. It covers the interface and the main menu; the rest is [postponed](ROADMAP.md).
+`share/pizza2-native/art`. It covers the interface, the menus and the backgrounds that let menus, recipes, statistics and the
+computer page fill wide windows; without a pack these keep their 4:3 shape. The rest is [postponed](ROADMAP.md).
 
 **No game files are included.** You need the GOG offline installer or an installed copy. Only the GOG version 1.004 is
 supported; other versions are recognised by hash and refused.
