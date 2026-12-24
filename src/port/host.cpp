@@ -35,5 +35,6 @@ void install_host() { sim::set_host(g_host); }
 void install() {
     install_random();
     install_clock();
+    install_restaurant();
 }
 } // namespace pc2::port
