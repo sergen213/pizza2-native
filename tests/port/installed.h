@@ -4,6 +4,9 @@
 #include "compare.h"
 #include <cstring>
 #include "port/guest_io.h"
+#include "port/replacement.h"
+#include "sim/game.h"
+#include "sim/lock.h"
 
 namespace pc2::live {
 class Installed {
@@ -21,12 +24,28 @@ public:
     }
     void use() const { for (const auto& c : changes_) guest::ref<uint8_t>(c.at) = c.value; }
     Comparison compare(const std::function<uint32_t()>& run, const CompareOptions& o = {}) const {
+        // No other thread may be inside these when the copies start: they would wait for ever.
+        const sim::Locked map(sim::game().map_lock()), people(sim::game().people_lock());
         return live::compare(run, [&] { use(); return run(); }, o);
     }
 private:
     static constexpr guest::addr kCode = 0x401000, kCodeEnd = 0x55c000;
     struct Change { guest::addr at; uint8_t value; };
     std::vector<Change> changes_;
+};
+
+// Also the functions that stay original in the game for speed.
+inline void install_all(std::span<const port::Replacement> functions) {
+    for (const auto& f : functions) port::replace(f.function, f.name, f.expected, f.handler, f.arg_bytes);
+}
+
+// The original's file streams, as memory: what is written can be read again. For Compare::replace, both take 8 bytes.
+struct Stream {
+    static constexpr guest::addr kWrite = 0x54cc2b, kRead = 0x54cbc1;
+    static inline std::vector<uint8_t> bytes;
+    static inline size_t read_at;
+    static void write(guest::Call& c) { const auto* p = guest::ptr<uint8_t>(c.args[0]); bytes.insert(bytes.end(), p, p + c.args[1]); c.r.eax = c.r.ecx; }
+    static void read(guest::Call& c) { std::memcpy(guest::ptr(c.args[0]), &bytes.at(read_at), c.args[1]); read_at += c.args[1]; c.r.eax = c.r.ecx; }
 };
 
 // Joins results into one number.

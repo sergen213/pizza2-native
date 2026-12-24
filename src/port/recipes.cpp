@@ -3,6 +3,7 @@
 #include "port/guest_io.h"
 #include "port/internal.h"
 #include "port/port.h"
+#include "port/recipes.h"
 #include "sim/host.h"
 
 namespace pc2::port {
@@ -97,6 +98,10 @@ void price_parts(Call& c) {
 
 void install_recipes() {
     sim::set_recipe_ports(g_ports);
+    set_employee_ports();
+    install(employee_functions());
+    set_building_ports();
+    install(building_functions());
     replace(0x4d1b30, "create topping", {0x8b, 0x44, 0x24, 0x04, 0x56}, create_topping, 4);
     replace(0x4d1ba0, "save topping", {0x56, 0x8b, 0xf1, 0x57, 0x8b}, save_topping, 4);
     replace(0x4d1c20, "load topping", {0x56, 0x8b, 0xf1, 0x57, 0x8b}, load_topping, 4);
@@ -124,9 +129,9 @@ void install_recipes() {
     replace(0x510c90, "invent recipe", {0x6a, 0xff, 0x68, 0x7b, 0xa4}, invent, 20);
     replace(0x512620, "rate recipe", {0x56, 0x8b, 0xf1, 0x57, 0xb9}, [](Call& c) { recipe(c).rate(int32_t(c.args[0])); }, 4);
     replace(0x513980, "rating of recipe", {0x8b, 0x54, 0x24, 0x04, 0x33}, rating, 4);
-    replace(0x5139e0, "rating at price", {0x51, 0x53, 0x56, 0x8b, 0x74}, [](Call& c) { c.r.eax = uint32_t(recipe(c).rating_at_price(ref<sim::Restaurant>(c.args[0]), float_argument(c.args[1]), int32_t(c.args[2]))); }, 12);
+    replace(0x5139e0, "rating at price", {0x51, 0x53, 0x56, 0x8b, 0x74}, [](Call& c) { c.r.eax = uint32_t(recipe(c).rating_at_price(ref<sim::Restaurant>(c.args[0]), std::bit_cast<float>(c.args[1]), int32_t(c.args[2]))); }, 12);
     replace(0x513a90, "name recipe", {0x83, 0xec, 0x50, 0x53, 0x8b}, [](Call& c) { recipe(c).name_after_main_ingredient(int32_t(c.args[0])); }, 4);
-    replace(0x513b00, "rating in city", {0x83, 0xec, 0x0c, 0x53, 0x55}, [](Call& c) { c.r.eax = uint32_t(recipe(c).rating_in_city(ref<sim::Restaurant>(c.args[0]), int32_t(c.args[1]), float_argument(c.args[2]))); }, 12);
+    replace(0x513b00, "rating in city", {0x83, 0xec, 0x0c, 0x53, 0x55}, [](Call& c) { c.r.eax = uint32_t(recipe(c).rating_in_city(ref<sim::Restaurant>(c.args[0]), int32_t(c.args[1]), std::bit_cast<float>(c.args[2]))); }, 12);
     replace(0x513bf0, "menu price", {0x8b, 0x44, 0x24, 0x08, 0x56}, [](Call& c) { give_float(recipe(c).menu_price(ref<sim::Restaurant>(c.args[0]), int32_t(c.args[1]))); }, 8);
     replace(0x513c40, "parts of the price", {0x8b, 0x44, 0x24, 0x10, 0x56}, price_parts, 20);
 }

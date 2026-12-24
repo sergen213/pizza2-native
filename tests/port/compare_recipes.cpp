@@ -7,13 +7,8 @@ using namespace pc2;
 using namespace pc2::live;
 namespace {
 using guest::addr, guest::ptr, guest::ref, guest::thiscall, guest::to_guest, guest::call;
-constexpr addr kNew = 0x54e221, kCreate = 0x50fc20, kInvent = 0x510c90, kRate = 0x512620, kDestroy = 0x510c10, kStreamWrite = 0x54cc2b, kStreamRead = 0x54cbc1;
+constexpr addr kNew = 0x54e221, kCreate = 0x50fc20, kInvent = 0x510c90, kRate = 0x512620, kDestroy = 0x510c10;
 constexpr uint32_t kRecipeBytes = 0x330;
-
-std::vector<uint8_t> g_stream;
-size_t g_read_at;
-void stream_write(guest::Call& c) { const auto* p = ptr<uint8_t>(c.args[0]); g_stream.insert(g_stream.end(), p, p + c.args[1]); c.r.eax = c.r.ecx; }
-void stream_read(guest::Call& c) { std::memcpy(ptr(c.args[0]), &g_stream.at(g_read_at), c.args[1]); g_read_at += c.args[1]; c.r.eax = c.r.ecx; }
 
 class RecipeCompare : public Compare {
 protected:
@@ -21,8 +16,8 @@ protected:
     addr groups = 0;                                    // five selections of guest groups, eight bytes each
     void open(const char* save) {
         ASSERT_NO_FATAL_FAILURE(load(save));
-        replace(kStreamWrite, stream_write, 8);
-        replace(kStreamRead, stream_read, 8);
+        replace(Stream::kWrite, Stream::write, 8);
+        replace(Stream::kRead, Stream::read, 8);
         for (int c = 0; c < sim::kCompanies; ++c) {
             sim::Company* const company = sim::game().company_or_none(c);
             if (!company) continue;
@@ -90,7 +85,7 @@ TEST_F(RecipeCompare, Sales) {
         EXPECT_TRUE(c) << c;
         // Selling: the first sale of a recipe makes its list. Then everything goes away.
         const addr order = guest::alloc(0x30);
-        for (int i = 0; i < 7; ++i) ref<uint32_t>(order + 0x14 + uint32_t(i) * 4) = i == 1 || i == 2 ? port::float_bits(1.5f + float(i)) : uint32_t(i + 2);
+        for (int i = 0; i < 7; ++i) ref<uint32_t>(order + 0x14 + uint32_t(i) * 4) = i == 1 || i == 2 ? port::bits(1.5f + float(i)) : uint32_t(i + 2);
         const Comparison d = native.compare([&] {
             const addr fresh = create(1);
             for (int i = 0; i < 25; ++i) for (const addr r : {fresh, recipes[0]}) { ref<int32_t>(order + 0x24) = i / 3; thiscall(0x50ff80, r, {order, 0}); }
@@ -118,15 +113,15 @@ TEST_F(RecipeCompare, SavedRecipes) {
             const Comparison c = native.compare([&] {
                 Hash h;
                 for (const addr r : recipes) for (const uint32_t with_sales : {1u, 0u}) {
-                    g_stream.clear();
+                    Stream::bytes.clear();
                     thiscall(0x510640, r, {1, with_sales});
-                    h.add_bytes(g_stream.data(), g_stream.size());
-                    if (version == 42) g_stream.insert(g_stream.begin() + 0x40 + 4 + 4 + ref<sim::Recipe>(r).toppings().count * 21 + 0x158 + 0x1c + 4 + 1, 9);
-                    h.add(uint32_t(g_stream.size()));
-                    g_read_at = 0;
+                    h.add_bytes(Stream::bytes.data(), Stream::bytes.size());
+                    if (version == 42) Stream::bytes.insert(Stream::bytes.begin() + 0x40 + 4 + 4 + ref<sim::Recipe>(r).toppings().count * 21 + 0x158 + 0x1c + 4 + 1, 9);
+                    h.add(uint32_t(Stream::bytes.size()));
+                    Stream::read_at = 0;
                     const addr copy = call(kNew, {kRecipeBytes});
                     thiscall(kCreate, copy, {1, 0});
-                    h.add(uint32_t(g_read_at));
+                    h.add(uint32_t(Stream::read_at));
                 }
                 return h.value();
             });
@@ -144,8 +139,8 @@ TEST_F(RecipeCompare, Ratings) {
             h.add_bytes(ptr(r), 0x30c);
             for (const addr place : restaurants) {
                 for (int g = -1; g < 9; ++g) for (const float price : {0.f, 0.8f, 4.5f, 7.25f, 12.f, 60.f}) {
-                    h.add(thiscall(0x5139e0, r, {place, port::float_bits(price), uint32_t(g)}));
-                    if (g >= 0) h.add(thiscall(0x513b00, r, {place, uint32_t(g), port::float_bits(price)}));
+                    h.add(thiscall(0x5139e0, r, {place, port::bits(price), uint32_t(g)}));
+                    if (g >= 0) h.add(thiscall(0x513b00, r, {place, uint32_t(g), port::bits(price)}));
                 }
                 for (const int margin : {-999, 0, 100, 250}) {
                     h.add(float_call(0x513bf0, r, {place, uint32_t(margin)}));

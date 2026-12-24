@@ -7,6 +7,7 @@ struct City;
 struct Company;
 struct Ingredient;
 struct Lock;
+struct Player;
 constexpr int32_t kCompanies = 6, kIngredients = 86;
 
 // The running game.
@@ -18,7 +19,7 @@ struct Game : Object {
     Object& pizza_view() { return *field<Ptr<Object>>(0xa0); }
     Ptr<Ingredient>& ingredient(int32_t number) { return field<Ptr<Ingredient>>(0xa8 + size_t(number) * 4); }
     Ptr<Company>& company(int32_t number) { return field<Ptr<Company>>(0x200 + size_t(number) * 4); }
-    Ptr<Object>& player(int32_t number) { return field<Ptr<Object>>(0x224 + size_t(number) * 4); }
+    Ptr<Player>& player(int32_t number) { return field<Ptr<Player>>(0x224 + size_t(number) * 4); }
     Lock& map_lock() { return *field<Ptr<Lock>>(0x240); }
     Lock& people_lock() { return *field<Ptr<Lock>>(0x244); }
     int32_t& current_city() { return field<int32_t>(0x2f4); }                   // id

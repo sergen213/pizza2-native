@@ -5,8 +5,8 @@
 #include <iterator>
 #include "sim/city.h"
 #include "sim/company.h"
-#include "sim/favours.h"
 #include "sim/new_list.h"
+#include "sim/player.h"
 #include "sim/rounding.h"
 
 namespace pc2::sim {
@@ -291,8 +291,8 @@ void Recipe::rate_harmony() {
 void Recipe::rate_total(int32_t company) {
     int32_t bonus = 0;
     if (company == recipe_ports().player_company()) {
-        Favours& f = favours_of_player();
-        bonus = (f.better_recipes() * 2 - f.worse_recipes()) * 5;
+        Missions& m = *game().player(0)->missions();
+        bonus = (m.better_recipes() * 2 - m.worse_recipes()) * 5;
     }
     for (int32_t g = 0; g < kGuestGroups; ++g) rating(g) = clamp_percent(((taste(g) + look(g)) / 2 + harmony(g)) * (bonus + 100) / 100);
 }
