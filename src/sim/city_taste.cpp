@@ -3,6 +3,7 @@
 #include "sim/city.h"
 #include "sim/city_work_ports.h"
 #include "sim/company.h"
+#include "sim/furniture.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/ingredient.h"

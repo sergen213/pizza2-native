@@ -52,16 +52,8 @@ struct Ports final : CityWorkPorts {
     int32_t radius(Advertising& a) override { return int32_t(thiscall(0x4e4490, at(a))); }
     int32_t attraction(Advertising& a, int32_t company, int32_t group) override { return int32_t(thiscall(0x50f870, at(a), {uint32_t(company), uint32_t(group)})); }
     // Restaurants, warehouses and companies
-    int32_t rating(Restaurant& r, int32_t group) override { return int32_t(thiscall(0x47a3b0, at(r), {uint32_t(group), 1})); }
-    int32_t room_rating(Restaurant& r) override { return int32_t(thiscall(0x478be0, at(r), {uint32_t(-1)})); }
-    int32_t violation(Restaurant& r, Office o) override {
-        constexpr addr kCheck[kOffices] = {0x47ff10, 0x47ffb0, 0x480010};
-        return int32_t(thiscall(kCheck[size_t(o)], at(r)));
-    }
-    void reopen(Restaurant& r) override { thiscall(0x47fb40, at(r)); }
-    void refresh(Restaurant& r) override { thiscall(0x47fb70, at(r)); }
     int32_t open_restaurant(City& city, Building& b, Company& c) override {
-        return int32_t(thiscall(0x4f7420, computer_players(), {uint32_t(city.number()), at(b), uint32_t(c.player_number()), 0, 1}));
+        return int32_t(thiscall(0x4f7420, computer_players(), {uint32_t(city.number()), at(b), uint32_t(c.player()), 0, 1}));
     }
     int32_t open_warehouse(City& city, Building& b, Company& c) override {
         return int32_t(thiscall(0x4f7710, computer_players(), {uint32_t(city.number()), at(b), uint32_t(c.number()), 0, 1}));

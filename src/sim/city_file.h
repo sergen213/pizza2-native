@@ -6,7 +6,6 @@
 namespace pc2::sim {
 // Kinds of furniture. The order of the numbers used by the computer players and by fashion is not the order in the city's file.
 enum class Style : int32_t { Simple = 0, Rustic = 1, Modern = 2, Noble = 3 };
-constexpr int kStyles = 4;
 
 // A city's text file (daten\*.txt), as the game keeps it. It is part of City, and of every saved game.
 struct CityFile {

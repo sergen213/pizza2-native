@@ -21,7 +21,7 @@ void City::propose_settings() {
 }
 void City::start_rival(Company& c) {
     const GameSettings& s = city_work_ports().settings();
-    const int32_t number = c.player_number();
+    const int32_t number = c.player();
     if (s.start_headquarters > 0 && s.has_start_headquarters) city_work_ports().give_headquarters(c, *this, s.start_headquarters);
     if (s.free_game) {
         if (s.rivals_have_restaurants) city_work_ports().give_restaurant(number, 0, 0, -1);

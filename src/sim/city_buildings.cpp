@@ -100,7 +100,7 @@ List* City::advertised_restaurants(int32_t group, int32_t x, int32_t y) {
         if (b->type() == BuildingType::Poster) {
             Company& c = *game().company_or_none(b->company());
             Advertising* poster = nullptr;
-            for (Advertising* a : items<Advertising>(c.advertising()))
+            for (Advertising* a : items<Advertising>(c.campaigns()))
                 if (a->kind() == Advertising::Kind::Poster && a->place() == b->place()) { poster = a; break; }
             if (!poster->running() || city_work_ports().attraction(*poster, c.number(), group) <= 50) continue;
             b = c.restaurants().at<Restaurant>(poster->restaurant())->building().get();
@@ -134,7 +134,7 @@ int32_t City::guests_by_day(Building& centre, int32_t (&counts)[kGuestGroups][Pe
         if (p->city() != number() || !p->is_guest()) continue;
         for (int i = 0; i < Person::kTimeZones; ++i) {
             if (!std::ranges::binary_search(near, p->plan(i).get())) continue;
-            ++counts[p->group()][i];
+            ++counts[p->guest_group()][i];
             ++all;
         }
     }
@@ -334,13 +334,13 @@ static Restaurant* best_of_all(auto rate) {
 }
 Restaurant* best_restaurant(int32_t group) {
     return best_of_all([group](Restaurant& r) {
-        if (group != -1) return city_work_ports().rating(r, group);
+        if (group != -1) return r.rating(group, true);
         int32_t sum = 0;
-        for (int i = 0; i < kGuestGroups; ++i) sum += city_work_ports().rating(r, i);
+        for (int i = 0; i < kGuestGroups; ++i) sum += r.rating(i, true);
         return sum / kGuestGroups;
     });
 }
-Restaurant* best_room() { return best_of_all([](Restaurant& r) { return city_work_ports().room_rating(r); }); }
+Restaurant* best_room() { return best_of_all([](Restaurant& r) { return r.room_rating(kAll); }); }
 Building* favourite_of(Person& p, List& restaurants) {
     // Of several equal ones the last. An empty list comes back itself; callers do not ask with one.
     Building* favourite = reinterpret_cast<Building*>(&restaurants);

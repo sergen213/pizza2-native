@@ -54,7 +54,7 @@ void City::start_event() {
     int32_t percent[kGuestGroups];
     for (int i = 0; i < kGuestGroups; ++i) percent[i] = file().event_goers[i] * kStadiumEvents[event()].interest[i] / 100;
     for (Person* p : items<Person>(game().people()))
-        if (!p->is_dead() && p->is_guest() && p->state() != State::WaitingForCourier && int32_t(random().in_range(1, 100)) <= percent[int(p->role())])
+        if (!p->is_outside() && p->is_guest() && p->state() != State::Complaining && int32_t(random().in_range(1, 100)) <= percent[int(p->role())])
             city_work_ports().go_to_event(*p);
 }
 
@@ -131,8 +131,8 @@ void City::finish_work(Building& b) {
         }
         if (own) ports.count_mission(Mission::RestaurantChanged);
         extended = c.restaurants().at<Restaurant>(b.premises());
-        ports.reopen(*extended);
-        ports.refresh(*extended);
+        extended->finish_rebuilding();
+        extended->check_all();
         if (extended->size() == 2 && extended->company() == game().own_player_company()) ports.count_mission(Mission::LargestRestaurant);
         ports.extension_done(*extended);
         break;
@@ -165,7 +165,7 @@ void City::finish_work(Building& b) {
         ports.share_guests(b);
     }
     b.change_to(b.next_type(), b.next_sprite());
-    if (extended) ports.refresh(*extended);
+    if (extended) extended->check_all();
     map()->changed() = 1;
 }
 
@@ -189,7 +189,7 @@ void City::work_hour(int32_t hour) {
         }
     } else if (++hours_to_event() == 0) {
         plan_event();
-        for (Person* p : items<Person>(game().people())) if (!p->is_dead() && p->condition() == Person::kAtEvent) ports.end_event(*p);
+        for (Person* p : items<Person>(game().people())) if (!p->is_outside() && p->condition() == Person::kAtEvent) ports.end_event(*p);
     }
     for (Building* b : items<Building>(buildings())) if (b->hours_of_work() > 0 && --b->hours_of_work() == 0) finish_work(*b);
     send_mayor();

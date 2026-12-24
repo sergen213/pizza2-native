@@ -17,11 +17,6 @@ public:
     virtual int32_t radius(Advertising&) = 0;
     virtual int32_t attraction(Advertising&, int32_t company, int32_t group) = 0;
     // Restaurants, warehouses and companies
-    virtual int32_t rating(Restaurant&, int32_t group) = 0;                 // with advertising; -1: all groups together
-    virtual int32_t room_rating(Restaurant&) = 0;
-    virtual int32_t violation(Restaurant&, Office) = 0;                     // 0: none
-    virtual void reopen(Restaurant&) = 0;
-    virtual void refresh(Restaurant&) = 0;
     virtual int32_t open_restaurant(City&, Building&, Company&) = 0;        // returns its position
     virtual int32_t open_warehouse(City&, Building&, Company&) = 0;
     virtual double best_pizza_price(City&, int32_t group) = 0;              // that this group likes to pay

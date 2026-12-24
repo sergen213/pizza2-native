@@ -7,6 +7,7 @@
 #include "sim/company.h"
 #include "sim/new_list.h"
 #include "sim/player.h"
+#include "sim/restaurant.h"
 #include "sim/rounding.h"
 
 namespace pc2::sim {

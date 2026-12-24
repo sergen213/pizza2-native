@@ -43,6 +43,10 @@ struct City : Object {
     const char* short_name() { return file().short_name; }
     int32_t& population() { return file().population; }
     int32_t* share() { return file().share; }                               // of each group of guests in the population, percent
+    // Midday temperature of a quarter of the year. The original reads the lowest byte of an integer in most places.
+    int8_t noon_temperature(int quarter) { return int8_t(file().noon_temperature[quarter]); }
+    int32_t* music_taste(int music) { return file().music_taste[music]; }   // how much every group of guests likes it, 0..8
+    int32_t* furniture_taste(int style) { return (&file().simple_taste)[style]; } // the same, in the order of the file
     int32_t& number() { return field<int32_t>(0xc1c); }
     // The next ones are arrays by number of the company.
     int32_t* headquarters_level() { return &field<int32_t>(0xc20); }

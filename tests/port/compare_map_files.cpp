@@ -200,9 +200,9 @@ TEST_F(MapDirectoryCompare, MapsAndStyles) {
                     return 0u;
                 }, unread);
             if (!m->is_room()) continue;
-            for (int32_t size = 0; size < 3; ++size) for (int32_t style = 0; style < 4; ++style) {
+            for (int32_t size = 0; size < 3; ++size) for (int32_t style = 0; style < 5; ++style) {
                 const char* const sizes[] = {"klein", "mittel", "gross"};
-                const char* const styles[] = {"einf", "rust", "mode", "edel"};
+                const char* const styles[] = {"einf", "rust", "mode", "edel", "roh"};
                 bool exists = false;
                 for (const auto& e : std::filesystem::directory_iterator(std::filesystem::path(std::getenv("PC2_GAME_DIR")) / "Isokarten")) {
                     std::string f = e.path().filename().string();

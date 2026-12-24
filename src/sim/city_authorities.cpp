@@ -89,7 +89,7 @@ void City::send_mayor() {
     if (!r) return;
     for (Person* p : items<Person>(game().people())) {
         if (p->role() != Role::Mayor) continue;
-        if (p->job() == Job::None && p->hidden() && p->inside() != 1) {
+        if (p->job() == Job::None && p->waits_for_shift() && p->inside() != 1) {
             city_work_ports().visit(*p, *r, CityWorkPorts::kMayor);
             ++events()[int(CityEvent::MayorVisits)][c.number()];
         }
@@ -129,7 +129,7 @@ void City::finish_inspection(Office office, Restaurant& r, int32_t order, int32_
     CityWorkPorts& ports = city_work_ports();
     const int32_t skill = client == kNobody ? 0 : game().player_of(*game().company_or_none(client)).talent(Talent::Purchaser);
     if (order > kUnscheduled) ports.was_inspected(r.company());
-    const int32_t violation = ports.violation(r, office);
+    const int32_t violation = office == Office::Hygiene ? r.hygiene_problem() : office == Office::Labour ? r.staff_problem() : r.crime_problem();
     Inspections& statistics = inspections(office);
     ++statistics.all;
     if (order > kUnscheduled) ++statistics.ordered;
@@ -150,7 +150,7 @@ void City::award_medals() {
     CityWorkPorts& ports = city_work_ports();
     // The mayor's favour lowers what a restaurant must reach.
     const auto enough = [this](Restaurant& r) { return (60 - mayor_favour()[r.company()]) / 8 + 50; };
-    if (Restaurant* const r = best_restaurant(-1); r && ports.rating(*r, -1) > enough(*r)) {
+    if (Restaurant* const r = best_restaurant(-1); r && r->rating(-1, true) > enough(*r)) {
         Company& c = *game().company_or_none(r->company());
         Player& player = game().player_of(c);
         Medal* const medal = ports.new_medal();
@@ -160,7 +160,7 @@ void City::award_medals() {
         ++events()[int(CityEvent::RestaurantMedals)][c.number()];
         if (player.is_human()) ports.announce_medal(medal->kind, *r);
     }
-    if (Restaurant* const r = best_room(); r && ports.room_rating(*r) > enough(*r)) {
+    if (Restaurant* const r = best_room(); r && r->room_rating(kAll) > enough(*r)) {
         Company& c = *game().company_or_none(r->company());
         Player& player = game().player_of(c);
         Medal* const medal = ports.new_medal();

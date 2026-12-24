@@ -14,31 +14,46 @@ void patch(addr where, std::span<const uint8_t> expected, std::span<const uint8_
     std::memcpy(ptr(where), bytes.data(), bytes.size());
 }
 
-addr hook(addr function, const char* name, Handler handler, uint32_t arg_bytes, uint32_t prologue_bytes) {
-    // Entry points that are already hooked: the new handler runs first and its original is the previous handler.
-    static std::mutex mutex;
-    static std::map<addr, addr> hooked;
-    std::lock_guard lock(mutex);
+namespace {
+std::mutex g_hook_mutex;
+std::map<addr, addr> g_hooked; // functions that begin with a jump of ours, and where it goes
+void put_jump(addr at, addr to) {
+    uint8_t* p = ptr<uint8_t>(at);
+    const uint32_t rel = to - (at + 5);
+    p[0] = 0xe9;
+    std::memcpy(p + 1, &rel, 4);
+}
+} // namespace
+
+bool replace_function(addr function, const char* name, std::span<const uint8_t> expected, Handler handler, uint32_t arg_bytes) {
+    std::lock_guard lock(g_hook_mutex);
+    if (g_hooked.contains(function) || !std::equal(expected.begin(), expected.end(), ptr<uint8_t>(function))) {
+        log::error(log::Cat::Compat, "{:#x} is not replaced by {}: the code there is not the verified build", function, name);
+        return false;
+    }
     const addr thunk = make_thunk(name, handler, arg_bytes);
-    if (const auto it = hooked.find(function); it != hooked.end() && thunk) {
+    if (!thunk) return false;
+    put_jump(function, thunk);
+    g_hooked[function] = thunk;
+    return true;
+}
+
+addr hook(addr function, const char* name, Handler handler, uint32_t arg_bytes, uint32_t prologue_bytes) {
+    // Entry points that are already hooked or replaced: the new handler runs first and its original is the previous handler.
+    std::lock_guard lock(g_hook_mutex);
+    const addr thunk = make_thunk(name, handler, arg_bytes);
+    if (const auto it = g_hooked.find(function); it != g_hooked.end() && thunk) {
         const addr previous = std::exchange(it->second, thunk);
-        const uint32_t rel = thunk - (function + 5);
-        std::memcpy(ptr<uint8_t>(function) + 1, &rel, 4);
+        put_jump(function, thunk);
         return previous;
     }
     const addr original = alloc_code(prologue_bytes + 5);
     if (!original || !thunk || prologue_bytes < 5) return 0;
-    hooked[function] = thunk;
+    g_hooked[function] = thunk;
     uint8_t* o = ptr<uint8_t>(original);
     std::memcpy(o, ptr(function), prologue_bytes);
-    const auto jump = [](addr at, addr to) {
-        uint8_t* p = ptr<uint8_t>(at);
-        const uint32_t rel = to - (at + 5);
-        p[0] = 0xe9;
-        std::memcpy(p + 1, &rel, 4);
-    };
-    jump(original + prologue_bytes, function + prologue_bytes);
-    jump(function, thunk);
+    put_jump(original + prologue_bytes, function + prologue_bytes);
+    put_jump(function, thunk);
     std::memset(ptr<uint8_t>(function) + 5, 0x90, prologue_bytes - 5);
     return original;
 }

@@ -110,7 +110,7 @@ void Map::show_after_loading() {
 }
 // A style lists cells and the sprites for their object layer, and names the ground.
 void Map::apply_style(RoomSize size, Style style) {
-    static constexpr const char *kSizes[] = {"KLEIN", "MITTEL", "GROSS", "EINF"}, *kStyles[] = {"EINF", "RUST", "MODE", "EDEL"};
+    static constexpr const char *kSizes[] = {"KLEIN", "MITTEL", "GROSS", "EINF"}, *kStyles[] = {"EINF", "RUST", "MODE", "EDEL", "ROH"};
     char file[64];
     std::snprintf(file, sizeof file, "Iso_Filiale_%s_%s.sty", kStyles[int32_t(style)], kSizes[int32_t(size)]);
     const Locked lock(map_ports().view_lock());

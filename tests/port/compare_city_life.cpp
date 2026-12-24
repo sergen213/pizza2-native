@@ -3,6 +3,7 @@
 #include <cstring>
 #include <map>
 #include "port/port.h"
+#include "sim/archives.h"
 #include "sim/city.h"
 #include "sim/company.h"
 #include "sim/employee.h"
@@ -48,6 +49,7 @@ struct NoStep {
 StillPorts& still_ports() { static StillPorts ports; return ports; }
 void install() {
     port::install_map();
+    port::install_restaurant();
     port::install_recipes();
     port::install_city();
     sim::set_map_ports(still_ports());
@@ -57,9 +59,14 @@ void install() {
 // an empty function in place of the native ones has to be noticed.
 void same(const char* what, const std::function<uint32_t()>& calls) {
     static const Installed native(install);
-    CompareOptions options{.ignore = {{0x57df98, 20}, {0x57dfb8, 4}}, .timeout_ms = 60'000}; // used by the original's comparison functions while it sorts
-    options.ignore.emplace_back(still_ports().scratch(), still_ports().kScratchBytes);
-    options.ignore.emplace_back(still_ports().stream_buffer(), 1u << 16);
+    // First what the original's comparison functions use while it sorts. Then how often the locks of the lists and of the heap were
+    // taken: to rate a menu the original makes and deletes some lists twice.
+    CompareOptions options{.ignore = {{0x57df98, 20}, {0x57dfb8, 4}, {0x579b04, 8}, {0x585798, 8}}, .timeout_ms = 60'000};
+    // Buffers of native map functions; the original has these on its stack. The readers of files use those of the game itself.
+    for (const port::MapPorts* p : {static_cast<const port::MapPorts*>(&still_ports()), static_cast<const port::MapPorts*>(&port::map_ports())}) {
+        options.ignore.emplace_back(p->scratch(), p->kScratchBytes);
+        options.ignore.emplace_back(p->stream_buffer(), 1u << 16);
+    }
     const NoStep now;                               // before the other locks: a step may need them to come to its end
     const Comparison c = native.compare(calls, options);
     EXPECT_TRUE(c) << what << ": " << c;
@@ -337,7 +344,7 @@ TEST_P(CityLifeCompare, Authorities) {
         same("visits of the mayor", [&] {
             for_seeds(20, [&] {
                 donate(sim::random().in_range(0, 50));
-                for (auto* p : items<sim::Person>(sim::game().people())) if (p->role() == sim::Role::Mayor) { p->job() = sim::Job::None; p->hidden() = 1; }
+                for (auto* p : items<sim::Person>(sim::game().people())) if (p->role() == sim::Role::Mayor) { p->job() = sim::Job::None; p->waits_for_shift() = 1; }
                 at_city(0x4da550);
             });
             return 0u;
@@ -515,5 +522,51 @@ TEST_P(CityLifeCompare, Hours) {
                 }
                 return 0u;
             });
+    });
+}
+
+TEST_P(CityLifeCompare, Files) {
+    replace(Stream::kWrite, Stream::write, 8);
+    on_guest([] {
+        const auto written = [](Hash& h) {
+            Stream::bytes.clear();
+            at_city(0x4d7090, {to_guest(&city())}); // nothing looks at the stream itself
+            add(h, uint32_t(Stream::bytes.size()));
+            add_all(h, Stream::bytes.data(), Stream::bytes.size());
+        };
+        same("save", [&] {
+            Hash h;
+            written(h);
+            for (int32_t i = 0; i < 0x1158 / 4; ++i) // other values in all fields, except the pointers and lists
+                if (const int32_t at = i * 4; (at > 0 && at < 0xc18) || (at >= 0xc38 && at < 0xfa0) || at >= 0xfe4) city().field<int32_t>(size_t(at)) = i * 7919;
+            written(h);
+            return h.value();
+        });
+        // All text files of cities.
+        sim::Archives& archives = *ref<sim::Ptr<sim::Archives>>(0x57c5d8);
+        std::vector<guest::addr> names;
+        for (int32_t a = 0; a < archives.count; ++a)
+            for (int32_t i = 0; i < *archives.archives[a].count; ++i) {
+                const std::string path = archives.archives[a].entries[i].name.get();
+                if (!path.ends_with(".ini")) continue;
+                const std::string name = path.substr(path.find_last_of("\\/") + 1);
+                names.push_back(guest::alloc(uint32_t(name.size() + 1)));
+                std::strcpy(guest::ptr<char>(names.back()), name.c_str());
+            }
+        EXPECT_EQ(names.size(), 10u);
+        for (const guest::addr name : names) EXPECT_NE(guest::call(0x4db430, {to_guest(&archives), name}), 0u) << guest::ptr<char>(name);
+        same("text files", [&] {
+            Hash h;
+            for (const guest::addr name : names) {
+                const guest::addr file = guest::call(0x4db430, {to_guest(&archives), name});
+                if (!file) return 0u;
+                add_all(h, guest::ptr(file), sizeof(sim::CityFile));
+            }
+            const guest::addr missing = guest::alloc(8);
+            std::strcpy(guest::ptr<char>(missing), "no.ini");
+            add(h, guest::call(0x4db430, {to_guest(&archives), missing}));
+            return h.value();
+        });
+        same("destroy", [] { at_city(0x4d73c0); return 0u; });
     });
 }
