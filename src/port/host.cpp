@@ -1,6 +1,7 @@
 #include "sim/host.h"
 #include "port/port.h"
 #include "runtime/guest.h"
+#include "sim/game.h"
 #include "sim/lock.h"
 #include "win32/internal.h"
 
@@ -24,6 +25,11 @@ struct GameHost final : sim::Host {
     uint32_t vtable(sim::Class c) override {
         switch (c) {
         case sim::Class::List: return 0x55c2ec;
+        case sim::Class::Company: return 0x55c568;
+        case sim::Class::Statement: return 0x55c2e0;
+        case sim::Class::Influence: return 0x55c5a4;
+        case sim::Class::FurnitureType: return 0x55c5a0;
+        case sim::Class::Ingredient: return 0x55c5b8;
         }
         return 0;
     }
@@ -31,9 +37,14 @@ struct GameHost final : sim::Host {
 } g_host;
 } // namespace
 
-void install_host() { sim::set_host(g_host); }
+void install_host() {
+    sim::set_host(g_host);
+    sim::set_game_slot(ptr<sim::Ptr<sim::Game>>(0x57c670));
+    install_company_ports();
+}
 void install() {
     install_random();
     install_clock();
+    install_company();
 }
 } // namespace pc2::port

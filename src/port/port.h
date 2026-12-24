@@ -7,4 +7,6 @@ void install();         // every part below, before the program starts
 
 void install_random();
 void install_clock();
+void install_company();
+void install_company_ports();   // always, as install_host()
 } // namespace pc2::port
