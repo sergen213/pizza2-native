@@ -1,0 +1,265 @@
+#include <algorithm>
+#include "sim/city.h"
+#include "sim/city_ports.h"
+#include "sim/employee.h"
+#include "sim/game.h"
+#include "sim/host.h"
+#include "sim/items.h"
+
+namespace pc2::sim {
+namespace {
+using Mission = CityPorts::Mission;
+constexpr int32_t kUsualApplicants = 10;    // of every profession
+
+// What happens in the stadium: when it begins, and percent of each group of guests that would like to go.
+constexpr int kEvents = 8;
+struct StadiumEvent { int32_t hour, interest[kGuestGroups]; };
+constexpr StadiumEvent kStadiumEvents[kEvents] = {
+    {12, {0, 0, 0, 100, 0, 0, 0, 50}}, {15, {100, 50, 0, 0, 0, 0, 0, 0}}, {15, {0, 0, 0, 0, 100, 50, 0, 0}}, {9, {50, 100, 0, 0, 0, 0, 0, 0}},
+    {15, {0, 0, 100, 0, 50, 0, 0, 0}}, {12, {0, 0, 0, 0, 0, 0, 50, 100}}, {12, {0, 0, 0, 50, 0, 0, 100, 0}}, {12, {0, 0, 50, 0, 0, 100, 0, 0}},
+};
+constexpr int32_t kEventLasts = 6;
+
+struct Wanted { Role role; int32_t for_each_company; };
+constexpr Wanted kUnderworld[] = {{Role::Gangster, 3}, {Role::Thug, 4}, {Role::Courier, 5}};
+} // namespace
+
+int32_t City::temperature() {
+    const Clock& clock = game().clock();
+    const int32_t* const noon = file().noon_temperature;
+    constexpr int32_t kNoon = 12, kDrop = 6;
+    if (clock.hour >= kNoon) return noon[clock.shown_quarter] + kDrop - (clock.hour - kNoon); // up to 12 degrees until midnight
+    const int32_t midnight = noon[(clock.shown_quarter - 1) & 3] - kDrop;     // after the last day; a day is a quarter
+    return (noon[clock.shown_quarter] - midnight + kDrop) * clock.hour / kNoon + midnight;
+}
+
+// --- Events in the stadium
+void City::plan_event() {
+    const int32_t last = event();
+    do event() = random().next() & (kEvents - 1); while (event() == last);
+    int32_t& hours = hours_to_event();
+    hours = kStadiumEvents[event()].hour - game().clock().hour + 48;
+    if (hours < 25) hours += 24;
+    if (hours > 48) hours -= 24;
+}
+const char* City::event_name() { return city_ports().event_name(event()); }
+void City::start_event() {
+    int32_t percent[kGuestGroups];
+    for (int i = 0; i < kGuestGroups; ++i) percent[i] = file().event_goers[i] * kStadiumEvents[event()].interest[i] / 100;
+    for (Person* p : items<Person>(game().persons()))
+        if (!p->is_dead() && p->is_guest() && p->state() != State::WaitingForCourier && int32_t(random().in_range(1, 100)) <= percent[int(p->role())])
+            city_ports().go_to_event(*p);
+}
+
+// --- People
+Person* City::add_people(int32_t count, Role role, int32_t look) {
+    Person* p = nullptr;
+    for (; count > 0; --count) {
+        p = city_ports().new_person(*this, role, look);
+        city_ports().name_at_random(*p, look);
+        city_ports().add(*p);
+    }
+    return p;
+}
+void City::add_applicant(Employee* e) {
+    auto* const a = static_cast<Applicant*>(host().allocate(sizeof(Applicant)));
+    *a = {e, -1};
+    applicants().add(a);
+}
+Applicant* City::applicant(int32_t position, int32_t* id) { return from_address<Applicant>(applicants().find(position, id)); }
+void City::dismiss_applicant(Applicant* a) {
+    Employee& e = *a->employee;
+    city_ports().remove_applicant(*this, e);
+    host().release(a);
+    city_ports().remove(e);
+}
+void City::balance_applicants() {
+    for (int32_t p = 0; p < Employee::kProfessions; ++p) {
+        for (int32_t surplus = city_ports().applicants(*this, p) - kUsualApplicants; surplus > 0; --surplus) {
+            Applicant* found = nullptr;
+            for (Applicant* a : items<Applicant>(applicants())) if (a->employee->profession() == p) { found = a; break; }
+            if (!found) break;
+            dismiss_applicant(found);
+        }
+    }
+    for (int32_t p = 0; p < Employee::kProfessions; ++p)
+        if (city_ports().applicants(*this, p) < kUsualApplicants && random().next() & 1) city_ports().new_applicant(*this, p);
+}
+void City::attract_underworld() {
+    CityPorts& ports = city_ports();
+    const int32_t companies = game().company_count();
+    if (companies * 2 > ports.unemployed(Role::Guard)) add_people(1, Role::Guard, 0);
+    for (int tries = 0; tries < 9; ++tries) { // one at most
+        const Wanted& w = kUnderworld[random().in_range(0, 2)];
+        if (companies * w.for_each_company <= ports.unemployed(w.role)) continue;
+        Person& p = *ports.new_person(*this, w.role, 0);
+        ports.name_with_role(p);
+        ports.add(p);
+        return;
+    }
+}
+
+// --- Building work
+void City::headquarters_finished(int32_t company) {
+    ++headquarters_level()[company];
+    game().company(company)->headquarters_level_since() = uint16_t(game().clock().days);
+}
+void City::finish_work(Building& b) {
+    CityPorts& ports = city_ports();
+    const int32_t owner = b.company();
+    const bool own = owner == game().own_player_company();
+    ports.leave_page_of(b);
+    if (own) ports.say(CityPorts::Comment::BuildingDone);
+    Restaurant* extended = nullptr;
+    switch (b.next_type()) {
+    case BuildingType::Restaurant: {
+        Company& c = *game().company(owner);
+        if (b.premises() == -1) {
+            // open_restaurant() has changed the building already.
+            Restaurant* const r = c.restaurants().at<Restaurant>(ports.open_restaurant(*this, b, c));
+            if (!r) return;
+            r->rent() = int32_t(double(file().prices) * 200);
+            if (own) ports.count_mission(Mission::RestaurantBuilt);
+            return;
+        }
+        if (own) ports.count_mission(Mission::RestaurantChanged);
+        extended = c.restaurants().at<Restaurant>(b.premises());
+        ports.reopen(*extended);
+        ports.refresh(*extended);
+        if (extended->size() == 2 && extended->company() == game().own_player_company()) ports.count_mission(Mission::LargestRestaurant);
+        ports.extension_done(*extended);
+        break;
+    }
+    case BuildingType::Warehouse: {
+        Company& c = *game().company(owner);
+        if (b.premises() == -1) {
+            c.warehouses().at<Warehouse>(ports.open_warehouse(*this, b, c))->is_built() = 1;
+            if (own) ports.count_mission(Mission::WarehouseBuilt);
+            break;
+        }
+        for (Warehouse* w : items<Warehouse>(c.warehouses()))
+            if (w->building().get() == &b) { w->level() = (b.next_sprite() - building_sprite::kWarehouse) >> 2; break; }
+        if (own) ports.count_mission(Mission::WarehouseExtended);
+        break;
+    }
+    case BuildingType::Police:
+        add_station(b);
+        if (own) ports.count_mission(Mission::PoliceStationBuilt);
+        break;
+    case BuildingType::Headquarters: {
+        game().company(owner)->headquarters() = &b;
+        City& city = game().city();
+        if (own) ports.count_mission(city.headquarters_level()[owner] ? Mission::HeadquartersExtended : Mission::HeadquartersBuilt);
+        city.headquarters_finished(owner);
+        if (own) ports.refresh(CityPorts::Page::Headquarters);
+        break;
+    }
+    default:
+        ports.share_guests(b);
+    }
+    ports.change(b, b.next_type(), b.next_sprite());
+    if (extended) ports.refresh(*extended);
+    map()->changed() = 1;
+}
+
+// --- The clock
+void City::work_hour(int32_t hour) {
+    CityPorts& ports = city_ports();
+    if (contest_hours() > 0 && --contest_hours() == 0) {
+        finish_contest();
+        ports.refresh(CityPorts::Page::Contest);
+    }
+    for (int32_t i = 0; i < kCompanies; ++i) {
+        Company* const c = game().company(i);
+        if (!c) continue;
+        for (int32_t& consent : official_consent()[i]) consent = std::min(consent + 1, 100);
+        police_attention()[i] = std::clamp(police_attention()[i] + std::max(0, game().player_of(*c).talent(Talent::Politician)), 0, 100);
+    }
+    if (hours_to_event() > 0) {
+        if (--hours_to_event() == 0) {
+            hours_to_event() = -kEventLasts;
+            start_event();
+        }
+    } else if (++hours_to_event() == 0) {
+        plan_event();
+        for (Person* p : items<Person>(game().persons())) if (!p->is_dead() && p->condition() == Condition::AtEvent) ports.end_event(*p);
+    }
+    for (Building* b : items<Building>(buildings())) if (b->hours_of_work() > 0 && --b->hours_of_work() == 0) finish_work(*b);
+    send_mayor();
+    --hours_to_change();
+    --hours_to_fashion();
+    if (hours_to_change() <= 0) {
+        hours_to_change() = int32_t(random().in_range(24, 96));
+        develop(kNobody, false);
+        develop(best_sponsor(), true);
+        develop(smallest_sponsor(), true);
+        new_kind_taste(int32_t(random().in_range(0, kGuestGroups - 1)));
+        new_trend(kNobody);
+        move_guests();
+    }
+    if (hours_to_fashion() <= 0) {
+        hours_to_fashion() = int32_t(random().in_range(48, 192));
+        ports.send_travelling(10);
+        change_fashion();
+    }
+    balance_applicants();
+    if (hour % 3 == 0) attract_underworld();
+}
+void City::work_day(bool year_ends) {
+    pay_police_donations();
+    pay_mayor_donations();
+    update_mayor_favour();
+    send_official();
+    if (year_ends) award_medals();
+    for (int32_t i = applicants().count - 1; i >= 0; --i) {
+        Applicant* const a = applicants().at<Applicant>(i);
+        const int32_t age = a->employee->age();
+        if (age > 60 && ((random().next() & 7) == 0 || int32_t(random().in_range(0, 100)) < (age - 60) * 20)) dismiss_applicant(a);
+    }
+    for (int i = 0; i < kSuppliers; ++i) {
+        std::ranges::copy(suppliers()[i].delivered_today, suppliers()[i].delivered_yesterday);
+        std::ranges::fill(suppliers()[i].delivered_today, 0);
+    }
+}
+
+// The company's advertising flies over the city. It comes from one side and flies towards the middle of the other sides.
+void City::start_plane(int32_t plane) {
+    const Box box = city_ports().plane_box(plane);
+    const Point view = city_ports().view_size();
+    Map& m = *map();
+    const int32_t left = m.view_min_x(), top = m.view_min_y(), right = m.view_max_x() + view.x, bottom = m.view_max_y() + view.y;
+    int32_t x, y, direction;
+    const auto anywhere = [](int32_t from, int32_t to, bool& behind_middle) {
+        const int32_t at = int32_t(random().in_range(from, uint32_t(to)));
+        behind_middle = at > (to - from) / 2 + from;
+        return at;
+    };
+    bool far;
+    switch (random().in_range(0, 3)) {
+    case 0:
+        x = left - box.left - box.width;
+        y = anywhere(top, bottom, far);
+        game().plane_from(plane) = Game::Border::Left;
+        direction = far ? 4 : 2;
+        break;
+    case 1:
+        x = right;
+        y = anywhere(top, bottom, far);
+        game().plane_from(plane) = Game::Border::Right;
+        direction = far ? 6 : 0;
+        break;
+    case 2:
+        x = anywhere(left, right, far);
+        y = top - box.top - box.height;
+        game().plane_from(plane) = Game::Border::Top;
+        direction = far ? 0 : 2;
+        break;
+    default:
+        x = anywhere(left, right, far);
+        y = bottom;
+        game().plane_from(plane) = Game::Border::Bottom;
+        direction = far ? 6 : 4;
+    }
+    city_ports().place_plane(plane, x, y, direction);
+}
+} // namespace pc2::sim

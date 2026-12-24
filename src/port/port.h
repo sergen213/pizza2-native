@@ -7,4 +7,5 @@ void install();         // every part below, before the program starts
 
 void install_random();
 void install_clock();
+void install_city();
 } // namespace pc2::port

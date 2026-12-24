@@ -1,6 +1,7 @@
 #include "sim/host.h"
 #include "port/port.h"
 #include "runtime/guest.h"
+#include "sim/game.h"
 #include "sim/lock.h"
 #include "win32/internal.h"
 
@@ -31,9 +32,13 @@ struct GameHost final : sim::Host {
 } g_host;
 } // namespace
 
-void install_host() { sim::set_host(g_host); }
+void install_host() {
+    sim::set_host(g_host);
+    sim::set_game_slot(ref<sim::Ptr<sim::Game>>(0x57c670));
+}
 void install() {
     install_random();
     install_clock();
+    install_city();
 }
 } // namespace pc2::port
