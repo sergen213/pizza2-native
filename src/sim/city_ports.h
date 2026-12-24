@@ -25,18 +25,9 @@ public:
     virtual void share_guests(Building&) = 0;                               // some guests of other buildings of the type come here from now on
     virtual void leave_page_of(Building&) = 0;                              // if the player looks at the page of this building site
     virtual void refresh_small_map() = 0;
-    // Maps
-    virtual Point place(Map&, int32_t cell) = 0;
-    virtual int32_t distance(Map&, Node& from, Node& to) = 0;
-    virtual int32_t id_of(Map&) = 0;                                        // in saved games
-    virtual void run_animation(Object& set, int32_t animation, int32_t sequence) = 0;
-    virtual void stop_animation(Object& set, int32_t animation) = 0;
     // Advertising
     virtual int32_t radius(Advertising&) = 0;
     virtual int32_t attraction(Advertising&, int32_t company, int32_t group) = 0;
-    virtual void place_plane(int32_t plane, double x, double y, int32_t direction) = 0;
-    virtual Box plane_box(int32_t plane) = 0;                               // of its picture, seen from its place
-    virtual Point view_size() = 0;
     // Restaurants, warehouses and companies
     virtual int32_t rating(Restaurant&, int32_t group) = 0;                 // with advertising; -1: all groups together
     virtual int32_t room_rating(Restaurant&) = 0;

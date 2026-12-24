@@ -16,7 +16,7 @@ using namespace sim;
 template <class T> addr at(T& object) { return to_guest(&object); }
 template <class T> T& global(addr a) { return *ref<sim::Ptr<T>>(a); }
 
-constexpr addr kGame = 0x57c670, kMenu = 0x57c5e0, kSound = 0x57ba0c, kNames = 0x57ba10, kMaps = 0x57c5cc, kSettings = 0x57bb20;
+constexpr addr kGame = 0x57c670, kMenu = 0x57c5e0, kSound = 0x57ba0c, kNames = 0x57ba10, kSettings = 0x57bb20;
 constexpr addr kNew = 0x54e221;
 constexpr uint32_t kCallingThread = uint32_t(-1);
 
@@ -86,37 +86,9 @@ struct Ports final : CityPorts {
         for (const addr change : {0x52ff50u, 0x531620u, 0x5316f0u}) thiscall(change, buttons, {kSizeButton, 0});
     }
     void refresh_small_map() override { thiscall(0x48b600, game_at()); }
-    // Maps
-    Point place(Map& map, int32_t cell) override {
-        const StackMemory p(8);
-        thiscall(0x4f34f0, at(map), {uint32_t(cell), p.at(), p.at(4)});
-        return {ref<int32_t>(p.at()), ref<int32_t>(p.at(4))};
-    }
-    int32_t distance(Map& map, Node& from, Node& to) override { return int32_t(thiscall(0x4f14a0, at(map), {at(from), at(to), 0})); }
-    int32_t id_of(Map& map) override { return int32_t(thiscall(0x4eacb0, ref<addr>(kMaps), {at(map)})); }
-    void run_animation(Object& set, int32_t animation, int32_t sequence) override { thiscall(0x533aa0, at(set), {uint32_t(animation), uint32_t(sequence)}); }
-    void stop_animation(Object& set, int32_t animation) override { thiscall(0x533a70, at(set), {uint32_t(animation)}); }
     // Advertising
     int32_t radius(Advertising& a) override { return int32_t(thiscall(0x4e4490, at(a))); }
     int32_t attraction(Advertising& a, int32_t company, int32_t group) override { return int32_t(thiscall(0x50f870, at(a), {uint32_t(company), uint32_t(group)})); }
-    addr plane_set() { return ref<addr>(ref<addr>(kMaps) + 0x2c3d4); }
-    uint32_t plane_animation(int32_t plane) { return ref<uint32_t>(ref<addr>(kMaps) + 0x2c41c + uint32_t(plane) * 4); }
-    Box plane_box(int32_t plane) override {
-        const StackMemory box(sizeof(Box));
-        const uint32_t animation = plane_animation(plane);
-        thiscall(0x534060, plane_set(), {animation, box.at(0), box.at(4), box.at(8), box.at(12)});
-        thiscall(0x5340d0, plane_set(), {animation, box.at(8), box.at(12)});
-        return ref<Box>(box.at());
-    }
-    void place_plane(int32_t plane, double x, double y, int32_t direction) override {
-        uint32_t w[4];
-        std::memcpy(w, &x, 8);
-        std::memcpy(w + 2, &y, 8);
-        const uint32_t animation = plane_animation(plane);
-        thiscall(0x534320, plane_set(), {animation, w[0], w[1], w[2], w[3]});
-        thiscall(0x533aa0, plane_set(), {animation, uint32_t(direction)});
-    }
-    Point view_size() override { return {ref<int32_t>(0x571958), ref<int32_t>(0x57195c)}; }
     // Restaurants, warehouses and companies
     int32_t rating(Restaurant& r, int32_t group) override { return int32_t(thiscall(0x47a3b0, at(r), {uint32_t(group), 1})); }
     int32_t room_rating(Restaurant& r) override { return int32_t(thiscall(0x478be0, at(r), {uint32_t(-1)})); }

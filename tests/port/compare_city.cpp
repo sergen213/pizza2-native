@@ -1,8 +1,7 @@
-#include "compare.h"
+#include "map_objects.h"
 #include <algorithm>
 #include <cstring>
 #include <map>
-#include "port/port.h"
 #include "sim/city.h"
 #include "sim/employee.h"
 #include "sim/game.h"
@@ -24,17 +23,19 @@ guest::addr city_at() { return to_guest(&city()); }
 uint32_t at_city(guest::addr function, std::initializer_list<uint32_t> args = {}) { return guest::thiscall(function, city_at(), args); }
 void seed(uint32_t s) { ref<uint32_t>(guest::call(0x552398) + 0x14) = s; }
 
-class Hash { // of the results of many calls
-public:
-    void add(uint32_t v) { value_ = (value_ ^ v) * 16777619 + 1; }
-    void add_all(const void* p, size_t bytes) { for (size_t i = 0; i < bytes; ++i) add(static_cast<const uint8_t*>(p)[i]); }
-    operator uint32_t() const { return value_; }
-private:
-    uint32_t value_ = 2166136261;
-};
+void add(Hash& h, uint32_t v) { h << v; }
+void add_all(Hash& h, const void* p, size_t bytes) { for (size_t i = 0; i < bytes; ++i) h << static_cast<const uint8_t*>(p)[i]; }
 
 // What the original keeps in global variables only for its comparison functions while it sorts.
-const CompareOptions kOptions{.ignore = {{0x57df98, 20}, {0x57dfb8, 4}}, .timeout_ms = 15'000};
+CompareOptions options() {
+    CompareOptions o{.ignore = {{0x57df98, 20}, {0x57dfb8, 4}}, .timeout_ms = 15'000};
+    // Buffers of native map functions; the original has these on its stack.
+    for (const port::MapPorts* p : {static_cast<port::MapPorts*>(MapCompare::ports), &port::map_ports()}) {
+        o.ignore.emplace_back(p->scratch(), p->kScratchBytes);
+        o.ignore.emplace_back(p->stream_buffer(), 1u << 16);
+    }
+    return o;
+}
 
 // A copy of the game consists of the calling thread only. If another thread is in the middle of a step at that moment, the copy
 // waits for its locks and flags for ever. The threads that draw and that play for the computer mark a step in two flags of the
@@ -56,6 +57,7 @@ struct BetweenSteps {
     // Other threads use these without a step.
     const sim::Locked windows{*ref<sim::Ptr<sim::Lock>>(ref<guest::addr>(0x57c5e0) + 0x1c8)};
     const sim::Locked figures{sim::game().figures_lock()}, drawing{sim::game().drawing_lock()}, animations{sim::game().animations_lock()};
+    const sim::Locked all_animations{MapCompare::ports->animation_lock()}, frames{MapCompare::ports->frames_lock()}, lists{sim::host().list_lock()};
 };
 
 // Both copies run the calls; the results and the whole memory have to be equal. The same calls must also do something:
@@ -63,20 +65,22 @@ struct BetweenSteps {
 void same(const char* what, const std::function<uint32_t()>& calls) {
     const BetweenSteps now;
     const Comparison c = compare(calls, [&] {
+        port::install_map();
         port::install_city();
+        sim::set_map_ports(*MapCompare::ports); // the time stands still for native code too
         return ref<uint8_t>(0x4d74c0) == 0xe9 && ref<uint8_t>(0x4dce70) == 0xe9 ? calls() : 0xbad;
-    }, kOptions);
+    }, options());
     EXPECT_TRUE(c) << what << ": " << c;
     EXPECT_NE(c.native_result, 0xbadu) << what << ": the native functions are not installed";
-    const Comparison nothing = compare(calls, [] { return 0u; }, kOptions);
+    const Comparison nothing = compare(calls, [] { return 0u; }, options());
     EXPECT_EQ(nothing.outcome, Comparison::Outcome::Different) << what << " has no effect: " << nothing;
 }
 template <class F> void for_seeds(uint32_t count, F f) { for (uint32_t s = 1; s <= count; ++s) { seed(s * 7919); f(); } }
 
-class CityCompare : public Compare, public testing::WithParamInterface<const char*> {
+class CityCompare : public MapCompare, public testing::WithParamInterface<const char*> {
 protected:
     void SetUp() override {
-        Compare::SetUp();
+        MapCompare::SetUp();
         if (!IsSkipped() && !HasFatalFailure()) load(GetParam());
     }
 };
@@ -105,78 +109,78 @@ TEST_P(CityCompare, Buildings) {
         const auto building = [&](int i) { return list.find(i % list.count); };
         same("random building", [&] {
             Hash h;
-            for_seeds(6, [&] { for (int type = -1; type < 0x25; ++type) for (uint32_t sale : {0u, 1u, 0xff00u}) h.add(at_city(0x4d74c0, {uint32_t(type), building(type + 40), sale})); });
-            return h;
+            for_seeds(6, [&] { for (int type = -1; type < 0x25; ++type) for (uint32_t sale : {0u, 1u, 0xff00u}) add(h, at_city(0x4d74c0, {uint32_t(type), building(type + 40), sale})); });
+            return h.value;
         });
         same("search", [&] {
             Hash h;
             for (int i = 0; i < list.count; ++i) {
                 const uint32_t b = building(i);
                 const uint32_t id = at_city(0x4d75b0, {b});
-                h.add(id);
-                h.add(at_city(0x4d7e90, {b}));
-                h.add(at_city(0x4d75d0, {id}));
-                h.add(at_city(0x4d75d0, {uint32_t(i)}));
-                h.add(at_city(0x4d7600, {uint32_t(guest::ptr<sim::Building>(b)->place())}));
+                add(h, id);
+                add(h, at_city(0x4d7e90, {b}));
+                add(h, at_city(0x4d75d0, {id}));
+                add(h, at_city(0x4d75d0, {uint32_t(i)}));
+                add(h, at_city(0x4d7600, {uint32_t(guest::ptr<sim::Building>(b)->place())}));
             }
-            for (uint32_t odd : {0u, 77u}) for (guest::addr f : {0x4d75b0u, 0x4d7e90u}) h.add(at_city(f, {odd}));
-            for (uint32_t odd : {uint32_t(-1), 99'999u, 100'000u, 200'000u}) { h.add(at_city(0x4d75d0, {odd})); h.add(at_city(0x4d7600, {odd})); }
-            for (int type = -1; type < 0x25; ++type) h.add(at_city(0x4d8780, {uint32_t(type)}));
-            return h;
+            for (uint32_t odd : {0u, 77u}) for (guest::addr f : {0x4d75b0u, 0x4d7e90u}) add(h, at_city(f, {odd}));
+            for (uint32_t odd : {uint32_t(-1), 99'999u, 100'000u, 200'000u}) { add(h, at_city(0x4d75d0, {odd})); add(h, at_city(0x4d7600, {odd})); }
+            for (int type = -1; type < 0x25; ++type) add(h, at_city(0x4d8780, {uint32_t(type)}));
+            return h.value;
         });
         const auto doors = with_door();
         same("nearest department store", [&] {
             Hash h;
-            for (size_t i = 0; i < doors.size(); i += 5) h.add(at_city(0x4d8be0, {to_guest(doors[i])}));
-            return h;
+            for (size_t i = 0; i < doors.size(); i += 5) add(h, at_city(0x4d8be0, {to_guest(doors[i])}));
+            return h.value;
         });
         const guest::addr counts = guest::alloc(256);
         same("guests of the neighbourhood", [&] {
             Hash h;
             for (size_t i = 0; i < doors.size(); i += 9) {
-                h.add(at_city(0x4d7d60, {to_guest(doors[i]), counts}));
-                h.add_all(guest::ptr(counts), 256);
-                for (uint32_t radius : {0u, 10u, 150u, 600u}) h.add(at_city(0x4d8320, {to_guest(doors[i]), radius}));
+                add(h, at_city(0x4d7d60, {to_guest(doors[i]), counts}));
+                add_all(h, guest::ptr(counts), 256);
+                for (uint32_t radius : {0u, 10u, 150u, 600u}) add(h, at_city(0x4d8320, {to_guest(doors[i]), radius}));
             }
-            return h;
+            return h.value;
         });
         same("buildings near", [&] {
             Hash h;
             const uint32_t map = city().map().value;
             for (size_t i = 0; i < doors.size(); i += 23) {
-                const uint32_t node = to_guest(city().map()->footpath_node(doors[i]->door()));
+                const uint32_t node = to_guest(city().map()->node(sim::Graph::Footpaths, doors[i]->door()));
                 for (int type : {-1, 0, 7, 8, 0x0f, 0x14, 0x20})
                     for (uint32_t radius : {0u, 60u, 180u, 1000u})
-                        for (uint32_t sale : {0u, 1u}) h.add(ref<uint32_t>(at_city(0x4d8470, {map, uint32_t(type), node, radius, sale}) + 0x14)); // the lists stay and are compared
+                        for (uint32_t sale : {0u, 1u}) add(h, ref<uint32_t>(at_city(0x4d8470, {map, uint32_t(type), node, radius, sale}) + 0x14)); // the lists stay and are compared
             }
-            return h;
+            return h.value;
         });
         same("advertised restaurants", [&] {
             Hash h;
             // Every restaurant is asked for from its own place and from others; some lists are empty.
             for (uint32_t group = 0; group < 8; ++group)
                 for (size_t i = 0; i < doors.size(); i += 7) {
-                    const auto& node = *city().map()->footpath_node(doors[i]->door());
+                    const auto& node = *city().map()->node(sim::Graph::Footpaths, doors[i]->door());
                     const uint32_t found = at_city(0x4d7ed0, {group, uint32_t(node.x), uint32_t(node.y)});
-                    h.add(ref<uint32_t>(found + 0x14));
+                    add(h, ref<uint32_t>(found + 0x14));
                     if (ref<uint32_t>(found + 0x14))
-                        for (int p = 0; p < sim::game().persons().count; p += 11) h.add(at_city(0x4d82b0, {sim::game().persons().find(p), found}));
+                        for (int p = 0; p < sim::game().persons().count; p += 11) add(h, at_city(0x4d82b0, {sim::game().persons().find(p), found}));
                 }
-            return h;
+            return h.value;
         });
         same("best restaurants", [&] {
             Hash h;
-            for (int group = -1; group < 8; ++group) h.add(at_city(0x4d8140, {uint32_t(group)}));
-            h.add(at_city(0x4d8220));
-            return h;
+            for (int group = -1; group < 8; ++group) add(h, at_city(0x4d8140, {uint32_t(group)}));
+            add(h, at_city(0x4d8220));
+            return h.value;
         });
         same("missing types", [&] {
             Hash h;
-            for_seeds(60, [&] { h.add(at_city(0x4da880, {0})); h.add(at_city(0x4da880, {1})); });
+            for_seeds(60, [&] { add(h, at_city(0x4da880, {0})); add(h, at_city(0x4da880, {1})); });
             // As if the city had plenty of everything.
             for (int i = 0; i < list.count; ++i) if (i % 3) guest::ptr<sim::Building>(building(i))->type() = sim::BuildingType(i % 0x22);
-            for_seeds(60, [&] { h.add(at_city(0x4da880, {0})); h.add(at_city(0x4da880, {1})); });
-            return h;
+            for_seeds(60, [&] { add(h, at_city(0x4da880, {0})); add(h, at_city(0x4da880, {1})); });
+            return h.value;
         });
     });
 }
@@ -193,9 +197,9 @@ TEST_P(CityCompare, BuildingWork) {
                     for (uint32_t company : {0u, 1u}) {
                         const uint32_t next = work == 6 && company ? 0x11 : work == 5 ? 8 : 0x23;
                         if (work == 6 && company && city().police_stations() > 3) continue; // there is room for five
-                        h.add(at_city(0x4d77b0, {to_guest(b), uint32_t(work), work >= 5 ? uint32_t(-1) : company, next, work >= 5 ? 0x88c : company ? uint32_t(-1) : 0x8a0}));
+                        add(h, at_city(0x4d77b0, {to_guest(b), uint32_t(work), work >= 5 ? uint32_t(-1) : company, next, work >= 5 ? 0x88c : company ? uint32_t(-1) : 0x8a0}));
                     }
-                return h;
+                return h.value;
             });
         same("rebuild and set owner", [&] {
             seed(5);
@@ -262,15 +266,15 @@ TEST_P(CityCompare, TasteAndSuppliers) {
             for (uint32_t completely : {0u, 1u})
                 for (uint32_t group = 0; group < 8; ++group)
                     for (int i = 0; i < 86; ++i) if (const uint32_t ingredient = sim::game().ingredients()[i].value) {
-                        h.add(at_city(0x4d7640, {completely, group, ingredient, out, out + 4}));
-                        h.add_all(guest::ptr(out), 8);
+                        add(h, at_city(0x4d7640, {completely, group, ingredient, out, out + 4}));
+                        add_all(h, guest::ptr(out), 8);
                     }
-            for (uint32_t i = 0; i < 86; ++i) h.add(at_city(0x4db170, {i | 0x1200}));
+            for (uint32_t i = 0; i < 86; ++i) add(h, at_city(0x4db170, {i | 0x1200}));
             for (uint32_t group = 0; group < 8; ++group) {
-                for (uint32_t kind = 0; kind < 7; ++kind) h.add(at_city(0x4dbfc0, {group, kind}));
-                for (int style = -1; style < 6; ++style) h.add(at_city(0x4dbff0, {group, uint32_t(style)}));
+                for (uint32_t kind = 0; kind < 7; ++kind) add(h, at_city(0x4dbfc0, {group, kind}));
+                for (int style = -1; style < 6; ++style) add(h, at_city(0x4dbff0, {group, uint32_t(style)}));
             }
-            return h;
+            return h.value;
         });
         same("changes of taste", [&] {
             Hash h;
@@ -281,28 +285,28 @@ TEST_P(CityCompare, TasteAndSuppliers) {
                 at_city(0x4db260, {group});
                 at_city(0x4db1d0, {uint32_t(-1)});
                 if (number < 10) at_city(0x4db1d0, {number % 2});
-                h.add(at_city(0x4dcb70, {group, number % 4, number}));
+                add(h, at_city(0x4dcb70, {group, number % 4, number}));
                 at_city(0x4dcc20);
-                h.add_all(&city().file(), sizeof(sim::CityFile));
+                add_all(h, &city().file(), sizeof(sim::CityFile));
             });
             std::memset(&city().file().simple_taste, 0, 4 * sizeof(sim::CityFile::ByGroup));
             for_seeds(20, [&] { at_city(0x4dcc20); });
-            return h;
+            return h.value;
         });
         same("suppliers", [&] {
             Hash h;
-            for_seeds(5, [&] { at_city(0x4d8650); h.add_all(city().suppliers(), 5 * sizeof(sim::Supplier)); });
+            for_seeds(5, [&] { at_city(0x4d8650); add_all(h, city().suppliers(), 5 * sizeof(sim::Supplier)); });
             const guest::addr list = guest::call(0x54e221, {sizeof(sim::List)});
             guest::thiscall(0x4013a0, list, {0});
             for (int i = -1; i < 6; ++i) {
                 const uint32_t supplier = at_city(0x4da630, {uint32_t(i)});
-                h.add(supplier);
-                h.add(at_city(0x4da690, {supplier}));
-                for (uint32_t company : {0u, 1u}) h.add(uint8_t(at_city(0x4da6b0, {uint32_t(i), company})));
+                add(h, supplier);
+                add(h, at_city(0x4da690, {supplier}));
+                for (uint32_t company : {0u, 1u}) add(h, uint8_t(at_city(0x4da6b0, {uint32_t(i), company})));
                 at_city(0x4da650, {list, uint32_t(i)});
-                h.add(ref<uint32_t>(list + 0x14));
+                add(h, ref<uint32_t>(list + 0x14));
             }
-            return h;
+            return h.value;
         });
         same("delivery", [&] {
             seed(3);
@@ -326,18 +330,18 @@ TEST_P(CityCompare, Authorities) {
                 sim::game().players()[0]->missions()->mayor_gifts() = int32_t(gifts);
                 for (uint32_t round = 0; round < 60; ++round) {
                     donate(round);
-                    h.add(at_city(0x4d8090));
-                    h.add(at_city(0x4d80e0));
+                    add(h, at_city(0x4d8090));
+                    add(h, at_city(0x4d80e0));
                     at_city(0x4da390);
                     at_city(0x4da200, {round % 2, round * 37});
-                    h.add_all(city().mayor_favour(), 24);
+                    add_all(h, city().mayor_favour(), 24);
                     if (round % 10 == 0) at_city(0x4da300);
                 }
             }
             for (int i = 0; i < 6; ++i) if (auto* c = sim::game().company(i)) c->field<double>(0x108) = 10; // nobody can pay
             donate(7);
             at_city(0x4da300);
-            return h;
+            return h.value;
         });
         same("visits of the mayor", [&] {
             for_seeds(20, [&] {
@@ -352,7 +356,7 @@ TEST_P(CityCompare, Authorities) {
             for (uint32_t s = 1; s < 60; ++s) {
                 for (int i = 0; i < 6; ++i) city().official_favour()[i] = int32_t(s * uint32_t(i + 5) % 101);
                 int32_t all = 0;
-                for (int i = 0; i < 6; ++i) if (sim::game().company(i)) { const uint32_t share = at_city(0x4da700, {uint32_t(i)}); h.add(share); all += int32_t(share); h.add(at_city(0x4da760, {uint32_t(i)})); }
+                for (int i = 0; i < 6; ++i) if (sim::game().company(i)) { const uint32_t share = at_city(0x4da700, {uint32_t(i)}); add(h, share); all += int32_t(share); add(h, at_city(0x4da760, {uint32_t(i)})); }
                 for (auto* p : items<sim::Person>(sim::game().persons())) if (p->role() == sim::Role::Official) p->job() = sim::Job::None;
                 // One draw in a hundred makes the original read uninitialized memory of its stack.
                 seed(s);
@@ -361,7 +365,7 @@ TEST_P(CityCompare, Authorities) {
                 seed(s);
                 if (!undefined) at_city(0x4da110);
             }
-            return h;
+            return h.value;
         });
         same("results of inspections", [&] {
             Hash h;
@@ -372,8 +376,8 @@ TEST_P(CityCompare, Authorities) {
                             at_city(0x4d9a10, {office, to_guest(r), uint32_t(order), uint32_t(client)});
                             sim::game().shown_restaurant() = order ? r : nullptr;
                         }
-            for (uint32_t event = 0; event < 4; ++event) for (int company = -1; company < 6; ++company) h.add(at_city(0x4dc660, {event, uint32_t(company)}));
-            return h;
+            for (uint32_t event = 0; event < 4; ++event) for (int company = -1; company < 6; ++company) add(h, at_city(0x4dc660, {event, uint32_t(company)}));
+            return h.value;
         });
         same("medals", [&] {
             for (int favour : {0, 60, 100}) {
@@ -389,9 +393,10 @@ TEST_P(CityCompare, Authorities) {
             }
             seed(9);
             at_city(0x4dce00);
-            const Hash started = [] { Hash h; h.add_all(&city().contest_group(), 16); return h; }();
+            Hash started;
+            add_all(started, &city().contest_group(), 16);
             at_city(0x4dce70);
-            return uint32_t(started);
+            return started.value;
         });
     });
 }
@@ -411,15 +416,15 @@ TEST_P(CityCompare, Police) {
                     for (int i = 0; i < 6; ++i) if (auto* c = sim::game().company(i)) c->reputation() = int32_t(money / (100 + uint32_t(i) * 77) % 101);
                     city().police_donations()[1] = int32_t(money);
                     ref<uint32_t>(out) = ref<uint32_t>(out + 4) = ref<uint32_t>(out + 8) = 5;
-                    h.add(at_city(0x4db030, {out, out + 4, out + 8}));
-                    h.add_all(guest::ptr(out), 12);
+                    add(h, at_city(0x4db030, {out, out + 4, out + 8}));
+                    add_all(h, guest::ptr(out), 12);
                 }
             }
             for (int attention = 0; attention <= 100; attention += 9) {
                 for (int i = 0; i < 6; ++i) city().police_attention()[i] = (attention * (i + 1)) % 101;
-                for (uint32_t i = 0; i < 6; ++i) if (sim::game().company(int(i))) { h.add(at_city(0x4da760, {i})); h.add(at_city(0x4dbf50, {i})); }
+                for (uint32_t i = 0; i < 6; ++i) if (sim::game().company(int(i))) { add(h, at_city(0x4da760, {i})); add(h, at_city(0x4dbf50, {i})); }
             }
-            return h;
+            return h.value;
         });
         same("donations", [&] {
             found_stations(4);
@@ -440,9 +445,9 @@ TEST_P(CityCompare, Police) {
                 seed(4);
                 found_stations(2);
                 city().police_donations()[0] = 24'000;
-                for (sim::Restaurant* r : restaurants) for (int twice = 0; twice < 2; ++twice) { const uint32_t started = at_city(f, {to_guest(r)}); if (f == 0x4da000) h.add(started); }
+                for (sim::Restaurant* r : restaurants) for (int twice = 0; twice < 2; ++twice) { const uint32_t started = at_city(f, {to_guest(r)}); if (f == 0x4da000) add(h, started); }
                 if (f != 0x4da000) for (uint32_t result : {1u, 2u}) at_city(0x4dc330, {result, result - 1});
-                return h;
+                return h.value;
             });
     });
 }
@@ -457,12 +462,12 @@ TEST_P(CityCompare, Time) {
                     clock.shown_quarter = uint8_t(quarter);
                     clock.quarter = uint8_t(hour & 3); // must not matter
                     clock.hour = uint8_t(hour);
-                    h.add(at_city(0x4dc6a0));
+                    add(h, at_city(0x4dc6a0));
                     at_city(0x4dca00);
-                    h.add(uint32_t(city().event() * 100 + city().hours_to_event()));
-                    h.add(at_city(0x4dca70));
+                    add(h, uint32_t(city().event() * 100 + city().hours_to_event()));
+                    add(h, at_city(0x4dca70));
                 }
-            return h;
+            return h.value;
         });
         same("beginning of an event", [&] { for_seeds(8, [&] { city().event() = int32_t(sim::random().in_range(0, 7)); at_city(0x4dca80); }); return 0u; });
         same("small functions", [&] {
@@ -471,27 +476,27 @@ TEST_P(CityCompare, Time) {
             at_city(0x4dcb30, {1});
             at_city(0x4d8d30, {4});
             seed(8);
-            h.add(at_city(0x4d8c80, {3, 0x17, 0}));
-            h.add(at_city(0x4d8c80, {2, 5, 1}));
+            add(h, at_city(0x4d8c80, {3, 0x17, 0}));
+            add(h, at_city(0x4d8c80, {2, 5, 1}));
             at_city(0x4d8610, {sim::game().staff().find(0)});
             const guest::addr id = guest::alloc(4);
-            for (uint32_t i : {0u, 3u, 100'002u, 5000u}) { h.add(at_city(0x4d8120, {i, id})); h.add(at_city(0x4d8120, {i, 0})); h.add(ref<uint32_t>(id)); }
+            for (uint32_t i : {0u, 3u, 100'002u, 5000u}) { add(h, at_city(0x4d8120, {i, id})); add(h, at_city(0x4d8120, {i, 0})); add(h, ref<uint32_t>(id)); }
             for_seeds(40, [&] { at_city(0x4dc760, {sim::random().in_range(0, 5)}); });
-            return h;
+            return h.value;
         });
         same("settings and rivals", [&] {
             seed(8);
             at_city(0x4dc080);
             auto& settings = ref<sim::GameSettings>(0x57bb20);
             Hash h;
-            h.add_all(&settings, sizeof settings);
+            add_all(h, &settings, sizeof settings);
             settings.start_headquarters = 1;
             for (uint8_t free_game : {0, 1}) {
                 settings.free_game = free_game;
                 settings.rivals_have_restaurants = 1;
                 for (int i = 1; i < 6; ++i) if (auto* c = sim::game().company(i)) at_city(0x4dc0f0, {to_guest(c)});
             }
-            return h;
+            return h.value;
         });
         for (uint32_t year_ends : {0u, 1u})
             same("days", [&] {

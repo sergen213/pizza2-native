@@ -5,6 +5,7 @@
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/items.h"
+#include "sim/map_ports.h"
 
 namespace pc2::sim {
 namespace {
@@ -223,12 +224,16 @@ void City::work_day(bool year_ends) {
 }
 
 // The company's advertising flies over the city. It comes from one side and flies towards the middle of the other sides.
-void City::start_plane(int32_t plane) {
-    const Box box = city_ports().plane_box(plane);
-    const Point view = city_ports().view_size();
+void City::start_plane(int32_t company) {
     Map& m = *map();
-    const int32_t left = m.view_min_x(), top = m.view_min_y(), right = m.view_max_x() + view.x, bottom = m.view_max_y() + view.y;
+    AnimationSet& planes = *m.library()->planes();
+    const int32_t plane = m.library()->company_planes()[company];
+    AnimationSet::FrameBox picture = planes.frame_box(plane);
+    planes.frame_corner(plane, picture.left, picture.top);
+    const int32_t left = m.view_min_x(), top = m.view_min_y();
+    const int32_t right = m.view_max_x() + map_ports().view_width(), bottom = m.view_max_y() + map_ports().view_height();
     int32_t x, y, direction;
+    PlaneOrigin origin;
     const auto anywhere = [](int32_t from, int32_t to, bool& behind_middle) {
         const int32_t at = int32_t(random().in_range(from, uint32_t(to)));
         behind_middle = at > (to - from) / 2 + from;
@@ -237,29 +242,31 @@ void City::start_plane(int32_t plane) {
     bool far;
     switch (random().in_range(0, 3)) {
     case 0:
-        x = left - box.left - box.width;
+        x = left - picture.width - picture.left;
         y = anywhere(top, bottom, far);
-        game().plane_from(plane) = Game::Border::Left;
+        origin = PlaneOrigin::Left;
         direction = far ? 4 : 2;
         break;
     case 1:
         x = right;
         y = anywhere(top, bottom, far);
-        game().plane_from(plane) = Game::Border::Right;
+        origin = PlaneOrigin::Right;
         direction = far ? 6 : 0;
         break;
     case 2:
         x = anywhere(left, right, far);
-        y = top - box.top - box.height;
-        game().plane_from(plane) = Game::Border::Top;
+        y = top - picture.height - picture.top;
+        origin = PlaneOrigin::Above;
         direction = far ? 0 : 2;
         break;
     default:
         x = anywhere(left, right, far);
         y = bottom;
-        game().plane_from(plane) = Game::Border::Bottom;
+        origin = PlaneOrigin::Below;
         direction = far ? 6 : 4;
     }
-    city_ports().place_plane(plane, x, y, direction);
+    map_ports().plane_origins()[company] = int32_t(origin);
+    planes.set_position(plane, x, y);
+    planes.start(plane, direction);
 }
 } // namespace pc2::sim

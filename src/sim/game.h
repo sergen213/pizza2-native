@@ -10,7 +10,7 @@ namespace pc2::sim {
 struct Ingredient;
 
 struct Game : Object {
-    static constexpr int kCompanies = 6, kPlanes = 7;
+    static constexpr int kCompanies = 6;
     List& cities() { return field<List>(0x04); }
     List& staff() { return field<List>(0x20); }                     // cooks and so on, employed or not
     List& persons() { return field<List>(0x3c); }                   // everybody on the map
@@ -25,8 +25,6 @@ struct Game : Object {
     int32_t& own_company() { return field<int32_t>(0x2ec); }        // number
     int32_t& own_player() { return field<int32_t>(0x2f0); }
     int32_t& city_id() { return field<int32_t>(0x2f4); }            // of the city that is played
-    enum class Border : int32_t { Top = 1, Bottom = 2, Right = 3, Left = 4 };
-    Border& plane_from(int plane) { return field<Border>(0x36c + size_t(plane) * 4); }
 
     City& city() { return *cities().at<City>(city_id()); }
     Company* company(int32_t number) { return number < 0 || number >= kCompanies ? nullptr : companies()[number].get(); }

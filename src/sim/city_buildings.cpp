@@ -67,12 +67,12 @@ int32_t City::count(BuildingType type) {
 }
 
 Building* City::nearest_department_store(Building& from) {
-    Node* const start = map()->footpath_node(from.door());
+    Node* const start = map()->node(Graph::Footpaths, from.door());
     Building* nearest = nullptr;
     int32_t least = 10'000'000;
     for (Building* b : items<Building>(buildings())) {
         if (b->type() != BuildingType::DepartmentStore || b->door() == -1) continue;
-        const int32_t distance = city_ports().distance(*map(), *start, *map()->footpath_node(b->door()));
+        const int32_t distance = map()->distance(*start, *map()->node(Graph::Footpaths, b->door()), nullptr);
         if (distance < least) { least = distance; nearest = b; }
     }
     return nearest;
@@ -92,7 +92,7 @@ List* City::advertised_restaurants(int32_t group, int32_t x, int32_t y) {
     for (Building* b : items<Building>(buildings())) {
         if ((b->type() != BuildingType::Restaurant && b->type() != BuildingType::Poster) || !b->advertising()) continue;
         const int32_t radius = city_ports().radius(*b->advertising());
-        if (radius == -1 || distance_squared(city_ports().place(*map(), b->place()), {x, y}) >= limit_squared(radius)) continue;
+        if (radius == -1 || distance_squared(map()->middle(*map()->cell(b->place())), {x, y}) >= limit_squared(radius)) continue;
         if (b->type() == BuildingType::Poster) {
             Company& c = *game().company(b->company());
             Advertising* poster = nullptr;
@@ -106,13 +106,13 @@ List* City::advertised_restaurants(int32_t group, int32_t x, int32_t y) {
     return found;
 }
 int32_t City::guests_near(Building& centre, int32_t radius) {
-    const Point middle = city_ports().place(*map(), centre.place());
+    const Point middle = map()->middle(*map()->cell(centre.place()));
     for (Building* b : items<Building>(buildings())) if (b->facing() != -1) b->counter() = 0;
     for (Person* p : items<Person>(game().persons())) if (p->has_plan()) for (int i = 0; i < Person::kPlans; ++i) ++p->plan()[i]->counter();
     int32_t guests = 0;
     for (Building* b : items<Building>(buildings())) {
         if (b->facing() == -1) continue;
-        const Node& door = *map()->footpath_node(b->door());
+        const Node& door = *map()->node(Graph::Footpaths, b->door());
         if (distance_squared({door.x, door.y}, middle) >= limit_squared(radius)) continue;
         guests += b->type() == BuildingType::UndergroundStation ? file().population >> 3 : b->counter();
     }
@@ -255,7 +255,7 @@ void City::develop(int32_t company, bool better) {
     if (!c.restaurants().count) return;
     Restaurant* const r = c.restaurants().at<Restaurant>(int32_t(random().in_range(0, uint32_t(c.restaurants().count - 1))));
     constexpr int32_t kRadius = 180;
-    const WorkList near(buildings_near(*map(), BuildingType::Any, *map()->footpath_node(r->building()->door()), kRadius, true));
+    const WorkList near(buildings_near(*map(), BuildingType::Any, *map()->node(Graph::Footpaths, r->building()->door()), kRadius, true));
     const uint32_t count = uint32_t(near->count);
     if (!count) return;
     int32_t* const visits = static_cast<int32_t*>(host().allocate(count * 4));
@@ -293,15 +293,16 @@ void City::move_guests() {
 
 // Signs are animations of the building's picture, with one sequence for every colour and logo.
 void City::change_signs(bool on, Building& b, const char* colour_name, int32_t colour, const char* logo_name, int32_t logo) {
-    CellState& state = *map()->cells()[b.place()].state;
-    for (int32_t i = 0; i < state.animation_count(); ++i) {
-        CellAnimation& a = state.animations()[i];
-        if (a.kind->start() != SpriteAnimation::kStartedByRules) continue;
+    constexpr uint8_t kStartedByRules = 2;
+    Layer& picture = map()->cell(b.place())->state->object;
+    for (int32_t i = 0; i < picture.animation_count; ++i) {
+        CellAnimation& a = picture.animations[i];
+        if (a.kind->runs_always != kStartedByRules) continue;
         const auto change = [&](const char* name, int32_t sequence) {
-            if (!std::strstr(a.kind->name(), name)) return;
+            if (!std::strstr(a.kind->name, name)) return;
             a.runs = on;
-            if (on) city_ports().run_animation(*a.kind->set(), a.animation, sequence);
-            else city_ports().stop_animation(*a.kind->set(), a.animation);
+            if (on) a.kind->set->start(a.animation, sequence);
+            else a.kind->set->stop(a.animation);
         };
         change(colour_name, colour);
         change(logo_name, logo);

@@ -164,7 +164,7 @@ struct City : Object {
     Person* add_people(int32_t count, Role, int32_t look);                  // returns the last one
     void add_applicant(Employee*);
     Applicant* applicant(int32_t position, int32_t* id);
-    void start_plane(int32_t plane);
+    void start_plane(int32_t company);
 
     // --- Beginning and end: city_life.cpp
     void propose_settings();

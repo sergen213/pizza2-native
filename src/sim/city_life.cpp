@@ -31,7 +31,7 @@ void City::start_rival(Company& c) {
 }
 
 void City::save(Writer& to) {
-    to.put(city_ports().id_of(*map()));
+    to.put(map()->library()->maps().id_of(map().value));
     to.put(number());
     to.write(file().name, sizeof file().name);
     to.write(file().short_name, sizeof file().short_name);

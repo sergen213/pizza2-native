@@ -3,6 +3,8 @@
 
 namespace pc2::sim {
 struct Building;
+struct Figure;
+struct Map;
 // What somebody is, named as in the game's texts. Only those that rules of the city mention.
 enum class Role : int32_t {
     Kid = 0, Teen, Student, Lout, Yuppie, BigShot, Gothic, Tourist,         // the eight groups of guests
@@ -28,6 +30,8 @@ struct Person : Object {
     int32_t& counter() { return field<int32_t>(0x98); }             // steps to wait
     int32_t& has_plan() { return field<int32_t>(0xa0); }
     Job& job() { return field<Job>(0xa4); }
+    Ptr<Map>& map() { return field<Ptr<Map>>(0xc4); }
+    Ptr<Figure>& figure() { return field<Ptr<Figure>>(0xc8); }
     Ptr<Building>& home() { return field<Ptr<Building>>(0xcc); }
     Ptr<Building>* plan() { return &field<Ptr<Building>>(0xd4); }   // [kPlans]
     Ptr<Building>& assignment() { return field<Ptr<Building>>(0x100); }
