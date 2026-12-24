@@ -29,6 +29,12 @@ struct CompareOptions {
 // Everything the functions do stays in the copies, except files.
 Comparison compare(const std::function<uint32_t()>& original, const std::function<uint32_t()>& native, const CompareOptions& = {});
 
+// Fields that the original never sets keep whatever lay on the caller's stack before. This finds them: it runs the original against itself,
+// called from other stack depths over other leftovers, and returns what changed. Pass the result as CompareOptions::ignore.
+// Functions that the original calls and that have the same habit are named in inner; the leftovers before each of their calls change too.
+struct InnerFunction { guest::addr at; uint32_t arg_bytes, prologue_bytes; }; // a method with stack arguments; see guest::hook
+std::vector<std::pair<guest::addr, uint32_t>> unset_fields(const std::function<uint32_t()>& original, const std::vector<InnerFunction>& inner = {});
+
 class Compare : public testing::Test {
 protected:
     static inline Game* game;

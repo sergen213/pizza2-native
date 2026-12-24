@@ -4,7 +4,9 @@
 #include <cstring>
 #include <fcntl.h>
 #include <format>
+#include <span>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/uio.h>
 #include <sys/wait.h>
 #include "runtime/internal.h"
@@ -14,7 +16,7 @@ namespace pc2::live {
 namespace fs = std::filesystem;
 namespace {
 constexpr guest::addr kData = 0x563000, kDataEnd = 0x587000, kPage = 0x1000;
-constexpr size_t kShown = 24;
+constexpr size_t kKept = 65536, kShown = 24;
 constexpr guest::addr kTimeGetTime = 0x55c294;
 uint32_t frozen_time() { return 100'000'000; }
 
@@ -23,7 +25,7 @@ struct Shared { // between this process and the copies
     uint32_t result[2];
     Comparison::Outcome outcome;
     size_t different_bytes, shown;
-    struct { guest::addr at; uint32_t original, native; char where[64]; } list[kShown];
+    struct { guest::addr at; uint32_t original, native; char where[64]; } list[kKept];
 };
 
 std::vector<guest::addr> present_pages(pid_t pid) {
@@ -59,9 +61,25 @@ void describe(guest::addr a, char (&out)[64]) {
     }
 }
 
+// A fork shares the position in open files with its parent; reads of one copy would move the other's.
+void own_files() {
+    std::vector<int> all;
+    for (const auto& e : fs::directory_iterator("/proc/self/fd")) all.push_back(std::atoi(e.path().filename().c_str()));
+    for (const int fd : all) {
+        struct stat info;
+        if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode)) continue;
+        const int mode = fcntl(fd, F_GETFL) & (O_ACCMODE | O_APPEND);
+        const int own = open(std::format("/proc/self/fd/{}", fd).c_str(), mode | O_CLOEXEC);
+        if (own < 0) continue;
+        lseek(own, lseek(fd, 0, SEEK_CUR), SEEK_SET);
+        dup2(own, fd);
+        close(own);
+    }
+}
 pid_t start_copy(Shared& s, int which, const std::function<uint32_t()>& run) {
     const pid_t pid = fork();
     if (pid) return pid;
+    own_files();
     guest::ref<guest::addr>(kTimeGetTime) = guest::stdcall_thunk<frozen_time>("timeGetTime");
     s.result[which] = run();
     s.state[which] = 1;
@@ -82,7 +100,7 @@ void judge(Shared& s, const std::function<uint32_t()>& original, const std::func
     const pid_t a = start_copy(s, 0, original), b = start_copy(s, 1, native);
     s.outcome = !finished(s.state[0], a, o.timeout_ms) ? Comparison::Outcome::OriginalFailed :
                 !finished(s.state[1], b, o.timeout_ms) ? Comparison::Outcome::NativeFailed : Comparison::Outcome::Equal;
-    if (s.outcome == Comparison::Outcome::Equal) {
+    if (s.outcome == Comparison::Outcome::Equal) { // both have finished; now the results count
         std::vector<guest::addr> pages = present_pages(a), more = present_pages(b), all;
         std::ranges::set_union(pages, more, std::back_inserter(all));
         alignas(8) static uint8_t pa[kPage], pb[kPage];
@@ -95,7 +113,7 @@ void judge(Shared& s, const std::function<uint32_t()>& original, const std::func
                 std::memcpy(&x, pa + i, 4); std::memcpy(&y, pb + i, 4);
                 if (x == y || std::ranges::any_of(ignore, [&](auto r) { return page + i + 3 >= r.first && page + i < r.first + r.second; })) continue;
                 for (int k = 0; k < 4; ++k) s.different_bytes += pa[i + uint32_t(k)] != pb[i + uint32_t(k)];
-                if (s.shown == kShown) continue;
+                if (s.shown == kKept) continue;
                 auto& d = s.list[s.shown++];
                 d.at = page + i; d.original = x; d.native = y;
                 describe(d.at, d.where);
@@ -112,7 +130,7 @@ std::function<void()> g_work;
 std::ostream& operator<<(std::ostream& out, const Comparison& c) {
     constexpr const char* kNames[] = {"equal", "different", "the original did not finish", "the native function did not finish", "the copies could not be compared"};
     out << kNames[int(c.outcome)] << std::format("; results {:#x} and {:#x}; {} different bytes", c.original_result, c.native_result, c.different_bytes);
-    for (const Difference& d : c.differences) out << std::format("\n  {:#010x}: original {:#010x} native {:#010x}  {}", d.at, d.original, d.native, d.where);
+    for (const Difference& d : std::span(c.differences).first(std::min(kShown, c.differences.size()))) out << std::format("\n  {:#010x}: original {:#010x} native {:#010x}  {}", d.at, d.original, d.native, d.where);
     return out;
 }
 
@@ -120,11 +138,13 @@ Comparison compare(const std::function<uint32_t()>& original, const std::functio
     Comparison c;
     auto* const s = static_cast<Shared*>(mmap(nullptr, sizeof(Shared), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0));
     // Another thread may hold a lock at the moment of the fork; the copies then wait for ever. Try again.
-    for (int attempt = 0; attempt < 3; ++attempt) {
+    for (int attempt = 0; attempt < 6; ++attempt) {
+        CompareOptions now = o;
+        if (attempt < 4) now.timeout_ms = std::max(500, o.timeout_ms / 20); // most functions take milliseconds
         std::memset(static_cast<void*>(s), 0, sizeof *s);
         s->outcome = Comparison::Outcome::NoStart;
         const pid_t judge_pid = fork();
-        if (judge_pid == 0) { judge(*s, original, native, o); _exit(0); }
+        if (judge_pid == 0) { judge(*s, original, native, now); _exit(0); }
         waitpid(judge_pid, nullptr, 0);
         c.outcome = s->outcome;
         if (c.outcome == Comparison::Outcome::Equal || c.outcome == Comparison::Outcome::Different) break;
@@ -133,6 +153,52 @@ Comparison compare(const std::function<uint32_t()>& original, const std::functio
     for (size_t i = 0; i < s->shown; ++i) c.differences.push_back({s->list[i].at, s->list[i].original, s->list[i].native, s->list[i].where});
     munmap(s, sizeof *s);
     return c;
+}
+
+namespace {
+// Leaves a pattern on the guest's stack below the caller.
+void dirty_stack(uint32_t p) {
+    static const guest::addr nothing = guest::make_thunk("nothing", [](guest::Call&) {}, 0);
+    guest::call(nothing, {p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p,
+                          p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p});
+}
+uint32_t g_pattern;
+constexpr size_t kInner = 4;
+guest::addr g_inner[kInner];
+uint32_t g_inner_arguments[kInner];
+template <size_t I> void inner_call(guest::Call& c) {
+    dirty_stack(g_pattern);
+    // The arguments are at the caller's place; the original reads as many as it needs.
+    std::array<uint32_t, 8> a{};
+    std::copy_n(c.args, g_inner_arguments[I], a.begin());
+    switch (g_inner_arguments[I]) {
+    case 4: c.r.eax = guest::thiscall(g_inner[I], c.r.ecx, {a[0], a[1], a[2], a[3]}); break;
+    case 5: c.r.eax = guest::thiscall(g_inner[I], c.r.ecx, {a[0], a[1], a[2], a[3], a[4]}); break;
+    case 6: c.r.eax = guest::thiscall(g_inner[I], c.r.ecx, {a[0], a[1], a[2], a[3], a[4], a[5]}); break;
+    default: std::abort(); // add the case when a test needs it
+    }
+}
+constexpr guest::Handler kInnerCalls[kInner] = {inner_call<0>, inner_call<1>, inner_call<2>, inner_call<3>};
+} // namespace
+
+std::vector<std::pair<guest::addr, uint32_t>> unset_fields(const std::function<uint32_t()>& original, const std::vector<InnerFunction>& inner) {
+    static const std::function<uint32_t()>* run;
+    run = &original;
+    static const guest::addr nested = guest::make_thunk("nested", [](guest::Call& c) { c.r.eax = (*run)(); }, 0);
+    std::vector<std::pair<guest::addr, uint32_t>> out;
+    for (const uint32_t pattern : {0x5a5a5a5au, 0u}) {
+        const Comparison c = compare(original, [&] { // the hooks exist only in this copy
+            const uint32_t p = g_pattern = pattern;
+            for (size_t i = 0; i < std::min(inner.size(), kInner); ++i) {
+                g_inner_arguments[i] = inner[i].arg_bytes / 4;
+                g_inner[i] = guest::hook(inner[i].at, "inner", kInnerCalls[i], inner[i].arg_bytes, inner[i].prologue_bytes);
+            }
+            dirty_stack(p);
+            return p ? guest::call(nested, {p, p, p}) : guest::call(nested, {p, p, p, p, p, p, p, p, p});
+        });
+        for (const Difference& d : c.differences) out.emplace_back(d.at, 4);
+    }
+    return out;
 }
 
 void Compare::SetUp() {
