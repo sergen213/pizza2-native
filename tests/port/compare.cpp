@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <format>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/uio.h>
 #include <sys/wait.h>
 #include "runtime/internal.h"
@@ -59,9 +60,25 @@ void describe(guest::addr a, char (&out)[64]) {
     }
 }
 
+// A fork shares the position in open files with its parent; reads of one copy would move the other's.
+void own_files() {
+    std::vector<int> all;
+    for (const auto& e : fs::directory_iterator("/proc/self/fd")) all.push_back(std::atoi(e.path().filename().c_str()));
+    for (const int fd : all) {
+        struct stat info;
+        if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode)) continue;
+        const int mode = fcntl(fd, F_GETFL) & (O_ACCMODE | O_APPEND);
+        const int own = open(std::format("/proc/self/fd/{}", fd).c_str(), mode | O_CLOEXEC);
+        if (own < 0) continue;
+        lseek(own, lseek(fd, 0, SEEK_CUR), SEEK_SET);
+        dup2(own, fd);
+        close(own);
+    }
+}
 pid_t start_copy(Shared& s, int which, const std::function<uint32_t()>& run) {
     const pid_t pid = fork();
     if (pid) return pid;
+    own_files();
     guest::ref<guest::addr>(kTimeGetTime) = guest::stdcall_thunk<frozen_time>("timeGetTime");
     s.result[which] = run();
     s.state[which] = 1;
