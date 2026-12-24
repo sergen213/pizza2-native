@@ -12,5 +12,6 @@ void install_restaurant();
 void install_windows();
 void install_map();
 void install_recipes();
+void connect_city();        // called by install_host()
 void install_city();
 } // namespace pc2::port

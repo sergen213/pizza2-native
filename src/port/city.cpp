@@ -137,8 +137,8 @@ template <auto Fn> void bind(addr function, const char* name, std::array<uint8_t
 }
 } // namespace
 
+void connect_city() { set_city_work_ports(g_ports); }
 void install_city() {
-    set_city_work_ports(g_ports);
     bind<&City::destroy>(0x4d73c0, "destroy city", {0x6a, 0xff, 0x68, 0xcc, 0x90});
     bind<&City::random_building>(0x4d74c0, "random building", {0x81, 0xec, 0x04, 0x04, 0x00});
     bind<&City::id_of>(0x4d75b0, "id of building", {0x8b, 0x44, 0x24, 0x04, 0x81});

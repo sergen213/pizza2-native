@@ -436,6 +436,17 @@ TEST_P(CityLifeCompare, Police) {
             at_city(0x4da2a0);
             return 0u;
         });
+        same("stations and their men", [&] {
+            seed(6);
+            found_stations(3);
+            for (int money : {0, 30'000, 7'000}) {
+                city().police_donations()[0] = money;
+                at_city(0x4dae90, {0});
+                at_city(0x4dae90, {to_guest(doors[20])});
+                at_city(0x4d9c00, {0x17, to_guest(doors[20]), to_guest(doors[3]), uint32_t(money / 7'000)});
+            }
+            return 0u;
+        });
         const auto restaurants = all_restaurants();
         for (const guest::addr f : {0x4d9de0u, 0x4d9ef0u, 0x4da000u})
             same("raids", [&] {
