@@ -31,7 +31,7 @@ protected:
         ASSERT_GE(buildings.size(), 50u);
         out = guest::alloc(64);
     }
-    static void install() { port::set_employee_ports(); port::set_building_ports(); install_all(port::building_functions()); }
+    static void install() { port::set_employee_ports(); port::set_building_ports(); port::set_city_ports(); install_all(port::building_functions()); }
     static sim::Building& building(addr a) { return ref<sim::Building>(a); }
     // Results that are lists.
     static void add_list(Hash& h, addr list) { const auto& l = ref<sim::List>(list); h.add(uint32_t(l.count)); for (int i = 0; i < l.count; ++i) h.add(l.find(i)); }
@@ -144,14 +144,16 @@ TEST_F(BuildingCompare, SavedCity) {
                 Hash h;
                 Stream::bytes.clear();
                 thiscall(0x4d7090, city, {1});
-                if (older) { ref<uint32_t>(guest::addr(out)) = 0; Stream::bytes[4 + 4 + 32 + 4 + 24] = 0x10; Stream::bytes.erase(Stream::bytes.begin() + 100, Stream::bytes.begin() + 108); }
+                if (older) { Stream::bytes[4 + 4 + 32 + 4 + 24] = 0x10; Stream::bytes.erase(Stream::bytes.begin() + 100, Stream::bytes.begin() + 108); }
                 h.add_bytes(Stream::bytes.data(), Stream::bytes.size());
                 const addr copy = call(kNew, {0x1158});
                 std::memset(ptr(copy), 0, 0x1158);
-                thiscall(0x4013a0, copy + 0xfac, {0});
-                thiscall(0x4013a0, copy + 0xfc8, {0});
                 Stream::read_at = 0;
-                thiscall(0x4d6cb0, copy, {1});
+                if (older) {
+                    thiscall(0x4013a0, copy + 0xfac, {0});
+                    thiscall(0x4013a0, copy + 0xfc8, {0});
+                    thiscall(0x4d6cb0, copy, {1});
+                } else thiscall(0x4d4800, copy, {1});
                 h.add(uint32_t(Stream::read_at));
                 for (int i = 0; i < 40; ++i) thiscall(0x4d2200, ref<sim::City>(copy).buildings().find(i));
                 return h.value();

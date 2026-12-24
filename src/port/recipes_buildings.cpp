@@ -108,6 +108,15 @@ void create_warehouse(Call& c) {
     } else warehouse(c).create();
     c.r.eax = c.r.ecx;
 }
+void create_saved_city(Call& c) {
+    city(c).buildings().create(0);
+    city(c).applicants().create(0);
+    city(c).vtable() = sim::host().vtable(sim::Class::City);
+    FileReader r(c.args[0]);
+    city(c).load(r);
+    thiscall(0x4d4880, c.r.ecx);                // the small picture a second time, as the original does
+    c.r.eax = c.r.ecx;
+}
 void neighbourhood(Call& c) {
     const auto n = city(c).neighbourhood(ref<sim::Building>(c.args[0]));
     ref<int32_t>(c.args[1]) = n.residences;
@@ -155,6 +164,7 @@ constexpr Replacement kFunctions[] = {
     native<&sim::Building::set_owner>(0x4d3020, "set owner of building", {0x8b, 0x44, 0x24, 0x08, 0x56}),
     native<&sim::Building::is_inside_city>(0x4d3080, "is inside city", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
     {0x4d31b0, "middle of building", {0xa1, 0x70, 0xc6, 0x57, 0x00}, [](Call& c) { sim::Map& shown = *sim::game().city(sim::game().current_city())->map(); ref<int32_t>(c.args[0]) = building(c).middle_x(shown); ref<int32_t>(c.args[1]) = building(c).middle_y(shown); }, 8, true},
+    {0x4d4800, "create saved city", {0x6a, 0xff, 0x68, 0x2c, 0x8e}, create_saved_city, 4, true},
     native<&sim::City::find_stations>(0x4d5940, "find stations", {0x55, 0x56, 0x57, 0x6a, 0x00}),
     native<&sim::City::buildings_of>(0x4d59c0, "buildings of type", {0x6a, 0xff, 0x68, 0xdb, 0x8f}),
     native<&sim::City::phoning_buildings>(0x4d5ab0, "phoning buildings", {0x6a, 0xff, 0x68, 0xfb, 0x8f}),
