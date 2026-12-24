@@ -8,12 +8,18 @@ struct Restaurant;
 class Reader;
 class Writer;
 
+enum class FurnitureKind : uint8_t { None = 0, Chair = 1, Table = 2, Extra = 3, Fourth = 4, Oven = 5, IngredientBox = 7, Litter = 11 };
+constexpr int kStyles = 4, kNoStyle = 4;            // furniture styles 0..3
+
 struct FurnitureType : Object {
+    enum Group : uint8_t { Decoration = 3, Heater = 6 };
     static constexpr int32_t kChair = 1, kTable = 2;
     int32_t& kind() { return field<int32_t>(0x08); }
     int32_t& group() { return field<int32_t>(0x0c); }
+    int32_t& style() { return field<int32_t>(0x10); }
     uint8_t& grade() { return field<uint8_t>(0x14); }
     int32_t& width() { return field<int32_t>(0x68); }       // in cells
+    double& oven_size() { return field<double>(0x70); }
     int16_t* tiles(int32_t variant) { return &field<int16_t>(size_t(0x78 + variant * 12)); } // [6]: a sprite for every direction it can face
     int32_t direction_of(int32_t sprite, int32_t variant);  // -1 = none has this sprite
     int32_t chair_marks(int32_t sprite, int32_t variant);   // for CellState::marks
