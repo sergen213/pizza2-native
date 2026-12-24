@@ -6,9 +6,9 @@
 | | Functions | Code |
 |---|---|---|
 | Game and engine code in `fastfood2.exe` (below 0x54CB80) | 3,031 | 1,310,251 bytes |
-| Rewritten | 140 | 437,772 bytes (33 %) |
-| Of these, compared with the original by running both | 132 | 437,496 bytes |
-| Not rewritten | 2,891 | 872,479 bytes |
+| Rewritten | 294 | 472,578 bytes (36 %) |
+| Of these, compared with the original by running both | 285 | 472,266 bytes |
+| Not rewritten | 2,737 | 837,673 bytes |
 
 The counts come from Ghidra's function list. They include small compiler-made functions, and a few functions it missed are absent. The other
 1,172 functions are mostly the C and C++ library and clean-up code of the compiler; they are not rewritten but become unnecessary.
@@ -24,6 +24,7 @@ The counts come from Ghidra's function list. They include small compiler-made fu
 | List of pointers with ids | 0x4013A0, 0x401440, 0x401480, 0x4014B0, 0x4015B0, 0x4016B0, 0x401790, 0x4017F0, 0x4018C0, 0x401900, 0x401930 | `src/sim/list` | `ListCompare`: about 4,500 random operations on lists of four sizes, same results and same memory. Not installed: too small and too often called; original code keeps using its own |
 | Lock | 0x401320, 0x401340 | `src/sim/lock` | used by the list test, not compared alone. Not installed, same reason |
 | Windows and panels: which elements they have, where, with which pictures, fonts and texts | 117 functions from 0x40BB00 to 0x476100, listed in `src/port/windows.cpp` | `src/sim/window.h`, `src/sim/windows_*.cpp` | `WindowCompare`: every window built both ways, same memory except for fields that the original demonstrably never sets. Five planted errors were found |
+| Maps of the town and the restaurants: cells, node graphs, path finding, rooms, furniture, files; figures, traffic, animations | 154 functions between 0x4E5D60 and 0x4F5CD0, 0x533310 and 0x534E20, 0x54B390 and 0x54B440 | `src/sim/map*`, `animation`, `furniture`, `sprite_library`, `changed_area`, `pointer_list` | `compare_map_*`: about 14,000 pairs of places on seven graphs give the same way; 458 figures walk with the same memory. One function of 36 bytes is only read. Drawing is not ported |
 
 The bytes overstate the windows: they are a third of the code, but simple. The rules of the game are most of the remaining functions.
 What the windows do when they are used (their handlers) and the window system itself are still original code, and so are the 194
