@@ -24,6 +24,7 @@ struct GameHost final : sim::Host {
     uint32_t vtable(sim::Class c) override {
         switch (c) {
         case sim::Class::List: return 0x55c2ec;
+        case sim::Class::Furniture: return 0x55c5bc;
         }
         return 0;
     }
@@ -36,5 +37,6 @@ void install() {
     install_random();
     install_clock();
     install_windows();
+    install_map();
 }
 } // namespace pc2::port
