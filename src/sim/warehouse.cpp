@@ -111,7 +111,7 @@ void Warehouse::sell_stock() {
         host().release(s);
     }
     stock().clear();
-    owner.pay(Expense::SoldStock, value, false, kAny);                          // a mistake of the original: it costs money
+    owner.pay(Expense::Ingredients, value, false, kAll);        // the original takes the money instead of giving it
 }
 
 // ---- customers -------------------------------------------------------------------------------------------------------------
@@ -141,7 +141,7 @@ int32_t Warehouse::share_of(int32_t restaurant) {
 void Warehouse::charge(float amount, Cost kind) {
     Company& owner = *game().company_or_none(company());
     const int32_t payers = count_customers();
-    if (!payers) return void(owner.pay(Expense(kind), amount, false, kAny));
+    if (!payers) return void(owner.pay(Expense(kind), amount, false, kAll));
     const auto part = float(double(amount) / payers);
     for (const Customer& c : std::span(customers(), kCustomers)) if (c.used) g_ports->pay(*owner.restaurants().at<Restaurant>(c.restaurant), kind, part);
 }

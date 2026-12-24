@@ -20,7 +20,7 @@ bool waits_outside(Person* p) { return p->job() == Job::None && p->building() &&
 
 int32_t Company::workers(uint32_t profession) {
     int32_t n = 0;
-    for (Restaurant* r : items<Restaurant>(restaurants())) n += company_ports().workers(r, profession);
+    for (Restaurant* r : items<Restaurant>(restaurants())) n += r->count_staff(profession);
     return n;
 }
 int32_t Company::average_worker() {
@@ -36,7 +36,7 @@ void Company::hire(int32_t id, Role kind) {
     CompanyPorts& ports = company_ports();
     Person* const p = game().person(id);
     if (!p) return;
-    p->company() = number();
+    p->hired_by() = number();
     if (kind != Role::Courier) ports.dress(p);
     if (p->inside()) ports.live_in(p, headquarters().get());
     else ports.move_to(p, headquarters().get());
@@ -48,7 +48,7 @@ void Company::dismiss(int32_t id) {
     CompanyPorts& ports = company_ports();
     Person* const p = game().person(id);
     if (!p) return;
-    p->company() = -1;
+    p->hired_by() = -1;
     ports.live_somewhere(p);
     ports.set_task(p, Job::None);
     p->partner() = -1;
@@ -60,7 +60,7 @@ void Company::dismiss_person(Person* p) { if (Henchman* const e = henchman(p)) d
 void Company::lose(int32_t id) {
     Person* const p = game().person(id);
     if (!p) return;
-    p->company() = -1;
+    p->hired_by() = -1;
     p->partner() = -1;
     forget_employee(id);
 }
@@ -82,7 +82,7 @@ int32_t Company::available(int32_t kind) {
     int32_t n = 0;
     for (Henchman* e : items<Henchman>(staff())) {
         Person* const p = person_of(e);
-        n += !company_ports().is_gone(p) && (kind == kAny || int32_t(p->role()) == kind);
+        n += !company_ports().is_gone(p) && (kind == kAll || int32_t(p->role()) == kind);
     }
     return n;
 }
@@ -90,7 +90,7 @@ int32_t Company::available_away(int32_t kind) {
     int32_t n = 0;
     for (Henchman* e : items<Henchman>(staff())) {
         Person* const p = person_of(e);
-        n += (kind == kAny || int32_t(p->role()) == kind) && p->hidden() == 1 && p->building() != headquarters() && !company_ports().is_gone(p);
+        n += (kind == kAll || int32_t(p->role()) == kind) && p->hidden() == 1 && p->building() != headquarters() && !company_ports().is_gone(p);
     }
     return n;
 }
@@ -149,13 +149,13 @@ void Company::refresh_staff(Role kind) {
 int32_t Company::guard_training_price() {
     constexpr int32_t kPrices[kMostLevel] = {0, 20'000, 50'000};
     if (guard_level() >= kMostLevel) return 0;
-    return (100 - 30 * player()->talent(Talent::Guard)) * kPrices[guard_level()] / 100;
+    return (100 - 30 * leader()->talent(Talent::Guard)) * kPrices[guard_level()] / 100;
 }
 // The second level needs headquarters of stage 5, the third of stage 6.
 int32_t Company::crime_training_price(int32_t level_now, int32_t first, int32_t second) {
     const int32_t stage = level();
     const int32_t price = level_now == 1 && stage > 4 ? first : level_now == 2 && stage > 5 ? second : 0;
-    return price ? (10 - player()->talent(Talent::Gangster)) * price * 10 / 100 : -1;
+    return price ? (10 - leader()->talent(Talent::Gangster)) * price * 10 / 100 : -1;
 }
 int32_t Company::thug_training_price() { return crime_training_price(thug_level(), 20'000, 40'000); }
 int32_t Company::gangster_training_price() { return crime_training_price(gangster_level(), 30'000, 60'000); }
@@ -165,7 +165,7 @@ bool Company::buy_guard_training() {
     int32_t price = guard_training_price();
     if (!price) return true;
     if (own && dear) price = price * 15 / 10;
-    if (!pay(Expense::Guards, float(price), true, kAny)) return false;
+    if (!pay(Expense::Guards, float(price), true, kAll)) return false;
     if (own && dear) --dear;
     train_guards();
     return true;
@@ -213,7 +213,7 @@ bool Company::has_staff_at(Building* b) {
     if (!b) return false;
     const auto works_here = [&](Person* p) { return p->job() != Job::None && p->whereabouts() == b; };
     for (Henchman* e : items<Henchman>(staff())) if (works_here(person_of(e))) return true;
-    for (Person* p : items<Person>(game().people())) if (p->role() == Role::Punk && p->company() == number() && works_here(p)) return true;
+    for (Person* p : items<Person>(game().people())) if (p->role() == Role::Punk && p->hired_by() == number() && works_here(p)) return true;
     return false;
 }
 // Who of ours is at a building, and what they are doing. counts: punks, couriers, thugs, gangsters; each first outside, then inside.
@@ -230,7 +230,7 @@ void Company::staff_report(Building* b, int32_t counts[8], char* tasks) {
         Person* const p = person_of(e);
         count(p, p->role() == Role::Courier ? 1 : p->role() == Role::Thug ? 2 : p->role() == Role::Gangster ? 3 : -1);
     }
-    for (Person* p : items<Person>(game().people())) if (p->role() == Role::Punk && p->company() == number()) count(p, 0);
+    for (Person* p : items<Person>(game().people())) if (p->role() == Role::Punk && p->hired_by() == number()) count(p, 0);
 
     CompanyPorts& ports = company_ports();
     const auto is_attack = [](Job t) {

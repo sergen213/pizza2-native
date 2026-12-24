@@ -56,8 +56,8 @@ void Company::save(Writer& out) {
     save_list<Recipe>(out, recipes(), true, [&](Recipe* r) { r->save(out, true); });
     out.put(int32_t(bool(contest_recipe())));
     if (contest_recipe()) contest_recipe()->save(out, true);
-    save_list<Restaurant>(out, restaurants(), true, [&](Restaurant* r) { ports.save(r, out); });
-    save_list<Statement>(out, statements(), false, [&](Statement* s) { s->write(out); });
+    save_list<Restaurant>(out, restaurants(), true, [&](Restaurant* r) { r->save(out); });
+    save_list<Account>(out, accounts(), false, [&](Account* s) { s->save(out); });
     save_list<Warehouse>(out, warehouses(), true, [&](Warehouse* w) { w->save(out); });
     save_list<Henchman>(out, staff(), true, [&](Henchman* e) { out.put(*e); });
     save_list<Score>(out, scores(), false, [&](Score* s) { out.write(s, sizeof *s); });
@@ -88,8 +88,8 @@ void Company::read(Reader& in) {
     if (count < 0 || count > kMostSavedEntries) { in.fail(); return; }
     read_list_with_ids(in, recipes(), count, recipe);
     contest_recipe() = in.get<int32_t>() == 1 ? recipe() : nullptr;
-    read_list_with_ids(in, restaurants(), in.get<int32_t>(), [&] { auto* const r = allocate<Restaurant>(Restaurant::kBytes); ports.load(r, in, this); return r; });
-    read_list(in, statements(), [&] { return allocate<Statement>()->load(in); });
+    read_list_with_ids(in, restaurants(), in.get<int32_t>(), [&] { auto* const r = allocate<Restaurant>(Restaurant::kBytes); r->construct(in, *this); return r; });
+    read_list(in, accounts(), [&] { return allocate<Account>(Account::kBytes)->load(in); });
     read_list_with_ids(in, warehouses(), in.get<int32_t>(), [&] {
         auto* const w = allocate<Warehouse>(Warehouse::kBytes);
         w->stock().create(0);

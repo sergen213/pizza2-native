@@ -59,7 +59,7 @@ void rate_buildings(Company& c, Score::Buildings& b, Score::Points& points) {
 }
 
 void rate_missions(Company& c, Score::Missions& m, Score::Points& points) {
-    Player& player = *c.player();
+    Player& player = *c.leader();
     City& city = game().city();
     m = {};
     for (int i = 0; i < 6; ++i) m.rating_improvements += player.learned_talents()[i];
@@ -75,8 +75,8 @@ void rate_missions(Company& c, Score::Missions& m, Score::Points& points) {
     m.failed = c.missions_failed();
     points[2] = std::max((m.achieved * 2 - m.failed) * 500, 0);
     points[3] = 0;
-    if (Campaign* const campaign = player.campaign().get()) {
-        const auto goals = std::count_if(campaign->achieved(), campaign->achieved() + Campaign::kGoals, [](uint8_t a) { return a != 0; });
+    if (Player::Tasks* const tasks = player.tasks().get()) {
+        const auto goals = std::count_if(&tasks->achieved(0), &tasks->achieved(0) + Player::Tasks::kActive, [](uint8_t a) { return a != 0; });
         m.first_goal = goals > 0;
         m.second_goal = goals > 1;
         constexpr int32_t kPoints[] = {0, 5'000, 15'000, 30'000};
@@ -88,7 +88,7 @@ void rate_staff(Company& c, Score::Staff& s, Score::Points& points) {
     enum Profession : uint32_t { Cook, Manager, Service, ErrandBoy };   // values of the original
     const auto rate = [&](Score::Count& count, Profession p) {
         count = {};
-        for (Restaurant* r : items<Restaurant>(c.restaurants())) add(count, company_ports().workers(r, p));
+        for (Restaurant* r : items<Restaurant>(c.restaurants())) add(count, r->count_staff(p));
         bool best = count.total != 0;
         each_company([&](Company& other) { if (&other != &c && other.workers(p) >= count.best) best = false; });
         return (count.total + best * 25) * 200;
@@ -100,11 +100,10 @@ void rate_staff(Company& c, Score::Staff& s, Score::Points& points) {
 }
 
 void rate_finances(Company& c, Score::Finances& f, Score::Points& points) {
-    CompanyPorts& ports = company_ports();
     const int32_t quarter = game().quarter() - 1;
     struct Result { int32_t sales, profit, yield; };
     const auto result = [&](Restaurant* r) {
-        const int32_t sales = whole(ports.sales(r, kAny, quarter)), in = whole(ports.income(r, kAny, kAny, quarter)), out = whole(ports.expenses(r, kAny, kAny, quarter));
+        const int32_t sales = whole(r->sales(kAll, quarter)), in = whole(r->income(kAll, kAll, quarter)), out = whole(r->expenses(kAll, kAll, quarter));
         return Result{sales, std::max(in - out, 0), out > 0 ? in / out : 0};
     };
     f = {};
@@ -120,30 +119,29 @@ void rate_finances(Company& c, Score::Finances& f, Score::Points& points) {
     points[0] = f.sales.total / 100 + most_sales * 5000;
     points[1] = f.profit.total / 10 + most_profit * 5000;
     points[2] = (f.yield.total + most_yield * 10) * 500;
-    f.cash = whole(c.cash());
-    points[3] = whole(c.cash() * 0.0005);
+    f.cash = whole(c.money());
+    points[3] = whole(c.money() * 0.0005);
 }
 
 void rate_advertising(Company& c, Score::Advertising& a, Score::Points& points) {
-    CompanyPorts& ports = company_ports();
     const int32_t quarter = game().quarter() - 1;
-    const auto spent = [&](Restaurant* r) { return whole(ports.expenses(r, int32_t(Expense::RestaurantAdvertising), kAny, quarter)); };
+    const auto spent = [&](Restaurant* r) { return whole(r->expenses(int32_t(Expense::RestaurantAdvertising), kAll, quarter)); };
     const auto influence = [](Restaurant* r) { Influence* const i = r->building()->influence().get(); return i ? i->radius() : -1; };
     a = {};
     for (Restaurant* r : items<Restaurant>(c.restaurants())) {
         a.expenses.best = std::max(a.expenses.best, spent(r));
         add(a.influence, influence(r));
-        add(a.guests, ports.guests(r, kAny, kAny));
-        add(a.lured_guests, ports.lured_guests(r));
+        add(a.guests, r->guests_of_yesterday(kAll, kAll));
+        add(a.lured_guests, r->lost_guests(kAll));
     }
     for (const Expense e : {Expense::CompanyAdvertising, Expense::RestaurantAdvertising, Expense::PosterAdvertising})
-        a.expenses.total += whole(c.expenses(int32_t(e), kAny, quarter));
+        a.expenses.total += whole(c.expenses(int32_t(e), kAll, quarter));
     bool most_expenses = a.expenses.total != 0, most_influence = a.influence.total != 0, most_guests = a.guests.total != 0, most_lured = a.lured_guests.total != 0;
     each_rival_restaurant(c, [&](Restaurant* r) {
         most_expenses &= spent(r) < a.expenses.best;
         most_influence &= influence(r) < a.influence.best;
-        most_guests &= ports.guests_last_quarter(r) < a.guests.best;
-        most_lured &= ports.lured_guests(r) < a.lured_guests.best;
+        most_guests &= r->guests_of_today(kAll, kAll) < a.guests.best;
+        most_lured &= r->lost_guests(kAll) < a.lured_guests.best;
     });
     points[0] = a.expenses.total * 2 / 5 + most_expenses * 5000;
     points[1] = (a.influence.total + most_influence * 500) * 10;
@@ -188,19 +186,18 @@ void rate_crimes(Company& c, Score::Crimes& s, Score::Points& points) {
 }
 
 void rate_ratings(Company& c, Score::Ratings& s, Score::Points& points) {
-    CompanyPorts& ports = company_ports();
     s = {};
     for (Restaurant* r : items<Restaurant>(c.restaurants())) {
         for (int32_t group = 0; group < kGroups; ++group) {
-            s.staff.best = std::max(s.staff.best, ports.staff_rating(r, group));
-            s.furniture.best = std::max(s.furniture.best, ports.furniture_rating(r, group));
-            s.menu.best = std::max(s.menu.best, ports.menu_rating(r, group));
-            s.overall.best = std::max(s.overall.best, ports.overall_rating(r, group));
+            s.staff.best = std::max(s.staff.best, r->staff_rating(group));
+            s.furniture.best = std::max(s.furniture.best, r->room_rating(group));
+            s.menu.best = std::max(s.menu.best, r->menu_rating(group));
+            s.overall.best = std::max(s.overall.best, r->rating(group, false));
         }
-        s.staff.total += ports.staff_rating(r, kAny);
-        s.furniture.total += ports.furniture_rating(r, kAny);
-        s.menu.total += ports.menu_rating(r, kAny);
-        s.overall.total += ports.overall_rating(r, kAny);
+        s.staff.total += r->staff_rating(kAll);
+        s.furniture.total += r->room_rating(kAll);
+        s.menu.total += r->menu_rating(kAll);
+        s.overall.total += r->rating(kAll, false);
     }
     int32_t* point = points;
     for (Score::Count* const count : {&s.staff, &s.furniture, &s.menu, &s.overall}) {
@@ -213,7 +210,7 @@ int32_t sum(const Score::Points& p) { return p[0] + p[1] + p[2] + p[3]; }
 
 void Company::add_score() {
     auto* const s = static_cast<Score*>(host().allocate(sizeof(Score)));
-    if (game().computer_player_state(player_number()) == Game::kOutOfBusiness) std::memset(s, 0, sizeof *s);
+    if (game().computer_player_state(player()) == Game::kOutOfBusiness) std::memset(s, 0, sizeof *s);
     else {
         rate_buildings(*this, s->buildings, s->building_points);
         rate_missions(*this, s->missions, s->mission_points);

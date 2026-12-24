@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include "sim/new_list.h"
+#include "sim/restaurant.h"
 #include "sim/rounding.h"
 
 namespace pc2::sim {

@@ -15,6 +15,10 @@ struct City : Object {
     float& rents() { return field<float>(0x8c); }                           // factor
     float& price_level() { return field<float>(0x94); }
     float& wealth() { return field<float>(0x98); }
+    // Midday temperature of a quarter of the year. The original reads the lowest byte of an integer in most places.
+    int8_t noon_temperature(int quarter) { return int8_t(field<int32_t>(size_t(0xa4 + quarter * 4))); }
+    int32_t* music_taste(int music) { return &field<int32_t>(size_t(0xe0 + music * 0x20)); }        // how much every group of guests likes it, 0..8
+    int32_t* furniture_taste(int style) { return &field<int32_t>(size_t(0x200 + style * 0x20)); }   // the same
     int32_t& taste(int32_t kind, int32_t group) { return field<int32_t>(0x280 + size_t((kind - 1) * 8 + group) * 4); } // kind of ingredient, from 1
     int32_t& special() { return field<int32_t>(0x340); }                    // rule of a mission
     static constexpr int kCompanies = 6, kGuestGroups = 8;

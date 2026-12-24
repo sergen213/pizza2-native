@@ -44,14 +44,14 @@ void Influence::set_size(int32_t size_class) { base() = size_class >= 0 && size_
 
 int32_t Influence::radius() {
     int32_t v = int32_t(int64_t(advertising())) + medals() + base();
-    if (company() == game().own_player_company()) {
+    if (company() == game().user_company()) {
         if (game().missions().larger_influence()) v = v * 15 / 10;
         else if (game().missions().small_influence()) v = 120;
     }
     if (company() != -1) {
         const int32_t attraction = std::max(100 - (100 - game().city().official_favour()[company()]) / 3, 0);
         const int32_t reduced = int32_t(int64_t(std::sqrt(attraction * 0.01) * v));
-        v = reduced * (100 + 3 * game().company_or_none(company())->player()->talent(Talent::Salesperson)) / 100;
+        v = reduced * (100 + 3 * game().company_or_none(company())->leader()->talent(Talent::Salesperson)) / 100;
     }
     return base() > 0 && v < 60 ? 60 : std::min(v, 500);
 }
@@ -74,7 +74,7 @@ void Influence::fade() {
 void Influence::count_medals() {
     constexpr int32_t kPoints[] = {30, 40, 20};             // by kind of medal; shared out over its age in years
     medals() = 0;
-    for (Medal* m : items<Medal>(game().company_or_none(company())->player()->medals())) {
+    for (Medal* m : items<Medal>(game().company_or_none(company())->leader()->medals())) {
         const int32_t age = game().clock().year - m->year + 1;
         if (age > 0 && age < 4 && m->kind >= 0 && m->kind < 3) medals() += kPoints[m->kind] / age;
     }

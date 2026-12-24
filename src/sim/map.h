@@ -81,6 +81,7 @@ class Writer;
 
 // A city or a room of a restaurant.
 struct Map : Object {
+    static constexpr uint32_t kBytes = 0x10178;
     Ptr<SpriteLibrary>& library() { return field<Ptr<SpriteLibrary>>(0x04); }
     Ptr<Object>& canvas() { return field<Ptr<Object>>(0x08); }
     int32_t& cell_width() { return field<int32_t>(0x0c); }          // 64 in cities, 16 in rooms
@@ -218,7 +219,7 @@ struct Map : Object {
     void create(SpriteLibrary&, Reader&);           // from a saved game; all fields but the vtable
     void create(SpriteLibrary&, const char* file);  // from Isokarten
     enum class RoomSize : int32_t { Small, Middle, Large, One };
-    enum class Style : int32_t { Simple, Rusty, Modern, Noble };
+    enum class Style : int32_t { Simple, Rusty, Modern, Noble, Bare };
     void apply_style(RoomSize, Style);              // walls and ground of a room
     void destroy();                                 // the fields keep their values
     void load(Reader&);                             // also a file of Isokarten

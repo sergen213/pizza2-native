@@ -156,7 +156,7 @@ void Company::prepare_contest_recipe() {
     City& city = game().city();
     if (contest_recipe()) ports.destroy(contest_recipe().get());
     const auto allocate = [] { return static_cast<Recipe*>(host().allocate(Recipe::kBytes)); };
-    if (number() == game().own_player_company()) {
+    if (number() == game().user_company()) {
         Recipe* const r = allocate();
         r->create(false);
         std::strcpy(r->name(), recipe_ports().group_name(city.contest()[0]));

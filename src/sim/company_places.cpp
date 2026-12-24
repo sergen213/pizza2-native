@@ -53,7 +53,7 @@ Restaurant* Company::restaurant_nearest_to(Building* b) {
     }
     return nearest;
 }
-void Company::menu_changed() { for (Restaurant* r : items<Restaurant>(restaurants())) company_ports().menu_changed(r); }
+void Company::menu_changed() { for (Restaurant* r : items<Restaurant>(restaurants())) r->menu_changed(); }
 
 Warehouse* Company::warehouse_in(Building* b) {
     for (Warehouse* w : items<Warehouse>(warehouses())) if (w->building().get() == b) return w;
@@ -89,12 +89,12 @@ double Company::ingredient_price(City& city, Supplier* supplier) {
         customers.clear();
         for (int32_t i = 0; i < kCompanies; ++i) if (Company* const c = game().company_or_none(i)) c->collect_warehouses(customers, index);
         price = float((double(customers.count) * supplier->rise_per_warehouse + 1.0f) * supplier->price);
-        if (number() == game().own_player_company()) {
+        if (number() == game().user_company()) {
             if (Missions::supplier_of(game().missions().cheap_supplier()) == index) price = float(price * 0.5);
             if (Missions::supplier_of(game().missions().dear_supplier()) == index) price = float(price * 1.5);
         }
     }
-    const float result = float((1.0f - double(player()->talent(Talent::Purchaser)) * 0.03f) * (double(city.price_level()) * price));
+    const float result = float((1.0f - double(leader()->talent(Talent::Purchaser)) * 0.03f) * (double(city.price_level()) * price));
     customers.destroy();
     return result;
 }
@@ -124,7 +124,7 @@ void Company::stop_advertising(Advertising* a, bool remove) {
             ports.redraw(city, b);
             ports.paint_poster(city, false, b, this);
         }
-        if (a->kind() == Advertising::Kind::Restaurant) ports.send_advertiser_home(game().shown_restaurant().get());
+        if (a->kind() == Advertising::Kind::Restaurant) City::call_flyer_boy_home(*game().shown_restaurant());
         ports.set_running(a, false, number());
     }
     if (!remove && a->kind() != Advertising::Kind::Poster) return;

@@ -7,7 +7,7 @@
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/company_ports.h"
-#include "sim/furniture_type.h"
+#include "sim/furniture.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/influence.h"
@@ -38,47 +38,15 @@ struct Ports final : sim::CompanyPorts {
     sim::Game& game() { return sim::game(); }
     addr computer_players() { return at(game().computer_players().get()); }
     addr missions() { return at(&game().missions()); }
-    addr campaign() { return at(game().player(0)->campaign().get()); }
+    addr tasks() { return at(game().player(0)->tasks().get()); }
 
     void destroy(void* o) override { if (o) thiscall(ref<addr>(ref<addr>(at(o))), at(o), {1}); }
     int save_version() override { return ref<int32_t>(kSaveVersion); }
     uint32_t start_year() override { return ref<uint32_t>(kStartYear); }
 
-    void pay(Restaurant* r, sim::Expense e, float amount) override { on(0x477e40, r, e, bits(amount), 0, kAll); }
-    double sales(Restaurant* r, int32_t year, int32_t quarter) override { return number(0x477f50, r, year, quarter); }
-    double income(Restaurant* r, int32_t category, int32_t year, int32_t quarter) override { return number(0x477fe0, r, category, year, quarter); }
-    double expenses(Restaurant* r, int32_t category, int32_t year, int32_t quarter) override { return number(0x478090, r, category, year, quarter); }
-    int32_t staff_rating(Restaurant* r, int32_t group) override { return int32_t(on(0x4787f0, r, group)); }
-    int32_t furniture_rating(Restaurant* r, int32_t group) override { return int32_t(on(0x478be0, r, group)); }
-    int32_t menu_rating(Restaurant* r, int32_t group) override { return int32_t(on(0x478320, r, group)); }
-    int32_t overall_rating(Restaurant* r, int32_t group) override { return int32_t(on(0x47a3b0, r, group, 0)); }
-    int32_t guests(Restaurant* r, int32_t group, int32_t time) override { return int32_t(on(0x47a4f0, r, group, time)); }
-    int32_t guests_last_quarter(Restaurant* r) override { return int32_t(on(0x47a540, r, kAll, kAll)); }
-    int32_t guests_in_quarter(Restaurant* r, int32_t group, int32_t quarter) override { return int32_t(on(0x47a430, r, group, quarter)); }
-    int32_t lured_guests(Restaurant* r) override { return int32_t(on(0x47a820, r, kAll)); }
-    int32_t most_guests(Restaurant* r, int32_t time) override { return int32_t(on(0x47a590, r, time)); }
-    int32_t most_guests_in_a_quarter(Restaurant* r) override { return int32_t(on(0x47a4a0, r)); }
-    double sales_to(Restaurant* r, int32_t group, int32_t time) override { return number(0x47a5d0, r, group, time); }
-    double most_sales(Restaurant* r) override { return number(0x47a620, r); }
-    double fixed_costs(Restaurant* r, int32_t kind, int32_t quarter) override { return number(0x47a670, r, kind, quarter); }
-    double most_fixed_costs(Restaurant* r) override { return number(0x47a7b0, r); }
-    int32_t use_of_capacity(Restaurant* r, int32_t kind, int32_t time) override { return int32_t(on(0x47a850, r, kind, time, 1)); }
-    int32_t most_use_of_capacity(Restaurant* r) override { return int32_t(on(0x47a8e0, r)); }
-    int32_t workers(Restaurant* r, uint32_t profession) override { return int32_t(on(0x47aac0, r, profession)); }
-    void dismiss_manager(Restaurant* r) override {
-        const uint32_t position = on(0x47c370, r, at(r->manager().get()));
-        on(0x47a9d0, r, r->staff().find(int32_t(position)), 0);
-    }
-    void menu_changed(Restaurant* r) override { on(0x47ee50, r); }
-    void work_hour(Restaurant* r, int32_t hour) override { on(0x4773a0, r, hour); }
-    void close_quarter(Restaurant* r, bool year_ends) override { on(0x477850, r, year_ends); }
-    void load(Restaurant* r, sim::Reader& in, Company* owner) override { on(0x477000, r, stream_of(in), at(owner)); }
-    void save(Restaurant* r, sim::Writer& out) override { on(0x47b9e0, r, stream_of(out)); }
-
     void create_advertising(sim::Advertising* a, sim::Advertising::Kind kind) override { on(0x50f630, a); on(0x50fb40, a, kind); }
     void set_running(sim::Advertising* a, bool running, int32_t company) override { on(0x50fb70, a, running, company); }
     int32_t effect_on_group(sim::Advertising* a, int32_t company, int32_t group) override { return int32_t(on(0x50f870, a, company, group)); }
-    void send_advertiser_home(Restaurant* r) override { call(0x4d5580, {at(r)}); }
     void warn_of_bad_advertising() override {
         constexpr uint32_t kThisWarning = 2;
         if (on(0x48c000, &game(), kThisWarning)) return;
@@ -120,10 +88,10 @@ struct Ports final : sim::CompanyPorts {
         for (const uint32_t kind : {kEarnMoney, kEarnMoneyInTime}) thiscall(0x503250, missions(), {kind, kAll});
         for (const uint32_t kind : {kEarnMoney, kEarnMoneyInTime}) thiscall(0x502f10, missions(), {kind, uint32_t(amount), kAll});
     }
-    void count_quarter_for_campaign() override { thiscall(0x4f5fc0, campaign()); }
+    void count_quarter_for_campaign() override { thiscall(0x4f5fc0, tasks()); }
     void count_protection_for_campaign(int32_t amount) override {
-        constexpr int32_t kGoal = sim::Campaign::kProtectionMoney;
-        thiscall(0x4f5f70, campaign(), {uint32_t(kGoal), uint32_t(game().player(0)->campaign()->progress()[kGoal] + amount)});
+        constexpr int32_t kGoal = sim::Player::Tasks::kProtectionMoney;
+        thiscall(0x4f5f70, tasks(), {uint32_t(kGoal), uint32_t(game().player(0)->tasks()->progress(kGoal) + amount)});
     }
     void lose_campaign() override { call(0x4f6b50); }
     void end_own_game() override { thiscall(0x528190, ref<addr>(kMenu), {0xfffe797d, 0}); }
@@ -218,14 +186,14 @@ struct Ports final : sim::CompanyPorts {
 void load(Call& c) { FileReader in(c.args[0]); c.r.eax = at(ref<Company>(c.r.ecx).load(in)); }
 void read(Call& c) { FileReader in(c.args[0]); ref<Company>(c.r.ecx).read(in); }
 void save(Call& c) { FileWriter out(c.args[0]); ref<Company>(c.r.ecx).save(out); }
-void load_statement(Call& c) {
-    auto& s = ref<sim::Statement>(c.r.ecx);
+void load_account(Call& c) {
+    auto& s = ref<sim::Account>(c.r.ecx);
     if (c.args[0]) { FileReader in(c.args[0]); s.load(in); }
-    else s.vtable = sim::host().vtable(sim::Class::Statement);
+    else s.vtable() = sim::host().vtable(sim::Class::Account);
     c.r.eax = c.r.ecx;
 }
-void read_statement(Call& c) { FileReader in(c.args[0]); ref<sim::Statement>(c.r.ecx).read(in); }
-void save_statement(Call& c) { FileWriter out(c.args[0]); ref<sim::Statement>(c.r.ecx).write(out); }
+void read_account(Call& c) { FileReader in(c.args[0]); ref<sim::Account>(c.r.ecx).read(in); }
+void save_account(Call& c) { FileWriter out(c.args[0]); ref<sim::Account>(c.r.ecx).save(out); }
 void load_influence(Call& c) { FileReader in(c.args[0]); c.r.eax = at(ref<sim::Influence>(c.r.ecx).load(in)); }
 void read_influence(Call& c) { FileReader in(c.args[0]); ref<sim::Influence>(c.r.ecx).read(in); }
 void save_influence(Call& c) { FileWriter out(c.args[0]); ref<sim::Influence>(c.r.ecx).save(out); }
@@ -238,21 +206,21 @@ void create_ingredients(Call& c) { sim::create_ingredients(ref<sim::Game>(c.r.ec
 void furniture_of_sprite(Call& c) { c.r.eax = at(sim::furniture_type_of(int32_t(c.args[0]))); }
 
 constexpr Replacement kFunctions[] = {
-    {0x401000, "load statement", {0x8b, 0x44, 0x24, 0x04, 0x56}, load_statement, 4, true},
-    native<&sim::Statement::create>(0x401040, "statement of a company", {0x53, 0x55, 0x8b, 0xd9, 0x56}),
-    native<&sim::Statement::create_for_restaurant>(0x4010f0, "statement of a restaurant", {0x53, 0x56, 0x8b, 0xf1, 0x57}),
-    native<&sim::Statement::total_income>(0x401150, "all income of a statement", {0xd9, 0x05, 0xe4, 0xc2, 0x55}),
-    native<&sim::Statement::total_expenses>(0x401170, "all expenses of a statement", {0xd9, 0x05, 0xe4, 0xc2, 0x55}),
-    {0x401190, "read statement", {0x56, 0x8b, 0xf1, 0x57, 0x8b}, read_statement, 4, true},
-    {0x401200, "save statement", {0x56, 0x8b, 0xf1, 0x57, 0x8b}, save_statement, 4, true},
+    {0x401000, "load account", {0x8b, 0x44, 0x24, 0x04, 0x56}, load_account, 4, true},
+    native<&sim::Account::create_for>(0x401040, "create account of a company", {0x53, 0x55, 0x8b, 0xd9, 0x56}),
+    native<&sim::Account::create>(0x4010f0, "create account", {0x53, 0x56, 0x8b, 0xf1, 0x57}),
+    native<&sim::Account::total_income>(0x401150, "all income of an account", {0xd9, 0x05, 0xe4, 0xc2, 0x55}),
+    native<&sim::Account::total_expenses>(0x401170, "all expenses of an account", {0xd9, 0x05, 0xe4, 0xc2, 0x55}),
+    {0x401190, "read account", {0x56, 0x8b, 0xf1, 0x57, 0x8b}, read_account, 4, true},
+    {0x401200, "save account", {0x56, 0x8b, 0xf1, 0x57, 0x8b}, save_account, 4, true},
     native<&Company::create>(0x4dd6b0, "create company", {0x6a, 0xff, 0x68, 0xf8, 0x92}),
     native<&Company::destroy_and_free>(0x4dd8d0, "delete company", {0x56, 0x8b, 0xf1, 0xe8, 0xb8}),
     native<&Company::start_campaign>(0x4dd8f0, "first recipes of a company", {0x6a, 0xff, 0x68, 0x31, 0x93}),
     native<&Company::add_restaurant>(0x4ddb80, "add restaurant", {0x64, 0xa1, 0x00, 0x00, 0x00}),
     native<&Company::remove_restaurant>(0x4ddc10, "remove restaurant", {0x53, 0x55, 0x56, 0x57, 0x8b}),
     native<&Company::remove_warehouse>(0x4ddca0, "remove warehouse", {0x8b, 0x44, 0x24, 0x04, 0x81}),
-    native<&Company::player>(0x4ddcc0, "player of a company", {0x8b, 0x41, 0x4c, 0x8b, 0x0d}, false),
-    native<&Company::statement>(0x4ddce0, "statement of a quarter", {0x53, 0x55, 0x8b, 0xa9, 0x78}, false),
+    native<&Company::leader>(0x4ddcc0, "leader of a company", {0x8b, 0x41, 0x4c, 0x8b, 0x0d}, false),
+    native<&Company::account>(0x4ddce0, "account of a quarter", {0x53, 0x55, 0x8b, 0xa9, 0x78}, false),
     native<&Company::menu_changed>(0x4ddd20, "menu changed", {0x56, 0x57, 0x8b, 0xf9, 0x33}),
     native<&Company::remove_recipe>(0x4ddd60, "remove recipe", {0x51, 0x53, 0x55, 0x56, 0x57}),
     native<&Company::recipes_on_menu>(0x4ddde0, "recipes on the menu", {0x51, 0x55, 0x8b, 0xa9, 0x24}),
@@ -268,8 +236,8 @@ constexpr Replacement kFunctions[] = {
     native<&Company::guests_in_quarter>(0x4de210, "guests by group and quarter", {0x8b, 0x44, 0x24, 0x0c, 0x53}),
     native<&Company::sales>(0x4de280, "sales by group and time", {0x51, 0x8b, 0x44, 0x24, 0x10}),
     native<&Company::most_sales>(0x4de300, "most sales", {0x51, 0x53, 0x8b, 0xd9, 0x8b}),
-    native<&Company::most_dish_sales>(0x4de360, "most sales of a dish", {0x83, 0xec, 0x14, 0xa1, 0x70}),
-    native<&Company::dish_sales>(0x4de470, "sales of a dish", {0x51, 0x8b, 0x44, 0x24, 0x10}),
+    native<&Company::most_sales_in_a_quarter>(0x4de360, "most sales in a quarter", {0x83, 0xec, 0x14, 0xa1, 0x70}),
+    native<&Company::sales_in_quarter>(0x4de470, "sales by group and quarter", {0x51, 0x8b, 0x44, 0x24, 0x10}),
     native<&Company::fixed_costs>(0x4de4f0, "fixed costs", {0x51, 0x8b, 0x44, 0x24, 0x10}),
     native<&Company::most_fixed_costs>(0x4de570, "highest fixed costs", {0x51, 0x53, 0x8b, 0xd9, 0x8b}),
     native<&Company::use_of_capacity>(0x4de600, "use of capacity", {0x8b, 0x44, 0x24, 0x0c, 0x53}),
@@ -278,10 +246,10 @@ constexpr Replacement kFunctions[] = {
     native<&Company::built_restaurants>(0x4de710, "own buildings", {0x55, 0x56, 0x57, 0x8b, 0xf9}),
     native<&Company::close_quarter>(0x4de760, "company at the end of a quarter", {0x6a, 0xff, 0x68, 0xdb, 0x93}),
     native<&Company::add_score>(0x4dec10, "points of a quarter", {0x51, 0x56, 0x57, 0x8b, 0xf1}),
-    native<&Company::open_statement>(0x4e0170, "open statement", {0x6a, 0xff, 0x68, 0xfb, 0x93}),
+    native<&Company::open_account>(0x4e0170, "open account", {0x6a, 0xff, 0x68, 0xfb, 0x93}),
     native<&Company::work_hour>(0x4e0200, "hour of a company", {0x55, 0x8b, 0xec, 0x83, 0xe4}),
     native<&Company::workers>(0x4e0830, "workers of a profession", {0x53, 0x56, 0x57, 0x8b, 0xf9}),
-    native<&Company::statement_name>(0x4e0880, "restaurant name of a quarter", {0x51, 0x8b, 0x91, 0x78, 0x01}),
+    native<&Company::account_name>(0x4e0880, "restaurant name of a quarter", {0x51, 0x8b, 0x91, 0x78, 0x01}),
     native<&Company::income_with_restaurants>(0x4e0920, "income with restaurants", {0x51, 0xd9, 0x05, 0xe4, 0xc2}),
     native<&Company::income>(0x4e09e0, "income", {0x83, 0xec, 0x08, 0x8b, 0x81}),
     native<&Company::expenses>(0x4e0aa0, "expenses", {0x83, 0xec, 0x08, 0x8b, 0x81}),
@@ -356,9 +324,9 @@ constexpr Replacement kFunctions[] = {
     native<&Company::lose_attraction>(0x4e3f50, "lose attraction", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
     native<&sim::FurnitureType::price>(0x4e4060, "price of furniture", {0x55, 0x8b, 0xec, 0x83, 0xe4}),
     native<&sim::FurnitureType::get_size>(0x4e4160, "size of furniture", {0x8b, 0x54, 0x24, 0x04, 0x8b}),
-    native<&sim::FurnitureType::directions>(0x4e4180, "directions of furniture", {0x33, 0xc0, 0x83, 0xc1, 0x78}),
-    native<&sim::FurnitureType::sprites_of>(0x4e41a0, "sprites of a direction", {0x8b, 0x54, 0x24, 0x04, 0x33}),
-    native<&sim::FurnitureType::position_of_sprite>(0x4e42c0, "position of a sprite", {0x8b, 0x54, 0x24, 0x08, 0x56}),
+    native<&sim::FurnitureType::variants>(0x4e4180, "variants of furniture", {0x33, 0xc0, 0x83, 0xc1, 0x78}),
+    native<&sim::FurnitureType::directions>(0x4e41a0, "directions of a variant", {0x8b, 0x54, 0x24, 0x04, 0x33}),
+    native<&sim::FurnitureType::direction_of>(0x4e42c0, "direction of a sprite", {0x8b, 0x54, 0x24, 0x08, 0x56}),
     {0x4e4140, "furniture of a sprite", {0x8b, 0x44, 0x24, 0x04, 0x85}, furniture_of_sprite, 0, true},   // the caller removes the argument
     {0x4e41c0, "create furniture types", {0x83, 0xec, 0x10, 0x89, 0x4c}, create_furniture, 0, true},
     native<&sim::Influence::create>(0x4e42f0, "create influence", {0x8b, 0x44, 0x24, 0x04, 0x56}),

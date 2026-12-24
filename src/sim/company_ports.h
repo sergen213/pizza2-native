@@ -4,7 +4,7 @@
 #include <functional>
 #include "sim/advertising.h"
 #include "sim/person.h"
-#include "sim/statement.h"
+#include "sim/account.h"
 #include "sim/stream.h"
 
 namespace pc2::sim {
@@ -21,47 +21,17 @@ enum class Text { Blank, Overdrawn, OverdrawnWarning, OverdrawnLastWarning, Atta
 enum class Window { Main, Info };
 enum class Notice { MoneyChanged, MenuChanged, SupplyChanged, CompanyChanged, OwnCompanyChanged };
 
-// What companies need from parts of the game that are not native yet. A quarter, year or category may be kAny.
+// What companies need from parts of the game that are not native yet. A quarter, year or category may be kAll.
 class CompanyPorts {
 public:
     virtual void destroy(void* object) = 0;                             // of any class of the original; nullptr is allowed
     virtual int save_version() = 0;                                     // of the game that is being loaded
     virtual uint32_t start_year() = 0;
 
-    // Restaurants
-    virtual void pay(Restaurant*, Expense, float amount) = 0;
-    virtual double sales(Restaurant*, int32_t year, int32_t quarter) = 0;       // income of all dishes
-    virtual double income(Restaurant*, int32_t category, int32_t year, int32_t quarter) = 0;
-    virtual double expenses(Restaurant*, int32_t category, int32_t year, int32_t quarter) = 0;
-    virtual int32_t staff_rating(Restaurant*, int32_t group) = 0;               // percent
-    virtual int32_t furniture_rating(Restaurant*, int32_t group) = 0;
-    virtual int32_t menu_rating(Restaurant*, int32_t group) = 0;
-    virtual int32_t overall_rating(Restaurant*, int32_t group) = 0;
-    virtual int32_t guests(Restaurant*, int32_t group, int32_t time) = 0;
-    virtual int32_t guests_last_quarter(Restaurant*) = 0;
-    virtual int32_t guests_in_quarter(Restaurant*, int32_t group, int32_t quarter) = 0;
-    virtual int32_t lured_guests(Restaurant*) = 0;
-    virtual int32_t most_guests(Restaurant*, int32_t time) = 0;
-    virtual int32_t most_guests_in_a_quarter(Restaurant*) = 0;
-    virtual double sales_to(Restaurant*, int32_t group, int32_t time) = 0;
-    virtual double most_sales(Restaurant*) = 0;
-    virtual double fixed_costs(Restaurant*, int32_t kind, int32_t quarter) = 0;
-    virtual double most_fixed_costs(Restaurant*) = 0;
-    virtual int32_t use_of_capacity(Restaurant*, int32_t kind, int32_t time) = 0;
-    virtual int32_t most_use_of_capacity(Restaurant*) = 0;
-    virtual int32_t workers(Restaurant*, uint32_t profession) = 0;
-    virtual void dismiss_manager(Restaurant*) = 0;
-    virtual void menu_changed(Restaurant*) = 0;
-    virtual void work_hour(Restaurant*, int32_t hour) = 0;
-    virtual void close_quarter(Restaurant*, bool year_ends) = 0;
-    virtual void load(Restaurant*, Reader&, Company*) = 0;
-    virtual void save(Restaurant*, Writer&) = 0;
-
     // Advertising
     virtual void create_advertising(Advertising*, Advertising::Kind) = 0;
     virtual void set_running(Advertising*, bool, int32_t company) = 0;
     virtual int32_t effect_on_group(Advertising*, int32_t company, int32_t group) = 0;
-    virtual void send_advertiser_home(Restaurant*) = 0;
     virtual void warn_of_bad_advertising() = 0;                                 // unless that message is open
     virtual void load(Advertising*, Reader&) = 0;
     virtual void save(Advertising*, Writer&) = 0;

@@ -1,7 +1,7 @@
 #pragma once
 #include "sim/list.h"
 #include "sim/person.h"
-#include "sim/statement.h"
+#include "sim/account.h"
 
 namespace pc2::sim {
 struct Advertising;
@@ -23,11 +23,12 @@ enum class Trait : int32_t { Success, Strength, Health };               // what 
 
 struct Company : Object {
     static constexpr uint32_t kBytes = 0x1f0;
+    static constexpr double kMostMoney = 999'999'999.0;
     static constexpr int kMostLevel = 3;                                // of guards, thugs and gangsters
 
     char* name() { return &field<char>(0x08); }                         // 64 characters
     int32_t& number() { return field<int32_t>(0x48); }
-    int32_t& player_number() { return field<int32_t>(0x4c); }
+    int32_t& player() { return field<int32_t>(0x4c); }
     int32_t& contest_entry() { return field<int32_t>(0x50); }           // -1: takes no part
     int32_t& contests_won() { return field<int32_t>(0x54); }
     int32_t& contests_started() { return field<int32_t>(0x58); }
@@ -47,18 +48,18 @@ struct Company : Object {
     int32_t* protection_hours() { return &field<int32_t>(0xcc); }
     int32_t& missions_achieved() { return field<int32_t>(0xfc); }
     int32_t& missions_failed() { return field<int32_t>(0x100); }
-    double& cash() { return field<double>(0x108); }
+    double& money() { return field<double>(0x108); }
     List& recipes() { return field<List>(0x110); }
     List& advertising() { return field<List>(0x12c); }
     List& restaurants() { return field<List>(0x148); }
-    List& statements() { return field<List>(0x164); }
+    List& accounts() { return field<List>(0x164); }
     List& warehouses() { return field<List>(0x180); }
     List& scores() { return field<List>(0x19c); }
     List& staff() { return field<List>(0x1b8); }                        // of Henchman
     Ptr<Recipe>& contest_recipe() { return field<Ptr<Recipe>>(0x1d4); }
     Ptr<Building>& headquarters() { return field<Ptr<Building>>(0x1d8); }
     uint32_t& colour() { return field<uint32_t>(0x1dc); }
-    int32_t& overdrawn_hours() { return field<int32_t>(0x1e8); }
+    int32_t& hours_in_debt() { return field<int32_t>(0x1e8); }
 
     static constexpr uint16_t kInventsRecipes = 0x10, kChoosesMenu = 0x20;
 
@@ -71,25 +72,25 @@ struct Company : Object {
     Company* destroy_and_free(bool free);                               // for virtual calls
     void start_campaign();                                              // first recipes, of a computer player also restaurants
     void go_bankrupt(bool for_good);
-    Player* player();
+    Player* leader();
     int32_t colour_index();                                             // 7: none of the usual ones
     int32_t level();                                                    // of the headquarters, 0: none
     void lose_attraction();                                             // a fifth of it
 
     // --- Money: company_money.cpp
-    // The statement of a quarter, or nullptr.
-    Statement* statement(int32_t quarter);
-    void open_statement();
+    // The account of a quarter, or nullptr.
+    Account* account(int32_t quarter);
+    void open_account();
     // False, and nothing is paid, when only_with_cover is set and the money is not there. Otherwise cash may become negative.
     bool pay(Expense, float amount, bool only_with_cover, int32_t quarter);
     void earn(Income, float amount, int32_t quarter, bool silent);      // silent: does not count for missions
     void forget_overdraft();                                            // when there is money again
     double income(int32_t category, int32_t year, int32_t quarter);
     double expenses(int32_t category, int32_t year, int32_t quarter);
-    double profit(int32_t year, int32_t quarter);                       // of the statements
+    double profit(int32_t year, int32_t quarter);                       // of the accounts
     double profit_of_last_year();                                       // of the restaurants, over four quarters
     double income_with_restaurants(int32_t category, int32_t quarter);
-    char* statement_name(int32_t category, int32_t year, int32_t quarter);  // a restaurant's name at that time
+    char* account_name(int32_t category, int32_t year, int32_t quarter);  // a restaurant's name at that time
     void close_quarter(bool year_ends);
     void close_year(int32_t year);
     void add_score();
@@ -147,8 +148,8 @@ struct Company : Object {
     int32_t guests_in_quarter(int32_t group, int32_t quarter, Restaurant*);
     double sales(int32_t group, int32_t time, Restaurant*);
     double most_sales(Restaurant*);
-    double most_dish_sales(Restaurant*);
-    double dish_sales(int32_t dish, int32_t quarter, Restaurant*);
+    double most_sales_in_a_quarter(Restaurant*);
+    double sales_in_quarter(int32_t group, int32_t quarter, Restaurant*);
     double fixed_costs(int32_t kind, int32_t quarter, Restaurant*);
     double most_fixed_costs(Restaurant*);
     int32_t use_of_capacity(int32_t kind, int32_t time, Restaurant*);
@@ -163,7 +164,7 @@ struct Company : Object {
     void lose(int32_t person);                                          // somebody who is gone, without sending him home
     void forget_employee(int32_t person);
     Henchman* henchman(Person*);
-    int32_t available(int32_t kind);                                    // not in prison or hospital; kAny
+    int32_t available(int32_t kind);                                    // not in prison or hospital; kAll
     int32_t available_away(int32_t kind);                               // and standing somewhere else than at the headquarters
     int32_t idle(Role);                                           // waiting in the street
     Henchman* find_idle(Role);

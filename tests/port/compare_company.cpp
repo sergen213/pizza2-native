@@ -7,7 +7,7 @@
 #include "sim/city.h"
 #include "sim/company.h"
 #include "sim/employee.h"
-#include "sim/furniture_type.h"
+#include "sim/furniture.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/influence.h"
@@ -62,7 +62,7 @@ void employ_people() {
         auto* const p = sim::from_address<sim::Person>(game.people().find(i, &id));
         if (dice(3) == 0) continue;
         Company* const c = everybody[dice(everybody.size())];
-        p->company() = c->number();
+        p->hired_by() = c->number();
         p->job() = kTasks[dice(std::size(kTasks))];
         p->health() = int32_t(dice(101));
         if (dice(5) == 0) { p->role() = Role::Punk; if (!houses.empty()) p->building() = houses[dice(houses.size())]; continue; }
@@ -90,18 +90,18 @@ void invent_past(std::mt19937& engine) {
     };
     std::vector<sim::Building*> walls;
     for (sim::Building* b : sim::items<sim::Building>(city.buildings())) if (b->type() == sim::BuildingType::Poster && b->influence()) walls.push_back(b);
-    const auto fill_statements = [&](const sim::List& l) {
-        for (sim::Statement* s : sim::items<sim::Statement>(l)) {
-            for (float& v : s->income) v = float(number(0, 90'000)) / 7;
-            for (float& v : s->expenses) v = float(number(0, 90'000)) / 7;
+    const auto fill_accounts = [&](const sim::List& l) {
+        for (sim::Account* s : sim::items<sim::Account>(l)) {
+            for (int i = 0; i < sim::kIncomes; ++i) s->income()[i] = float(number(0, 90'000)) / 7;
+            for (int i = 0; i < sim::kExpenses; ++i) s->expenses()[i] = float(number(0, 90'000)) / 7;
         }
     };
     const int32_t quarter = sim::game().quarter();
     for (Company* c : companies()) {
-        fill_statements(c->statements());
+        fill_accounts(c->accounts());
         for (Restaurant* r : sim::items<Restaurant>(c->restaurants())) {
             r->is_built() = uint8_t(number(0, 1));
-            fill_statements(r->field<sim::List>(0x14e4));
+            fill_accounts(r->accounts());
             fill(r, 0x44, 0x2cc, false);                // guests by group and time, today and yesterday
             fill(r, 0x2cc, 0x554, true);                // sales
             fill(r, 0x554, 0x14a8, false);              // guests by day, lost guests, use of capacity
@@ -140,8 +140,8 @@ void vary_companies(uint32_t seed) {
         city.mayor_donations()[c->number()] = number(0, 5000);
         city.official_favour()[c->number()] = number(-250, 250);
         c->guard_level() = number(1, 3); c->thug_level() = number(1, 3); c->gangster_level() = number(1, 3);
-        c->player()->learned_talents()[number(0, 5)] = number(0, 3);
-        c->overdrawn_hours() = number(0, 60);
+        c->leader()->learned_talents()[number(0, 5)] = number(0, 3);
+        c->hours_in_debt() = number(0, 60);
         for (int i = 0; i < sim::kCompanies; ++i) {
             c->protects()[i] = sim::game().company_or_none(i) && i != c->number() && number(0, 1);
             c->protection_price()[i] = number(0, 9000);
@@ -157,7 +157,7 @@ void vary_companies(uint32_t seed) {
 class CompanyCompare : public Compare {
 protected:
     void on(const std::string& save, const std::function<void(FunctionTest&)>& work) {
-        const Installed native([] { port::install_recipes(); install_all(port::company_functions()); });
+        const Installed native([] { port::install_recipes(); port::install_restaurant(); install_all(port::company_functions()); });
         ASSERT_NO_FATAL_FAILURE(load(save));
         on_guest([&] {
             FunctionTest test(native, port::company_functions());
@@ -241,6 +241,8 @@ std::vector<Step> questions() {
 }
 // Totals of the flavours, a variable of the original that nothing else reads.
 const CompareOptions kIgnoreFlavourTotals{.ignore = {{0x57dfc0, 28}}};
+// How often the locks of the lists and of the heap were taken: the original's rating of a menu makes more lists than the native one.
+const CompareOptions kRatesMenus{.ignore = {{0x579b04, 8}, {0x585798, 8}}};
 } // namespace
 
 struct SaveTest : CompanyCompare, testing::WithParamInterface<const char*> {};
@@ -268,7 +270,7 @@ TEST_F(CompanyCompare, Money) {
     on("third-quarter.piz", [](FunctionTest& test) {
         const uint32_t now = uint32_t(sim::game().quarter());
         for (const int32_t busy : {0, 1}) for (const double cash : {5000.0, 0.0, -300.25, 999'999'990.0}) for (Company* c : companies()) {
-            const auto prepare = [=] { sim::game().busy() = busy; c->cash() = cash; c->overdrawn_hours() = 7; };
+            const auto prepare = [=] { sim::game().loading() = busy; c->money() = cash; c->hours_in_debt() = 7; };
             std::vector<Step> steps{does(0x4e3be0, c), does(0x4ddcc0, c, {}, Result::Whole)};
             for (const float amount : {0.0f, 1234.56f, 5000.0f, 5000.5f, -77.7f}) for (const uint32_t quarter : {kAny, now - 1, now + 5}) for (const uint32_t yes : {0u, 1u}) {
                 steps.push_back(does(0x4e0b60, c, {3 + yes, port::bits(amount), yes, quarter}, Result::Byte));
@@ -280,7 +282,7 @@ TEST_F(CompanyCompare, Money) {
         test.expect_effect({does(0x4e0b60, sim::game().company_or_none(0), {1, port::bits(1.1f), 0, kAny})});
         test.expect_effect({does(0x4e0c40, sim::game().company_or_none(0), {1, port::bits(1.1f), kAny, 1})});
         test.expect_effect({does(0x4e0170, sim::game().company_or_none(0))});
-        test.expect_effect({does(0x4e3be0, sim::game().company_or_none(0))}, [] { sim::game().company_or_none(0)->overdrawn_hours() = 7; });
+        test.expect_effect({does(0x4e3be0, sim::game().company_or_none(0))}, [] { sim::game().company_or_none(0)->hours_in_debt() = 7; });
     });
 }
 
@@ -294,7 +296,7 @@ TEST_P(SaveTest, HourOfACompany) {
                 std::mt19937 engine(seed);
                 sim::host().random_state() = seed * 7919;
                 constexpr int32_t kOverdrawn[] = {0, 22, 23, 34, 35, 47};
-                if (engine() % 2) { c->cash() = -1000.0 * (engine() % 9000); c->overdrawn_hours() = kOverdrawn[engine() % 6]; }
+                if (engine() % 2) { c->money() = -1000.0 * (engine() % 9000); c->hours_in_debt() = kOverdrawn[engine() % 6]; }
                 c->automatic() = uint16_t(engine() % 4 * 0x10);
                 for (Company* any : companies()) for (sim::Advertising* a : sim::items<sim::Advertising>(any->advertising())) {
                     a->running() = engine() % 4 != 0;
@@ -311,7 +313,7 @@ TEST_P(SaveTest, HourOfACompany) {
 TEST_F(CompanyCompare, LastHourOfACompany) {
     on("third-quarter.piz", [](FunctionTest& test) {
         for (Company* c : companies()) for (uint32_t seed = 1; seed <= 3; ++seed)
-            test.compare({does(0x4e0200, c, {5, 2, 2000})}, [=] { busy_companies(seed)(); c->cash() = -5e6; c->overdrawn_hours() = 48; });
+            test.compare({does(0x4e0200, c, {5, 2, 2000})}, [=] { busy_companies(seed)(); c->money() = -5e6; c->hours_in_debt() = 48; });
     });
 }
 
@@ -324,7 +326,7 @@ TEST_P(SaveTest, EndOfAQuarter) {
                 ++sim::game().clock().days;
                 sim::game().clock().year = uint16_t(sim::game().clock().year + year_ends);
             };
-            test.compare({does(0x4e0170, c), does(0x4de760, c, {year_ends}), does(0x4dec10, c)}, prepare);
+            test.compare({does(0x4e0170, c), does(0x4de760, c, {year_ends}), does(0x4dec10, c)}, prepare, kRatesMenus);
         }
         Company* const c = sim::game().company_or_none(0);
         test.expect_effect({does(0x4dec10, c)});
@@ -504,13 +506,13 @@ TEST_P(SaveTest, OpeningAndClosingRestaurants) {
         }
     });
 }
-TEST_P(SaveTest, Statements) {
+TEST_P(SaveTest, Accounts) {
     on(GetParam(), [](FunctionTest& test) {
         const MemoryFile file;
-        const auto fresh = guest::ptr(guest::alloc(sizeof(sim::Statement)));
+        const auto fresh = guest::ptr(guest::alloc(sizeof(sim::Account)));
         std::vector<Step> steps;
         for (Company* c : companies()) {
-            for (sim::Statement* s : all<sim::Statement>(c->statements())) {
+            for (sim::Account* s : all<sim::Account>(c->accounts())) {
                 steps.push_back(does(0x401150, s, {}, Result::Float));
                 steps.push_back(does(0x401170, s, {}, Result::Float));
                 steps.push_back(does(0x401200, s, {file.stream}));
@@ -522,10 +524,10 @@ TEST_P(SaveTest, Statements) {
         test.compare(steps);
         test.compare({does(0x4010f0, fresh, {5, 2004}, Result::Whole)});
         test.compare({does(0x401000, fresh, {0}, Result::Whole)});
-        test.compare({does(0x401200, companies()[0]->statements().at<sim::Statement>(0), {file.stream}), does(0x401190, fresh, {file.stream})});
+        test.compare({does(0x401200, companies()[0]->accounts().at<sim::Account>(0), {file.stream}), does(0x401190, fresh, {file.stream})});
         test.expect_effect({does(0x401040, fresh, {3, 2001, at(companies()[0])})});
         test.expect_effect({does(0x4010f0, fresh, {5, 2004})});
-        for (const guest::addr f : {0x401200u}) test.expect_effect({does(f, companies()[0]->statements().at<sim::Statement>(0), {file.stream})});
+        for (const guest::addr f : {0x401200u}) test.expect_effect({does(f, companies()[0]->accounts().at<sim::Account>(0), {file.stream})});
     });
 }
 
@@ -535,10 +537,10 @@ TEST_F(CompanyCompare, FurnitureAndIngredients) {
         std::vector<Step> steps;
         const auto wide = guest::alloc(8);
         for (sim::FurnitureType* t : all<sim::FurnitureType>(game.furniture_types())) {
-            for (Company* c : companies()) steps.push_back(does(0x4e4060, t, {at(c->player())}, Result::Float));
+            for (Company* c : companies()) steps.push_back(does(0x4e4060, t, {at(c->leader())}, Result::Float));
             steps.push_back(does(0x4e4160, t, {wide, wide + 4}));
             steps.push_back(does(0x4e4180, t, {}, Result::Whole));
-            for (uint32_t d = 0; d < 8; ++d) { steps.push_back(does(0x4e41a0, t, {d}, Result::Whole)); for (const int s : {0, 3}) steps.push_back(does(0x4e42c0, t, {uint32_t(t->sprites(0)[s]), d}, Result::Whole)); }
+            for (uint32_t d = 0; d < 8; ++d) { steps.push_back(does(0x4e41a0, t, {d}, Result::Whole)); for (const int s : {0, 3}) steps.push_back(does(0x4e42c0, t, {uint32_t(t->tiles(0)[s]), d}, Result::Whole)); }
         }
         for (uint32_t s = kAny; s != 2502; ++s) steps.push_back({0x4e4140, 0, {s}, Result::Whole});
         for (int i = 0; i < sim::kIngredients; ++i) for (int k = 0; k < 5; ++k)
@@ -552,7 +554,7 @@ TEST_F(CompanyCompare, FurnitureAndIngredients) {
         test.expect_effect({does(0x4e4930, &game)});
         for (int32_t category = -1; category <= 13; ++category) {
             auto* const t = game.furniture_types().at<sim::FurnitureType>(3);
-            test.compare({does(0x4e4060, t, {at(companies()[0]->player())}, Result::Float)}, [=] { t->category() = category; t->price_factor() = category - 5.37; });
+            test.compare({does(0x4e4060, t, {at(companies()[0]->leader())}, Result::Float)}, [=] { t->kind() = category; t->oven_size() = category - 5.37; });
         }
     });
 }
