@@ -1,17 +1,19 @@
 #include <algorithm>
 #include <utility>
 #include "sim/city.h"
-#include "sim/city_ports.h"
+#include "sim/city_work_ports.h"
+#include "sim/company.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/ingredient.h"
 
 namespace pc2::sim {
 namespace {
+constexpr int kKinds = kIngredientKinds - 1;        // without dough
 constexpr int32_t kInFashion = 1, kOutOfFashion = -1, kMostInFashion = 2;
 // Makes one entry fashionable. When there are two already, the first of them goes out.
-void set_fashion(int32_t* entry[kIngredientKinds], int32_t& chosen) {
-    int32_t** const end = entry + kIngredientKinds;
+void set_fashion(int32_t* entry[kKinds], int32_t& chosen) {
+    int32_t** const end = entry + kKinds;
     const auto fashionable = [](const int32_t* e) { return *e == kInFashion; };
     if (std::count_if(entry, end, fashionable) >= kMostInFashion) **std::find_if(entry, end, fashionable) = 0;
     chosen = kInFashion;
@@ -23,8 +25,8 @@ void set_fashion(int32_t* entry[kIngredientKinds], int32_t& chosen) {
 int32_t& City::trend_of(int32_t kind) { return field<int32_t>(0xc8 + size_t(kind) * 4); }
 
 int32_t City::trend_appeal(uint8_t ingredient) {
-    Ingredient* const i = game().ingredients()[ingredient].get();
-    if (!i || i->kind() < 1 || i->kind() > kIngredientKinds) return 0;
+    Ingredient* const i = game().ingredient(ingredient).get();
+    if (!i || i->kind() < 1 || i->kind() > kKinds) return 0;
     const int32_t trend = trend_of(i->kind());
     return trend == kOutOfFashion ? -40 : trend ? 40 : 0;
 }
@@ -46,7 +48,7 @@ int32_t City::appeal(bool completely, uint8_t group, Ingredient& i, int32_t& tre
     default: break;
     }
     constexpr int32_t kPercentOfPrice[kGuestGroups] = {500, 500, 500, 500, 300, 200, 300, 500}; // what a kilogram may cost
-    if (city_ports().best_pizza_price(*this, group) / (kPercentOfPrice[group] * 0.01) < i.price()) sum -= 1000;
+    if (city_work_ports().best_pizza_price(*this, group) / (kPercentOfPrice[group] * 0.01) < i.price()) sum -= 1000;
     return sum;
 }
 int32_t City::kind_appeal(int32_t group, int32_t kind) {
@@ -62,7 +64,7 @@ int32_t City::style_taste(int32_t group, int32_t style) {
 
 void City::adopt_favourites(int32_t company) {
     int32_t first, second;
-    city_ports().favourite_ingredients(*game().company(company), first, second);
+    city_work_ports().favourite_ingredients(*game().company_or_none(company), first, second);
     for (auto& group : favourites()) {
         group[0] = group[2];
         group[1] = first;
@@ -82,15 +84,15 @@ void City::raise_favourite(int32_t group, int32_t ingredient) {
 }
 
 void City::new_trend(int32_t company) {
-    const int32_t kind = company == kNobody ? int32_t(random().in_range(0, kIngredientKinds - 1)) : city_ports().favourite_kind(*game().company(company));
-    int32_t* trends[kIngredientKinds];
-    for (int i = 0; i < kIngredientKinds; ++i) trends[i] = &file().trend[i];
+    const int32_t kind = company == kNobody ? int32_t(random().in_range(0, kKinds - 1)) : city_work_ports().favourite_kind(*game().company_or_none(company));
+    int32_t* trends[kKinds];
+    for (int i = 0; i < kKinds; ++i) trends[i] = &file().trend[i];
     set_fashion(trends, trend_of(kind));
 }
 void City::new_kind_taste(int32_t group) {
-    const uint32_t kind = random().in_range(0, kIngredientKinds - 1);
-    int32_t* tastes[kIngredientKinds];
-    for (int i = 0; i < kIngredientKinds; ++i) tastes[i] = &file().kind_taste[i][group];
+    const uint32_t kind = random().in_range(0, kKinds - 1);
+    int32_t* tastes[kKinds];
+    for (int i = 0; i < kKinds; ++i) tastes[i] = &file().kind_taste[i][group];
     set_fashion(tastes, *tastes[kind]);
 }
 int32_t City::swap_style_taste(int32_t group, int32_t not_this, int32_t taste) {

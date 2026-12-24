@@ -52,7 +52,7 @@ void Map::mark_furniture(Restaurant& restaurant) {
 }
 bool Map::somebody_goes_to(Restaurant& restaurant, const Cell& target) {
     for (int32_t i = 0; i < restaurant.staff().live; ++i) {
-        const int32_t id = (*restaurant.staff().at<Ptr<Employee>>(i))->person();
+        const int32_t id = (*restaurant.staff().at<Ptr<Employee>>(i))->person_id();
         Person& person = *map_ports().people().at<Person>(id);
         if (person.map().get() != this) continue;
         Figure& figure = *person.figure();

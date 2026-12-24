@@ -1,5 +1,6 @@
 #include "sim/city.h"
-#include "sim/city_ports.h"
+#include "sim/city_work_ports.h"
+#include "sim/company.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/items.h"
@@ -8,7 +9,7 @@
 
 namespace pc2::sim {
 void City::propose_settings() {
-    GameSettings& s = city_ports().settings();
+    GameSettings& s = city_work_ports().settings();
     s.difficulty = file().difficulty;
     s.population = file().population;
     s.play_time = file().play_time;
@@ -19,15 +20,15 @@ void City::propose_settings() {
     for (int i = 0; i < 3; ++i) s.goals[i] = file().goals[i];
 }
 void City::start_rival(Company& c) {
-    const GameSettings& s = city_ports().settings();
+    const GameSettings& s = city_work_ports().settings();
     const int32_t number = c.player_number();
-    if (s.start_headquarters > 0 && s.has_start_headquarters) city_ports().give_headquarters(c, *this, s.start_headquarters);
+    if (s.start_headquarters > 0 && s.has_start_headquarters) city_work_ports().give_headquarters(c, *this, s.start_headquarters);
     if (s.free_game) {
-        if (s.rivals_have_restaurants) city_ports().give_restaurant(number, 0, 0, -1);
+        if (s.rivals_have_restaurants) city_work_ports().give_restaurant(number, 0, 0, -1);
         return;
     }
     for (int32_t i = 0; i < file().branch_count; ++i)
-        if (const CityFile::Branch& b = file().branches[i]; b.company == number) city_ports().give_restaurant(number, b.size, b.is_built, b.interior);
+        if (const CityFile::Branch& b = file().branches[i]; b.company == number) city_work_ports().give_restaurant(number, b.size, b.is_built, b.interior);
 }
 
 void City::save(Writer& to) {
@@ -55,7 +56,7 @@ void City::save(Writer& to) {
     to.put(unknown_10b4());
     to.put(fire_bombs());
     to.put(police_stations());
-    to.write(squads(), kMostStations * sizeof(PoliceSquad));
+    to.write(squads(), kSquads * sizeof(PoliceSquad));
     to.put(hours_to_event());
     to.put(event());
     to.put(hours_to_change());
@@ -65,7 +66,7 @@ void City::save(Writer& to) {
     to.put(contest_prize());
     to.put(contest_duration());
     to.put(buildings().count);
-    for (Building* b : items<Building>(buildings())) city_ports().save(*b, to);
+    for (Building* b : items<Building>(buildings())) b->save(to);
     to.put(applicants().count);
     for (Applicant* a : items<Applicant>(applicants())) {
         to.put(a->place);
@@ -74,7 +75,7 @@ void City::save(Writer& to) {
     to.put(unknown_10a4());
 }
 void City::destroy() {
-    CityPorts& ports = city_ports();
+    CityWorkPorts& ports = city_work_ports();
     if (map()) ports.destroy(*reinterpret_cast<Object*>(map().get()));
     for (Building* b : items<Building>(buildings())) if (b) ports.destroy(*b);
     buildings().clear();

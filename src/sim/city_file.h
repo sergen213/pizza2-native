@@ -57,5 +57,7 @@ public:
 protected:
     ~LineReader() = default;
 };
+struct Archives;
 void read_city_file(CityFile& to, LineReader& from);
+CityFile* load_city_file(Archives&, const char* name);       // on the heap; nullptr: there is no such file
 } // namespace pc2::sim

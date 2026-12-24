@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <functional>
 #include "sim/changed_area.h"
+#include "sim/game.h"
 #include "sim/list.h"
 #include "sim/lock.h"
 
@@ -56,6 +57,5 @@ protected:
 void set_map_ports(MapPorts&);
 MapPorts& map_ports();
 
-constexpr int32_t kCompanies = 6;
 enum class PlaneOrigin : int32_t { None = -1, Above = 1, Below, Right, Left }; // where a plane with advertising came from
 } // namespace pc2::sim

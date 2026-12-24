@@ -9,5 +9,6 @@ void install_random();
 void install_clock();
 void install_windows();
 void install_map();
+void install_recipes();
 void install_city();
 } // namespace pc2::port

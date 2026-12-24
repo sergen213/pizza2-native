@@ -1,5 +1,7 @@
 #pragma once
 #include "sim/list.h"
+#include "sim/missions.h"
+#include "sim/object.h"
 
 namespace pc2::sim {
 enum class Talent : int32_t { Purchaser, Gangster, Expert, Politician, Salesperson, Guard };
@@ -9,14 +11,9 @@ struct Medal {
     MedalKind kind;
     uint16_t year;
 };
-// Events and gifts of the mission system.
-struct Missions : Object {
-    int32_t& mayor_gifts() { return field<int32_t>(0xf8); }         // while there are any the mayor prefers the player to every sponsor
-};
-
-struct Player : Object {                                            // the person who leads a company
-    int32_t& company() { return field<int32_t>(0x08); }             // number
-    int32_t* born_talents() { return &field<int32_t>(0x3c); }       // by Talent
+struct Player : Object {                                                // the person who leads a company
+    int32_t& company() { return field<int32_t>(0x08); }                 // number
+    int32_t* born_talents() { return &field<int32_t>(0x3c); }           // by Talent
     int32_t* learned_talents() { return &field<int32_t>(0x54); }
     int32_t& is_human() { return field<int32_t>(0x88); }
     List& medals() { return field<List>(0x8c); }

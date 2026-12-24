@@ -1,27 +1,16 @@
 #pragma once
 #include "sim/building.h"
 #include "sim/city_file.h"
+#include "sim/employee.h"
 #include "sim/list.h"
-#include "sim/map.h"
+#include "sim/stream.h"
+#include "sim/warehouse.h"
 
 namespace pc2::sim {
-struct Employee;
+struct Company;
 struct Ingredient;
 struct Restaurant;
-struct Warehouse;
-struct Company;
-class Writer;
 
-struct Supplier {                                                   // of ingredients
-    int32_t freshness;                                              // tenths of a percent
-    int32_t quality;                                                // percent
-    float rise_per_warehouse;                                       // of the price
-    float price;                                                    // factor
-    int32_t place;                                                  // of the building, on the map
-    int32_t delivered_today[6], delivered_yesterday[6];             // by company
-    char name[28];
-};
-static_assert(sizeof(Supplier) == 0x60);
 // Somebody who looks for work.
 struct Applicant { Ptr<Employee> employee; int32_t place; };
 // The men of one police station on their way to a restaurant.
@@ -42,10 +31,18 @@ constexpr int kOffices = 3;
 enum class CityEvent : int32_t { MayorVisits = 0, RestaurantMedals = 1, RoomMedals = 2, BuildingsArranged = 3 };
 
 struct City : Object {
-    static constexpr int kCompanies = 6, kSuppliers = 5, kMostStations = 5, kFavourites = 6;
+    static constexpr int kCompanies = 6, kSuppliers = 5, kSquads = 5, kFavourites = 6, kGuestGroups = 8;
     static constexpr int32_t kNobody = -1;
 
     CityFile& file() { return field<CityFile>(0x04); }
+    float& rents() { return file().rents; }                                 // factor
+    float& price_level() { return file().prices; }
+    float& wealth() { return file().income; }
+    int32_t& taste(int32_t kind, int32_t group) { return file().kind_taste[kind - 1][group]; } // kind of ingredient, from 1
+    int32_t& special() { return file().special; }                           // rule of a mission
+    const char* short_name() { return file().short_name; }
+    int32_t& population() { return file().population; }
+    int32_t* share() { return file().share; }                               // of each group of guests in the population, percent
     int32_t& number() { return field<int32_t>(0xc1c); }
     // The next ones are arrays by number of the company.
     int32_t* headquarters_level() { return &field<int32_t>(0xc20); }
@@ -63,7 +60,7 @@ struct City : Object {
     uint32_t* mayor_donations() { return &field<uint32_t>(0xdac); }         // every day
     int32_t& warehouses_built() { return field<int32_t>(0xdc4); }
     Supplier* suppliers() { return &field<Supplier>(0xdc8); }
-    Ptr<Map>& map() { return field<Ptr<Map>>(0xfa8); }
+    Ptr<Map>& map() { return field<Ptr<Map>>(0xfa8); }                      // nullptr: not loaded
     List& buildings() { return field<List>(0xfac); }
     List& applicants() { return field<List>(0xfc8); }                       // of Applicant
     int32_t (&favourites())[kGuestGroups][kFavourites] { return field<int32_t[kGuestGroups][kFavourites]>(0xfe4); } // numbers of ingredients
@@ -84,6 +81,40 @@ struct City : Object {
     int32_t& contest_prize() { return field<int32_t>(0x1150); }
     int32_t& contest_duration() { return field<int32_t>(0x1154); }
 
+    // --- Beginning: city_beginning.cpp
+    void create(char* file_name);                                           // without extension
+    void create_buildings();                                                // from the pictures on the map
+    void populate(int32_t population, int32_t gangsters);
+    void load(Reader&);                                                     // city_load.cpp
+    void find_stations();
+
+    // --- Buildings and what they cost: city_prices.cpp
+    List* buildings_of(BuildingType, Building* except, bool for_sale);      // with an address. The caller deletes the lists
+    List* phoning_buildings();
+    List* empty_restaurants();
+    List* empty_warehouses();
+    struct Neighbourhood { int32_t residences = 0, others = 0; bool has_station = false; };
+    Neighbourhood neighbourhood(Building&);
+    struct Quote { int32_t rent = 0, price = 0, conversion = 0; bool has_station = false; }; // rent and price 0: not to be had this way
+    Quote quote(Building&, Work, int32_t company);                          // price: everything together
+    int32_t resale_value(Building&, int32_t size);
+    int32_t extension_cost(Work, int32_t level);
+
+    // --- People for a purpose: city_beginning.cpp
+    Person* send_to(Restaurant&, Role);                                     // is there at once
+    Person* start_explosion(int32_t kind, Building&);
+    bool send_exterminator(int32_t kind, Restaurant&);                      // 1: a cheap one, who always comes; false: too expensive
+    void send_cleaner(Restaurant&);
+    void send_flyer_boy(Restaurant&);
+    static void call_flyer_boy_home(Restaurant&);
+
+    // --- People who look for work: employee.cpp
+    Applicant* add_new_applicant(Profession);                               // Any: one of the four
+    Applicant* find_applicant(const Employee*);
+    int32_t count_applicants(Profession);
+    List* applicants_for(Profession);                                       // the caller deletes the list; nullptr: nobody
+    bool remove_applicant(Employee*);                                       // may bring another one
+
     // --- Buildings: city_buildings.cpp
     Building* random_building(BuildingType, Building* except, bool for_sale);
     int32_t id_of(Building*);
@@ -95,7 +126,7 @@ struct City : Object {
     List* buildings_near(Map&, BuildingType, Node&, int32_t radius, int32_t for_sale);  // the caller deletes the list. Radius 0: that of each advertising
     List* advertised_restaurants(int32_t group, int32_t x, int32_t y);      // whose advertising reaches this place; the caller deletes the list
     int32_t guests_near(Building&, int32_t radius);                         // how often guests plan to be there
-    int32_t guests_by_day(Building&, int32_t (&counts)[kGuestGroups][Person::kPlans]); // plans of guests in the neighbourhood; returns the sum
+    int32_t guests_by_day(Building&, int32_t (&counts)[kGuestGroups][Person::kTimeZones]); // plans of guests in the neighbourhood; returns the sum
     void set_owner(Building&, int32_t company);
     // A building site, or at once another building. Returns the size of an empty restaurant that was taken over, else 0.
     int32_t start_work(Building&, Work, int32_t company, BuildingType, int32_t sprite);
@@ -110,7 +141,7 @@ struct City : Object {
     void create_suppliers();
     Supplier* supplier(int32_t index);
     int32_t index_of(const Supplier*);                                      // kSuppliers - 1 for the last one and for unknown ones
-    void send_suppliers(Warehouse&, Building& to);
+    void send_suppliers(Warehouse&, Building& from);
 
     // --- Taste: city_taste.cpp
     int32_t trend_appeal(uint8_t ingredient);

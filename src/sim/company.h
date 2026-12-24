@@ -15,6 +15,7 @@ struct Company : Object {
     int32_t& contests_won() { return field<int32_t>(0x54); }
     int32_t& headquarters_level_since() { return field<int32_t>(0x60); } // day
     int32_t& reputation() { return field<int32_t>(0xf0); }          // percent
+    List& recipes() { return field<List>(0x110); }
     List& advertising() { return field<List>(0x12c); }
     List& restaurants() { return field<List>(0x148); }
     List& warehouses() { return field<List>(0x180); }

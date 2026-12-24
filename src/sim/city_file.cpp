@@ -3,6 +3,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include "sim/archives.h"
+#include "sim/city_ports.h"
+#include "sim/host.h"
 
 namespace pc2::sim {
 namespace {
@@ -105,5 +108,21 @@ void read_city_file(CityFile& to, LineReader& from) {
         }
     }
     to.difficulty = to.difficulty * 11 / 100;
+}
+
+CityFile* load_city_file(Archives& archives, const char* name) {
+    OpenFile* const file = archives.open(name);
+    if (!file) return nullptr;
+    struct Lines final : LineReader {
+        Lines(Archives& a, OpenFile& f) : archives(a), file(f) {}
+        bool next_line(char (&line)[kLongestLine]) override { return archives.read_line(line, kLongestLine, file) != Archives::kNone; }
+        void unknown_word(const char* word) override { city_ports().unknown_word(word); }
+        Archives& archives;
+        OpenFile& file;
+    } lines(archives, *file);
+    CityFile read;
+    read_city_file(read, lines);
+    archives.close(*file);
+    return new (host().allocate(sizeof read)) CityFile(read);
 }
 } // namespace pc2::sim

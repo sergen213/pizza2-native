@@ -11,6 +11,7 @@ enum class Heading : int32_t { DownLeft, Down, DownRight, Right, UpRight, Up, Up
 
 // A person or a car on a map. It follows a path of nodes, one after the other.
 struct Figure : Object {
+    static constexpr uint32_t kBytes = 0x7c;
     int32_t& animation() { return field<int32_t>(0x00); }           // place in animations()
     int32_t& person() { return field<int32_t>(0x04); }              // kCar, or something else for a person
     uint16_t& field_08() { return field<uint16_t>(0x08); }          // these three are saved, but not understood
@@ -36,6 +37,7 @@ struct Figure : Object {
     Rect& drawn() { return field<Rect>(0x5c); }                     // where it was last drawn, on the map
     Ptr<Figure>& next_on_cell() { return field<Ptr<Figure>>(0x6c); }
     Ptr<Figure>& next() { return field<Ptr<Figure>>(0x70); }        // on the same map
+    int32_t& field_74() { return field<int32_t>(0x74); }
     Ptr<Object>& car() { return field<Ptr<Object>>(0x78); }
 
     static constexpr int32_t kCar = -1;

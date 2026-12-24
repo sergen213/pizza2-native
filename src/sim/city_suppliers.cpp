@@ -1,10 +1,12 @@
 #include <algorithm>
 #include <cstring>
 #include "sim/city.h"
-#include "sim/city_ports.h"
+#include "sim/city_work_ports.h"
+#include "sim/company.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/items.h"
+#include "sim/lock.h"
 #include "sim/new_list.h"
 
 namespace pc2::sim {
@@ -12,7 +14,7 @@ void City::create_suppliers() {
     // From the cheapest grade to the best. Everything varies a little; only freshness and quality become worse by it.
     struct Grade { int32_t freshness, quality; float rise, price; };
     static constexpr Grade kGrades[] = {{350, 20, 0.02f, 0.3f}, {500, 40, 0.05f, 0.45f}, {650, 60, 0.1f, 0.6f}, {800, 80, 0.15f, 0.75f}, {1000, 100, 0.18f, 0.95f}};
-    const WorkList places(city_ports().buildings_of(*this, BuildingType::Supplier, nullptr, false));
+    const WorkList places(buildings_of(BuildingType::Supplier, nullptr, false));
     Supplier* s = suppliers();
     for (Building* b : items<Building>(*places)) {
         const int32_t grade = (b->sprite() - building_sprite::kSupplier) >> 2;
@@ -25,7 +27,7 @@ void City::create_suppliers() {
         s->place = b->place();
         std::ranges::fill(s->delivered_today, 0);
         std::ranges::fill(s->delivered_yesterday, 0);
-        std::strcpy(s->name, city_ports().supplier_name(int32_t(dice.in_range(0, 2)) + grade * 3));
+        std::strcpy(s->name, city_work_ports().supplier_name(int32_t(dice.in_range(0, 2)) + grade * 3));
         ++s;
     }
 }
@@ -37,11 +39,11 @@ int32_t City::index_of(const Supplier* s) {
 }
 
 void City::send_suppliers(Warehouse& w, Building& from) {
-    CityPorts& ports = city_ports();
+    CityWorkPorts& ports = city_work_ports();
     Building* const warehouse = w.building().get();
     const Locked figures(game().figures_lock()), drawing(game().drawing_lock());
     for (int32_t i = 0; i < w.level() + 1; ++i) {
-        Person& p = *ports.new_person(*this, Role::Supplier, 0);
+        Person& p = new_person(Role::Supplier, number());
         std::strcat(std::strcpy(p.name(), "Sup "), w.name());
         ports.add(p);
         ports.appear_at(p, from);
@@ -50,17 +52,17 @@ void City::send_suppliers(Warehouse& w, Building& from) {
         ports.set_state(p, State::Unloading);
         p.assignment() = warehouse;
         ports.carry_goods(p);
-        ports.set_job(p, Job::Unload);
+        ports.set_job(p, Job::DeliverStock);
     }
 }
 bool uses_supplier(int32_t supplier, int32_t company) {
-    for (Warehouse* w : items<Warehouse>(game().company(company)->warehouses())) if (w->supplier() == supplier) return true;
+    for (Warehouse* w : items<Warehouse>(game().company_or_none(company)->warehouses())) if (w->supplier() == supplier) return true;
     return false;
 }
 void collect_customers(List& to, int32_t supplier) {
     to.clear();
-    for (int i = 0; i < Game::kCompanies; ++i)
-        if (Company* const c = game().company(i))
+    for (int i = 0; i < kCompanies; ++i)
+        if (Company* const c = game().company_or_none(i))
             for (Warehouse* w : items<Warehouse>(c->warehouses())) if (w->supplier() == supplier) to.add(w);
 }
 } // namespace pc2::sim

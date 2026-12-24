@@ -1,13 +1,17 @@
-#include "sim/city.h"
-#include "port/bind.h"
-#include "port/internal.h"
-#include "port/port.h"
 #include "sim/advertising.h"
-#include "sim/city_ports.h"
+#include "sim/archives.h"
+#include "sim/city.h"
+#include "sim/city_work_ports.h"
+#include "sim/company.h"
 #include "sim/game.h"
 #include "sim/ingredient.h"
+#include "sim/restaurant.h"
 #include "sim/settings.h"
 #include "sim/stream.h"
+#include "port/bind.h"
+#include "port/guest_io.h"
+#include "port/internal.h"
+#include "port/port.h"
 
 namespace pc2::port {
 using namespace guest;
@@ -16,58 +20,16 @@ using namespace sim;
 template <class T> addr at(T& object) { return to_guest(&object); }
 template <class T> T& global(addr a) { return *ref<sim::Ptr<T>>(a); }
 
-constexpr addr kGame = 0x57c670, kMenu = 0x57c5e0, kSound = 0x57ba0c, kNames = 0x57ba10, kSettings = 0x57bb20;
+constexpr addr kGame = 0x57c670, kMenu = 0x57c5e0, kSound = 0x57ba0c, kSettings = 0x57bb20;
 constexpr addr kNew = 0x54e221;
 constexpr uint32_t kCallingThread = uint32_t(-1);
 
 addr game_at() { return ref<addr>(kGame); }
 addr computer_players() { return ref<addr>(game_at() + 0x90); }
-addr missions() { return address_of(game().players()[0]->missions().get()); }
-void write_out(addr stream, const void* from, uint32_t bytes) { thiscall(0x54cc2b, stream, {to_guest(from), bytes}); }
+addr missions() { return address_of(game().player(0)->missions().get()); }
 
-class FileWriter final : public Writer {
-public:
-    explicit FileWriter(addr stream) : stream(stream) {}
-    void write(const void* from, uint32_t bytes) override {
-        if (reinterpret_cast<uintptr_t>(from) < kArenaEnd) return write_out(stream, from, bytes);
-        const StackMemory copy(bytes); // single numbers
-        std::memcpy(ptr(copy.at()), from, bytes);
-        write_out(stream, ptr(copy.at()), bytes);
-    }
-    const addr stream;
-};
-class CityFileReader final : public LineReader {
-public:
-    CityFileReader(addr archive, addr file) : archive_(archive), file_(file) {}
-    bool next_line(char (&line)[kLongestLine]) override {
-        const StackMemory text(kLongestLine);
-        if (int32_t(thiscall(0x402840, archive_, {text.at(), kLongestLine, file_})) == -1) return false;
-        std::strcpy(line, ptr<char>(text.at()));
-        return true;
-    }
-    void unknown_word(const char* word) override {
-        const StackMemory text(64);
-        std::strcpy(ptr<char>(text.at()), word);
-        call(0x403510, {0x56ce10, text.at()});
-    }
-private:
-    addr archive_, file_;
-};
-
-struct Ports final : CityPorts {
+struct Ports final : CityWorkPorts {
     // Buildings
-    int32_t x_of(Building& b) override { return int32_t(thiscall(0x4d2320, at(b))); }
-    int32_t y_of(Building& b) override { return int32_t(thiscall(0x4d2360, at(b))); }
-    bool can_be_bought(Building& b) override { return thiscall(0x4d2fd0, at(b)); }
-    bool looks_like_empty_restaurant(Building& b) override { return thiscall(0x4d2e40, at(b)); }
-    int32_t size_of(Building& b) override { return int32_t(thiscall(0x4d2e80, at(b))); }
-    void evict(Building& b) override { thiscall(0x4d2f10, at(b)); }
-    void put_owner(Building& b, Map& map, int32_t company) override { thiscall(0x4d3020, at(b), {at(map), uint32_t(company)}); }
-    void change(Building& b, BuildingType type, int32_t sprite) override { thiscall(0x4d2420, at(b), {uint32_t(type), uint32_t(sprite)}); }
-    void save(Building& b, Writer& to) override { thiscall(0x4d1fe0, at(b), {static_cast<FileWriter&>(to).stream}); }
-    List* buildings_of(City& city, BuildingType type, Building* except, bool for_sale) override {
-        return ptr<List>(thiscall(0x4d59c0, at(city), {uint32_t(type), to_guest(except), for_sale}));
-    }
     void share_guests(Building& b) override { thiscall(0x48c6d0, game_at(), {at(b)}); }
     void leave_page_of(Building& b) override {
         constexpr int32_t kBuildingPage = 0x14;
@@ -120,11 +82,6 @@ struct Ports final : CityPorts {
     bool pay_mayor(Company& c, float amount) override { return pay(c, 0x14, amount); }
     void earn_prize(Company& c, float amount) override { thiscall(0x4e0c40, at(c), {0x18, bits(amount), uint32_t(-1), 0}); }
     void lose_official_favour(Company& c) override { thiscall(0x4e3f50, at(c)); }
-    int32_t contest_rating(Company& c, int32_t group) override {
-        const addr recipe = c.contest_recipe().value;
-        thiscall(0x512620, recipe, {uint32_t(c.number())});
-        return int32_t(thiscall(0x5104d0, recipe, {uint32_t(group)}));
-    }
     int32_t staff_in(Company& c, Role role) override { return int32_t(thiscall(0x4e1d40, at(c), {uint32_t(role)})); }
     int32_t colour_index(Company& c) override { return int32_t(thiscall(0x4e2250, at(c))); }
     // Computer players
@@ -135,15 +92,7 @@ struct Ports final : CityPorts {
         thiscall(0x4f8a80, computer_players(), {uint32_t(company), uint32_t(size), uint32_t(is_built), uint32_t(interior)});
     }
     // People
-    Person* new_person(City& city, Role role, int32_t look) override {
-        return ptr<Person>(thiscall(0x504610, call(kNew, {0x16c}), {uint32_t(role), uint32_t(city.number()), uint32_t(look), 0, uint32_t(-1)}));
-    }
     void add(Person& p) override { thiscall(0x482790, game_at(), {at(p)}); }
-    void name_at_random(Person& p, int32_t look) override { thiscall(0x403020, ref<addr>(kNames), {uint32_t(look), to_guest(p.name())}); }
-    void name_with_role(Person& p) override {
-        const addr role = p.role() == Role::Gangster ? 0x582eec : p.role() == Role::Thug ? 0x582dd0 : 0x582418;
-        thiscall(0x4030f0, ref<addr>(kNames), {uint32_t(p.look()), to_guest(p.name()), ref<addr>(role)});
-    }
     int32_t unemployed(Role role) override { return int32_t(thiscall(0x48a200, game_at(), {uint32_t(role)})); }
     void visit(Person& p, Restaurant& r, int32_t purpose) override { thiscall(0x50b5e0, at(p), {at(r), uint32_t(purpose), uint32_t(-1), 0}); }
     void appear_at(Person& p, Building& b) override { thiscall(0x50e730, at(p), {at(b), 1}); }
@@ -155,11 +104,6 @@ struct Ports final : CityPorts {
     void end_event(Person& p) override { thiscall(0x50e520, at(p)); }
     List* free_guests() override { return ptr<List>(thiscall(0x48c340, game_at())); }
     void send_travelling(int32_t guests) override { thiscall(0x48c400, game_at(), {uint32_t(guests), uint32_t(-1), 0}); }
-    // Those who look for work
-    int32_t applicants(City& city, int32_t profession) override { return int32_t(thiscall(0x4d6ba0, at(city), {uint32_t(profession)})); }
-    void new_applicant(City& city, int32_t profession) override { thiscall(0x4d4940, at(city), {uint32_t(profession)}); }
-    void remove_applicant(City& city, Employee& e) override { thiscall(0x4d6c10, at(city), {address_of(&e)}); }
-    void remove(Employee& e) override { thiscall(0x4d3e30, address_of(&e)); }
     // Texts, messages, windows and sound
     const char* supplier_name(int32_t index) override { return ptr<char>(ref<addr>(0x58325c + uint32_t(index) * 4)); }
     const char* event_name(int32_t event) override { return ptr<char>(ref<addr>(0x582fd8 + uint32_t(event) * 4)); }
@@ -195,25 +139,14 @@ void save(Call& c) {
     FileWriter to(c.args[0]);
     ref<City>(c.r.ecx).save(to);
 }
-void read_file(Call& c) {
-    const addr archive = c.args[0], file = thiscall(0x402290, archive, {c.args[1], 0});
-    c.r.eax = 0;
-    if (!file) return;
-    CityFile city;
-    CityFileReader reader(archive, file);
-    read_city_file(city, reader);
-    thiscall(0x402990, archive, {file});
-    const addr result = call(kNew, {sizeof city});
-    ref<CityFile>(result) = city;
-    c.r.eax = result;
-}
+void read_file(Call& c) { c.r.eax = to_guest(load_city_file(ref<Archives>(c.args[0]), ptr<char>(c.args[1]))); }
 template <auto Fn> void bind(addr function, const char* name, std::array<uint8_t, 5> expected) {
     replace(function, name, expected, detail::Bound<Fn>::handle, detail::Bound<Fn>::bytes);
 }
 } // namespace
 
 void install_city() {
-    set_city_ports(g_ports);
+    set_city_work_ports(g_ports);
     bind<&City::destroy>(0x4d73c0, "destroy city", {0x6a, 0xff, 0x68, 0xcc, 0x90});
     bind<&City::random_building>(0x4d74c0, "random building", {0x81, 0xec, 0x04, 0x04, 0x00});
     bind<&City::id_of>(0x4d75b0, "id of building", {0x8b, 0x44, 0x24, 0x04, 0x81});
