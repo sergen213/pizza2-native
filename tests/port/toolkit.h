@@ -1,0 +1,77 @@
+#pragma once
+// The window system without a screen: every picture goes to memory, handlers only write down what they are told, and the time stands
+// still between the steps. A script uses the original's addresses only, so both copies of the game run the same one.
+#include "installed.h"
+#include "port/port.h"
+#include "port/toolkit.h"
+#include "sim/gui_menu.h"
+#include "sim/gui_window.h"
+
+namespace pc2::live {
+namespace gui = sim::gui;
+class Toolkit : public Compare {
+protected:
+    static constexpr int kWidth = 800, kHeight = 600;
+    static inline guest::addr menu, buffer, context, recorder;      // buffer: guest memory for arguments
+    static inline uint32_t now;
+    static inline Hash* log;
+    static constexpr uint32_t kBuffer = 0x2000;
+
+    static uint32_t call(guest::addr f, std::initializer_list<uint32_t> a) { return guest::thiscall(f, menu, a); }
+    static guest::addr text(const char* s, uint32_t at = 0x400) { std::strcpy(guest::ptr<char>(buffer + at), s); return buffer + at; }
+    static std::span<const uint16_t> pixels() { return {guest::ptr<uint16_t>(guest::ref<gui::Context>(context).pixels().value), size_t(kWidth * kHeight)}; }
+    static void record(uint32_t v) { if (log) log->add(v); }
+    static void record(guest::Call& c) { for (int i = 0; i < 4; ++i) record(c.args[i]); c.r.eax = 0; }
+
+    // On a guest thread, before Installed.
+    static void prepare() {
+        using guest::ref;
+        menu = ref<guest::addr>(0x57c5e0);
+        buffer = guest::alloc(kBuffer);
+        recorder = guest::make_thunk("recorder", [](guest::Call& c) { record(c); }, 0);
+        const guest::addr picture = guest::call(0x54e221, {0x50});
+        guest::thiscall(0x53c710, picture, {kWidth, kHeight, 0, 16, 0});
+        context = guest::thiscall(0x539ea0, ref<guest::addr>(0x57c5c8));
+        guest::thiscall(0x539280, context, {guest::thiscall(0x53d480, picture), kWidth, kHeight, kWidth * 2});
+        guest::thiscall(0x539660, context, {0, 0, kWidth, kHeight});
+        replace(0x5243c0, [](guest::Call& c) { guest::thiscall(0x523fe0, c.r.ecx, {context}); }, 0); // showing the screen
+        // The program has hooks here that belong to the native game around it.
+        constexpr uint8_t kProcess[] = {0x8b, 0x44, 0x24, 0x04, 0x56}, kSetMouse[] = {0x83, 0xec, 0x08, 0x8b, 0x44, 0x24, 0x0c};
+        std::memcpy(guest::ptr(0x525fd0), kProcess, sizeof kProcess);
+        std::memcpy(guest::ptr(0x527e20), kSetMouse, sizeof kSetMouse);
+        // Making a slider writes C:\test.spr: a leftover of the authors that the native code does not have.
+        constexpr uint8_t kNoFile[] = {0x89, 0x44, 0x24, 0x64, 0x8b, 0x4c, 0x24, 0x14, 0xeb, 0x2e};
+        std::memcpy(guest::ptr(0x52a71c), kNoFile, sizeof kNoFile);
+    }
+    // For Installed: everything in the table, also behind the hooks that prepare() has taken away.
+    static void install_native() {
+        port::install_toolkit();
+        for (const port::Replacement& f : port::toolkit_functions()) {
+            if (guest::ref<uint8_t>(f.function) != 0xe9) guest::hook(f.function, f.name, f.handler, f.arg_bytes, 5);
+            EXPECT_EQ(guest::ref<uint8_t>(f.function), 0xe9) << f.name << " is not in place";
+        }
+    }
+    // At the beginning of a script. The harness has just set its own clock.
+    static void begin(Hash& h) {
+        log = &h;
+        now = 100'000'000;
+        guest::ref<guest::addr>(0x55c294) = guest::stdcall_thunk<+[] { return now; }>("timeGetTime");
+        guest::ref<guest::addr>(0x55c1fc) = guest::stdcall_thunk<+[](uint32_t x, uint32_t y) { record(x); record(y); return 1u; }>("SetCursorPos");
+        guest::ref<uint32_t>(0x584504) = 0;                         // no focus: the cursor is not drawn between two pictures
+        auto& m = guest::ref<gui::MenuSystem>(menu);
+        m.handler = m.sound_function = recorder;
+        m.input_first = m.input_end = 0;
+        m.event_first = m.event_end = 0;
+        step();                                                     // the first step begins the clock
+    }
+    static uint32_t step(uint32_t ms = 20) { now += ms; return call(0x525a10, {0}); }
+    static void input(int32_t message, uint32_t first, uint32_t second = 0) { call(0x525fd0, {uint32_t(message), first, second}); }
+    static void mouse(int32_t message, sim::Point p) { input(message, 0, uint32_t(uint16_t(p.x)) | uint32_t(uint16_t(p.y)) << 16); }
+    static CompareOptions options() {
+        CompareOptions o;
+        o.ignore = {{0x574314, 4}, {0x584178, 4}, {0x573ddc, 4}, {0x5841f4, 4},  // static variables of functions; the native ones have their own
+                    {0x5841d8, 8}, {0x5841e8, 8}, {0x584508, 4}};                // written, but never read
+        return o;
+    }
+};
+} // namespace pc2::live
