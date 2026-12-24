@@ -27,7 +27,7 @@ thread_local Thread* t_thread = nullptr;
 thread_local uint32_t t_host_error = 0;
 std::atomic<uint32_t> g_next_id{0x100};
 std::mutex g_ldt_mutex;
-std::vector<int> g_ldt_free;
+std::vector<int>& g_ldt_free = *new std::vector<int>; // never destroyed: guest threads may outlive main()
 int g_ldt_next = 0;
 addr g_peb = 0;
 bool g_trace = false;

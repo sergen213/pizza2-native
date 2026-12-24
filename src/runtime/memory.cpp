@@ -14,7 +14,7 @@ bool g_ready = false;
 addr g_code_next = kCodeBase;
 
 // Page allocator: free ranges keyed by start, coalesced on release.
-std::map<addr, uint32_t> g_free_pages;
+std::map<addr, uint32_t>& g_free_pages = *new std::map<addr, uint32_t>; // never destroyed: guest threads may outlive main()
 
 // Heap: a 16-byte header before every block, free lists per size class. Blocks above kLarge get their own pages.
 struct Header { uint32_t size, cls; uint32_t magic; uint32_t next; };
