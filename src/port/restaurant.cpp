@@ -220,6 +220,44 @@ struct Ports final : sim::RestaurantPorts {
     sim::Furniture* load_furniture(void* memory, sim::SaveStream& s) override { return ptr<sim::Furniture>(thiscall(0x4e5dc0, at(memory), {stream_of(s)})); }
     void save_furniture(sim::Furniture& f, sim::SaveStream& s) override { thiscall(0x4e5e30, at(&f), {stream_of(s)}); }
 
+    addr picture_of(sim::Furniture& f, sim::Map& m) { return thiscall(0x4eab50, maps(), {uint32_t(m.tile(f.tile()).contents->graphic())}); }
+    sim::Box box_of(sim::Person& p, sim::Map& m) override {
+        const StackMemory out(24);              // position, size, offset of the picture
+        auto* const v = ptr<int32_t>(out.at());
+        const addr pictures = at(p.sprite()->pictures().get());
+        const uint32_t index = uint32_t(p.sprite()->index());
+        thiscall(0x534370, pictures, {index, out.at(0), out.at(4)});
+        thiscall(0x534060, pictures, {index, out.at(8), out.at(12), out.at(16), out.at(20)});
+        thiscall(0x5340d0, pictures, {index, out.at(16), out.at(20)});
+        const int left = v[0] + v[4] - m.field<int32_t>(0x24), top = v[1] + v[5] - m.field<int32_t>(0x28);
+        return {left, top, left + v[2], top + v[3]};
+    }
+    void box_of(sim::Furniture& f, sim::Map& m, sim::Box& box) override {
+        const addr picture = picture_of(f, m);
+        if (!picture) return;
+        const StackMemory out(24);              // position, size, offset
+        auto* const v = ptr<int32_t>(out.at());
+        thiscall(0x4ed780, at(&m), {at(&m.tile(f.tile())), picture, out.at(0), out.at(4)});
+        thiscall(0x53d090, picture, {out.at(8), out.at(12)});
+        thiscall(0x53d100, picture, {out.at(16), out.at(20)});
+        box = {v[0] + v[4], v[1] + v[5], v[0] + v[4] + v[2], v[1] + v[5] + v[3]};
+    }
+    int tile_under(sim::Person& p, sim::Map& m) override {
+        const StackMemory out(8);
+        thiscall(0x533560, at(p.sprite()->pictures().get()), {uint32_t(p.sprite()->index()), out.at(0), out.at(4)});
+        const addr tile = thiscall(0x4ed5a0, at(&m), {ref<uint32_t>(out.at(0)) + 0xa0, ref<uint32_t>(out.at(4)) + 0xd0, 1, 0});
+        return ref<sim::Map::Tile>(tile).contents->index();
+    }
+    bool is_on_picture(sim::Furniture& f, sim::Map& m, int x, int y) override {
+        const addr picture = picture_of(f, m);
+        if (!picture) return false;
+        const StackMemory out(8);
+        thiscall(0x4ed780, at(&m), {at(&m.tile(f.tile())), picture, out.at(0), out.at(4)});
+        const int left = ref<int32_t>(out.at(0)), top = ref<int32_t>(out.at(4));
+        if (!ref<uint8_t>(picture + 0x39)) thiscall(0x53cea0, picture);     // loads it
+        return thiscall(0x53a3f0, picture, {ref<uint32_t>(picture + 0x2c), uint32_t(x - left), uint32_t(y - top), 0}) != 0;
+    }
+    sim::Hit& picked() override { return ref<sim::Hit>(0x57c618); }
     int skill(sim::Employee& e) override { return int(thiscall(0x4d3f90, at(&e))); }
     int speed(sim::Employee& e) override { return int(thiscall(0x4d3fc0, at(&e))); }
     int health(sim::Employee& e) override { return int(thiscall(0x4d3fe0, at(&e))); }
@@ -495,5 +533,9 @@ void install_restaurant() {
     install<&sim::Restaurant::show_walls>(0x47e6a0, "show walls", {0x56, 0x8b, 0xf1, 0x57, 0x8b});
     install<&sim::Restaurant::enlarge>(0x47f780, "enlarge", {0x6a, 0xff, 0x68, 0xa6, 0x80});
     install<&sim::release_all>(0x47ec30, "release all", {0x53, 0x56, 0x57, 0x8b, 0x7c});
+
+    install<&sim::Restaurant::pick_people>(0x47db30, "pick people", {0x83, 0xec, 0x24, 0xa1, 0x70});
+    install<&sim::Restaurant::pick_furniture>(0x47dd00, "pick furniture", {0x83, 0xec, 0x34, 0x56, 0x8b});
+    install<&sim::Restaurant::pick>(0x47de40, "pick", {0x6a, 0xff, 0x68, 0xcb, 0x7f});
 }
 } // namespace pc2::port

@@ -11,7 +11,7 @@ struct Person : Object {
     enum Kind : int32_t {
         LastGuest = 7, GroupGuest = 0x0b, Police = 0x0d, Cleaner = 0x0e, Famous = 0x0f, CookKind = 0x11, ManagerKind = 0x12, WaiterKind = 0x13, HelperKind = 0x14,
         Beggar = 0x16, Guard = 0x17, Vermin1 = 0x1a, Vermin2 = 0x1b, Vermin3 = 0x1c, Gangster1 = 0x1d, Gangster2 = 0x1e, Gangster3 = 0x1f, Exterminator = 0x20,
-        Famous2 = 0x21, Killer1 = 0x2b, Killer2 = 0x2c, Bomber = 0x2d, Saboteur = 0x2f,
+        Famous2 = 0x21, Killer1 = 0x2b, Killer2 = 0x2c, Bomber = 0x2d, Demolisher = 0x2e, Saboteur = 0x2f,
     };
     enum Activity : int32_t { Standing = 0x06, Eating = 0x0d, Baking = 0x0e, Arriving = 0x18, Complaining = 0x1a, Vanishing = 0x1f, Outside1 = 0x2d, Outside2 = 0x2e, Down1 = 0x38, Down2 = 0x39 };
     enum Errand : int32_t { NoErrand = -1, Restocking = 4 };
@@ -28,6 +28,7 @@ struct Person : Object {
     int32_t& guest_type() { return field<int32_t>(0x34); }
     int32_t& activity() { return field<int32_t>(0x38); }
     int16_t& bubble() { return field<int16_t>(0x40); }
+    int32_t& employee() { return field<int32_t>(0x50); }    // in Game::employees
     Ptr<Building>& building() { return field<Ptr<Building>>(0x74); }    // where the person is
     int32_t& next_kind() { return field<int32_t>(0x78); }
     int32_t& until_slot() { return field<int32_t>(0x7c); }  // staff: when the shift ends or the way home begins, or kNoSlot
@@ -45,6 +46,7 @@ struct Person : Object {
     uint8_t& waits_for_shift() { return field<uint8_t>(0x104); }
     int32_t& condition() { return field<int32_t>(0x108); }  // 1, 6: out of action
     int32_t& victim() { return field<int32_t>(0x10c); }     // id of a person
+    int32_t& hired_by() { return field<int32_t>(0x110); }   // company, or -1
     int32_t& id() { return field<int32_t>(0x164); }
 
     bool is_outside() { return activity() == Outside1 || activity() == Outside2; }

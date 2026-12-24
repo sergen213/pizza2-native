@@ -662,6 +662,43 @@ TEST_P(RestaurantWork, Life) {
     });
 }
 
+TEST_P(RestaurantWork, UnderTheMouse) {
+    ASSERT_NO_FATAL_FAILURE(load_save());
+    if (IsSkipped()) return;
+    on_guest([] {
+        const auto all = restaurants();
+        check("under the mouse", 2000, [&] {
+            Dice dice{std::mt19937(8)};
+            set_seed(8);
+            for (Restaurant* r : all) {
+                std::vector<int32_t> people;
+                for (int i = 0; i < 12; ++i) {
+                    const guest::addr p = guest::thiscall(0x4d50a0, at(game_object().city(game_object().city_number())), {0x1b, at(r)});
+                    guest::thiscall(0x505e60, p, {1, at(r->map()->node(dice(20, 250)))});
+                    guest::ref<sim::Person>(p).kind() = i < 6 ? 3 : dice(0x0d, 0x30);
+                    guest::ref<sim::Person>(p).hired_by() = dice(-1, 0);
+                    guest::ref<sim::Person>(p).employee() = 0;
+                }
+                sim::Map& map = *r->map();
+                for (int32_t* const scroll : {&map.field<int32_t>(0x24), &map.field<int32_t>(0x28)}) *scroll = 0;
+                int found = 0;
+                for (int i = 0; i < 1200; ++i) {
+                    // Around the furniture, which is where something can be found.
+                    const sim::Map::Tile& tile = map.tile(r->furniture().at<sim::Furniture>(dice(0, r->furniture().count - 1))->tile());
+                    const uint32_t hit = call(0x47de40, r, {uint32_t(tile.x + dice(-60, 60)), uint32_t(tile.y + dice(-80, 40))});
+                    note(uint32_t(guest::ref<uint8_t>(hit)), "kind at {}", i); note(guest::ref<uint32_t>(hit + 4), "found at {}", i);
+                    found |= 1 << guest::ref<uint8_t>(hit);
+                    if (i % 40) continue;
+                    const uint32_t list = call(0x47d270, r, {99});      // an empty one
+                    for (const guest::addr function : {0x47db30u, 0x47dd00u}) { call(function, r, {list, uint32_t(tile.x), uint32_t(tile.y)}); note(uint32_t(guest::ref<sim::List>(list).count), "candidates at {}", i); }
+                }
+                note(uint32_t(found), "kinds found");
+                if (found != 0b1011) std::abort(); // nothing, people and furniture
+            }
+        });
+    });
+}
+
 namespace {
 uint32_t g_milliseconds = 100'000'000;
 uint32_t moving_time() { return g_milliseconds; }

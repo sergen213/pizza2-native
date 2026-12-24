@@ -11,6 +11,17 @@ struct Pizza;
 constexpr int kAll = -1;            // instead of a guest type, a day, a three-hour slot, a kind of money ...
 constexpr int kSlots = 8;           // of three hours each: the day in all statistics
 
+struct Box {                        // on the screen
+    int left, top, right, bottom;
+    bool contains(int x, int y) const { return x >= left && x <= right && y >= top && y <= bottom; }
+};
+struct Hit {
+    enum Kind : uint8_t { Nothing = 0, PersonHit = 1, FurnitureHit = 3 } kind;
+    uint8_t unused[3];
+    Ptr<Object> what;
+};
+static_assert(sizeof(Hit) == 8);
+
 class SaveStream {
 public:
     virtual void read(void* to, uint32_t bytes) = 0;
@@ -364,6 +375,9 @@ struct Restaurant : Object {
     void update_company_sign();
     void rename(const char*);
     void forget_rivals();
+    void pick_people(List* hits, int x, int y);                 // restaurant_pick.cpp
+    void pick_furniture(List* hits, int x, int y);
+    Hit* pick(int x, int y);
     int count_rivals();
 };
 
@@ -470,6 +484,11 @@ public:
     virtual void save_furniture(Furniture&, SaveStream&) = 0;
 
     // People
+    virtual Box box_of(Person&, Map&) = 0;
+    virtual void box_of(Furniture&, Map&, Box&) = 0;            // leaves the box alone when there is no picture
+    virtual int tile_under(Person&, Map&) = 0;
+    virtual bool is_on_picture(Furniture&, Map&, int x, int y) = 0;
+    virtual Hit& picked() = 0;
     virtual int skill(Employee&) = 0;                           // with age and other influences
     virtual int speed(Employee&) = 0;
     virtual int health(Employee&) = 0;
