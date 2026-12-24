@@ -1,6 +1,7 @@
 // Maps in the files of Isokarten and in saved games, and figures in saved games. Formats: docs/resource-formats.md.
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstring>
 #include "sim/host.h"
 #include "sim/map.h"
@@ -79,15 +80,26 @@ void drop_animations(Layer& layer) {                        // their places in t
 
 // ---- maps ----------------------------------------------------------------------------------------------------
 void Map::create(SpriteLibrary& all, Reader& r) {
+    begin(all);
+    load(r);
+    show_after_loading();
+}
+void Map::create(SpriteLibrary& all, const char* file) {
+    begin(all);
+    map_ports().read_map_file(file, [&](Reader& r) { load(r); });
+    show_after_loading();
+}
+void Map::begin(SpriteLibrary& all) {
     stations().create(0);
     changed_parts().create(0);
     library() = &all;
     canvas() = nullptr;
     picture() = nullptr;
     ground() = nullptr;
-    field_78() = 0;
+    field_78() = nullptr;
     shown() = 1;
-    load(r);
+}
+void Map::show_after_loading() {
     set_view_margins();
     map_ports().set_view_limits(*this);
     move_view(view_x(), view_y());
@@ -95,6 +107,61 @@ void Map::create(SpriteLibrary& all, Reader& r) {
     view_y() = wanted_view_y();
     drop_hidden_cells({map_ports().view_columns(), map_ports().view_rows()});
     if (!is_room()) map_ports().bake_ground(*this);
+}
+// A style lists cells and the sprites for their object layer, and names the ground.
+void Map::apply_style(RoomSize size, Style style) {
+    static constexpr const char *kSizes[] = {"KLEIN", "MITTEL", "GROSS", "EINF"}, *kStyles[] = {"EINF", "RUST", "MODE", "EDEL"};
+    char file[64];
+    std::snprintf(file, sizeof file, "Iso_Filiale_%s_%s.sty", kStyles[int32_t(style)], kSizes[int32_t(size)]);
+    const Locked lock(map_ports().view_lock());
+    const auto apply = [&](Reader& r, Reader* bare) {
+        if (bare) bare->read(picture_name(), kNameBytes);
+        r.read(picture_name(), kNameBytes);
+        for (;;) {
+            // Of the file for a room without furniture only the numbers of the cells matter.
+            int32_t number = r.get<int32_t>();
+            if (bare) number = bare->get<int32_t>();
+            if (number == -1) return;
+            if (bare) bare->get<int32_t>();
+            const int32_t sprite = r.get<int32_t>();
+            if (CellState* const s = cell(number)->state.get()) s->object.sprite = library()->present_index(sprite);
+        }
+    };
+    if (style == Style::Simple && size == RoomSize::Middle)
+        map_ports().read_map_file("Iso_Filiale_ROH_MITTEL.sty", [&](Reader& bare) { map_ports().read_map_file(file, [&](Reader& r) { apply(r, &bare); }); });
+    else map_ports().read_map_file(file, [&](Reader& r) { apply(r, nullptr); });
+    char sprite[256];
+    std::strcpy(sprite, picture_name());
+    if (char* const dot = std::strrchr(sprite, '.')) *dot = 0;
+    std::strcat(sprite, ".spr");
+    if (ground()) map_ports().destroy(*from_address<Object>(address_of(ground().get())));
+    ground() = map_ports().load_sprite(*library(), sprite);
+    changed() = 1;
+}
+void Map::destroy() {
+    for (int32_t i = 0; i < cell_count(); ++i) {
+        CellState* const s = cell(i)->state.get();
+        if (!s) continue;
+        drop_animations(s->ground);
+        drop_animations(s->object);
+    }
+    host().release(states().get());
+    host().release(cells().get());
+    host().release(field_50().get());
+    host().release(field_54().get());
+    host().release(ghost().get());                          // its state stays behind
+    host().release(pointed_at().get());
+    const auto destroy = [](Ptr<Object> o) { if (o) map_ports().destroy(*o); };
+    destroy(picture());
+    destroy(from_address<Object>(address_of(ground().get())));
+    destroy(field_78());
+    for (const Graph g : {Graph::Footpaths, Graph::Roads}) if (nodes(g)) host().release(nodes(g).get());
+    library()->maps().remove_item(address_of(this));
+    map_ports().destroy_section(path_section());
+    destroy(canvas());
+    for (NumberList* const l : {entrances().get(), exits().get(), kitchen().get()}) if (l) host().release(l);
+    changed_parts().destroy();
+    stations().destroy();
 }
 void Map::load(Reader& r) {
     r.get<int32_t>();                                       // version
@@ -118,7 +185,7 @@ void Map::load(Reader& r) {
     ghost()->state = new_objects<CellState>(1);
     state_count() = count;
     states() = new_objects<CellState>(count);
-    field_50() = field_54() = 0;
+    field_50() = field_54() = nullptr;
     field_58() = field_5c() = -1;
     ghost_sprite() = 0;
     link_colour() = 0xffff;
@@ -148,7 +215,7 @@ void Map::load(Reader& r) {
         if (char* const dot = std::strrchr(picture_name(), '.')) *dot = 0;
         std::strcat(picture_name(), ".spr");
         ground() = map_ports().load_sprite(*library(), picture_name());
-        field_78() = 0;
+        field_78() = nullptr;
     } else picture() = map_ports().load_city_picture(*library());
     if (is_room()) find_room_corners();
     else stock_column() = stock_row() = guests_end_column() = kitchen_end_row() = 0;

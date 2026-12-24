@@ -98,16 +98,16 @@ struct Map : Object {
     Ptr<Cell>& cells() { return field<Ptr<Cell>>(0x4c); }
     Ptr<Cell>& ghost() { return field<Ptr<Cell>>(0x64); }           // copy of a cell with the sprite that the player is placing
     int32_t& ghost_sprite() { return field<int32_t>(0x68); }
-    // Not understood: always 0, 0, -1, -1 and 0 after loading.
-    int32_t& field_50() { return field<int32_t>(0x50); }
-    int32_t& field_54() { return field<int32_t>(0x54); }
+    // Not understood: always null, null, -1, -1 and 0 after loading.
+    Ptr<Object>& field_50() { return field<Ptr<Object>>(0x50); }
+    Ptr<Object>& field_54() { return field<Ptr<Object>>(0x54); }
     int32_t& field_58() { return field<int32_t>(0x58); }
     int32_t& field_5c() { return field<int32_t>(0x5c); }
     int32_t& field_60() { return field<int32_t>(0x60); }
     int32_t& has_picture() { return field<int32_t>(0x6c); }
     Ptr<Object>& picture() { return field<Ptr<Object>>(0x70); }     // ground of a city
     Ptr<Sprite>& ground() { return field<Ptr<Sprite>>(0x74); }      // ground of a room
-    int32_t& field_78() { return field<int32_t>(0x78); }            // not understood: 0
+    Ptr<Object>& field_78() { return field<Ptr<Object>>(0x78); }    // not understood: null
     char* picture_name() { return &field<char>(0x7c); }             // [30]
     static constexpr uint32_t kNameBytes = 30;
     Ptr<Node>& footpaths() { return field<Ptr<Node>>(0x9c); }
@@ -143,6 +143,8 @@ struct Map : Object {
     int32_t& state_count() { return field<int32_t>(0x13c); }
     List& changed_parts() { return field<List>(0x140); }                    // rectangles of the ground to draw again
     int32_t& shown() { return field<int32_t>(0x1015c); }
+    int32_t& picture_end_x() { return field<int32_t>(0x10160); }
+    int32_t& picture_end_y() { return field<int32_t>(0x10164); }
     int32_t& view_margin_right() { return field<int32_t>(0x10168); }
     int32_t& view_margin_left() { return field<int32_t>(0x1016c); }
     int32_t& view_margin_bottom() { return field<int32_t>(0x10170); }
@@ -171,6 +173,7 @@ struct Map : Object {
     bool move_view(int32_t x, int32_t y);           // only wanted_view; true when it changed
     void set_view_margins();
     void set_cell_sizes();
+    void find_view_limits(Size view, Size view_cells); // view_min and view_max, and moves the view between them
     void choose_empty_sprites();                    // the library's, for this kind of map
     void drop_hidden_cells(Size view_cells);        // after loading
 
@@ -198,6 +201,7 @@ struct Map : Object {
     void build_footpaths();                         // of a room, from its cells
     void find_special_places(bool entrances, bool kitchen, bool exits);
     void find_room_corners();
+    void redraw_ground(const Rect&);                // the baked ground of a city, later
     void block(const List& cells);                  // furniture stands on them now
     void unblock(const List& cells);
 
@@ -211,6 +215,11 @@ struct Map : Object {
 
     // ---- files (map_files.cpp)
     void create(SpriteLibrary&, Reader&);           // from a saved game; all fields but the vtable
+    void create(SpriteLibrary&, const char* file);  // from Isokarten
+    enum class RoomSize : int32_t { Small, Middle, Large, One };
+    enum class Style : int32_t { Simple, Rusty, Modern, Noble };
+    void apply_style(RoomSize, Style);              // walls and ground of a room
+    void destroy();                                 // the fields keep their values
     void load(Reader&);                             // also a file of Isokarten
     void save(Writer&);
     void load_figure(Reader&, Figure&);
@@ -242,9 +251,13 @@ struct Map : Object {
     bool way_is_blocked(Figure&, int32_t x, int32_t y);     // notes what it has to wait for
     bool must_wait(Figure&);                                // starts the animation again when the way is free
     void claim(Cell&, int32_t& number);
+    bool car_can_start(const Node&);                        // from the end of a road
     void give_up_claims(Figure&);
     bool claimed_by_other(Cell&, const Figure&, int32_t& number, bool* taken_over = nullptr); // a car that waited long takes it over
 private:
+    void begin(SpriteLibrary&);
+    void show_after_loading();
+    Size picture_size();                            // with its distance from the corner of the map
     void load_nodes(Reader&);
     void clear_cells();
     void load_cell(Reader&, CellState&, bool names);

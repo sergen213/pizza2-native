@@ -38,6 +38,7 @@ protected:
     }
     template <class F> static std::vector<uint8_t> original_bytes(F save) { g_written.clear(); save(); return g_written; }
 };
+uint32_t hash_of(const std::vector<uint8_t>& bytes) { Hash h; for (const uint8_t b : bytes) h << b; return h.value; }
 uint32_t with_file(const std::function<void()>& load) { g_position = 0; load(); return uint32_t(g_position); }
 } // namespace
 
@@ -48,21 +49,18 @@ TEST_F(MapFilesCompare, SavedMapsAndFigures) {
         for (sim::Map* m : all_maps()) {
             const guest::addr map = at(m);
             g_file = original_bytes([&] { thiscall(0x4ec4f0, map, {kStream, 1}); });
-            FileWriter native;
-            m->save(native);
-            ASSERT_TRUE(native.bytes == g_file) << native.bytes.size() << " and " << g_file.size() << " bytes";
+            ASSERT_GT(g_file.size(), 100'000u);
+            expect_same("save the map", [&] { return hash_of(original_bytes([&] { thiscall(0x4ec4f0, map, {kStream, 1}); })); }, [&] { FileWriter w; m->save(w); return hash_of(w.bytes); });
             CompareOptions o;
             o.timeout_ms = 120'000;
-            o.ignore = {ports->own_memory()};
             expect_same("load the saved map", [&] { return with_file([&] { thiscall(0x4eb280, memory, {at(&library()), kStream}); }); },
                         [&] { return with_file([&] { FileReader r; ref<uint32_t>(memory) = 0x55c5d4; ref<sim::Map>(memory).create(library(), r); }); }, o);
+            expect_same("destroy", [&] { thiscall(0x4eb350, map); return 0u; }, [&] { m->vtable() = 0x55c5d4; m->destroy(); return 0u; }, o);
             const auto all = figures_of(*m);
             for (size_t i = 0; i < all.size(); i += all.size() / 25 + 1) {
                 sim::Figure& f = *all[i];
                 g_file = original_bytes([&] { thiscall(0x4ecb30, map, {kStream, at(&f)}); });
-                FileWriter w;
-                m->save_figure(w, f);
-                ASSERT_TRUE(w.bytes == g_file);
+                expect_same("save a figure", [&] { return hash_of(original_bytes([&] { thiscall(0x4ecb30, map, {kStream, at(&f)}); })); }, [&] { FileWriter w; m->save_figure(w, f); return hash_of(w.bytes); });
                 sim::Figure& other = *all[(i + 1) % all.size()];
                 const int32_t person = other.person();
                 for (const int32_t version : {41, 42}) {
@@ -92,7 +90,6 @@ TEST_F(MapFilesCompare, FilesOfTheGame) {
             for (const uint32_t seed : {1u, 99u}) {
                 CompareOptions o;
                 o.timeout_ms = 120'000;
-                o.ignore = {ports->own_memory()};
                 if (!has_stock) o.ignore.emplace_back(memory + 0x100, 8); // the original stores what its stack contains
                 const auto prepare = [&] {
                     sim::host().random_state() = seed;
@@ -166,5 +163,56 @@ TEST_F(MapFilesCompare, LibraryAndFurniture) {
             }
             return 0u;
         });
+    });
+}
+
+// These open their files themselves.
+class MapDirectoryCompare : public MapCompare {};
+TEST_F(MapDirectoryCompare, MapsAndStyles) {
+    ASSERT_NO_FATAL_FAILURE(load("third-quarter.piz"));
+    on_guest([&] {
+        const guest::addr memory = guest::alloc(kMapBytes);
+        CompareOptions o;
+        o.timeout_ms = 60'000;
+        for (const std::string name : {"Ber.iso", "Iso_Filiale_roh_mittel.iso", "Iso_Filiale_mode_klein.iso"}) {
+            const guest::addr file = guest::strdup(name);
+            auto room = o;
+            if (name == "Iso_Filiale_mode_klein.iso") room.ignore.emplace_back(memory + 0x100, 16); // see find_room_corners()
+            expect_same(name, [&] { return thiscall(0x4eb0f0, memory, {at(&library()), file}); },
+                        [&] { auto& m = ref<sim::Map>(memory); m.vtable() = 0x55c5d4; m.create(library(), guest::ptr<char>(file)); return memory; }, room);
+        }
+        for (sim::Map* m : all_maps()) {
+            // The original without the change for wide windows, src/game/widescreen.cpp. It also stores the limits where nobody reads them.
+            CompareOptions unread = o;
+            unread.ignore.emplace_back(0x58073c, 16);
+            for (const sim::Point p : {sim::Point{0, 0}, sim::Point{9000, 9000}, sim::Point{3000, 1500}}) for (const bool bare : {false, true})
+                expect_same("limits of the view", [&] {
+                    constexpr uint8_t kBytes[] = {0x83, 0xec, 0x20, 0x56, 0x8b, 0xf1, 0x57, 0x8b};
+                    std::memcpy(guest::ptr(0x4ed0a0), kBytes, sizeof kBytes);
+                    m->view_x() = p.x; m->view_y() = p.y;
+                    if (bare) { m->picture() = nullptr; m->ground() = nullptr; }
+                    thiscall(0x4ed0a0, at(m));
+                    return 0u;
+                }, [&] {
+                    m->view_x() = p.x; m->view_y() = p.y;
+                    if (bare) { m->picture() = nullptr; m->ground() = nullptr; }
+                    m->find_view_limits(m->is_room() ? ref<sim::Size>(0x571958) : ref<sim::Size>(0x571950), ref<sim::Size>(0x571960));
+                    return 0u;
+                }, unread);
+            if (!m->is_room()) continue;
+            for (int32_t size = 0; size < 3; ++size) for (int32_t style = 0; style < 4; ++style) {
+                const char* const sizes[] = {"klein", "mittel", "gross"};
+                const char* const styles[] = {"einf", "rust", "mode", "edel"};
+                bool exists = false;
+                for (const auto& e : std::filesystem::directory_iterator(std::filesystem::path(std::getenv("PC2_GAME_DIR")) / "Isokarten")) {
+                    std::string f = e.path().filename().string();
+                    std::ranges::transform(f, f.begin(), [](unsigned char c) { return std::tolower(c); });
+                    exists |= f == std::format("iso_filiale_{}_{}.sty", styles[style], sizes[size]);
+                }
+                if (!exists) { std::printf("no style %s %s\n", styles[style], sizes[size]); continue; }
+                expect_same(std::format("style {} {}", size, style), [&] { thiscall(0x4eb4f0, at(m), {uint32_t(size), uint32_t(style)}); return 0u; },
+                            [&] { m->apply_style(sim::Map::RoomSize(size), sim::Map::Style(style)); return 0u; }, o);
+            }
+        }
     });
 }

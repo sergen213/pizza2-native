@@ -43,6 +43,9 @@ struct SpriteLibrary : Object {
     Ptr<AnimationSet>& people(int32_t kind, int32_t look) { return (&field<Ptr<AnimationSet>>(0x2bf4c))[kind * kLooks + look]; }
     Ptr<AnimationSet>& special_people(int32_t kind, int32_t look) { return (&field<Ptr<AnimationSet>>(0x2c234))[kind * kLooks + look]; }
     Ptr<AnimationSet>& planes() { return field<Ptr<AnimationSet>>(0x2c3d4); }
+    AnimationSet* figure_set(int32_t group, int32_t kind, int32_t look) {
+        return group == 0 ? people(kind, look).get() : group == 1 ? special_people(kind, look).get() : nullptr;
+    }
     int32_t* company_planes() { return &field<int32_t>(0x2c41c); }  // animations in planes()
     List& maps() { return field<List>(0x2c3f8); }
     uint16_t* renumbered() { return &field<uint16_t>(0x2e4f4); }    // [kRoom]: index in a saved game -> index now

@@ -157,16 +157,38 @@ void Map::choose_empty_sprites() {
         l.taken() = l.room_taken();
     }
 }
+Size Map::picture_size() {
+    if (picture()) return {picture()->field<int32_t>(0x04) + 512, picture()->field<int32_t>(0x08) + 256};
+    const Size size = ground()->picture();
+    const Point position = ground()->position();
+    return {size.width + position.x, size.height + position.y};
+}
+void Map::find_view_limits(Size view, Size view_cells) {
+    const int32_t column = columns() >> 1, row = rows() >> 1, across = shown_columns() >> 1, down = shown_rows() >> 1;
+    view_min_x() = cell(column - across, row + down)->x + (cell_width() >> 1);
+    view_max_x() = cell(column + across, row - down)->x;
+    view_min_y() = cell(column - across, row - down)->y + cell_height();
+    view_max_y() = cell(column + across, row + down)->y;
+    if (picture() || ground()) {
+        const Size size = picture_size();
+        view_max_x() = std::min(view_max_x(), view_min_x() - 2 * cell_width() * view_cells.width + size.width);
+        view_max_y() = std::min(view_max_y(), view_min_y() - 2 * cell_height() * view_cells.height + size.height);
+        picture_end_x() = view_max_x();
+        picture_end_y() = view_max_y();
+        view_max_x() -= view.width;
+        view_max_y() -= view.height;
+    } else {
+        view_max_x() += (cell_width() >> 1) - view.width;
+        view_max_y() += cell_height() - view.height;
+    }
+    view_max_x() = std::max(view_max_x(), view_min_x());
+    view_max_y() = std::max(view_max_y(), view_min_y());
+    view_x() = std::max(std::min(view_x(), view_max_x() - view_margin_right()), view_min_x() + view_margin_left());
+    view_y() = std::max(std::min(view_y(), view_max_y() + view_margin_bottom()), view_min_y() - view_margin_top());
+}
 void Map::drop_hidden_cells(Size view_cells) {
     constexpr int32_t kTolerance = 100;
-    Size size;
-    if (picture()) size = {picture()->field<int32_t>(0x04) + 512, picture()->field<int32_t>(0x08) + 256};
-    else {
-        size = ground()->picture();
-        const Point p = ground()->position();
-        size.width += p.x;
-        size.height += p.y;
-    }
+    const Size size = picture_size();
     const int32_t left = view_min_x() - cell_width() * view_cells.width, right = view_min_x() + size.width;
     const int32_t top = view_min_y() - cell_height() * view_cells.height - (is_room() ? 0 : view_margin_top());
     const int32_t bottom = view_min_y() + size.height + (is_room() ? 0 : view_margin_bottom());

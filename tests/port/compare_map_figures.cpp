@@ -182,3 +182,68 @@ TEST_F(MapFiguresCompare, Planes) {
         }
     });
 }
+
+// The same calls as elsewhere, but as the rest of the game makes them: through the addresses of the original.
+TEST_F(MapFiguresCompare, CallsFromTheGame) {
+    ASSERT_NO_FATAL_FAILURE(load("third-quarter.piz"));
+    on_guest([&] {
+        const guest::addr library_at = at(&library()), buffer = guest::alloc(1024), rect = guest::alloc(16);
+        ref<sim::Rect>(rect) = {1, 2, 30, 40};
+        for (const uint32_t paused : {0u, 1u}) {
+            const auto prepare = [&] { ref<uint32_t>(Game::object() + 0x1508) = paused; for (sim::Map* m : all_maps()) m->restart_clocks(); };
+            expect_same("all maps", [&] { prepare(); thiscall(0x4ead00, library_at); thiscall(0x4ead50, library_at); return 0u; },
+                        [&] { prepare(); for (sim::Map* m : all_maps()) { if (!paused) m->move_figures(); } for (sim::Map* m : all_maps()) m->restart_clocks(); return 0u; }, kUnread);
+        }
+        for (sim::Map* m : all_maps()) for (const Graph g : {Graph::Roads, Graph::Footpaths}) {
+            const int32_t count = m->node_count(g);
+            const auto figures = figures_of(*m);
+            if (count < 2 || figures.empty()) continue;
+            const guest::addr map = at(m);
+            const auto nth = [&](int32_t i) { return m->node(g, int32_t(uint32_t(i) * 7919u % uint32_t(count))); };
+            expect_same("paths and cells", [&] {
+                Hash h;
+                for (int32_t i = 1; i < 250; ++i) {
+                    sim::Figure& f = *figures[size_t(i) % figures.size()];
+                    f.path_position() = i % 5 ? -1 : 3;
+                    h << thiscall(i % 2 ? 0x4f1ab0 : 0x4f1750, map, i % 2 ? std::initializer_list<uint32_t>{uint32_t(g), at(&f), at(nth(i)), at(nth(i * i))} : std::initializer_list<uint32_t>{at(nth(i)), at(nth(i * i)), at(&f), uint32_t(g)});
+                    if (g == Graph::Footpaths) h << thiscall(0x4f14a0, map, {at(nth(i)), at(nth(i + 3)), i % 3 ? buffer : 0});
+                    h << thiscall(0x4ed5a0, map, {arg(nth(i)->x), arg(nth(i)->y), 1, uint32_t(i % 2)});
+                    thiscall(0x4f43c0, map, {rect});
+                }
+                return h.value;
+            }, [&] {
+                Hash h;
+                for (int32_t i = 1; i < 250; ++i) {
+                    sim::Figure& f = *figures[size_t(i) % figures.size()];
+                    f.path_position() = i % 5 ? -1 : 3;
+                    h << uint32_t(i % 2 ? m->plan_path(g, f, *nth(i), *nth(i * i)) : m->find_path(*nth(i), *nth(i * i), f, g));
+                    if (g == Graph::Footpaths) h << uint32_t(m->distance(*nth(i), *nth(i + 3), i % 3 ? guest::ptr<uint16_t>(buffer) : nullptr));
+                    h << at(m->cell_at(nth(i)->x, nth(i)->y, sim::Map::From::Map, i % 2));
+                    m->redraw_ground(ref<sim::Rect>(rect));
+                }
+                return h.value;
+            });
+        }
+        sim::Map& city = *all_maps().front();
+        expect_same("starts of cars", [&] {
+            Hash h;
+            for (int32_t i = 0; i < city.road_count(); ++i) {
+                city.cell(city.roads()[i].cell)->state->claimed = i % 3 == 0;
+                h << thiscall(0x4f5cd0, at(&city), {at(&city.roads()[i])});
+            }
+            return h.value;
+        }, [&] {
+            Hash h;
+            for (int32_t i = 0; i < city.road_count(); ++i) {
+                city.cell(city.roads()[i].cell)->state->claimed = i % 3 == 0;
+                h << uint32_t(city.car_can_start(city.roads()[i]));
+            }
+            return h.value;
+        });
+        int ends = 0;
+        for (int32_t i = 0; i < city.road_count(); ++i) ends += city.car_can_start(city.roads()[i]);
+        EXPECT_GT(ends, 0);
+        for (int32_t group = -1; group < 3; ++group) for (int32_t kind = 0; kind < 4; ++kind) for (int32_t look = 0; look < 48; ++look)
+            ASSERT_EQ(thiscall(0x4ead90, library_at, {arg(group), arg(kind), arg(look)}), at(library().figure_set(group, kind, look)));
+    });
+}

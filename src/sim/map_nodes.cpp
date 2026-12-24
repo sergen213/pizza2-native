@@ -284,6 +284,11 @@ void Map::find_room_corners() {
             }
         }
 }
+void Map::redraw_ground(const Rect& part) {
+    auto* const copy = static_cast<Rect*>(host().allocate(sizeof(Rect)));
+    *copy = part;
+    changed_parts().add(copy);
+}
 void Map::block(const List& cells) {
     const SectionLock lock(path_section());
     for (int32_t i = 0; i < cells.live; ++i) {

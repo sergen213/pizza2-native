@@ -3,23 +3,32 @@
 #include "compare.h"
 #include <random>
 #include "port/map.h"
+#include "port/port.h"
 #include "sim/map.h"
 
 namespace pc2::live {
 constexpr uint32_t kFrozenMs = 100'000'000;             // the time in the copies of compare()
 struct FrozenPorts final : port::MapPorts {
     uint32_t game_ms() override { return kFrozenMs; }
-    std::pair<guest::addr, uint32_t> own_memory() const { return {scratch_, kScratchBytes}; } // the original has these texts on its stack
 };
 
 class MapCompare : public Compare {
-protected:
+public:
     static inline FrozenPorts* ports;
+protected:
     void SetUp() override {
         Compare::SetUp();
         if (IsSkipped() || HasFatalFailure()) return;
+        port::map_ports();                              // its memory is there before the copies are made
         ports = new FrozenPorts;
         sim::set_map_ports(*ports);
+    }
+    // The game stands still afterwards: people, cars and planes that a test has found stay where they are.
+    void load(const std::string& save) {
+        Compare::load(save);
+        if (IsSkipped() || HasFatalFailure()) return;
+        ref<uint32_t>(Game::object() + 0x1508) = 1;
+        Game::pause(500);
     }
 };
 inline guest::addr at(const void* p) { return guest::to_guest(p); }
@@ -56,10 +65,27 @@ struct Hash { // of results that are not in the game's memory
         return *this;
     }
 };
-// Compares and reports; fails as well when the two sides did nothing at all, if they should.
-inline void expect_same(const std::string& what, const std::function<uint32_t()>& original, const std::function<uint32_t()>& native, const CompareOptions& o = {}) {
+// Compares the original with the native function, and then with itself while everything of install_map() is in place: that
+// tests the bridge between both worlds, and the native functions together with the rest of the original.
+inline void expect_same(const std::string& what, const std::function<uint32_t()>& original, const std::function<uint32_t()>& native, CompareOptions o = {}) {
+    for (const port::MapPorts* p : {static_cast<port::MapPorts*>(MapCompare::ports), &port::map_ports()}) {
+        o.ignore.emplace_back(p->scratch(), p->kScratchBytes);  // the original has these things on its stack
+        o.ignore.emplace_back(p->stream_buffer(), 1u << 16);
+    }
+    // Other threads of the game still draw. The copies begin with all locks in the hands of this thread, so nobody is missing who has to
+    // give one back.
+    std::vector<sim::Lock*> locks{&ref<sim::Lock>(0x5842a0), &ref<sim::Lock>(0x584248), &sim::host().list_lock()};
+    if (Game::object()) locks.insert(locks.begin(), {&ref<sim::Lock>(ref<uint32_t>(Game::object() + 0x240)), &ref<sim::Lock>(ref<uint32_t>(Game::object() + 0x248))});
+    for (sim::Lock* l : locks) l->enter();
     const Comparison c = compare(original, native, o);
     EXPECT_TRUE(c) << what << ": " << c;
+    const Comparison installed = compare(original, [&] {
+        port::install_map();
+        sim::set_map_ports(*MapCompare::ports);
+        return original();
+    }, o);
+    EXPECT_TRUE(installed) << what << ", installed: " << installed;
+    for (sim::Lock* l : locks) l->leave();
 }
 inline void expect_effect(const std::string& what, const std::function<uint32_t()>& native) {
     const Comparison c = compare([] { return 0u; }, native);

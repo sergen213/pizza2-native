@@ -47,7 +47,8 @@ int32_t Map::distance(const Node& from, const Node& to, uint16_t* path) {
     path[0] = to.index;
     path[1] = reached[to.index].previous;
     int32_t count = 2;
-    while (path[count - 1] != from.index && count < kLongestPath) {
+    // From a node to itself it follows the way to node 0. Without one the original reads beyond its table.
+    while (path[count - 1] != from.index && path[count - 1] != uint16_t(~0u) && count < kLongestPath) {
         path[count] = reached[path[count - 1]].previous;
         ++count;
     }

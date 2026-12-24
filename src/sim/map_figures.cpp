@@ -1,5 +1,6 @@
 // People, cars and planes on a map.
 #include "sim/map.h"
+#include <algorithm>
 #include "sim/map_ports.h"
 
 namespace pc2::sim {
@@ -71,6 +72,13 @@ bool Map::claimed_by_other(Cell& c, const Figure& figure, int32_t& number, bool*
     s.claimed = 0;
     if (taken_over) *taken_over = true;
     return false;
+}
+bool Map::car_can_start(const Node& start) {
+    if (start.link_count() != 1) return false;
+    Cell* const here = cell(start.cell);
+    if (here->state->claimed) return false;
+    const Node& next = *node(Graph::Roads, *std::ranges::find_if(start.links, [](int16_t l) { return l != -1; }));
+    return !neighbour(here, side_of(heading_to(start, next)))->state->claimed;
 }
 void Map::leave_cells(Figure& figure) {
     for (int32_t* const number : {&figure.cell(), &figure.next_cell()}) {
