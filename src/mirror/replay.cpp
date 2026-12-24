@@ -525,9 +525,10 @@ private:
             if (c.op == Cmd::CursorOff) { cursor_.image.reset(); continue; }
             if (c.target != b.frame || !b.frame) { canvas(c); continue; }
             draw(screen(), c);
-            // Menus put a sprite of the same size with the button frames over their picture.
+            // Menus put a sprite of the same size with the button frames over their picture, sometimes one frame later.
             if (c.op == Cmd::Draw && c.x == 0 && c.y == 0 && c.image->w >= 800 && c.image->h >= 600) {
-                if (c.image->opaque || !full || art_.wide(c.image->hash)) { picture = c.image->hash; picture_image_ = c.image; menu_ready_ = true; }
+                const bool belongs_to_menu = full || art_.menu_image(c.image->hash);
+                if (c.image->opaque || !belongs_to_menu || art_.wide(c.image->hash)) { picture = c.image->hash; picture_image_ = c.image; menu_ready_ = true; }
                 if (c.clip.contains(box_)) box_ = {};
                 full = true;
             }

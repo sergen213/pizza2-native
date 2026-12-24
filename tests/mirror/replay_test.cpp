@@ -94,6 +94,8 @@ Cmd canvas(uint32_t target, uint32_t source, int x, int y, int w, int h, int key
 constexpr int MW = 800, MH = 600;
 uint64_t menu_hash() { static const uint64_t h = [] { auto m = picture(MW, MH, kRed); decode(*m); return m->hash; }(); return h; }
 uint64_t page_hash() { auto m = picture(MW, MH, kGreen); decode(*m); return m->hash; }
+ImagePtr frames_picture() { return picture(MW, MH, kBlue, {0, 1, 2}); } // drawn over a page, transparent in places
+uint64_t frames_hash() { auto m = frames_picture(); decode(*m); return m->hash; }
 uint64_t art_hash() { auto m = picture(3, 3, kBlue); decode(*m); return m->hash; }
 
 struct Replay : testing::Test {
@@ -105,7 +107,7 @@ struct Replay : testing::Test {
         std::filesystem::create_directories(dir);
         std::string error;
         formats::write_png(dir / "hd.png", formats::Image{6, 6, std::vector<uint32_t>(36, 0xff00ffffu)}, error);
-        std::ofstream(dir / "index.json") << std::format(R"({{"schema":1,"images":{{"{:016x}":{{"file":"hd.png"}}}},"menus":{{"{:016x}":{{"split":596,"scene":[{{"file":"hd.png","rect":[-100,0,1000,600]}}],"overlay":[{{"file":"hd.png","rect":[536,0,60,600]}}],"replace":{{"{:016x}":"hd.png"}}}},"{:016x}":{{"split":596,"live":true,"scene":[{{"file":"hd.png","rect":[-100,0,1000,600]}}]}}}}}})", art_hash(), menu_hash(), menu_hash(), page_hash());
+        std::ofstream(dir / "index.json") << std::format(R"({{"schema":1,"images":{{"{:016x}":{{"file":"hd.png"}}}},"menus":{{"{:016x}":{{"split":596,"scene":[{{"file":"hd.png","rect":[-100,0,1000,600]}}],"overlay":[{{"file":"hd.png","rect":[536,0,60,600]}}],"replace":{{"{:016x}":"hd.png"}}}},"{:016x}":{{"split":596,"live":true,"scene":[{{"file":"hd.png","rect":[-100,0,1000,600]}}],"replace":{{"{:016x}":"hd.png"}}}}}}}})", art_hash(), menu_hash(), menu_hash(), page_hash(), frames_hash());
         Options o;
         o.art_dir = dir;
         o.on_ready = [] { ++ready; };
@@ -279,6 +281,22 @@ TEST_F(Replay, ALiveMenuStaysSplitUnlessABoxCrossesTheColumn) {
     EXPECT_EQ(split(), 0);
     page({180, 190, 710, 310});
     EXPECT_EQ(split(), 596);
+}
+TEST_F(Replay, AMenuStaysSplitWhenItsFramesArriveOneFrameLater) {
+    std::vector<uint16_t> px(size_t(MW * MH), kGreen);
+    const auto publish = [&](Cmd c) {
+        const uint64_t before = recorder_stats().frames;
+        submit(UiBatch{kFrame, MW, MH, {std::move(c)}, px});
+        wait([&] { return recorder_stats().frames > before; });
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    };
+    SoftCanvas c;
+    Player p(c, 1, true);
+    ASSERT_TRUE(wait([&] { publish(draw(kFrame, picture(MW, MH, kGreen), 0, 0)); p.update(); return p.menu().split == 596; }));
+    std::fill(px.begin() + 3, px.end(), kBlue);
+    publish(draw(kFrame, frames_picture(), 0, 0));
+    p.update();
+    EXPECT_EQ(p.menu().split, 596);
 }
 TEST_F(Replay, AClearedWideFrameDoesNotKeepALiveMenuInOnePiece) {
     constexpr int wide = 1066;
