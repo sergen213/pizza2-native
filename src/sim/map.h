@@ -24,12 +24,12 @@ struct CellState {
     int32_t number;                                 // row * columns + column
     Layer ground, object;
     Layer& layer(int32_t i) { return (&ground)[i]; }
-    int32_t marks;                                  // of a chair: from its type and direction; -1 = none
+    int32_t marks;                                  // of a chair: from its type and direction; of a building: bits, the signs above it; -1 = none
     Ptr<Figure> figures;                            // that are drawn with this cell, back to front
     int16_t node;                                   // of the footpaths, rooms only; -1 = none
     uint16_t reserved_26;
     int32_t walkable;                               // rooms only
-    uint8_t flags[4];                               // [1]: windows are lit at night
+    uint8_t flags[4];                               // [0]: progress of a telephone call; [1]: windows are lit at night; [2]: 1 = nobody is inside, 2 = somebody
     int32_t cars;                                   // -1 = no road
     int32_t people;                                 // on a road
     int32_t claimed;                                // by a car
@@ -55,7 +55,8 @@ struct Node {
     int16_t links[kLinks];                          // indices; -1 = unused
     uint8_t unknown_24, reserved_25[3];
 
-    static constexpr uint8_t kClosed = 1, kStation = 2;
+    static constexpr uint8_t kClosed = 1;           // flags
+    static constexpr uint8_t kAddress = 1, kStation = 2;   // kind
     bool is_station() const { return kind == kStation; } // linked with all other stations
     int32_t link_count() const;
     bool leads_to(int32_t index) const;
@@ -252,6 +253,7 @@ struct Map : Object {
     bool must_wait(Figure&);                                // starts the animation again when the way is free
     void claim(Cell&, int32_t& number);
     bool car_can_start(const Node&);                        // from the end of a road
+    void claim_start(const Node&, Figure&);                 // for a car that is put there
     void give_up_claims(Figure&);
     bool claimed_by_other(Cell&, const Figure&, int32_t& number, bool* taken_over = nullptr); // a car that waited long takes it over
 private:
@@ -264,6 +266,7 @@ private:
     int32_t distance_to_cell(int32_t x, int32_t y, int32_t cell);
     Node* fill_node(Graph, Node&, int32_t x, int32_t y);
     Node* random_of(const NumberList*);
+    Cell* first_cell_of_way(const Node& end);       // behind the end of a road
     Cell* standing_on(const Figure&, int32_t x, int32_t y);
     bool walk_on(Figure&, uint32_t now, bool& arrived); // false when the way is blocked
     void ride_to_next_station(Figure&);

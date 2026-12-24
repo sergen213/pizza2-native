@@ -76,9 +76,17 @@ bool Map::claimed_by_other(Cell& c, const Figure& figure, int32_t& number, bool*
 bool Map::car_can_start(const Node& start) {
     if (start.link_count() != 1) return false;
     Cell* const here = cell(start.cell);
-    if (here->state->claimed) return false;
-    const Node& next = *node(Graph::Roads, *std::ranges::find_if(start.links, [](int16_t l) { return l != -1; }));
-    return !neighbour(here, side_of(heading_to(start, next)))->state->claimed;
+    return !here->state->claimed && !first_cell_of_way(start)->state->claimed;
+}
+Cell* Map::first_cell_of_way(const Node& end) {
+    const Node& next = *node(Graph::Roads, *std::ranges::find_if(end.links, [](int16_t l) { return l != -1; }));
+    return neighbour(cell(end.cell), side_of(heading_to(end, next)));
+}
+void Map::claim_start(const Node& start, Figure& figure) {
+    if (!car_can_start(start)) return;
+    claim(*cell(start.cell), figure.claimed_cell());
+    claim(*first_cell_of_way(start), figure.claimed_next_cell());
+    figure.blocked_cell() = figure.blocked_next_cell() = kNoCell;
 }
 void Map::leave_cells(Figure& figure) {
     for (int32_t* const number : {&figure.cell(), &figure.next_cell()}) {
