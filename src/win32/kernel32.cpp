@@ -225,6 +225,9 @@ void RaiseException(uint32_t code, uint32_t, uint32_t, uint32_t) {
 void OutputDebugStringA(const char* s) { log::debug(Cat::Compat, "debug output: {}", s); }
 } // namespace
 
+void enter_critical_section(void* section) { EnterCriticalSection(static_cast<CriticalSection*>(section)); }
+void leave_critical_section(void* section) { LeaveCriticalSection(static_cast<CriticalSection*>(section)); }
+
 uint32_t now_ms() { return uint32_t((monotonic_ns() - g_epoch) / 1'000'000 + 60'000); }
 
 void register_kernel32() {

@@ -1,0 +1,179 @@
+#include "compare.h"
+#include <algorithm>
+#include <csignal>
+#include <cstring>
+#include <fcntl.h>
+#include <format>
+#include <sys/mman.h>
+#include <sys/uio.h>
+#include <sys/wait.h>
+#include "runtime/internal.h"
+#include "runtime/sync.h"
+
+namespace pc2::live {
+namespace fs = std::filesystem;
+namespace {
+constexpr guest::addr kData = 0x563000, kDataEnd = 0x587000, kPage = 0x1000;
+constexpr size_t kShown = 24;
+constexpr guest::addr kTimeGetTime = 0x55c294;
+uint32_t frozen_time() { return 100'000'000; }
+
+struct Shared { // between this process and the copies
+    std::atomic<int> state[2];
+    uint32_t result[2];
+    Comparison::Outcome outcome;
+    size_t different_bytes, shown;
+    struct { guest::addr at; uint32_t original, native; char where[64]; } list[kShown];
+};
+
+std::vector<guest::addr> present_pages(pid_t pid) {
+    std::vector<guest::addr> out;
+    const int fd = open(std::format("/proc/{}/pagemap", pid).c_str(), O_RDONLY | O_CLOEXEC);
+    std::vector<uint64_t> map(0x10000);
+    const auto scan = [&](guest::addr from, guest::addr to) {
+        for (uint64_t a = from; a < to; a += map.size() * kPage) {
+            const size_t n = std::min<uint64_t>(map.size(), (to - a) / kPage);
+            const ssize_t got = pread(fd, map.data(), n * 8, off_t(a / kPage * 8));
+            for (ssize_t i = 0; i < got / 8; ++i) if (map[size_t(i)] >> 62) out.push_back(guest::addr(a + uint64_t(i) * kPage));
+        }
+    };
+    scan(kData, kDataEnd);
+    scan(guest::kArenaBase, guest::kArenaEnd);
+    close(fd);
+    return out;
+}
+bool read_page(pid_t pid, guest::addr a, uint8_t* to) {
+    const iovec local{to, kPage}, remote{guest::ptr(a), kPage};
+    return process_vm_readv(pid, &local, 1, &remote, 1, 0) == ssize_t(kPage);
+}
+// The heap block that holds a, from the headers of runtime/memory.cpp. Block contents may imitate a header; good enough for a hint.
+void describe(guest::addr a, char (&out)[64]) {
+    out[0] = 0;
+    if (a < guest::kArenaBase) return;
+    for (guest::addr h = a & ~15u; h >= guest::kArenaBase && a - h < (1u << 20); h -= 16) {
+        const auto* w = guest::ptr<uint32_t>(h);
+        if (w[2] != 0xa110ca7e && w[2] != 0xdeadf4ee) continue;
+        if (a - h < 16) std::snprintf(out, sizeof out, "header of block %#x", h + 16);
+        else if (a - h - 16 < w[0]) std::snprintf(out, sizeof out, "%s block %#x+%#x, %#x bytes", w[2] == 0xa110ca7e ? "heap" : "free", h + 16, a - h - 16, w[0]);
+        return;
+    }
+}
+
+pid_t start_copy(Shared& s, int which, const std::function<uint32_t()>& run) {
+    const pid_t pid = fork();
+    if (pid) return pid;
+    guest::ref<guest::addr>(kTimeGetTime) = guest::stdcall_thunk<frozen_time>("timeGetTime");
+    s.result[which] = run();
+    s.state[which] = 1;
+    for (;;) pause();
+}
+bool finished(const std::atomic<int>& state, pid_t pid, int timeout_ms) {
+    for (const auto end = clock::now() + ms(timeout_ms); clock::now() < end; usleep(200)) {
+        if (state) return true;
+        if (waitpid(pid, nullptr, WNOHANG) == pid) return false;
+    }
+    return state;
+}
+// Runs in a copy that has only one thread, so the state cannot change between the two forks.
+void judge(Shared& s, const std::function<uint32_t()>& original, const std::function<uint32_t()>& native, const CompareOptions& o) {
+    const guest::Thread* t = guest::current();
+    auto ignore = o.ignore;
+    ignore.emplace_back(t->stack_base, t->stack_size);
+    const pid_t a = start_copy(s, 0, original), b = start_copy(s, 1, native);
+    s.outcome = !finished(s.state[0], a, o.timeout_ms) ? Comparison::Outcome::OriginalFailed :
+                !finished(s.state[1], b, o.timeout_ms) ? Comparison::Outcome::NativeFailed : Comparison::Outcome::Equal;
+    if (s.outcome == Comparison::Outcome::Equal) {
+        std::vector<guest::addr> pages = present_pages(a), more = present_pages(b), all;
+        std::ranges::set_union(pages, more, std::back_inserter(all));
+        alignas(8) static uint8_t pa[kPage], pb[kPage];
+        bool readable = true;
+        for (const guest::addr page : all) {
+            if (!read_page(a, page, pa) || !read_page(b, page, pb)) { readable = false; break; }
+            if (!std::memcmp(pa, pb, kPage)) continue;
+            for (uint32_t i = 0; i < kPage; i += 4) {
+                uint32_t x, y;
+                std::memcpy(&x, pa + i, 4); std::memcpy(&y, pb + i, 4);
+                if (x == y || std::ranges::any_of(ignore, [&](auto r) { return page + i + 3 >= r.first && page + i < r.first + r.second; })) continue;
+                for (int k = 0; k < 4; ++k) s.different_bytes += pa[i + uint32_t(k)] != pb[i + uint32_t(k)];
+                if (s.shown == kShown) continue;
+                auto& d = s.list[s.shown++];
+                d.at = page + i; d.original = x; d.native = y;
+                describe(d.at, d.where);
+            }
+        }
+        if (!readable) s.outcome = Comparison::Outcome::NoStart;
+        else if (s.different_bytes || s.result[0] != s.result[1]) s.outcome = Comparison::Outcome::Different;
+    }
+    for (const pid_t p : {a, b}) { kill(p, SIGKILL); waitpid(p, nullptr, 0); }
+}
+std::function<void()> g_work;
+} // namespace
+
+std::ostream& operator<<(std::ostream& out, const Comparison& c) {
+    constexpr const char* kNames[] = {"equal", "different", "the original did not finish", "the native function did not finish", "the copies could not be compared"};
+    out << kNames[int(c.outcome)] << std::format("; results {:#x} and {:#x}; {} different bytes", c.original_result, c.native_result, c.different_bytes);
+    for (const Difference& d : c.differences) out << std::format("\n  {:#010x}: original {:#010x} native {:#010x}  {}", d.at, d.original, d.native, d.where);
+    return out;
+}
+
+Comparison compare(const std::function<uint32_t()>& original, const std::function<uint32_t()>& native, const CompareOptions& o) {
+    Comparison c;
+    auto* const s = static_cast<Shared*>(mmap(nullptr, sizeof(Shared), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0));
+    // Another thread may hold a lock at the moment of the fork; the copies then wait for ever. Try again.
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        std::memset(static_cast<void*>(s), 0, sizeof *s);
+        s->outcome = Comparison::Outcome::NoStart;
+        const pid_t judge_pid = fork();
+        if (judge_pid == 0) { judge(*s, original, native, o); _exit(0); }
+        waitpid(judge_pid, nullptr, 0);
+        c.outcome = s->outcome;
+        if (c.outcome == Comparison::Outcome::Equal || c.outcome == Comparison::Outcome::Different) break;
+    }
+    c.original_result = s->result[0]; c.native_result = s->result[1]; c.different_bytes = s->different_bytes;
+    for (size_t i = 0; i < s->shown; ++i) c.differences.push_back({s->list[i].at, s->list[i].original, s->list[i].native, s->list[i].where});
+    munmap(s, sizeof *s);
+    return c;
+}
+
+void Compare::SetUp() {
+    if (!std::getenv("PC2_GAME_DIR")) GTEST_SKIP() << "PC2_GAME_DIR is not set";
+    dir = fs::temp_directory_path() / ("pc2-port-" + std::to_string(getpid()));
+    fs::create_directories(dir);
+    game = new Game;
+    game->native_code = false;
+    ASSERT_TRUE(game->start(std::getenv("PC2_GAME_DIR"), dir)) << game->error;
+    ASSERT_TRUE(game->to_menu());
+}
+void Compare::TearDown() { if (!dir.empty()) { std::error_code ec; fs::remove_all(dir, ec); } }
+void Compare::new_game() { ASSERT_TRUE(game->new_game()); game->pause(500); }
+void Compare::load(const std::string& save) {
+    const char* from = std::getenv("PC2_SAVE_DIR");
+    const fs::path file = (from ? fs::path(from) : fs::path(std::getenv("PC2_GAME_DIR")).parent_path() / "saves-reference") / save;
+    if (!fs::exists(file)) GTEST_SKIP() << file << " is missing";
+    ASSERT_NO_FATAL_FAILURE(new_game());
+    fs::create_directories(dir / "Save/Games");
+    fs::copy_file(file, dir / "Save/Games/save_999.piz", fs::copy_options::overwrite_existing);
+    game::request_quick_load(); // passes through the system view, 7, and ends in the city, 1
+    ASSERT_TRUE(game->wait([&] { return game->view() == 7; }, 20'000)) << "the save was refused";
+    ASSERT_TRUE(game->wait([&] { return game->view() == 1 && game->running(); }, 20'000)) << "the save was not loaded";
+    game->pause(500);
+}
+void Compare::on_guest(const std::function<void()>& work) {
+    g_work = work;
+    const uint32_t thread = guest::create_thread(guest::make_thunk("work", [](guest::Call&) { g_work(); }, 4), 0, 0, false, nullptr);
+    EXPECT_EQ(guest::wait_objects({&thread, 1}, false, 600'000), 0u);
+    guest::handles().close(thread);
+}
+void Compare::replace(guest::addr function, guest::Handler handler, uint32_t arg_bytes) {
+    const uint32_t distance = guest::make_thunk("test", handler, arg_bytes) - (function + 5);
+    guest::ref<uint8_t>(function) = 0xe9;
+    std::memcpy(guest::ptr<uint8_t>(function + 1), &distance, 4);
+}
+} // namespace pc2::live
+
+int main(int argc, char** argv) {
+    testing::InitGoogleTest(&argc, argv);
+    const int result = RUN_ALL_TESTS();
+    std::fflush(nullptr);
+    _exit(result); // guest threads are still running
+}

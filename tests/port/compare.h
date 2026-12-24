@@ -1,0 +1,44 @@
+#pragma once
+// The original functions decide what is right. Two ways to ask them, both in the user's own program:
+//  - call the original and the native function with the same inputs and compare the results (Compare::on_guest);
+//  - compare(): two copies of the whole running game start from the same state; one runs the original function, the other the
+//    native one; then results and all memory of the game are compared.
+// One session per process; every test runs in its own.
+#include "live_game.h"
+#include <functional>
+#include <gtest/gtest.h>
+#include <string>
+#include <unistd.h>
+#include <vector>
+
+namespace pc2::live {
+struct Difference { guest::addr at; uint32_t original, native; std::string where; };
+struct Comparison {
+    enum class Outcome { Equal, Different, OriginalFailed, NativeFailed, NoStart } outcome = Outcome::NoStart;
+    uint32_t original_result = 0, native_result = 0;
+    size_t different_bytes = 0;
+    std::vector<Difference> differences;            // the first ones, by dword
+    explicit operator bool() const { return outcome == Outcome::Equal; }
+};
+std::ostream& operator<<(std::ostream&, const Comparison&);
+struct CompareOptions {
+    std::vector<std::pair<guest::addr, uint32_t>> ignore;  // address, bytes; only with a stated reason
+    int timeout_ms = 20'000;
+};
+// Call it on a guest thread. The time does not move in the copies. The calling thread's stack is not compared.
+// Everything the functions do stays in the copies, except files.
+Comparison compare(const std::function<uint32_t()>& original, const std::function<uint32_t()>& native, const CompareOptions& = {});
+
+class Compare : public testing::Test {
+protected:
+    static inline Game* game;
+    std::filesystem::path dir;
+    void SetUp() override;                          // main menu, original code only; skips without PC2_GAME_DIR
+    void TearDown() override;
+    // A running game: Berlin on the first morning, or a save from PC2_SAVE_DIR (default: saves-reference beside the game).
+    void new_game();
+    void load(const std::string& save);             // "third-quarter.piz"
+    static void on_guest(const std::function<void()>&);  // on a new guest thread; returns when it is done
+    static void replace(guest::addr function, guest::Handler, uint32_t arg_bytes); // for recorders; the original is gone
+};
+} // namespace pc2::live

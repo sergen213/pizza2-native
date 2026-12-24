@@ -1,0 +1,26 @@
+#pragma once
+#include <cstdint>
+#include "sim/random.h"
+
+namespace pc2::sim {
+struct Lock;
+enum class Class { List };              // classes that native code creates; add as needed
+
+// What all native game code may use from its surroundings. Needs of a single part go into that part's own ports interface.
+class Host {
+public:
+    virtual void* allocate(uint32_t bytes) = 0;         // game memory, not cleared
+    virtual void release(void*) = 0;                    // nullptr is allowed
+    virtual void enter(void* section) = 0;              // recursive
+    virtual void leave(void* section) = 0;
+    virtual uint32_t thread_id() = 0;
+    virtual uint32_t& random_state() = 0;               // of the calling thread
+    virtual uint32_t vtable(Class) = 0;                 // original code still calls virtual functions of shared objects
+    virtual Lock& list_lock() = 0;
+protected:
+    ~Host() = default;
+};
+void set_host(Host&);
+Host& host();
+inline Random random() { return Random(host().random_state()); }
+} // namespace pc2::sim

@@ -5,7 +5,7 @@ sha256 `18cfd32e0ac5…9922fd`). `goal.md` is the specification.
 
 ## Direction (2026-12-24)
 True native port: rewrite the game as readable C++ in `src/sim` until `fastfood2.exe` is not needed any more (`goal.md` section 0,
-`docs/architecture-decisions.md` decision 0). Bridge each part with `src/port`, prove it against the original in `tests/port`, and
+`docs/architecture-decisions.md` decision 0; how: `docs/port-guide.md`). Bridge each part with `src/port`, prove it against the original in `tests/port`, and
 update `docs/port-status.md` in the same change. No machine-translated code and no pasted decompiler output. Until it is finished, say
 plainly that the original program still runs.
 

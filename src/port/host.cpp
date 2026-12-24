@@ -1,0 +1,39 @@
+#include "sim/host.h"
+#include "port/port.h"
+#include "runtime/guest.h"
+#include "sim/lock.h"
+#include "win32/internal.h"
+
+namespace pc2::port {
+using namespace guest;
+namespace {
+// Memory comes from the original's own C library, so that either side can free what the other allocated. The state of the
+// random numbers is the library's too: both sides draw from one sequence.
+constexpr addr kNew = 0x54e221, kDelete = 0x54dd78, kThreadData = 0x552398, kRandomState = 0x14, kListLock = 0x579af0;
+
+struct GameHost final : sim::Host {
+    void* allocate(uint32_t bytes) override { return ptr(call(kNew, {bytes})); }
+    void release(void* p) override { call(kDelete, {to_guest(p)}); }
+    void enter(void* section) override { win32::enter_critical_section(section); }
+    void leave(void* section) override { win32::leave_critical_section(section); }
+    uint32_t thread_id() override { return current_thread_id(); }
+    uint32_t& random_state() override {
+        thread_local uint32_t* const state = ptr<uint32_t>(call(kThreadData) + kRandomState);
+        return *state;
+    }
+    uint32_t vtable(sim::Class c) override {
+        switch (c) {
+        case sim::Class::List: return 0x55c2ec;
+        }
+        return 0;
+    }
+    sim::Lock& list_lock() override { return ref<sim::Lock>(kListLock); }
+} g_host;
+} // namespace
+
+void install_host() { sim::set_host(g_host); }
+void install() {
+    install_random();
+    install_clock();
+}
+} // namespace pc2::port

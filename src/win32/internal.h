@@ -24,6 +24,8 @@ void shutdown_audio();
 void flush_registry();
 
 uint32_t now_ms();          // timeGetTime
+void enter_critical_section(void* section); // for native game code that shares locks with original code
+void leave_critical_section(void* section);
 
 #define PC2_EXPORT(dll, fn) export_symbol(dll, #fn, stdcall_thunk<fn>(#fn))
 } // namespace pc2::win32

@@ -31,6 +31,7 @@ bool start_game(const SessionOptions& o, win32::Host& host, std::string& error) 
     }
     const auto game = guest::load_module(*exe, false, error);
     if (!game) return false;
+    port::install_host();
     if (o.native_code) port::install();
     game::install_fixes();
     game::install_timing(o.settings);
