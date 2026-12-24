@@ -4,7 +4,7 @@ namespace pc2::sim {
 namespace {
 constexpr int next_hour(int hour) { return hour >= 23 ? 0 : hour + 1; }
 constexpr int kAging[] = {35, 30, 23};              // of ingredients, by size of the restaurant
-constexpr int8_t kLeastWarmth[kGuestTypes] = {14, 16, 20, 13, 20, 20, 24, 17};
+constexpr int8_t kLeastWarmth[kGuestGroups] = {14, 16, 20, 13, 20, 20, 24, 17};
 } // namespace
 
 void Restaurant::pass_hour(int hour) {
@@ -16,8 +16,8 @@ void Restaurant::pass_hour(int hour) {
         while (open[opening] && left > 0) { opening = next_hour(opening); --left; }
         while (!open[opening] && left > 0) { opening = next_hour(opening); --left; }
         if (open[opening] && left > 0 && opening == hour) {
-            std::ranges::fill(reinterpret_cast<int32_t (&)[kGuestTypes * 2]>(guests_by_sex()), 0);
-            std::ranges::fill(reinterpret_cast<int32_t (&)[kGuestTypes * kCompanies]>(guests_lost_to()), 0);
+            std::ranges::fill(reinterpret_cast<int32_t (&)[kGuestGroups * 2]>(guests_by_sex()), 0);
+            std::ranges::fill(reinterpret_cast<int32_t (&)[kGuestGroups * kCompanies]>(guests_lost_to()), 0);
         }
         const int next = next_hour(hour);
         if (!open[hour] && !open[next] && !open[next_hour(next)]) ports().plan_while_closed(*this);
@@ -25,8 +25,8 @@ void Restaurant::pass_hour(int hour) {
         repair_by_manager();
         // A cleaner comes when nobody is at work.
         if (is_open(0)) {
-            if (Person* const p = cleaner()) p->has_to_leave() = 1;
-        } else if (!cleaner() && count_litter() > 0) ports().call_cleaner(*game().city(game().city_number()), *this);
+            if (Person* const p = cleaner()) p->sent_away() = 1;
+        } else if (!cleaner() && count_litter() > 0) game().city(game().current_city())->send_cleaner(*this);
         send_staff(hour);
     }
     hours_with_victims() = victims() ? hours_with_victims() + 1 : 0;
@@ -47,16 +47,16 @@ void Restaurant::pass_slot(int hour) {
     s[Served][0][slot] = r.guests * 7;
     s[NoSeat][0][slot] = r.no_seat;
     // Meant as a share of the time in work, but the division of whole numbers leaves only all or nothing.
-    const auto load = [&](Job job) { return r.steps ? (1 - r.idle[int(job)] / r.steps) * r.guests : 0; };
-    s[ServiceLoad][0][slot] = load(Job::Waiter);
-    s[KitchenLoad][0][slot] = load(Job::Cook);
+    const auto load = [&](Profession job) { return r.steps ? (1 - r.idle[int(job)] / r.steps) * r.guests : 0; };
+    s[ServiceLoad][0][slot] = load(Profession::Waiter);
+    s[KitchenLoad][0][slot] = load(Profession::Cook);
 
     const int least = manager() ? least_freshness() : -1;
     for (int i = 0; i < stocks().count; ++i) {
         Stock& stock = *stocks().at<Stock>(i);
         if (!stock.delivered) continue;
         const int freshness = std::max(stock.keeping / 10 - kAging[size()] - 10 + stock.freshness, 0);
-        if (freshness > truncated(double(stock.fresh_when_bought) * least * 0.01f)) stock.freshness = freshness;
+        if (freshness > truncate(double(stock.fresh_when_bought) * least * 0.01f)) stock.freshness = freshness;
         else throw_away(i);
     }
 
@@ -65,7 +65,7 @@ void Restaurant::pass_slot(int hour) {
     kept = r;
     r = {};
     kept.complete = 1;
-    if (ports().count_people(*building(), Person::Vermin2) > 0) breed_vermin();
+    if (building()->count_visitors(Role::Vermin2) > 0) breed_vermin();
 }
 
 void Restaurant::pass_day(int with_warnings) {
@@ -77,13 +77,13 @@ void Restaurant::pass_day(int with_warnings) {
     }
     const int day = now.days;
     wear_out();
-    for (int t = 0; t < kGuestTypes; ++t) { // the charts begin with the last value of the day before
+    for (int t = 0; t < kGuestGroups; ++t) { // the charts begin with the last value of the day before
         sales_yesterday()[t][kSlots] = sales_yesterday()[t][kSlots - 1];
         guests_yesterday()[t][kSlots] = guests_yesterday()[t][kSlots - 1];
     }
     // After a hundred days the chart is full. The original then goes on in the row of the next guest type, and so does this.
     int32_t* const chart = &guests_by_day()[0][0] + (day - 1);
-    for (int t = 0; t < kGuestTypes; ++t) {
+    for (int t = 0; t < kGuestGroups; ++t) {
         for (int s = 0; s < kSlots; ++s) {
             chart[t * kChartDays] += guests_today()[t][s];
             guests_yesterday()[t][s] = guests_today()[t][s];
@@ -105,14 +105,14 @@ void Restaurant::copy_reports(SlotReport* to) { std::copy_n(reports(), kSlots, t
 void Restaurant::count_guest(int type, int woman) { ++guests_by_sex()[type][woman]; }
 void Restaurant::guest_came(int type) {
     ++report().guests;
-    if (type >= 0 && type < kGuestTypes) ++report().guests_by_type[type];
+    if (type >= 0 && type < kGuestGroups) ++report().guests_by_type[type];
 }
 
 // The most demanding guests give the stars. One comes or goes at a time.
 bool Restaurant::update_stars() {
     constexpr int kJudges = 5;
     const int quality = (staff_rating(kJudges) + room_rating(kJudges) + menu_rating(kJudges)) / 3;
-    const int first = (60 - game().city(city())->demand(company())) / 8 + 75;
+    const int first = (60 - game().city(city())->mayor_favour()[company()]) / 8 + 75;
     int earned = 0;
     for (int star = 0; star < 5; ++star) earned += quality >= first + 3 * star;
     if (earned == stars()) return false;
@@ -120,7 +120,7 @@ bool Restaurant::update_stars() {
     if (more && stars() == 5) return false;
     stars() += more ? 1 : -1;
     // Compares the number of the restaurant, not that of the company: only one of the user's restaurants gets the message.
-    if (number() == game().user_company()) ports().stars_changed(*this, more);
+    if (number() == user_company()) ports().stars_changed(*this, more);
     return more;
 }
 void Restaurant::add_victim() {
@@ -147,7 +147,7 @@ int Restaurant::hygiene_problem() {
 int Restaurant::staff_problem() {
     for (int i = 0; i < staff().count; ++i) {
         Employee& e = employee_at(staff(), i);
-        if (ports().health(e) < 20) return 5;
+        if (e.health() < 20) return 5;
         if (e.motivation() < 20) return 4;
     }
     return 0;

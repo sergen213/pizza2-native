@@ -25,7 +25,7 @@ TEST_P(RestaurantWork, StaffQueries) {
                     shake(*r, game_object(), dice);
                     game_object().clock().shown_step = uint8_t(dice(0, 11));
                     r->closed() = !dice(0, 5);
-                    for (int i = 0; i < r->staff().count; ++i) if (dice(0, 1)) game_object().person_of(*employee(*r, i))->activity() = sim::Person::Baking;
+                    for (int i = 0; i < r->staff().count; ++i) if (dice(0, 1)) employee(*r, i)->person()->state() = sim::State::Baking;
                     for (const uint32_t job : {0u, 1u, 2u, 3u, kAll}) note(call(0x47e400, r, {job}), "present {}", job);
                     for (const uint32_t ahead : {0u, 5u, 60u, 200u, 3000u}) note(call(0x47e470, r, {ahead}) & 0xff, "open in {} minutes", ahead);
                     r->warnings() = dice(0, 255);
@@ -65,12 +65,12 @@ TEST_P(RestaurantWork, HireAndDismiss) {
                 Dice dice{std::mt19937(seed)};
                 set_seed(seed);
                 for (Restaurant* r : all) {
-                    game_object().shown_person() = seed % 2 ? game_object().person_of(*employee(*r, 0)) : nullptr;
+                    game_object().shown_person() = seed % 2 ? employee(*r, 0)->person() : nullptr;
                     for (int i = 0; i < 5; ++i) {
                         auto* const shift = r->staff().at<sim::Shift>(dice(0, r->staff().count - 1));
-                        if (dice(0, 1)) shift->employee->job() = sim::Job(dice(0, 3));
-                        if (!dice(0, 2)) game_object().person_of(*shift->employee)->errand() = sim::Person::Restocking;
-                        if (!dice(0, 3)) game_object().person_of(*shift->employee)->condition() = 1;
+                        if (dice(0, 1)) shift->employee->profession() = sim::Profession(dice(0, 3));
+                        if (!dice(0, 2)) shift->employee->person()->job() = sim::Job::FillStock;
+                        if (!dice(0, 3)) shift->employee->person()->condition() = 1;
                         if (!dice(0, 2)) r->manager() = shift->employee;
                         call(0x47a9d0, r, {at(shift), uint32_t(dice(0, 1))});
                         note(uint32_t(r->staff().count), "staff after dismissal {}", i);
@@ -81,7 +81,7 @@ TEST_P(RestaurantWork, HireAndDismiss) {
         }
         check("own pizza", 1, [&] {
             for (Restaurant* r : all) {
-                sim::Company& c = *game_object().company(r->company());
+                sim::Company& c = *game_object().company_or_none(r->company());
                 const uint32_t pizza = guest::thiscall(0x4dde30, at(&c), {0});
                 call(0x477bd0, r, {pizza}); note(r->own_pizza().value, "own pizza");
                 note(uint32_t(r->warnings()), "warnings");
@@ -128,7 +128,7 @@ TEST_P(RestaurantWork, Ingredients) {
                         }
                         call(0x47eed0, r, {uint32_t(dice(-1, 8))});
                         note(uint32_t(r->furniture().count), "after throwing the old away");
-                        note(game_object().company(r->company())->money(), "money");
+                        note(game_object().company_or_none(r->company())->money(), "money");
                     }
                 }
             });
@@ -158,26 +158,26 @@ TEST_P(RestaurantWork, Orders) {
                 for (int round = 0; round < 4; ++round) {
                     for (Restaurant* r : all) {
                         shake(*r, game_object(), dice);
-                        sim::Company& c = *game_object().company(r->company());
+                        sim::Company& c = *game_object().company_or_none(r->company());
                         const uint32_t pizzas = guest::thiscall(0x4ddde0, at(&c));
                         for (int i = 0; i < 6 && pizzas; ++i) {
                             sim::Person* person = nullptr;
                             while (!person) person = game_object().people().at<sim::Person>(dice(0, game_object().people().count - 1));
-                            person->guest_type() = dice(0, 7);
+                            person->guest_group() = dice(0, 7);
                             person->expected_rating() = dice(0, 100);
-                            person->kind() = dice(0, 2) ? person->guest_type() : int(sim::Person::GroupGuest);
-                            person->activity() = dice(0, 2) ? 0x0b : int(sim::Person::Complaining);
+                            person->role() = dice(0, 2) ? sim::Role(person->guest_group()) : sim::Role::FatMan;
+                            person->state() = dice(0, 2) ? sim::State(0x0b) : sim::State::Complaining;
                             const guest::addr memory = guest::call(0x54e221, {sizeof(sim::Order)});
                             auto& order = guest::ref<sim::Order>(memory);
                             order = {};
-                            order.pizza.value = guest::thiscall(0x4dde30, at(&c), {uint32_t(dice(0, int(pizzas) - 1))});
+                            order.recipe.value = guest::thiscall(0x4dde30, at(&c), {uint32_t(dice(0, int(pizzas) - 1))});
                             order.price = float(dice(100, 3000)) / 100;
-                            order.guest_type = person->guest_type();
+                            order.guest_group = person->guest_group();
                             order.rating = dice(0, 100);
                             order.guest = person->id();
                             if (!dice(0, 3)) for (int k = 0; k < r->stocks().count; ++k) r->stocks().at<sim::Stock>(k)->grams = dice(0, 9000);
                             note(call(0x47d4a0, r, {memory, 1}), "baked {}", i);
-                            note(double(order.revenue), "revenue"); note(double(order.profit), "profit"); note(c.money(), "money");
+                            note(double(order.sale.revenue), "revenue"); note(double(order.sale.profit), "profit"); note(c.money(), "money");
                             call(0x47eba0, r, {memory});
                             call(0x47d210, r, {at(person)}); call(0x47d230, r, {at(person)}); call(0x47d250, r, {at(person)});
                             note(call(0x47ebc0, r, {uint32_t(person->id())}), "order of guest"); note(call(0x47ebc0, r, {0}), "order of nobody");
@@ -240,7 +240,7 @@ TEST_P(RestaurantWork, Room) {
                     if (seed % 2) note(call(0x47f2e0, r, {1, uint32_t(dice(0, 90)), out}), "repaired all");
                     r->least_condition() = dice(20, 80);
                     call(0x47f210, r);
-                    note(game_object().company(r->company())->money(), "money");
+                    note(game_object().company_or_none(r->company())->money(), "money");
                 }
             });
             check("a day of wear", 1, [&] {
@@ -267,7 +267,7 @@ TEST_P(RestaurantWork, Room) {
                     call(0x47e0e0, r, {at(f), uint32_t(f->column()), uint32_t(f->row())});
                     note(uint32_t(f->tile()), "added again");
                     for (const float money : {-120.5f, 0.0f, 77.25f}) { call(0x47c7b0, r, {port::bits(money)}); note(double(r->furniture_money()), "money for furniture"); call(0x47c7d0, r); }
-                    note(game_object().company(r->company())->money(), "money");
+                    note(game_object().company_or_none(r->company())->money(), "money");
                 }
             });
             check("litter", 5, [&] {
@@ -298,7 +298,7 @@ TEST_P(RestaurantWork, Room) {
                     if (!keep_money) game_object().shown_map() = r->map();
                     call(0x47c5e0, r, {keep_money});
                     note(uint32_t(r->furniture().count), "furniture"); note(uint32_t(r->warnings()), "warnings");
-                    note(game_object().company(r->company())->money(), "money");
+                    note(game_object().company_or_none(r->company())->money(), "money");
                 }
             });
         }
@@ -310,7 +310,7 @@ namespace {
 void invite(Restaurant& r, sim::Game& g, std::initializer_list<uint32_t> kinds) {
     int node = 20;
     for (const uint32_t kind : kinds) {
-        const guest::addr person = guest::thiscall(0x4d50a0, guest::to_guest(g.city(g.city_number())), {kind, guest::to_guest(&r)});
+        const guest::addr person = guest::thiscall(0x4d50a0, guest::to_guest(g.city(g.current_city())), {kind, guest::to_guest(&r)});
         guest::thiscall(0x505e60, person, {1, guest::to_guest(r.map()->node(sim::Graph::Footpaths, node += 15))});
     }
 }
@@ -328,18 +328,18 @@ TEST_P(RestaurantWork, PeopleQueries) {
             for (int round = 0; round < 40; ++round) {
                 for (Restaurant* r : all) {
                     note(call(0x477360, r), "cleaner");
-                    sim::List& people = r->building()->people();
+                    sim::List& people = r->building()->visitors();
                     note(uint32_t(people.count), "people");
                     for (int i = 0; i < people.count; ++i) {
                         sim::Person& p = *r->person(i);
-                        constexpr int kKinds[] = {0x0d, 0x0e, 0x16, 0x17, 0x1a, 0x1b, 0x1c, 0x1d, 0x1d, 0x1e, 0x1f, 3}, kErrands[] = {-1, 0x0e, 0x19, 0x1a, 4};
+                        constexpr int kRoles[] = {0x0d, 0x0e, 0x16, 0x17, 0x1a, 0x1b, 0x1c, 0x1d, 0x1d, 0x1e, 0x1f, 3}, kJobs[] = {-1, 0x0e, 0x19, 0x1a, 4};
                         constexpr int kActivities[] = {0x0d, 0x0d, 0x1f, 0x38, 0x39, 6, 0x2d};
-                        p.kind() = kKinds[dice(0, 11)];
-                        p.errand() = kErrands[dice(0, 4)];
-                        p.activity() = kActivities[dice(0, 6)];
+                        p.role() = sim::Role(kRoles[dice(0, 11)]);
+                        p.job() = sim::Job(kJobs[dice(0, 4)]);
+                        p.state() = sim::State(kActivities[dice(0, 6)]);
                         p.condition() = dice(0, 4) ? 0 : 6;
                         p.weapon() = dice(0, 1);
-                        p.seat() = r->furniture().at<sim::Furniture>(dice(0, r->furniture().count - 1))->tile();
+                        p.target() = r->furniture().at<sim::Furniture>(dice(0, r->furniture().count - 1))->tile();
                     }
                     note(call(0x477360, r), "cleaner now");
                     note(call(0x47fed0, r), "vermin"); note(call(0x480060, r), "guards"); note(call(0x480070, r), "harmless gangsters");
@@ -383,35 +383,35 @@ TEST_P(RestaurantWork, PeopleLeave) {
                         invite(*r, game_object(), {0x1b, 0x1a, 0x1b, 0x1c});
                         for (int i = 0; i < 4; ++i) { // people of the city who came as guests
                             sim::Person* p = nullptr;
-                            for (int tries = 0; tries < 200 && !(p && p->kind() >= 0 && p->kind() < 8 && !p->building()); ++tries)
+                            for (int tries = 0; tries < 200 && !(p && p->role() >= sim::Role(0) && p->role() <= sim::Role::LastGuest && !p->inside()); ++tries)
                                 p = game_object().people().at<sim::Person>(dice(0, game_object().people().count - 1));
-                            if (!p || p->building()) continue;
+                            if (!p || p->inside()) continue;
                             guest::thiscall(0x50e720, at(p), {at(r->building().get())});
-                            r->building()->people().add(uint32_t(p->id()));
-                            p->target() = r->furniture().at<sim::Furniture>(0)->tile();
-                            p->has_to_leave() = 0;
+                            r->building()->visitors().add(uint32_t(p->id()));
+                            p->goal() = r->furniture().at<sim::Furniture>(0)->tile();
+                            p->sent_away() = 0;
                         }
-                        note(uint32_t(r->building()->people().count), "people");
+                        note(uint32_t(r->building()->visitors().count), "people");
                         work(*r, dice);
-                        for (int i = 0; i < r->building()->people().count; ++i) note(uint32_t(r->person(i)->has_to_leave()), "leaves {}", i);
-                        note(uint32_t(r->building()->people().count), "people left");
-                        note(uint32_t(r->pending_change()), "pending change"); note(uint32_t(r->building()->locked()), "locked");
+                        for (int i = 0; i < r->building()->visitors().count; ++i) note(uint32_t(r->person(i)->sent_away()), "leaves {}", i);
+                        note(uint32_t(r->building()->visitors().count), "people left");
+                        note(uint32_t(r->pending_change()), "pending change"); note(uint32_t(r->building()->destroyed()), "locked");
                     }
                 });
             };
             prepared("light", 5, [](Restaurant& r, Dice&) {
                 call(0x47fe10, &r, {0}); call(0x47fe10, &r, {1}); note(uint32_t(r.dark()), "dark");
-                for (int i = 0; i < r.building()->people().count; ++i) if (r.person(i)->figure()) note(uint32_t(r.person(i)->figure()->field<uint16_t>(8)), "shade {}", i);
+                for (int i = 0; i < r.building()->visitors().count; ++i) if (r.person(i)->figure()) note(uint32_t(r.person(i)->figure()->field<uint16_t>(8)), "shade {}", i);
                 call(0x47fe70, &r, {1}); note(uint32_t(r.dark()), "lit");
             });
             prepared("vermin", 5, [](Restaurant& r, Dice&) { for (int i = 0; i < 6; ++i) call(0x480900, &r); });
-            prepared("one expelled", 5, [](Restaurant& r, Dice& dice) { call(0x47f5c0, &r, {at(r.person(dice(0, r.building()->people().count - 1)))}); });
+            prepared("one expelled", 5, [](Restaurant& r, Dice& dice) { call(0x47f5c0, &r, {at(r.person(dice(0, r.building()->visitors().count - 1)))}); });
             prepared("intruders expelled", 5, [](Restaurant& r, Dice&) { call(0x47f5f0, &r); });
             prepared("killers expelled", 5, [](Restaurant& r, Dice& dice) {
                 sim::Person& killer = *r.person(0);
-                killer.kind() = sim::Person::Killer1 + dice(0, 1);
-                killer.victim() = r.person(r.building()->people().count - 1)->id();
-                r.person(r.building()->people().count - 1)->last_building() = r.building();
+                killer.role() = dice(0, 1) ? sim::Role::Killer2 : sim::Role::Killer1;
+                killer.partner() = r.person(r.building()->visitors().count - 1)->id();
+                r.person(r.building()->visitors().count - 1)->pizzeria() = r.building();
                 note(call(0x47f670, &r), "expelled"); note(call(0x47f670, &r), "nobody left to expel");
             });
             prepared("fright", 5, [](Restaurant& r, Dice& dice) { call(0x480200, &r, {uint32_t(dice(0, 8))}); });
@@ -429,7 +429,7 @@ TEST_P(RestaurantWork, PeopleLeave) {
                 note(call(0x47fa40, &r), "nothing to wait for");
                 r.pending_change() = Restaurant::Clear;
                 note(call(0x47fa40, &r), "waits for people");
-                for (int i = r.building()->people().count - 1; i >= 0; --i) if (sim::Person* const p = r.person(i); !p->is_vermin()) guest::thiscall(0x4d29d0, at(r.building().get()), {at(p)});
+                for (int i = r.building()->visitors().count - 1; i >= 0; --i) if (sim::Person* const p = r.person(i); !p->is_vermin()) guest::thiscall(0x4d29d0, at(r.building().get()), {at(p)});
                 r.pending_change() = seed % 2 ? Restaurant::Clear : Restaurant::Hold;
                 note(call(0x47fa40, &r), "empty");
                 note(uint32_t(r.furniture().count), "furniture");
@@ -471,8 +471,8 @@ TEST_P(RestaurantWork, Time) {
                         for (int k = 0; k < r->stocks().count; ++k) r->stocks().at<sim::Stock>(k)->keeping = dice(300, 900);
                         call(0x4773a0, r, {uint32_t(hour)});
                         note(uint32_t(r->hours_with_vermin()), "hours with vermin"); note(uint32_t(r->litter().count), "litter");
-                        for (int k = 0; k < r->staff().count; ++k) note(uint32_t(game_object().person_of(*employee(*r, k))->until_slot()), "shift of {} at {}", k, hour);
-                        note(game_object().company(r->company())->money(), "money at {}", hour);
+                        for (int k = 0; k < r->staff().count; ++k) note(uint32_t(employee(*r, k)->person()->until_slot()), "shift of {} at {}", k, hour);
+                        note(game_object().company_or_none(r->company())->money(), "money at {}", hour);
                     }
                 }
             }, kRatesMenu);
@@ -512,7 +512,7 @@ TEST_P(RestaurantWork, Time) {
                         game_object().clock().days = day;
                         call(0x477850, r, {uint32_t(dice(0, 1))});
                         for (int s = 0; s < 9; ++s) r->guests_today()[s % 8][s] = dice(0, 99);
-                        note(uint32_t(r->accounts().count), "accounts"); note(game_object().company(r->company())->money(), "money");
+                        note(uint32_t(r->accounts().count), "accounts"); note(game_object().company_or_none(r->company())->money(), "money");
                     }
                 }
             });
@@ -535,7 +535,7 @@ TEST_P(RestaurantWork, Time) {
                     game_object().clock().days = uint16_t(r->account(-1)->day());
                     call(0x47a920, r);
                     note(uint32_t(r->staff().count), "staff");
-                    note(game_object().company(r->company())->money(), "money");
+                    note(game_object().company_or_none(r->company())->money(), "money");
                 }
             });
         }
@@ -573,12 +573,12 @@ TEST_P(RestaurantWork, Life) {
                 set_seed(size + 1);
                 const guest::addr memory = guest::call(0x54e221, {kRestaurantBytes});
                 auto& r = guest::ref<Restaurant>(memory);
-                note(guest::thiscall(0x476b60, memory, {size, 0, uint32_t(game_object().city_number())}), "created");
+                note(guest::thiscall(0x476b60, memory, {size, 0, uint32_t(game_object().current_city())}), "created");
                 call(0x477aa0, &r);
                 note(uint32_t(r.stocks().count), "stocks");
                 sim::Building* const house = all[0]->building().get();
                 call(0x47c2b0, &r, {at(house)});
-                note(uint32_t(house->locked()), "house");
+                note(uint32_t(house->destroyed()), "house");
                 note(call(0x476fe0, &r, {1}), "destroyed");
             });
         }
@@ -602,7 +602,7 @@ TEST_P(RestaurantWork, Life) {
         for (const bool shown : {false, true}) {
             check("larger", 4, [&] {
                 for (Restaurant* r : all) {
-                    if (r->staff().count) { game_object().person_of(*employee(*r, 0))->errand() = sim::Person::Restocking; employee(*r, 0)->job() = sim::Job::Helper; }
+                    if (r->staff().count) { employee(*r, 0)->person()->job() = sim::Job::FillStock; employee(*r, 0)->profession() = sim::Profession::ErrandBoy; }
                     if (shown) { game_object().shown_map() = r->map(); game_object().shown_restaurant() = r; game_object().view() = 4; }
                     for (int i = 0; i < 3; ++i) { // the third time nothing happens
                         call(0x47f780, r);
@@ -632,12 +632,12 @@ TEST_P(RestaurantWork, Life) {
                 Dice dice{std::mt19937(uint32_t(version))};
                 guest::ref<int32_t>(0x57c668) = version;
                 for (Restaurant* r : all) {
-                    sim::Company& c = *game_object().company(r->company());
+                    sim::Company& c = *game_object().company_or_none(r->company());
                     shake(*r, game_object(), dice);
                     for (const uint32_t id : {5u, 9u}) { r->orders().add(id); r->meals().add(id + 1); r->replacements().add(id + 2); }
-                    if (dice(0, 1)) r->own_pizza().value = c.pizzas().find(0);
+                    if (dice(0, 1)) r->own_pizza().value = c.recipes().find(0);
                     const guest::addr order = guest::call(0x54e221, {sizeof(sim::Order)});
-                    guest::ref<sim::Order>(order) = {.pizza = {}, .price = 3, .guest_type = 1, .rating = 2, .guest = 3, .count = 4, .profit = 5, .revenue = 6, .wanted = 7, .day = 8, .restaurant = 9, .sold_to_type = 10};
+                    guest::ref<sim::Order>(order) = {.recipe = {}, .price = 3, .guest_group = 1, .rating = 2, .guest = 3, .sale = {.count = 4, .profit = 5, .revenue = 6, .wanted = 7, .day = 8, .restaurant = 9, .group = 10}};
                     r->served().add(order);
                     std::memset(r->open_hours(), 1, 24);
                     call(0x477190, r); call(0x477190, r); // litter
@@ -673,9 +673,9 @@ TEST_P(RestaurantWork, UnderTheMouse) {
             for (Restaurant* r : all) {
                 std::vector<int32_t> people;
                 for (int i = 0; i < 12; ++i) {
-                    const guest::addr p = guest::thiscall(0x4d50a0, at(game_object().city(game_object().city_number())), {0x1b, at(r)});
+                    const guest::addr p = guest::thiscall(0x4d50a0, at(game_object().city(game_object().current_city())), {0x1b, at(r)});
                     guest::thiscall(0x505e60, p, {1, at(r->map()->node(sim::Graph::Footpaths, dice(20, 250)))});
-                    guest::ref<sim::Person>(p).kind() = i < 6 ? 3 : dice(0x0d, 0x30);
+                    guest::ref<sim::Person>(p).role() = sim::Role(i < 6 ? 3 : dice(0x0d, 0x30));
                     guest::ref<sim::Person>(p).hired_by() = dice(-1, 0);
                     guest::ref<sim::Person>(p).employee() = 0;
                 }
@@ -737,7 +737,7 @@ TEST_P(RestaurantWork, ThreeDaysOfTheGame) {
                     int guests = 0;
                     for (const auto& row : r->guests_today()) for (const int n : row) guests += n;
                     note(uint32_t(guests), "guests after {} hours", i);
-                    note(game_object().company(r->company())->money(), "money after {} hours", i);
+                    note(game_object().company_or_none(r->company())->money(), "money after {} hours", i);
                 }
             }
         }, options);

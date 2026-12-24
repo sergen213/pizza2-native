@@ -8,7 +8,7 @@ constexpr uint32_t kAll = uint32_t(-1);
 COMPARE_IN_SAVES(RestaurantCompare);
 
 void advertise(Restaurant& r) {
-    auto* const campaign = guest::ptr<int32_t>(guest::thiscall(0x4e34a0, guest::to_guest(RestaurantCompare::game_object().company(r.company())), {uint32_t(r.number())}));
+    auto* const campaign = guest::ptr<int32_t>(guest::thiscall(0x4e34a0, guest::to_guest(RestaurantCompare::game_object().company_or_none(r.company())), {uint32_t(r.number())}));
     ASSERT_NE(campaign, nullptr); // every restaurant has one, though it is not running
     campaign[1] = 1; campaign[4] = 2; campaign[5] = 5;
 }
@@ -87,7 +87,7 @@ TEST_P(RestaurantCompare, Books) {
                 game_object().loading() = loading;
                 for (int round = 0; round < 40; ++round) {
                     for (Restaurant* r : all) {
-                        sim::Company& c = *game_object().company(r->company());
+                        sim::Company& c = *game_object().company_or_none(r->company());
                         c.money() = round % 5 == 0 ? 999'999'000.0 : round % 5 == 1 ? -5'000.25 : dice.amount();
                         c.hours_in_debt() = 7;
                         game_object().clock().hour = uint8_t(dice(0, 23));
@@ -134,7 +134,7 @@ TEST_P(RestaurantCompare, Ratings) {
                                 for (const uint32_t only_music : {1u, 0u}) { call(0x479ef0, r, {type, only_music}); note(uint32_t(r->comfort_ratings()[type]), "comfort {}", type); }
                             }
                         }
-                        for (int t = 0; t < sim::kGuestTypes; ++t) {
+                        for (int t = 0; t < sim::kGuestGroups; ++t) {
                             note(uint32_t(r->menu_ratings()[t]), "menu {}", t); note(uint32_t(r->price_ratings()[t]), "price {}", t);
                             note(uint32_t(r->staff_ratings()[t]), "staff {}", t);
                             note(uint32_t(r->style_ratings()[t]), "style {}", t); note(uint32_t(r->layout_ratings()[t]), "layout {}", t);
@@ -224,7 +224,7 @@ TEST_P(RestaurantCompare, FurnitureMeasures) {
                     r->free_sides() = dice(0, 8); r->chairs_per_table() = dice(0, 8);
                     for (int s = 0; s < sim::kStyles; ++s) r->style_shares()[s] = dice(0, 100);
                     call(0x478eb0, r); call(0x478f60, r);
-                    for (int t = 0; t < sim::kGuestTypes; ++t) { note(uint32_t(r->style_ratings()[t]), "style {}", t); note(uint32_t(r->layout_ratings()[t]), "layout {}", t); }
+                    for (int t = 0; t < sim::kGuestGroups; ++t) { note(uint32_t(r->style_ratings()[t]), "style {}", t); note(uint32_t(r->layout_ratings()[t]), "layout {}", t); }
                 }
             }
         });

@@ -19,7 +19,7 @@ void redraw_litter(Map& map, const Cell& cell) {
 List* Restaurant::furniture_of(uint32_t kind) {
     List* const found = static_cast<List*>(host().allocate(sizeof(List)));
     found->create(0);
-    for (int i = 0; i < furniture().count; ++i) if (Furniture* const f = furniture().at<Furniture>(i); uint32_t(game().kind_of(*f)) == kind) found->add(f);
+    for (int i = 0; i < furniture().count; ++i) if (Furniture* const f = furniture().at<Furniture>(i); uint32_t(kind_of(*f)) == kind) found->add(f);
     return found;
 }
 bool Restaurant::owns(Furniture* wanted) {
@@ -31,7 +31,7 @@ Furniture* Restaurant::litter_on(int tile) { return first(litter(), [tile](Furni
 
 // A chair takes two by two tiles. Is there something in front of it that is not broken?
 bool Restaurant::stands_at_table(Furniture& chair) {
-    if (game().kind_of(chair) != FurnitureKind::Chair) return false;
+    if (kind_of(chair) != FurnitureKind::Chair) return false;
     const auto usable = [&](int column, int row) { Furniture* const f = furniture_at(chair.column() + column, chair.row() + row); return f && f->condition() > 0; };
     switch (ports().direction_of(chair, map()->cell(chair.tile())->state->object.sprite)) {
     case 0: return usable(0, 4) || usable(1, 4) || usable(2, 4);
@@ -46,7 +46,7 @@ int Restaurant::count_usable_chairs() {
     int count = 0;
     for (int i = 0; i < furniture().count; ++i) {
         Furniture* const f = furniture().at<Furniture>(i);
-        count += f && game().kind_of(*f) == FurnitureKind::Chair && f->condition() > kShabby && stands_at_table(*f);
+        count += f && kind_of(*f) == FurnitureKind::Chair && f->condition() > kShabby && stands_at_table(*f);
     }
     return count;
 }
@@ -55,7 +55,7 @@ Furniture* Restaurant::find_free_chair(Person* guest, int reserve, int32_t* free
     int count = 0;
     for (int i = 0; i < furniture().count; ++i) {
         Furniture* const f = furniture().at<Furniture>(i);
-        if (f && game().kind_of(*f) == FurnitureKind::Chair && f->taken_by() < 1 && f->condition() > 0 && stands_at_table(*f)) chairs[count++] = f;
+        if (f && kind_of(*f) == FurnitureKind::Chair && f->taken_by() < 1 && f->condition() > 0 && stands_at_table(*f)) chairs[count++] = f;
     }
     *free = count;
     if (!count) return nullptr;
@@ -80,7 +80,7 @@ void Restaurant::remove_furniture(Furniture* f) {
 
 // A repair costs a quarter of the damage, a broken piece its full price. value receives what the piece still brings.
 double Restaurant::repair_price(Furniture& f, float* value) {
-    const float price = float(ports().furniture_price(*game().type_of(f), player_of(company_of(*this))));
+    const float price = float(ports().furniture_price(*f.type_of(), player_of(company_of(*this))));
     if (value) *value = price;
     const int state = f.condition();
     if (state == Furniture::kNew) return 0;
@@ -89,7 +89,7 @@ double Restaurant::repair_price(Furniture& f, float* value) {
         return price;
     }
     const double repair = (price - state * double(0.01f) * price) * 0.25;
-    if (value) *value = float(truncated(price) - repair);
+    if (value) *value = float(truncate(price) - repair);
     return repair;
 }
 // Everything below a condition. Without really it only asks: the result tells whether there is something to do.
@@ -144,7 +144,7 @@ void Restaurant::wear_out() {
     constexpr int kWear[] = {11, 9, 7, 0, 0};
     for (int i = 0; i < furniture().count; ++i) {
         Furniture& f = *furniture().at<Furniture>(i);
-        int left = f.condition() - kWear[game().type_of(f)->grade()];
+        int left = f.condition() - kWear[f.type_of()->grade()];
         if (left < 0) {
             left = 0;
             f.break_down(*this);
@@ -194,7 +194,7 @@ void Restaurant::drop_litter() {
     f.column() = f.tile() % map()->columns();
     f.row() = f.tile() / map()->columns();
     const int picture = t->tiles(f.variant())[0];
-    const Locked lock(game().map_lock());
+    const Locked lock(game().figures_lock());
     map()->put_sprite(cell, picture, kObjects);
     redraw_litter(*map(), cell);
 }
@@ -239,7 +239,7 @@ Node* Restaurant::nearest_litter(Node& from, int32_t* tile, uint32_t* direction)
     double angle = std::atan(double(dx) / dy);
     if (dy < 0) angle += kHalfTurn;
     else if (dx < 0) angle += kFullTurn;
-    *direction = uint32_t(truncated((angle + kHalfAnEighth) * kEighthsPerRadian) + 1) & 7;
+    *direction = uint32_t(truncate((angle + kHalfAnEighth) * kEighthsPerRadian) + 1) & 7;
     return nearest;
 }
 

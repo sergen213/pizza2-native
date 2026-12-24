@@ -21,7 +21,7 @@ void Restaurant::create_stocks() {
 }
 Stock* Restaurant::stock(int id) { return stocks().at<Stock>(id); }
 
-// One that nobody is about to fill.
+// Errand boys who are about to fill one should not count, but the original compares their duty with the number of a job.
 int Restaurant::choose_empty_stock() {
     int empty[100], count = 0;
     int32_t id = 0;
@@ -30,7 +30,7 @@ int Restaurant::choose_empty_stock() {
         bool in_work = false;
         for (int k = 0; k < staff().count && !in_work; ++k) {
             Employee& e = employee_at(staff(), k);
-            in_work = e.job() == Job::Helper && e.duty() == Employee::Restock && game().person_of(e)->target() == id;
+            in_work = e.profession() == Profession::ErrandBoy && int(e.duty()) == int(Job::FillStock) && e.person()->goal() == id;
         }
         if (!in_work) empty[count++] = i;
     }
@@ -123,11 +123,10 @@ double Restaurant::ingredient_factor() {
 int Restaurant::bake(Order* o, int /*always 1*/) {
     if (!o) return 0;
     Person& guest = *game().people().at<Person>(o->guest);
-    const int wanted = guest.kind() == Person::GroupGuest ? 200 : 100;
-    const int tip = std::max((rating(guest.guest_type(), true) - guest.expected_rating()) >> 1, 0);
-    Pizza& pizza = *o->pizza;
-    const int type = o->guest_type;
-    const int32_t* const amounts = ports().pizza_amounts(pizza);
+    const int wanted = guest.role() == Role::FatMan ? 200 : 100;
+    const int tip = std::max((rating(guest.guest_group(), true) - guest.expected_rating()) >> 1, 0);
+    Recipe& recipe = *o->recipe;
+    const int32_t* const amounts = &recipe.amount(0);
     int grams = 0, in_store = 0;
     for (int i = 0; i < kIngredients; ++i) grams += amounts[i];
     const int piles = stocks().count;
@@ -136,7 +135,7 @@ int Restaurant::bake(Order* o, int /*always 1*/) {
     if (!count) return 0;
 
     double gram_price = 0;
-    for (int i = 0; i < kIngredients; ++i) gram_price += game().ingredient(i).price() * amounts[i] * 0.001;
+    for (int i = 0; i < kIngredients; ++i) gram_price += game().ingredient(i)->price() * amounts[i] * 0.001;
     gram_price /= grams;
     double cost = 0;
     for (int missing = count * grams; missing > 0;) { // the least fresh first
@@ -152,24 +151,19 @@ int Restaurant::bake(Order* o, int /*always 1*/) {
         cost += double(oldest->price) * taken * gram_price;
     }
     const double paid = purchase_factor() * cost, haggled = paid - cost;
-    if (const int difference = truncated(haggled); difference > 0) spend(int(Expense::Purchasing), float(difference), false, kAll);
+    if (const int difference = truncate(haggled); difference > 0) spend(int(Expense::Purchasing), float(difference), false, kAll);
     else earn(int(Income::Other), float(-difference), kAll);
-    spend(int(guest.activity() == Person::Complaining ? Expense::FreeMeals : Expense::Ingredients), float(paid - haggled), false, kAll);
+    spend(int(guest.state() == State::Complaining ? Expense::FreeMeals : Expense::Ingredients), float(paid - haggled), false, kAll);
 
     const double revenue = double(count) * o->price * (tip + 100.0) * 0.01;
-    o->revenue = float(revenue + 0.5);
-    o->count = count;
-    o->wanted = wanted;
-    o->profit = float(revenue - paid + 0.5);
-    o->day = std::min<int>(game().clock().days, 99);
-    o->sold_to_type = type;
-    o->restaurant = number();
+    o->sale = {.count = count, .profit = float(revenue - paid + 0.5), .revenue = float(revenue + 0.5), .wanted = wanted,
+               .day = std::min<int>(game().clock().days, 99), .restaurant = number(), .group = o->guest_group};
     stocks_changed();
-    ports().remember_sale(pizza, *o, *this);
+    recipe.add_sale(o->sale);
     return count;
 }
 void Restaurant::add_served(Order* o) {
-    o->pizza = nullptr;
+    o->recipe = nullptr;
     served().add(o);
 }
 Order* Restaurant::order_of(int guest) {

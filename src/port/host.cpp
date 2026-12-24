@@ -1,6 +1,7 @@
 #include "sim/host.h"
 #include "port/port.h"
 #include "runtime/guest.h"
+#include "sim/game.h"
 #include "sim/lock.h"
 #include "win32/internal.h"
 
@@ -27,6 +28,18 @@ struct GameHost final : sim::Host {
         case sim::Class::Map: return 0x55c5d4;
         case sim::Class::Restaurant: return 0x55c30c;
         case sim::Class::Furniture: return 0x55c5bc;
+        case sim::Class::Topping: return 0x55c4e8;
+        case sim::Class::Recipe: return 0x55c698;
+        case sim::Class::Warehouse: return 0x55c700;
+        case sim::Class::Statement: return 0x55c2e0;
+        case sim::Class::NameTable: return 0x55c2f4;
+        case sim::Class::Employee: return 0x55c4fc;
+        case sim::Class::Building: return 0x55c4ec;
+        case sim::Class::Car: return 0x55c4f8;
+        case sim::Class::City: return 0x55c500;
+        case sim::Class::Archives: return 0x55c2f0;
+        case sim::Class::Timers: return 0x55c308;
+        case sim::Class::ListEntry: return 0x55c2f8;
         }
         return 0;
     }
@@ -37,6 +50,7 @@ struct GameHost final : sim::Host {
 void install_host() {
     sim::set_host(g_host);
     connect_restaurant();
+    sim::set_game_slot(ptr<sim::Ptr<sim::Game>>(0x57c670));
 }
 void install() {
     install_random();
@@ -44,5 +58,6 @@ void install() {
     install_restaurant();
     install_windows();
     install_map();
+    install_recipes();
 }
 } // namespace pc2::port

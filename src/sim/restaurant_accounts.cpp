@@ -55,7 +55,7 @@ double Restaurant::highest_expense_group() {
 
 void Restaurant::earn(int kind, float amount, int day) {
     Account* const a = account(day);
-    if (is_users(*this)) ports().mission_income(truncated(amount));
+    if (is_users(*this)) ports().mission_income(truncate(amount));
     if (a) {
         a->income()[kind] = float(double(amount) + a->income()[kind]);
         Company& c = company_of(*this);
@@ -86,13 +86,13 @@ int Restaurant::guests(int type, int day) {
     int sum = 0;
     for (int d = 0; d < charted_days(); ++d) {
         if (!matches(day, d)) continue;
-        for (int t = 0; t < kGuestTypes; ++t) if (matches(type, t)) sum += guests_by_day()[t][d];
+        for (int t = 0; t < kGuestGroups; ++t) if (matches(type, t)) sum += guests_by_day()[t][d];
     }
     return sum;
 }
 int Restaurant::most_guests_of_a_day() {
     int most = 0;
-    for (int t = 0; t < kGuestTypes; ++t) for (int d = 0; d < charted_days(); ++d) most = std::max(most, guests_by_day()[t][d]);
+    for (int t = 0; t < kGuestGroups; ++t) for (int d = 0; d < charted_days(); ++d) most = std::max(most, guests_by_day()[t][d]);
     return most;
 }
 
@@ -101,7 +101,7 @@ template <class Sum, class Table> Sum sum_of(Table& table, int slots, int type, 
     Sum sum = 0;
     for (int s = 0; s < slots; ++s) {
         if (!matches(slot, s)) continue;
-        for (int t = 0; t < kGuestTypes; ++t) if (matches(type, t)) sum += table[t][s];
+        for (int t = 0; t < kGuestGroups; ++t) if (matches(type, t)) sum += table[t][s];
     }
     return sum;
 }
@@ -111,17 +111,17 @@ int Restaurant::guests_of_today(int type, int slot) { return sum_of<int>(guests_
 double Restaurant::sales_of_yesterday(int type, int slot) { return sum_of<double>(sales_yesterday(), kSlots + 1, type, slot); }
 int Restaurant::most_guests_of_yesterday(int slot) {
     int most = 0;
-    for (int s = 0; s <= kSlots; ++s) if (matches(slot, s)) for (int t = 0; t < kGuestTypes; ++t) most = std::max(most, guests_yesterday()[t][s]);
+    for (int s = 0; s <= kSlots; ++s) if (matches(slot, s)) for (int t = 0; t < kGuestGroups; ++t) most = std::max(most, guests_yesterday()[t][s]);
     return most;
 }
 double Restaurant::best_sales_of_yesterday() {
     float best = 0;
-    for (int t = 0; t < kGuestTypes; ++t) for (int s = 0; s <= kSlots; ++s) best = std::max(best, sales_yesterday()[t][s]);
+    for (int t = 0; t < kGuestGroups; ++t) for (int s = 0; s <= kSlots; ++s) best = std::max(best, sales_yesterday()[t][s]);
     return best;
 }
 int Restaurant::lost_guests(int type) {
     int sum = 0;
-    for (int t = 0; t < kGuestTypes; ++t) if (matches(type, t)) sum += guests_lost()[t];
+    for (int t = 0; t < kGuestGroups; ++t) if (matches(type, t)) sum += guests_lost()[t];
     return sum;
 }
 

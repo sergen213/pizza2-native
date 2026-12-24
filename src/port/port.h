@@ -11,4 +11,5 @@ void connect_restaurant();  // called by install_host()
 void install_restaurant();
 void install_windows();
 void install_map();
+void install_recipes();
 } // namespace pc2::port

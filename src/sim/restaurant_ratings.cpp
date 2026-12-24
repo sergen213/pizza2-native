@@ -4,7 +4,7 @@
 namespace pc2::sim {
 namespace {
 RestaurantPorts* g_ports;
-using ByType = int[kGuestTypes];
+using ByType = int[kGuestGroups];
 
 constexpr ByType kWantedPizzas = {4, 7, 9, 5, 10, 3, 6, 8};
 constexpr ByType kWantedGrade = {0, 60, 0, 40, 90, 100, 80, 20};
@@ -28,28 +28,27 @@ constexpr ByType kWantedStaff = {6, 7, 8, 5, 11, 12, 9, 10};
 // Baking.
 constexpr ByType kWantedFreshness = {10, 20, 60, 30, 80, 90, 50, 40};
 constexpr ByType kWantedOvenGrade = {1, 1, 2, 1, 3, 3, 2, 2};
-constexpr int kSmallOvenMalus[kGuestTypes][6] = {{5, 0, 0, 0, 0, 0}, {20, 15, 10, 5, 0, 0}, {25, 15, 10, 5, 0, 0}, {15, 10, 5, 0, 0, 0},
+constexpr int kSmallOvenMalus[kGuestGroups][6] = {{5, 0, 0, 0, 0, 0}, {20, 15, 10, 5, 0, 0}, {25, 15, 10, 5, 0, 0}, {15, 10, 5, 0, 0, 0},
                                                  {40, 30, 20, 10, 5, 0}, {50, 40, 30, 20, 10, 0}, {30, 20, 10, 5, 0, 0}, {30, 15, 0, 0, 0, 0}};
-constexpr int kPoorCookMalus[kGuestTypes][9] = {{15, 10, 5, 0, 0, 0, 0, 0, 0}, {30, 20, 10, 5, 0, 0, 0, 0, 0}, {30, 25, 20, 15, 10, 5, 0, 0, 0},
+constexpr int kPoorCookMalus[kGuestGroups][9] = {{15, 10, 5, 0, 0, 0, 0, 0, 0}, {30, 20, 10, 5, 0, 0, 0, 0, 0}, {30, 25, 20, 15, 10, 5, 0, 0, 0},
                                                 {20, 15, 10, 5, 0, 0, 0, 0, 0}, {50, 40, 30, 20, 15, 10, 5, 0, 0}, {60, 50, 40, 30, 20, 15, 10, 5, 0},
                                                 {40, 30, 20, 10, 5, 0, 0, 0, 0}, {35, 25, 15, 5, 0, 0, 0, 0, 0}};
 
 // What the people in the house are worth to the guests.
-struct Effect { int kind; ByType points; };
-constexpr int kBeggar = 0x16, kGuard = 0x17, kFamous = 0x0f, kFamous2 = 0x21, kVermin1 = 0x1a, kVermin2 = 0x1b, kVermin3 = 0x1c;
-constexpr Effect kPeople[] = {{kGuard, {0, -3, -5, 0, 4, 5, 3, 2}}, {kBeggar, {-7, 0, -5, -3, -17, -20, -15, -11}},
-                              {kFamous, {4, 16, 12, 8, 28, 32, 24, 20}}, {kFamous2, {4, 16, 12, 8, 28, 32, 24, 20}}};
-constexpr Effect kVermin[] = {{kVermin1, {-1, -2, -2, -3, -6, -7, -5, -4}}, {kVermin2, {-1, -3, -2, -4, -7, -8, -6, -5}}, {kVermin3, {-1, -1, -1, -1, -2, -3, -2, -2}}};
+struct Effect { Role role; ByType points; };
+constexpr Effect kPeople[] = {{Role::Guard, {0, -3, -5, 0, 4, 5, 3, 2}}, {Role::Punk, {-7, 0, -5, -3, -17, -20, -15, -11}},
+                              {Role::Celebrity, {4, 16, 12, 8, 28, 32, 24, 20}}, {Role::CelebrityGuest, {4, 16, 12, 8, 28, 32, 24, 20}}};
+constexpr Effect kVermin[] = {{Role::Vermin1, {-1, -2, -2, -3, -6, -7, -5, -4}}, {Role::Vermin2, {-1, -3, -2, -4, -7, -8, -6, -5}}, {Role::Vermin3, {-1, -1, -1, -1, -2, -3, -2, -2}}};
 constexpr ByType kStars = {1, 1, 2, 2, 4, 5, 3, 3};
 
 int with_malus(Restaurant& r, int rating) {
     Player& p = player_of(company_of(r));
-    return (100 - 3 * (p.extra_rating_malus() + p.rating_malus())) * rating / 100;
+    return (100 - 3 * p.talent(Talent::Expert)) * rating / 100;
 }
 int mean(const int32_t* ratings) {
     int sum = 0;
-    for (int t = 0; t < kGuestTypes; ++t) sum += ratings[t];
-    return sum / kGuestTypes;
+    for (int t = 0; t < kGuestGroups; ++t) sum += ratings[t];
+    return sum / kGuestGroups;
 }
 // 25 points for a quality that is as wanted, a little more above and less below.
 int quality_points(int value, int wanted) { const int d = value - wanted; return (d < 0 ? d >> 2 : d / 5) + 25; }
@@ -65,30 +64,30 @@ int Restaurant::rating(int type, bool with_advertising) {
         const int advertising = advertising_rating(type, &advertised);
         if (advertised) { sum += advertising; ++parts; }
     }
-    return percent(sum / parts + people_bonus(type));
+    return clamp_percent(sum / parts + people_bonus(type));
 }
 
 int Restaurant::menu_rating(int type) {
     if (!menu_rated()) rate_menu();
-    return percent(with_malus(*this, type == kAll ? mean(menu_ratings()) : menu_ratings()[type]));
+    return clamp_percent(with_malus(*this, type == kAll ? mean(menu_ratings()) : menu_ratings()[type]));
 }
 int Restaurant::price_rating(int type) {
     if (!menu_rated()) rate_menu();
-    return percent(type == kAll ? mean(price_ratings()) : price_ratings()[type]);
+    return clamp_percent(type == kAll ? mean(price_ratings()) : price_ratings()[type]);
 }
 int Restaurant::advertising_rating(int type, int32_t* exists) {
     Company& c = company_of(*this);
     void* const campaign = ports().campaign(c, number());
     *exists = campaign != nullptr;
-    return campaign ? percent(with_malus(*this, ports().campaign_rating(campaign, company(), type))) : 0;
+    return campaign ? clamp_percent(with_malus(*this, ports().campaign_rating(campaign, company(), type))) : 0;
 }
 int Restaurant::staff_rating(int type) {
     int rating = 0;
     if (type == kAll) {
-        for (int t = 0; t < kGuestTypes; ++t) rating += staff_ratings()[t];
+        for (int t = 0; t < kGuestGroups; ++t) rating += staff_ratings()[t];
         rating >>= 3;
     } else rating = staff_ratings()[type];
-    return percent(with_malus(*this, rating));
+    return clamp_percent(with_malus(*this, rating));
 }
 
 // The menu is this restaurant's own pizza and those of the company.
@@ -96,28 +95,28 @@ void Restaurant::rate_menu() {
     City& c = *game().city(city());
     Company& owner = company_of(*this);
     ByType accepted, taste = {};
-    for (int t = 0; t < kGuestTypes; ++t) accepted[t] = truncated(ports().accepted_price(c, t));
+    for (int t = 0; t < kGuestGroups; ++t) accepted[t] = truncate(ports().accepted_price(c, t));
     menu_rated() = 1;
     int pizzas = 0;
     float price = 0;                        // sum, then mean
-    for (int i = 0; i <= ports().count_pizzas(owner); ++i) {
-        Pizza* const pizza = i == 0 ? own_pizza().get() : ports().pizza(owner, i - 1);
-        if (!pizza) continue;
-        const double pizza_price = ports().pizza_price(*pizza, *this);
+    for (int i = 0; i <= ports().count_recipes(owner); ++i) {
+        Recipe* const recipe = i == 0 ? own_pizza().get() : ports().recipe(owner, i - 1);
+        if (!recipe) continue;
+        const double pizza_price = recipe->menu_price(*this, Recipe::kOwnMargin);
         price = float(pizza_price + price);
         ++pizzas;
-        for (int t = 0; t < kGuestTypes; ++t) taste[t] += ports().pizza_rating(*pizza, *this, t, float(pizza_price));
+        for (int t = 0; t < kGuestGroups; ++t) taste[t] += recipe->rating_in_city(*this, t, float(pizza_price));
     }
     price = pizzas ? float(double(price) / pizzas) : 200.0f;
-    for (int t = 0; t < kGuestTypes; ++t) {
-        const int cheap = price > accepted[t] ? 100 - truncated((double(price) - accepted[t]) * 10) : 100;
+    for (int t = 0; t < kGuestGroups; ++t) {
+        const int cheap = price > accepted[t] ? 100 - truncate((double(price) - accepted[t]) * 10) : 100;
         int choice = 100;
         if (pizzas < kWantedPizzas[t]) {
             const int missing = kWantedPizzas[t] - pizzas;
-            choice = percent(100 - missing * missing * missing * missing);
+            choice = clamp_percent(100 - missing * missing * missing * missing);
         }
         price_ratings()[t] = cheap;
-        menu_ratings()[t] = percent(std::min(cheap, ((pizzas ? percent(taste[t] / pizzas) : 0) + choice) >> 1));
+        menu_ratings()[t] = clamp_percent(std::min(cheap, ((pizzas ? clamp_percent(taste[t] / pizzas) : 0) + choice) >> 1));
     }
 }
 
@@ -128,41 +127,41 @@ void Restaurant::rate_staff() {
         for (int i = 0; i < staff().count; ++i) workers += is_on_shift(staff().at<Shift>(i)->employee.get(), uint32_t(slot));
         ++open_slots;
     }
-    const int usual_staff = open_slots ? truncated((workers + 0.5) / open_slots) : 0;
+    const int usual_staff = open_slots ? truncate((workers + 0.5) / open_slots) : 0;
 
     const int count = staff().count;
     int mean[kQualities] = {}, age = 0;
     Employee* boss = nullptr;
     for (int i = 0; i < count; ++i) {
         Employee& e = *staff().at<Shift>(i)->employee;
-        if (e.job() == Job::Manager) boss = &e;
+        if (e.profession() == Profession::Manager) boss = &e;
         mean[Skill] += e.base_skill();
-        mean[Speed] += ports().speed(e);
+        mean[Speed] += e.speed();
         mean[Motivation] += e.motivation();
-        mean[Health] += ports().health(e);
+        mean[Health] += e.health();
         age += e.age();
     }
     manager() = boss;
     int32_t* const ratings = staff_ratings();
-    std::fill_n(ratings, kGuestTypes, 0);
+    std::fill_n(ratings, kGuestGroups, 0);
     if (count <= 0) return;
     for (int& m : mean) m /= count;
     age /= count;
-    for (int t = 0; t < kGuestTypes; ++t) {
+    for (int t = 0; t < kGuestGroups; ++t) {
         int& rating = ratings[t];
         for (int q = 0; q < kQualities; ++q) rating += quality_points(mean[q], kWantedQuality[q][t]);
         rating -= std::abs(age - kBestAge[t]);
         if (const int spare = usual_staff - kWantedStaff[t]; spare < 0) rating += 3 * spare;
-        if (const int guards = ports().count_people(*building(), kGuard) * company_of(*this).guard_weight() - kToleratedGuards[t]; guards > 0) rating -= 3 * guards;
+        if (const int guards = building()->count_visitors(Role::Guard) * company_of(*this).guard_weight() - kToleratedGuards[t]; guards > 0) rating -= 3 * guards;
         rating += courtesy_bonus();
     }
 }
-void rate_employee(Employee& e, int32_t (&ratings)[kGuestTypes]) {
-    const int qualities[kQualities] = {e.base_skill(), ports().speed(e), e.motivation(), ports().health(e)};
-    for (int t = 0; t < kGuestTypes; ++t) {
+void rate_employee(Employee& e, int32_t (&ratings)[kGuestGroups]) {
+    const int qualities[kQualities] = {e.base_skill(), e.speed(), e.motivation(), e.health()};
+    for (int t = 0; t < kGuestGroups; ++t) {
         int rating = 0;
         for (int q = 0; q < kQualities; ++q) rating += quality_points(qualities[q], kWantedQuality[q][t]);
-        ratings[t] = percent(rating - std::abs(e.age() - kBestAge[t]));
+        ratings[t] = clamp_percent(rating - std::abs(e.age() - kBestAge[t]));
     }
 }
 
@@ -170,7 +169,7 @@ int Restaurant::room_rating(int type) {
     if (!room_rated()) rate_room();
     const int grade = mean_grade(), state = condition();
     int rating = 0;
-    for (int t = 0; t < kGuestTypes; ++t) {
+    for (int t = 0; t < kGuestGroups; ++t) {
         if (!matches(type, t)) continue;
         rate_comfort(t, false);
         int points = (grade - kWantedGrade[t]) >> 3;
@@ -182,15 +181,15 @@ int Restaurant::room_rating(int type) {
     // Missions and tasks are always those of the first player.
     Player& first = *game().player(0);
     if (is_users(*this)) {
-        if (first.missions()->layout_malus()) rating = rating * 95 / 100;
-        if (first.missions()->layout_bonus()) rating = rating * 110 / 100;
+        if (first.missions()->worse_layout()) rating = rating * 95 / 100;
+        if (first.missions()->better_layout()) rating = rating * 110 / 100;
     }
     rating = with_malus(*this, rating);
     if (is_users(*this)) {
         for (int i = 0; i < Player::Tasks::kActive; ++i)
-            if (first.tasks()->kind(i) == Player::Tasks::kCustomWalls && (style_of_room() == 0 || style_of_room() == 2 || style_of_room() == kBare)) return 0;
+            if (first.tasks()->kind(i) == Player::Tasks::kFurnishedRoom && (style_of_room() == 0 || style_of_room() == 2 || style_of_room() == kBare)) return 0;
     }
-    return percent(rating);
+    return clamp_percent(rating);
 }
 void Restaurant::rate_room() {
     FloorPlan plan{};
@@ -209,31 +208,31 @@ void Restaurant::rate_room() {
     measure_faults(plan);
     rate_style();
     rate_layout();
-    for (int t = 0; t < kGuestTypes; ++t) layout_ratings()[t] = percent(layout_ratings()[t] - layout_faults());
+    for (int t = 0; t < kGuestGroups; ++t) layout_ratings()[t] = clamp_percent(layout_ratings()[t] - layout_faults());
 }
 void Restaurant::rate_style() {
     City& c = *game().city(city());
     const int32_t* const share = style_shares();
-    for (int t = 0; t < kGuestTypes; ++t) {
+    for (int t = 0; t < kGuestGroups; ++t) {
         // The middle two styles are mixed up between city and furniture. Floor and walls count with their number.
         const int liked = (c.furniture_taste(0)[t] * share[0] + c.furniture_taste(1)[t] * share[2] + c.furniture_taste(2)[t] * share[1] + c.furniture_taste(3)[t] * share[3]) / 100;
         style_ratings()[t] = (9 * liked + style_of_room() + flooring()) / 5;
     }
 }
 void Restaurant::rate_layout() {
-    const auto at_least = [](int value, int wanted) { return value < wanted ? percent((value - wanted) * 3 + 100) : 100; };
-    for (int t = 0; t < kGuestTypes; ++t) {
+    const auto at_least = [](int value, int wanted) { return value < wanted ? clamp_percent((value - wanted) * 3 + 100) : 100; };
+    for (int t = 0; t < kGuestGroups; ++t) {
         const int look = at_least(uniformity(), kWantedUniformity[t]) + at_least(style_purity(), kWantedPurity[t]) + at_least(evenness(), kWantedEvenness[t]) +
                          at_least(decoration(), kWantedDecoration[t]);
-        const int space = percent(100 - 6 * std::abs(kBestFullness[t] - fullness()));
+        const int space = clamp_percent(100 - 6 * std::abs(kBestFullness[t] - fullness()));
         const int sides = free_sides() < kWantedFreeSides[t] ? 0 : 100;
         const int chairs = chairs_per_table() > kMostChairs[t] ? (kMostChairs[t] - chairs_per_table() + 2) * 50 : 100;
-        layout_ratings()[t] = percent((look / 4 + (space + sides + chairs) / 3) / 2);
+        layout_ratings()[t] = clamp_percent((look / 4 + (space + sides + chairs) / 3) / 2);
     }
 }
 // Music, and extras: the simple guest types 0 to 3 and 7 want two or more, the others at most one.
 void Restaurant::rate_comfort(int type, bool only_music) {
-    const int music_points = music() == -1 ? 0 : percent(game().city(city())->music_taste(music())[type]);
+    const int music_points = music() == -1 ? 0 : clamp_percent(game().city(city())->music_taste(music())[type]);
     const bool simple = type <= 3 || type == 7;
     const int n = extras();
     const int extra_points = simple ? (n >= 2 ? 100 : n == 1 ? 70 : 30) : (n >= 4 ? 0 : n == 3 ? 30 : n == 2 ? 70 : 100);
@@ -243,15 +242,15 @@ void Restaurant::rate_comfort(int type, bool only_music) {
 int Restaurant::people_bonus(int type) {
     Building* const house = building().get();
     if (!house) return 0;
-    const auto level = [&](int kind) { const int n = ports().count_people(*house, kind); return n > 0 ? std::min(n / 5 + 1, 4) : 0; };
+    const auto level = [&](Role role) { const int n = house->count_visitors(role); return n > 0 ? std::min(n / 5 + 1, 4) : 0; };
     int bonus = 0;
-    for (int t = 0; t < kGuestTypes; ++t) {
+    for (int t = 0; t < kGuestGroups; ++t) {
         if (!matches(type, t)) continue;
-        for (const Effect& e : kPeople) bonus += ports().count_people(*house, e.kind) * e.points[t];
-        if (house->room()) bonus += (house->room()->advertising() / 60 + stars()) * kStars[t];
-        for (const Effect& e : kVermin) bonus += level(e.kind) * e.points[t];
+        for (const Effect& e : kPeople) bonus += house->count_visitors(e.role) * e.points[t];
+        if (house->advertising()) bonus += (house->advertising()->effect() / 60 + stars()) * kStars[t];
+        for (const Effect& e : kVermin) bonus += level(e.role) * e.points[t];
     }
-    return type == kAll ? bonus / kGuestTypes : bonus;
+    return type == kAll ? bonus / kGuestGroups : bonus;
 }
 
 // How well a pizza is made here: ingredients, oven, cooks. Not limited to 0..100.
@@ -275,7 +274,7 @@ int Restaurant::baking_rating(int /*never used*/, int type) {
     int cooks = 0, skill = 0;
     for (int i = 0; i < staff().count; ++i) {
         Employee* const e = staff().at<Shift>(i)->employee.get();
-        if (e && e->job() == Job::Cook) { ++cooks; skill += ports().skill(*e); }
+        if (e && e->profession() == Profession::Cook) { ++cooks; skill += e->skill(); }
     }
     return rating - kPoorCookMalus[type][cooks ? std::clamp(skill / cooks / 12, 0, 8) : 0];
 }
@@ -288,7 +287,7 @@ int Restaurant::condition() {
     for (int i = 0; i < furniture().count; ++i) {
         Furniture* const f = furniture().at<Furniture>(i);
         if (!f) continue;
-        const int kind = game().type_of(*f)->kind();
+        const int kind = f->type_of()->kind();
         sum[kind] = float(double(f->condition()) + sum[kind]);
         ++count[kind];
         ++all;
@@ -318,6 +317,6 @@ int Restaurant::mean_motivation() {
 int Restaurant::job_load(int job) {
     const SlotReport& last = reports()[(game().three_hours() - 1) & 7];
     if (!last.present[job] || !last.steps) return 0;
-    return truncated((1.0 - double(last.idle[job]) / last.present[job]) * 100);
+    return truncate((1.0 - double(last.idle[job]) / last.present[job]) * 100);
 }
 } // namespace pc2::sim

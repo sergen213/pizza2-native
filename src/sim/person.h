@@ -3,50 +3,67 @@
 #include "sim/object.h"
 
 namespace pc2::sim {
-struct Map;
-struct Node;
 struct Building;
+struct Node;
+struct Map;
+// What somebody is, named as in the game's texts. Only those that native code mentions.
+enum class Role : int32_t {
+    LastGuest = 7, Official = 0x0a, FatMan = 0x0b, Supplier = 0x0c, Policeman = 0x0d, Cleaner = 0x0e, Celebrity = 0x0f, JobSeeker = 0x10, Cook = 0x11, Manager = 0x12, Waiter = 0x13, ErrandBoy = 0x14, Punk = 0x16, Guard = 0x17, Mayor = 0x18,
+    Vermin1 = 0x1a, Vermin2 = 0x1b, Vermin3 = 0x1c, Gangster = 0x1d, Thug = 0x1e, Courier = 0x1f, Exterminator = 0x20, CelebrityGuest = 0x21, FlyerBoy = 0x22, Resident = 0x23, Killer1 = 0x2b, Killer2 = 0x2c, Bomber = 0x2d, Explosion = 0x2e, Saboteur = 0x2f,
+};
+enum class State : int32_t { AtBuilding = 4, Deciding = 5, Standing = 6, GoingToWork = 8, Eating = 0x0d, Baking = 0x0e, Arrived = 0x18, Complaining = 0x1a, Vanishing = 0x1f,
+    Outside1 = 0x2d, Outside2 = 0x2e, Down1 = 0x38, Down2 = 0x39 };
+enum class Job : int32_t { None = -1, FillStock = 4, DeliverStock = 0x18 };
+enum class Errand : int32_t { Visit = 1, GoHome = 3 };
+// Wishes, complaints and signs above the head.
+enum class Bubble : int16_t {
+    None = -1, FetchesStock = 0x10, OnThePhone = 0x11, Dismissed = 0x13, InTraining = 0x21, Exhausted = 0x24, OnLeave = 0x25, Unmotivated = 0x26, InTreatment = 0x27,
+};
 
-// Anybody who walks on a map: guests, staff, vermin, crooks.
 struct Person : Object {
-    enum Kind : int32_t {
-        LastGuest = 7, GroupGuest = 0x0b, Police = 0x0d, Cleaner = 0x0e, Famous = 0x0f, CookKind = 0x11, ManagerKind = 0x12, WaiterKind = 0x13, HelperKind = 0x14,
-        Beggar = 0x16, Guard = 0x17, Vermin1 = 0x1a, Vermin2 = 0x1b, Vermin3 = 0x1c, Gangster1 = 0x1d, Gangster2 = 0x1e, Gangster3 = 0x1f, Exterminator = 0x20,
-        Famous2 = 0x21, Killer1 = 0x2b, Killer2 = 0x2c, Bomber = 0x2d, Demolisher = 0x2e, Saboteur = 0x2f,
-    };
-    enum Activity : int32_t { Standing = 0x06, Eating = 0x0d, Baking = 0x0e, Arriving = 0x18, Complaining = 0x1a, Vanishing = 0x1f, Outside1 = 0x2d, Outside2 = 0x2e, Down1 = 0x38, Down2 = 0x39 };
-    enum Errand : int32_t { NoErrand = -1, Restocking = 4 };
-    static constexpr int32_t kNoSlot = 0xff;
-
-    int32_t& woman() { return field<int32_t>(0x24); }
+    static constexpr uint32_t kBytes = 0x16c;
+    char* name() { return &field<char>(0x04); }
+    int32_t& look() { return field<int32_t>(0x24); }            // the lowest bit is the sex
+    int32_t& city() { return field<int32_t>(0x28); }
     int32_t& expected_rating() { return field<int32_t>(0x2c); }
-    int32_t& kind() { return field<int32_t>(0x30); }
-    int32_t& guest_type() { return field<int32_t>(0x34); }
-    int32_t& activity() { return field<int32_t>(0x38); }
-    int16_t& bubble() { return field<int16_t>(0x40); }
-    int32_t& employee() { return field<int32_t>(0x50); }    // in Game::employees
-    Ptr<Building>& building() { return field<Ptr<Building>>(0x74); }    // where the person is
-    int32_t& next_kind() { return field<int32_t>(0x78); }
-    int32_t& until_slot() { return field<int32_t>(0x7c); }  // staff: when the shift ends or the way home begins, or kNoSlot
+    Role& role() { return field<Role>(0x30); }
+    int32_t& guest_group() { return field<int32_t>(0x34); }
+    State& state() { return field<State>(0x38); }
+    Bubble& bubble() { return field<Bubble>(0x40); }
+    int32_t& searching() { return field<int32_t>(0x4c); }
+    int32_t& employee() { return field<int32_t>(0x50); }        // id of the personal file
+    int32_t& found() { return field<int32_t>(0x54); }
+    int32_t& inside() { return field<int32_t>(0x74); }          // a restaurant
+    Role& next_role() { return field<Role>(0x78); }
+    int32_t& until_slot() { return field<int32_t>(0x7c); }      // staff: when the shift ends or the way home begins, or kNoSlot
     uint8_t& off_duty() { return field<uint8_t>(0x80); }
-    uint8_t& has_to_leave() { return field<uint8_t>(0x81); }
-    int32_t& target() { return field<int32_t>(0x88); }      // a tile, or the id of a stock
-    int32_t& seat() { return field<int32_t>(0x8c); }        // tile
+    uint8_t& sent_away() { return field<uint8_t>(0x81); }
+    int32_t& goal() { return field<int32_t>(0x88); }            // a cell, or the id of a stock
+    int32_t& target() { return field<int32_t>(0x8c); }          // piece of furniture, person or company; of guests the cell of their chair
+    int32_t& counter() { return field<int32_t>(0x98); }
     int32_t& weapon() { return field<int32_t>(0xa0); }
-    int32_t& errand() { return field<int32_t>(0xa4); }
-    int32_t& opinion(int company) { return field<int32_t>(size_t(0xac + company * 4)); }
+    Job& job() { return field<Job>(0xa4); }
+    int32_t& opinion(int32_t company) { return field<int32_t>(0xac + size_t(company) * 4); }
     Ptr<Map>& map() { return field<Ptr<Map>>(0xc4); }
     Ptr<Figure>& figure() { return field<Ptr<Figure>>(0xc8); }
     Ptr<Building>& home() { return field<Ptr<Building>>(0xcc); }
-    Ptr<Building>& last_building() { return field<Ptr<Building>>(0xf4); }
+    Ptr<Building>& aim() { return field<Ptr<Building>>(0xd0); }
+    static constexpr int32_t kTimeZones = 8;                    // of three hours each
+    Ptr<Building>& plan(int32_t zone) { return field<Ptr<Building>>(0xd4 + size_t(zone) * 4); }
+    Ptr<Building>& pizzeria() { return field<Ptr<Building>>(0xf4); } // where he is or goes
+    Ptr<Building>& building() { return field<Ptr<Building>>(0xfc); }
     uint8_t& waits_for_shift() { return field<uint8_t>(0x104); }
-    int32_t& condition() { return field<int32_t>(0x108); }  // 1, 6: out of action
-    int32_t& victim() { return field<int32_t>(0x10c); }     // id of a person
-    int32_t& hired_by() { return field<int32_t>(0x110); }   // company, or -1
+    int32_t& condition() { return field<int32_t>(0x108); }
+    static constexpr int32_t kLeaving = 11;                     // his work is done
+    int32_t& partner() { return field<int32_t>(0x10c); }        // officials: the office
+    int32_t& hired_by() { return field<int32_t>(0x110); }       // company or -1
     int32_t& id() { return field<int32_t>(0x164); }
+    Ptr<Building>& listed_in() { return field<Ptr<Building>>(0x168); }
 
-    bool is_outside() { return activity() == Outside1 || activity() == Outside2; }
-    bool is_vermin() { return kind() >= Vermin1 && kind() <= Vermin3; }
+    static constexpr int32_t kNoSlot = 0xff;
+    bool is_outside() { return state() == State::Outside1 || state() == State::Outside2; }
+    bool is_vermin() { return role() >= Role::Vermin1 && role() <= Role::Vermin3; }
+    bool is_man() { return !look(); }
     Node* node() { return figure() ? figure()->node().get() : nullptr; }
 };
 } // namespace pc2::sim

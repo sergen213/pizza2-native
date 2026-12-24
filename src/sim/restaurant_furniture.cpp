@@ -33,12 +33,12 @@ int Restaurant::heaters_needed() {
 
 int Restaurant::count_furniture(uint32_t kind) {
     int count = 0;
-    each(furniture(), [&](Furniture& f) { count += uint32_t(game().kind_of(f)) == kind; });
+    each(furniture(), [&](Furniture& f) { count += uint32_t(kind_of(f)) == kind; });
     return count;
 }
 int Restaurant::count_group(uint32_t group) {
     int count = 0;
-    each(furniture(), [&](Furniture& f) { FurnitureType* const t = game().type_of(f); count += (t ? uint8_t(t->group()) : 0u) == group; });
+    each(furniture(), [&](Furniture& f) { FurnitureType* const t = f.type_of(); count += (t ? uint8_t(t->group()) : 0u) == group; });
     return count;
 }
 int Restaurant::count_same(int type, int variant) {
@@ -51,7 +51,7 @@ void Restaurant::most_common(uint32_t kind, int32_t* type, int32_t* variant) {
     *type = *variant = -1;
     int best_type = -1, best_variant = -1;
     each(furniture(), [&](Furniture& f) {
-        if (uint32_t(game().kind_of(f)) != kind || (f.type() == best_type && f.variant() == best_variant)) return;
+        if (uint32_t(kind_of(f)) != kind || (f.type() == best_type && f.variant() == best_variant)) return;
         if (const int count = count_same(f.type(), f.variant()); count > most) { most = count; best_type = f.type(); best_variant = f.variant(); }
     });
     *type = best_type; *variant = best_variant;
@@ -65,7 +65,7 @@ int Restaurant::mean_grade() {
     float sum[5] = {};
     int count[5] = {}, all = 0;
     each(furniture(), [&](Furniture& f) {
-        FurnitureType& t = *game().type_of(f);
+        FurnitureType& t = *f.type_of();
         const int kind = t.kind();
         if (kind < 1 || kind > 4 || (kind == int(FurnitureKind::Extra) && !t.grade())) return;
         sum[kind] = float(double(t.grade()) + sum[kind]);
@@ -88,17 +88,17 @@ struct Mean {
 } // namespace
 int Restaurant::mean_condition(uint8_t kind) {
     Mean mean;
-    each(furniture(), [&](Furniture& f) { if (uint8_t(game().kind_of(f)) == kind) mean.add(f.condition()); });
+    each(furniture(), [&](Furniture& f) { if (uint8_t(kind_of(f)) == kind) mean.add(f.condition()); });
     return mean.count ? uint8_t(rounded(std::clamp(mean.value(), 0.0f, 100.0f))) : 0;
 }
 int Restaurant::mean_grade_of(uint8_t kind) {
     Mean mean;
-    each(furniture(), [&](Furniture& f) { if (uint8_t(game().kind_of(f)) == kind) { FurnitureType* const t = game().type_of(f); mean.add(t ? t->grade() : -1); } });
+    each(furniture(), [&](Furniture& f) { if (uint8_t(kind_of(f)) == kind) { FurnitureType* const t = f.type_of(); mean.add(t ? t->grade() : -1); } });
     return mean.count ? uint8_t(rounded(std::clamp(mean.value(), 0.0f, 2.0f))) : 0;
 }
 int Restaurant::mean_oven_size(uint8_t kind) {
     Mean mean;
-    each(furniture(), [&](Furniture& f) { if (uint8_t(game().kind_of(f)) == kind) mean.add(game().type_of(f)->oven_size()); });
+    each(furniture(), [&](Furniture& f) { if (uint8_t(kind_of(f)) == kind) mean.add(f.type_of()->oven_size()); });
     return mean.count ? rounded(mean.value()) : 0;
 }
 // How long an oven needs for a pizza. Missions make the ovens of the user faster or slower, small ones first.
@@ -110,11 +110,11 @@ int Restaurant::baking_steps(FurnitureType& oven) {
             if (oven.oven_size() != o.size) continue;
             float change = 0;
             if (is_users(*this)) {
-                Player::Missions& m = *game().player(0)->missions();
+                Missions& m = *game().player(0)->missions();
                 if (m.fast_ovens() > series) change = -0.5f;
                 if (m.slow_ovens() > series) change += 0.25f;
             }
-            return o.steps - truncated(double(change) * -o.steps);
+            return o.steps - truncate(double(change) * -o.steps);
         }
     }
     return 0;
@@ -122,8 +122,8 @@ int Restaurant::baking_steps(FurnitureType& oven) {
 
 void Restaurant::measure_styles() {
     int count[kNoStyle + 1] = {}, all = 0;
-    each(furniture(), [&](Furniture& f) { if (const int style = game().type_of(f)->style(); style != kNoStyle) { ++count[style]; ++all; } });
-    for (int s = 0; s < kStyles; ++s) style_shares()[s] = all ? truncated(double(count[s]) / all * 100) : 0;
+    each(furniture(), [&](Furniture& f) { if (const int style = f.type_of()->style(); style != kNoStyle) { ++count[style]; ++all; } });
+    for (int s = 0; s < kStyles; ++s) style_shares()[s] = all ? truncate(double(count[s]) / all * 100) : 0;
 }
 // How many of the chairs and of the tables are of the most common kind.
 void Restaurant::measure_uniformity() {
@@ -134,21 +134,21 @@ void Restaurant::measure_uniformity() {
         most_common(uint32_t(kind), &type, &variant);
         return count_same(type, variant) * 100 / all;
     };
-    uniformity() = percent((share(FurnitureKind::Table) + share(FurnitureKind::Chair)) / 2);
+    uniformity() = clamp_percent((share(FurnitureKind::Table) + share(FurnitureKind::Chair)) / 2);
 }
 void Restaurant::measure_style_purity() {
     int count[kNoStyle + 1] = {};
-    each(furniture(), [&](Furniture& f) { if (const int style = game().type_of(f)->style(); style != kNoStyle) ++count[style]; });
+    each(furniture(), [&](Furniture& f) { if (const int style = f.type_of()->style(); style != kNoStyle) ++count[style]; });
     const int* const most = std::max_element(count, count + kStyles);
     if (!*most) { style_purity() = 0; return; }
     float purity = 100;
     for (const int* c = count; c != count + kStyles; ++c) if (c != most && *c) purity = float(purity - double(*c) / *most * 100);
-    style_purity() = percent(rounded(purity));
+    style_purity() = clamp_percent(rounded(purity));
 }
 int Restaurant::measure_fullness(const FloorPlan& plan) {
     int cells = 0, free = 0;
     for (int i = 0; i < FloorPlan::kCells; ++i) if (const int use = plan.use(i); FloorPlan::in_room(use)) { ++cells; free += use == FloorPlan::Free; }
-    fullness() = free ? percent(truncated(double(cells - free) / free * 100)) : 100;
+    fullness() = free ? clamp_percent(truncate(double(cells - free) / free * 100)) : 100;
     return cells;
 }
 // Compares three parts of the room with the same number of cells.
@@ -168,9 +168,9 @@ void Restaurant::measure_evenness(int cells, const FloorPlan& plan) {
     int points = 0;
     if (most > 0) {
         points = 100;
-        for (int i = 0; i < 3; ++i) if (i != fullest) points += (100 - truncated(double(used[i]) / most * 100)) / -5;
+        for (int i = 0; i < 3; ++i) if (i != fullest) points += (100 - truncate(double(used[i]) / most * 100)) / -5;
     }
-    evenness() = percent(points);
+    evenness() = clamp_percent(points);
 }
 // A seat is a chair that faces a table.
 bool Restaurant::is_seat(int row, int column, Furniture& chair, const FloorPlan& plan) {
@@ -224,7 +224,7 @@ void Restaurant::measure_decoration() {
     for (const FurnitureKind kind : {Chair, Table, Fourth, Extra}) all += count_furniture(uint32_t(kind));
     const int decorations = count_group(FurnitureType::Decoration);
     all += decorations;
-    decoration() = all > 0 ? percent(decorations * 100 / all) : 0;
+    decoration() = all > 0 ? clamp_percent(decorations * 100 / all) : 0;
 }
 void Restaurant::measure_extras() { extras() = count_furniture(uint32_t(FurnitureKind::Extra)) - count_group(FurnitureType::Heater); }
 void Restaurant::measure_ovens() { oven_grade() = mean_grade_of(uint8_t(FurnitureKind::Oven)); }
@@ -257,6 +257,6 @@ void Restaurant::measure_faults(const FloorPlan& plan) {
     if (is_cold()) quality *= 0.8695652f;
     if (flooring() == kBare) quality *= 0.7692308f;
     for (int i = 0; i < victims(); ++i) quality *= 0.9259259f;
-    layout_faults() = std::max(truncated(100 - double(float(quality * 100)) / (count_crowding(plan) + 100)), 0);
+    layout_faults() = std::max(truncate(100 - double(float(quality * 100)) / (count_crowding(plan) + 100)), 0);
 }
 } // namespace pc2::sim

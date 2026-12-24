@@ -1,6 +1,7 @@
 #include "sim/restaurant.h"
 #include "game/internal.h"
 #include "port/bind.h"
+#include "port/guest_io.h"
 #include "port/internal.h"
 #include "port/port.h"
 #include "sim/host.h"
@@ -15,28 +16,10 @@ constexpr uint32_t kUsualPrice = uint32_t(-999), kEverything = uint32_t(-1);
 
 uint32_t at(const void* p) { return to_guest(p); }
 
-// A stream of the original's library.
-struct Stream final : sim::Reader, sim::Writer {
-    const addr stream;
-    explicit Stream(addr s) : stream(s) {}
-    void read(void* to, uint32_t bytes) override {
-        const StackMemory copy(bytes);          // to may lie on the native stack
-        thiscall(0x54cbc1, stream, {copy.at(), bytes});
-        std::memcpy(to, ptr(copy.at()), bytes);
-    }
-    void write(const void* from, uint32_t bytes) override {
-        const StackMemory copy(bytes);
-        std::memcpy(ptr(copy.at()), from, bytes);
-        thiscall(0x54cc2b, stream, {copy.at(), bytes});
-    }
-    void fail() override {}
-};
-
 struct Ports final : sim::RestaurantPorts {
-    sim::Game& game() override { return *ref<Ptr<sim::Game>>(game::kGame); }
-    addr game_field(uint32_t offset) { return game().field<addr>(offset); }
+    addr game_field(uint32_t offset) { return sim::game().field<addr>(offset); }
     addr players() { return game_field(kPlayers); }
-    addr first_players(uint32_t offset) { return game().player(0)->field<addr>(offset); }
+    addr first_players(uint32_t offset) { return sim::game().player(0)->field<addr>(offset); }
 
     void notify(Notice n) override {
         struct Message { Notice notice; uint32_t view, number; };
@@ -68,26 +51,22 @@ struct Ports final : sim::RestaurantPorts {
             return {};
         }();
         const uint32_t number = uint32_t(a);
-        if (a == Alarm::Fright ? thiscall(0x48c020, at(&game()), {number, at(&b)}) : thiscall(0x48c000, at(&game()), {number})) return;
-        const uint32_t shown = call(0x48bf90, {at(&game()), text.kind, text.importance, text.lines, text.seconds, at(&b), ref<addr>(text.title), ref<addr>(text.text)});
-        thiscall(0x48c040, at(&game()), {shown, number});
+        if (a == Alarm::Fright ? thiscall(0x48c020, at(&sim::game()), {number, at(&b)}) : thiscall(0x48c000, at(&sim::game()), {number})) return;
+        const uint32_t shown = call(0x48bf90, {at(&sim::game()), text.kind, text.importance, text.lines, text.seconds, at(&b), ref<addr>(text.title), ref<addr>(text.text)});
+        thiscall(0x48c040, at(&sim::game()), {shown, number});
     }
     void stars_changed(sim::Restaurant& r, bool more) override {
         const addr text = ref<addr>(more ? 0x58262c : 0x5819e0);
-        call(0x54a980, {at(&game()) + kMessages, more ? 0x13u : 0x14u, 0, 4, 1, at(r.building().get()), text, text, at(r.name())});
+        call(0x54a980, {at(&sim::game()) + kMessages, more ? 0x13u : 0x14u, 0, 4, 1, at(r.building().get()), text, text, at(r.name())});
     }
     void change_reputation(int company, int amount) override { thiscall(0x4ffeb0, players(), {uint32_t(company), uint32_t(amount)}); }
     void play_sound(sim::Restaurant& r, int sound) override { thiscall(0x548210, ref<addr>(kSound), {at(&r), uint32_t(sound)}); }
-    void say(sim::Restaurant& r, int kind, int phrase, bool man) override { thiscall(0x549970, ref<addr>(kSound), {at(&r), uint32_t(kind), uint32_t(phrase), man}); }
+    void say(sim::Restaurant& r, sim::Role role, int phrase, bool man) override { thiscall(0x549970, ref<addr>(kSound), {at(&r), uint32_t(role), uint32_t(phrase), man}); }
     void destroy(sim::Object* o) override { if (o) thiscall(ref<addr>(o->vtable()), at(o), {1}); }
 
-    double accepted_price(sim::City& c, int type) override { thiscall(0x489070, at(&game()), {at(&c), uint32_t(type)}); return take_float(); }
-    int count_pizzas(sim::Company& c) override { return int(thiscall(0x4ddde0, at(&c))); }
-    sim::Pizza* pizza(sim::Company& c, int i) override { return ptr<sim::Pizza>(thiscall(0x4dde30, at(&c), {uint32_t(i)})); }
-    double pizza_price(sim::Pizza& p, sim::Restaurant& r) override { thiscall(0x513bf0, at(&p), {at(&r), kUsualPrice}); return take_float(); }
-    int pizza_rating(sim::Pizza& p, sim::Restaurant& r, int type, float price) override { return int(thiscall(0x513b00, at(&p), {at(&r), uint32_t(type), bits(price)})); }
-    int32_t* pizza_amounts(sim::Pizza& p) override { return ptr<int32_t>(at(&p) + 0x64); }
-    void remember_sale(sim::Pizza& p, sim::Order& o, sim::Restaurant& r) override { thiscall(0x50ff80, at(&p), {at(&o), at(&r)}); }
+    double accepted_price(sim::City& c, int type) override { thiscall(0x489070, at(&sim::game()), {at(&c), uint32_t(type)}); return take_float(); }
+    int count_recipes(sim::Company& c) override { return int(thiscall(0x4ddde0, at(&c))); }
+    sim::Recipe* recipe(sim::Company& c, int i) override { return ptr<sim::Recipe>(thiscall(0x4dde30, at(&c), {uint32_t(i)})); }
     void* campaign(sim::Company& c, int restaurant) override {
         const addr campaign = thiscall(0x4e34a0, at(&c), {uint32_t(restaurant)});
         return campaign && ref<int32_t>(campaign + 4) ? ptr(campaign) : nullptr;
@@ -102,16 +81,14 @@ struct Ports final : sim::RestaurantPorts {
         thiscall(0x4e2410, at(&c), {at(&city), offers});
         return take_float();
     }
-    double empty_stock(sim::Stock& s, sim::Company& c) override { thiscall(0x48c060, at(&game()), {at(&s), at(&c)}); return take_float(); }
+    double empty_stock(sim::Stock& s, sim::Company& c) override { thiscall(0x48c060, at(&sim::game()), {at(&s), at(&c)}); return take_float(); }
     int guards_wanted(sim::Company& c) override { return int(thiscall(0x4e2280, at(&c))); }
-    int count_guards_of(sim::Company& c, sim::Restaurant& r) override { return int(thiscall(0x4e2750, at(&c), {at(&r), sim::Person::Guard})); }
+    int count_guards_of(sim::Company& c, sim::Restaurant& r) override { return int(thiscall(0x4e2750, at(&c), {at(&r), uint32_t(sim::Role::Guard)})); }
     sim::Account* company_account(sim::Company& c, int day) override { return ptr<sim::Account>(thiscall(0x4ddce0, at(&c), {uint32_t(day)})); }
     sim::Account* create_account(int day, int year) override { return ptr<sim::Account>(thiscall(0x4010f0, at(sim::host().allocate(sim::Account::kBytes)), {uint32_t(day), uint32_t(year)})); }
-    int count_people(sim::Building& b, int kind) override { return int(thiscall(0x4d2ae0, at(&b), {uint32_t(kind)})); }
     int outside_temperature(sim::City& c) override { return int(thiscall(0x4dc6a0, at(&c))); }
     sim::List* homes_near(sim::City& c, sim::Node& node, int radius) override { return ptr<sim::List>(thiscall(0x4d8470, at(&c), {at(c.map().get()), 0, at(&node), uint32_t(radius), 0})); }
     sim::List* find_rivals(sim::City& c, sim::Building& b) override { return ptr<sim::List>(thiscall(0x4dd130, at(&c), {at(&b)})); }
-    void set_sign(sim::City& c, sim::Building& b, int sign, bool visible) override { thiscall(visible ? 0x4d2d10 : 0x4d2d80, at(&b), {at(c.map().get()), uint32_t(sign)}); }
     void show_company_sign(sim::City& c, sim::Building& b, sim::Company& owner) override { thiscall(0x4dc420, at(&c), {1, at(&b), at(&owner)}); }
     void name_changed(sim::Building& b) override { thiscall(0x4d2600, at(&b)); }
 
@@ -127,9 +104,9 @@ struct Ports final : sim::RestaurantPorts {
         map_column = ref<int32_t>(out.at());
         map_row = ref<int32_t>(out.at(4));
     }
-    int direction_of(sim::Furniture& f, int graphic) override { return int(thiscall(0x489b20, at(&game()), {uint32_t(graphic), uint32_t(f.type()), uint32_t(f.variant())})); }
+    int direction_of(sim::Furniture& f, int sprite) override { return int(thiscall(0x489b20, at(&sim::game()), {uint32_t(sprite), uint32_t(f.type()), uint32_t(f.variant())})); }
     void redraw_table(sim::Map& m, sim::Cell& t) override { thiscall(0x4f5bb0, at(&m), {at(&t)}); }
-    void end_rebuilding_view() override { thiscall(0x4858d0, at(&game()), {0}); }
+    void end_rebuilding_view() override { thiscall(0x4858d0, at(&sim::game()), {0}); }
     int find_store_tiles(sim::Map& m, int32_t (&columns_and_rows)[160]) override {
         const StackMemory out(sizeof columns_and_rows + 8);
         const int count = std::min(int(thiscall(0x4f55e0, at(&m), {out.at()})), 80);
@@ -140,7 +117,7 @@ struct Ports final : sim::RestaurantPorts {
     sim::FurnitureType* furniture_type(sim::FurnitureKind kind, int style, int grade, int32_t& number) override {
         const StackMemory out(4);
         ref<int32_t>(out.at()) = number;
-        auto* const type = ptr<sim::FurnitureType>(thiscall(0x489750, at(&game()), {uint32_t(kind), uint32_t(style), uint32_t(grade), out.at()}));
+        auto* const type = ptr<sim::FurnitureType>(thiscall(0x489750, at(&sim::game()), {uint32_t(kind), uint32_t(style), uint32_t(grade), out.at()}));
         number = ref<int32_t>(out.at());
         return type;
     }
@@ -156,24 +133,23 @@ struct Ports final : sim::RestaurantPorts {
         std::strncpy(ptr<char>(name.at()), file, 127)[127] = 0;
         thiscall(0x4f5660, at(&m), {name.at()});
     }
-    void show_map(sim::Map* m) override { thiscall(0x4858a0, at(&game()), {at(m)}); }
+    void show_map(sim::Map* m) override { thiscall(0x4858a0, at(&sim::game()), {at(m)}); }
     void show_background(const char* file) override {
         const StackMemory name(64);
         std::strncpy(ptr<char>(name.at()), file, 63)[63] = 0;
-        thiscall(0x4858d0, at(&game()), {name.at()});
+        thiscall(0x4858d0, at(&sim::game()), {name.at()});
     }
-    void lock_views() override { thiscall(0x486be0, at(&game()), {0}); }
-    void unlock_views() override { thiscall(0x486e00, at(&game())); }
+    void lock_views() override { thiscall(0x486be0, at(&sim::game()), {0}); }
+    void unlock_views() override { thiscall(0x486e00, at(&sim::game())); }
 
     const char* restaurant_name(int i) override { return ptr<char>(ref<addr>(0x583078 + uint32_t(i) * 4)); }
-    using Room = sim::Building::RentedRoom;
-    Room* construct_room(void* memory, int size, int company) override { return ptr<Room>(thiscall(0x4e42f0, at(memory), {uint32_t(size), uint32_t(company)})); }
-    void rent_room(Room& r, int size, int company) override { resize_room(r, size); thiscall(0x4e4760, at(&r), {uint32_t(company)}); }
-    void resize_room(Room& r, int size) override { thiscall(0x4e43a0, at(&r), {uint32_t(size)}); }
+    sim::Advertising* construct_advertising(void* memory, int size, int company) override { return ptr<sim::Advertising>(thiscall(0x4e42f0, at(memory), {uint32_t(size), uint32_t(company)})); }
+    void renew_advertising(sim::Advertising& r, int size, int company) override { resize_advertising(r, size); thiscall(0x4e4760, at(&r), {uint32_t(company)}); }
+    void resize_advertising(sim::Advertising& r, int size) override { thiscall(0x4e43a0, at(&r), {uint32_t(size)}); }
     void building_is_free(sim::Building& b) override { thiscall(0x4d28b0, at(&b)); }
     void start_building(sim::City& c, sim::Building& b, int company) override { thiscall(0x4d77b0, at(&c), {at(&b), 1, uint32_t(company), kEverything, kEverything}); }
-    sim::Account* load_account(void* memory, sim::Reader& r) override { return ptr<sim::Account>(thiscall(0x401000, at(memory), {static_cast<Stream&>(r).stream})); }
-    void save_account(sim::Account& a, sim::Writer& w) override { thiscall(0x401200, at(&a), {static_cast<Stream&>(w).stream}); }
+    sim::Account* load_account(void* memory, sim::Reader& r) override { return ptr<sim::Account>(thiscall(0x401000, at(memory), {static_cast<FileReader&>(r).stream()})); }
+    void save_account(sim::Account& a, sim::Writer& w) override { thiscall(0x401200, at(&a), {static_cast<FileWriter&>(w).stream()}); }
 
     bool covers(sim::Sprite& s, int x, int y) override {
         const addr sprite = at(&s);
@@ -181,17 +157,10 @@ struct Ports final : sim::RestaurantPorts {
         return thiscall(0x53a3f0, sprite, {ref<uint32_t>(sprite + 0x2c), uint32_t(x), uint32_t(y), 0}) != 0;
     }
     sim::Hit& picked() override { return ref<sim::Hit>(0x57c618); }
-    int skill(sim::Employee& e) override { return int(thiscall(0x4d3f90, at(&e))); }
-    int speed(sim::Employee& e) override { return int(thiscall(0x4d3fc0, at(&e))); }
-    int health(sim::Employee& e) override { return int(thiscall(0x4d3fe0, at(&e))); }
-    int ability(sim::Employee& e) override { return int(thiscall(0x4d4000, at(&e))); }
-    int expected_wage(sim::Employee& e, sim::Player& p) override { return int(thiscall(0x4d3990, at(&e), {at(&p)})); }
-    void set_wage(sim::Employee& e, int wage) override { thiscall(0x4d4160, at(&e), {uint32_t(wage)}); }
-    void pay_wage(sim::Employee& e) override { thiscall(0x4d3cf0, at(&e)); }
     void set_off_duty(sim::Person& p, sim::Restaurant* r, bool off) override { thiscall(0x50e2a0, at(&p), {at(r), off}); }
-    void send_to(sim::Person& p, int gait, sim::Building& b) override { thiscall(0x507e20, at(&p), {uint32_t(gait), at(&b)}); }
-    void set_errand(sim::Person& p, int errand) override { thiscall(0x50e850, at(&p), {uint32_t(errand)}); }
-    void set_activity(sim::Person& p, int activity) override { thiscall(0x50e890, at(&p), {uint32_t(activity)}); }
+    void go_to(sim::Person& p, sim::Errand errand, sim::Building& b) override { thiscall(0x507e20, at(&p), {uint32_t(errand), at(&b)}); }
+    void set_job(sim::Person& p, sim::Job job) override { thiscall(0x50e850, at(&p), {uint32_t(job)}); }
+    void set_state(sim::Person& p, sim::State state) override { thiscall(0x50e890, at(&p), {uint32_t(state)}); }
     void set_walking_speed(sim::Person& p, double speed) override { const auto b = std::bit_cast<uint64_t>(speed); thiscall(0x509130, at(&p), {uint32_t(b), uint32_t(b >> 32)}); }
     void set_carrying(sim::Person& p, bool carrying) override { thiscall(0x50e4c0, at(&p), {carrying}); }
     void stop_restocking(sim::Person& p, sim::Restaurant& r) override { thiscall(0x50bbf0, at(&p), {at(&r)}); }
@@ -199,18 +168,13 @@ struct Ports final : sim::RestaurantPorts {
     void stop_walking(sim::Person& p) override { thiscall(0x507a80, at(&p)); }
     bool is_walking(sim::Person& p) override { return thiscall(0x50e7a0, at(&p)) != 0; }
     void live_in(sim::Person& p, sim::Building* b) override { thiscall(0x50a0b0, at(&p), {0, at(b)}); }
-    void show_bubble(sim::Person& p, int bubble) override { thiscall(0x507550, at(&p), {uint32_t(bubble)}); }
+    void show_bubble(sim::Person& p, sim::Bubble bubble) override { thiscall(0x507550, at(&p), {uint32_t(bubble)}); }
     void set_patience(sim::Person& p, int patience) override { thiscall(0x504a90, at(&p), {uint32_t(patience)}); }
     void remember_visit(sim::Person& p, sim::Restaurant& r, int rating) override { thiscall(0x5094a0, at(&p), {at(&r), uint32_t(rating)}); }
     sim::Cell* leave_seat(sim::Person& p) override { return ptr<sim::Cell>(thiscall(0x50ad00, at(&p))); }
     void set_dark(sim::Person& p, bool dark) override { thiscall(dark ? 0x509240 : 0x509220, at(&p)); }
     void place(sim::Person& p, sim::Node* n) override { thiscall(0x505e60, at(&p), {1, at(n)}); }
-    void remove_person(sim::Building& b, sim::Person& p) override { thiscall(0x4d29d0, at(&b), {at(&p)}); }
-    void expel_person(sim::Building& b, sim::Person& p) override { thiscall(0x4d2960, at(&b), {at(&p), 0}); }
-    void delete_person(sim::Person& p) override { thiscall(0x48c860, at(&game()), {at(&p)}); }
-    void call_cleaner(sim::City& c, sim::Restaurant& r) override { thiscall(0x4d5360, at(&c), {at(&r)}); }
-    sim::Person* create_person(sim::City& c, int kind, sim::Restaurant& r) override { return ptr<sim::Person>(thiscall(0x4d50a0, at(&c), {uint32_t(kind), at(&r)})); }
-    void blow_up(sim::City& c, sim::Building& b) override { thiscall(0x4d5160, at(&c), {1, 0x2e, at(&b)}); }
+    void delete_person(sim::Person& p) override { thiscall(0x48c860, at(&sim::game()), {at(&p)}); }
 
     void plan_while_closed(sim::Restaurant& r) override { thiscall(0x4fe420, players(), {at(&r)}); }
     void stop_planning() override { thiscall(0x4f7020, players()); }
@@ -230,16 +194,16 @@ void create(Call& c) {
     c.r.eax = c.r.ecx;
 }
 void create_from_save(Call& c) {
-    Stream stream(c.args[0]);
+    FileReader stream(c.args[0]);
     restaurant_of(c).construct(stream, ref<sim::Company>(c.args[1]));
     c.r.eax = c.r.ecx;
 }
 void load(Call& c) {
-    Stream stream(c.args[0]);
+    FileReader stream(c.args[0]);
     restaurant_of(c).load(stream, ref<sim::Company>(c.args[1]));
 }
 void save(Call& c) {
-    Stream stream(c.args[0]);
+    FileWriter stream(c.args[0]);
     restaurant_of(c).save(stream);
 }
 } // namespace

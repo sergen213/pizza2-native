@@ -1,7 +1,7 @@
 #pragma once
 // Runs functions of the original at their addresses, once as they are and once with the native ones installed over them, and
 // compares every result and all memory. So the arguments and results on the way through src/port are tested as well.
-#include "compare.h"
+#include "installed.h"
 #include <algorithm>
 #include <bit>
 #include <cstring>
@@ -10,10 +10,8 @@
 #include <sys/mman.h>
 #include <thread>
 #include "port/bind.h"
-#include "port/map.h"
 #include "port/port.h"
 #include "sim/host.h"
-#include "sim/map_ports.h"
 #include "sim/restaurant.h"
 
 namespace pc2::live {
@@ -27,7 +25,7 @@ public:
     void load_save() {
         ASSERT_NO_FATAL_FAILURE(load(GetParam()));
         if (IsSkipped()) return;
-        sim::set_map_ports(port::map_ports());              // usually done by install_map()
+        static const Installed others(port::install_recipes);   // native code calls these parts, but both copies run the original
         results = guest::alloc_pages(kMostResults * 4);
         labels = static_cast<char (*)[kLabel]>(mmap(nullptr, size_t(kMostResults) * kLabel, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0));
     }
@@ -35,7 +33,7 @@ public:
     static std::vector<sim::Restaurant*> restaurants() {
         std::vector<sim::Restaurant*> all;
         for (int c = 0; c < sim::kCompanies; ++c)
-            if (sim::Company* const company = game_object().company(c))
+            if (sim::Company* const company = game_object().company_or_none(c))
                 for (int i = 0; i < company->restaurants().count; ++i) all.push_back(company->restaurants().at<sim::Restaurant>(i));
         return all;
     }
@@ -62,8 +60,8 @@ public:
     // Runs work with the original's functions and with the native ones. Call it on a guest thread. at_least: results that work
     // has to note, a guard against empty loops.
     static void check(const char* what, uint32_t at_least, const std::function<void()>& work, CompareOptions options = {}) {
-        const port::MapPorts& m = port::map_ports();
-        options.ignore.insert(options.ignore.end(), {{m.scratch(), m.kScratchBytes}, {m.stream_buffer(), 1u << 16}}); // of native maps only
+        for (const auto* const m : {&port::map_ports(), static_cast<port::MapPorts*>(&sim::map_ports())}) // memory of native maps only
+            options.ignore.insert(options.ignore.end(), {{m->scratch(), m->kScratchBytes}, {m->stream_buffer(), 1u << 16}});
         const auto run = [&work] { used = 0; work(); return used; };
         std::memset(labels, 0, size_t(kMostResults) * kLabel);
         // While this thread holds the locks no other can hold one at the moment of the fork and block the copies for ever.
@@ -102,17 +100,17 @@ struct Dice {
 // Every state is as possible in a game, though more extreme than usual.
 inline void shake(sim::Restaurant& r, sim::Game& g, Dice& dice) {
     using namespace sim;
-    Company& c = *g.company(r.company());
+    Company& c = *g.company_or_none(r.company());
     Player& p = *g.player(c.player());
     g.clock().hour = uint8_t(dice(0, 23));
     g.clock().shown_quarter = uint8_t(dice(0, 3));
     g.clock().days = uint16_t(dice(0, 130));
-    p.rating_malus() = dice(0, 4); p.extra_rating_malus() = dice(0, 3);
+    p.born_talents()[int(Talent::Expert)] = dice(0, 4); p.learned_talents()[int(Talent::Expert)] = dice(0, 3);
     Player& first = *g.player(0);
-    Player::Missions& m = *first.missions();
+    Missions& m = *first.missions();
     for (int32_t* v : {&m.fast_ovens(), &m.slow_ovens()}) *v = std::max(dice(-6, 5), 0);
-    m.layout_bonus() = dice(0, 1); m.layout_malus() = dice(0, 1);
-    first.tasks()->kind(dice(0, 2)) = dice(0, 3) ? 1 : Player::Tasks::kCustomWalls;
+    m.better_layout() = dice(0, 1); m.worse_layout() = dice(0, 1);
+    first.tasks()->kind(dice(0, 2)) = dice(0, 3) ? 1 : Player::Tasks::kFurnishedRoom;
     c.guard_weight() = dice(0, 3);
 
     r.stars() = dice(0, 5); r.music() = dice(-1, 8); r.victims() = std::max(dice(-5, 3), 0);
@@ -134,7 +132,7 @@ inline void shake(sim::Restaurant& r, sim::Game& g, Dice& dice) {
         s.slot = dice(-1, 7);
         Employee& e = *s.employee;
         e.base_skill() = dice(0, 100); e.base_speed() = dice(0, 100); e.motivation() = dice(0, 100); e.base_health() = dice(0, 100);
-        e.age() = dice(17, 70); e.job() = Job(dice(0, 3)); e.wage() = dice(10, 500);
+        e.age() = dice(17, 70); e.profession() = Profession(dice(0, 3)); e.wage() = dice(10, 500);
         if (dice(0, 3)) r.manager() = &e;
     }
     for (int i = 0; i < r.stocks().count; ++i) {
@@ -143,11 +141,11 @@ inline void shake(sim::Restaurant& r, sim::Game& g, Dice& dice) {
         s.price = float(dice(1, 300)) / 100; s.delivered = dice(0, 2) != 0;
     }
     if (Building* const b = r.building().get()) {
-        if (b->room()) b->room()->advertising() = dice(0, 600);
-        for (int i = 0; i < b->people().count; ++i) {
-            Person* const person = g.people().at<Person>(int32_t(b->people().find(i)));
-            constexpr int kKinds[] = {0x0d, 0x0f, 0x11, 0x13, 0x14, 0x16, 0x17, 0x1a, 0x1b, 0x1c, 0x1d, 0x21, 7};
-            if (person) person->kind() = kKinds[dice(0, 12)];
+        if (b->advertising()) b->advertising()->effect() = dice(0, 600);
+        for (int i = 0; i < b->visitors().count; ++i) {
+            Person* const person = g.people().at<Person>(int32_t(b->visitors().find(i)));
+            constexpr int kRoles[] = {0x0d, 0x0f, 0x11, 0x13, 0x14, 0x16, 0x17, 0x1a, 0x1b, 0x1c, 0x1d, 0x21, 7};
+            if (person) person->role() = Role(kRoles[dice(0, 12)]);
         }
     }
     for (int s = 0; s < kSlots; ++s) {

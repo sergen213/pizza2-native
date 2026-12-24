@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <functional>
 #include "sim/changed_area.h"
-#include "sim/company.h"
+#include "sim/game.h"
 #include "sim/list.h"
 #include "sim/lock.h"
 

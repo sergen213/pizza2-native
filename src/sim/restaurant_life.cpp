@@ -54,8 +54,8 @@ void Restaurant::construct(int size, int company, int city) {
     std::fill_n(&guests_by_day()[0][0], 9 * kChartDays, 0);
     std::fill_n(guests_lost(), 9, 0);
     std::fill_n(&statistics()[0][0][0], kStatistics * 2 * 9, 0);
-    price_percent() = 100;
-    price_extra() = 10;
+    margin_percent() = 100;
+    margin_fixed() = 10;
     rent() = stars() = 0;
     hours_with_vermin() = hours_with_victims() = 0;
     haggling() = least_freshness() = least_condition() = courtesy() = staff_pressure() = 0;
@@ -69,12 +69,12 @@ void Restaurant::construct(int size, int company, int city) {
     closed() = 0;
     menu_rated() = room_rated() = 0;
     start_furnishing(0);
-    std::fill_n(menu_ratings(), 3 * kGuestTypes, 0);                // of menu, prices and staff
+    std::fill_n(menu_ratings(), 3 * kGuestGroups, 0);                // of menu, prices and staff
     victims() = 0;
     std::fill_n(&field<int32_t>(0x1880), 5, 0);
     computer_plans() = 0;
-    std::fill_n(&guests_by_sex()[0][0], kGuestTypes * 2, 0);
-    std::fill_n(&guests_lost_to()[0][0], kGuestTypes * kCompanies, 0);
+    std::fill_n(&guests_by_sex()[0][0], kGuestGroups * 2, 0);
+    std::fill_n(&guests_lost_to()[0][0], kGuestGroups * kCompanies, 0);
     std::fill_n(&field<int32_t>(0x19b4), 4, 0);
     flooring() = style_of_room() = kBare;
     wallpaper() = 0;
@@ -96,10 +96,10 @@ void Restaurant::construct(int size, int company, int city) {
 }
 void Restaurant::destroy() {
     vtable() = host().vtable(Class::Restaurant);
-    building()->locked() = 0;
-    if (Building::RentedRoom* const room = building()->room().get()) {
-        building()->room() = nullptr;
-        ports().destroy(room);
+    building()->destroyed() = 0;
+    if (Advertising* const signs = building()->advertising().get()) {
+        building()->advertising() = nullptr;
+        ports().destroy(signs);
     }
     release_all(&staff());
     ports().destroy(map().get());
@@ -123,7 +123,7 @@ void release_all(List* list) {
 void Restaurant::choose_name() {
     const auto taken = [](const char* wanted) {
         for (int c = 0; c < kCompanies; ++c) {
-            Company* const other = game().company(c);
+            Company* const other = game().company_or_none(c);
             if (!other) continue;
             for (int i = 0; i < other->restaurants().count; ++i) if (Restaurant* const r = other->restaurants().at<Restaurant>(i); r && !strcasecmp(r->name(), wanted)) return true;
         }
@@ -140,13 +140,13 @@ void Restaurant::choose_name() {
 
 void Restaurant::move_into(Building* house) {
     building() = house;
-    house->locked() = 0;
-    Building::RentedRoom* room = house->room().get();
-    if (!room) house->room() = room = ports().construct_room(host().allocate(Building::RentedRoom::kBytes), size(), company());
-    else ports().rent_room(*room, size(), company());
-    room->advertising() = 0;
-    room->field<int32_t>(0x10) = 0;
-    room->field<int32_t>(0x14) = 0;
+    house->destroyed() = 0;
+    Advertising* signs = house->advertising().get();
+    if (!signs) house->advertising() = signs = ports().construct_advertising(host().allocate(Advertising::kBytes), size(), company());
+    else ports().renew_advertising(*signs, size(), company());
+    signs->effect() = 0;
+    signs->field<int32_t>(0x10) = 0;
+    signs->field<int32_t>(0x14) = 0;
     forget_rivals();
 }
 
@@ -170,10 +170,10 @@ void Restaurant::enlarge() {
     const int workers = staff().count;
     for (int i = 0; i < workers; ++i) {
         Employee& e = employee_at(staff(), i);
-        Person& p = *game().person_of(e);
-        if (e.job() != Job::Helper || p.errand() != Person::Restocking) continue;
-        ports().set_errand(p, Person::NoErrand);
-        ports().send_to(p, 3, *p.home());
+        Person& p = *e.person();
+        if (e.profession() != Profession::ErrandBoy || p.job() != Job::FillStock) continue;
+        ports().set_job(p, Job::None);
+        ports().go_to(p, Errand::GoHome, *p.home());
         ports().set_carrying(p, false);
     }
     closed() = 1;
@@ -193,7 +193,7 @@ void Restaurant::enlarge() {
     if (game().view() == kInside && !game().shown_map() && game().shown_restaurant().get() == this) ports().show_map(larger);
     show_flooring(kBare, wallpaper());
     show_style(kBare);
-    ports().resize_room(*building()->room(), size());
+    ports().resize_advertising(*building()->advertising(), size());
     ports().unlock_views();
     create_stocks();
     ports().start_building(*game().city(city()), *building(), company());
@@ -210,7 +210,7 @@ void Restaurant::save(Writer& out) {
     for (const Part& p : kParts) out.write(&field<uint8_t>(p.offset), p.bytes);
     out.put(computer_plans());
     out.put(own_pizza() ? 1 : 0);
-    if (own_pizza()) out.put(company_of(*this).pizzas().position_of(address_of(own_pizza().get())));
+    if (own_pizza()) out.put(company_of(*this).recipes().position_of(address_of(own_pizza().get())));
     out.put(maps().id_of(address_of(map().get())));
     out.put(accounts().count);
     for (int i = 0; i < accounts().count; ++i) ports().save_account(*accounts().at<Account>(i), out);
@@ -219,7 +219,7 @@ void Restaurant::save(Writer& out) {
     for (int i = 0; i < staff().count; ++i) {
         const Shift& s = *staff().at<Shift>(i);
         out.put(s.slot);
-        out.put(game().employees().id_of(address_of(s.employee.get())));
+        out.put(game().staff().id_of(address_of(s.employee.get())));
     }
     const auto save_furniture = [&out](List& list) {
         out.put(list.count);
@@ -257,7 +257,7 @@ void Restaurant::load(Reader& in, Company& owner) {
     if (map_ports().save_version() < kFirstVersionWithPlans) computer_plans() = 0;
     else in.get(computer_plans());
     City& c = *game().city(city());
-    own_pizza() = in.get<int32_t>() == 1 ? owner.pizzas().at<Pizza>(in.get<int32_t>()) : nullptr;
+    own_pizza() = in.get<int32_t>() == 1 ? owner.recipes().at<Recipe>(in.get<int32_t>()) : nullptr;
     map() = maps().at<Map>(in.get<int32_t>());
     show_flooring(flooring(), wallpaper());
     show_style(style_of_room());
@@ -267,7 +267,7 @@ void Restaurant::load(Reader& in, Company& owner) {
     for (int left = in.get<int32_t>(); left > 0; --left) {
         const int slot = in.get<int32_t>(), employee = in.get<int32_t>();
         Shift* const s = static_cast<Shift*>(host().allocate(sizeof(Shift)));
-        s->employee = game().employees().at<Employee>(employee);
+        s->employee = game().staff().at<Employee>(employee);
         s->slot = slot;
         staff().add(s);
     }
@@ -298,6 +298,6 @@ void Restaurant::load(Reader& in, Company& owner) {
     map()->mark_furniture(*this);
     if (dark()) switch_off(1);
     manager() = nullptr;
-    for (int i = 0; i < staff().count; ++i) if (Employee& e = employee_at(staff(), i); e.job() == Job::Manager) { manager() = &e; break; }
+    for (int i = 0; i < staff().count; ++i) if (Employee& e = employee_at(staff(), i); e.profession() == Profession::Manager) { manager() = &e; break; }
 }
 } // namespace pc2::sim

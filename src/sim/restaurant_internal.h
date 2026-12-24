@@ -4,16 +4,15 @@
 #include "sim/host.h"
 #include "sim/map_ports.h"
 #include "sim/restaurant.h"
+#include "sim/rounding.h"
 
 namespace pc2::sim {
 inline RestaurantPorts& ports() { return restaurant_ports(); }
-inline Game& game() { return ports().game(); }
-inline Company& company_of(Restaurant& r) { return *game().company(r.company()); }
+inline Company& company_of(Restaurant& r) { return *game().company_or_none(r.company()); }
 inline Player& player_of(Company& c) { return *game().player(c.player()); }
-inline bool is_users(Restaurant& r) { return r.company() == game().user_company(); }
-inline int percent(int v) { return std::clamp(v, 0, 100); }
-inline int truncated(double v) { return int(v); }
-inline int rounded(float v) { return v < 0 ? int(v - 0.5) : int(v + 0.5); }     // away from zero
+inline int user_company() { Player* const p = game().player(game().user()).get(); return p ? p->company() : -1; }
+inline bool is_users(Restaurant& r) { return r.company() == user_company(); }
+inline FurnitureKind kind_of(Furniture& f) { return FurnitureKind(f.kind()); }
 // The number of days that have a place in the chart.
 inline int charted_days() { return std::min<int>(game().clock().days, Restaurant::kChartDays); }
 constexpr int kObjects = 1;                         // layer of a cell: furniture, litter, boxes

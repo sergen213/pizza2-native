@@ -11,6 +11,7 @@ public:
     // low..high, both included. The comparison with high is unsigned: a negative low with a high >= 0 can give high
     // where a negative number was drawn. The game's tables rely on the exact results, so this stays.
     uint32_t in_range(int32_t low, uint32_t high);
+    uint32_t below(uint32_t count) { return count ? uint32_t(next()) % count : 0; }    // no draw for 0
 private:
     uint32_t& state_;
 };

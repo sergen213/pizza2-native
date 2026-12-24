@@ -5,13 +5,15 @@ namespace pc2::sim {
 namespace {
 bool can_be_picked(Person& p) {
     if (p.is_outside()) return false;
-    switch (p.kind()) {
-    case Person::Police: case Person::Cleaner: case Person::Exterminator: case 0x29: case 0x2a:
-    case Person::Killer1: case Person::Killer2: case Person::Bomber: case Person::Demolisher: case Person::Saboteur: return false;
-    case Person::CookKind: case Person::ManagerKind: case Person::WaiterKind: case Person::HelperKind: return game().employees().at<Employee>(p.employee())->company() != -1;
-    case Person::Guard: case Person::Gangster1: case Person::Gangster2: case Person::Gangster3: return p.hired_by() != -1;
+    constexpr Role kRole41{0x29}, kRole42{0x2a};
+    if (p.role() == kRole41 || p.role() == kRole42) return false;
+    switch (p.role()) {
+    case Role::Policeman: case Role::Cleaner: case Role::Exterminator:
+    case Role::Killer1: case Role::Killer2: case Role::Bomber: case Role::Explosion: case Role::Saboteur: return false;
+    case Role::Cook: case Role::Manager: case Role::Waiter: case Role::ErrandBoy: return game().staff().at<Employee>(p.employee())->company() != -1;
+    case Role::Guard: case Role::Gangster: case Role::Thug: case Role::Courier: return p.hired_by() != -1;
+    default: return true;
     }
-    return true;
 }
 void add(List& hits, Hit::Kind kind, Object* what) {
     Hit* const hit = static_cast<Hit*>(host().allocate(sizeof(Hit)));
@@ -40,8 +42,8 @@ int cell_under(Person& p, Map& map) {
 } // namespace
 
 void Restaurant::pick_people(List* hits, int x, int y) {
-    const Locked lock(game().sprite_lock());
-    for (int i = 0; i < building()->people().count; ++i) {
+    const Locked lock(game().drawing_lock());
+    for (int i = 0; i < building()->visitors().count; ++i) {
         Person& p = *person(i);
         if (can_be_picked(p) && p.figure() && box_of(p, *map()).contains(x, y)) add(*hits, Hit::PersonHit, &p);
     }
@@ -73,7 +75,7 @@ Hit* Restaurant::pick(int x, int y) {
         const Hit& hit = *hits->at<Hit>(i);
         int tile = -1;
         if (hit.kind == Hit::PersonHit) {
-            const Locked lock(game().sprite_lock());
+            const Locked lock(game().drawing_lock());
             if (Person& p = static_cast<Person&>(*hit.what); p.figure()) tile = cell_under(p, *map());
         } else if (hit.kind == Hit::FurnitureHit) {
             Furniture& f = static_cast<Furniture&>(*hit.what);
