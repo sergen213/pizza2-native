@@ -1,30 +1,70 @@
 #pragma once
-#include "sim/object.h"
+#include "sim/image.h"
+#include "sim/palette.h"
 
 namespace pc2::sim {
-struct Size { int32_t width, height; };
-struct Point { int32_t x, y; };
+struct Archives;
+class Writer;
 
 // A picture. It may be shown turned; then width and height change places.
-struct Sprite : Object {
-    uint8_t& flags() { return field<uint8_t>(0x04); }
-    uint8_t& bits_per_pixel() { return field<uint8_t>(0x05); }
-    int16_t& row_bytes() { return field<int16_t>(0x06); }
-    int16_t& rows() { return field<int16_t>(0x08); }
-    int16_t& left() { return field<int16_t>(0x0a); }        // of the picture on its canvas
-    int16_t& top() { return field<int16_t>(0x0c); }
-    uint16_t& canvas_width() { return field<uint16_t>(0x12); }
-    uint16_t& canvas_height() { return field<uint16_t>(0x14); }
+struct Sprite : Image {
+    static constexpr uint32_t kBytes = 0x50;
+    Ptr<Palette>& palette() { return field<Ptr<Palette>>(0x20); }
+    Ptr<Ptr<Palette>>& palettes() { return field<Ptr<Ptr<Palette>>>(0x24); } // for several; no file has them
+    Ptr<uint16_t>& colours() { return field<Ptr<uint16_t>>(0x28); } // of the palette in use
+    Ptr<uint8_t>& data() { return field<Ptr<uint8_t>>(0x2c); }
     Ptr<uint8_t>& turned_copy() { return field<Ptr<uint8_t>>(0x30); }
+    uint8_t& palette_count() { return field<uint8_t>(0x34); }
+    uint8_t& palette_in_use() { return field<uint8_t>(0x35); }
+    uint8_t& turn() { return field<uint8_t>(0x36); }                // kNotTurned, or what turned_copy() is
     uint8_t& sides_exchanged() { return field<uint8_t>(0x37); }
+    uint8_t& loads_late() { return field<uint8_t>(0x38); }          // the pixels are loaded when they are first needed
+    uint8_t& loaded() { return field<uint8_t>(0x39); }
+    Ptr<char>& file() { return field<Ptr<char>>(0x3c); }            // the rest only when it loads late
+    int32_t& file_offset() { return field<int32_t>(0x40); }
+    int32_t& file_bytes() { return field<int32_t>(0x44); }
+    Ptr<Archives>& archives() { return field<Ptr<Archives>>(0x48); }
 
-    static constexpr uint8_t kHasPosition = 4;
+    static constexpr uint8_t kNotTurned = 0xff;
     bool lies_on_its_side() { return turned_copy() && sides_exchanged(); }
     Size canvas() { return lies_on_its_side() ? Size{canvas_height(), canvas_width()} : Size{canvas_width(), canvas_height()}; }
-    Size picture() {
-        const int32_t width = bits_per_pixel() >= 15 ? row_bytes() >> 1 : row_bytes();
-        return lies_on_its_side() ? Size{rows(), width} : Size{width, rows()};
-    }
-    Point position() { return flags() & kHasPosition ? Point{left(), top()} : Point{0, 0}; }
+    Size picture() { return lies_on_its_side() ? Size{rows(), row_width()} : Size{row_width(), rows()}; }
+    Point position() { return has_position() ? Point{left(), top()} : Point{0, 0}; }
+    void set_position(int16_t x, int16_t y) { if (has_position()) { left() = x; top() = y; } }
+    int32_t invisible() { return flags() & kCoverage ? 0 : key(); }
+    void set_key(int32_t colour) { key() = colour; flags() |= kKeyed; }
+
+    // ---- life. All fields but the vtable
+    enum class Error : int32_t { None = 0, NoFile = 0x12d, Damaged = 0x12e };
+    void create(int32_t width, int32_t height, int32_t key, int32_t bits, uint8_t flags); // to draw on; what is in it stays undefined
+    Error create(Surface&, Archives&, const char* name, bool late, bool drop_file_palette);
+    void destroy();
+    uint8_t* pixels() { load(); return data().get(); }
+    void load();
+    void fill(int32_t colour);                      // kInvisible: with the key
+    static constexpr int32_t kInvisible = -1;
+    void write(Writer&);                            // as a file
+
+    // Turns by quarters clockwise; kMirrored first exchanges left and right. Only for 8-bit data without runs.
+    static constexpr int32_t kQuarters = 2, kMirrored = 1;
+    void turn_to(int32_t how);
+    bool draw_checkered();                          // hides every second pixel of the turned copy, to show that something cannot be put there
+
+    // ---- drawing
+    void draw(Surface&, int32_t x, int32_t y);
+    void draw_in_view(Surface&, ChangedArea&, int32_t x, int32_t y, int32_t light);
+    static constexpr int32_t kDaylight = -1;        // the light of the time of day
+    void light_up(Surface&, ChangedArea&, int32_t x, int32_t y);
+    void cast_shadow(Surface&, int32_t x, int32_t y); // in the view
+    void darken(Surface&, int32_t x, int32_t y);    // on a surface of 8 bits, whose pixels are lights like the ones of this sprite
+    // Whether the whole visible part lies on a mask of 800 x 600 bytes, where it is neither 0 nor 255.
+    bool lies_on(int32_t x, int32_t y, const uint8_t* mask);
+    // This sprite holds the view of a map: writes it to a surface, every pixel, or every second or fourth one.
+    using Image::draw;
+    using Image::draw_in_view;
+    using Image::light_up;
+    void compose(Surface&, ChangedArea&, const uint8_t* view, int32_t x, int32_t y, int32_t zoom);
+private:
+    void convert_colours();                         // from the 5 green bits of files
 };
 } // namespace pc2::sim
