@@ -18,12 +18,22 @@ state=$root/build/container
 cache=${PC2_TOOLS_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/pizza2-native-packaging}
 mkdir -p "$state/build" "$cache" "$root/dist"
 describe=$(git -C "$root" describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null || echo nogit)
+arguments=()
+while (($#)); do # an art pack must lie in the project, which the container sees as /src
+    if [[ $1 == --with-art ]]; then
+        art=$(realpath "${2:?}")
+        [[ $art == "$root"/* ]] || { echo "build-in-container: $art is outside of $root" >&2; exit 1; }
+        arguments+=(--with-art "/src/${art#"$root"/}")
+        shift 2
+    else arguments+=("$1"); shift; fi
+done
+set -- "${arguments[@]}"
 build=(/src/packaging/build-appimage.sh --build-dir /build --out /src/dist --max-glibc 2.39 "$@")
 [[ -z ${PC2_SHELL-} ]] || build=(bash)
 
 case $engine in
 podman | docker)
-    "$engine" build -t pizza2-native-build:noble "$root/packaging/container"
+    "$engine" build -t pizza2-native-build:noble -f "$root/packaging/container/Containerfile" "$root/packaging/container"
     user=(--user "$(id -u):$(id -g)")
     [[ $engine != podman ]] || user=(--userns=keep-id)
     interactive=()
