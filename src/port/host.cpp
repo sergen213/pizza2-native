@@ -36,5 +36,6 @@ void install() {
     install_random();
     install_clock();
     install_windows();
+    install_rivals();
 }
 } // namespace pc2::port

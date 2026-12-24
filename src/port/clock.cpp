@@ -13,7 +13,7 @@ namespace {
 // The original's object: a vtable, then the clock. Original code still reads the fields, so they stay at their places.
 constexpr uint32_t kFields = 4;
 static_assert(offsetof(sim::Clock, year) == 0x04 - kFields && offsetof(sim::Clock, shown_step) == 0x06 - kFields && offsetof(sim::Clock, hour) == 0x07 - kFields &&
-              offsetof(sim::Clock, shown_quarter) == 0x08 - kFields && offsetof(sim::Clock, days) == 0x0a - kFields && offsetof(sim::Clock, reserved) == 0x0c - kFields &&
+              offsetof(sim::Clock, shown_quarter) == 0x08 - kFields && offsetof(sim::Clock, days) == 0x0a - kFields && offsetof(sim::Clock, total_hours) == 0x0c - kFields &&
               offsetof(sim::Clock, step) == 0x10 - kFields && offsetof(sim::Clock, step_ms) == 0x14 - kFields && offsetof(sim::Clock, quarter) == 0x18 - kFields &&
               offsetof(sim::Clock, slot) == 0x19 - kFields && offsetof(sim::Clock, running) == 0x1c - kFields && offsetof(sim::Clock, stop) == 0x20 - kFields &&
               offsetof(sim::Clock, stopped) == 0x24 - kFields && sizeof(sim::Clock) == 0x28 - kFields);
