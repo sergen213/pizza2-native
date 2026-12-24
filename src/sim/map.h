@@ -24,7 +24,7 @@ struct CellState {
     int32_t number;                                 // row * columns + column
     Layer ground, object;
     Layer& layer(int32_t i) { return (&ground)[i]; }
-    int32_t marks;                                  // of a chair: from its kind and direction; -1 = none
+    int32_t marks;                                  // of a chair: from its type and direction; -1 = none
     Ptr<Figure> figures;                            // that are drawn with this cell, back to front
     int16_t node;                                   // of the footpaths, rooms only; -1 = none
     uint16_t reserved_26;
@@ -72,9 +72,16 @@ Side side_of(Heading);
 // A list of numbers, with their count in front.
 struct NumberList { int32_t count, numbers[1]; };
 
+struct Furniture;
+struct FurnitureType;
+struct Restaurant;
+class Reader;
+class Writer;
+
 // A city or a room of a restaurant.
 struct Map : Object {
     Ptr<SpriteLibrary>& library() { return field<Ptr<SpriteLibrary>>(0x04); }
+    Ptr<Object>& canvas() { return field<Ptr<Object>>(0x08); }
     int32_t& cell_width() { return field<int32_t>(0x0c); }          // 64 in cities, 16 in rooms
     int32_t& cell_height() { return field<int32_t>(0x10); }         // 32 and 8
     int32_t& shown_columns() { return field<int32_t>(0x14); }       // of the middle part that the player can see
@@ -87,16 +94,30 @@ struct Map : Object {
     int32_t& view_min_y() { return field<int32_t>(0x30); }
     int32_t& view_max_x() { return field<int32_t>(0x34); }
     int32_t& view_max_y() { return field<int32_t>(0x38); }
+    int32_t* grid_step() { return &field<int32_t>(0x3c); }          // [4]: always 1, 1, 0, 0
     Ptr<Cell>& cells() { return field<Ptr<Cell>>(0x4c); }
     Ptr<Cell>& ghost() { return field<Ptr<Cell>>(0x64); }           // copy of a cell with the sprite that the player is placing
     int32_t& ghost_sprite() { return field<int32_t>(0x68); }
+    // Not understood: always 0, 0, -1, -1 and 0 after loading.
+    int32_t& field_50() { return field<int32_t>(0x50); }
+    int32_t& field_54() { return field<int32_t>(0x54); }
+    int32_t& field_58() { return field<int32_t>(0x58); }
+    int32_t& field_5c() { return field<int32_t>(0x5c); }
+    int32_t& field_60() { return field<int32_t>(0x60); }
+    int32_t& has_picture() { return field<int32_t>(0x6c); }
     Ptr<Object>& picture() { return field<Ptr<Object>>(0x70); }     // ground of a city
     Ptr<Sprite>& ground() { return field<Ptr<Sprite>>(0x74); }      // ground of a room
+    int32_t& field_78() { return field<int32_t>(0x78); }            // not understood: 0
+    char* picture_name() { return &field<char>(0x7c); }             // [30]
+    static constexpr uint32_t kNameBytes = 30;
     Ptr<Node>& footpaths() { return field<Ptr<Node>>(0x9c); }
     Ptr<Node>& roads() { return field<Ptr<Node>>(0xa0); }
     int32_t& footpath_count() { return field<int32_t>(0xa4); }
     int32_t& road_count() { return field<int32_t>(0xa8); }
+    int32_t& link_colour() { return field<int32_t>(0xac); }
+    Ptr<Node>& pointed_at() { return field<Ptr<Node>>(0xb0); }      // a place for the end of a link that is being drawn
     Ptr<Node>& chosen_node() { return field<Ptr<Node>>(0xb4); }     // new nodes are linked with it
+    uint8_t& field_b8() { return field<uint8_t>(0xb8); }            // not understood: 0
     uint16_t& last_node_id() { return field<uint16_t>(0xba); }
     Ptr<Figure>& figures() { return field<Ptr<Figure>>(0xbc); }
     void* path_section() { return &field<uint32_t>(0xc0); }
@@ -106,6 +127,8 @@ struct Map : Object {
     int32_t& three_cells_high() { return field<int32_t>(0xe4); }
     int32_t& wanted_view_x() { return field<int32_t>(0xe8); }
     int32_t& wanted_view_y() { return field<int32_t>(0xec); }
+    int32_t& field_f0() { return field<int32_t>(0xf0); }            // not understood: from the file
+    int32_t& changed() { return field<int32_t>(0xf4); }             // has to be drawn again as a whole
     int32_t& feet_x() { return field<int32_t>(0xf8); }              // from a person's position to its feet
     int32_t& feet_y() { return field<int32_t>(0xfc); }
     int32_t& stock_column() { return field<int32_t>(0x100); }       // corners of a room, with some distance
@@ -119,6 +142,7 @@ struct Map : Object {
     Ptr<CellState>& states() { return field<Ptr<CellState>>(0x138); }
     int32_t& state_count() { return field<int32_t>(0x13c); }
     List& changed_parts() { return field<List>(0x140); }                    // rectangles of the ground to draw again
+    int32_t& shown() { return field<int32_t>(0x1015c); }
     int32_t& view_margin_right() { return field<int32_t>(0x10168); }
     int32_t& view_margin_left() { return field<int32_t>(0x1016c); }
     int32_t& view_margin_bottom() { return field<int32_t>(0x10170); }
@@ -177,6 +201,22 @@ struct Map : Object {
     void block(const List& cells);                  // furniture stands on them now
     void unblock(const List& cells);
 
+    // ---- furniture (map_rooms.cpp)
+    List* cells_under(Furniture&);                  // a new list on the game's heap
+    List* cells_under(FurnitureType&, int32_t column, int32_t row); // if a piece stood there
+    void mark_furniture(Restaurant&);               // in the object layer: every cell that a piece takes
+    // A free place in the kitchen where no employee stands or goes to. Points into kitchen(). Does not return without one.
+    int32_t* random_kitchen_cell(Restaurant&);
+    bool somebody_goes_to(Restaurant&, const Cell&);
+
+    // ---- files (map_files.cpp)
+    void create(SpriteLibrary&, Reader&);           // from a saved game; all fields but the vtable
+    void load(Reader&);                             // also a file of Isokarten
+    void save(Writer&);
+    void load_figure(Reader&, Figure&);
+    void save_figure(Writer&, Figure&);
+    void load_animations(Layer&, int32_t sprite);
+
     // ---- paths (map_paths.cpp)
     int32_t step_cost(const Node&, const Node&);
     // Fills previous[] and distance[] from the start; both are by index.
@@ -195,6 +235,7 @@ struct Map : Object {
     void move_figures();                            // and planes, up to the present time
     void move_figure(Figure&, uint32_t now);
     void put_in_drawing_order(Cell&, Figure&);
+    int32_t baseline(Figure&);                              // the lowest line of its feet or wheels, on the map
     // Cars and people do not enter a cell with the other kind on it. Cars also claim the cell they are on and the next one.
     void leave_cells(Figure&);
     void enter_cells(Figure&, int32_t x, int32_t y);        // with the figure's position there
@@ -204,10 +245,12 @@ struct Map : Object {
     void give_up_claims(Figure&);
     bool claimed_by_other(Cell&, const Figure&, int32_t& number, bool* taken_over = nullptr); // a car that waited long takes it over
 private:
+    void load_nodes(Reader&);
+    void clear_cells();
+    void load_cell(Reader&, CellState&, bool names);
     int32_t distance_to_cell(int32_t x, int32_t y, int32_t cell);
     Node* fill_node(Graph, Node&, int32_t x, int32_t y);
     Node* random_of(const NumberList*);
-    int32_t baseline(Figure&);
     Cell* standing_on(const Figure&, int32_t x, int32_t y);
     bool walk_on(Figure&, uint32_t now, bool& arrived); // false when the way is blocked
     void ride_to_next_station(Figure&);
@@ -216,6 +259,7 @@ private:
     void move_planes();
 };
 
+void drop_animations(Layer&);
 int32_t map_distance(int32_t x1, int32_t y1, int32_t x2, int32_t y2); // rows count more than columns
 // Kinds of cells in rooms, by their ground sprite.
 bool is_floor(int32_t sprite);

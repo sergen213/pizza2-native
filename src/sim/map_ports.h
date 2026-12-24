@@ -1,9 +1,16 @@
 #pragma once
 #include <cstdint>
 #include "sim/changed_area.h"
+#include "sim/list.h"
 #include "sim/lock.h"
 
 namespace pc2::sim {
+struct Cell;
+struct Furniture;
+struct Map;
+struct Restaurant;
+struct Sprite;
+struct SpriteLibrary;
 // What maps, their figures and animations need from original code and from the engine.
 class MapPorts {
 public:
@@ -20,6 +27,23 @@ public:
     virtual void car_starts_again(uint32_t car) = 0; // at another place of the city
     // Reads a part of a file of an archive container. False when there is no such file.
     virtual bool read_file(uint32_t container, const char* name, uint32_t offset, void* to, uint32_t bytes) = 0;
+    // Furniture and people
+    virtual List& furniture_types() = 0;
+    virtual List& people() = 0;
+    virtual SpriteLibrary& library() = 0;
+    virtual void show_condition(Furniture&) = 0;    // on the page of a piece, when it is open
+    virtual void chair_breaks(Restaurant&, Furniture&) = 0; // a guest may sit on it
+    virtual void clear_marks(Cell&) = 0;
+    // Loading
+    virtual int32_t save_version() = 0;             // of the file that is being loaded
+    virtual Sprite* load_sprite(SpriteLibrary&, const char* name) = 0; // new objects
+    virtual Object* load_city_picture(SpriteLibrary&) = 0;
+    virtual void unknown_sprite(const char* name) = 0; // tells the player
+    virtual void create_section(void*) = 0;
+    virtual void set_view_limits(Map&) = 0;
+    virtual void bake_ground(Map&) = 0;             // shadows into the picture of a city
+    virtual int32_t view_columns() = 0;
+    virtual int32_t view_rows() = 0;
 protected:
     ~MapPorts() = default;
 };

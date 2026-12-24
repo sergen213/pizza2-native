@@ -4,6 +4,8 @@
 #include "sim/sprite.h"
 
 namespace pc2::sim {
+class Reader;
+class Writer;
 // An animation that belongs to a sprite of the maps.
 struct SpriteAnimation {
     uint8_t runs_always;                            // both 1: it starts with the map
@@ -36,6 +38,7 @@ struct SpriteLibrary : Object {
     Ptr<Sprite>& room_taken() { return field<Ptr<Sprite>>(0x18); }
     int32_t& sprite_count() { return field<int32_t>(0x20); }
     LibrarySprite* sprites() { return &field<LibrarySprite>(0x24); }
+    uint32_t& container() { return field<uint32_t>(0x2bf44); }      // the archives with the files
     uint8_t& detail() { return field<uint8_t>(0x2bf48); }           // the player's setting
     Ptr<AnimationSet>& people(int32_t kind, int32_t look) { return (&field<Ptr<AnimationSet>>(0x2bf4c))[kind * kLooks + look]; }
     Ptr<AnimationSet>& special_people(int32_t kind, int32_t look) { return (&field<Ptr<AnimationSet>>(0x2c234))[kind * kLooks + look]; }
@@ -48,6 +51,10 @@ struct SpriteLibrary : Object {
     Sprite* sprite(int32_t index);
     int32_t present_index(int32_t saved);           // -1 and -2 stay, other negative numbers become -1
     int32_t find_exact(const char* name);           // -1 = none
+    int32_t find(char* name);                       // upper or lower case; changes name, and names in the library, to upper case
+    void read_renumbering(Reader&);                 // of a saved game
+    void write_names(Writer&);
+    void drop_frames();                             // of people and planes
     int32_t animation_count(int32_t sprite);
     SpriteAnimation* animation(int32_t sprite, int32_t index);
 };

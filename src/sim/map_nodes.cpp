@@ -260,6 +260,8 @@ void Map::find_special_places(bool want_entrances, bool want_kitchen, bool want_
 void Map::find_room_corners() {
     constexpr int32_t kDistance = 5;
     bool stock = false, guests = false, kitchen_end = false;
+    // Some unfinished rooms have no stock. There the original stores whatever its stack contains.
+    stock_column() = stock_row() = guests_end_column() = kitchen_end_row() = 0;
     for (int32_t row = 0; row < rows(); ++row)
         for (int32_t column = 0; column < columns(); ++column) {
             const CellState* const s = cell(column, row)->state.get();

@@ -5,6 +5,7 @@ namespace pc2::port {
 // The surroundings of maps while original code still runs. Tests derive from it to hold the time.
 class MapPorts : public sim::MapPorts {
 public:
+    MapPorts();                                     // game memory has to be there already
     uint32_t game_ms() override;
     sim::Lock& animation_lock() override;
     sim::Lock& frames_lock() override;
@@ -16,6 +17,24 @@ public:
     int32_t* plane_origins() override;
     void plane_has_left(int32_t company) override;
     void car_starts_again(uint32_t car) override;
+    sim::List& furniture_types() override;
+    sim::List& people() override;
+    sim::SpriteLibrary& library() override;
+    void show_condition(sim::Furniture&) override;
+    void chair_breaks(sim::Restaurant&, sim::Furniture&) override;
+    void clear_marks(sim::Cell&) override;
+    int32_t save_version() override;
+    sim::Sprite* load_sprite(sim::SpriteLibrary&, const char* name) override;
+    sim::Object* load_city_picture(sim::SpriteLibrary&) override;
+    void unknown_sprite(const char* name) override;
+    void create_section(void*) override;
+    void set_view_limits(sim::Map&) override;
+    void bake_ground(sim::Map&) override;
+    int32_t view_columns() override;
+    int32_t view_rows() override;
     bool read_file(uint32_t container, const char* name, uint32_t offset, void* to, uint32_t bytes) override;
+    static constexpr uint32_t kScratchBytes = 512;
+protected:
+    uint32_t scratch_;                              // game memory for what original functions read or return through a pointer
 };
 } // namespace pc2::port

@@ -7,14 +7,19 @@
 
 namespace pc2::live {
 constexpr uint32_t kFrozenMs = 100'000'000;             // the time in the copies of compare()
-struct FrozenPorts final : port::MapPorts { uint32_t game_ms() override { return kFrozenMs; } };
+struct FrozenPorts final : port::MapPorts {
+    uint32_t game_ms() override { return kFrozenMs; }
+    std::pair<guest::addr, uint32_t> own_memory() const { return {scratch_, kScratchBytes}; } // the original has these texts on its stack
+};
 
 class MapCompare : public Compare {
 protected:
+    static inline FrozenPorts* ports;
     void SetUp() override {
         Compare::SetUp();
-        static FrozenPorts ports;
-        sim::set_map_ports(ports);
+        if (IsSkipped() || HasFatalFailure()) return;
+        ports = new FrozenPorts;
+        sim::set_map_ports(*ports);
     }
 };
 inline guest::addr at(const void* p) { return guest::to_guest(p); }

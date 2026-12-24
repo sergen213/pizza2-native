@@ -13,6 +13,9 @@ enum class Heading : int32_t { DownLeft, Down, DownRight, Right, UpRight, Up, Up
 struct Figure : Object {
     int32_t& animation() { return field<int32_t>(0x00); }           // place in animations()
     int32_t& person() { return field<int32_t>(0x04); }              // kCar, or something else for a person
+    uint16_t& field_08() { return field<uint16_t>(0x08); }          // these three are saved, but not understood
+    uint16_t& field_0a() { return field<uint16_t>(0x0a); }
+    uint8_t& field_10() { return field<uint8_t>(0x10); }
     int32_t& sequence() { return field<int32_t>(0x0c); }
     PointerList<Node>& path() { return field<PointerList<Node>>(0x14); }
     Ptr<Node>& node() { return field<Ptr<Node>>(0x20); }            // the last one it reached
