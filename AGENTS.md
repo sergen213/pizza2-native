@@ -26,7 +26,8 @@ GPU canvas so replacement art can be shown at higher resolution without touching
 | `src/runtime` | guest memory, PE loader, thunks, threads, hooks (`guest.h`) |
 | `src/win32` | native implementations of the imported APIs |
 | `src/renderer` | `canvas.h` with Vulkan and OpenGL backends |
-| `src/audio` | SDL3 mixer, used by the DirectSound implementation |
+| `src/audio` | SDL3 mixer, the player for the game's sounds and music |
+| `src/video` | Bink films through FFmpeg, with their sound and timing |
 | `src/installer` | GOG import, manifests, validation, repair (`installer.h`) |
 | `src/formats` | PAK/SPR/FNT/ANI/… readers |
 | `src/launcher` | Qt 6 launcher and import wizard |
