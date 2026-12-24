@@ -11,9 +11,9 @@ a row says otherwise; rows marked (b) were run on `b0b0fdf`, rows marked (c) on 
 |---|---|
 | Complete test suite with game data and installer, GCC 16.2 (c) | PASS: 168 of 169; 1 SKIPPED (Turkish locale not installed) |
 | Container build, GCC 14, Ubuntu 24.04 | PASS |
-| Content gate, source archive and repository check tests | PASS: 27 |
-| Clang 23.1 build of an earlier snapshot | tests PASS; not repeated on this commit |
-| The GitHub workflows themselves | UNVERIFIED, never run (linted only) |
+| Content gate, source archive and repository check tests (c) | PASS |
+| Clang build with warnings as errors, here and on GitHub (c) | PASS |
+| GitHub: GCC, Clang, address and undefined behaviour sanitizers, scripts and repository content (c) | PASS, without game data, so live tests are skipped there |
 
 ## Playing
 
@@ -59,7 +59,7 @@ a row says otherwise; rows marked (b) were run on `b0b0fdf`, rows marked (c) on 
 
 ## AppImage
 
-Built with `build-in-container.sh`, bubblewrap, Ubuntu 24.04: 33 MB, needs glibc 2.38 and GLIBCXX 3.4.32, baseline CPU.
+Built with `build-in-container.sh`, bubblewrap, Ubuntu 24.04: 33 MB without art, 446 MB with it; needs glibc 2.38 and GLIBCXX 3.4.32, baseline CPU.
 
 | Test | Result |
 |---|---|
@@ -73,6 +73,8 @@ Built with `build-in-container.sh`, bubblewrap, Ubuntu 24.04: 33 MB, needs glibc
 | Fresh home: wizard, file dialog, import, Play, all with real key presses and clicks | PASS |
 | Then: launcher opens directly, new game, quick save, quit, start again, load | PASS: the same world |
 | Both final images start and play, `-local` with 1093 replacement pictures (b) | PASS |
+| Image with the art pack, fresh home: import, verification, every page at 2560x1440, 1105 replacement pictures (c) | PASS: no difference between mirror and game |
+| The same image, Enhanced, 3840x2160 with vsync at 60 Hz, 8 s (c) | Vulkan 59.9 FPS, 1 % low 41.5; OpenGL 59.9, 1 % low 44.6 |
 | Mounting through FUSE | BLOCKED: mounts are refused in the test session; `APPIMAGE_EXTRACT_AND_RUN=1` was used |
 | Build with podman or docker | BLOCKED: not installed here |
 | Image built directly on CachyOS | PASS with stub programs: needs glibc 2.43 and an x86-64-v3 CPU |
