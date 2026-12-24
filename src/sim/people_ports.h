@@ -1,7 +1,12 @@
 #pragma once
 #include "sim/game.h"
 #include "sim/person.h"
+#include "sim/furniture.h"
+#include "sim/lock.h"
+#include "sim/ingredient.h"
+#include "sim/new_list.h"
 #include "sim/recipe.h"
+#include "sim/warehouse.h"
 
 namespace pc2::sim {
 // Noises in the restaurant that the player looks at.
@@ -18,6 +23,8 @@ enum class TaskEvent : int32_t {
     CelebrityHappy = 0x12, PizzaServed = 0x15, PizzaRated = 0x16, DeliveryPaid = 0x19, GuestSatisfied = 0x1d, CompetitorBeaten = 0x22, GuestLost = 0x23,
 };
 
+enum class RaidResult : int32_t { AllKilled = 1, Over = 2 };
+
 // What an explosion does to the building it hides.
 enum class Blast : int32_t { Ruin = 1, Headquarters = 2, Warehouse = 3 };
 
@@ -28,63 +35,23 @@ enum class WindowNews { PersonGone, RestaurantRated, HeadquartersChanged, Wareho
 // matters here.
 class PeoplePorts {
 public:
-    virtual Game& game() = 0;
     virtual uint32_t game_ms() = 0;
 
     // Figures and maps
-    virtual void create_sprite(Person&, bool inside, int32_t profession) = 0;
-    virtual bool take_off_map(Map&, Sprite&) = 0;
-    virtual void free_animation(AnimationSet&, int32_t animation) = 0;
+    virtual void create_sprite(Person&, bool inside, Profession) = 0;
     virtual AnimationSet& bubbles() = 0;
-    virtual bool finish_pending_motion(Map&, Sprite&) = 0;                  // true while it still runs
-    virtual void set_position(AnimationSet&, int32_t animation, Point) = 0;
-    virtual void start_animation(AnimationSet&, int32_t animation, int32_t motion) = 0;
-    virtual void start_animation_segment(AnimationSet&, int32_t animation, int32_t segment, bool only_this) = 0;
-    virtual void stop_animation(AnimationSet&, int32_t animation) = 0;
-    virtual void restart_animation_clock(AnimationSet&, int32_t animation) = 0;
-    virtual void set_animation_speed(AnimationSet&, int32_t animation, double speed) = 0;
-    virtual void redraw(const Sprite::Rect&) = 0;                           // on the screen
-    virtual void redraw_table(Map&, Tile&) = 0;
-    virtual bool start_way(Map&, Sprite&, Node* from, Node* to) = 0;
-    virtual void advance(Map&, Sprite&, uint32_t now) = 0;
-    virtual bool find_way(Map&, Node* from, Node* to, Sprite& found) = 0;   // fills the path of `found`
+    virtual void redraw(const Rect&) = 0;                           // on the screen
+    virtual void redraw_table(Map&, Cell&) = 0;
     virtual bool is_reachable(Map&, Node* from, Node* to) = 0;
-    virtual void append_to_path(Sprite&, Node*) = 0;
-    virtual void create_path(Sprite&) = 0;
-    virtual void destroy_path(Sprite&) = 0;
-    virtual Node* random_neighbour(Map&, Node* at, Node* not_back_to) = 0;
     virtual Node* random_tile(Map&, bool staff_areas) = 0;                  // where one can walk; without staff areas in the dining room only
-    enum class Spot { Ground354 = 1, AtWall = 2 };
-    virtual Node* random_spot(Map&, Spot) = 0;
     virtual Node* random_store_tile(Map&) = 0;
-    virtual Node* entrance(Map&) = 0;
-    virtual Node* exit(Map&) = 0;
-    virtual Tile* neighbour(Map&, Tile&, int direction) = 0;                // nullptr outside
-    virtual Tile* tile_at(Map&, int32_t x, int32_t y) = 0;                  // nullptr outside
-    virtual Tile* tile_under(Map&, Point) = 0;
-    virtual Tile* table_of_seat(Map&, Sprite&, int32_t seat) = 0;
-    virtual Point centre(Map&, Tile&) = 0;
-    virtual int distance(Map&, Node&, Node&) = 0;
-    virtual void block_tiles(Map&, List& tiles, bool blocked) = 0;
-    virtual void mark_walkable_nodes(Map&) = 0;
-    virtual void unmark_nodes(Map&) = 0;
     struct Stand { Node* node; int32_t tile; int32_t direction; };
     virtual Stand random_furniture_to_destroy(Map&, Person&, Restaurant&) = 0;
-    virtual int32_t* work_place(Map&, Restaurant&) = 0;                     // the tile of a free place for staff
 
     // Buildings and cities
-    virtual Node* arrival_node(Building&) = 0;                              // one of the building's doors
-    virtual void enter_list(Building&, Person&) = 0;
-    virtual void leave_list(Building&, Person&, bool stays_there) = 0;
-    virtual int count_inside(Building&, Role) = 0;
-    virtual void show_phone(Building&, Map&) = 0;
-    virtual void hide_phone(Building&, Map&) = 0;
-    virtual void show_phone_progress(Building&, Map&, int step) = 0;
     virtual Building* random_building(City&, BuildingType) = 0;
     virtual int count_buildings(City&, BuildingType) = 0;
     virtual List* pizzerias_near(City&, int group, Point) = 0;              // give the lists back with delete_list
-    virtual List* phoning_buildings(City&) = 0;
-    virtual void delete_list(List*) = 0;
     virtual Building* favourite(Person&, List& pizzerias) = 0;
     virtual Building* nearest_department_store(City&, Building& from) = 0;
     virtual Person& create_object(City&, Role, Restaurant&) = 0;            // a bomb or vermin
@@ -115,10 +82,7 @@ public:
     virtual Furniture* furniture_on(Restaurant&, int32_t x, int32_t y) = 0;
     virtual Furniture* furniture_on(Restaurant&, int32_t tile) = 0;
     virtual int chair_direction(int32_t object, Furniture&) = 0;            // -1 when unknown
-    virtual bool is_seat(Furniture&) = 0;
-    virtual void damage(Furniture&, uint8_t condition) = 0;
     virtual void chase_guests_from(Restaurant&, Furniture&) = 0;
-    virtual void remove_furniture(Restaurant&, Furniture&) = 0;
     virtual Person* waiting_guest(Restaurant&, Person& waiter) = 0;
     virtual void order_to_cook(Restaurant&, Person&) = 0;
     virtual void order_to_serve(Restaurant&, Person&) = 0;
@@ -152,10 +116,7 @@ public:
     virtual int leaving_costs(Restaurant&, Role) = 0;                       // motivation an employee loses
 
     // Pizzas
-    virtual float price(Recipe&, Restaurant&) = 0;
-    virtual int recipe_liking(Recipe&, Restaurant&, float price, int group) = 0;
     virtual int recipe_quality(Recipe&, Restaurant&, int group) = 0;
-    virtual int taste(Recipe&, int group) = 0;
     virtual int recipes_offered(Company&) = 0;
     virtual Recipe* offered_recipe(Company&, int number) = 0;
     struct Liking { int32_t trend, taste; };
@@ -163,14 +124,6 @@ public:
     virtual int group_opinion(City&, int group, Ingredient&) = 0;
 
     // Staff, companies, gangsters
-    virtual int speed(Employee&) = 0;
-    virtual int fitness(Employee&) = 0;
-    virtual int ability(Employee&) = 0;
-    virtual void set_motivation(Employee&, int) = 0;
-    virtual void set_fitness(Employee&, int) = 0;
-    virtual bool is_on_leave(Employee&) = 0;
-    virtual bool is_ill(Employee&) = 0;
-    virtual bool is_in_training(Employee&) = 0;
     virtual int gangster_limit(Company&, Role) = 0;
     virtual int count_gangsters(Company&, Role) = 0;
     virtual void enlist(Company&, int32_t person, Role) = 0;
@@ -189,9 +142,7 @@ public:
     virtual void destroy_headquarters(Company&) = 0;
     virtual Warehouse* warehouse_in(Company&, Building&) = 0;
     virtual Warehouse* supplier_of(Company&, Restaurant&) = 0;
-    virtual Stock* take_from(Warehouse&, int32_t supplier_key) = 0;  // nullptr when empty; free with Host::release
     virtual float stock_price(Company*, City&) = 0;
-    virtual void restock(Warehouse&) = 0;
 
     // What the player hears and reads
     virtual void play(Restaurant&, Sound) = 0;
@@ -214,7 +165,11 @@ protected:
 };
 void set_people_ports(PeoplePorts&);
 PeoplePorts& people_ports();
-inline Game& game() { return people_ports().game(); }
 inline Person* person(int32_t id) { return game().people().at<Person>(id); }
 inline Person* visitor(Building& b, int32_t i) { return person(int32_t(b.visitors().find(i))); }
+
+// Ways inside restaurants and beside the streets.
+inline Node* footpath(Map& m, int32_t index) { return m.node(Graph::Footpaths, index); }
+inline Node* footpath_at(Map& m, int32_t cell) { return footpath(m, m.cell(cell)->state->node); }
+inline Cell* cell_under(Map& m, Point on_map) { return m.cell_at(on_map.x, on_map.y, Map::From::Map); }
 } // namespace pc2::sim

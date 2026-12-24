@@ -12,13 +12,13 @@ struct DayPlan {
     std::array<std::array<uint8_t, kPlaces>, Person::kTimeZones> percent; // for every time zone, beginning at midnight
 };
 constexpr DayPlan kPlans[kGroups] = {
-    {{Residence, School, Pavilion, DepartmentStore, Playground, Residence2, Cinema, Church}, // kids
+    {{Residence, School, Pavilion, DepartmentStore, Playground, OtherResidence, Cinema, Church}, // kids
      {{{100}, {100}, {0, 100}, {0, 100}, {20, 10, 25, 10, 20, 10, 0, 5}, {5, 0, 30, 10, 20, 10, 20, 5}, {60, 0, 10, 0, 0, 20, 10, 0}, {100}}}},
-    {{Residence, School, DepartmentStore, Cinema, Pub, Pavilion, Residence2, Bank}, // teens
+    {{Residence, School, DepartmentStore, Cinema, Pub, Pavilion, OtherResidence, Bank}, // teens
      {{{90, 0, 0, 5, 5}, {100}, {0, 100}, {0, 100}, {10, 40, 20, 0, 0, 20, 5, 5}, {0, 10, 30, 10, 5, 40, 5, 0}, {0, 0, 0, 30, 45, 20, 5, 0}, {20, 0, 0, 30, 30, 10, 10, 0}}}},
     {{Residence, University, DepartmentStore, Pub, Cinema, Office, SpecialBuilding, Pavilion}, // students
      {{{50, 0, 0, 40, 10}, {100}, {50, 40, 0, 0, 0, 10}, {0, 80, 10, 0, 0, 10}, {0, 40, 20, 10, 0, 5, 5, 20}, {0, 30, 10, 5, 20, 5, 10, 20}, {0, 10, 0, 30, 30, 0, 10, 20}, {0, 5, 0, 50, 30, 0, 0, 15}}}},
-    {{Residence, Factory, DepartmentStore, Cinema, Pub, Pavilion, Residence2, Church}, // louts
+    {{Residence, Factory, DepartmentStore, Cinema, Pub, Pavilion, OtherResidence, Church}, // louts
      {{{90, 0, 0, 0, 5, 0, 5}, {100}, {0, 100}, {0, 100}, {30, 0, 30, 0, 20, 10, 0, 10}, {0, 100}, {20, 0, 0, 20, 30, 20, 10, 0}, {40, 0, 0, 20, 30, 0, 10, 0}}}},
     {{Residence, Office, DepartmentStore, Cinema, Pub, Pavilion, Bank, Opera}, // yuppies
      {{{60, 0, 0, 10, 30}, {100}, {0, 100}, {0, 100}, {0, 40, 20, 0, 10, 20, 10, 0}, {0, 70, 20, 0, 0, 0, 10, 0}, {0, 10, 0, 20, 20, 20, 0, 30}, {20, 0, 0, 10, 40, 0, 0, 30}}}},
@@ -47,7 +47,7 @@ void Person::make_plan(int kind) {
     if (kind == kOldLout) kind = int(Role::Lout);
     if (kind >= 0 && kind < kGroups) {
         const DayPlan& p = kPlans[kind];
-        const auto places = places_in(game().city(), p);
+        const auto places = places_in(game().own_city(), p);
         auto& ports = people_ports();
         for (int i = 1; i <= kTimeZones; ++i) {
             const int zone = i % kTimeZones;
@@ -64,7 +64,7 @@ void Person::make_plan(int kind) {
     switch (Role(kind)) {
     case Role::Official: case Role::JobSeeker: case Role::Mayor: case Role::Unused19: case Role::Exterminator: return live_at(Administration);
     case Role::FatMan: return live_at(Hotel);
-    case Role::Supplier: return live_at(Supplier);
+    case Role::Supplier: return live_at(BuildingType::Supplier);
     case Role::Policeman: return live_at(Police);
     case Role::Punk: case Role::Guard: case Role::Gangster: case Role::Thug: case Role::Courier: return live_at(Jail);
     default: return live_at(Residence);

@@ -38,77 +38,31 @@ private:
 };
 
 struct Ports final : PeoplePorts {
-    Game& game() override { return ref<Game>(ref<addr>(game::kGame)); }
     uint32_t game_ms() override { return uint32_t(game::game_time_ns() / 1'000'000); }
     addr g() { return ref<addr>(game::kGame); }
     addr rivals() { return ref<addr>(g() + 0x90); }
-    addr tasks() { return ref<addr>(at(game().player(0).get()) + 0xa8); }
-    addr goals() { return at(game().player(0)->goals().get()); }
+    addr tasks() { return ref<addr>(at(sim::game().player(0).get()) + 0xa8); }
+    addr goals() { return at(sim::game().player(0)->goals().get()); }
 
-    void create_sprite(Person& p, bool inside, int32_t profession) override { thiscall(0x504e90, at(&p), {inside, ~0u, uint32_t(profession)}); }
-    bool take_off_map(Map& m, Sprite& s) override { return thiscall(0x4f13d0, at(&m), {at(&s)}); }
-    void free_animation(AnimationSet& s, int32_t i) override { thiscall(0x533a50, at(&s), {uint32_t(i)}); }
+    void create_sprite(Person& p, bool inside, Profession job) override { thiscall(0x504e90, at(&p), {inside, ~0u, job == Profession::Any ? ~0u : uint32_t(job)}); }
     AnimationSet& bubbles() override { return ref<AnimationSet>(ref<addr>(ref<addr>(kIso) + 0x2c3b4)); }
-    bool finish_pending_motion(Map& m, Sprite& s) override { return thiscall(0x4f1b60, at(&m), {at(&s)}); }
-    void set_position(AnimationSet& s, int32_t i, Point p) override { thiscall(0x5342e0, at(&s), {uint32_t(i), uint32_t(p.x), uint32_t(p.y)}); }
-    void start_animation(AnimationSet& s, int32_t i, int32_t motion) override { thiscall(0x533aa0, at(&s), {uint32_t(i), uint32_t(motion)}); }
-    void start_animation_segment(AnimationSet& s, int32_t i, int32_t segment, bool only) override { thiscall(0x533af0, at(&s), {uint32_t(i), uint32_t(segment), only}); }
-    void stop_animation(AnimationSet& s, int32_t i) override { thiscall(0x533a70, at(&s), {uint32_t(i)}); }
-    void restart_animation_clock(AnimationSet& s, int32_t i) override { thiscall(0x533c60, at(&s), {uint32_t(i)}); }
-    void set_animation_speed(AnimationSet& s, int32_t i, double speed) override {
-        const uint64_t v = std::bit_cast<uint64_t>(speed);
-        thiscall(0x534c30, at(&s), {uint32_t(i), uint32_t(v), uint32_t(v >> 32)});
-    }
-    void redraw(const Sprite::Rect& r) override { thiscall(0x534e20, ref<addr>(kScreen), {at(&r)}); }
-    void redraw_table(Map& m, Tile& t) override { thiscall(0x4f5bb0, at(&m), {at(&t)}); }
-    bool start_way(Map& m, Sprite& s, Node* from, Node* to) override { return thiscall(0x4f1ab0, at(&m), {1, at(&s), at(from), at(to)}); }
-    void advance(Map& m, Sprite& s, uint32_t now) override { thiscall(0x4f21e0, at(&m), {at(&s), now}); }
-    bool find_way(Map& m, Node* from, Node* to, Sprite& found) override { return thiscall(0x4f1750, at(&m), {at(from), at(to), at(&found), 1}); }
+    void redraw(const Rect& r) override { thiscall(0x534e20, ref<addr>(kScreen), {at(&r)}); }
+    void redraw_table(Map& m, Cell& t) override { thiscall(0x4f5bb0, at(&m), {at(&t)}); }
     bool is_reachable(Map& m, Node* from, Node* to) override {
         const Out<uint8_t, 0x310> way;
         return thiscall(0x4f14a0, at(&m), {at(from), at(to), way[0]});
     }
-    void append_to_path(Sprite& s, Node* n) override { thiscall(0x54b3d0, at(&s.path()), {at(n)}); }
-    void create_path(Sprite& s) override { thiscall(0x54b390, at(&s.path())); }
-    void destroy_path(Sprite& s) override { thiscall(0x535e10, at(&s.path())); }
-    Node* random_neighbour(Map& m, Node* n, Node* not_back_to) override { return object<Node>(thiscall(0x4f12c0, at(&m), {1, at(n), at(not_back_to)})); }
     Node* random_tile(Map& m, bool staff_areas) override { return object<Node>(thiscall(0x4f50d0, at(&m), {0, staff_areas, staff_areas})); }
-    Node* random_spot(Map& m, Spot s) override { return object<Node>(thiscall(0x4f4f20, at(&m), {uint32_t(s)})); }
     Node* random_store_tile(Map& m) override { return object<Node>(thiscall(0x4f5260, at(&m))); }
-    Node* entrance(Map& m) override { return object<Node>(thiscall(0x4f3a90, at(&m))); }
-    Node* exit(Map& m) override { return object<Node>(thiscall(0x4f3ad0, at(&m))); }
-    Tile* neighbour(Map& m, Tile& t, int direction) override { return object<Tile>(thiscall(0x4f3e10, at(&m), {at(&t), uint32_t(direction)})); }
-    Tile* tile_at(Map& m, int32_t x, int32_t y) override { return object<Tile>(thiscall(0x4ef4b0, at(&m), {uint32_t(x), uint32_t(y)})); }
-    Tile* tile_under(Map& m, Point p) override { return object<Tile>(thiscall(0x4ed5a0, at(&m), {uint32_t(p.x), uint32_t(p.y), 1, 0})); }
-    Tile* table_of_seat(Map& m, Sprite& s, int32_t seat) override { return object<Tile>(thiscall(0x4ee640, at(&m), {at(&s), uint32_t(seat)})); }
-    Point centre(Map& m, Tile& t) override {
-        const Out<int32_t, 2> out;
-        thiscall(0x4f34c0, at(&m), {at(&t), out[0], out[1]});
-        return {out.value(0), out.value(1)};
-    }
-    int distance(Map& m, Node& a, Node& b) override { return int(thiscall(0x4ed500, at(&m), {at(&a), at(&b)})); }
-    void block_tiles(Map& m, List& tiles, bool blocked) override { thiscall(0x4f2fc0, at(&m), {blocked, at(&tiles)}); }
-    void mark_walkable_nodes(Map& m) override { thiscall(0x4f4ed0, at(&m)); }
-    void unmark_nodes(Map& m) override { thiscall(0x4edb70, at(&m), {1}); }
     Stand random_furniture_to_destroy(Map& m, Person& p, Restaurant& r) override {
         const Out<int32_t, 2> out;
         Node* const n = object<Node>(thiscall(0x4f5310, at(&m), {at(&p), at(&r), out[0], out[1]}));
         return {n, out.value(0), out.value(1)};
     }
-    int32_t* work_place(Map& m, Restaurant& r) override { return object<int32_t>(thiscall(0x4f3ce0, at(&m), {at(&r)})); }
 
-    Node* arrival_node(Building& b) override { return object<Node>(thiscall(0x4d22c0, at(&b))); }
-    void enter_list(Building& b, Person& p) override { thiscall(0x4d28f0, at(&b), {at(&p)}); }
-    void leave_list(Building& b, Person& p, bool stays) override { thiscall(0x4d2960, at(&b), {at(&p), stays}); }
-    int count_inside(Building& b, Role r) override { return int(thiscall(0x4d2ae0, at(&b), {uint32_t(r)})); }
-    void show_phone(Building& b, Map& m) override { thiscall(0x4d2d10, at(&b), {at(&m), 1}); }
-    void hide_phone(Building& b, Map& m) override { thiscall(0x4d2d80, at(&b), {at(&m), 1}); }
-    void show_phone_progress(Building& b, Map& m, int step) override { thiscall(0x4d2fa0, at(&b), {at(&m), uint32_t(step)}); }
     Building* random_building(City& c, BuildingType t) override { return object<Building>(thiscall(0x4d74c0, at(&c), {uint32_t(t), 0, 0})); }
     int count_buildings(City& c, BuildingType t) override { return int(thiscall(0x4d8780, at(&c), {uint32_t(t)})); }
     List* pizzerias_near(City& c, int group, Point p) override { return object<List>(thiscall(0x4d7ed0, at(&c), {uint32_t(group), uint32_t(p.x), uint32_t(p.y)})); }
-    List* phoning_buildings(City& c) override { return object<List>(thiscall(0x4d5ab0, at(&c))); }
-    void delete_list(List* l) override { thiscall(ref<addr>(l->vtable), at(l), {1}); }
     Building* favourite(Person& p, List& l) override { return object<Building>(thiscall(0x4d82b0, at(&l), {at(&p), at(&l)})); }
     Building* nearest_department_store(City& c, Building& from) override { return object<Building>(thiscall(0x4d8be0, at(&c), {at(&from)})); }
     Person& create_object(City& c, Role what, Restaurant& r) override { return ref<Person>(thiscall(0x4d50a0, at(&c), {uint32_t(what), at(&r)})); }
@@ -144,11 +98,8 @@ struct Ports final : PeoplePorts {
     }
     Furniture* furniture_on(Restaurant& r, int32_t x, int32_t y) override { return object<Furniture>(thiscall(0x47cd30, at(&r), {uint32_t(x), uint32_t(y)})); }
     Furniture* furniture_on(Restaurant& r, int32_t tile) override { return object<Furniture>(thiscall(0x47e180, at(&r), {uint32_t(tile)})); }
-    int chair_direction(int32_t thing, Furniture& f) override { return int(thiscall(0x489b20, g(), {uint32_t(thing), uint32_t(f.type()), uint32_t(f.facing())})); }
-    bool is_seat(Furniture& f) override { return uint8_t(thiscall(0x4e5df0, at(&f))) == 1; }
-    void damage(Furniture& f, uint8_t condition) override { thiscall(0x4e6300, at(&f), {condition}); }
+    int chair_direction(int32_t thing, Furniture& f) override { return int(thiscall(0x489b20, g(), {uint32_t(thing), uint32_t(f.type()), uint32_t(f.variant())})); }
     void chase_guests_from(Restaurant& r, Furniture& f) override { thiscall(0x480d80, at(&r), {at(&f)}); }
-    void remove_furniture(Restaurant& r, Furniture& f) override { thiscall(0x4e6170, at(&f), {at(&r)}); }
     Person* waiting_guest(Restaurant& r, Person& waiter) override { return object<Person>(thiscall(0x47d150, at(&r), {at(&waiter)})); }
     void order_to_cook(Restaurant& r, Person& p) override { thiscall(0x47d210, at(&r), {at(&p)}); }
     void order_to_serve(Restaurant& r, Person& p) override { thiscall(0x47d230, at(&r), {at(&p)}); }
@@ -187,10 +138,7 @@ struct Ports final : PeoplePorts {
     int count_attackers(Restaurant& r) override { return int(thiscall(0x4800d0, at(&r))); }
     int leaving_costs(Restaurant& r, Role role) override { return int(thiscall(0x480760, at(&r), {uint32_t(role)})); }
 
-    float price(Recipe& recipe, Restaurant& r) override { thiscall(0x513bf0, at(&recipe), {at(&r), uint32_t(-999)}); return float(x87_result()); }
-    int recipe_liking(Recipe& recipe, Restaurant& r, float price, int group) override { return int(thiscall(0x5139e0, at(&recipe), {at(&r), bits(price), uint32_t(group)})); }
     int recipe_quality(Recipe& recipe, Restaurant& r, int group) override { return int(thiscall(0x47d910, at(&r), {at(&recipe), uint32_t(group)})); }
-    int taste(Recipe& recipe, int group) override { return int(thiscall(0x513980, at(&recipe), {uint32_t(group)})); }
     int recipes_offered(Company& c) override { return int(thiscall(0x4ddde0, at(&c))); }
     Recipe* offered_recipe(Company& c, int number) override { return object<Recipe>(thiscall(0x4dde30, at(&c), {uint32_t(number)})); }
     Liking ingredient_liking(City& c, int group, Ingredient& i) override {
@@ -200,14 +148,6 @@ struct Ports final : PeoplePorts {
     }
     int group_opinion(City& c, int group, Ingredient& i) override { return int(thiscall(0x4dbfc0, at(&c), {uint32_t(group), i.kind()})); }
 
-    int speed(Employee& e) override { return int(thiscall(0x4d3fc0, at(&e))); }
-    int fitness(Employee& e) override { return int(thiscall(0x4d3fe0, at(&e))); }
-    int ability(Employee& e) override { return int(thiscall(0x4d4000, at(&e))); }
-    void set_motivation(Employee& e, int v) override { thiscall(0x4d4120, at(&e), {uint32_t(v)}); }
-    void set_fitness(Employee& e, int v) override { thiscall(0x4d4150, at(&e), {uint32_t(v)}); }
-    bool is_on_leave(Employee& e) override { return uint8_t(thiscall(0x4d4310, at(&e))); }
-    bool is_ill(Employee& e) override { return uint8_t(thiscall(0x4d42c0, at(&e))); }
-    bool is_in_training(Employee& e) override { return uint8_t(thiscall(0x4d42e0, at(&e))); }
     int gangster_limit(Company& c, Role r) override { return int(thiscall(0x4e3730, at(&c), {uint32_t(r)})); }
     int count_gangsters(Company& c, Role r) override { return int(thiscall(0x4e1d40, at(&c), {uint32_t(r)})); }
     void enlist(Company& c, int32_t id, Role r) override { thiscall(0x4e2080, at(&c), {uint32_t(id), uint32_t(r)}); }
@@ -232,9 +172,7 @@ struct Ports final : PeoplePorts {
     void destroy_headquarters(Company& c) override { thiscall(0x4e3900, at(&c), {1}); }
     Warehouse* warehouse_in(Company& c, Building& b) override { return object<Warehouse>(thiscall(0x4e2330, at(&c), {at(&b)})); }
     Warehouse* supplier_of(Company& c, Restaurant& r) override { return object<Warehouse>(thiscall(0x4e23b0, at(&c), {at(&r)})); }
-    Stock* take_from(Warehouse& w, int32_t key) override { return object<Stock>(thiscall(0x5142c0, at(&w), {uint32_t(key)})); }
     float stock_price(Company* c, City& city) override { thiscall(0x4e2410, at(c), {at(&city), 0}); return float(x87_result()); }
-    void restock(Warehouse& w) override { thiscall(0x514330, at(&w)); }
 
     void play(Restaurant& r, Sound s) override { thiscall(0x548210, ref<addr>(kSound), {at(&r), uint32_t(s)}); }
     void play(CitySound s, bool only_when_city_is_shown) override { thiscall(only_when_city_is_shown ? 0x548300 : 0x5482e0, ref<addr>(kSound), {uint32_t(s)}); }
@@ -281,12 +219,12 @@ const Entry kPeople[] = {
     {0x406e90, "step inside", {0x56, 0x57, 0x8b, 0x7c, 0x24}, 4, [](Call& c) { step_inside(arg<Person>(c, 0)); }},
     {0x40b110, "step of a guest outside", {0x83, 0xec, 0x08, 0x53, 0x55}, 8, [](Call& c) { step_guest_outside(arg<Person>(c, 0), int(c.args[1])); }},
     {0x40b400, "step outside", {0x51, 0x53, 0x55, 0x56, 0x8b}, 4, [](Call& c) { step_outside(arg<Person>(c, 0)); }},
-    {0x505260, "remove sprite", {0x56, 0x8b, 0xf1, 0x8b, 0x86}, 0, [](Call& c) { c.r.eax = self(c).remove_sprite(); }},
+    {0x505260, "remove sprite", {0x56, 0x8b, 0xf1, 0x8b, 0x86}, 0, [](Call& c) { c.r.eax = self(c).remove_figure(); }},
     {0x505e00, "is moving", {0x56, 0x8b, 0xf1, 0x8b, 0x86}, 0, [](Call& c) { c.r.eax = self(c).is_moving(); }},
     {0x505e60, "place at node", {0x57, 0x8b, 0xb9, 0xc8, 0x00}, 8, [](Call& c) { self(c).place_at(object<Node>(c.args[1])); }},
     {0x505eb0, "place at point", {0x8b, 0x91, 0xc8, 0x00, 0x00}, 12, [](Call& c) { self(c).place_at(Point{int(c.args[1]), int(c.args[2])}); }},
     {0x505ef0, "position on the map", {0x8b, 0x81, 0xc8, 0x00, 0x00}, 12, [](Call& c) {
-        if (!self(c).sprite()) return;
+        if (!self(c).figure()) return;
         const Point p = self(c).position();
         arg<int32_t>(c, 1) = p.x + kFeet.x;
         arg<int32_t>(c, 2) = p.y + kFeet.y;
@@ -306,7 +244,7 @@ const Entry kPeople[] = {
     {0x5094a0, "rate restaurant", {0x8b, 0x44, 0x24, 0x04, 0x8b}, 8, [](Call& c) { rate_restaurant(self(c), arg<Restaurant>(c, 0), int(c.args[1])); }},
     {0x509c10, "avoid obstacles", {0x56, 0x8b, 0xf1, 0x57, 0x8b}, 0, [](Call& c) { self(c).avoid_obstacles(); }},
     {0x509cf0, "loses way", {0x81, 0xec, 0x24, 0x03, 0x00}, 4, [](Call& c) { c.r.eax = self(c).loses_way(arg<List>(c, 0)); }},
-    {0x509e20, "tile of person", {0x83, 0xec, 0x08, 0x56, 0x8b}, 0, [](Call& c) { c.r.eax = at(self(c).tile()); }},
+    {0x509e20, "tile of person", {0x83, 0xec, 0x08, 0x56, 0x8b}, 0, [](Call& c) { c.r.eax = at(self(c).cell()); }},
     {0x509eb0, "loses exit", {0x81, 0xec, 0x24, 0x03, 0x00}, 4, [](Call& c) { c.r.eax = self(c).loses_exit(arg<List>(c, 0)); }},
     {0x50a080, "settle in", {0x8b, 0x44, 0x24, 0x04, 0x8b}, 4, [](Call& c) { self(c).settle_in(arg<Building>(c, 0)); }},
     {0x50a0b0, "move home", {0x8b, 0x44, 0x24, 0x08, 0x56}, 8, [](Call& c) { self(c).move_home(int(c.args[0]), object<Building>(c.args[1])); }},

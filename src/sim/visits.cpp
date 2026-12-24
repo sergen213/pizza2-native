@@ -10,7 +10,8 @@ constexpr int32_t kStandInDoor = 0x0c, kCookEnters = 0x14, kWaiterEnters = 0x34,
 // Gaits: numbers of the first walking motion with something in the hands.
 constexpr int32_t kEmptyHands = 0, kWithBox = 0x10, kThugInHandcuffs = 0x28, kCourierInHandcuffs = 0x20, kPunkInHandcuffs = 0x10, kOnMoped = 0x30, kWithPizza = 0x20;
 
-int32_t profession_of(Person& p) { return p.is(Role::JobSeeker) ? game().employees().at<Employee>(p.employee())->profession() : -1; }
+constexpr int32_t kExploding = 0x12378d6;                       // in the place of a police station's number
+Profession profession_of(Person& p) { return p.is(Role::JobSeeker) ? game().staff().at<Employee>(p.employee())->profession() : Profession::Any; }
 
 void stop_looking_for_pizzeria(Person& p) {
     people_ports().start_countdown(p, Countdown::UntilHungry);
@@ -33,10 +34,10 @@ void count_unwanted_visit() {
 
 // ---- the figure on another map ---------------------------------------------------------------------------------------
 void Person::take_next_role() {
-    if (next_role() == int(Role::JobSeeker)) {
+    if (next_role() == Role::JobSeeker) {
         make_plan();
         show_strength();
-    } else if (next_role() == int(Role::Resident)) {
+    } else if (next_role() == Role::Resident) {
         role() = Role::Resident;
         set_state(State::AtBuilding);
         has_plan() = false;
@@ -44,29 +45,29 @@ void Person::take_next_role() {
 }
 void Person::change_map(bool into_restaurant, Map* m) {
     auto& ports = people_ports();
-    const Locked figures(*game().figures_lock());
-    const Locked drawing(*game().drawing_lock());
-    remove_sprite();
-    if (next_role() && next_role() != int(Role::Resident)) role() = Role(next_role());
+    const Locked figures(game().figures_lock());
+    const Locked drawing(game().drawing_lock());
+    remove_figure();
+    if (next_role() != kSameRole && next_role() != Role::Resident) role() = next_role();
     map() = m;
-    ports.create_sprite(*this, into_restaurant, into_restaurant ? -1 : profession_of(*this));
-    place_at(into_restaurant ? ports.entrance(*m) : m->node(pizzeria()->node()));
-    if (next_role()) take_next_role();
-    next_role() = 0;
+    ports.create_sprite(*this, into_restaurant, into_restaurant ? Profession::Any : profession_of(*this));
+    place_at(into_restaurant ? m->random_entrance() : footpath(*m, pizzeria()->door()));
+    if (next_role() != kSameRole) take_next_role();
+    next_role() = Person::kSameRole;
 }
 // Somebody in the street gets or loses a job, or retires.
 void change_role(Person& p) {
-    const Locked figures(*game().figures_lock());
-    const Locked drawing(*game().drawing_lock());
+    const Locked figures(game().figures_lock());
+    const Locked drawing(game().drawing_lock());
     Node* const at = p.node();
     p.set_bubble(Bubble::None);
-    if (p.next_role() != int(Role::Resident)) p.role() = Role(p.next_role());
-    p.remove_sprite();
+    if (p.next_role() != Role::Resident) p.role() = p.next_role();
+    p.remove_figure();
     people_ports().create_sprite(p, false, profession_of(p));
     p.place_at(at);
     p.take_next_role();
     go_home(p);
-    p.next_role() = 0;
+    p.next_role() = Person::kSameRole;
 }
 
 // ---- restaurants -------------------------------------------------------------------------------------------------------
@@ -78,7 +79,7 @@ void Person::enter_restaurant() {
     found() = false;
     inside() = true;
     hidden() = true;
-    ports.enter_list(*pizzeria(), *this);
+    pizzeria()->enter(*this);
     redraw();
     change_map(true, r.map().get());
     if (is_fighter()) {
@@ -112,10 +113,10 @@ void Person::enter_restaurant() {
     case Role::Cook: motion = kCookEnters; break;
     case Role::Waiter: motion = kWaiterEnters; break;
     case Role::ErrandBoy: {
-        const Duty duty = game().employees().at<Employee>(employee())->duty();
-        set_bubble(duty == Duty::DeliverPizza ? Bubble::OnThePhone : Bubble::FetchesStock);
+        const Duty duty = game().staff().at<Employee>(employee())->duty();
+        set_bubble(duty == Duty::AnswerPhone ? Bubble::OnThePhone : Bubble::FetchesStock);
         Stock* const s = job() == Job::FetchStock ? r.stock(place()) : nullptr;
-        const bool carries = s && s->amount() > 0;
+        const bool carries = s && s->grams > 0;
         set_gait(carries ? kWithBox : kEmptyHands);
         if (carries) motion = kCarrierEnters;
         break;
@@ -148,7 +149,7 @@ void send_errand_boy(Person& p, Restaurant& r, City& city) {
             return go_home(p);
         }
         p.set_gait(kOnMoped);
-        Company* const c = game().company(r.company());
+        Company* const c = game().company_or_none(r.company());
         Warehouse* const warehouse = c ? ports.supplier_of(*c, r) : nullptr;
         p.go_to(warehouse ? *warehouse->building() : *ports.nearest_department_store(city, *p.pizzeria()), Errand::CollectStock);
     } else if (p.job() == Job::DeliverPizza) {
@@ -164,7 +165,7 @@ void Person::leave_restaurant() {
     Building& here = *pizzeria();
     Restaurant* const r = game().restaurant_in(here);
     inside() = false;
-    ports.leave_list(here, *this, false);
+    here.leave(*this, false);
     hidden() = false;
     ports.play_doorbell(r);
     set_bubble(Bubble::None);
@@ -193,7 +194,7 @@ void Person::leave_restaurant() {
             return_stock(*r);
             set_gait(kEmptyHands);
         }
-        go_to(*game().company(person(partner())->company())->headquarters(), Errand::Report);
+        go_to(*game().company_or_none(person(partner())->company())->headquarters(), Errand::Report);
         set_bubble(Bubble::Abducted);
     } else if (!off_duty() && !sent_away()) {
         if (is(Role::ErrandBoy)) send_errand_boy(*this, *r, home_city);
@@ -205,7 +206,7 @@ void Person::leave_restaurant() {
         }
         if (job() == Job::LeaveCity) {
             // The original looks up building number 34 of the city, where it certainly means the type 34, a train station.
-            go_to(*game().city().buildings().at<Building>(int32_t(BuildingType::TrainStation)), Errand::LeaveCity);
+            go_to(*game().own_city().buildings().at<Building>(int32_t(BuildingType::TrainStation)), Errand::LeaveCity);
             sent_away() = false;
         } else if (has_plan()) {
             go_to(*plan(time_zone()), Errand::FollowPlan);
@@ -260,28 +261,28 @@ void Person::end_shift(Restaurant* r, bool over) {
     off_duty() = over;
     if (!r || !(is(Role::Cook) || is(Role::Waiter) || is(Role::ErrandBoy))) return;
     const int costs = people_ports().leaving_costs(*r, role());
-    if (Employee* const e = game().employees().at<Employee>(employee())) people_ports().set_motivation(*e, std::max(e->motivation() - costs, 0));
+    if (Employee* const e = game().staff().at<Employee>(employee())) e->set_motivation(std::max(e->motivation() - costs, 0));
 }
 bool Person::return_stock(Restaurant& r) {
     if (job() != Job::FetchStock) return false;
     Stock* const s = r.stock(place());
-    if (!s || s->amount() <= 0) return false;
+    if (!s || s->grams <= 0) return false;
     set_job(Job::None);
-    s->amount() = 0;
+    s->grams = 0;
     return true;
 }
 StaffProblem staff_problem(Person& p) {
-    Employee& e = *game().employees().at<Employee>(p.employee());
+    Employee& e = *game().staff().at<Employee>(p.employee());
     if (e.company() != game().own_company()) return StaffProblem::None;
-    if (people_ports().fitness(e) < 20) return StaffProblem::Exhausted;
-    if (e.illness(0) > 0 || e.illness(1) > 0) return StaffProblem::Ill;
-    if (e.training() > 0) return StaffProblem::InTraining;
+    if (e.health() < 20) return StaffProblem::Exhausted;
+    if (e.pending(Employee::Skill) > 0 || e.pending(Employee::Speed) > 0) return StaffProblem::InTraining;
+    if (e.pending(Employee::Health) > 0) return StaffProblem::InTreatment;
     if (e.motivation() < 20) return StaffProblem::Unmotivated;
-    return p.is(Role::ErrandBoy) && e.duty() != Duty::FetchIngredients ? StaffProblem::DeliversPizza : StaffProblem::None;
+    return p.is(Role::ErrandBoy) && e.duty() != Duty::FetchStock ? StaffProblem::DeliversPizza : StaffProblem::None;
 }
 
 // ---- the stadium -----------------------------------------------------------------------------------------------------------
-void go_to_stadium(Person& p) { p.go_to(*people_ports().random_building(game().city(), BuildingType::Stadium), Errand::Holiday); }
+void go_to_stadium(Person& p) { p.go_to(*people_ports().random_building(game().own_city(), BuildingType::Stadium), Errand::Holiday); }
 void invite_to_stadium(Person& p) {
     p.condition() = Condition::OnHoliday;
     if (p.inside()) return;
@@ -298,7 +299,7 @@ namespace {
 void hand_over_pizza(Person& p) {
     auto& ports = people_ports();
     p.set_job(Job::None);
-    Employee& e = *game().employees().at<Employee>(p.employee());
+    Employee& e = *game().staff().at<Employee>(p.employee());
     Restaurant* const r = game().restaurant(e.company(), e.restaurant());
     if (!r) return go_home(p);
     if (Person* const guest = person(p.partner()); guest && guest->is(State::WaitingForCourier)) {
@@ -314,37 +315,37 @@ void hand_over_pizza(Person& p) {
             guest->set_state(State::AtBuilding);
             guest->set_bubble(Bubble::None);
         }
-        if (guest->hidden() && guest->building()) ports.hide_phone(*guest->building(), *game().city().map());
+        if (guest->hidden() && guest->building()) guest->building()->hide_signs(*game().own_city().map(), Building::kPhone);
     }
     p.go_to(*r->building(), Errand::Visit);
 }
 void collect_stock(Person& p) {
     auto& ports = people_ports();
-    Employee& e = *game().employees().at<Employee>(p.employee());
+    Employee& e = *game().staff().at<Employee>(p.employee());
     Building* const shop = p.building().get();
     Restaurant* const r = game().restaurant(e.company(), e.restaurant());
     if (!r) return go_home(p);
     p.go_to(*r->building(), Errand::Visit);
     Stock* const s = r->stock(p.place());
     if (!s) return;
-    Company* const c = game().company(r->company());
+    Company* const c = game().company_or_none(r->company());
     if (Warehouse* const warehouse = c ? ports.warehouse_in(*c, *shop) : nullptr) {
-        Stock* const taken = ports.take_from(*warehouse, r->supplier_key());
+        Stock* const taken = warehouse->take(r->number());
         if (!taken) {
-            s->amount() = 0;
+            s->grams = 0;
             return p.set_bubble(Bubble::NoIngredients);
         }
-        s->amount() = Stock::kFull;
-        s->price() = taken->price();
-        s->quality() = s->quality_now() = taken->quality();
-        s->freshness() = taken->freshness();
+        s->grams = Stock::kFull;
+        s->price = taken->price;
+        s->freshness = s->fresh_when_bought = taken->freshness;
+        s->keeping = taken->keeping;
         return host().release(taken);
     }
-    constexpr int kShopFreshness = 40, kShopQuality = 600;
-    s->amount() = Stock::kFull;
-    s->price() = ports.stock_price(c, *game().cities().at<City>(r->city()));
-    s->freshness() = kShopFreshness;
-    s->quality() = s->quality_now() = kShopQuality;
+    constexpr int kShopKeeping = 40, kShopFreshness = 600;
+    s->grams = Stock::kFull;
+    s->price = ports.stock_price(c, *game().cities().at<City>(r->city()));
+    s->keeping = kShopKeeping;
+    s->freshness = s->fresh_when_bought = kShopFreshness;
 }
 
 void forget_fight(Person& p) {
@@ -360,14 +361,14 @@ void report(Person& p) {
     if (p.condition() == Condition::Abducted) {
         Building& b = *p.building();
         Role role = Role::Courier;
-        if (Employee* const e = game().employees().at<Employee>(p.employee())) {
+        if (Employee* const e = game().staff().at<Employee>(p.employee())) {
             p.set_state(State::Gone);
-            if (e->profession() == 0 || e->profession() == 2) role = Role::Thug;
-            else if (e->profession() == 1) role = Role::Gangster;
+            if (e->profession() == Profession::Cook || e->profession() == Profession::Waiter) role = Role::Thug;
+            else if (e->profession() == Profession::Manager) role = Role::Gangster;
         }
         Person& gangster = ports.create_gangster(role, p.city());
         ports.add_person(gangster);
-        Company& c = *game().company(b.company());
+        Company& c = *game().company_or_none(b.company());
         const int limit = ports.gangster_limit(c, role);
         if (ports.count_gangsters(c, role) + 1 < limit) {
             gangster.appear_at(b, true);
@@ -381,7 +382,7 @@ void report(Person& p) {
 
 void blow_up(Person& p, Building& b, Blast kind) {
     auto& ports = people_ports();
-    ports.create_explosion(game().city(), kind, b);
+    ports.create_explosion(game().own_city(), kind, b);
     ports.call_off_attacks(b, true, p);
 }
 void attack_headquarters(Person& p) {
@@ -403,19 +404,19 @@ void attack_headquarters(Person& p) {
         if (gangster) v.set_state(State::DefenceOutside);
     }
     if (!p.is(Role::Courier)) return;
-    Company& c = *game().company(p.company());
+    Company& c = *game().company_or_none(p.company());
     if (defenders) {
         p.set_state(State::Gone);
         game().people_left() = true;
         ports.strike_off(c, p.id());
-        ports.leave_list(b, p, false);
+        b.leave(p, false);
         ++c.attacks_foiled();
-        ++game().player_of(*game().company(b.company())).crimes();
+        ++game().player_of(*game().company_or_none(b.company())).crimes();
         return;
     }
     blow_up(p, b, Blast::Headquarters);
     b.destroyed() = true;
-    b.mark() = Building::kExploding;
+    b.station() = kExploding;
     p.settle_in(*c.headquarters());
     p.set_gait(kEmptyHands);
     ++c.attacks();
@@ -430,14 +431,14 @@ void arrive_at_warehouse(Person& p) {
     Building& b = *p.building();
     if (p.is(Role::Supplier)) {
         p.set_gait(kEmptyHands);
-        if (Warehouse* const warehouse = game().warehouse(b.company(), b.premises())) ports.restock(*warehouse);
+        if (Warehouse* const warehouse = game().warehouse(b.company(), b.premises())) warehouse->restock();
         return p.go_to(*p.home(), Errand::Disappear);
     }
     if (!p.is(Role::Courier)) return;
-    Company& c = *game().company(p.company());
+    Company& c = *game().company_or_none(p.company());
     blow_up(p, b, Blast::Warehouse);
     b.destroyed() = true;
-    b.mark() = Building::kExploding;
+    b.station() = kExploding;
     p.settle_in(*c.headquarters());
     p.set_gait(kEmptyHands);
     if (b.company() == game().own_company()) ports.report_explosion(b);
@@ -450,16 +451,16 @@ void disappear(Person& p) {
 }
 void arrive_at_home(Person& p) {
     auto& ports = people_ports();
-    City& city = game().city();
+    City& city = game().own_city();
     const auto leave_game = [&] {
         p.set_state(State::Gone);
         game().people_left() = true;
     };
     switch (p.role()) {
     case Role::Policeman: {
-        Raid& raid = city.raid(p.regular_of());
-        ++raid.returned();
-        if (raid.killed() + raid.returned() == raid.officers()) ports.end_raid(city, RaidResult::Over, p.regular_of());
+        City::PoliceSquad& raid = city.squads()[p.regular_of()];
+        ++raid.returned;
+        if (raid.killed + raid.returned == raid.officers) ports.end_raid(city, RaidResult::Over, p.regular_of());
         leave_game();
         break;
     }
@@ -468,14 +469,14 @@ void arrive_at_home(Person& p) {
         if (p.home()->type() != BuildingType::Police || p.condition() != Condition::Arrested) break;
         ++city.gangsters_jailed();
         p.redraw();
-        if (Company* const c = game().company(p.company())) {
+        if (Company* const c = game().company_or_none(p.company())) {
             ports.dismiss(*c, p.id());
             p.company() = -1;
         }
         p.condition() = Condition::None;
         p.make_plan();
         Building& jail = *ports.random_building(city, BuildingType::Jail);
-        p.place_at(city.map()->node(jail.node()));
+        p.place_at(footpath(*city.map(), jail.door()));
         p.set_gait(kEmptyHands);
         p.wait_or_leave();
         p.stop_motion();
@@ -497,7 +498,7 @@ void do_errand(Person& p, Errand e) {
     case Errand::Warehouse: return arrive_at_warehouse(p);
     case Errand::Disappear: return disappear(p);
     case Errand::JoinRaid:
-        if (p.building()->type() == BuildingType::Pizzeria) p.enter_restaurant();
+        if (p.building()->type() == BuildingType::Restaurant) p.enter_restaurant();
         return;
     case Errand::AttackHeadquarters: return attack_headquarters(p);
     default: return p.hide_in(p.building().get());
@@ -542,14 +543,13 @@ void send_armed(Person& p, Restaurant& r, Job j) {
     send_to_restaurant(p, r, j);
 }
 bool can_be_deleted(Person& p) {
-    auto& ports = people_ports();
     if (p.is(State::Gone) || p.is(State::DeadVermin)) {
         if (p.inside()) {
-            ports.leave_list(*p.pizzeria(), p, false);
+            p.pizzeria()->leave(p, false);
             return true;
         }
         if (p.hidden()) {
-            if (p.building()) ports.leave_list(*p.building(), p, false);
+            if (p.building()) p.building()->leave(p, false);
             return true;
         }
     }

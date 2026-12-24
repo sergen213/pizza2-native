@@ -1,33 +1,12 @@
 #pragma once
-#include "sim/building.h"
 #include "sim/list.h"
-#include "sim/map.h"
 
 namespace pc2::sim {
+struct Building;
+struct Map;
 struct Recipe;
 
-struct Warehouse : Object {
-    Ptr<Building>& building() { return field<Ptr<Building>>(0x34); }
-};
-
-// A chair, table, machine or decoration in a restaurant.
-struct Furniture : Object {
-    int32_t& type() { return field<int32_t>(0x04); }
-    int32_t& facing() { return field<int32_t>(0x08); }
-    int32_t& condition() { return field<int32_t>(0x0c); }       // percent
-    int32_t& taken_by() { return field<int32_t>(0x10); }        // for a chair: id of the guest or 0
-    int32_t& x() { return field<int32_t>(0x18); }               // tile
-    int32_t& y() { return field<int32_t>(0x1c); }
-};
-// A place in the store room.
-struct Stock : Object {
-    static constexpr int32_t kFull = 200'000;
-    int32_t& amount() { return field<int32_t>(0x00); }
-    int32_t& quality() { return field<int32_t>(0x04); }
-    int32_t& quality_now() { return field<int32_t>(0x08); }
-    int32_t& freshness() { return field<int32_t>(0x0c); }
-    float& price() { return field<float>(0x10); }
-};
+struct Stock;
 // A pizza that was ordered, and from that moment also a record of the sale.
 struct Order : Object {
     static constexpr uint32_t kBytes = 0x30;
@@ -41,16 +20,21 @@ struct Order : Object {
 };
 
 struct Restaurant : Object {
+    char* name() { return &field<char>(0x04); }
     int32_t& closed() { return field<int32_t>(0x2c); }
     int32_t& company() { return field<int32_t>(0x30); }
-    int32_t& city() { return field<int32_t>(0x34); }
-    int32_t& supplier_key() { return field<int32_t>(0x3c); }
+    int32_t& city() { return field<int32_t>(0x34); }            // id
+    int32_t& size() { return field<int32_t>(0x38); }            // 0..2
+    int32_t& number() { return field<int32_t>(0x3c); }          // id within the company
     int32_t& served(int group, int time_zone) { return field<int32_t>(0x44 + size_t(group * 9 + time_zone) * 4); }
     int32_t& passed_by(int group) { return field<int32_t>(0x1364 + size_t(group) * 4); } // guests who went to a competitor
+    int32_t& margin_percent() { return field<int32_t>(0x14a8); } // on the ingredients of a pizza
+    int32_t& margin_fixed() { return field<int32_t>(0x14ac); }
     int32_t& manager_bonus() { return field<int32_t>(0x14c0); }
     int32_t& manager() { return field<int32_t>(0x14c4); }       // 0: none
     Ptr<Recipe>& daily_special() { return field<Ptr<Recipe>>(0x14dc); }
     Ptr<Map>& map() { return field<Ptr<Map>>(0x14e0); }
+    List& staff() { return field<List>(0x1500); }               // entries begin with a pointer to the employee
 
     // Counters of the present hour.
     int16_t& waited_too_long() { return field<int16_t>(0x16d2); }
@@ -67,6 +51,7 @@ struct Restaurant : Object {
 
     Ptr<Building>& building() { return field<Ptr<Building>>(0x16f0); }
     uint8_t& shut() { return field<uint8_t>(0x16f5); }          // for the moment
+    List& furniture() { return field<List>(0x16f8); }
     // Ids of guests, oldest order first. Errand boys have a list of their own.
     List& to_cook() { return field<List>(0x1728); }
     List& to_serve() { return field<List>(0x1744); }

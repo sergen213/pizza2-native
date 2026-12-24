@@ -24,8 +24,8 @@ void change_places(Person& p) {
     const bool followed = g.followed_person().get() == &p;
     p.hidden() = true;
     p.set_state(State::Gone);
-    Building& station = *ports.random_building(g.city(), BuildingType::TrainStation);
-    City& city = g.city();
+    Building& station = *ports.random_building(g.own_city(), BuildingType::TrainStation);
+    City& city = g.own_city();
     Person& next = ports.create_guest(city, group, int(random().in_range(0, 1)));
     next.appear_at(station, true);
     if (!followed) return;
@@ -52,11 +52,11 @@ void step_guest_outside(Person& p, int time_zone) {
         default: return;
         }
     }
-    if (had_found && p.building() && p.building()->type() == BuildingType::Pizzeria) return p.enter_restaurant();
+    if (had_found && p.building() && p.building()->type() == BuildingType::Restaurant) return p.enter_restaurant();
     switch (p.state()) {
     case State::Strolling: return p.stroll();
     case State::Travelling:
-        if (!p.aim() || p.aim()->type() == BuildingType::AnyBuilding) return;
+        if (!p.aim() || p.aim()->type() == BuildingType::BuildingSite) return;
         p.hide_in(p.aim().get());
         return p.wait_or_leave();
     case State::Walking:
@@ -91,14 +91,14 @@ void explosion(Person& p) {
     if (p.counter() == kMiddle) {
         Building& b = *p.home();
         const auto ruin = [&] {
-            ports.make_ruin(g.city(), b);
-            b.ruin() = true;
-            b.free_plot() = false;
+            ports.make_ruin(g.own_city(), b);
+            b.for_sale() = true;
+            b.for_rent() = false;
         };
         switch (Blast(p.target())) {
         case Blast::Ruin: ruin(); break;
         case Blast::Headquarters:
-            ports.destroy_headquarters(*g.company(b.company()));
+            ports.destroy_headquarters(*g.company_or_none(b.company()));
             ports.notify(WindowNews::HeadquartersChanged);
             break;
         case Blast::Warehouse:
@@ -108,7 +108,7 @@ void explosion(Person& p) {
             break;
         default: break;
         }
-        if (p.target() >= int(Blast::Ruin) && p.target() <= int(Blast::Warehouse)) b.mark() = -1;
+        if (p.target() >= int(Blast::Ruin) && p.target() <= int(Blast::Warehouse)) b.station() = -1;
         b.destroyed() = false;
     }
     if (p.counter() > 0) return;
@@ -124,7 +124,7 @@ void set_off(Person& p, Errand e) {
 } // namespace
 
 void step_outside(Person& p) {
-    const bool moving = p.is_moving(), had_errand = p.errand() != Errand::None, changes = p.next_role();
+    const bool moving = p.is_moving(), had_errand = p.errand() != Errand::None, changes = p.next_role() != Person::kSameRole;
     if (p.is(Role::Explosion)) return explosion(p);
     if (moving) {
         if (!p.is(Role::FlyerBoy)) return;

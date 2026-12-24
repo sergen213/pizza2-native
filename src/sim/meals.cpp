@@ -30,11 +30,11 @@ int rate_pizza(Person& p, Building& b, Order& o, bool by_quality) {
     Restaurant& r = *game().restaurant_in(b);
     City& city = *game().cities().at<City>(p.city());
     Recipe& recipe = *o.recipe();
-    const int liking = ports.recipe_liking(recipe, r, o.price(), p.group());
+    const int liking = recipe.rating_at_price(r, o.price(), p.group());
     const int quality = ports.recipe_quality(recipe, r, p.group());
     constexpr int kDough = 0;
     int taste = 0, trend = 0, opinion = 0, toppings = 0;
-    for (int i = 0; i < Recipe::kIngredients; ++i) {
+    for (int i = 0; i < kIngredients; ++i) {
         if (recipe.amount(i) <= 0) continue;
         Ingredient& what = *game().ingredient(i);
         const auto l = ports.ingredient_liking(city, p.group(), what);
@@ -58,13 +58,13 @@ namespace {
 int verdict_on(Person& p, Restaurant& r, Recipe& recipe, int rating) {
     auto& ports = people_ports();
     const int group = p.group();
-    if (const int punks = r.building() ? ports.count_inside(*r.building(), Role::Punk) : 0; punks > 0) {
+    if (const int punks = r.building() ? r.building()->count_visitors(Role::Punk) : 0; punks > 0) {
         const int bearable = group == int(Role::Kid) ? 2 : group == int(Role::Student) ? 3 : group == int(Role::Lout) ? 4 : 0;
         if (group != int(Role::Teen) && punks > bearable) return 0x64;
     }
     if (ports.ambience(r, group) < 30) return 0x66;
     if (ports.service(r, group) < 20) return 0x68;
-    if (ports.taste(recipe, group) < 30) return 0x65;
+    if (recipe.rating_of(group) < 30) return 0x65;
     ports.rate_music(r, group, true);
     if (r.music_rating(group) < 20) return 0x67;
     ports.rate_music(r, group, false);
@@ -79,7 +79,7 @@ void beat_competitors(Person& p, Restaurant& r) {
     const int n = p.seen().count;
     for (int i = 0; i < n; ++i) {
         Building& b = *p.seen().at<Building>(i);
-        if (b.type() != BuildingType::Pizzeria) continue;
+        if (b.type() != BuildingType::Restaurant) continue;
         Restaurant* const other = game().restaurant_in(b);
         if (!other || other == &r || other->company() == r.company()) continue;
         ++other->lost_to(p.group(), r.company());
@@ -123,7 +123,7 @@ void judge_meal(Person& p, Building& b, Restaurant& r, Order& o) {
 
 int order_pizza(Person& p, Building& b) {
     auto& ports = people_ports();
-    Company& company = *game().company(b.company());
+    Company& company = *game().company_or_none(b.company());
     Restaurant& r = *game().restaurant_in(b);
 
     struct Choice { Order* order; int rating; };
@@ -134,7 +134,7 @@ int order_pizza(Person& p, Building& b) {
         if (last && !recipe) break;
         Order& o = *static_cast<Order*>(host().allocate(Order::kBytes));
         o.recipe() = recipe;
-        o.price() = ports.price(*recipe, r);
+        o.price() = float(recipe->menu_price(r, Recipe::kOwnMargin));
         menu.push_back({&o, rate_pizza(p, b, o, false)});
     }
     std::ranges::stable_sort(menu, std::ranges::greater{}, &Choice::rating);
@@ -176,11 +176,11 @@ void rate_restaurant(Person& p, Restaurant& r, int rating) {
 }
 
 // ---- at the table --------------------------------------------------------------------------------------------------------
-Tile* clear_plate(Person& p) {
-    if (!p.sprite()) return nullptr;
-    Tile* const table = people_ports().table_of_seat(*p.map(), *p.sprite(), p.place());
-    if (!table || !table->info) return nullptr;
-    if (const int side = p.motion() - kFirstEatingMotion; side >= 0 && side < 4) table->info->picture(side) = 0;
+Cell* clear_plate(Person& p) {
+    if (!p.figure()) return nullptr;
+    Cell* const table = p.map()->beside_seat(p.place(), p.figure()->sequence());
+    if (!table || !table->state) return nullptr;
+    if (const int side = p.motion() - kFirstEatingMotion; side >= 0 && side < 4) table->state->flags[side] = 0;
     return table;
 }
 namespace {
@@ -210,11 +210,11 @@ void wait_at_table(Person& p, Restaurant& r, Bubble complaint, int last_picture,
 }
 void eat(Person& p) {
     auto& ports = people_ports();
-    Tile* table;
+    Cell* table;
     if (p.countdown()) {
         const int eaten = std::min(9 - steps_left(p, kNinth), 8);
-        table = ports.table_of_seat(*p.map(), *p.sprite(), p.place());
-        if (const int side = p.motion() - kFirstEatingMotion; side >= 0 && side < 4) table->info->picture(side) = uint8_t(eaten + kPlates[side]);
+        table = p.map()->beside_seat(p.place(), p.figure()->sequence());
+        if (const int side = p.motion() - kFirstEatingMotion; side >= 0 && side < 4) table->state->flags[side] = uint8_t(eaten + kPlates[side]);
     } else {
         table = clear_plate(p);
         // A fat man orders again and again. He was meant to stop after a day, but the hours are taken from a field of the clock
@@ -248,7 +248,7 @@ void guest_waits(Person& p, int phase) {
     }
 }
 void disgust_guests(Person& by, Restaurant& r) {
-    if (!by.sprite()) return;
+    if (!by.figure()) return;
     auto& ports = people_ports();
     const bool smell = by.is(Role::SmellBomb);
     Building& b = *by.pizzeria();
@@ -257,7 +257,7 @@ void disgust_guests(Person& by, Restaurant& r) {
         Person& p = *visitor(b, i);
         if (!p.is_guest() || !p.is_near(by, smell ? 240 : 70)) continue;
         if (p.bubble() == Bubble::Empty)
-            if (Tile* const table = clear_plate(p)) ports.redraw_table(*by.map(), *table);
+            if (Cell* const table = clear_plate(p)) ports.redraw_table(*by.map(), *table);
         p.sent_away() = true;
         p.set_bubble(Bubble::Disgusted);
         ports.start_countdown(p, Countdown::ShowComplaint);
@@ -290,8 +290,8 @@ void get_hungry(Person& p) {
     auto& ports = people_ports();
     if (p.is(State::AtBuilding)) {
         Building* const b = p.building().get();
-        if (b && (b->type() == BuildingType::Residence || b->type() == BuildingType::Residence2) && random().in_range(1, 100) > 50) {
-            ports.show_phone(*b, *p.map());
+        if (b && (b->type() == BuildingType::Residence || b->type() == BuildingType::OtherResidence) && random().in_range(1, 100) > 50) {
+            b->show_signs(*p.map(), Building::kPhone);
             p.set_state(State::WaitingForCourier);
             p.set_bubble(Bubble::OnThePhone);
             return ports.start_countdown(p, Countdown::OnThePhone);
@@ -330,14 +330,14 @@ void guest_outside(Person& p, int time_zone) {
             forget_pizzerias();
         }
         if (p.building())
-            ports.show_phone_progress(*p.building(), *p.map(), over ? kPhoneSteps : std::min(kPhoneSteps - steps_left(p, kSixteenth), kPhoneSteps - 1));
+            p.building()->set_phone_progress(*p.map(), uint8_t(over ? kPhoneSteps : std::min(kPhoneSteps - steps_left(p, kSixteenth), kPhoneSteps - 1)));
         return;
     case Bubble::PizzaIsComing:
         if (!over) return;
         p.set_bubble(Bubble::None);
         p.set_state(State::AtBuilding);
         ports.start_countdown(p, Countdown::UntilHungry);
-        if (p.building()) ports.hide_phone(*p.building(), *p.map());
+        if (p.building()) p.building()->hide_signs(*p.map(), Building::kPhone);
         return;
     case Bubble::None:
         if (over) get_hungry(p);
@@ -363,7 +363,7 @@ bool Person::leave_if_told() {
         if (!sent_away()) return false;
         if (is(State::WaitingForPizza) || is(State::WaitingForWaiter) || is(State::Eating)) {
             if (bubble() == Bubble::Empty)
-                if (Tile* const table = clear_plate(*this)) ports.redraw_table(*map(), *table);
+                if (Cell* const table = clear_plate(*this)) ports.redraw_table(*map(), *table);
             if (bubble() != Bubble::Fading) {
                 set_bubble(Bubble::None);
                 ports.start_countdown(*this, Countdown::UntilHungry);

@@ -1,5 +1,4 @@
 #pragma once
-#include "sim/animation.h"
 #include "sim/list.h"
 #include "sim/map.h"
 
@@ -7,6 +6,7 @@ namespace pc2::sim {
 struct Building;
 struct Company;
 struct Restaurant;
+struct Figure;
 enum class Weapon : int32_t;
 
 // What somebody is, named as in the game's texts.
@@ -43,7 +43,7 @@ enum class Job : int32_t {
     None = -1, Harass = 1, PlantBomb = 2, HuntVermin = 2, ReleaseRats = 3, FetchStock = 4, BlowUpHeadquarters = 5, Fight = 6, ReleaseCockroaches = 7,
     DeliverPizza = 8, ReleaseWoodworms = 9, EatFurniture = 0x0a, Wander = 0x0b, Inspect = 0x0c, PlantStinkBomb = 0x0d, Abduct = 0x0e,
     SmashFurniture = 0x0f, FrightenGuests = 0x10, PlantFireBomb = 0x11, Protect = 0x12, LeaveCity = 0x13, RaidGangsters = 0x16, RaidAll = 0x17,
-    RaidStockroom = 0x1b, WaitForGang = 0x19, WaitForAnybody = 0x1a, BeatUp = 0x1c, BlowUpWarehouse = 0x1d,
+    DeliverStock = 0x18, RaidStockroom = 0x1b, WaitForGang = 0x19, WaitForAnybody = 0x1a, BeatUp = 0x1c, BlowUpWarehouse = 0x1d,
 };
 
 // What somebody does when he arrives at a building outside.
@@ -57,9 +57,9 @@ enum class Bubble : int16_t {
     None = -1, Hungry = 0, GaveUp = 1, WantsWaiter = 2, NoWaiterCame = 3, Mayor = 4, WantsPizza = 5, NoPizzaCame = 6, Served = 7,
     Verdict = 8, Empty = 9, NoIngredients = 0x0a, Fading = 0x0b, SawGangster = 0x0c, Unused0d = 0x0d,
     Unused0e = 0x0e, NoChair = 0x0f, FetchesStock = 0x10, OnThePhone = 0x11,
-    OffDuty = 0x12, Unused13 = 0x13, Disgusted = 0x14, CarriesParcel = 0x15, PizzaIsComing = 0x16, HygieneOfficial = 0x17, LabourOfficial = 0x18,
+    OffDuty = 0x12, Dismissed = 0x13, Disgusted = 0x14, CarriesParcel = 0x15, PizzaIsComing = 0x16, HygieneOfficial = 0x17, LabourOfficial = 0x18,
     TradeOfficial = 0x19, HygieneOfficialInside = 0x1a, LabourOfficialInside = 0x1b, TradeOfficialInside = 0x1c, Abducted = 0x1d,
-    Frightened = 0x1e, TooCold = 0x1f, Unused20 = 0x20, Ill = 0x21, CarriesBomb = 0x22, ClosingSoon = 0x23, Exhausted = 0x24, OnLeave = 0x25, Unmotivated = 0x26, InTraining = 0x27,
+    Frightened = 0x1e, TooCold = 0x1f, Unused20 = 0x20, InTraining = 0x21, CarriesBomb = 0x22, ClosingSoon = 0x23, Exhausted = 0x24, OnLeave = 0x25, Unmotivated = 0x26, InTreatment = 0x27,
 };
 
 // What sets the countdown of 0x504a90. Its length depends on the role.
@@ -70,39 +70,13 @@ enum class Countdown : int32_t {
 // Special situations that take precedence over the ordinary course of things.
 enum class Condition : int32_t {
     None = -1, Abducted = 1, Bribed = 2, Striking = 3, WasHit = 4, Dodging = 5, Arrested = 6, OnHoliday = 10,
+    Dismissed = 11,                                                         // the work of a flyer boy is done
 };
 
-// How a figure is drawn. Belongs to a map while the person is there.
-struct Sprite : Object {
-    static constexpr uint32_t kBytes = 0x7c;
-    int32_t& animation() { return field<int32_t>(0x00); }       // place in set()
-    int32_t& bubble_animation() { return field<int32_t>(0x04); }
-    int16_t& bubble() { return field<int16_t>(0x08); }          // picture above the head, -1 = none
-    int16_t& second_bubble() { return field<int16_t>(0x0a); }
-    int32_t& motion() { return field<int32_t>(0x0c); }          // -1 = none; the lowest three bits are the direction
-    uint8_t& flags() { return field<uint8_t>(0x10); }
-    static constexpr uint8_t kHidden = 1;
-    struct Path {                                               // nodes on the way
-        Ptr<Ptr<Node>> nodes;
-        int32_t count, capacity;
-        Node* at(int32_t i) const { return i < 0 || i >= count ? nullptr : nodes[i].get(); }
-    };
-    Path& path() { return field<Path>(0x14); }
-    Ptr<Node>& node() { return field<Ptr<Node>>(0x20); }
-    Ptr<Node>& next_node() { return field<Ptr<Node>>(0x24); }
-    int16_t& path_position() { return field<int16_t>(0x28); }   // -1 = stands
-    int32_t& gait() { return field<int32_t>(0x2c); }            // added to the direction while walking: with a plate, a weapon ...
-    int32_t& pending() { return field<int32_t>(0x40); }         // -1 = none
-    Ptr<AnimationSet>& set() { return field<Ptr<AnimationSet>>(0x58); }
-    struct Rect { int32_t left, top, right, bottom; };
-    Rect& drawn() { return field<Rect>(0x5c); }
-
-    Animation* state();                                         // nullptr when animation() is not a place in the set
-    Point position();
-};
 constexpr Point kFeet{0xa0, 0xd0};                              // from a figure's position to the place where it stands
 
 struct Person : Object {
+    static constexpr uint32_t kBytes = 0x16c;
     static constexpr int kTimeZones = 8, kCompanies = 6, kNameBytes = 0x20;
 
     char* name() { return &field<char>(0x04); }
@@ -122,7 +96,8 @@ struct Person : Object {
     int32_t& regular_of() { return field<int32_t>(0x58); }      // the only company a guest visits, or -1. For policemen: number of the raid
     int32_t& opinion(int company) { return field<int32_t>(0x5c + size_t(company) * 4); } // -100..100
     int32_t& inside() { return field<int32_t>(0x74); }          // a restaurant
-    int32_t& next_role() { return field<int32_t>(0x78); }       // 0 = stays
+    Role& next_role() { return field<Role>(0x78); }       // 0 = stays
+    static constexpr Role kSameRole{};
     uint8_t& off_duty() { return field<uint8_t>(0x80); }
     uint8_t& sent_away() { return field<uint8_t>(0x81); }
     int32_t& facing() { return field<int32_t>(0x84); }          // guests: direction of the chair
@@ -139,7 +114,7 @@ struct Person : Object {
     int32_t& victim() { return field<int32_t>(0xac); }          // gangsters. For guests:
     int32_t& last_rating(int company) { return field<int32_t>(0xac + size_t(company) * 4); }
     Ptr<Map>& map() { return field<Ptr<Map>>(0xc4); }
-    Ptr<Sprite>& sprite() { return field<Ptr<Sprite>>(0xc8); }
+    Ptr<Figure>& figure() { return field<Ptr<Figure>>(0xc8); }
     Ptr<Building>& home() { return field<Ptr<Building>>(0xcc); }
     Ptr<Building>& aim() { return field<Ptr<Building>>(0xd0); }
     Ptr<Building>& plan(int zone) { return field<Ptr<Building>>(0xd4 + size_t(zone) * 4); }
@@ -175,13 +150,13 @@ struct Person : Object {
     void show_strength();                                       // of an employee off duty, with his profession
     void set_gait(int32_t gait);
     int32_t gait();
-    bool remove_sprite();
+    bool remove_figure();
     void place_at(Node*);
     void place_at(Point);                                       // on the map
     Point position();                                           // of the picture; add kFeet or the map's origin
     Point map_position();
-    Node* node() { return sprite() ? sprite()->node().get() : nullptr; }
-    Tile* tile();                                               // on which he stands
+    Node* node() { return figure() ? figure()->node().get() : nullptr; }
+    Cell* cell();                                               // on which he stands
     void redraw();                                              // the area he covered
 
     void pause_for(int seconds);
@@ -190,7 +165,7 @@ struct Person : Object {
 
     // Motions: sequences of the figure's animation, eight directions each.
     static constexpr int32_t kNoMotion = -1;
-    int32_t motion() { return sprite() ? sprite()->motion() : kNoMotion; }
+    int32_t motion() { return figure() ? figure()->sequence() : kNoMotion; }
     void start_motion(int32_t motion);
     void start_last_part(int32_t motion);                       // plays only its second segment
     void stop_motion();

@@ -6,49 +6,49 @@
 namespace pc2::sim {
 // ---- on the map ----------------------------------------------------------------------------------------------------
 bool Person::move(Node* from, Node* to) {
-    if (!sprite()) return false;
+    if (!figure()) return false;
     auto& ports = people_ports();
-    const bool on_the_way = ports.start_way(*map(), *sprite(), from, to);
-    ports.advance(*map(), *sprite(), ports.game_ms());
+    const bool on_the_way = map()->plan_path(Graph::Footpaths, *figure(), *from, *to);
+    map()->move_figure(*figure(), ports.game_ms());
     return on_the_way;
 }
 // The step to the next node is finished first; from there a new way begins.
 bool Person::turn_to(Node* to) {
     auto& ports = people_ports();
-    Sprite& found = *static_cast<Sprite*>(host().allocate(Sprite::kBytes));
-    ports.create_path(found);
-    Sprite& s = *sprite();
+    Figure& found = *static_cast<Figure*>(host().allocate(Figure::kBytes));
+    found.path().create();
+    Figure& s = *figure();
     Node* const behind = s.path().at(s.path_position());
     Node* const ahead = s.path().at(s.path_position() + 1);
-    const bool ok = ports.find_way(*map(), ahead, to, found);
+    const bool ok = map()->find_path(*ahead, *to, found, Graph::Footpaths);
     s.path().count = 0;
-    ports.append_to_path(s, behind);
-    ports.append_to_path(s, ahead);
-    for (int i = 1; Node* const n = found.path().at(i); ++i) ports.append_to_path(s, n);
+    s.path().add(behind);
+    s.path().add(ahead);
+    for (int i = 1; Node* const n = found.path().at(i); ++i) s.path().add(n);
     s.path_position() = 0;
-    ports.destroy_path(found);
+    found.path().destroy();
     host().release(&found);
-    ports.advance(*map(), s, ports.game_ms());
+    map()->move_figure(s, ports.game_ms());
     return ok;
 }
 void Person::stop_walking() {
-    Sprite& s = *sprite();
+    Figure& s = *figure();
     if (s.path_position() < 0) return;
     auto& ports = people_ports();
     Node* const behind = s.path().at(s.path_position());
     Node* const ahead = s.path().at(s.path_position() + 1);
-    const Locked lock(*game().figures_lock());
+    const Locked lock(game().figures_lock());
     s.path().count = 0;
-    ports.append_to_path(s, behind);
-    ports.append_to_path(s, ahead);
+    s.path().add(behind);
+    s.path().add(ahead);
     s.path_position() = 0;
-    ports.advance(*map(), s, ports.game_ms());
+    map()->move_figure(s, ports.game_ms());
 }
 bool Person::walk_to(Node* to) {
-    if (!sprite()) return false;
-    const Locked lock(*game().figures_lock());
+    if (!figure()) return false;
+    const Locked lock(game().figures_lock());
     Node* const from = node();
-    return is_moving() && sprite()->path_position() != -1 ? turn_to(to) : move(from, to);
+    return is_moving() && figure()->path_position() != -1 ? turn_to(to) : move(from, to);
 }
 bool Person::start_work_at(Node* to) {
     if (!walk_to(to)) {
@@ -60,76 +60,75 @@ bool Person::start_work_at(Node* to) {
     set_state(State::GoingToWork);
     return true;
 }
-Node* Person::walk_end() { return sprite() ? sprite()->path().at(sprite()->path().count - 1) : nullptr; }
+Node* Person::walk_end() { return figure() ? figure()->path().at(figure()->path().count - 1) : nullptr; }
 
 // Up to 28 tiles to the left; for guests who found no place and look around before they go.
 Node* Person::way_out_of_queue() {
-    auto& ports = people_ports();
-    constexpr int kLeft = 2;
-    Tile* at = map()->tile(node()->tile());
+    constexpr Side kLeft = Side::PreviousRow;
+    Cell* at = map()->cell(node()->cell);
     const int steps = int(random().in_range(16, 28));
     for (int i = 0; i < steps; ++i) {
-        Tile* const next = ports.neighbour(*map(), *at, kLeft);
-        if (!next || !next->info || !next->info->walkable()) break;
+        Cell* const next = map()->neighbour(at, kLeft);
+        if (!next || !next->state || !next->state->walkable) break;
         at = next;
     }
-    return map()->node(at->info->node());
+    return footpath(*map(), at->state->node);
 }
 
 // Something was put into the restaurant: a new way to the same place if it stands on the old one.
 void Person::avoid_obstacles() {
-    if (!sprite()) return;
-    const Locked lock(*game().figures_lock());
-    if (!is_moving() || sprite()->path_position() == -1) return;
-    auto& path = sprite()->path();
-    for (int i = sprite()->path_position(); Node* const n = path.at(i); ++i)
-        if (!map()->tile(n->tile())->info->walkable()) {
+    if (!figure()) return;
+    const Locked lock(game().figures_lock());
+    if (!is_moving() || figure()->path_position() == -1) return;
+    auto& path = figure()->path();
+    for (int i = figure()->path_position(); Node* const n = path.at(i); ++i)
+        if (!map()->cell(n->cell)->state->walkable) {
             turn_to(walk_end());
             return;
         }
 }
 // Would he be unable to finish his walk if something stood on these tiles?
 bool Person::loses_way(List& tiles) {
-    if (!sprite() || !is_moving() || sprite()->path_position() == -1) return false;
+    if (!figure() || !is_moving() || figure()->path_position() == -1) return false;
     auto& ports = people_ports();
     Node* const end = walk_end();
     for (int i = 0; i < tiles.count; ++i)
-        if (map()->node(tiles.at<Tile>(i)->info->node()) == end) return true;
-    ports.mark_walkable_nodes(*map());
-    ports.block_tiles(*map(), tiles, true);
+        if (footpath(*map(), tiles.at<Cell>(i)->state->node) == end) return true;
+    map()->close_isolated_nodes();
+    map()->block(tiles);
     const bool lost = !ports.is_reachable(*map(), node(), end);
-    ports.block_tiles(*map(), tiles, false);
-    ports.unmark_nodes(*map());
+    map()->unblock(tiles);
+    map()->open_nodes(Graph::Footpaths);
     return lost;
 }
 // Would he be locked in, now or at the end of his walk? Says no for somebody who neither walks nor plays a motion.
 bool Person::loses_exit(List& tiles) {
-    if (!sprite() || !is_moving()) return false;
+    if (!figure() || !is_moving()) return false;
     auto& ports = people_ports();
-    Node* const exit = ports.exit(*map());
-    ports.block_tiles(*map(), tiles, true);
+    Node* const exit = map()->random_exit();
+    map()->block(tiles);
     bool lost = !ports.is_reachable(*map(), node(), exit);
-    if (sprite()->path_position() != -1)
+    if (figure()->path_position() != -1)
         if (Node* const end = walk_end(); end != exit) lost |= !ports.is_reachable(*map(), end, exit);
-    ports.block_tiles(*map(), tiles, false);
+    map()->unblock(tiles);
     return lost;
 }
 
 // In front of a building, between its doors.
-void Person::walk_to_aim() { move(node(), people_ports().arrival_node(*aim())); }
+void Person::walk_to_aim() { move(node(), aim()->any_door()); }
 // A few nodes away from the home, never straight back.
 void Person::walk_about() {
-    Map& city = *game().city().map();
-    const Locked lock(*game().figures_lock());
+    Map& city = *game().own_city().map();
+    const Locked lock(game().figures_lock());
     LocalList choices;
-    Node* at = city.node(home()->node());
+    Node* at = footpath(city, home()->door());
     Node* before = at;
     constexpr int kSteps = 2;
     for (int i = 0; i < kSteps; ++i) {
         choices.clear();
-        for (int k = 0; k < Node::kNeighbours; ++k)
-            if (at->neighbour(k) != -1)
-                if (Node* const n = city.node(at->neighbour(k)); n != before) choices.add(n);
+        for (int k = 0; k < Node::kLinks; ++k)
+            if (at->links[k] != -1)
+                if (Node* const n = footpath(city, at->links[k]); n != before) choices.add(n);
         if (choices.count < 1) break;
         before = at;
         at = choices.at<Node>(int32_t(random().in_range(0, uint32_t(choices.count - 1))));
@@ -138,7 +137,7 @@ void Person::walk_about() {
 }
 void Person::stroll() {
     Node* const from = node();
-    Node* const to = people_ports().random_neighbour(*map(), from, sprite() ? sprite()->next_node().get() : nullptr);
+    Node* const to = map()->random_plain_node(Graph::Footpaths);
     if (is_moving()) turn_to(to);
     else move(from, to);
 }
@@ -147,37 +146,36 @@ void Person::stroll() {
 void Person::hide_in(Building* b) {
     if (hidden()) return;
     hidden() = true;
-    if (b) people_ports().enter_list(*b, *this);
-    if (map()) sprite()->flags() |= Sprite::kHidden;
+    if (b) b->enter(*this);
+    if (map()) figure()->flags() |= Figure::kHidden;
 }
 void Person::come_out_of(Building* b) {
     if (!hidden()) return;
-    if (b) people_ports().leave_list(*b, *this, false);
+    if (b) b->leave(*this, false);
     hidden() = false;
     building() = nullptr;
-    if (sprite()) sprite()->flags() &= uint8_t(~Sprite::kHidden);
+    if (figure()) figure()->flags() &= uint8_t(~Figure::kHidden);
 }
 void Person::go_to(Building& to, Errand e) {
     if (is(Role::Explosion)) return;
-    const Locked lock(*game().figures_lock());
-    Node* const door = map()->node(to.node());
+    const Locked lock(game().figures_lock());
+    Node* const door = footpath(*map(), to.door());
     errand() = e;
     destination() = door;
     if (building()) come_out_of(building().get());
     building() = &to;
-    if (to.type() == BuildingType::Pizzeria) pizzeria() = &to;
+    if (to.type() == BuildingType::Restaurant) pizzeria() = &to;
     else if (!has_plan()) wait_or_leave();
     else set_state(State::Travelling);
     if (is_fighter()) wait_or_leave();
     walk_to(door);
 }
 void Person::appear_at(Building& b, bool list_him) {
-    auto& ports = people_ports();
-    if (building()) ports.leave_list(*building(), *this, false);
-    Map& city = *game().city().map();
+    if (building()) building()->leave(*this, false);
+    Map& city = *game().own_city().map();
     building() = &b;
-    if (list_him) ports.enter_list(b, *this);
-    place_at(city.node(b.node()));
+    if (list_him) b.enter(*this);
+    place_at(footpath(city, b.door()));
 }
 void Person::settle_in(Building& b) {
     for (int zone = 0; zone < kTimeZones; ++zone) plan(zone) = &b;
@@ -185,7 +183,7 @@ void Person::settle_in(Building& b) {
     go_to(b, Errand::Report);
 }
 void Person::move_home(int building_type, Building* b) {
-    if (!b) b = people_ports().random_building(game().city(), BuildingType(building_type));
+    if (!b) b = people_ports().random_building(game().own_city(), BuildingType(building_type));
     home() = b;
     for (int zone = 0; zone < kTimeZones; ++zone) plan(zone) = b;
 }
@@ -255,12 +253,12 @@ void Person::look_for_pizzeria() {
     };
     if (n == 1 && !found()) {
         Building& b = *near.at<Building>(0);
-        if (b.type() == BuildingType::Pizzeria)
+        if (b.type() == BuildingType::Restaurant)
             if (Restaurant* const r = game().restaurant_in(b); r && likes(*this, *r)) visit(b);
     } else if (n > 1) { // he changes his mind for another company only
         Building& b = *ports.favourite(*this, near);
         if (likes(*this, *game().restaurant_in(b)) && (!found() || pizzeria()->company() != b.company())) visit(b);
     }
-    ports.delete_list(&near);
+    delete_list(&near);
 }
 } // namespace pc2::sim

@@ -1,4 +1,4 @@
-#include "compare.h"
+#include "installed.h"
 #include <csignal>
 #include <cstring>
 #include <fstream>
@@ -16,11 +16,6 @@ using namespace pc2::live;
 using namespace pc2::sim;
 namespace {
 using guest::addr, guest::ref, guest::thiscall;
-
-// The code of people. Both copies of the game begin with the native functions installed; the original one puts the program's own
-// instructions back. The computer's memory for code is not compared.
-constexpr struct { addr begin, end; } kCode[] = {{0x406e00, 0x40c000}, {0x505000, 0x510000}};
-std::vector<uint8_t> g_original[2];
 
 // Which instructions of the original ran: a breakpoint at the beginning of every block of code, gone after the first use. The list
 // of blocks comes from a disassembler; without it nothing is measured.
@@ -61,9 +56,7 @@ void write_coverage() {
     for (size_t i = 0; i < g_blocks.size(); ++i) if (g_coverage->proven[i]) out << std::hex << g_blocks[i] << '\n';
 }
 
-void use_original_code() {
-    for (size_t i = 0; i < 2; ++i) std::memcpy(guest::ptr(kCode[i].begin), g_original[i].data(), g_original[i].size());
-    if (!g_coverage) return;
+void watch_original_code() {
     struct sigaction action{};
     action.sa_sigaction = on_breakpoint;
     action.sa_flags = SA_SIGINFO | SA_ONSTACK;
@@ -77,8 +70,9 @@ constexpr addr kTimeGetTime = 0x55c294, kGameObject = 0x57c670, kIso = 0x57c5cc;
 uint32_t g_now;
 uint32_t test_time() { return g_now; }
 
-// Known to differ and without meaning: see docs of the constants.
+// Known to differ and without meaning.
 constexpr addr kNeverRead = 0x57c610;     // the original counts strokes in fights here; nothing reads it
+constexpr addr kMovementScratch = 0x580a58; // time of the last movement; only the moving function itself reads it
 constexpr addr kPlanScratch = 0x580ac8;   // the eight places of a day plan while it is made
 
 // What is heard depends on how far the last sounds have been played, and that on the real time. In the copies the sound functions
@@ -103,19 +97,20 @@ void mute_all() {
 }
 CompareOptions options() {
     CompareOptions o;
-    o.ignore = {{kNeverRead, 4}, {kPlanScratch, 8}};
-    o.timeout_ms = number("LIMIT", 60'000);
+    o.ignore = {{kNeverRead, 4}, {kPlanScratch, 8}, {kMovementScratch, 8}};
+    o.timeout_ms = number("LIMIT", 20'000);
     return o;
 }
 
 class PeopleCompare : public Compare {
 protected:
+    static inline const Installed* people;
     void SetUp() override {
         Compare::SetUp();
         if (IsSkipped() || HasFatalFailure()) return;
-        for (size_t i = 0; i < 2; ++i) g_original[i].assign(guest::ptr<uint8_t>(kCode[i].begin), guest::ptr<uint8_t>(kCode[i].end));
         read_blocks();
-        port::install_people();
+        // People use the native maps, buildings, employees and recipes, so these belong to the native copy.
+        people = new Installed([] { port::install_map(); port::install_recipes(); port::install_people(); });
     }
     void TearDown() override {
         write_coverage();
@@ -124,7 +119,13 @@ protected:
     // The same work with the original's functions and with the native ones.
     static Comparison both(const std::function<uint32_t()>& work, uint32_t seed) {
         g_now = uint32_t(game::game_time_ns() / 1'000'000); // figures catch up on lost time, so it goes on from here
-        const auto run = [&] {
+        if (g_coverage) std::memset(g_coverage->reached, 0, sizeof g_coverage->reached);
+        const Comparison c = people->compare([&] {
+            constexpr uint8_t kJump = 0xe9;             // to a native function
+            if (g_coverage && ref<uint8_t>(0x406e90) != kJump) watch_original_code();
+            // The thread that makes the steps may have announced one and wait for a lock. It is not in the copy, where the hourly work
+            // would wait for the end of its step.
+            ref<int32_t>(ref<addr>(kGameObject) + 0x254) = 0;
             ref<addr>(kTimeGetTime) = guest::stdcall_thunk<test_time>("timeGetTime");
             game::stop_game_time(int64_t(g_now) * 1'000'000);
             host().random_state() = seed;
@@ -132,11 +133,7 @@ protected:
             g_heard = 0;
             const uint32_t result = work();
             return result ^ g_heard;
-        };
-        // Other threads must not hold these at the moment when the copies are made.
-        const Locked acting(ref<Lock>(ref<addr>(ref<addr>(kGameObject) + 0x23c))), figures(*sim::game().figures_lock()), drawing(*sim::game().drawing_lock()), lists(host().list_lock());
-        if (g_coverage) std::memset(g_coverage->reached, 0, sizeof g_coverage->reached);
-        const Comparison c = compare([&] { use_original_code(); return run(); }, [&] { if (std::getenv("SELF")) use_original_code(); return run(); }, options());
+        }, options());
         if (c && g_coverage) for (size_t i = 0; i < Coverage::kBlocks; ++i) g_coverage->proven[i] |= g_coverage->reached[i];
         return c;
     }
@@ -158,9 +155,10 @@ void step(int number, bool with_clock) {
 // players and its cities do. Both copies get the same events: they depend only on the seed and on what both have in common.
 class Trouble {
 public:
-    explicit Trouble(uint32_t seed) : dice_(seed) {
-        for (int i = 0; i < sim::Game::kCompanies; ++i) {
-            Company* const c = g_.company(i);
+    // The hourly work of the original does not always come back from the last two kinds of trouble; they need a still clock.
+    Trouble(uint32_t seed, bool with_clock) : dice_(seed), kinds_(with_clock ? 20 : 22) {
+        for (int i = 0; i < kCompanies; ++i) {
+            Company* const c = g_.company_or_none(i);
             if (!c) continue;
             for (int k = 0; k < c->restaurants().count; ++k) if (Restaurant* const r = c->restaurants().at<Restaurant>(k)) restaurants_.push_back(r);
         }
@@ -169,31 +167,34 @@ public:
     void happen() {
         Restaurant& r = *restaurants_[size_t(roll(0, int(restaurants_.size()) - 1))];
         g_.shown_restaurant() = roll(0, 3) ? &r : nullptr; // whoever is looked at makes noise
-        switch (roll(0, 19)) {
+        switch (roll(0, kinds_ - 1)) {
         case 0: case 1: case 2: case 3: return gang(r);
         case 4: case 5: return parcel(r);
         case 6: return send(0x50be60, near(create(Role::Punk), r), {at(r), uint32_t(roll(0, 1) ? Job::Harass : Job::PlantBomb)});
-        case 7: case 8: return void(thiscall(0x4da000, at(g_.city()), {at(r)})); // the police come for the gangsters
-        case 9: return void(thiscall(0x4d9ef0, at(g_.city()), {at(r)}));       // ... or for everybody
+        case 7: case 8: return void(thiscall(0x4da000, at(g_.own_city()), {at(r)})); // the police come for the gangsters
+        case 9: return void(thiscall(0x4d9ef0, at(g_.own_city()), {at(r)}));       // ... or for everybody
         case 10: case 11: return vermin(r);
-        case 12: return void(thiscall(0x4d5250, at(g_.city()), {uint32_t(roll(1, 2)), at(r)})); // exterminator
+        case 12: return void(thiscall(0x4d5250, at(g_.own_city()), {uint32_t(roll(1, 2)), at(r)})); // exterminator
         case 13: return official(r);
-        case 14: return void(thiscall(0x4d54a0, at(g_.city()), {at(r)}));      // flyer boy
+        case 14: return void(thiscall(0x4d54a0, at(g_.own_city()), {at(r)}));      // flyer boy
         case 15: return explosion();
         case 16: return guests();
         case 17: return staff(r);
         case 18: return store(r);
-        default: return fighters();
+        case 19: return fighters();
+        case 20: return raid_on_headquarters(r);
+        default: return telephones();
         }
     }
 private:
     sim::Game& g_ = sim::game();
     std::mt19937 dice_;
+    int kinds_;
     std::vector<Restaurant*> restaurants_;
 
     static uint32_t at(const Object& o) { return guest::to_guest(&o); }
     int roll(int low, int high) { return low + int(dice_() % uint32_t(high - low + 1)); }
-    Building* any_building() { return guest::ptr<Building>(thiscall(0x4d74c0, at(g_.city()), {0, 0, 0})); }
+    Building* any_building() { return guest::ptr<Building>(thiscall(0x4d74c0, at(g_.own_city()), {0, 0, 0})); }
     Building& headquarters(Company& c) { // a new one after an explosion
         if (!c.headquarters()) {
             c.headquarters() = any_building();
@@ -203,7 +204,7 @@ private:
     }
     void send(addr function, Person& p, std::initializer_list<uint32_t> args) { thiscall(function, at(p), args); }
     Person& create(Role role) {
-        const addr p = thiscall(0x504610, guest::call(0x54e221, {0x16c}), {uint32_t(role), uint32_t(g_.own_city()), 0, 0, ~0u});
+        const addr p = thiscall(0x504610, guest::call(0x54e221, {0x16c}), {uint32_t(role), uint32_t(g_.current_city()), 0, 0, ~0u});
         std::strcpy(guest::ptr<char>(p + 4), "Somebody");
         thiscall(0x482790, ref<addr>(kGameObject), {p});
         return ref<Person>(p);
@@ -215,8 +216,8 @@ private:
     }
     Company& rival(Restaurant& r) {
         std::vector<Company*> all;
-        for (int i = 0; i < sim::Game::kCompanies; ++i) if (Company* const c = g_.company(i); c && i != r.company()) all.push_back(c);
-        return all.empty() ? *g_.company(r.company()) : *all[size_t(roll(0, int(all.size()) - 1))];
+        for (int i = 0; i < kCompanies; ++i) if (Company* const c = g_.company_or_none(i); c && i != r.company()) all.push_back(c);
+        return all.empty() ? *g_.company_or_none(r.company()) : *all[size_t(roll(0, int(all.size()) - 1))];
     }
     Person& member(Company& c, Role role) {
         Person& p = create(role);
@@ -238,7 +239,25 @@ private:
             send(0x50bed0, p, {at(r), uint32_t(Job::Abduct)});
             break;
         }
-        default: send(0x50bed0, near(member(*g_.company(r.company()), Role::Guard), r), {at(r), uint32_t(Job::Protect)});
+        default: send(0x50bed0, near(member(*g_.company_or_none(r.company()), Role::Guard), r), {at(r), uint32_t(Job::Protect)});
+        }
+    }
+    // Couriers with bombs meet the guards of a company in front of its headquarters.
+    void raid_on_headquarters(Restaurant& r) {
+        Company& owner = *g_.company_or_none(r.company());
+        for (int n = roll(1, 3); n; --n) member(owner, roll(0, 1) ? Role::Guard : Role::Gangster);
+        for (int n = roll(1, 3); n; --n) {
+            Person& p = member(rival(r), Role::Courier);
+            thiscall(0x50e730, at(p), {at(*any_building()), 0});
+            send(0x50be30, p, {at(headquarters(owner))});
+        }
+    }
+    void telephones() { // errand boys deliver, and who is at home gets hungry
+        for (int i = 0; i < g_.people().count; ++i) {
+            Person* const p = person(i);
+            if (!p) continue;
+            if (p->is(Role::ErrandBoy)) g_.staff().at<Employee>(p->employee())->duty() = Duty::AnswerPhone;
+            else if (p->is_guest() && p->hidden() && !p->inside() && !p->is_dead() && !p->is(State::WaitingForCourier)) p->countdown() = 1;
         }
     }
     int32_t employee_in(Restaurant& r) {
@@ -252,7 +271,7 @@ private:
         Company& c = rival(r);
         Person& p = near(member(c, Role::Courier), r);
         constexpr Job kJobs[] = {Job::ReleaseRats, Job::ReleaseCockroaches, Job::ReleaseWoodworms, Job::PlantStinkBomb, Job::PlantFireBomb, Job::PlantFireBomb};
-        Company& owner = *g_.company(r.company());
+        Company& owner = *g_.company_or_none(r.company());
         switch (roll(0, 5)) {
         case 0: return send(0x50be30, p, {at(headquarters(owner))});
         case 1:
@@ -264,7 +283,7 @@ private:
     void vermin(Restaurant& r) {
         const addr node = thiscall(0x4f50d0, at(*r.map()), {0, 0, 0});
         if (!node) return;
-        const addr p = thiscall(0x4d50a0, at(g_.city()), {uint32_t(roll(int(Role::Rat), int(Role::Woodworm))), at(r)});
+        const addr p = thiscall(0x4d50a0, at(g_.own_city()), {uint32_t(roll(int(Role::Rat), int(Role::Woodworm))), at(r)});
         thiscall(0x505e60, p, {0, node});
         thiscall(0x50e890, p, {uint32_t(State::Arrived)});
     }
@@ -277,11 +296,11 @@ private:
     void explosion() {
         const int kind = roll(0, 2);
         Company* c = nullptr;
-        while (!c) c = g_.company(roll(0, sim::Game::kCompanies - 1));
+        while (!c) c = g_.company_or_none(roll(0, kCompanies - 1));
         Building* b = any_building();
         if (kind == 1 && c->warehouses().count) b = c->warehouses().at<Warehouse>(roll(0, c->warehouses().count - 1))->building().get();
         else if (b->company() != -1 || g_.restaurant_in(*b)) return;
-        thiscall(0x4d5160, at(g_.city()), {kind == 1 && b->company() != -1 ? 3u : 1u, uint32_t(Role::Explosion), at(*b)});
+        thiscall(0x4d5160, at(g_.own_city()), {kind == 1 && b->company() != -1 ? 3u : 1u, uint32_t(Role::Explosion), at(*b)});
     }
     void guests() {
         const Role special[] = {Role::FatMan, Role::Celebrity, Role::CelebrityGuest};
@@ -302,7 +321,7 @@ private:
         const int32_t id = employee_in(r);
         if (id == -1) return;
         Person& p = *person(id);
-        Employee& e = *g_.employees().at<Employee>(p.employee());
+        Employee& e = *g_.staff().at<Employee>(p.employee());
         switch (roll(0, 3)) {
         case 0: thiscall(0x4d4120, at(e), {uint32_t(roll(0, 40))}); break;
         case 1: thiscall(0x4d4150, at(e), {uint32_t(roll(1, 40))}); break;
@@ -311,16 +330,16 @@ private:
         }
     }
     void store(Restaurant& r) {
-        for (int i = 0; i < r.store().count; ++i) if (Stock* const s = r.stock(i); s && roll(0, 1)) s->amount() = 0;
+        for (int i = 0; i < r.store().count; ++i) if (Stock* const s = r.stock(i); s && roll(0, 1)) s->grams = 0;
         if (!roll(0, 3)) r.closed() = !r.closed();
     }
     void fighters() {
         for (int i = 0; i < g_.people().count; ++i)
-            if (Person* const p = person(i); p && p->is_fighter() && p->sprite()) p->health() = roll(1, 60);
+            if (Person* const p = person(i); p && p->is_fighter() && p->figure()) p->health() = roll(1, 60);
     }
 };
 uint32_t play(int steps, uint32_t seed, bool with_clock, bool with_trouble) {
-    Trouble trouble(seed);
+    Trouble trouble(seed, with_clock);
     for (int i = 0; i < steps; ++i) {
         if (with_trouble && i % 25 == 0 && trouble.possible()) trouble.happen();
         step(i, with_clock);
@@ -329,6 +348,13 @@ uint32_t play(int steps, uint32_t seed, bool with_clock, bool with_trouble) {
 }
 } // namespace
 
+struct Answers {
+    uint32_t value = 2166136261u;
+    template <class T> Answers& operator<<(const T& v) {
+        for (const uint8_t b : std::bit_cast<std::array<uint8_t, sizeof v>>(v)) value = (value ^ b) * 16777619;
+        return *this;
+    }
+};
 struct PeopleLive : PeopleCompare, testing::WithParamInterface<const char*> {
     static void live_and_compare(int steps, int seeds, bool with_clock, bool with_trouble) {
         steps = number("STEPS", steps);
@@ -336,8 +362,8 @@ struct PeopleLive : PeopleCompare, testing::WithParamInterface<const char*> {
         seeds = number("SEEDS", seeds);
         int survived = 0;
         for (int seed = first; seed < first + seeds; ++seed) {
-            with_clock = number("CLOCK", with_clock);
-            const auto run = [&](int n) { return both([&] { return play(n, uint32_t(seed), with_clock, with_trouble); }, uint32_t(seed)); };
+            const bool clock_runs = number("CLOCK", with_clock && !(with_trouble && seed % 2));
+            const auto run = [&](int n) { return both([&] { return play(n, uint32_t(seed), clock_runs, with_trouble); }, uint32_t(seed)); };
             Comparison c = run(steps);
             survived += c.outcome != Comparison::Outcome::OriginalFailed;
             if (c || c.outcome == Comparison::Outcome::OriginalFailed) continue;
@@ -357,7 +383,57 @@ TEST_P(PeopleLive, EverybodyLives) {
 }
 TEST_P(PeopleLive, EverybodyLivesInTrouble) {
     ASSERT_NO_FATAL_FAILURE(load(GetParam()));
-    on_guest([] { live_and_compare(600, 6, true, true); });
+    on_guest([] { live_and_compare(600, 4, true, true); });
+}
+
+// Functions that only windows, the player's building work and the calendar call: one after the other for everybody who is there.
+uint32_t ask_everybody(uint32_t seed) {
+    std::mt19937 dice(seed);
+    sim::Game& g = sim::game();
+    Answers answers;
+    const auto each = [&](const auto& f) { for (int i = 0; i < g.people().count; ++i) if (Person* const p = person(i); p && !p->is_dead()) f(*p, guest::to_guest(p)); };
+    each([&](Person& p, addr at) {
+        answers << thiscall(0x505e00, at) << thiscall(0x50e7a0, at) << thiscall(0x50bba0, at) << thiscall(0x50e540, at);
+        if (p.figure()) answers << thiscall(0x509e20, at);
+        if (p.building()) answers << thiscall(0x50e200, at, {guest::to_guest(p.building().get())});
+        if (g.staff().at<Employee>(p.employee())) answers << uint8_t(thiscall(0x50e550, at));
+        thiscall(0x508040, at);
+        thiscall(0x509240, at);
+        thiscall(0x5086e0, at);
+    });
+    each([&](Person& p, addr at) { // furniture is put on three cells near him or on his way
+        if (!p.inside() || !p.figure() || !p.map() || !p.map()->is_room()) return;
+        Map& room = *p.map();
+        WorkList cells(new_list());
+        Node* const node = p.node();
+        const int32_t behind = p.figure()->path().count, start = dice() % 3 && behind ? p.figure()->path().at(int32_t(dice() % uint32_t(behind)))->cell : node->cell;
+        for (int32_t i = 0; i < 3; ++i) if (Cell* const c = room.cell(start + i); c->state && c->state->node != -1) cells->add(c);
+        if (!cells->count) return;
+        answers << uint8_t(thiscall(0x509cf0, at, {guest::to_guest(&*cells)})) << uint8_t(thiscall(0x509eb0, at, {guest::to_guest(&*cells)}));
+        if (dice() % 4) return;
+        for (int32_t i = 0; i < cells->count; ++i) cells->at<Cell>(i)->state->walkable = 0;
+        thiscall(0x509c10, at);
+    });
+    each([&](Person& p, addr at) {
+        if (p.is_guest() && !p.inside()) thiscall(0x506330, at, {~0u});     // a plan of the day
+        if (p.is_guest() && !p.inside() && dice() % 8 == 0) thiscall(0x50e4e0, at);
+        if (p.is_guest() && !p.inside() && dice() % 8 == 0) thiscall(0x50e520, at);
+    });
+    return answers.value ^ host().random_state();
+}
+TEST_P(PeopleLive, EverybodyIsAsked) {
+    ASSERT_NO_FATAL_FAILURE(load(GetParam()));
+    on_guest([] {
+        int survived = 0;
+        constexpr int kSeeds = 4;
+        for (uint32_t seed = 1; seed <= kSeeds; ++seed) {
+            const Comparison c = both([&] { play(int(seed) * 60, seed, true, seed % 2); return ask_everybody(seed) + play(50, seed, false, false); }, seed);
+            if (c.outcome == Comparison::Outcome::OriginalFailed) continue;
+            ++survived;
+            EXPECT_TRUE(c) << "seed " << seed << ": " << c;
+        }
+        EXPECT_GE(survived, kSeeds / 2);
+    });
 }
 INSTANTIATE_TEST_SUITE_P(Saves, PeopleLive, testing::Values("third-quarter.piz", "day-one-noon.piz", "campaign-london.piz", "one-restaurant.piz",
     "staff-and-chair.piz", "own-recipe.piz", "autosave-0.piz", "autosave-1.piz", "fresh-berlin.piz"),

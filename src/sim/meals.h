@@ -8,7 +8,7 @@ struct Order;
 int order_pizza(Person&, Building&);
 int rate_pizza(Person&, Building&, Order&, bool by_quality);    // 0..100
 void rate_restaurant(Person&, Restaurant&, int rating);         // changes his opinion of the company
-Tile* clear_plate(Person&);                                     // in front of him; the table, or nullptr
+Cell* clear_plate(Person&);                                     // in front of him; the table, or nullptr
 void guest_waits(Person&, int phase);                           // counts down his patience
 void disgust_guests(Person& by, Restaurant&);
 void hand_back_orders(Person& waiter, Restaurant&);             // to the kitchen

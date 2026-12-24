@@ -18,6 +18,7 @@ struct Company : Object {
     int32_t& attacks() { return field<int32_t>(0x88); }
     int32_t& kills() { return field<int32_t>(0x8c); }
     int32_t& attacks_foiled() { return field<int32_t>(0x90); }
+    List& recipes() { return field<List>(0x110); }
     List& restaurants() { return field<List>(0x148); }
     List& warehouses() { return field<List>(0x180); }
     Ptr<Building>& headquarters() { return field<Ptr<Building>>(0x1d8); }

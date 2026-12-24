@@ -18,7 +18,7 @@ void send_bomber(Person&, Building&, Job);                      // BlowUpHeadqua
 void send_to_restaurant(Person&, Restaurant&, Job);
 void send_armed(Person&, Restaurant&, Job);
 
-enum class StaffProblem : uint8_t { None = 0, Exhausted = 1, Ill = 2, InTraining = 3, Unmotivated = 4, DeliversPizza = 7 };
+enum class StaffProblem : uint8_t { None = 0, Exhausted = 1, InTraining = 2, InTreatment = 3, Unmotivated = 4, DeliversPizza = 7 };
 StaffProblem staff_problem(Person&);                            // of the player's own employees
 bool can_be_deleted(Person&);                                  // takes the dead off the lists of buildings
 } // namespace pc2::sim
