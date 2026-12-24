@@ -47,6 +47,10 @@ all memory of the game. Load a save with `load("third-quarter.piz")` for a rich 
 Choose inputs from the state itself, for example every company, house or person, and also the odd ones: empty lists, limits, negative
 numbers. Functions with random draws need many runs with different seeds. A test must fail when the native function does nothing.
 
+`compare()` does not notice a wrong number of argument bytes; `compare_installed` checks that for all replaced functions. Before a comparison in a running
+game, take the locks of the game (`tests/port/installed.h`, `map_objects.h`), or a copy may wait for ever for a lock that another thread held.
+Fields that the original never sets are found by `unset_fields()`.
+
 Ignoring memory needs a reason in the test. Functions that post to other threads or call the system may need a recorder
 (`Compare::replace`). A function counts as **proven** only if such a test ran it. "Read from the machine code" is a
 different, weaker state and is reported as such.
