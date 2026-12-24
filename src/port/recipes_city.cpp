@@ -92,8 +92,7 @@ struct CarAdapter final : sim::CarPorts {
     void claim_road(sim::Map& m, sim::Node& n, sim::Figure& f) override { thiscall(0x4f5d40, at(m), {at(n), at(f)}); }
     void find_way(sim::Map& m, sim::Figure& f, sim::Node& from, sim::Node& to) override { thiscall(0x4f1ab0, at(m), {0, at(f), at(from), at(to)}); }
     void start(sim::Map& m, sim::Figure& f) override {
-        const uint32_t now = call(ref<addr>(0x55c294));         // timeGetTime
-        thiscall(0x4f21e0, at(m), {at(f), now});
+        thiscall(0x4f21e0, at(m), {at(f), game_ms()});
     }
 } g_cars;
 

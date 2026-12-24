@@ -3,6 +3,7 @@
 // of the part are in place. So arguments, results and the calls between functions are tested as well.
 #include "compare.h"
 #include <cstring>
+#include <optional>
 #include "port/guest_io.h"
 #include "port/replacement.h"
 #include "sim/game.h"
@@ -25,7 +26,11 @@ public:
     void use() const { for (const auto& c : changes_) guest::ref<uint8_t>(c.at) = c.value; }
     Comparison compare(const std::function<uint32_t()>& run, const CompareOptions& o = {}) const {
         // No other thread may be inside these when the copies start: they would wait for ever.
-        const sim::Locked map(sim::game().map_lock()), people(sim::game().people_lock());
+        std::optional<sim::Locked> map, people;
+        if (guest::ref<guest::addr>(0x57c670)) {                         // not in the main menu
+            map.emplace(sim::game().map_lock());
+            people.emplace(sim::game().people_lock());
+        }
         return live::compare(run, [&] { use(); return run(); }, o);
     }
 private:

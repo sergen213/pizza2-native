@@ -9,4 +9,9 @@ std::span<const Replacement> city_functions();
 void set_employee_ports();
 void set_building_ports();
 void set_city_ports();
+std::span<const Replacement> system_functions();
+void set_system_ports();
+// The time that the game speed scales. Comparisons replace it.
+extern uint32_t (*game_ms)();
+extern void (*wait_game_ms)(uint32_t event, uint32_t ms);
 } // namespace pc2::port

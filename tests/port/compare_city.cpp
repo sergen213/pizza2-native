@@ -27,6 +27,7 @@ protected:
         city = to_guest(sim::game().city(sim::game().current_city()));
     }
     static void install() {
+        port::game_ms = [] { return guest::call(ref<addr>(0x55c294)); };
         port::set_employee_ports(); port::set_building_ports(); port::set_city_ports();
         install_all(port::employee_functions()); install_all(port::building_functions()); install_all(port::city_functions());
     }

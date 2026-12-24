@@ -136,6 +136,7 @@ TEST_F(RecipeCompare, Ratings) {
         const Installed native(port::install_recipes);
         const auto judge = [&](Hash& h, addr r) {
             for (int company = 0; company < 3; ++company) thiscall(kRate, r, {uint32_t(company)});
+            thiscall(0x50fec0, r);
             h.add_bytes(ptr(r), 0x30c);
             for (const addr place : restaurants) {
                 for (int g = -1; g < 9; ++g) for (const float price : {0.f, 0.8f, 4.5f, 7.25f, 12.f, 60.f}) {
