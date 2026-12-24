@@ -1,16 +1,16 @@
 #include "sim/car.h"
-#include <algorithm>
 #include "sim/city.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/lock.h"
+#include "sim/map_ports.h"
 
 namespace pc2::sim {
 namespace {
-CarPorts* g_ports = nullptr;
-constexpr int32_t kWheelsX = 160, kWheelsY = 208;       // in the picture
+constexpr int32_t kCarPictures = 2;                     // kind of figures in the library; the lights follow the models
+SpriteLibrary& library() { return map_ports().library(); }
 }
-void set_car_ports(CarPorts& p) { g_ports = &p; }
+AnimationSet* Car::light_set() { return library().people(kCarPictures, kModels + model()).get(); }
 
 void Car::create(City& c) {
     vtable() = host().vtable(Class::Car);
@@ -19,14 +19,13 @@ void Car::create(City& c) {
     create_figure();
 }
 void Car::create_figure() {
-    constexpr int32_t kNodes = 60;
     auto& f = *static_cast<Figure*>(host().allocate(Figure::kBytes));
-    f.path() = {static_cast<Ptr<Node>*>(host().allocate(kNodes * sizeof(Ptr<Node>))), 0, kNodes};
+    f.path().create();
     figure() = &f;
-    f.animations() = g_ports->pictures(model());
-    if (f.animations()) f.animation() = g_ports->add_animation(*f.animations());
-    AnimationSet* const light = g_ports->lights(model());
-    lights() = light ? g_ports->add_animation(*light) : kNone;
+    f.animations() = library().people(kCarPictures, model());
+    if (f.animations()) f.animation() = f.animations()->add(kNone);
+    AnimationSet* const light = light_set();
+    lights() = light ? light->add(kNone) : kNone;
     f.person() = Figure::kCar;
     f.field_08() = f.field_0a() = 0xffff;
     f.next_on_cell() = f.next() = nullptr;
@@ -34,8 +33,9 @@ void Car::create_figure() {
     f.sequence() = f.first_sequence() = 0;
     f.field_10() = 0;
     f.node() = f.previous_node() = nullptr;
-    std::fill_n(f.cells(), Figure::kCells, kNone);
-    g_ports->add_figure(*map(), f);
+    for (int32_t* const number : {&f.cell(), &f.next_cell(), &f.awaited_cell(), &f.awaited_next_cell(), &f.waiting_side(), &f.claimed_cell(), &f.claimed_next_cell(), &f.blocked_cell(),
+                                  &f.blocked_next_cell(), &f.times_waited()}) *number = kNone;
+    map()->add_figure(f);
     f.drawn() = {0xffff, 0xffff, -1, -1};
     f.field_74() = 0;
     f.car() = this;
@@ -43,59 +43,60 @@ void Car::create_figure() {
 void Car::destroy() {
     vtable() = host().vtable(Class::Car);
     Figure* const f = figure().get();
-    if (f->animations()) g_ports->remove_animation(*f->animations(), f->animation());
-    if (f->path().nodes) host().release(f->path().nodes.get());
+    if (f->animations()) f->animations()->remove(f->animation());
+    f->path().destroy();
     host().release(f);
-    if (lights() != kNone) g_ports->remove_animation(*g_ports->lights(model()), lights());
+    if (lights() != kNone) light_set()->remove(lights());
 }
 void Car::save(Writer& w) {
-    w.put(g_ports->number_of(*map()));
+    w.put(library().maps().id_of(address_of(map().get())));
     w.put(model());
-    g_ports->save_figure(*map(), w, *figure());
+    map()->save_figure(w, *figure());
 }
 void Car::load(Reader& r) {
     vtable() = host().vtable(Class::Car);
-    map() = g_ports->map(r.get<int32_t>());
+    auto number = r.get<int32_t>();
+    library().maps().to_position(number);
+    map() = library().maps().at<Map>(number);
     r.get(model());
     create_figure();
-    g_ports->load_figure(*map(), r, *figure());
+    map()->load_figure(r, *figure());
 }
-uint8_t Car::moves() { return figure() ? g_ports->animation_runs(*figure()->animations(), figure()->animation()) : 0; }
 
 void Car::put_at(Node& n) {
-    g_ports->move_animation(*figure()->animations(), figure()->animation(), n.x - kWheelsX, n.y - kWheelsY);
+    figure()->animations()->set_position(figure()->animation(), n.x - Map::kWheelsX, n.y - Map::kWheelsY);
     figure()->node() = &n;
 }
 void Car::put_somewhere() {
     Node* n;
-    do n = g_ports->random_road_node(*map()); while (!g_ports->is_free_road(*map(), *n));
-    g_ports->claim_road(*map(), *n, *figure());
+    do n = map()->random_node(Graph::Roads); while (!map()->car_can_start(*n));
+    map()->claim_start(*n, *figure());
     put_at(*n);
 }
 void Car::move_somewhere() {
     forget_picture();
     Figure& f = *figure();
     if (f.path_position() != Figure::kNoPath) {
-        g_ports->stop_animation(*f.animations(), f.animation());
-        f.path().count = 0;
+        f.stop();
+        f.path().clear();
         f.path_position() = Figure::kNoPath;
     }
     put_somewhere();
 }
 // Has the place redrawn where the car was. The rectangle stays in the coordinates of the screen; the next drawing replaces it.
 void Car::forget_picture() {
-    const Locked figures(game().map_lock());
+    const Locked figures(game().figures_lock());
     if (!figure()) return;
     Rect& r = figure()->drawn();
     r = {r.left - map()->view_x(), r.top - map()->view_y(), r.right - map()->view_x(), r.bottom - map()->view_y()};
-    g_ports->redraw_screen(r);
+    map_ports().changed_area().add(r);
 }
 void Car::drive(Node& from, Node& to) {
-    g_ports->find_way(*map(), *figure(), from, to);
-    g_ports->start(*map(), *figure());
+    map()->plan_path(Graph::Roads, *figure(), from, to);
+    map()->move_figure(*figure(), map_ports().game_ms());
 }
 void Car::drive_somewhere() {
     Node& from = *figure()->node();
-    drive(from, *g_ports->random_road_node(*map()));
+    drive(from, *map()->random_node(Graph::Roads));
 }
 } // namespace pc2::sim

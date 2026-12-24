@@ -4,7 +4,6 @@
 #include "sim/city.h"
 #include "sim/company.h"
 #include "sim/game.h"
-#include "sim/host.h"
 #include "sim/restaurant.h"
 
 using namespace pc2;
@@ -27,7 +26,6 @@ protected:
         city = to_guest(sim::game().city(sim::game().current_city()));
     }
     static void install() {
-        port::game_ms = [] { return guest::call(ref<addr>(0x55c294)); };
         port::set_employee_ports(); port::set_building_ports(); port::set_city_ports();
         install_all(port::employee_functions()); install_all(port::building_functions()); install_all(port::city_functions());
     }
@@ -95,7 +93,6 @@ TEST_F(CityCompare, Cars) {
         const Installed native(install);
         auto& cars = sim::game().cars();
         ASSERT_GE(cars.count, 10);
-        sim::host().enter(&ref<sim::City>(city).map()->field<uint32_t>(0xc0)); // the search for ways: see Installed::compare
         for (uint32_t round = 0; round < 6; ++round) {
             const Comparison c = native.compare([&] {
                 seed(round * 7 + 2);

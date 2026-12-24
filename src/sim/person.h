@@ -3,6 +3,8 @@
 
 namespace pc2::sim {
 struct Building;
+struct Figure;
+struct Map;
 // What somebody is, named as in the game's texts. Only those that this part mentions.
 enum class Role : int32_t {
     Official = 0x0a, FatMan = 0x0b, Supplier = 0x0c, Policeman = 0x0d, Cleaner = 0x0e, Celebrity = 0x0f, JobSeeker = 0x10, Punk = 0x16, Guard = 0x17, Mayor = 0x18,
@@ -36,6 +38,8 @@ struct Person : Object {
     Ptr<Building>& building() { return field<Ptr<Building>>(0xfc); }
     int32_t& target() { return field<int32_t>(0x8c); }          // piece of furniture, person or company
     int32_t& counter() { return field<int32_t>(0x98); }
+    Ptr<Map>& map() { return field<Ptr<Map>>(0xc4); }
+    Ptr<Figure>& figure() { return field<Ptr<Figure>>(0xc8); }
     Ptr<Building>& home() { return field<Ptr<Building>>(0xcc); }
     int32_t& condition() { return field<int32_t>(0x108); }
     static constexpr int32_t kLeaving = 11;                     // his work is done

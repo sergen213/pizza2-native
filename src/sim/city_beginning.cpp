@@ -64,9 +64,9 @@ void City::create(char* file_name) {
 void City::create_buildings() {
     if (!map()) return;
     Map& m = *map();
-    int32_t start_x = 0, start_y = 0;           // the view begins at the special building
-    for (int32_t number = 0; number < m.columns() * m.rows(); ++number) {
-        Cell& c = m.cells()[number];
+    Point start{0, 0};                          // the view begins at the special building
+    for (int32_t number = 0; number < m.cell_count(); ++number) {
+        Cell& c = *m.cell(number);
         if (!c.state) continue;
         const int32_t sprite = c.state->object.sprite;
         const BuildingType type = sprite < 0 ? BuildingType::Any : type_by_sprite(sprite);
@@ -79,22 +79,17 @@ void City::create_buildings() {
         b.place() = uint16_t(c.state->number);
         b.city() = this->number();
         b.set_price();
-        const auto middle_x = [&](const Cell& at) { return at.x + (m.cell_width() >> 1); };
-        const auto middle_y = [&](const Cell& at) { return at.y + (m.cell_height() >> 1) + m.cell_height(); };
-        if (type == BuildingType::SpecialBuilding) {
-            start_x = middle_x(c);
-            start_y = middle_y(c);
-        }
+        if (type == BuildingType::SpecialBuilding) start = m.middle(c);
         if (b.facing() != kNone) {
             const bool on_its_place = type == BuildingType::UndergroundStation || type == BuildingType::Playground || type == BuildingType::Pavilion;
-            const Cell& before = on_its_place ? c : *city_ports().neighbour(m, c, b.facing());
-            b.set_door(*city_ports().door_node(m, middle_x(before) - m.view_x(), middle_y(before) - m.view_y(), b.facing()));
-            city_ports().add_nodes_near(m, b.more_doors(), *m.footpath(b.door()), 10, 250);
+            const Point before = m.middle(on_its_place ? c : *m.neighbour(&c, Side(b.facing())));
+            b.set_door(*m.connect_door(before.x - m.view_x(), before.y - m.view_y(), b.facing()));
+            m.nodes_near(b.more_doors(), *m.node(Graph::Footpaths, b.door()), 10, 250);
         }
         if (type == BuildingType::Poster) b.create_advertising(3);
         buildings().add(&b);
     }
-    city_ports().centre_view(m, start_x, start_y);
+    city_ports().centre_view(m, start.x, start.y);
 }
 
 void City::populate(int32_t count, int32_t gangsters) {
@@ -157,7 +152,8 @@ Person* City::start_explosion(int32_t kind, Building& b) {
     Person& p = new_person(Role::Explosion, number());
     arrive(p, "Bang!!");
     Map& shown = *game().city(game().current_city())->map();
-    city_ports().put_at(p, b.middle_x(shown), b.middle_y(shown));
+    const Point at = b.middle(shown);
+    city_ports().put_at(p, at.x, at.y);
     city_ports().set_state(p, State::Arrived);
     p.home() = &b;
     p.counter() = 6;
@@ -175,11 +171,11 @@ bool City::send_exterminator(int32_t kind, Restaurant& r) {
     return true;
 }
 void City::send_cleaner(Restaurant& r) {
-    const Locked map(game().map_lock()), people(game().people_lock());
+    const Locked map(game().figures_lock()), people(game().drawing_lock());
     Person& p = new_person(Role::Cleaner, number(), 0, &r);
     arrive(p, (std::string(city_ports().text(CityText::Cleaner)) + ' ' + r.name()).c_str());
     r.building()->enter(p);
-    city_ports().put_at_entrance(p, *r.room());
+    city_ports().put_at(p, *r.map()->random_entrance());
     city_ports().set_state(p, State::Deciding);
     city_ports().set_motion(p, kStanding);
     city_ports().stop_motion(p);
@@ -193,7 +189,7 @@ void City::send_flyer_boy(Restaurant& r) {
     city_ports().walk_about(p);
 }
 void City::call_flyer_boy_home(Restaurant& r) {
-    const Locked figures(game().map_lock());
+    const Locked figures(game().figures_lock());
     List& people = game().people();
     for (int32_t i = 0; i < people.count; ++i) {
         Person& p = *people.at<Person>(i);

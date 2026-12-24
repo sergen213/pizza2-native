@@ -127,7 +127,7 @@ void Employee::set_duty(Duty d) {
     duty() = d;
     Person* const p = person();
     if (!p) return;
-    const Locked figures(game().map_lock());
+    const Locked figures(game().figures_lock());
     g_ports->set_bubble(*p, d == Duty::AnswerPhone ? Bubble::OnThePhone : Bubble::FetchesStock);
 }
 

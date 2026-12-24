@@ -75,8 +75,7 @@ struct Building : Object {
     City* home();
     int32_t x();                                                    // the middle, on the map
     int32_t y();
-    int32_t middle_x(Map& m) { return cell(m)->x + (m.cell_width() >> 1); }
-    int32_t middle_y(Map& m) { return cell(m)->y + (m.cell_height() >> 1) + m.cell_height(); }
+    Point middle(Map& m) { return m.middle(*cell(m)); }
     void set_area(Map&, Cell&);
     void update_lights(Map&);
     Node* any_door();
@@ -102,12 +101,11 @@ struct Building : Object {
     bool has_signs(Map&, int32_t signs);
     void set_phone_progress(Map&, uint8_t);
 private:
-    Cell* cell(Map& m) { return &m.cells()[place()]; }
+    Cell* cell(Map& m) { return m.cell(place()); }
 };
 
 class BuildingPorts {
 public:
-    virtual int32_t number_of(Map&) = 0;
     virtual Advertising* new_advertising(int32_t) = 0;
     virtual Advertising* load_advertising(Reader&) = 0;
     virtual void save_advertising(Advertising&, Writer&) = 0;
@@ -117,12 +115,7 @@ public:
     virtual void show_company_sign(City&, Building&, Company&, bool on) = 0;
     virtual void light(Map&, int32_t place, uint8_t lights) = 0;    // 1: nobody is inside, 2: somebody
     virtual void redraw(Map&, Cell&) = 0;
-    virtual void redraw(Map&, const Rect&) = 0;
-    virtual void drop_animations(Map&, Layer&) = 0;
-    virtual void load_animations(Map&, int32_t sprite, Layer&) = 0;
-    virtual Rect cell_area(Map&, Cell&) = 0;                        // three areas on the screen
-    virtual Rect object_area(Map&, Cell&) = 0;                      // of the cell's largest picture
-    virtual bool sprite_area(Map&, Cell&, int32_t sprite, Rect&) = 0; // of the painted part; false: no such picture
+    virtual Rect cell_area(Map&, Cell&) = 0;                        // in the view
     virtual Rect visible_part(Map&) = 0;                            // of the map
     virtual void show_place(Map&, int32_t x, int32_t y) = 0;
     virtual void update_label(Building&) = 0;

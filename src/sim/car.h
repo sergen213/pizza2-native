@@ -1,5 +1,5 @@
 #pragma once
-#include "sim/figure.h"
+#include "sim/map.h"
 #include "sim/stream.h"
 
 namespace pc2::sim {
@@ -23,32 +23,10 @@ struct Car : Object {
     void move_somewhere();                                  // when it is stuck
     void drive_somewhere();
     void drive(Node& from, Node& to);
-    uint8_t moves();
+    bool moves() { return figure() && figure()->moves(); }
     void forget_picture();
+private:
+    AnimationSet* light_set();                              // nullptr: this model has none
 };
 
-class CarPorts {
-public:
-    virtual Map* map(int32_t number) = 0;
-    virtual int32_t number_of(Map&) = 0;
-    virtual AnimationSet* pictures(int32_t model) = 0;      // these two may be missing: nullptr
-    virtual AnimationSet* lights(int32_t model) = 0;
-    virtual int32_t add_animation(AnimationSet&) = 0;
-    virtual void remove_animation(AnimationSet&, int32_t) = 0;
-    virtual void stop_animation(AnimationSet&, int32_t) = 0;
-    virtual void move_animation(AnimationSet&, int32_t, int32_t x, int32_t y) = 0;
-    virtual uint8_t animation_runs(AnimationSet&, int32_t) = 0;
-    virtual void add_figure(Map&, Figure&) = 0;
-    virtual void load_figure(Map&, Reader&, Figure&) = 0;
-    virtual void save_figure(Map&, Writer&, Figure&) = 0;
-    virtual void redraw_screen(const Rect&) = 0;
-    virtual Node* random_road_node(Map&) = 0;
-    virtual bool is_free_road(Map&, Node&) = 0;
-    virtual void claim_road(Map&, Node&, Figure&) = 0;
-    virtual void find_way(Map&, Figure&, Node& from, Node& to) = 0;
-    virtual void start(Map&, Figure&) = 0;
-protected:
-    ~CarPorts() = default;
-};
-void set_car_ports(CarPorts&);
 } // namespace pc2::sim

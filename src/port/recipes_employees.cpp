@@ -12,7 +12,6 @@ namespace pc2::port {
 using namespace guest;
 namespace {
 constexpr addr kNames = 0x57ba10, kSpace = 0x582e4c, kSettings = 0x57bb20, kPortraitPictures = 0x58557c, kArchives = 0x57c5d8;
-constexpr uint32_t kShifts = 0x1500;            // list in a restaurant
 constexpr uint32_t kAll = uint32_t(-1);
 template <class T> uint32_t at(T& object) { return to_guest(&object); }
 addr game_at() { return at(sim::game()); }
@@ -37,7 +36,7 @@ struct Ports final : sim::EmployeePorts {
     }
     sim::Shift* shift_of(sim::Restaurant& r, sim::Employee& e) override {
         const uint32_t position = thiscall(0x47c370, at(r), {at(e)});
-        return position == kAll ? nullptr : r.field<sim::List>(kShifts).at<sim::Shift>(int32_t(position));
+        return position == kAll ? nullptr : r.staff().at<sim::Shift>(int32_t(position));
     }
     void dismiss(sim::Restaurant& r, sim::Shift& s) override { thiscall(0x47a9d0, at(r), {at(s), 0}); }
     void add_applicant(sim::City& c, sim::Employee& e) override { thiscall(0x4d8610, at(c), {at(e)}); }

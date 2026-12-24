@@ -21,8 +21,8 @@ struct Game : Object {
     Ptr<Ingredient>& ingredient(int32_t number) { return field<Ptr<Ingredient>>(0xa8 + size_t(number) * 4); }
     Ptr<Company>& company(int32_t number) { return field<Ptr<Company>>(0x200 + size_t(number) * 4); }
     Ptr<Player>& player(int32_t number) { return field<Ptr<Player>>(0x224 + size_t(number) * 4); }
-    Lock& map_lock() { return *field<Ptr<Lock>>(0x240); }
-    Lock& people_lock() { return *field<Ptr<Lock>>(0x244); }
+    Lock& figures_lock() { return *field<Ptr<Lock>>(0x240); }
+    Lock& drawing_lock() { return *field<Ptr<Lock>>(0x244); }
     int32_t& current_city() { return field<int32_t>(0x2f4); }                   // id
     int32_t& ring_half(int32_t ring) { return field<int32_t>(0x388 + size_t(ring) * 0x140); } // places on half a ring of a pizza
 

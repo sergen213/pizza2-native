@@ -11,7 +11,6 @@
 namespace pc2::port {
 using namespace guest;
 namespace {
-constexpr addr kSpriteLibrary = 0x57c5cc;
 constexpr uint32_t kWarehouseView = 0x264;      // window, in the game
 constexpr uint32_t kAdvertisingBytes = 0x20, kAll = uint32_t(-1);
 template <class T> uint32_t at(T& object) { return to_guest(&object); }
@@ -19,13 +18,6 @@ template <class T> uint32_t at(T* object) { return to_guest(object); }
 addr game_at() { return at(sim::game()); }
 
 struct BuildingAdapter final : sim::BuildingPorts {
-    static sim::Rect placed(sim::Map& m, sim::Cell& c, addr sprite, const int32_t (&painted)[4]) {
-        int32_t* const p = &scratch<int32_t>();
-        thiscall(0x4ed780, at(m), {at(c), sprite, at(p), at(p + 1)});
-        const int32_t x = p[0] + painted[0], y = p[1] + painted[1];
-        return {x, y, x + painted[2], y + painted[3]};
-    }
-    int32_t number_of(sim::Map& m) override { return int32_t(thiscall(0x4eacb0, ref<addr>(kSpriteLibrary), {at(m)})); }
     sim::Advertising* new_advertising(int32_t kind) override { return ptr<sim::Advertising>(thiscall(0x4e4340, at(sim::host().allocate(kAdvertisingBytes)), {uint32_t(kind)})); }
     sim::Advertising* load_advertising(sim::Reader& r) override {
         return ptr<sim::Advertising>(thiscall(0x4e4370, at(sim::host().allocate(kAdvertisingBytes)), {static_cast<FileReader&>(r).stream()}));
@@ -37,24 +29,7 @@ struct BuildingAdapter final : sim::BuildingPorts {
     void show_company_sign(sim::City& city, sim::Building& b, sim::Company& c, bool on) override { thiscall(0x4dc420, at(city), {on, at(b), at(c)}); }
     void light(sim::Map& m, int32_t place, uint8_t lights) override { thiscall(0x4f57a0, at(m), {uint32_t(place), lights}); }
     void redraw(sim::Map& m, sim::Cell& c) override { thiscall(0x4ee370, at(m), {at(c), 1}); }
-    void redraw(sim::Map& m, const sim::Rect& r) override { thiscall(0x4f43c0, at(m), {at(&(scratch<sim::Rect>() = r))}); }
-    void drop_animations(sim::Map& m, sim::Layer& l) override { thiscall(0x4eeef0, at(m), {at(l)}); }
-    void load_animations(sim::Map& m, int32_t sprite, sim::Layer& l) override { thiscall(0x4eef40, at(m), {uint32_t(sprite), at(l)}); }
     sim::Rect cell_area(sim::Map& m, sim::Cell& c) override { sim::Rect& r = scratch<sim::Rect>(); thiscall(0x4f5990, at(m), {at(c), at(r)}); return r; }
-    sim::Rect object_area(sim::Map& m, sim::Cell& c) override {
-        int32_t* const size = &scratch<int32_t>();
-        const addr sprite = thiscall(0x4ed880, at(m), {at(c), at(size), at(size + 1)});
-        return placed(m, c, sprite, {0, 0, size[0], size[1]});
-    }
-    bool sprite_area(sim::Map& m, sim::Cell& c, int32_t number, sim::Rect& area) override {
-        const addr sprite = thiscall(0x4eab50, ref<addr>(kSpriteLibrary), {uint32_t(number)});
-        if (!sprite) return false;
-        int32_t* const p = &scratch<int32_t>();
-        thiscall(0x53d100, sprite, {at(p), at(p + 1)});         // where the painted part begins
-        thiscall(0x53d090, sprite, {at(p + 2), at(p + 3)});     // and its size
-        area = placed(m, c, sprite, {p[0], p[1], p[2], p[3]});
-        return true;
-    }
     sim::Rect visible_part(sim::Map& m) override { sim::Rect& r = scratch<sim::Rect>(); thiscall(0x4f5c20, at(m), {at(r)}); return r; }
     void show_place(sim::Map& m, int32_t x, int32_t y) override {
         int32_t* const p = &scratch<int32_t>();
@@ -163,7 +138,7 @@ constexpr Replacement kFunctions[] = {
     native<&sim::Building::can_be_bought>(0x4d2fd0, "can be bought", {0x56, 0x8b, 0xf1, 0x8b, 0x0d}),
     native<&sim::Building::set_owner>(0x4d3020, "set owner of building", {0x8b, 0x44, 0x24, 0x08, 0x56}),
     native<&sim::Building::is_inside_city>(0x4d3080, "is inside city", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
-    {0x4d31b0, "middle of building", {0xa1, 0x70, 0xc6, 0x57, 0x00}, [](Call& c) { sim::Map& shown = *sim::game().city(sim::game().current_city())->map(); ref<int32_t>(c.args[0]) = building(c).middle_x(shown); ref<int32_t>(c.args[1]) = building(c).middle_y(shown); }, 8, true},
+    {0x4d31b0, "middle of building", {0xa1, 0x70, 0xc6, 0x57, 0x00}, [](Call& c) { const sim::Point p = building(c).middle(*sim::game().city(sim::game().current_city())->map()); ref<int32_t>(c.args[0]) = p.x; ref<int32_t>(c.args[1]) = p.y; }, 8, true},
     {0x4d4800, "create saved city", {0x6a, 0xff, 0x68, 0x2c, 0x8e}, create_saved_city, 4, true},
     native<&sim::City::find_stations>(0x4d5940, "find stations", {0x55, 0x56, 0x57, 0x6a, 0x00}),
     native<&sim::City::buildings_of>(0x4d59c0, "buildings of type", {0x6a, 0xff, 0x68, 0xdb, 0x8f}),

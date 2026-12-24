@@ -6,6 +6,7 @@
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/lock.h"
+#include "sim/map_ports.h"
 
 namespace pc2::sim {
 namespace {
@@ -52,7 +53,7 @@ void Building::load(Reader& r) {
 }
 void Building::save(Writer& w) {
     visit_saved(*this, [&](const void* v, uint32_t bytes) { w.write(v, bytes); });
-    w.put(g_ports->number_of(*home()->map()));
+    w.put(map_ports().library().maps().id_of(address_of(home()->map().get())));
     save_list(w, more_doors());
     w.put(int32_t(bool(advertising())));
     if (advertising()) g_ports->save_advertising(*advertising(), w);
@@ -73,13 +74,17 @@ void Building::create_advertising(int32_t kind) { advertising() = g_ports->new_a
 City* Building::home() { return game().city(city()); }
 int32_t Building::x() {
     Map* const m = home()->map().get();
-    return m ? middle_x(*m) : kNone;
+    return m ? middle(*m).x : kNone;
 }
 int32_t Building::y() {
     Map* const m = home()->map().get();
-    return m ? middle_y(*m) : kNone;
+    return m ? middle(*m).y : kNone;
 }
-void Building::set_area(Map& m, Cell& c) { area() = moved(g_ports->object_area(m, c), m.view_x(), m.view_y()); }
+void Building::set_area(Map& m, Cell& c) {
+    Size size;
+    const Point at = m.place_in_view(c, *m.largest_sprite(c, size));
+    area() = moved({at.x, at.y, at.x + size.width, at.y + size.height}, m.view_x(), m.view_y());
+}
 void Building::update_lights(Map& m) { g_ports->light(m, place(), visitors().count > 0 ? 2 : 1); }
 void Building::set_door(Node& n) {
     door() = n.index;
@@ -88,7 +93,7 @@ void Building::set_door(Node& n) {
 Node* Building::any_door() {
     Map& m = *home()->map();
     const int32_t doors = more_doors().count;
-    return m.footpath(doors == 0 ? door() : int32_t(more_doors().find(int32_t(random().in_range(0, uint32_t(doors - 1))))));
+    return m.node(Graph::Footpaths, doors == 0 ? door() : int32_t(more_doors().find(int32_t(random().in_range(0, uint32_t(doors - 1))))));
 }
 void Building::show() { if (Map* const m = home()->map().get()) g_ports->show_place(*m, x(), y()); }
 void Building::set_sprite(int32_t s) {
@@ -109,14 +114,14 @@ void Building::change_to(BuildingType new_type, int32_t new_sprite) {
     sprite() = new_sprite;
     type() = new_type;
     {
-        const Locked figures(game().map_lock());
+        const Locked figures(game().figures_lock());
         Cell& c = *cell(*m);
         Layer& picture = c.state->object;
-        g_ports->drop_animations(*m, picture);
+        drop_animations(picture);
         const Rect old = moved(g_ports->cell_area(*m, c), m->view_x(), m->view_y());
         picture.sprite = new_sprite;
-        g_ports->redraw(*m, old);
-        g_ports->load_animations(*m, new_sprite, picture);
+        m->redraw_ground(old);
+        m->load_animations(picture, new_sprite);
         if (type() == BuildingType::Restaurant) show_sign(true);
         set_area(*m, c);
     }
@@ -125,9 +130,11 @@ void Building::change_to(BuildingType new_type, int32_t new_sprite) {
 bool Building::is_inside_city() {
     constexpr int32_t kTolerance = 35;
     Map* const m = game().city(game().current_city())->map().get();
-    Rect painted;
-    if (!m || !g_ports->sprite_area(*m, *cell(*m), sprite(), painted)) return false;
-    painted = moved(painted, m->view_x(), m->view_y());
+    Sprite* const s = m ? m->library()->sprite(sprite()) : nullptr;
+    if (!s) return false;
+    const Point corner = m->place_in_view(*cell(*m), *s), start = s->position();
+    const Size size = s->picture();
+    const Rect painted = moved({start.x, start.y, start.x + size.width, start.y + size.height}, corner.x + m->view_x(), corner.y + m->view_y());
     const Rect part = g_ports->visible_part(*m);
     return painted.left >= part.left - kTolerance && painted.right <= part.right + kTolerance && painted.top >= part.top - kTolerance && painted.bottom <= part.bottom + kTolerance;
 }
@@ -221,7 +228,7 @@ void Building::evict() {
 
 // ---- signs ------------------------------------------------------------------------------------------------------------------
 void Building::show_signs(Map& m, int32_t signs) {
-    const Locked figures(game().map_lock());
+    const Locked figures(game().figures_lock());
     Cell& c = *cell(m);
     if (c.state->marks == kNone) c.state->marks = 0;
     c.state->marks |= signs;
@@ -229,7 +236,7 @@ void Building::show_signs(Map& m, int32_t signs) {
     g_ports->redraw(m, c);
 }
 void Building::hide_signs(Map& m, int32_t signs) {
-    const Locked figures(game().map_lock());
+    const Locked figures(game().figures_lock());
     Cell& c = *cell(m);
     if (c.state->marks == kNone) return;
     c.state->marks &= ~signs;

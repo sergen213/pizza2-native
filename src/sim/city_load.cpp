@@ -3,13 +3,17 @@
 #include "sim/city_ports.h"
 #include "sim/game.h"
 #include "sim/host.h"
+#include "sim/map_ports.h"
 #include "sim/new_list.h"
 
 namespace pc2::sim {
 // The lists of buildings and applicants exist and are empty. The order is that of the file.
 void City::load(Reader& r) {
     const auto get = [&](size_t offset, uint32_t bytes) { r.read(&field<uint8_t>(offset), bytes); };
-    map() = city_ports().map(r.get<int32_t>());
+    auto number = r.get<int32_t>();
+    const List& maps = map_ports().library().maps();
+    maps.to_position(number);
+    map() = maps.at<Map>(number);
     get(0xc1c, 4);
     get(0x04, 32);
     get(0x44, 4);
@@ -41,7 +45,7 @@ void City::load(Reader& r) {
 void City::find_stations() {
     const WorkList stations(buildings_of(BuildingType::UndergroundStation, nullptr, false));
     for (int32_t i = 0; i < stations->count; ++i)
-        if (Node* const n = map()->footpath(stations->at<Building>(i)->door()); n && n->kind == Node::kStation) map()->stations().add(n);
+        if (Node* const n = map()->node(Graph::Footpaths, stations->at<Building>(i)->door()); n && n->kind == Node::kStation) map()->stations().add(n);
     stations->clear();
 }
 } // namespace pc2::sim
