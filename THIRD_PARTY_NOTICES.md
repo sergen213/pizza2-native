@@ -1,6 +1,11 @@
 # Third-party notices
 
-pizza2-native is licensed under GPL-3.0 (see `LICENSE`). It contains no part of *Pizza Connection 2*.
+pizza2-native is licensed under GPL-3.0 (see `LICENSE`). The source code contains no part of
+*Pizza Connection 2*. The AppImage of a release also contains replacement art, which is **not** under the GPL:
+
+> Redrawn and extended versions of interface pictures and backgrounds of the game, made with GPT Image 2 and Real-ESRGAN.
+> The rights in the originals belong to their owners. Full notice: `usr/share/pizza2-native/art/NOTICE.txt` in the image,
+> `packaging/licences/art-notice.txt` in the source code.
 
 ## Compiled into the programs
 

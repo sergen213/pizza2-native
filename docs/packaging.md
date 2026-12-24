@@ -5,7 +5,7 @@
 | `build-appimage.sh` | AppImage from this machine's libraries |
 | `build-in-container.sh` | the same inside Ubuntu 24.04: **the image to hand out** |
 | `smoke-test.sh` | starts an image in a clean Ubuntu 24.04 |
-| `content_gate.py` | refuses game files, art packs and anything unexpected |
+| `content_gate.py` | refuses game files, unannounced art packs and anything unexpected |
 | `bundle_runtime.py` | copies libraries, Qt plugins and their licence texts |
 | `check_repository.py` | refuses game files, images, art packs and decompiler output among tracked and new files |
 | `collect_sources.py` | packs and checks the source code of the bundled LGPL components |
@@ -38,15 +38,16 @@ root: it unpacks Ubuntu's base image below `build/container` and runs the same `
 
 ## Images with enhanced art
 
-Public images contain no replacement art. Its scope is the user interface and the main menu.
+The owner of the project decided on 2026-12-23 that release images contain the art pack. It is derived from the game, so it
+is not in the repository, not under the GPL, and always comes with `licences/art-notice.txt`.
 
 ```sh
-packaging/build-appimage.sh --with-art DIR
+.local/art/venv/bin/python tools/art/art.py ship .local/art/ship      # large backgrounds at 3x instead of 4x
+packaging/build-in-container.sh --with-art .local/art/ship
 ```
 
-copies a locally generated art pack to `usr/share/pizza2-native/art`. The art is derived from the game. The file name
-gets `-local`, and such an image must never be published or shared. The gate refuses an art pack without this option
-and refuses to accept the option for a file without `-local` in its name.
+An image without art has `-noart` in its name; this is what GitHub's workflows build, because the art is not there. The
+gate accepts an art folder only with `--art`, and in it only PNG files, the index and the notice.
 
 ## Content gate
 
@@ -65,7 +66,9 @@ Refresh the hashes with `packaging/content_gate.py --write-hashes .local/extract
 
 `.github/workflows/appimage.yml` builds a test image for every push to `main`. `release.yml` starts only by hand, from a
 tag, with a typed confirmation, and waits for approval of the `release` environment. **That environment must be created
-with required reviewers in the repository settings first; without them GitHub does not ask.** It creates a draft.
+with required reviewers in the repository settings first; without them GitHub does not ask.** It creates a draft
+with an image **without** art. A release with art is built on the owner's computer with the commands above, checked with
+`content_gate.py --art` and `collect_sources.py --check`, and published with `gh release create`.
 
 The release job needs a passed CI run, a passed content gate, release notes in `docs/release-notes/<tag>.md` without the
 `DRAFT` line, and a complete source archive. It stops when one of them is missing.

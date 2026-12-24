@@ -46,7 +46,6 @@ std::unordered_map<addr, int> g_distrust;
 std::vector<Cmd> g_cmds;
 std::vector<GroundUpdate> g_ground;
 addr g_frame = 0, g_primary = 0, g_iso_canvas = 0;
-int g_frame_w = 0, g_frame_h = 0;
 uint64_t g_cycles = 0, g_draws = 0, g_uploads = 0;
 double g_ms_per_cycle = 0;
 
@@ -188,7 +187,7 @@ addr target_of(Ctx c) {
     if (!p) return 0;
     if (c.direct_draw()) {
         if (p == g_primary) return 0;
-        g_frame = p; g_frame_w = c.w(); g_frame_h = c.h();
+        g_frame = p;
         return p;
     }
     auto it = g_canvases.find(p);

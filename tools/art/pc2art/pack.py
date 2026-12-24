@@ -2,7 +2,9 @@
 windows (pages.py) as far as GPT Image 2 results passed the gate; .local/art/deferred holds everything else made so far, with its own index."""
 import json
 import os
+import shutil
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
@@ -151,3 +153,36 @@ def verify(root=PACK):
         main_menu.check(root, index["menus"][first])
     bad += pages.check(root, index)
     print(f"checked {len(rows)} pictures, bad files: {bad}")
+
+
+def ship(out, large=2_000_000):
+    """Copies the pack. Pictures above `large` pixels were enlarged from less than 2x, so 3x loses nothing visible at 4K."""
+    if out.exists():
+        shutil.rmtree(out)
+    index = json.loads((PACK / "index.json").read_text())
+    base = {e["base"] for v in index.get("scenes", {}).values() for e in v}
+
+    def one(src):
+        rel, dst = str(src.relative_to(PACK)), out / src.relative_to(PACK)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        a = cv2.imread(str(src), cv2.IMREAD_UNCHANGED)
+        h, w = a.shape[:2]
+        if w * h < large or rel in base:
+            shutil.copyfile(src, dst)
+            return None
+        assert w % 4 == 0 and h % 4 == 0, rel
+        a = a.astype(np.float32)
+        if a.shape[2] == 4:
+            a[..., :3] *= a[..., 3:] / 255
+        a = cv2.resize(a, (w * 3 // 4, h * 3 // 4), interpolation=cv2.INTER_AREA)
+        if a.shape[2] == 4:
+            a[..., :3] *= 255 / np.maximum(a[..., 3:], 1e-3)
+        cv2.imwrite(str(dst), np.clip(a + 0.5, 0, 255).astype(np.uint8), [cv2.IMWRITE_PNG_COMPRESSION, 9])
+        return rel
+    with ThreadPoolExecutor() as pool:
+        smaller = {r for r in pool.map(one, sorted(PACK.rglob("*.png"))) if r}
+    for e in index["images"].values():
+        if e["file"] in smaller:
+            e["scale"] = e["scale"] * 3 / 4
+    (out / "index.json").write_text(json.dumps(index, separators=(",", ":")))
+    print(f"{out}: {sum(f.stat().st_size for f in out.rglob('*') if f.is_file()) / 1e6:.0f} MB, {len(smaller)} pictures at 3x")

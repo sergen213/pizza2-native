@@ -1,0 +1,9 @@
+The pictures in this folder are redrawn and extended versions of interface pictures and backgrounds of
+"Pizza Connection 2" (also sold as "Fast Food Tycoon 2"). They were made with GPT Image 2 and Real-ESRGAN from the
+pictures of the game.
+
+They are not part of the program's source code and are NOT covered by its licence, the GPL-3.0. The rights in the original
+pictures, names and logos belong to their owners. This project is not connected with them.
+Questions about the pictures: https://github.com/sergen213/pizza2-native/issues
+
+The program works without this folder and then shows the original pictures of your copy of the game.

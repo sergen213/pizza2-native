@@ -13,7 +13,7 @@
 ## Enhanced mode
 
 - Screens that the original draws as a fixed 800x600 picture (menus, character selection, briefings, results, recipes,
-  statistics, computer) fill wide windows only with an art pack: what continues them to the sides does not exist in the
+  statistics, computer) fill wide windows only with an art pack, as in the release's AppImage: what continues them to the sides does not exist in the
   original files. Without a pack they are centred with black bars. Films and credits always keep them.
 - In wide menus the page behind "Please wait a little..." stays in colour; the original turns it grey.
 - With an art pack, the interface, the menus and the backgrounds of these pages are redrawn. City, people, furniture, portraits and ingredients keep

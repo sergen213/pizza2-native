@@ -17,7 +17,7 @@ IMAGE --export-diagnostics report.txt    # report to attach to an issue; read it
 | Files are damaged or missing | `IMAGE --verify-installation`, then `IMAGE --repair-installation SETUP.exe`. Saves are kept |
 | "not supported" | Only GOG 1.004 is supported; the executable is recognised by its hash |
 | No picture, or a wrong one | Try `--renderer opengl`, then `--renderer vulkan`; update the GPU driver |
-| Redrawn art does not appear | Public builds contain none. It is generated locally from your own game |
+| Redrawn art does not appear | Choose Enhanced under "Artwork" in the launcher. Images with `-noart` in their name and builds from source contain none |
 
 Logs are in `~/.local/state/pizza2-native/logs`; `--log-level debug` writes more. Known problems:
 [KNOWN_ISSUES.md](KNOWN_ISSUES.md).

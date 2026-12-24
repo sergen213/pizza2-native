@@ -6,8 +6,8 @@
 #   --bin-dir DIR      package pizza2-native and pizza2-launcher from DIR instead of building
 #   --out DIR          where the image goes              (default: dist)
 #   --version V        override the version in the file name
-#   --with-art DIR     embed a locally generated enhanced art pack. The art is derived from the game: the image is
-#                      named "-local", is for the owner of that game only and must never be published
+#   --with-art DIR     embed an enhanced art pack, made with `tools/art/art.py ship DIR`. Releases contain one. Without
+#                      it the image is named "-noart"
 #   --originals DIR    extracted game for the content gate (default: .local/extracted when it exists)
 #   --max-glibc V      fail when a bundled file needs a newer glibc than V
 #   -- ARGS...         extra CMake configure arguments
@@ -45,7 +45,9 @@ if [[ -z $version ]]; then
     describe=${PC2_GIT_DESCRIBE:-$(git -C "$root" describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null || echo nogit)}
     [[ $describe == "v$version" ]] || version=$version-dev.${describe##*-g}
 fi
-name=PizzaConnection2-Native-$version${art:+-local}-x86_64.AppImage
+suffix=-noart
+[[ -z $art ]] || suffix=''
+name=PizzaConnection2-Native-$version$suffix-x86_64.AppImage
 
 # ---- pinned tools ----------------------------------------------------------------------------------------
 cache=${PC2_TOOLS_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/pizza2-native-packaging}
@@ -120,6 +122,7 @@ done
 if [[ -n $art ]]; then
     mkdir -p "$appdir/usr/share/pizza2-native/art"
     cp -RL --no-preserve=ownership "$art/." "$appdir/usr/share/pizza2-native/art/"
+    install -m644 "$root/packaging/licences/art-notice.txt" "$appdir/usr/share/pizza2-native/art/NOTICE.txt"
 fi
 
 # ---- checks ----------------------------------------------------------------------------------------------
@@ -136,7 +139,7 @@ echo "floor: ${glibc:-none} ${glibcxx:-none} cpu ${isa:-unmarked}"
 if [[ -n $max_glibc && $(printf '%s\n' "$max_glibc" "${glibc#GLIBC_}" | sort -V | tail -1) != "$max_glibc" ]]; then
     die "needs $glibc, more than the allowed $max_glibc"
 fi
-gate=(python3 "$root/packaging/content_gate.py" ${art:+--local-art} ${originals:+--originals "$originals"})
+gate=(python3 "$root/packaging/content_gate.py" ${art:+--art} ${originals:+--originals "$originals"})
 "${gate[@]}" "$appdir"
 
 # ---- image -----------------------------------------------------------------------------------------------
@@ -148,4 +151,3 @@ ARCH=x86_64 VERSION=$version "$appimagetool" --no-appstream --runtime-file "$run
 mv "$work" "$out/$name"
 (cd "$out" && sha256sum "$name" >"$name.sha256")
 echo "$out/$name ($(du -h "$out/$name" | cut -f1))"
-if [[ -n $art ]]; then echo "LOCAL IMAGE: contains art derived from your game. Do not publish or share it."; fi

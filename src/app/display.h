@@ -94,7 +94,6 @@ private:
     std::atomic<uint32_t> cursor_{0x7f00};
     SDL_Cursor* arrow_ = nullptr; SDL_Cursor* wait_ = nullptr;
     SDL_Gamepad* pad_ = nullptr;
-    float pad_x_ = 0, pad_y_ = 0;
     uint32_t wake_event_ = 0;
     std::atomic<bool> wake_pending_{false};
     std::mutex tasks_mutex_;

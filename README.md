@@ -13,12 +13,14 @@ videos. What was tested is in [TEST_RESULTS.md](TEST_RESULTS.md), what was not i
   overlay (F10), full screen (F11), screenshot (F12).
 - Saves are exchangeable with the original program in both directions.
 
-**Artwork.** Public builds contain no replacement art, because it would be derived from the game. Owners can generate a
-pack from their own copy with `tools/art`; it is found in `~/.local/share/pizza2-native/art` or beside the program in
-`share/pizza2-native/art`. It covers the interface, the menus and the backgrounds that let menus, recipes, statistics and the
-computer page fill wide windows; without a pack these keep their 4:3 shape. The rest is [postponed](ROADMAP.md).
+**Artwork.** The AppImage of a release contains redrawn art for the interface, the menus and the backgrounds that let menus,
+recipes, statistics and the computer page fill wide windows. It is used in Enhanced mode and can be switched off on its
+own. It is not in this repository and not under the GPL, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). A build from
+source shows the original pictures, and these pages in 4:3, unless a pack is in `~/.local/share/pizza2-native/art` or
+beside the program in `share/pizza2-native/art`; `tools/art` makes one from your own copy. City, people and furniture are
+[postponed](ROADMAP.md).
 
-**No game files are included.** You need the GOG offline installer or an installed copy. Only the GOG version 1.004 is
+**No original game files are included.** You need the GOG offline installer or an installed copy. Only the GOG version 1.004 is
 supported; other versions are recognised by hash and refused.
 
 ## Requirements

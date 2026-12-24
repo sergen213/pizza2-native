@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Refuses a package that contains anything except this project's own files and reviewed runtime libraries.
 
-    content_gate.py [--local-art] [--originals DIR] APPDIR|IMAGE.AppImage
+    content_gate.py [--art] [--originals DIR] APPDIR|IMAGE.AppImage
     content_gate.py --write-hashes DIR          refresh original-files.sha256 from an extracted game
 
 The licence texts and the source list for the bundled libraries must be complete.
 
 A file must pass every rule: its path is on the allow list, its content matches its type (ELF, text, icon), it is not
 an original game file (SHA-256), its extension is not a game or media format, and it is below the size limits.
+With --art an art pack may be present: its index, PNG files and the notice that says what they are, nothing else.
 original-files.sha256 holds only hashes, so CI can check without owning the game. With --originals (an extracted
 game) the project's executables are also searched for embedded pieces of those files.
 """
@@ -129,7 +130,17 @@ def licence_errors(root):
     return problems
 
 
-def check(root, *, local_art=False, originals=None, hashes=None):
+def art_error(path, name):
+    """An art pack holds PNG files, one JSON index and the notice."""
+    if name == "NOTICE.txt":
+        return None if path.read_bytes() == (HERE / "licences/art-notice.txt").read_bytes() else "not the project's notice"
+    if name == "index.json":
+        return content_error(path, "text")
+    with path.open("rb") as f:
+        return None if name.endswith(".png") and f.read(8) == b"\x89PNG\r\n\x1a\n" else "only PNG files belong into an art pack"
+
+
+def check(root, *, art=False, originals=None, hashes=None):
     """Returns the list of violations; empty means the tree may be packaged."""
     root = Path(root)
     problems, total = [], 0
@@ -155,8 +166,10 @@ def check(root, *, local_art=False, originals=None, hashes=None):
             if sha256(path) in hashes:
                 fail("is an original game file")
             if relative.startswith(ART):
-                if not local_art:
-                    fail("art packs are derived from the game and must not be in a public image")
+                if not art:
+                    fail("this image must not contain an art pack")
+                elif error := art_error(path, relative.removeprefix(ART)):
+                    fail(error)
                 continue
             if path.suffix.lower() in GAME_EXTENSIONS:
                 fail(f"extension {path.suffix} is not allowed")
@@ -171,7 +184,9 @@ def check(root, *, local_art=False, originals=None, hashes=None):
             if relative.startswith("usr/bin/pizza2-") and (error := embedded_error(path, samples)):
                 fail(error)
     problems += licence_errors(root)
-    if total > MAX_TOTAL and not local_art:
+    if art and not (root / ART / "NOTICE.txt").is_file():
+        problems.append("the notice of the art pack is missing")
+    if total > MAX_TOTAL and not art:
         problems.append(f"{total} bytes in total, more than {MAX_TOTAL}")
     return problems
 
@@ -179,7 +194,7 @@ def check(root, *, local_art=False, originals=None, hashes=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("target", nargs="?", type=Path)
-    parser.add_argument("--local-art", action="store_true", help="allow an art pack (images named -local only)")
+    parser.add_argument("--art", action="store_true", help="the image contains an art pack")
     parser.add_argument("--originals", type=Path, metavar="DIR", help="extracted game to compare with")
     parser.add_argument("--write-hashes", type=Path, metavar="DIR")
     args = parser.parse_args()
@@ -191,14 +206,11 @@ def main():
     if not args.target:
         parser.error("an AppDir or AppImage is required")
     target = args.target.resolve(strict=True)
-    if args.local_art and target.is_file() and "-local-" not in target.name:
-        print("content gate: an image with art must have -local in its name", file=sys.stderr)
-        return 1
     with tempfile.TemporaryDirectory(prefix="pc2-gate-") as scratch:
         if target.is_file():
             subprocess.run([target, "--appimage-extract"], cwd=scratch, check=True, stdout=subprocess.DEVNULL)
             target = Path(scratch) / "squashfs-root"
-        problems = check(target, local_art=args.local_art, originals=args.originals)
+        problems = check(target, art=args.art, originals=args.originals)
     for problem in problems:
         print("content gate:", problem, file=sys.stderr)
     print(f"content gate: {'REFUSED, ' + str(len(problems)) + ' problem(s)' if problems else 'passed'}")

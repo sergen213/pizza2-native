@@ -78,14 +78,29 @@ class ContentGate(unittest.TestCase):
         self.put("usr/bin/pizza2-native", ELF + PE32)
         self.refused("32-bit Windows program")
 
-    def test_art_only_in_local_images(self):
-        self.put("usr/share/pizza2-native/art/ui/menu.png", b"\x89PNG")
-        self.refused("art packs")
-        self.assertEqual(self.problems(local_art=True), [])
+    def put_art(self):
+        self.put("usr/share/pizza2-native/art/ui/menu.png", b"\x89PNG\r\n\x1a\n")
+        self.put("usr/share/pizza2-native/art/index.json", b"{}")
+        self.put("usr/share/pizza2-native/art/NOTICE.txt", (content_gate.HERE / "licences/art-notice.txt").read_bytes())
 
-    def test_original_inside_a_local_art_pack(self):
+    def test_art_only_when_announced(self):
+        self.put_art()
+        self.refused("must not contain an art pack")
+        self.assertEqual(self.problems(art=True), [])
+
+    def test_art_needs_its_notice(self):
+        self.put_art()
+        (self.app / "usr/share/pizza2-native/art/NOTICE.txt").unlink()
+        self.refused("notice of the art pack is missing", art=True)
+
+    def test_other_files_in_an_art_pack(self):
+        self.put_art()
+        self.put("usr/share/pizza2-native/art/sound.png", b"RIFF")
+        self.refused("only PNG files", art=True)
+
+    def test_original_inside_an_art_pack(self):
         self.put("usr/share/pizza2-native/art/daten.bin", ORIGINAL)
-        self.refused("is an original game file", local_art=True)
+        self.refused("is an original game file", art=True)
 
     def test_oversized_file(self):
         with (self.app / "usr/lib/libbig.so").open("wb") as f:
