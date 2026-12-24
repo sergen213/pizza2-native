@@ -9,6 +9,7 @@ struct Company : Object {
     int32_t& player() { return field<int32_t>(0x4c); }      // in Game::player
     int32_t& guard_weight() { return field<int32_t>(0x64); }// how much every guard disturbs the guests
     double& money() { return field<double>(0x108); }
+    List& pizzas() { return field<List>(0x110); }
     List& campaigns() { return field<List>(0x12c); }
     List& restaurants() { return field<List>(0x148); }
     List& accounts() { return field<List>(0x164); }

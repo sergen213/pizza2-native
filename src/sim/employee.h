@@ -16,5 +16,7 @@ struct Employee : Object {
     int32_t& company() { return field<int32_t>(0x81c); }
     int32_t& restaurant() { return field<int32_t>(0x820); }
     Job& job() { return field<Job>(0x824); }
+    enum Duty : uint8_t { Restock = 4 };
+    uint8_t& duty() { return field<uint8_t>(0x825); }       // of a helper
 };
 } // namespace pc2::sim

@@ -5,6 +5,7 @@
 #include "sim/employee.h"
 #include "sim/furniture.h"
 #include "sim/list.h"
+#include "sim/lock.h"
 #include "sim/object.h"
 #include "sim/person.h"
 #include "sim/player.h"
@@ -29,8 +30,8 @@ struct Game : Object {
     Ptr<Person>& shown_person() { return field<Ptr<Person>>(0x21c); }
     Ptr<Furniture>& shown_furniture() { return field<Ptr<Furniture>>(0x220); }
     Player* player(int i) { return field<Ptr<Player>>(size_t(0x224 + i * 4)).get(); }
-    void* map_lock() { return from_address<void>(field<uint32_t>(0x240)); }
-    void* sprite_lock() { return from_address<void>(field<uint32_t>(0x244)); }
+    Lock& map_lock() { return *field<Ptr<Lock>>(0x240); }
+    Lock& sprite_lock() { return *field<Ptr<Lock>>(0x244); }
     int32_t& loading() { return field<int32_t>(0x258); }    // the views must not be touched
     int32_t& view() { return field<int32_t>(0x290); }
     int32_t& user() { return field<int32_t>(0x2f0); }       // player who sits at this computer

@@ -3,8 +3,16 @@
 #include "sim/object.h"
 
 namespace pc2::sim {
+// A point where people can stand.
+struct MapNode : Object {
+    static constexpr uint32_t kBytes = 0x28;
+    int32_t& x() { return field<int32_t>(0x0c); }
+    int32_t& y() { return field<int32_t>(0x10); }
+};
+
 // A city or the inside of a restaurant, made of tiles.
 struct Map : Object {
+    static constexpr uint32_t kBytes = 0x10178;
     struct Contents : Object {      // what stands on a tile
         int32_t& index() { return field<int32_t>(0x00); }
         int32_t& graphic() { return field<int32_t>(0x10); }
@@ -16,7 +24,10 @@ struct Map : Object {
     int32_t& rows() { return field<int32_t>(0x20); }
     Tile& tile(int i) { return field<Ptr<Tile>>(0x4c)[i]; }
     Tile* tile_at(int column, int row) { return row >= 0 && row < rows() && column >= 0 && column < columns() ? &tile(columns() * row + column) : nullptr; }
+    MapNode* node(int i) { return i == -1 ? nullptr : from_address<MapNode>(field<uint32_t>(0x9c) + uint32_t(i) * MapNode::kBytes); }
     int32_t& changed() { return field<int32_t>(0xf4); }     // has to be drawn again
+    int32_t& offset_x() { return field<int32_t>(0xf8); }    // of people against the picture
+    int32_t& offset_y() { return field<int32_t>(0xfc); }
 };
 static_assert(sizeof(Map::Tile) == 12);
 

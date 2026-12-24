@@ -24,6 +24,7 @@ struct GameHost final : sim::Host {
     uint32_t vtable(sim::Class c) override {
         switch (c) {
         case sim::Class::List: return 0x55c2ec;
+        case sim::Class::Restaurant: return 0x55c30c;
         }
         return 0;
     }
@@ -31,7 +32,10 @@ struct GameHost final : sim::Host {
 } g_host;
 } // namespace
 
-void install_host() { sim::set_host(g_host); }
+void install_host() {
+    sim::set_host(g_host);
+    connect_restaurant();
+}
 void install() {
     install_random();
     install_clock();

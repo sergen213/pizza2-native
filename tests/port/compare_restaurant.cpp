@@ -1,85 +1,16 @@
 #include "compare_restaurant.h"
-#include <algorithm>
-#include <random>
 
 using namespace pc2;
 using namespace pc2::live;
 using sim::Restaurant;
 namespace {
 constexpr uint32_t kAll = uint32_t(-1);
-const auto kSaves = testing::Values("one-restaurant.piz", "staff-and-chair.piz", "third-quarter.piz", "campaign-london.piz");
-const auto name_of = [](const auto& info) { std::string s = info.param; s.resize(s.find('.')); std::ranges::replace(s, '-', '_'); return s; };
-INSTANTIATE_TEST_SUITE_P(Saves, RestaurantCompare, kSaves, name_of);
+COMPARE_IN_SAVES(RestaurantCompare);
 
-struct Dice {
-    std::mt19937 engine;
-    int operator()(int low, int high) { return low + int(engine() % uint32_t(high - low + 1)); }
-    float amount() { return float((*this)(-2'000'000, 9'000'000)) / 128.0f / 3.0f; }
-};
-// Every state is as possible in a game, though more extreme than usual.
-void shake(Restaurant& r, sim::Game& g, Dice& dice) {
-    using namespace sim;
-    Company& c = *g.company(r.company());
-    Player& p = *g.player(c.player());
-    g.clock().hour = uint8_t(dice(0, 23));
-    g.clock().shown_quarter = uint8_t(dice(0, 3));
-    g.clock().days = uint16_t(dice(0, 130));
-    p.rating_malus() = dice(0, 4); p.extra_rating_malus() = dice(0, 3);
-    Player& first = *g.player(0);
-    Player::Missions& m = *first.missions();
-    for (int32_t* v : {&m.fast_ovens(), &m.slow_ovens()}) *v = std::max(dice(-6, 5), 0);
-    m.layout_bonus() = dice(0, 1); m.layout_malus() = dice(0, 1);
-    first.tasks()->kind(dice(0, 2)) = dice(0, 3) ? 1 : Player::Tasks::kCustomWalls;
-    c.guard_weight() = dice(0, 3);
-
-    r.stars() = dice(0, 5); r.music() = dice(-1, 8); r.victims() = std::max(dice(-5, 3), 0);
-    r.walls() = dice(0, 4); r.flooring() = dice(0, 4); r.size() = dice(0, 2);
-    r.haggling() = dice(-100, 100); r.courtesy() = dice(-100, 100); r.staff_pressure() = dice(-100, 100);
-    for (int h = 0; h < 24; ++h) r.open_hours()[h] = uint8_t(dice(0, 3) != 0);
-    r.menu_rated() = r.room_rated() = 0;
-
-    const bool other_types = dice(0, 1);
-    for (int i = 0; i < r.furniture().count; ++i) {
-        Furniture& f = *r.furniture().at<Furniture>(i);
-        f.condition() = dice(0, 100);
-        f.taken_by() = dice(0, 2) ? 0 : 1;
-        if (other_types && !dice(0, 4)) { f.type() = dice(0, g.furniture_types().count - 1); f.variant() = dice(0, 1); }
-    }
-    r.manager() = nullptr;
-    for (int i = 0; i < r.staff().count; ++i) {
-        Shift& s = *r.staff().at<Shift>(i);
-        s.slot = dice(-1, 7);
-        Employee& e = *s.employee;
-        e.base_skill() = dice(0, 100); e.base_speed() = dice(0, 100); e.motivation() = dice(0, 100); e.base_health() = dice(0, 100);
-        e.age() = dice(17, 70); e.job() = Job(dice(0, 3)); e.wage() = dice(10, 500);
-        if (dice(0, 3)) r.manager() = &e;
-    }
-    for (int i = 0; i < r.stocks().count; ++i) {
-        Stock& s = *r.stocks().at<Stock>(i);
-        s.grams = dice(0, 200'000); s.freshness = dice(-30, 150); s.fresh_when_bought = dice(0, 1000); s.unknown_c = dice(0, 1000);
-        s.price = float(dice(1, 300)) / 100; s.delivered = dice(0, 2) != 0;
-    }
-    if (Building* const b = r.building().get()) {
-        if (b->room()) b->room()->advertising() = dice(0, 600);
-        for (int i = 0; i < b->people().count; ++i) {
-            Person* const person = g.people().at<Person>(int32_t(b->people().find(i)));
-            constexpr int kKinds[] = {0x0d, 0x0f, 0x11, 0x13, 0x14, 0x16, 0x17, 0x1a, 0x1b, 0x1c, 0x1d, 0x21, 7};
-            if (person) person->kind() = kKinds[dice(0, 12)];
-        }
-    }
-    for (int s = 0; s < kSlots; ++s) {
-        SlotReport& report = r.reports()[s];
-        report.steps = int16_t(dice(0, 3) ? dice(1, 144) : 0);
-        report.guests = int16_t(dice(0, 90));
-        report.pressure = dice(-3000, 3000);
-        for (int j = 0; j < 4; ++j) { report.present[j] = int16_t(dice(0, 3) ? dice(1, 144) : 0); report.idle[j] = int16_t(dice(0, 150)); }
-    }
-}
-
-void add_campaign(Restaurant& r) {
-    auto* const c = guest::ptr<int32_t>(guest::alloc(0x80));
-    c[1] = 1; c[2] = 2; c[3] = r.number(); c[4] = 2; c[5] = 5; c[9] = 10; c[10] = 100;
-    RestaurantCompare::game_object().company(r.company())->campaigns().add(c);
+void advertise(Restaurant& r) {
+    auto* const campaign = guest::ptr<int32_t>(guest::thiscall(0x4e34a0, guest::to_guest(RestaurantCompare::game_object().company(r.company())), {uint32_t(r.number())}));
+    ASSERT_NE(campaign, nullptr); // every restaurant has one, though it is not running
+    campaign[1] = 1; campaign[4] = 2; campaign[5] = 5;
 }
 constexpr uint32_t kTypes[] = {kAll, 0, 1, 2, 3, 4, 5, 6, 7};
 } // namespace
@@ -179,10 +110,8 @@ TEST_P(RestaurantCompare, Ratings) {
     if (IsSkipped()) return;
     on_guest([] {
         const auto all = restaurants();
-        for (Restaurant* r : all) add_campaign(*r);
+        for (Restaurant* r : all) advertise(*r);
         const guest::addr out = guest::alloc(64);
-        // How often two locks were taken, the one of the lists and the one of the heap: the original rates every pizza twice.
-        const CompareOptions options{.ignore = {{0x579b04, 8}, {0x585798, 8}}};
         for (uint32_t seed = 0; seed < 4; ++seed) {
             check("ratings", 4000, [&] {
                 Dice dice{std::mt19937(seed)};
@@ -233,7 +162,7 @@ TEST_P(RestaurantCompare, Ratings) {
                         note(call(0x477120, r, {0, 3}), "nobody on shift");
                     }
                 }
-            }, options);
+            }, kRatesMenu);
         }
     });
 }
