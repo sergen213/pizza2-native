@@ -40,7 +40,7 @@ struct Image : Object {
     int32_t& height() { return field<int32_t>(0x08); }
 };
 
-// Drawing, which has a part of its own.
+// Drawing, which has a part of its own. destroy() takes null, like delete.
 class Drawing {
 public:
     virtual Context& screen() = 0;                          // the main one; others are copies of it

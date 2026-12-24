@@ -96,7 +96,7 @@ protected:
                 std::ranges::copy(unset_fields(run, {kPicture}), std::back_inserter(o.ignore));
                 const Comparison c = native.compare(run, o);
                 EXPECT_LE(o.ignore.size(), 110 + 40 * pictures(sim::layout_of(f.window))) << "too much is unset to prove anything, window " << int(f.window);
-                EXPECT_TRUE(c) << "window " << int(f.window) << ", " << o.ignore.size() << " ignored: " << c;
+                EXPECT_TRUE(c) << "window " << int(f.window) << ", " << o.ignore.size() << " ignored: " << c << first_difference();
                 ignored += o.ignore.size();
                 ++windows;
                 empty += *drawn < 100;

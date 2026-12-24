@@ -36,7 +36,7 @@ addr readable(const char* text) {
 addr readable(const Rect& r) { return at(&(scratch<Rect>(0x80) = r)); }
 // The function that a call instruction calls now: src/mirror gives some of them another target.
 addr callee(addr call) { return call + 5 + ref<uint32_t>(call + 1); }
-template <class T> void destroy_object(T* p) { thiscall(ref<addr>(p->vtable()), at(p), {1}); }
+template <class T> void destroy_object(T* p) { if (p) thiscall(ref<addr>(p->vtable()), at(p), {1}); }
 
 struct OriginalDrawing final : Drawing {
     Context& screen() override { return ref<Context>(ref<addr>(kScreen)); }
@@ -91,6 +91,7 @@ struct OriginalDrawing final : Drawing {
         return nullptr;
     }
     void destroy(sim::gui::Font* f) override {
+        if (!f) return;
         thiscall(0x5354e0, at(f));
         sim::host().release(f);
     }

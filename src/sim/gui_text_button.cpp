@@ -46,7 +46,7 @@ void TextButton::destroy() {
     destroy_base();
 }
 void TextButton::lay_out() {
-    Rect all{};
+    Rect all{};                                             // without pictures; the original then takes what happens to lie on its stack
     for (int32_t i = 0; i < states(); ++i) {
         Sprite* const left = pictures[i][Left].sprite.get();
         if (!left) continue;
