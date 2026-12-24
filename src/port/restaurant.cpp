@@ -12,7 +12,7 @@ namespace {
 // The original's code and data that the restaurants still need. Nearly all of it lies outside their part of the program.
 constexpr addr kPlayers = 0x90, kMessages = 0x304;                          // objects in or behind the game object
 constexpr addr kSound = 0x57ba0c;                                           // an object behind this pointer
-constexpr uint32_t kUsualPrice = uint32_t(-999), kEverything = uint32_t(-1);
+constexpr uint32_t kEverything = uint32_t(-1);
 
 uint32_t at(const void* p) { return to_guest(p); }
 
