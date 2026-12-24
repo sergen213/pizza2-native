@@ -98,7 +98,7 @@ void mute_all() {
 CompareOptions options() {
     CompareOptions o;
     o.ignore = {{kNeverRead, 4}, {kPlanScratch, 8}, {kMovementScratch, 8}};
-    o.timeout_ms = number("LIMIT", 20'000);
+    o.timeout_ms = number("LIMIT", 60'000);
     return o;
 }
 
@@ -123,9 +123,10 @@ protected:
         const Comparison c = people->compare([&] {
             constexpr uint8_t kJump = 0xe9;             // to a native function
             if (g_coverage && ref<uint8_t>(0x406e90) != kJump) watch_original_code();
-            // The thread that makes the steps may have announced one and wait for a lock. It is not in the copy, where the hourly work
-            // would wait for the end of its step.
-            ref<int32_t>(ref<addr>(kGameObject) + 0x254) = 0;
+            // Other threads may have announced work and wait for a lock. They are not in the copy, where the hourly work would wait for
+            // them for ever.
+            constexpr uint32_t kMainWorks = 0x24c, kRivalsWork = 0x250, kPeopleAct = 0x254;
+            for (const uint32_t flag : {kMainWorks, kRivalsWork, kPeopleAct}) ref<int32_t>(ref<addr>(kGameObject) + flag) = 0;
             ref<addr>(kTimeGetTime) = guest::stdcall_thunk<test_time>("timeGetTime");
             game::stop_game_time(int64_t(g_now) * 1'000'000);
             host().random_state() = seed;
@@ -155,8 +156,7 @@ void step(int number, bool with_clock) {
 // players and its cities do. Both copies get the same events: they depend only on the seed and on what both have in common.
 class Trouble {
 public:
-    // The hourly work of the original does not always come back from the last two kinds of trouble; they need a still clock.
-    Trouble(uint32_t seed, bool with_clock) : dice_(seed), kinds_(with_clock ? 20 : 22) {
+    explicit Trouble(uint32_t seed) : dice_(seed) {
         for (int i = 0; i < kCompanies; ++i) {
             Company* const c = g_.company_or_none(i);
             if (!c) continue;
@@ -167,7 +167,7 @@ public:
     void happen() {
         Restaurant& r = *restaurants_[size_t(roll(0, int(restaurants_.size()) - 1))];
         g_.shown_restaurant() = roll(0, 3) ? &r : nullptr; // whoever is looked at makes noise
-        switch (roll(0, kinds_ - 1)) {
+        switch (roll(0, 21)) {
         case 0: case 1: case 2: case 3: return gang(r);
         case 4: case 5: return parcel(r);
         case 6: return send(0x50be60, near(create(Role::Punk), r), {at(r), uint32_t(roll(0, 1) ? Job::Harass : Job::PlantBomb)});
@@ -189,7 +189,6 @@ public:
 private:
     sim::Game& g_ = sim::game();
     std::mt19937 dice_;
-    int kinds_;
     std::vector<Restaurant*> restaurants_;
 
     static uint32_t at(const Object& o) { return guest::to_guest(&o); }
@@ -339,7 +338,7 @@ private:
     }
 };
 uint32_t play(int steps, uint32_t seed, bool with_clock, bool with_trouble) {
-    Trouble trouble(seed, with_clock);
+    Trouble trouble(seed);
     for (int i = 0; i < steps; ++i) {
         if (with_trouble && i % 25 == 0 && trouble.possible()) trouble.happen();
         step(i, with_clock);
@@ -362,8 +361,7 @@ struct PeopleLive : PeopleCompare, testing::WithParamInterface<const char*> {
         seeds = number("SEEDS", seeds);
         int survived = 0;
         for (int seed = first; seed < first + seeds; ++seed) {
-            const bool clock_runs = number("CLOCK", with_clock && !(with_trouble && seed % 2));
-            const auto run = [&](int n) { return both([&] { return play(n, uint32_t(seed), clock_runs, with_trouble); }, uint32_t(seed)); };
+            const auto run = [&](int n) { return both([&] { return play(n, uint32_t(seed), with_clock, with_trouble); }, uint32_t(seed)); };
             Comparison c = run(steps);
             survived += c.outcome != Comparison::Outcome::OriginalFailed;
             if (c || c.outcome == Comparison::Outcome::OriginalFailed) continue;
@@ -383,7 +381,7 @@ TEST_P(PeopleLive, EverybodyLives) {
 }
 TEST_P(PeopleLive, EverybodyLivesInTrouble) {
     ASSERT_NO_FATAL_FAILURE(load(GetParam()));
-    on_guest([] { live_and_compare(600, 4, true, true); });
+    on_guest([] { live_and_compare(600, 10, true, true); });
 }
 
 // Functions that only windows, the player's building work and the calendar call: one after the other for everybody who is there.
