@@ -25,8 +25,20 @@ struct GameHost final : sim::Host {
     uint32_t vtable(sim::Class c) override {
         switch (c) {
         case sim::Class::List: return 0x55c2ec;
-        case sim::Class::Company: return 0x55c568;
+        case sim::Class::Furniture: return 0x55c5bc;
+        case sim::Class::Topping: return 0x55c4e8;
+        case sim::Class::Recipe: return 0x55c698;
+        case sim::Class::Warehouse: return 0x55c700;
         case sim::Class::Statement: return 0x55c2e0;
+        case sim::Class::NameTable: return 0x55c2f4;
+        case sim::Class::Employee: return 0x55c4fc;
+        case sim::Class::Building: return 0x55c4ec;
+        case sim::Class::Car: return 0x55c4f8;
+        case sim::Class::City: return 0x55c500;
+        case sim::Class::Archives: return 0x55c2f0;
+        case sim::Class::Timers: return 0x55c308;
+        case sim::Class::ListEntry: return 0x55c2f8;
+        case sim::Class::Company: return 0x55c568;
         case sim::Class::Influence: return 0x55c5a4;
         case sim::Class::FurnitureType: return 0x55c5a0;
         case sim::Class::Ingredient: return 0x55c5b8;
@@ -45,6 +57,9 @@ void install_host() {
 void install() {
     install_random();
     install_clock();
+    install_windows();
+    install_map();
+    install_recipes();
     install_company();
 }
 } // namespace pc2::port

@@ -3,29 +3,59 @@
 
 namespace pc2::sim {
 struct Building;
-// VisitorOfTheBest goes to the best restaurant after every quarter, MissionVisitor to one of the player's when a mission asks for it.
-enum class PersonKind : int32_t { VisitorOfTheBest = 0x0b, Celebrity = 0x0f, Punk = 0x16, Guard = 0x17, Gangster = 0x1d, Thug = 0x1e, Courier = 0x1f, MissionVisitor = 0x21 };
-// What the people of a company's underworld are told to do.
-enum class Task : int32_t {
-    None = -1, CauseTrouble = 1, Graffiti = 2, Rats = 3, BombHeadquarters = 5, AttackHeadquarters = 6, Cockroaches = 7, Woodworms = 9, StinkBomb = 13,
-    Kidnapping = 14, DestroyEverything = 15, Attack = 16, Bomb = 17, GuardRestaurant = 18, DemandProtectionMoney = 25, CollectProtectionMoney = 26, BombWarehouse = 29
+struct Figure;
+struct Map;
+// What somebody is, named as in the game's texts. Only those that this part mentions.
+enum class Role : int32_t {
+    Official = 0x0a, FatMan = 0x0b, Supplier = 0x0c, Policeman = 0x0d, Cleaner = 0x0e, Celebrity = 0x0f, JobSeeker = 0x10, Punk = 0x16, Guard = 0x17, Mayor = 0x18,
+    Gangster = 0x1d, Thug = 0x1e, Courier = 0x1f, Exterminator = 0x20, CelebrityGuest = 0x21, FlyerBoy = 0x22, Resident = 0x23, Explosion = 0x2e,
+};
+enum class State : int32_t { AtBuilding = 4, Deciding = 5, GoingToWork = 8, Arrived = 0x18 };
+// Why somebody visits a place.
+enum class Job : int32_t {
+    None = -1, Harass = 1, SprayGraffiti = 2, ReleaseRats = 3, BlowUpHeadquarters = 5, Fight = 6, ReleaseCockroaches = 7, ReleaseWoodworms = 9, PlantStinkBomb = 0x0d,
+    Abduct = 0x0e, SmashFurniture = 0x0f, FrightenGuests = 0x10, PlantFireBomb = 0x11, Protect = 0x12, DeliverStock = 0x18, DemandProtectionMoney = 0x19,
+    CollectProtectionMoney = 0x1a, BlowUpWarehouse = 0x1d,
+};
+enum class Errand : int32_t { Visit = 1, GoHome = 3 };
+// Wishes, complaints and signs above the head.
+enum class Bubble : int16_t {
+    None = -1, FetchesStock = 0x10, OnThePhone = 0x11, Dismissed = 0x13, InTraining = 0x21, Exhausted = 0x24, OnLeave = 0x25, Unmotivated = 0x26, InTreatment = 0x27,
 };
 
 struct Person : Object {
-    PersonKind& kind() { return field<PersonKind>(0x30); }
-    int32_t& staff_id() { return field<int32_t>(0x50); }                // in Game::staff
-    int32_t& inside() { return field<int32_t>(0x74); }                  // in a building; then building() is where
-    uint8_t& leaves() { return field<uint8_t>(0x81); }                  // a person inside comes out
-    Task& task() { return field<Task>(0xa4); }
-    int32_t& health() { return field<int32_t>(0xa8); }                  // percent
+    static constexpr uint32_t kBytes = 0x16c;
+    char* name() { return &field<char>(0x04); }
+    int32_t& look() { return field<int32_t>(0x24); }            // the lowest bit is the sex
+    int32_t& city() { return field<int32_t>(0x28); }
+    Role& role() { return field<Role>(0x30); }
+    Bubble& bubble() { return field<Bubble>(0x40); }
+    int32_t& searching() { return field<int32_t>(0x4c); }
+    int32_t& employee() { return field<int32_t>(0x50); }        // id of the personal file
+    int32_t& found() { return field<int32_t>(0x54); }
+    int32_t& inside() { return field<int32_t>(0x74); }          // a restaurant
+    Role& next_role() { return field<Role>(0x78); }
+    uint8_t& sent_away() { return field<uint8_t>(0x81); }
+    Ptr<Building>& aim() { return field<Ptr<Building>>(0xd0); }
+    static constexpr int32_t kTimeZones = 8;                    // of three hours each
+    Ptr<Building>& plan(int32_t zone) { return field<Ptr<Building>>(0xd4 + size_t(zone) * 4); }
+    Ptr<Building>& pizzeria() { return field<Ptr<Building>>(0xf4); } // where he is or goes
+    Ptr<Building>& building() { return field<Ptr<Building>>(0xfc); }
+    int32_t& target() { return field<int32_t>(0x8c); }          // piece of furniture, person or company
+    int32_t& counter() { return field<int32_t>(0x98); }
+    Job& job() { return field<Job>(0xa4); }
+    int32_t& health() { return field<int32_t>(0xa8); }          // percent
+    Ptr<Map>& map() { return field<Ptr<Map>>(0xc4); }
+    Ptr<Figure>& figure() { return field<Ptr<Figure>>(0xc8); }
     Ptr<Building>& home() { return field<Ptr<Building>>(0xcc); }
-    Ptr<Building>& building() { return field<Ptr<Building>>(0xf4); }
-    Ptr<Building>& stands_at() { return field<Ptr<Building>>(0xfc); }
-    uint8_t& has_arrived() { return field<uint8_t>(0x104); }            // at the building stands_at()
-    int32_t& restaurant() { return field<int32_t>(0x10c); }             // id of the guarded restaurant or -1
-    int32_t& company() { return field<int32_t>(0x110); }                // number of the employer or -1
+    uint8_t& hidden() { return field<uint8_t>(0x104); }         // in the building
+    int32_t& condition() { return field<int32_t>(0x108); }
+    static constexpr int32_t kLeaving = 11;                     // his work is done
+    int32_t& partner() { return field<int32_t>(0x10c); }        // id of another person. Officials: the office. Guards: the restaurant they protect or -1
+    int32_t& company() { return field<int32_t>(0x110); }        // that employs a gangster, thug, courier or guard, or -1
     int32_t& id() { return field<int32_t>(0x164); }
+    Ptr<Building>& listed_in() { return field<Ptr<Building>>(0x168); }
 
-    Building* whereabouts() { return (inside() ? building() : stands_at()).get(); }
+    Building* whereabouts() { return (inside() ? pizzeria() : building()).get(); }
 };
 } // namespace pc2::sim

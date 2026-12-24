@@ -8,6 +8,7 @@
 #include "sim/host.h"
 #include "sim/items.h"
 #include "sim/missions.h"
+#include "sim/player.h"
 
 namespace pc2::sim {
 Influence* Influence::create(int32_t size_class, int32_t owner) {
@@ -48,9 +49,9 @@ int32_t Influence::radius() {
         else if (game().missions().small_influence()) v = 120;
     }
     if (company() != -1) {
-        const int32_t attraction = std::max(100 - (100 - game().city().attraction()[company()]) / 3, 0);
+        const int32_t attraction = std::max(100 - (100 - game().city().official_favour()[company()]) / 3, 0);
         const int32_t reduced = int32_t(int64_t(std::sqrt(attraction * 0.01) * v));
-        v = reduced * (100 + 3 * game().company(company())->player()->talent(Talent::Salesperson)) / 100;
+        v = reduced * (100 + 3 * game().company_or_none(company())->player()->talent(Talent::Salesperson)) / 100;
     }
     return base() > 0 && v < 60 ? 60 : std::min(v, 500);
 }
@@ -73,7 +74,7 @@ void Influence::fade() {
 void Influence::count_medals() {
     constexpr int32_t kPoints[] = {30, 40, 20};             // by kind of medal; shared out over its age in years
     medals() = 0;
-    for (Medal* m : items<Medal>(game().company(company())->player()->medals())) {
+    for (Medal* m : items<Medal>(game().company_or_none(company())->player()->medals())) {
         const int32_t age = game().clock().year - m->year + 1;
         if (age > 0 && age < 4 && m->kind >= 0 && m->kind < 3) medals() += kPoints[m->kind] / age;
     }

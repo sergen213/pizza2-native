@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <span>
 #include "port/bind.h"
 #include "port/internal.h"
@@ -19,5 +20,4 @@ template <auto Fn> constexpr Replacement native(guest::addr function, const char
 inline void install(std::span<const Replacement> functions) {
     for (const Replacement& f : functions) if (f.install) replace(f.function, f.name, f.expected, f.handler, f.arg_bytes);
 }
-std::span<const Replacement> company_functions();
 } // namespace pc2::port

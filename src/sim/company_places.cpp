@@ -9,6 +9,7 @@
 #include "sim/host.h"
 #include "sim/influence.h"
 #include "sim/items.h"
+#include "sim/player.h"
 #include "sim/restaurant.h"
 #include "sim/warehouse.h"
 
@@ -26,15 +27,15 @@ void Company::remove_restaurant(Restaurant* r) {
     CompanyPorts& ports = company_ports();
     ports.send_everybody_out(r->building().get());
     for (int32_t i = advertising().count - 1; i >= 0; --i)
-        if (Advertising* const a = advertising().at<Advertising>(i); a->restaurant() == r->id()) stop_advertising(a, true);
+        if (Advertising* const a = advertising().at<Advertising>(i); a->restaurant() == r->number()) stop_advertising(a, true);
     restaurants().remove_item(address_of(r));
-    for (Warehouse* w : items<Warehouse>(warehouses())) ports.stop_supply(w, r);
+    for (Warehouse* w : items<Warehouse>(warehouses())) w->remove_customer(*r);
 }
 void Company::remove_warehouse(Warehouse* w) { warehouses().remove_item(address_of(w)); }
 
-int32_t Company::restaurants_of_size(int32_t size_class) {
+int32_t Company::restaurants_in(int32_t city) {
     int32_t n = 0;
-    for (Restaurant* r : items<Restaurant>(restaurants())) n += r->size_class() == size_class;
+    for (Restaurant* r : items<Restaurant>(restaurants())) n += r->city() == city;
     return n;
 }
 int32_t Company::built_restaurants() {
@@ -43,12 +44,11 @@ int32_t Company::built_restaurants() {
     return n;
 }
 Restaurant* Company::restaurant_nearest_to(Building* b) {
-    CompanyPorts& ports = company_ports();
     Restaurant* nearest = nullptr;
     int32_t best = 999'999'999;
-    const int32_t x = ports.x_of(b), y = ports.y_of(b);
+    const int32_t x = b->x(), y = b->y();
     for (Restaurant* r : items<Restaurant>(restaurants())) {
-        const int32_t dx = x - ports.x_of(r->building().get()), dy = y - ports.y_of(r->building().get());
+        const int32_t dx = x - r->building()->x(), dy = y - r->building()->y();
         if (const int32_t square = dx * dx + dy * dy; square < best) { best = square; nearest = r; }
     }
     return nearest;
@@ -61,14 +61,13 @@ Warehouse* Company::warehouse_in(Building* b) {
 }
 int32_t Company::position_of_warehouse(Warehouse* w) { return warehouses().position_of(address_of(w)); }
 Warehouse* Company::warehouse_for(Restaurant* r) {
-    for (Warehouse* w : items<Warehouse>(warehouses())) if (company_ports().supplies(w, r->id())) return w;
+    for (Warehouse* w : items<Warehouse>(warehouses())) if (w->supplies(r->number())) return w;
     return nullptr;
 }
 void Company::supply_from(Restaurant* r, Warehouse* from) {
-    CompanyPorts& ports = company_ports();
-    for (Warehouse* w : items<Warehouse>(warehouses())) ports.stop_supply(w, r);
-    ports.start_supply(from, r->id());
-    ports.notify(Window::Info, Notice::SupplyChanged);
+    for (Warehouse* w : items<Warehouse>(warehouses())) w->remove_customer(*r);
+    from->add_customer(r->number());
+    company_ports().notify(Window::Info, Notice::SupplyChanged);
 }
 void Company::collect_warehouses(List& to, int32_t supplier) {
     for (Warehouse* w : items<Warehouse>(warehouses())) if (w->supplier() == supplier) to.add(w);
@@ -86,9 +85,9 @@ double Company::ingredient_price(City& city, Supplier* supplier) {
     customers.create(0);
     float price = 1.5f;                                                 // without a supplier
     if (supplier) {
-        const int32_t index = city.index_of(*supplier);
+        const int32_t index = int32_t(supplier - city.suppliers());
         customers.clear();
-        for (int32_t i = 0; i < Game::kCompanies; ++i) if (Company* const c = game().company(i)) c->collect_warehouses(customers, index);
+        for (int32_t i = 0; i < kCompanies; ++i) if (Company* const c = game().company_or_none(i)) c->collect_warehouses(customers, index);
         price = float((double(customers.count) * supplier->rise_per_warehouse + 1.0f) * supplier->price);
         if (number() == game().own_player_company()) {
             if (Missions::supplier_of(game().missions().cheap_supplier()) == index) price = float(price * 0.5);

@@ -1,23 +1,23 @@
 #pragma once
 #include "sim/list.h"
 #include "sim/person.h"
-#include "sim/player.h"
-#include "sim/recipe.h"
 #include "sim/statement.h"
 
 namespace pc2::sim {
 struct Advertising;
 struct Building;
 struct City;
+struct Player;
+struct Recipe;
 struct Restaurant;
 struct Score;
 struct Supplier;
 struct Warehouse;
 
-// An employee of the underworld or a guard, in Company::staff.
-struct Employee {
-    int32_t person;                                                     // id in Game::persons
-    PersonKind kind;
+// A guard, thug, gangster or courier, in Company::staff.
+struct Henchman {
+    int32_t person;                                                     // id in Game::people
+    Role role;
 };
 enum class Trait : int32_t { Success, Strength, Health };               // what training improves, percent
 
@@ -54,7 +54,7 @@ struct Company : Object {
     List& statements() { return field<List>(0x164); }
     List& warehouses() { return field<List>(0x180); }
     List& scores() { return field<List>(0x19c); }
-    List& staff() { return field<List>(0x1b8); }                        // of Employee
+    List& staff() { return field<List>(0x1b8); }                        // of Henchman
     Ptr<Recipe>& contest_recipe() { return field<Ptr<Recipe>>(0x1d4); }
     Ptr<Building>& headquarters() { return field<Ptr<Building>>(0x1d8); }
     uint32_t& colour() { return field<uint32_t>(0x1dc); }
@@ -100,7 +100,7 @@ struct Company : Object {
     int32_t add_restaurant(Restaurant*);                                // returns its id
     void remove_restaurant(Restaurant*);
     void remove_warehouse(Warehouse*);
-    int32_t restaurants_of_size(int32_t size_class);
+    int32_t restaurants_in(int32_t city);
     int32_t built_restaurants();
     Restaurant* restaurant_nearest_to(Building*);
     void menu_changed();
@@ -126,7 +126,7 @@ struct Company : Object {
     void put_on_menu(Recipe*, bool on);
     bool uses(Recipe*);                                                 // on the menu, or special in a restaurant
     bool is_special(Recipe*);
-    double sales_share(Recipe*, int32_t group);                         // percent of what the menu earned this quarter
+    double sales_share(Recipe*, int32_t restaurant);                    // percent of what the menu earned this quarter
     Recipe* most_sold_to(const uint8_t* groups, Restaurant* with_special);
     Recipe* best_earner_with(const uint8_t* groups, Restaurant* with_special);
     int32_t rarest_group(int32_t limit);                                // the group with the fewest recipes, if fewer than limit
@@ -135,7 +135,7 @@ struct Company : Object {
     void forget_sales();
     List* slow_sellers();                                               // the caller deletes the list
     void favourite_ingredients(int32_t& first, int32_t& second);
-    int32_t favourite_flavour();                                        // 1..6, or 0
+    int32_t favourite_kind();                                           // of ingredients, 1..6, or 0
     int32_t most_sold(int32_t quarter);                                 // of one recipe
     int32_t all_sold(int32_t quarter);
     void prepare_contest_recipe();
@@ -156,36 +156,36 @@ struct Company : Object {
 
     // --- Staff and crime: company_staff.cpp
     int32_t workers(uint32_t profession);                               // cooks and so on in all restaurants
-    int32_t average_worker();                                           // ability plus motivation
-    void hire(int32_t person, PersonKind);
+    int32_t average_worker();                                           // skill plus speed
+    void hire(int32_t person, Role);
     void dismiss(int32_t person);
     void dismiss_person(Person*);
     void lose(int32_t person);                                          // somebody who is gone, without sending him home
     void forget_employee(int32_t person);
-    Employee* employee(Person*);
+    Henchman* henchman(Person*);
     int32_t available(int32_t kind);                                    // not in prison or hospital; kAny
     int32_t available_away(int32_t kind);                               // and standing somewhere else than at the headquarters
-    int32_t idle(PersonKind);                                           // waiting in the street
-    Employee* find_idle(PersonKind);
-    Employee* weakest_idle(PersonKind);
-    int32_t guards_of(Restaurant*, PersonKind);
-    int32_t staff_inside(Restaurant*, PersonKind, Task);
-    Employee* guard_of(Restaurant*, int32_t inside);
+    int32_t idle(Role);                                           // waiting in the street
+    Henchman* find_idle(Role);
+    Henchman* weakest_idle(Role);
+    int32_t guards_of(Restaurant*, Role);
+    int32_t staff_inside(Restaurant*, Role, Job);
+    Henchman* guard_of(Restaurant*, int32_t inside);
     void train_guards();
     void train_thugs();
     void train_gangsters();
-    void refresh_staff(PersonKind);
+    void refresh_staff(Role);
     int32_t guard_training_price();                                     // 0: no further training
     int32_t thug_training_price();                                      // -1: not possible now
     int32_t gangster_training_price();
     int32_t crime_training_price(int32_t level_now, int32_t first, int32_t second);
     bool buy_guard_training();
-    int32_t trait(PersonKind, Trait);
-    int32_t most_staff(PersonKind);                                     // what the headquarters allow
+    int32_t trait(Role, Trait);
+    int32_t most_staff(Role);                                     // what the headquarters allow
     bool has_staff_at(Building*);
     void staff_report(Building*, int32_t counts[8], char* tasks);
     bool staff_report_for(Company& where, int32_t place, int32_t counts[8], char* tasks);
-    void demand_protection(Restaurant*, int32_t price, Employee*);
+    void demand_protection(Restaurant*, int32_t price, Henchman*);
     void start_protection(int32_t payer);
     void end_protection(int32_t payer, int32_t ended_by, bool staff_too);
 };

@@ -8,6 +8,8 @@
 #include "sim/host.h"
 #include "sim/influence.h"
 #include "sim/items.h"
+#include "sim/player.h"
+#include "sim/recipe.h"
 #include "sim/restaurant.h"
 #include "sim/score.h"
 #include "sim/warehouse.h"
@@ -15,13 +17,13 @@
 // The points of a company at the end of a quarter. Some rules are odd, and they stay: comparisons with rivals mix sums with best values.
 namespace pc2::sim {
 namespace {
-constexpr int32_t kGroups = Recipe::kGuestGroups;
+constexpr int32_t kGroups = kGuestGroups;
 int32_t whole(double money) { return int32_t(int64_t(money)); }
 int32_t share(int32_t part, int32_t all) { return part * 100 / all; }
 void add(Score::Count& c, int32_t v) { c.total += v; c.best = std::max(c.best, v); }
 
 template <class Visit> void each_company(Visit visit) {
-    for (int32_t i = 0; i < Game::kCompanies; ++i) if (Company* const c = game().company(i)) visit(*c);
+    for (int32_t i = 0; i < kCompanies; ++i) if (Company* const c = game().company_or_none(i)) visit(*c);
 }
 template <class Visit> void each_rival_restaurant(Company& self, Visit visit) {
     each_company([&](Company& c) { if (&c != &self) for (Restaurant* r : items<Restaurant>(c.restaurants())) visit(r); });
@@ -34,16 +36,16 @@ void rate_buildings(Company& c, Score::Buildings& b, Score::Points& points) {
     points[0] = points[1] = 0;
     for (Restaurant* r : items<Restaurant>(c.restaurants())) {
         ++(r->is_built() ? b.restaurants_built : b.restaurants_leased);
-        points[0] += (r->extensions() + 1) * (r->is_built() ? kBuilt : kLeased);
+        points[0] += (r->size() + 1) * (r->is_built() ? kBuilt : kLeased);
     }
     for (Warehouse* w : items<Warehouse>(c.warehouses())) {
         ++(w->is_built() ? b.warehouses_built : b.warehouses_leased);
         points[1] += (w->level() + 1) * (w->is_built() ? kBuilt : kLeased);
     }
     // The original never deletes this list.
-    for (Building* p : items<Building>(*company_ports().buildings_of(city, Building::kPoliceStation))) b.police_stations += p->company() == c.number();
+    for (Building* p : items<Building>(*city.buildings_of(BuildingType::Police, nullptr, false))) b.police_stations += p->company() == c.number();
 
-    int32_t rank = Game::kCompanies, all_donations = 0;
+    int32_t rank = kCompanies, all_donations = 0;
     each_company([&](Company& other) {
         all_donations += city.police_donations()[other.number()];
         if (&other == &c) return;
@@ -66,8 +68,8 @@ void rate_missions(Company& c, Score::Missions& m, Score::Points& points) {
     m.is_mayor = company_ports().mayor(city) == c.number();
     points[1] = m.is_mayor ? 10'000 : 0;
     int32_t all_donations = 0;
-    each_company([&](Company& other) { all_donations += city.donations_to_mayor()[other.number()]; });
-    m.donations_to_mayor = city.donations_to_mayor()[c.number()];
+    each_company([&](Company& other) { all_donations += city.mayor_donations()[other.number()]; });
+    m.donations_to_mayor = city.mayor_donations()[c.number()];
     if (all_donations) points[1] += share(m.donations_to_mayor, all_donations) * 100;
     m.achieved = c.missions_achieved();
     m.failed = c.missions_failed();
@@ -150,7 +152,6 @@ void rate_advertising(Company& c, Score::Advertising& a, Score::Points& points) 
 }
 
 void rate_recipes(Company& c, Score::Recipes& s, Score::Points& points) {
-    CompanyPorts& ports = company_ports();
     s = {};
     s.total = c.recipes().count;
     s.on_menu = c.recipes_on_menu();
@@ -159,10 +160,10 @@ void rate_recipes(Company& c, Score::Recipes& s, Score::Points& points) {
     points[0] = (s.total + longest_menu * 10) * 500;
     for (int32_t i = 0; i < c.recipes().count; ++i) {
         Recipe* const r = c.recipes().at<Recipe>(i);
-        add(s.sold, ports.sold(r, game().quarter() - 1));
-        for (int32_t group = 0; group < kGroups; ++group) s.best_rating = std::max(s.best_rating, ports.rating(r, group));
+        add(s.sold, r->sold(game().quarter() - 1, nullptr, kAll));
+        for (int32_t group = 0; group < kGroups; ++group) s.best_rating = std::max(s.best_rating, r->rating_of(group));
         // The place in the list is taken for a group of guests; from the ninth recipe on this is not even a rating.
-        s.rating += ports.rating(r, i);
+        s.rating += r->rating_of(i);
     }
     if (s.total) s.rating /= s.total;
     points[1] = s.sold.total / 5 + s.sold.best;

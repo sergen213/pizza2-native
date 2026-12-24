@@ -9,6 +9,8 @@
 #include "sim/host.h"
 #include "sim/influence.h"
 #include "sim/items.h"
+#include "sim/player.h"
+#include "sim/recipe.h"
 #include "sim/restaurant.h"
 #include "sim/warehouse.h"
 
@@ -130,13 +132,13 @@ void Company::close_quarter(bool year_ends) {
     const int32_t stage = level();
     pay(Expense::Headquarters, float(double(stage * stage * 188) * game().city().price_level()), false, kAny);
     const float per_guard = float((100 - 30 * player()->talent(Talent::Guard)) * 500 / 100);
-    for (Employee* e : items<Employee>(staff())) {
-        if (e->kind != PersonKind::Guard) continue;
-        const int32_t id = game().person(e->person)->restaurant();
+    for (Henchman* e : items<Henchman>(staff())) {
+        if (e->role != Role::Guard) continue;
+        const int32_t id = game().person(e->person)->partner();
         Restaurant* const r = id == -1 ? nullptr : restaurants().at<Restaurant>(id);
         r ? ports.pay(r, Expense::Guards, per_guard) : void(pay(Expense::Guards, per_guard, false, kAny));
     }
-    for (Warehouse* w : items<Warehouse>(warehouses())) ports.close_quarter(w);
+    for (Warehouse* w : items<Warehouse>(warehouses())) w->pay_rent();
 
     if (last) {
         size_t i = 0;
@@ -187,10 +189,10 @@ void Company::work_hour(int32_t hour, int32_t, int32_t) {
         if (automatic() & kInventsRecipes) ports.invent_missing_recipe(player_number());
         if (automatic() & kChoosesMenu) ports.choose_menu(player_number());
     }
-    for (int32_t payer = 0; payer < Game::kCompanies; ++payer) {
+    for (int32_t payer = 0; payer < kCompanies; ++payer) {
         if (!protects()[payer]) continue;
         const float amount = float(protection_price()[payer] * double(kPerHour));
-        game().company(payer)->pay(Expense::Crime, amount, false, kAny);
+        game().company_or_none(payer)->pay(Expense::Crime, amount, false, kAny);
         earn(Income::ProtectionMoney, amount, kAny, false);
         ++protection_hours()[payer];
         const int32_t money = int32_t(int64_t(amount));
@@ -202,9 +204,9 @@ void Company::work_hour(int32_t hour, int32_t, int32_t) {
         ports.work_hour(r, hour);
         r->building()->influence()->fade();
     }
-    for (Warehouse* w : items<Warehouse>(warehouses())) ports.work_hour(w, hour);
-    for (Employee* e : items<Employee>(staff())) {
-        if (e->kind != PersonKind::Guard) continue;
+    for (Warehouse* w : items<Warehouse>(warehouses())) w->age(hour);
+    for (Henchman* e : items<Henchman>(staff())) {
+        if (e->role != Role::Guard) continue;
         int32_t& health = game().person(e->person)->health();
         health = std::min(health + 5, 100);
     }
@@ -246,7 +248,7 @@ void Company::advertise(int32_t hour) {
             const int32_t tries = restaurants().count;
             for (Restaurant* r : items<Restaurant>(restaurants())) influence(r, a);
             if (hour % kCompanyCampaignHours != 0 || a->ingredient() <= 0) break;
-            for (int32_t group = 0; group < Recipe::kGuestGroups; ++group) {
+            for (int32_t group = 0; group < kGuestGroups; ++group) {
                 const int32_t effect = ports.effect_on_group(a, number(), group);
                 if (effect <= kEffectToCareAbout) continue;
                 const int32_t chance = (effect - kEffectToCareAbout) * 25 / 10;

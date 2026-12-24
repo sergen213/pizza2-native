@@ -3,12 +3,13 @@
 #include "sim/company_ports.h"
 #include "sim/game.h"
 #include "sim/items.h"
+#include "sim/recipe.h"
 #include "sim/restaurant.h"
 
 // What the pages with diagrams show: for one restaurant, or the sum of all when none is given. The highest values scale the diagrams.
 namespace pc2::sim {
 namespace {
-constexpr int32_t kGroups = Recipe::kGuestGroups;
+constexpr int32_t kGroups = kGuestGroups;
 constexpr int32_t kTimes = 9;                           // of the day
 constexpr int32_t kDishes = 9;                          // shown; a restaurant has up to 20
 constexpr int32_t kCostKinds = 7, kCapacityKinds = 4;

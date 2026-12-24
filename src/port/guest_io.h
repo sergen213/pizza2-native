@@ -1,5 +1,6 @@
 #pragma once
 #include <cstring>
+#include "port/bind.h"
 #include "runtime/internal.h"
 #include "sim/stream.h"
 

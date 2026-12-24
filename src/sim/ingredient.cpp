@@ -13,7 +13,7 @@ struct Values {
     int8_t refinement, thrill, look[kCuts];
 };
 // In the order of the names.
-constexpr Values kValues[Game::kIngredients] = {
+constexpr Values kValues[kIngredients] = {
     {1, {140, 20, 5, 2}, 5.5, 0, 0, {-1, 0, 1, 0}}, {1, {7, 4, 2, 1}, 15, 0, -1, {1, 0, 0, 0}}, {1, {220, 20, 5, 2}, 8, 0, -1, {-1, 0, 1, 0}},
     {1, {38, 10, 5, 1}, 14, 1, 1, {0, 1, 1, 0}}, {1, {210, 50, 10, 5}, 4, 1, 0, {-1, 0, 1, 0}}, {1, {50, 15, 7, 4}, 3, 0, 0, {-1, 0, 0, 1}},
     {1, {420, 100, 10, 2}, 7.7, 0, 1, {-1, 0, 1, 0}}, {1, {14, 10, 5, 3}, 4, 0, 0, {0, 0, 0, 1}}, {1, {12, 8, 4, 2}, 7, 0, 0, {0, 0, 0, 0}},
@@ -74,7 +74,7 @@ uint8_t Ingredient::any_cut() {
 void create_ingredients(Game& game) {
     CompanyPorts& ports = company_ports();
     ports.read_data_file("Size.tab", [&](Reader& sizes) {
-        for (int32_t n = 0; n < Game::kIngredients; ++n) {
+        for (int32_t n = 0; n < kIngredients; ++n) {
             auto& i = *static_cast<Ingredient*>(host().allocate(Ingredient::kBytes));
             i.vtable() = host().vtable(Class::Ingredient);
             set(i, "default", kUnknown);
@@ -86,9 +86,9 @@ void create_ingredients(Game& game) {
                     sizes.get(i.height(cut, direction));
                 }
             }
-            game.ingredients()[n] = &i;
+            game.ingredient(n) = &i;
         }
     });
-    for (int32_t n = 0; n < Game::kIngredients; ++n) set(*game.ingredients()[n], ports.ingredient_name(n), kValues[n]);
+    for (int32_t n = 0; n < kIngredients; ++n) set(*game.ingredient(n), ports.ingredient_name(n), kValues[n]);
 }
 } // namespace pc2::sim

@@ -3,12 +3,16 @@
 #include <cstring>
 #include <iterator>
 #include "sim/advertising.h"
+#include "sim/building.h"
 #include "sim/city.h"
 #include "sim/company_ports.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/items.h"
+#include "sim/player.h"
+#include "sim/recipe.h"
 #include "sim/restaurant.h"
+#include "sim/warehouse.h"
 
 namespace pc2::sim {
 namespace {
@@ -36,10 +40,10 @@ Company* Company::create(int32_t player) {
     headquarters() = nullptr;
     contests_won() = contests_started() = headquarters_level_since() = overdrawn_hours() = missions_achieved() = missions_failed() = 0;
     std::fill_n(&annoyances(), 9, 0);                                   // nine kinds of crimes
-    std::fill_n(protection_price(), Game::kCompanies, 0);
-    std::fill_n(protects(), Game::kCompanies, uint8_t(0));
-    std::fill_n(protection_hours(), Game::kCompanies, 0);
-    std::fill_n(protection_income(), Game::kCompanies, 0);
+    std::fill_n(protection_price(), kCompanies, 0);
+    std::fill_n(protects(), kCompanies, uint8_t(0));
+    std::fill_n(protection_hours(), kCompanies, 0);
+    std::fill_n(protection_income(), kCompanies, 0);
     // Nobody knows yet what these are. They are part of saved games.
     field<int32_t>(0x1e4) = 1;
     field<int32_t>(0x1e0) = 0;
@@ -89,27 +93,27 @@ void Company::start_campaign() {
     cash() = before;
     for (int32_t i = 1; i <= kFirstRecipes; ++i) {
         auto* const r = static_cast<Recipe*>(host().allocate(Recipe::kBytes));
-        ports.invent_recipe(r, number(), int32_t(random().in_range(0, Recipe::kGuestGroups - 1)), game().current_city(), i);
+        r->invent(number(), int32_t(random().in_range(0, kGuestGroups - 1)), 2, game().current_city(), i);
         recipes().add(r);
         put_on_menu(r, true);
     }
 }
 
-Player* Company::player() { return game().players()[player_number()].get(); }
+Player* Company::player() { return game().player(player_number()).get(); }
 int32_t Company::colour_index() {
     constexpr uint32_t kColours[] = {0xc8, 0xedff, 0xff0000, 0xa600, 0xcd00cd, 0xe7e700, 0x65ff};   // red, green, blue from the lowest byte
     return int32_t(std::find(std::begin(kColours), std::end(kColours), colour()) - std::begin(kColours));
 }
 int32_t Company::level() { return headquarters() ? game().city().headquarters_level()[number()] : 0; }
 void Company::lose_attraction() {
-    int32_t& a = game().city().attraction()[number()];
+    int32_t& a = game().city().official_favour()[number()];
     a = a * 8 / 10;
 }
 
 void Company::go_bankrupt(bool for_good) {
     CompanyPorts& ports = company_ports();
     // The number of those who are not in prison, but the first ones from the list: with somebody in prison others stay.
-    for (int32_t i = available(kAny) - 1; i >= 0; --i) dismiss(staff().at<Employee>(i)->person);
+    for (int32_t i = available(kAny) - 1; i >= 0; --i) dismiss(staff().at<Henchman>(i)->person);
     for (int32_t i = advertising().count - 1; i >= 0; --i) stop_advertising(advertising().at<Advertising>(i), false);
     for (Restaurant* r : items<Restaurant>(restaurants())) if (r->manager()) ports.dismiss_manager(r);
 
@@ -122,7 +126,7 @@ void Company::go_bankrupt(bool for_good) {
         ports.unlock_game();
     }
     if (for_good && number() == game().own_player_company()) {
-        Campaign& campaign = *game().players()[0]->campaign();
+        Campaign& campaign = *game().player(0)->campaign();
         for (int i = 0; i < Campaign::kGoals; ++i) if (campaign.goals()[i] == Campaign::kStayInBusiness) ports.lose_campaign();
     }
     ports.notify(Window::Main, Notice::CompanyChanged);

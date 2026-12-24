@@ -13,7 +13,7 @@ constexpr int32_t kWholeYear = -2;              // the quarter of a statement th
 constexpr int32_t kSalesCategories = 20, kIncomeCategories = 26, kExpenseCategories = 25;
 enum class Income : int32_t { FormerRestaurants = 20, ProtectionMoney = 25 };     // only those that are used here
 enum class Expense : int32_t {
-    Headquarters = 3, Guards = 10, CompanyAdvertising = 15, RestaurantAdvertising = 16, PosterAdvertising = 17, Interest = 22, Crime = 23
+    Headquarters = 3, Guards = 10, SoldStock = 12, CompanyAdvertising = 15, RestaurantAdvertising = 16, PosterAdvertising = 17, Interest = 22, Crime = 23
 };
 
 // The money of one quarter, or of one year, of a restaurant or a company. Same layout as the original's object.

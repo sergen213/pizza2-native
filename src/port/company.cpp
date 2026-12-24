@@ -1,4 +1,5 @@
 #include "sim/company.h"
+#include "port/company.h"
 #include "port/bind.h"
 #include "port/guest_io.h"
 #include "port/port.h"
@@ -11,6 +12,8 @@
 #include "sim/host.h"
 #include "sim/influence.h"
 #include "sim/ingredient.h"
+#include "sim/player.h"
+#include "sim/recipe.h"
 #include "sim/restaurant.h"
 #include "sim/warehouse.h"
 
@@ -21,7 +24,7 @@ using sim::Company;
 using sim::Restaurant;
 
 constexpr addr kSaveVersion = 0x57c668, kStartYear = 0x57dfbc, kMenu = 0x57c5e0, kFiles = 0x57c5d8;
-constexpr addr kIngredientNames = 0x583544, kFurnitureNames = 0x583770, kContestNames = 0x5834d4, kFurnitureRecords = 0x56d160, kFurnitureBySprite = 0x57dfdc;
+constexpr addr kIngredientNames = 0x583544, kFurnitureNames = 0x583770, kFurnitureRecords = 0x56d160, kFurnitureBySprite = 0x57dfdc;
 
 addr at(const void* p) { return to_guest(p); }
 addr object(const sim::Object& o, uint32_t offset) { return const_cast<sim::Object&>(o).field<addr>(offset); }  // an object that o points to
@@ -35,7 +38,7 @@ struct Ports final : sim::CompanyPorts {
     sim::Game& game() { return sim::game(); }
     addr computer_players() { return at(game().computer_players().get()); }
     addr missions() { return at(&game().missions()); }
-    addr campaign() { return at(game().players()[0]->campaign().get()); }
+    addr campaign() { return at(game().player(0)->campaign().get()); }
 
     void destroy(void* o) override { if (o) thiscall(ref<addr>(ref<addr>(at(o))), at(o), {1}); }
     int save_version() override { return ref<int32_t>(kSaveVersion); }
@@ -62,25 +65,15 @@ struct Ports final : sim::CompanyPorts {
     int32_t use_of_capacity(Restaurant* r, int32_t kind, int32_t time) override { return int32_t(on(0x47a850, r, kind, time, 1)); }
     int32_t most_use_of_capacity(Restaurant* r) override { return int32_t(on(0x47a8e0, r)); }
     int32_t workers(Restaurant* r, uint32_t profession) override { return int32_t(on(0x47aac0, r, profession)); }
-    int32_t ability(sim::Object* worker) override { return int32_t(on(0x4d3f90, worker)); }
-    int32_t motivation(sim::Object* worker) override { return int32_t(on(0x4d3fc0, worker)); }
     void dismiss_manager(Restaurant* r) override {
-        const uint32_t position = on(0x47c370, r, r->manager());
-        on(0x47a9d0, r, r->workers().find(int32_t(position)), 0);
+        const uint32_t position = on(0x47c370, r, at(r->manager().get()));
+        on(0x47a9d0, r, r->staff().find(int32_t(position)), 0);
     }
     void menu_changed(Restaurant* r) override { on(0x47ee50, r); }
     void work_hour(Restaurant* r, int32_t hour) override { on(0x4773a0, r, hour); }
     void close_quarter(Restaurant* r, bool year_ends) override { on(0x477850, r, year_ends); }
     void load(Restaurant* r, sim::Reader& in, Company* owner) override { on(0x477000, r, stream_of(in), at(owner)); }
     void save(Restaurant* r, sim::Writer& out) override { on(0x47b9e0, r, stream_of(out)); }
-
-    bool supplies(sim::Warehouse* w, int32_t restaurant) override { return uint8_t(on(0x514220, w, restaurant)); }
-    void start_supply(sim::Warehouse* w, int32_t restaurant) override { on(0x5141c0, w, restaurant); }
-    void stop_supply(sim::Warehouse* w, Restaurant* r) override { on(0x514080, w, at(r)); }
-    void work_hour(sim::Warehouse* w, int32_t hour) override { on(0x513f50, w, hour); }
-    void close_quarter(sim::Warehouse* w) override { on(0x5140e0, w); }
-    void load(sim::Warehouse* w, sim::Reader& in) override { on(0x513c90, w, stream_of(in)); }
-    void save(sim::Warehouse* w, sim::Writer& out) override { on(0x513e50, w, stream_of(out)); }
 
     void create_advertising(sim::Advertising* a, sim::Advertising::Kind kind) override { on(0x50f630, a); on(0x50fb40, a, kind); }
     void set_running(sim::Advertising* a, bool running, int32_t company) override { on(0x50fb70, a, running, company); }
@@ -94,17 +87,7 @@ struct Ports final : sim::CompanyPorts {
     void load(sim::Advertising* a, sim::Reader& in) override { on(0x50f690, a, stream_of(in)); }
     void save(sim::Advertising* a, sim::Writer& out) override { on(0x50f6b0, a, stream_of(out)); }
 
-    void create_recipe(sim::Recipe* r) override { on(0x50fc20, r, 0, 0); }
-    void invent_recipe(sim::Recipe* r, int32_t company, int32_t group, int32_t city, int32_t variant) override { on(0x510c90, r, company, group, 2, city, variant); }
     void forget_recipe(sim::Recipe* r) override { call(0x49f190, {at(r)}); }
-    int32_t rating(sim::Recipe* r, int32_t group) override { return int32_t(on(0x513980, r, group)); }
-    int32_t sold(sim::Recipe* r, int32_t quarter) override { return int32_t(on(0x5101d0, r, quarter, 0, kAll)); }
-    double earned(sim::Recipe* r, int32_t quarter, int32_t group) override { return number(0x510030, r, quarter, group); }
-    int32_t most_sold_in_a_quarter(sim::Recipe* r, const uint8_t* groups) override { return int32_t(on(0x510400, r, at(groups))); }
-    double most_earned_in_a_quarter(sim::Recipe* r, const uint8_t* groups) override { return number(0x510460, r, at(groups)); }
-    const char* contest_name(int32_t group) override { return ptr<char>(ref<addr>(kContestNames + uint32_t(group) * 4)); }
-    void load(sim::Recipe* r, sim::Reader& in) override { on(0x50fc20, r, stream_of(in), 1); }
-    void save(sim::Recipe* r, sim::Writer& out) override { on(0x510640, r, stream_of(out), 1); }
 
     bool is_gone(sim::Person* p) override { return on(0x50dbd0, p); }
     void dress(sim::Person* p) override { on(0x50b6d0, p, kAll); }
@@ -112,15 +95,12 @@ struct Ports final : sim::CompanyPorts {
     void live_in(sim::Person* p, sim::Building* home) override { on(0x50a0b0, p, 0x1c, at(home)); }
     void live_somewhere(sim::Person* p) override { on(0x50a0b0, p, 0x17, 0); }
     void send_home(sim::Person* p) override { on(0x507e20, p, 5, at(p->home().get())); }
-    void set_task(sim::Person* p, sim::Task t) override { on(0x50e850, p, t); }
+    void set_task(sim::Person* p, sim::Job t) override { on(0x50e850, p, t); }
     void stop_task(sim::Person* p) override { on(0x50bc40, p); }
     void send_to_demand(sim::Person* p, Restaurant* r) override { on(0x50bf00, p, at(r)); }
     void send_everybody_out(sim::Building* b) override { on(0x48c220, &game(), at(b), 1, 0); }
 
     sim::Building* building_at(sim::City& c, int32_t place) override { return ptr<sim::Building>(on(0x4d7600, &c, place)); }
-    sim::List* buildings_of(sim::City& c, int32_t kind) override { return ptr<sim::List>(on(0x4d59c0, &c, kind, 0, 0)); }
-    int32_t x_of(sim::Building* b) override { return int32_t(on(0x4d2320, b)); }
-    int32_t y_of(sim::Building* b) override { return int32_t(on(0x4d2360, b)); }
     int32_t mayor(sim::City& c) override { return int32_t(on(0x4d8090, &c)); }
     void make_favourite(sim::City& c, int32_t group, int32_t ingredient) override { on(0x4da810, &c, group, ingredient); }
     void redraw(sim::City& c, sim::Building* b) override { on(0x4dc720, &c, at(b), kAll); }
@@ -143,7 +123,7 @@ struct Ports final : sim::CompanyPorts {
     void count_quarter_for_campaign() override { thiscall(0x4f5fc0, campaign()); }
     void count_protection_for_campaign(int32_t amount) override {
         constexpr int32_t kGoal = sim::Campaign::kProtectionMoney;
-        thiscall(0x4f5f70, campaign(), {uint32_t(kGoal), uint32_t(game().players()[0]->campaign()->progress()[kGoal] + amount)});
+        thiscall(0x4f5f70, campaign(), {uint32_t(kGoal), uint32_t(game().player(0)->campaign()->progress()[kGoal] + amount)});
     }
     void lose_campaign() override { call(0x4f6b50); }
     void end_own_game() override { thiscall(0x528190, ref<addr>(kMenu), {0xfffe797d, 0}); }
@@ -178,24 +158,24 @@ struct Ports final : sim::CompanyPorts {
         return 0;
     }
     const char* text(sim::Text t) override { return ptr<char>(text_at(t)); }
-    const char* task_name(sim::Task t) override {
-        using enum sim::Task;
+    const char* task_name(sim::Job t) override {
+        using enum sim::Job;
         addr name = 0;
         switch (t) {
-        case CauseTrouble: name = 0x582bc4; break;
-        case Graffiti: name = 0x582024; break;
-        case Rats: name = 0x58200c; break;
-        case BombHeadquarters: name = 0x582698; break;
-        case AttackHeadquarters: name = 0x580e1c; break;
-        case Cockroaches: name = 0x5827c4; break;
-        case Woodworms: name = 0x582fa4; break;
-        case StinkBomb: name = 0x581788; break;
-        case Kidnapping: name = 0x580f4c; break;
-        case DestroyEverything: name = 0x582398; break;
-        case Attack: name = 0x5828a8; break;
-        case Bomb: name = 0x582a70; break;
+        case Harass: name = 0x582bc4; break;
+        case SprayGraffiti: name = 0x582024; break;
+        case ReleaseRats: name = 0x58200c; break;
+        case BlowUpHeadquarters: name = 0x582698; break;
+        case Fight: name = 0x580e1c; break;
+        case ReleaseCockroaches: name = 0x5827c4; break;
+        case ReleaseWoodworms: name = 0x582fa4; break;
+        case PlantStinkBomb: name = 0x581788; break;
+        case Abduct: name = 0x580f4c; break;
+        case SmashFurniture: name = 0x582398; break;
+        case FrightenGuests: name = 0x5828a8; break;
+        case PlantFireBomb: name = 0x582a70; break;
         case DemandProtectionMoney: case CollectProtectionMoney: name = 0x582918; break;
-        case BombWarehouse: name = 0x582aac; break;
+        case BlowUpWarehouse: name = 0x582aac; break;
         default: return nullptr;
         }
         return ptr<char>(ref<addr>(name));
@@ -294,7 +274,7 @@ constexpr Replacement kFunctions[] = {
     native<&Company::most_fixed_costs>(0x4de570, "highest fixed costs", {0x51, 0x53, 0x8b, 0xd9, 0x8b}),
     native<&Company::use_of_capacity>(0x4de600, "use of capacity", {0x8b, 0x44, 0x24, 0x0c, 0x53}),
     native<&Company::most_use_of_capacity>(0x4de670, "highest use of capacity", {0x55, 0x8b, 0xe9, 0x8b, 0x4c}),
-    native<&Company::restaurants_of_size>(0x4de6c0, "restaurants of a size", {0x51, 0x53, 0x8b, 0xd9, 0x56}),
+    native<&Company::restaurants_in>(0x4de6c0, "restaurants in a city", {0x51, 0x53, 0x8b, 0xd9, 0x56}),
     native<&Company::built_restaurants>(0x4de710, "own buildings", {0x55, 0x56, 0x57, 0x8b, 0xf9}),
     native<&Company::close_quarter>(0x4de760, "company at the end of a quarter", {0x6a, 0xff, 0x68, 0xdb, 0x93}),
     native<&Company::add_score>(0x4dec10, "points of a quarter", {0x51, 0x56, 0x57, 0x8b, 0xf1}),
@@ -321,7 +301,7 @@ constexpr Replacement kFunctions[] = {
     native<&Company::available_away>(0x4e1db0, "staff away from home", {0x83, 0xec, 0x08, 0x53, 0x8b}),
     native<&Company::find_idle>(0x4e1e40, "find idle staff", {0x51, 0x8b, 0x81, 0xcc, 0x01}),
     native<&Company::idle>(0x4e1ee0, "idle staff", {0x83, 0xec, 0x08, 0x8b, 0x91}),
-    native<&Company::employee>(0x4e1f70, "employee of a person", {0x51, 0x8b, 0x81, 0xcc, 0x01}),
+    native<&Company::henchman>(0x4e1f70, "henchman of a person", {0x51, 0x8b, 0x81, 0xcc, 0x01}),
     native<&Company::weakest_idle>(0x4e1fe0, "weakest idle staff", {0x83, 0xec, 0x08, 0x8b, 0x91}),
     native<&Company::hire>(0x4e2080, "hire", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
     native<&Company::dismiss>(0x4e2110, "dismiss", {0x51, 0xa1, 0x70, 0xc6, 0x57}),
@@ -343,7 +323,7 @@ constexpr Replacement kFunctions[] = {
     native<&Company::train_guards>(0x4e29b0, "train guards", {0x56, 0x57, 0x8b, 0xf9, 0x33}),
     native<&Company::usual_supplier>(0x4e2a20, "usual supplier", {0x83, 0xec, 0x14, 0x55, 0x57}),
     native<&Company::favourite_ingredients>(0x4e2a90, "favourite ingredients", {0x81, 0xec, 0xb0, 0x02, 0x00}),
-    native<&Company::favourite_flavour>(0x4e2b70, "favourite flavour", {0x83, 0xec, 0x1c, 0x33, 0xc0}),
+    native<&Company::favourite_kind>(0x4e2b70, "favourite kind of ingredient", {0x83, 0xec, 0x1c, 0x33, 0xc0}),
     native<&Company::most_sold>(0x4e2c40, "most sold recipe", {0x51, 0x8b, 0x81, 0x24, 0x01}),
     native<&Company::all_sold>(0x4e2ca0, "all sold pizzas", {0x53, 0x56, 0x57, 0x8b, 0xf9}),
     native<&Company::average_worker>(0x4e2d00, "average worker", {0x83, 0xec, 0x10, 0x8b, 0x81}),
