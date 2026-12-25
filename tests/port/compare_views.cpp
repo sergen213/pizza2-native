@@ -1,5 +1,6 @@
 // The windows' shared code: dialogs, pages, and the questions about the game that they ask.
 #include "views.h"
+#include <random>
 #include <set>
 #include "sim/building.h"
 #include "sim/city.h"
@@ -430,6 +431,32 @@ TEST_F(ViewCompare, Questions) {
         for (int32_t i = 0; i < own.count; ++i) for (const uint32_t any : {0u, 1u}) for (const guest::addr f : {0x48e720u, 0x48e790u}) {
             own.at<sim::Restaurant>(i)->size() = i % 3;
             record(guest::call(f, {uint32_t(own.at<sim::Restaurant>(i)->number()), any}));
+        }
+    });
+}
+// Many, few and no figures, one after the other in the same window.
+TEST_F(ViewCompare, Figures) {
+    start(kSaves[0]);
+    same("figures", [] {
+        const guest::addr w = guest::call(port::window_functions()[size_t(Window::BranchInformation)].builder, {words("")}), table = guest::alloc(256);
+        auto& window = guest::ref<gui::Window>(w);
+        std::vector<uint32_t> fields;
+        for (int32_t i = 0; i < window.count; ++i) if (window.in_order[i].element->kind == gui::Kind::Picture && window.in_order[i].element->area.right - window.in_order[i].element->area.left > 60) fields.push_back(uint32_t(window.in_order[i].id));
+        record(uint32_t(fields.size()));
+        fields.resize(std::min(fields.size(), size_t(4)));
+        std::mt19937 random(3);
+        for (const uint32_t field : fields) for (const uint32_t most : {3u, 1u, 0u, 2u, 14u, 2u}) for (const guest::addr f : {0x48a5a0u, 0x48a970u, 0x48ac00u, 0x48aef0u, 0x48b1b0u}) {
+            for (uint32_t i = 0; i < 64; ++i) guest::ref<uint32_t>(table + 4 * i) = random() % (most + 1) * (random() % 3 == 0 || f == 0x48aef0 || f == 0x48b1b0);
+            if (f == 0x48a970) for (const uint32_t r : {8u, 9u, 12u, 21u, 25u, 26u, 27u, 28u, 35u}) guest::ref<uint32_t>(table + 4 * r) = 0; // without a picture
+            if (f == 0x48a5a0) record(method(f, w, field, random() % 6, table));
+            else record(method(f, w, field, table));
+            Hash h;
+            for (int32_t i = 0; i < window.count; ++i) {
+                const gui::Element& e = *window.in_order[i].element;
+                h.add(uint32_t(window.in_order[i].id)); h.add(uint32_t(e.x)); h.add(uint32_t(e.y));
+                if (e.hint) h.add_bytes(e.hint.get(), std::strlen(e.hint.get()));
+            }
+            record(h.value());
         }
     });
 }

@@ -183,6 +183,12 @@ const std::vector<Replacement>& functions() {
         plain<show_stars>(0x48e6d0, "show stars", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
         plain<show_logo>(0x4a66d0, "show logo", {0x8b, 0x4c, 0x24, 0x0c, 0x81}),
         plain<show_mood>(0x4a80e0, "show mood", {0x81, 0xec, 0x00, 0x01, 0x00}),
+        // Rows of figures
+        {0x48a5a0, "show visits", {0x81, 0xec, 0xc8, 0x00, 0x00}, [](Call& c) { c.r.eax = show_visits(ref<gui::Window>(c.args[0]), int32_t(c.args[1]), int32_t(c.args[2]), ref<int32_t[8][8]>(c.args[3])); }, 16, true},
+        {0x48a970, "show crowd", {0x83, 0xec, 0x7c, 0x55, 0x8b}, [](Call& c) { c.r.eax = show_crowd(ref<gui::Window>(c.args[0]), int32_t(c.args[1]), ref<int32_t[36]>(c.args[2])); }, 12, true},
+        {0x48ac00, "show visits by hour", {0x81, 0xec, 0xb8, 0x02, 0x00}, [](Call& c) { show_visits_by_hour(ref<gui::Window>(c.args[0]), int32_t(c.args[1]), ref<int32_t[8][8]>(c.args[2])); c.r.eax = 1; }, 12, true},
+        {0x48aef0, "show guests", {0x81, 0xec, 0xb0, 0x02, 0x00}, [](Call& c) { show_guests(ref<gui::Window>(c.args[0]), int32_t(c.args[1]), ref<int32_t[8]>(c.args[2])); c.r.eax = 1; }, 12, true},
+        {0x48b1b0, "show guests near by", {0x81, 0xec, 0x64, 0x02, 0x00}, [](Call& c) { show_guests_near(ref<gui::Window>(c.args[0]), int32_t(c.args[1]), ref<int32_t[8]>(c.args[2])); c.r.eax = 1; }, 12, true},
         // Questions about the game
         method<company_of_player>(0x482840, "company of a player", {0x8b, 0x44, 0x24, 0x04, 0x8b}),
         method<find_person>(0x483c90, "find person", {0x83, 0xec, 0x08, 0x53, 0x55}),

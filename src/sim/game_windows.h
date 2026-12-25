@@ -1,6 +1,7 @@
 #pragma once
 // The windows that every part of the game uses: pages, and dialogs that lie over them. Texts are copied.
 #include <cstdint>
+#include <span>
 
 namespace pc2::sim {
 struct Building;
@@ -61,6 +62,13 @@ void change_view(Game&, int32_t view, int32_t option);  // later, by the main lo
 void show_person(Game&, Person&);                       // where he is, with the page about him
 void show_own_restaurant(Game&);                        // the first one, unless one of them is shown already
 void stop_placing(Game&, bool tells_page);              // of furniture
+
+// ---- rows of little figures that stand for guests (view_people.cpp). field: the element that they lie on
+bool show_visits(gui::Window&, int32_t field, int32_t own_company, const int32_t (&visits)[8][8]);  // [group][company]; all return whether the field has a picture
+bool show_crowd(gui::Window&, int32_t field, std::span<const int32_t, 36> people);                 // by role
+void show_visits_by_hour(gui::Window&, int32_t field, const int32_t (&visits)[8][8]);               // [time zone][group]
+void show_guests(gui::Window&, int32_t field, std::span<const int32_t, 8> guests);                  // by group
+void show_guests_near(gui::Window&, int32_t field, std::span<const int32_t, 8> guests);
 
 // ---- parts of several windows (view_parts.cpp)
 void show_stars(gui::Window&);                          // of the shown restaurant
