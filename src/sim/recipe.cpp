@@ -153,9 +153,9 @@ void Recipe::create(bool with_toppings) {
     toppings().create(0);
     vtable() = host().vtable(Class::Recipe);
     sales() = nullptr;
-    flag_1dc() = flag_1dd() = 0;
+    on_menu() = flag_1dd() = 0;
     target_group() = guest_group::BigShots;
-    field_30c() = 0;
+    recently_sold() = 0;
     std::strcpy(name(), recipe_ports().text(RecipeText::NoName));
     start_empty();
     const uint32_t count = random().in_range(7, 7);     // also drawn for an empty recipe
@@ -206,7 +206,7 @@ void Recipe::save(Writer& w, bool with_sales) {
     w.write(&amount(0), kIngredients * 4);
     w.write(&share(0), kIngredientKinds * 4);
     w.put(weight());
-    w.put(flag_1dc());
+    w.put(on_menu());
     w.write(&coverage(0), kSectors * 4);
     for (int32_t* const v : {&is_original(), &evenness(), &symmetry(), &cut_look(), &thrill(), &refinement(), &alignment()}) w.put(*v);
     for (int32_t* const ratings : {&look(0), &taste(0), &harmony(0), &rating(0)}) w.write(ratings, kGuestGroups * 4);
@@ -217,7 +217,7 @@ void Recipe::save(Writer& w, bool with_sales) {
         for (int32_t i = 0; i < sales()->count; ++i) w.put(*sales()->at<Sale>(i));
     }
     w.put(target_group());
-    w.put(field_30c());
+    w.put(recently_sold());
 }
 void Recipe::load(Reader& r, int32_t version) {
     r.read(name(), kMostNameBytes);
@@ -232,7 +232,7 @@ void Recipe::load(Reader& r, int32_t version) {
     r.read(&amount(0), kIngredients * 4);
     r.read(&share(0), kIngredientKinds * 4);
     r.get(weight());
-    r.get(flag_1dc());
+    r.get(on_menu());
     if (version <= kLastVersionWithSpareByte) r.get<uint8_t>();
     r.read(&coverage(0), kSectors * 4);
     for (int32_t* const v : {&is_original(), &evenness(), &symmetry(), &cut_look(), &thrill(), &refinement(), &alignment()}) r.get(*v);
@@ -247,6 +247,6 @@ void Recipe::load(Reader& r, int32_t version) {
         }
     }
     r.get(target_group());
-    r.get(field_30c());
+    r.get(recently_sold());
 }
 } // namespace pc2::sim

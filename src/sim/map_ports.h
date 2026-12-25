@@ -10,6 +10,7 @@ namespace pc2::sim {
 struct Cell;
 struct Furniture;
 struct Map;
+struct Picture;
 struct Restaurant;
 struct Sprite;
 struct SpriteLibrary;
@@ -40,8 +41,8 @@ public:
     // Loading
     virtual int32_t save_version() = 0;             // of the file that is being loaded
     virtual Sprite* load_sprite(SpriteLibrary&, const char* name) = 0; // new objects
-    virtual Object* load_flooring(SpriteLibrary&, const char* name) = 0; // null when the file is missing
-    virtual Object* load_city_picture(SpriteLibrary&) = 0;
+    virtual Sprite* load_floor(SpriteLibrary&, const char* name) = 0; // null when the file is missing
+    virtual Picture* load_city_picture(SpriteLibrary&) = 0;
     virtual void read_map_file(const char* name, const std::function<void(Reader&)>& use) = 0; // of the directory Isokarten
     virtual void unknown_sprite(const char* name) = 0; // tells the player
     virtual void destroy(Object&) = 0;              // with its memory

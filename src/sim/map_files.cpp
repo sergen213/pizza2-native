@@ -6,7 +6,9 @@
 #include "sim/host.h"
 #include "sim/map.h"
 #include "sim/map_ports.h"
+#include "sim/picture.h"
 #include "sim/stream.h"
+#include "sim/surface.h"
 
 namespace pc2::sim {
 namespace {
@@ -96,7 +98,7 @@ void Map::begin(SpriteLibrary& all) {
     canvas() = nullptr;
     picture() = nullptr;
     ground() = nullptr;
-    flooring() = nullptr;
+    floor() = nullptr;
     shown() = 1;
 }
 void Map::show_after_loading() {
@@ -134,7 +136,7 @@ void Map::apply_style(RoomSize size, Style style) {
     std::strcpy(sprite, picture_name());
     if (char* const dot = std::strrchr(sprite, '.')) *dot = 0;
     std::strcat(sprite, ".spr");
-    if (ground()) map_ports().destroy(*from_address<Object>(address_of(ground().get())));
+    if (ground()) map_ports().destroy(*ground());
     ground() = map_ports().load_sprite(*library(), sprite);
     changed() = 1;
 }
@@ -151,14 +153,14 @@ void Map::destroy() {
     host().release(field_54().get());
     host().release(ghost().get());                          // its state stays behind
     host().release(pointed_at().get());
-    const auto destroy = [](Ptr<Object> o) { if (o) map_ports().destroy(*o); };
-    destroy(picture());
-    destroy(from_address<Object>(address_of(ground().get())));
-    destroy(flooring());
+    const auto destroy = [](Object* o) { if (o) map_ports().destroy(*o); };
+    destroy(picture().get());
+    destroy(ground().get());
+    destroy(floor().get());
     for (const Graph g : {Graph::Footpaths, Graph::Roads}) if (nodes(g)) host().release(nodes(g).get());
     library()->maps().remove_item(address_of(this));
     map_ports().destroy_section(path_section());
-    destroy(canvas());
+    destroy(canvas().get());
     for (NumberList* const l : {entrances().get(), exits().get(), kitchen().get()}) if (l) host().release(l);
     changed_parts().destroy();
     stations().destroy();
@@ -171,7 +173,8 @@ void Map::load(Reader& r) {
     wanted_view_y() = view_y();
     for (int32_t* const f : {&view_min_x(), &view_min_y(), &view_max_x(), &view_max_y()}) r.get(*f);
     r.get<std::array<int32_t, 4>>();
-    std::copy_n(std::array{1, 1, 0, 0}.data(), 4, grid_step());
+    draws_ground() = draws_objects() = 1;
+    draws_footpaths() = draws_roads() = 0;
     r.get<int32_t>();
     field_60() = 0;
     r.get(has_picture());
@@ -215,7 +218,7 @@ void Map::load(Reader& r) {
         if (char* const dot = std::strrchr(picture_name(), '.')) *dot = 0;
         std::strcat(picture_name(), ".spr");
         ground() = map_ports().load_sprite(*library(), picture_name());
-        flooring() = nullptr;
+        floor() = nullptr;
     } else picture() = map_ports().load_city_picture(*library());
     if (is_room()) find_room_corners();
     else stock_column() = stock_row() = guests_end_column() = kitchen_end_row() = 0;
@@ -270,7 +273,7 @@ void Map::save(Writer& w) {
     w.put(int32_t(1));                                      // without names of sprites
     for (int32_t* const f : {&cell_width(), &cell_height(), &shown_columns(), &shown_rows(), &columns(), &rows(), &view_x(), &view_y(),
                              &view_min_x(), &view_min_y(), &view_max_x(), &view_max_y()}) w.put(*f);
-    w.write(grid_step(), 4 * sizeof(int32_t));
+    w.write(&draws_ground(), 4 * sizeof(int32_t));
     w.put(field_60());
     w.put(has_picture());
     w.write(picture_name(), kNameBytes);

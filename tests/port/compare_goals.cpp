@@ -59,7 +59,7 @@ void change_the_world() {
     for (int i = 0; i < sim::kCompanies; ++i) if (auto* c = sim::game().company_or_none(i)) c->headquarters().value = dice(0, 3) ? c->headquarters().value : 0;
     const bool rich = dice(0, 1);
     for (auto* r : all_restaurants()) {
-        r->is_built() = uint8_t(dice(0, 3) > 0);
+        r->bought() = uint8_t(dice(0, 3) > 0);
         r->size() = dice(rich, 2);
         r->stars() = dice(0, 1) ? 0 : dice(1, 5);
         constexpr int kStyles[] = {1, 1, 1, 1, 3, 3, 0, 2, 4};
@@ -108,7 +108,7 @@ void help(int32_t kind) {
     share_the_market(dice(0, 2) ? dice(45, 85) : dice(5, 44));
     if (restaurants.count) while (restaurants.count < dice(4, 8)) restaurants.add(restaurants.find(0)); // the same one several times
     for (auto* r : items<sim::Restaurant>(restaurants)) {
-        if (kind == sim::Goals::kFiveLargest || kind == sim::Goals::kLargerRestaurant) { r->is_built() = 1; r->size() = 2; }
+        if (kind == sim::Goals::kFiveLargest || kind == sim::Goals::kLargerRestaurant) { r->bought() = 1; r->size() = 2; }
         if (auto* const a = r->accounts().at<sim::Account>(r->accounts().count - 1)) {
             a->day() = sim::game().clock().days;
             std::fill_n(a->expenses(), sim::kExpenses, 0.0f);

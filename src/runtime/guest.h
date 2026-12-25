@@ -131,6 +131,7 @@ addr hook(addr function, const char* name, Handler, uint32_t arg_bytes, uint32_t
 // Replaces a guest function for good, after checking its first bytes (at least 5). Also works where the function begins with a
 // relative call. Later hooks on the same function see the replacement as the original. False when it is already hooked.
 bool replace_function(addr function, const char* name, std::span<const uint8_t> expected, Handler, uint32_t arg_bytes);
+bool is_hooked(addr function);   // or replaced: its first 5 bytes are a jump, and were checked before
 
 // Starts the main module's entry point (after the DLLs' DllMain) on a new guest thread and returns at once.
 bool start_main(const Module&, uint32_t stack_bytes, std::string& error);

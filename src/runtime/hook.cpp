@@ -38,6 +38,11 @@ bool replace_function(addr function, const char* name, std::span<const uint8_t> 
     return true;
 }
 
+bool is_hooked(addr function) {
+    std::lock_guard lock(g_hook_mutex);
+    return g_hooked.contains(function);
+}
+
 addr hook(addr function, const char* name, Handler handler, uint32_t arg_bytes, uint32_t prologue_bytes) {
     // Entry points that are already hooked or replaced: the new handler runs first and its original is the previous handler.
     std::lock_guard lock(g_hook_mutex);

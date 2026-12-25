@@ -11,7 +11,7 @@ struct Clock {
     uint16_t year = 0;
     uint8_t shown_step = 0, hour = 0, shown_quarter = 0;
     uint16_t days = 0;                  // since the start of the game
-    uint32_t reserved = 0;              // always 0, but part of saved games
+    uint32_t total_hours = 0;           // since the start of the game; the hourly work of the game counts them
     int32_t step = 0;                   // 0..11, within the hour
     int32_t step_ms = 0;
     uint8_t quarter = 0;                // of the year, 0..3

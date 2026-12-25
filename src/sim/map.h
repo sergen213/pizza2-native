@@ -76,6 +76,8 @@ struct NumberList { int32_t count, numbers[1]; };
 struct Furniture;
 struct FurnitureType;
 struct Person;
+struct Picture;
+struct Surface;
 struct Restaurant;
 class Reader;
 class Writer;
@@ -84,7 +86,7 @@ class Writer;
 struct Map : Object {
     static constexpr uint32_t kBytes = 0x10178;
     Ptr<SpriteLibrary>& library() { return field<Ptr<SpriteLibrary>>(0x04); }
-    Ptr<Object>& canvas() { return field<Ptr<Object>>(0x08); }
+    Ptr<Surface>& canvas() { return field<Ptr<Surface>>(0x08); }    // only while something is drawn
     int32_t& cell_width() { return field<int32_t>(0x0c); }          // 64 in cities, 16 in rooms
     int32_t& cell_height() { return field<int32_t>(0x10); }         // 32 and 8
     int32_t& shown_columns() { return field<int32_t>(0x14); }       // of the middle part that the player can see
@@ -97,20 +99,23 @@ struct Map : Object {
     int32_t& view_min_y() { return field<int32_t>(0x30); }
     int32_t& view_max_x() { return field<int32_t>(0x34); }
     int32_t& view_max_y() { return field<int32_t>(0x38); }
-    int32_t* grid_step() { return &field<int32_t>(0x3c); }          // [4]: always 1, 1, 0, 0
+    int32_t& draws_ground() { return field<int32_t>(0x3c); }        // these four are always 1, 1, 0, 0
+    int32_t& draws_objects() { return field<int32_t>(0x40); }
+    int32_t& draws_footpaths() { return field<int32_t>(0x44); }     // the graphs, to look for mistakes in them
+    int32_t& draws_roads() { return field<int32_t>(0x48); }
     Ptr<Cell>& cells() { return field<Ptr<Cell>>(0x4c); }
     Ptr<Cell>& ghost() { return field<Ptr<Cell>>(0x64); }           // copy of a cell with the sprite that the player is placing
     int32_t& ghost_sprite() { return field<int32_t>(0x68); }
-    // Not understood: always null, null, -1, -1 and 0 after loading.
+    // Not understood: always null, null, -1, -1 and 0 after loading. While furniture is being placed, 0x60 is not 0.
     Ptr<Object>& field_50() { return field<Ptr<Object>>(0x50); }
     Ptr<Object>& field_54() { return field<Ptr<Object>>(0x54); }
     int32_t& field_58() { return field<int32_t>(0x58); }
     int32_t& field_5c() { return field<int32_t>(0x5c); }
     int32_t& field_60() { return field<int32_t>(0x60); }
     int32_t& has_picture() { return field<int32_t>(0x6c); }
-    Ptr<Object>& picture() { return field<Ptr<Object>>(0x70); }     // ground of a city
+    Ptr<Picture>& picture() { return field<Ptr<Picture>>(0x70); }     // ground of a city
     Ptr<Sprite>& ground() { return field<Ptr<Sprite>>(0x74); }      // ground of a room
-    Ptr<Object>& flooring() { return field<Ptr<Object>>(0x78); }    // a sprite on the ground of a room, or null
+    Ptr<Sprite>& floor() { return field<Ptr<Sprite>>(0x78); }       // of a room, over its ground. Null until the owner has chosen one
     char* picture_name() { return &field<char>(0x7c); }             // [30]
     static constexpr uint32_t kNameBytes = 30;
     Ptr<Node>& footpaths() { return field<Ptr<Node>>(0x9c); }
@@ -145,7 +150,8 @@ struct Map : Object {
     Ptr<CellState>& states() { return field<Ptr<CellState>>(0x138); }
     int32_t& state_count() { return field<int32_t>(0x13c); }
     List& changed_parts() { return field<List>(0x140); }                    // rectangles of the ground to draw again
-    int32_t& shown() { return field<int32_t>(0x1015c); }
+    uint8_t (&shades())[256][256] { return field<uint8_t[256][256]>(0x15c); } // [light][index]: the index of the darker colour
+    int32_t& shown() { return field<int32_t>(0x1015c); }                    // 0 once shadows are in the picture
     int32_t& picture_end_x() { return field<int32_t>(0x10160); }
     int32_t& picture_end_y() { return field<int32_t>(0x10164); }
     int32_t& view_margin_right() { return field<int32_t>(0x10168); }
@@ -179,6 +185,33 @@ struct Map : Object {
     void find_view_limits(Size view, Size view_cells); // view_min and view_max, and moves the view between them
     void choose_empty_sprites();                    // the library's, for this kind of map
     void drop_hidden_cells(Size view_cells);        // after loading
+
+    // ---- drawing (map_drawing.cpp)
+    void draw(const Rect& clip);                    // the view, onto the library's target
+    void draw_sprite(const Cell&, Sprite*);         // null is allowed
+    void light_up(const Cell&, Sprite*);
+    enum class Depth : int32_t { BehindPeople = 1, BeforePeople = 2, All = 3 }; // compared with the middle of the cell
+    void draw_layer(Cell&, int32_t layer, Depth);   // also goes on with its animations
+    void draw_lights(const Cell&);                  // windows and lamps, at night
+    enum class Task { Draw, Collect };              // Collect: adds the place to the changed area
+    void draw_marks(const Cell&, Task);             // what stands on a table, or the signs above a building
+    void draw_dirt(const Cell&);
+    void draw_figures(Cell&, Image::Figure);
+    void collect_figures(Cell&);
+    void forget_figures(Cell& c) { c.state->figures = nullptr; }
+    void put_figures_on_cells(bool keep_places);    // for drawing; keep_places: of where they were last drawn
+    void collect_changes();
+    struct Walk;                                    // the cells of an area from the back to the front (map_walk.h)
+    Walk walk(Rect& area);                          // changes the area when its corner is outside of the map
+    void draw_range(int32_t x, int32_t y, int32_t radius, int32_t colour); // a ring of dots around a place on the map
+    void draw_graph(Graph);
+    void draw_links(Graph, const Node&);
+    void draw_cross(int32_t x, int32_t y, uint32_t colour);
+
+    // ---- the shadows in the picture of a city (map_ground.cpp)
+    void bake_ground(const Rect* part);             // null: all of it, for the first time
+    void draw_shadows();                            // of the objects, on a canvas of 8 bits
+    void darken_ground(Picture& shadows);           // with what draw_shadows() has drawn for this view
 
     // ---- nodes (map_nodes.cpp)
     Node* node(Graph, int32_t index);
@@ -267,7 +300,7 @@ struct Map : Object {
     Node* beside_nearest_furniture(Person&, Restaurant&, int32_t& tile, int32_t& direction);
     static constexpr int32_t kMostStorePlaces = 81;
     int32_t store_places(Point* to);                // for boxes: columns and rows; returns how many
-    void load_flooring(const char* file);
+    void load_floor(const char* file);
     void show_colour(int32_t place, uint8_t colour);        // of the company in a building, 0: none
     void show_lights(int32_t place, uint8_t lights);        // 1: nobody is inside, 2: somebody
     Rect object_area(const Cell&);                  // that the picture on the cell covers, in the view
@@ -278,6 +311,18 @@ struct Map : Object {
 private:
     template <class Test> std::vector<Node*> walkable_nodes(Test);
     void begin(SpriteLibrary&);
+    template <class Visit> void for_cells(Rect& area, int32_t lines, Visit&&);
+    Rect view_area();                               // with a border for large pictures
+    int32_t lines_in(const Rect&);
+    Point place_in_picture(int32_t x, int32_t y);   // of a point of the map, in the picture of a city
+    bool shows_ghost_on(const Cell&);
+    void draw_planes();
+    void draw_ground(const Rect& clip);
+    Rect place_of(Figure&);                         // with the lights of a car
+    void collect(const Rect& on_map);
+    void add_bubble(Figure&, Rect& place);
+    void make_shades();
+    void restore_picture(const Rect& part);
     void show_after_loading();
     Size picture_size();                            // with its distance from the corner of the map
     void load_nodes(Reader&);

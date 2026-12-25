@@ -125,8 +125,8 @@ bool Goals::is_reached(int32_t of_kind, Company& own, bool day_is_over, int32_t&
     switch (of_kind) {
     case kHeadquarters: return g_ports->headquarters_level(own) > (city_work_ports().settings().free_game ? 5 : 2);
     case kOwnRestaurant: return g_ports->built_restaurants(own) != 0;
-    case kLargerRestaurant: return (count += count_restaurants(own, [](Restaurant& r) { return r.is_built() == 1 && r.size() > 0; })) > 0;
-    case kFiveLargest: return (count += count_restaurants(own, [](Restaurant& r) { return r.is_built() == 1 && r.size() > 1; })) > 5; // so it takes six
+    case kLargerRestaurant: return (count += count_restaurants(own, [](Restaurant& r) { return r.bought() == 1 && r.size() > 0; })) > 0;
+    case kFiveLargest: return (count += count_restaurants(own, [](Restaurant& r) { return r.bought() == 1 && r.size() > 1; })) > 5; // so it takes six
     case kOwnIngredients: return all_have_own_ingredients(own, count);
     case kEvent6: return progress(of_kind) >= 10;
     case kEvent1: case kEvent7: case kEvent18: case kEvent20: case kEvent25: return progress(of_kind) > 0;

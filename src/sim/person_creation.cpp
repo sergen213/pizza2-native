@@ -19,18 +19,18 @@ constexpr Bubble kMayorsBadge = Bubble(4);
 constexpr int32_t kTraysGait = 0x10;            // of waiters
 
 // Figures that are not somebody's usual one.
-constexpr int32_t kHandcuffed = 0x29, kArrested = 0x2a, kStinkBomb = 0x2b, kStinkBomb2 = 0x2c, kSmellBomb = 0x2d, kFireBomb = 0x2f;
+constexpr int32_t kAngel = 0x29, kDevil = 0x2a, kGraffiti = 0x2b, kGraffiti2 = 0x2c, kStinkBomb = 0x2d, kBomb = 0x2f;
 constexpr int32_t kApplicants = 0x25;           // the first of four figures, by profession
 
 AnimationSet* figure_of(Role shown_as, bool in_restaurant, int32_t look) {
     SpriteLibrary& l = map_ports().library();
     switch (int32_t(shown_as)) {
-    case kHandcuffed: return l.escorted(0).get();
-    case kArrested: return l.escorted(1).get();
-    case kStinkBomb: case kStinkBomb2: return l.stink_bomb().get();
-    case kSmellBomb: return l.smell_bomb().get();
+    case kAngel: return l.angel().get();
+    case kDevil: return l.devil().get();
+    case kGraffiti: case kGraffiti2: return l.graffiti().get();
+    case kStinkBomb: return l.stink_bomb().get();
     case int32_t(Role::Explosion): return l.explosion().get();
-    case kFireBomb: return l.fire_bomb().get();
+    case kBomb: return l.bomb().get();
     case int32_t(Role::Resident): return l.figure_set(in_restaurant, 0, 0);
     default: return l.figure_set(in_restaurant, look, int32_t(shown_as));
     }
@@ -114,12 +114,12 @@ void Person::create_figure(bool in_restaurant, Role shown_as, Profession of_appl
     figure() = &f;
     if (shown_as == Role::ErrandBoy) look() = 0;                // there are no girls
     if (!map()) return;
-    const bool is_police = shown_as == Role::Policeman || shown_as == Role::Guard, is_gang = shown_as == Role::Gangster || shown_as == Role::Thug;
-    if ((is_police || is_gang) && g_ports->is_away(*this)) {
+    const bool is_guard = shown_as == Role::Policeman || shown_as == Role::Guard, is_gang = shown_as == Role::Gangster || shown_as == Role::Thug;
+    if ((is_guard || is_gang) && is_outside()) {
         if (!inside()) return;
-        shown_as = Role(is_police ? kHandcuffed : kArrested);
+        shown_as = Role(is_guard ? kAngel : kDevil);
     }
-    const bool has_own_figure = shown_as == Role::Resident || (int32_t(shown_as) >= kHandcuffed && int32_t(shown_as) <= kFireBomb);
+    const bool has_own_figure = shown_as == Role::Resident || (int32_t(shown_as) >= kAngel && int32_t(shown_as) <= kBomb);
     if (role() == Role::JobSeeker && !has_own_figure) shown_as = Role(kApplicants + int8_t(of_applicant));
     AnimationSet* const set = figure_of(shown_as, in_restaurant, look());
     f.animations() = set;

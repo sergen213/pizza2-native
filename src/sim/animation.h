@@ -1,5 +1,5 @@
 #pragma once
-#include "sim/object.h"
+#include "sim/image.h"
 
 namespace pc2::sim {
 // A run of frames; first > last plays backwards.
@@ -44,10 +44,8 @@ struct Animation {
 static_assert(sizeof(Animation) == 0x48);
 
 // An animation file and everything that is animated with it.
-struct AnimationSet : Object {
-    uint8_t& bits_per_pixel() { return field<uint8_t>(0x05); }
-    uint16_t& picture_width() { return field<uint16_t>(0x12); }
-    uint16_t& picture_height() { return field<uint16_t>(0x14); }
+// As an image it is the frame that was drawn last.
+struct AnimationSet : Image {
     Ptr<int16_t>& frame_widths() { return field<Ptr<int16_t>>(0x20); } // in bytes
     Ptr<int16_t>& frame_heights() { return field<Ptr<int16_t>>(0x24); }
     Ptr<uint16_t>& frame_lefts() { return field<Ptr<uint16_t>>(0x28); }
@@ -68,6 +66,7 @@ struct AnimationSet : Object {
     int32_t& bounds_bottom() { return field<int32_t>(0x60); }
     int32_t& sequence_count() { return field<int32_t>(0x64); }
     int32_t& frame_count() { return field<int32_t>(0x68); }
+    Ptr<uint16_t>& colours() { return field<Ptr<uint16_t>>(0x7c); }
     Ptr<Ptr<uint8_t>>& frames() { return field<Ptr<Ptr<uint8_t>>>(0x80); }
     double& speed() { return field<double>(0x90); }
 
@@ -108,7 +107,18 @@ struct AnimationSet : Object {
     void frame_corner(int32_t index, int32_t& x, int32_t& y);       // of the present frame, relative to the figure
     void add_frame_corner(int32_t index, int32_t& x, int32_t& y);   // the same added to a place, plus a quarter of the frame's width
 
+    // ---- drawing. x and y are added to the offset of the sequence
+    void draw(Surface&, int32_t index, double x, double y);
+    // In the view of a map. Pictures with coverage, and all with Figure::Shadow, are lit like the things around them; other ones are always bright.
+    void draw_in_view(Surface&, ChangedArea&, int32_t index, double x, double y, Figure, uint32_t outline);
+    void light_up(Surface&, ChangedArea&, int32_t index, double x, double y);
+    bool covers(int32_t index, int32_t x, int32_t y); // whether a pixel is visible there, for a figure at its own position
+    using Image::draw;
+    using Image::draw_in_view;
+    using Image::light_up;
+
 private:
+    Point show_frame(int32_t index, double x, double y); // makes this the image of the present frame, and returns its place
     void enter_segment(int32_t index, int32_t segment);
     void next_frame(Animation&);
     bool finish_segment(int32_t index, int32_t& steps); // false: the animation has ended

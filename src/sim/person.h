@@ -20,12 +20,15 @@ constexpr int kGuestGroups = 8;
 enum class State : int32_t { AtBuilding = 4, Deciding = 5, Standing = 6, GoingToWork = 8, Eating = 0x0d, Baking = 0x0e, Arrived = 0x18, Complaining = 0x1a, Vanishing = 0x1f,
     Outside1 = 0x2d, Outside2 = 0x2e, Unloading = 0x34, Down1 = 0x38, Down2 = 0x39 };
 // Why somebody visits a place.
-enum class Job : int32_t { None = -1, FillStock = 4, RaidGangsters = 0x16, RaidAll = 0x17, DeliverStock = 0x18, RaidStockroom = 0x1b };
+enum class Job : int32_t {
+    None = -1, Harass = 1, PlantBomb = 2, ReleaseRats = 3, FillStock = 4, BlowUpHeadquarters = 5, Fight = 6, ReleaseCockroaches = 7, ReleaseWoodworms = 9, PlantStinkBomb = 0x0d,
+    Abduct = 0x0e, SmashFurniture = 0x0f, FrightenGuests = 0x10, PlantFireBomb = 0x11, Protect = 0x12, RaidGangsters = 0x16, RaidAll = 0x17, DeliverStock = 0x18, RaidStockroom = 0x1b,
+};
 // What sets the countdown. Its length depends on the role.
 enum class Countdown : int32_t {
     UntilHungry = 0, Search = 1, GiveUp = 2, ForWaiter = 3, ForPizza = 4, ShowVerdict = 5, Eat = 6, ShowComplaint = 7, OnThePhone = 8, PizzaIsComing = 9,
 };
-enum class Errand : int32_t { Visit = 1, GoHome = 3 };
+enum class Errand : int32_t { Visit = 1, GoHome = 3, Stay = 5, AttackHeadquarters = 0x0c };
 // Wishes, complaints and signs above the head.
 enum class Bubble : int16_t {
     None = -1, FetchesStock = 0x10, OnThePhone = 0x11, Dismissed = 0x13, InTraining = 0x21, Exhausted = 0x24, OnLeave = 0x25, Unmotivated = 0x26, InTreatment = 0x27,
@@ -78,7 +81,7 @@ struct Person : Object {
     Ptr<Building>& assignment() { return field<Ptr<Building>>(0x100); }
     uint8_t& waits_for_shift() { return field<uint8_t>(0x104); } // in a building
     int32_t& condition() { return field<int32_t>(0x108); }
-    static constexpr int32_t kAtEvent = 10, kLeaving = 11;      // in the stadium; his work is done
+    static constexpr int32_t kAtEvent = 10, kLeaving = 11, kAbductedOrHurt = 12;     // in the stadium; his work is done
     int32_t& partner() { return field<int32_t>(0x10c); }        // officials: the office. Policemen: their weapon
     int32_t& hired_by() { return field<int32_t>(0x110); }       // company or -1
     List& orders() { return field<List>(0x114); }               // ids of guests
@@ -110,7 +113,6 @@ public:
     virtual void make_plan(Person&) = 0;
     virtual void place_at(Person&, Node*) = 0;
     virtual void set_gait(Person&, int32_t) = 0;
-    virtual bool is_away(Person&) = 0;                          // in prison and the like
     virtual void load(Person&, Reader&) = 0;
     virtual void remove_figure(Person&) = 0;
 protected:

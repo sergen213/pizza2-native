@@ -39,7 +39,6 @@ struct PersonAdapter final : PersonCreationPorts {
     void make_plan(Person& p) override { thiscall(0x506330, at(p), {kEverything}); }
     void place_at(Person& p, Node* n) override { thiscall(0x505e60, at(p), {0, to_guest(n)}); }
     void set_gait(Person& p, int32_t gait) override { thiscall(0x50e4c0, at(p), {uint32_t(gait)}); }
-    bool is_away(Person& p) override { return thiscall(0x50dbd0, at(p)); }
     void load(Person& p, Reader& r) override { thiscall(0x505910, at(p), {static_cast<FileReader&>(r).stream()}); }
     void remove_figure(Person& p) override { thiscall(0x505260, at(p)); }
 } g_people;
@@ -76,7 +75,7 @@ constexpr Replacement kFunctions[] = {
     native<&Map::random_store_floor>(0x4f5260, "random floor of store", {0xb8, 0xe8, 0x2e, 0x00, 0x00}),
     native<&Map::beside_nearest_furniture>(0x4f5310, "beside nearest furniture", {0x6a, 0xff, 0x68, 0x8b, 0xa0}),
     native<&Map::store_places>(0x4f55e0, "places in store", {0x51, 0x8b, 0x51, 0x20, 0x53}),
-    native<&Map::load_flooring>(0x4f5660, "load flooring", {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    native<&Map::load_floor>(0x4f5660, "load floor", {0x64, 0xa1, 0x00, 0x00, 0x00}),
     {0x4f5730, "place of picture", {0x8b, 0x44, 0x24, 0x14, 0x56}, [](Call& c) {
         Size size;
         const Cell& cell = ref<Cell>(c.args[0]);
@@ -103,10 +102,10 @@ constexpr Replacement kFunctions[] = {
     native<&Person::start_countdown>(0x504a90, "start countdown", {0x8b, 0x44, 0x24, 0x04, 0x56}),
     {0x504e90, "create figure", {0x64, 0xa1, 0x00, 0x00, 0x00}, [](Call& c) { person(c).create_figure(c.args[0], c.args[1] == kEverything ? person(c).role() : Role(c.args[1]), Profession(c.args[2])); }, 12, true},
     // --- computer players
-    {0x4f6d30, "create computer players", {0x56, 0x57, 0x8b, 0xf1, 0x33}, [](Call& c) { rivals(c).create(); c.r.eax = c.r.ecx; }, 0, true},
+    {0x4f6d30, "create computer players", {0x56, 0x57, 0x8b, 0xf1, 0x33}, [](Call& c) { rivals(c).construct(); c.r.eax = c.r.ecx; }, 0, true},
     {0x4f6dd0, "load computer players", {0x53, 0x8b, 0x5c, 0x24, 0x08}, [](Call& c) { FileReader r(c.args[0]); rivals(c).load(r); }, 4, true},
     {0x4f6e20, "save computer players", {0x51, 0x53, 0x8b, 0x5c, 0x24}, [](Call& c) { FileWriter w(c.args[0]); rivals(c).save(w); }, 4, true},
-    native<&Rivals::destroy>(0x4fc720, "destroy computer players", {0x53, 0x56, 0x8b, 0xf1, 0x57}),
+    native<&Rivals::destruct>(0x4fc720, "destroy computer players", {0x53, 0x56, 0x8b, 0xf1, 0x57}),
 };
 } // namespace
 

@@ -9,6 +9,7 @@
 #include "sim/archives.h"
 #include "sim/furniture.h"
 #include "sim/map.h"
+#include "sim/picture.h"
 #include "sim/restaurant.h"
 #include "sim/stream.h"
 
@@ -121,16 +122,16 @@ sim::Sprite* MapPorts::load_sprite(sim::SpriteLibrary& l, const char* name) {
     std::snprintf(ptr<char>(file), kScratchBytes - 4, "%s", name);
     return ptr<sim::Sprite>(thiscall(kLoadSprite, call(kNew, {kSpriteBytes}), {ref<addr>(kDisplay), l.container(), file, scratch_, 0, 0, 0}));
 }
-sim::Object* MapPorts::load_flooring(sim::SpriteLibrary& l, const char* name) {
-    auto* const flooring = reinterpret_cast<sim::Object*>(load_sprite(l, name));
-    if (!ref<int32_t>(scratch_)) return flooring;           // the error
-    if (flooring) destroy(*flooring);
+sim::Sprite* MapPorts::load_floor(sim::SpriteLibrary& l, const char* name) {
+    sim::Sprite* const floor = load_sprite(l, name);
+    if (!ref<int32_t>(scratch_)) return floor;              // the error
+    if (floor) destroy(*floor);
     return nullptr;
 }
-sim::Object* MapPorts::load_city_picture(sim::SpriteLibrary& l) {
+sim::Picture* MapPorts::load_city_picture(sim::SpriteLibrary& l) {
     const addr name = scratch_ + 4;
     call(kSprintf, {name, kCityPictureFormat, kCityName});
-    return ptr<sim::Object>(thiscall(kLoadPicture, call(kNew, {kPictureBytes}), {name, ref<addr>(kDisplay), l.container(), scratch_, 0}));
+    return ptr<sim::Picture>(thiscall(kLoadPicture, call(kNew, {kPictureBytes}), {name, ref<addr>(kDisplay), l.container(), scratch_, 0}));
 }
 void MapPorts::read_map_file(const char* name, const std::function<void(sim::Reader&)>& use) {
     const addr path = scratch_ + 4;

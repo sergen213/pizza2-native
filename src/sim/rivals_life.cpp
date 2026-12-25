@@ -7,7 +7,7 @@ namespace pc2::sim {
 namespace { RivalsLifePorts* g_ports = nullptr; }
 void set_rivals_life_ports(RivalsLifePorts& p) { g_ports = &p; }
 
-void Rivals::create() {
+void Rivals::construct() {
     vtable() = host().vtable(Class::Rivals);
     pause_wanted() = 1;                         // until the game has begun
     stop_wanted() = is_paused() = is_thinking() = 0;
@@ -17,7 +17,7 @@ void Rivals::create() {
     for (int p = 0; p < kPlayers; ++p) rival(p).is_computer() = rival(p).exists() = 0;
     g_ports->start_thread(*this);
 }
-void Rivals::destroy() {
+void Rivals::destruct() {
     constexpr int kAttempts = 400;
     constexpr uint32_t kPauseMs = 10;
     vtable() = host().vtable(Class::Rivals);

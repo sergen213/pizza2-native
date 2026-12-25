@@ -154,7 +154,7 @@ void Restaurant::show_flooring(int kind, int pattern) {
     char file[128];
     if (kind == kBare) std::snprintf(file, sizeof file, "FILIALE_%s_BODENROH00.spr", kSizes[size()]);
     else std::snprintf(file, sizeof file, "FILIALE_%s_BODEN%s%02d.spr", kSizes[size()], kFloors[kind], pattern + 1);
-    map()->load_flooring(file);
+    map()->load_floor(file);
 }
 void Restaurant::show_style(int kind) {
     map()->apply_style(Map::RoomSize(size()), Map::Style(kind));

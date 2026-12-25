@@ -89,10 +89,10 @@ int32_t Map::store_places(Point* to) {
         }
     return found;
 }
-void Map::load_flooring(const char* file) {
+void Map::load_floor(const char* file) {
     const Locked lock(map_ports().view_lock());
-    if (flooring()) map_ports().destroy(*flooring());
-    flooring() = map_ports().load_flooring(*library(), file);
+    if (floor()) map_ports().destroy(*floor());
+    floor() = map_ports().load_floor(*library(), file);
     changed() = 1;
 }
 
