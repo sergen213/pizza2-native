@@ -7,6 +7,7 @@
 #include "sim/city.h"
 #include "sim/company.h"
 #include "sim/furniture.h"
+#include "sim/gui_text.h"
 #include "sim/map.h"
 #include "sim/menu_windows.h"
 #include "sim/messages.h"
@@ -24,6 +25,7 @@ using guest::to_guest;
 using sim::Window;
 namespace {
 constexpr addr kMainMenu = 0x476920, kMainMenuEvent = 0x4ceb80, kBriefing = 0x474df0, kBriefingEvent = 0x4cdcb0;
+constexpr int32_t kBriefingText = 1068;
 constexpr int32_t kGameEnds[] = {0, 1, 2, 3, 4, 5, 6, 7, 8};
 int32_t& game_end() { return ref<int32_t>(0x57c5c0); }
 int32_t& next_page() { return ref<int32_t>(0x56386c); }
@@ -287,7 +289,7 @@ TEST_F(MenuCompare, EndOfMission) {
             }
             send_all(handler_of(Window::PleaseWaitWithProgress), [] { open(Window::PleaseWaitWithProgress); }, {}, again);
             gui::Window& failed = open(Window::MissionFailed);
-            for (const Event& e : notes_of(failed)) if (e.note != Note::MovieStopped) {
+            for (const Event& e : notes_of(failed)) {
                 again();
                 send(failed, e);
             }
@@ -422,14 +424,23 @@ TEST_F(MenuCompare, TabEvents) {
             g.tabs() = &open(t.kind);
             const BuildingType about = t.view == 1 ? BuildingType::Warehouse : t.view == 2 ? BuildingType::Headquarters : BuildingType::Administration;
             const auto before = [&] {
+                g.selected_page() = 0;
+                g.played_city().police_stations() = 1;
+                if (!g.played_city().applicants().count) g.played_city().add_new_applicant(sim::Profession::Any);
                 g.shown_building() = first_of(about, about != BuildingType::Administration);
+                if (sim::Building* const b = g.shown_building().get()) b->hours_of_work() = 0;
                 g.company(g.own_company())->headquarters() = first_of(BuildingType::Headquarters, false);
                 g.played_city().headquarters_level()[g.own_player_company()] = 4;
             };
             gui::Window& w = *g.tabs();
             for (const Event& e : notes_of(w)) {
+                if (e.note == Note::Button && e.value) {    // every tab from a page where it can be pressed
+                    before();
+                    g.page_number(t.view) = 99;
+                    send(w, {t.view == 4 ? int32_t(sim::kRestaurantTabsHaveChanged) : int32_t(sim::kTabsHaveChanged), Note::Answer, 0});
+                    if (t.view == 3) w.show(1027, true);    // once hidden it only comes back with a new window
+                }
                 if (cannot_be_reached(w, e)) continue;
-                if (!g.shown_building()) before();
                 send(w, e);
                 for (const int32_t v : {g.page_number(t.view), g.last_page_number(t.view), int32_t(to_guest(g.shown_building().get())), g.selected_page(), int32_t(bool(g.shown_person())), int32_t(bool(g.shown_furniture()))}) record(uint32_t(v));
             }
@@ -476,7 +487,7 @@ TEST_F(MenuCompare, ResultCurves) {
         };
         script(std::format("results {}", int(kind)), [&] {
             record(uint32_t(sim::game().quarter()));
-            for (int32_t subject = -1; subject < 8; ++subject) for (const int32_t end : {0, 1, 7}) {
+            for (int32_t subject = -1; subject < 8; ++subject) for (const int32_t end : kGameEnds) {
                 ref<int32_t>(0x56b270) = subject;
                 game_end() = end;
                 open_it();
@@ -501,7 +512,9 @@ TEST_F(MenuCompare, ResultCurves) {
         });
         script(std::format("values {}", int(kind)), [&] {   // of every kind, in the last quarter; then nobody has done anything
             sim::Game& g = sim::game();
+            const int32_t days = g.clock().days;
             for (const int32_t factor : {137, -1, 1, 0}) {
+                g.clock().days = factor == -1 ? 0 : days;   // on the first day there is nothing to show
                 for (int32_t c = 0; c < sim::kCompanies; ++c) if (sim::Company* const company = g.company_or_none(c))
                     for (int32_t i = 0; i < company->scores().count; ++i) for (size_t f = 0; f < sizeof(sim::Score) / 4; ++f)
                         reinterpret_cast<int32_t*>(company->scores().at<sim::Score>(i))[f] = int32_t(f + 1) * factor * (c + 1) * (i + 1);
@@ -566,7 +579,9 @@ TEST_F(MenuCompare, MainMenu) {
             settings().mission = mission;
             const auto open_it = [=] {
                 game_end() = end;
-                fill(0x4cdac0, open(kBriefing));
+                gui::Window& w = open(kBriefing);
+                if (mission % 2) static_cast<gui::Text&>(*w.find(kBriefingText)).height = 60;    // the text does not fit
+                fill(0x4cdac0, w);
             };
             open_it();
             write_down(find_event(kBriefingEvent));
