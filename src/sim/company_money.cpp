@@ -185,7 +185,7 @@ void Company::work_hour(int32_t hour, int32_t, int32_t) {
         else if (hours_in_debt() == 36 && own) ports.message(Text::Overdrawn, Text::OverdrawnLastWarning);
         else if (hours_in_debt() == 24 && own) ports.message(Text::Overdrawn, Text::OverdrawnWarning);
     }
-    if (game().own_player_company() == number() && game().view() != Game::ResultsView) {
+    if (game().own_player_company() == number() && game().view() != Game::PizzaView) {
         if (automatic() & kInventsRecipes) rivals.invent_missing_recipe(player());
         if (automatic() & kChoosesMenu) rivals.choose_menu(player());
     }

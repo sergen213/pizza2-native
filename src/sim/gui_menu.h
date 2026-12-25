@@ -11,7 +11,8 @@ struct Popup;
 // What the system tells the game: a message number of Windows with its two numbers.
 struct InputMessage {
     static constexpr int32_t kNothing = 0, kKeyDown = 0x100, kCharacter = 0x102, kSystemKeyDown = 0x104, kMouseMove = 0x200, kLeftDown = 0x201, kLeftUp = 0x202,
-                             kRightDown = 0x204, kRightUp = 0x205, kWheel = 0x20a, kRemoveElement = 500; // the last one is the window system's own
+                             kRightDown = 0x204, kRightUp = 0x205, kWheel = 0x20a, kRemoveElement = 500, // the last one is the window system's own
+                             kDestroy = 2, kClose = 0x10, kFocus = 0x1c;                         // these never wait: see MenuSystem::receive()
     int32_t message;
     uint32_t first, second;
 };
@@ -115,6 +116,17 @@ struct MenuSystem {
     int32_t next_number;                                    // of a window
     int32_t reserved_83e4;
 
+    // Beginning and end: gui_screen.cpp
+    void create(Context& display, uint32_t system_window, Archives&, Size screen);
+    void destroy();
+
+    // The screen: gui_screen.cpp
+    bool begin_picture();                                   // the context draws on it from now on; false: not now
+    void present();                                         // draws everything that is new and shows it
+    void move_cursor(Point mouse);                          // without waiting for the next picture
+    void set_active(bool);                                  // draws nothing while it is not
+    void show_pointer(bool);                                // the arrow of the system
+
     // Windows. A window's number never comes again.
     uint32_t open(const Rect& place, uint32_t handler);     // without background
     uint32_t open_box(const Rect& place, uint32_t handler);
@@ -144,7 +156,8 @@ struct MenuSystem {
     void drop_fonts();
 
     // Input
-    void add_input(bool keeps_order, const InputMessage&);  // from the system
+    void receive(const InputMessage&);                      // from the system's window (gui_screen.cpp)
+    void add_input(bool keeps_order, const InputMessage&);  // for run_once()
     void process(const InputMessage&);
     void press_key(int32_t key);
     void turn_wheel(uint32_t first, uint32_t second);

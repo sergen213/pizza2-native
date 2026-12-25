@@ -5,6 +5,25 @@
 #include "sim/host.h"
 
 namespace pc2::sim::gui {
+void Tooltip::create(Context& parent, MenuSystem& m) {
+    vtable = ports().tooltip_vtable();
+    width = 80;
+    height = 200;
+    x = y = 10;
+    is_shown = has_changed = 0;
+    font = {};
+    sprite = {};
+    text = {};
+    text_colour = border = 0;
+    background = 0xe0ffff;
+    menu = &m;
+    context = drawing().copy(parent);
+}
+void Tooltip::destroy() {                                   // the sprite is lost: a mistake of the original
+    if (font) menu->release_font(font.get());
+    if (text) host().release(text.get());
+    drawing().destroy(context.get());
+}
 void Tooltip::show(int32_t new_x, int32_t new_y, Size screen, const char* new_text) {
     if (!font) return;
     lines = 0;

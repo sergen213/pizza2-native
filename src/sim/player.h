@@ -7,9 +7,11 @@
 
 namespace pc2::sim {
 enum class Talent : int32_t { Purchaser, Gangster, Expert, Politician, Salesperson, Guard };
+struct Employee;
 struct Player : Object {                                                // the person who leads a company
     struct Record { int32_t unknown[16], hours; };
     Ptr<Record>& record() { return field<Ptr<Record>>(0x04); }
+    Ptr<Employee>& file() { return field<Ptr<Employee>>(0x04); }        // the same, his personal file with his portrait
     int32_t& company() { return field<int32_t>(0x08); }                 // number
     char* name() { return &field<char>(0x0c); }
     int32_t& missions_ended() { return field<int32_t>(0x2c); }          // with success or without

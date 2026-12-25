@@ -56,6 +56,7 @@ struct Surface : Object {
     int32_t& shown_page() { return field<int32_t>(0x80); }
     Rect& window_area() { return field<Rect>(0x84); }               // on the screen
     int32_t& has_clipper() { return field<int32_t>(0x94); }
+    int32_t& has_pages() { return field<int32_t>(0x98); }           // the picture is drawn in memory and shown when it is complete
 
     Rect clip() { return {clip_left(), clip_top(), clip_right(), clip_bottom()}; }
     void set_clip(int32_t left, int32_t top, int32_t right, int32_t bottom); // the part within bounds()
@@ -69,6 +70,12 @@ struct Surface : Object {
     // From another surface to x, y.
     void copy(int32_t x, int32_t y, int32_t width, int32_t height, Surface& from, int32_t from_x, int32_t from_y);
 
+    // The one of the screen (screen.cpp), and those children that draw on it
+    void create_for_screen(uint32_t system_window);                 // all fields but the vtable
+    void draw_on_screen();                                          // from now on
+    void show();                                                    // the picture is complete
+    void show_part(int32_t x, int32_t y, int32_t width, int32_t height);
+
     // In the view of a map, whose pixels have three bytes. The lights stay as they are.
     void plot_in_view(int32_t x, int32_t y, uint16_t colour);
     void draw_line_in_view(int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t first_half, uint32_t second_half); // 0xBBGGRR
@@ -77,7 +84,6 @@ struct Surface : Object {
     void create(Surface* parent);                                   // all fields but the vtable
     void destroy();                                                 // children go on without a parent
     void attach_display(Surface* from);                             // null: there is none any more
-    void release_display();                                         // unless it is borrowed
     void share_display(Surface& from);                              // again, after it has changed
     void share_display_with_children();
     void add_child(Surface&);

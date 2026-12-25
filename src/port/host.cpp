@@ -102,7 +102,9 @@ void install() {
     install_recipes();
     install_company();
     install_toolkit();
+    install_screen();
     install_views();
+    install_start();
     install_sound();
     install_films();
     install_screen_parts();
