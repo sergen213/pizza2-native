@@ -6,6 +6,7 @@
 #include "port/port.h"
 #include "port/screen_parts.h"
 #include "sim/archives.h"
+#include "sim/branch_views.h"
 #include "sim/building.h"
 #include "sim/company.h"
 #include "sim/game.h"
@@ -54,7 +55,7 @@ struct Ports final : WindowPorts {
         case Window::BranchAdvertising: call(0x497180, {to}); break;
         case Window::BranchDecorator: call(0x492440, {to}); break;
         case Window::BranchManager: call(0x492b20, {to}); break;
-        case Window::BranchExpansion: fill_extension_page(window); break;
+        case Window::BranchExpansion: fill_branch_expansion(window); break;
         case Window::UnderConstruction: call(0x4c03c0, {to}); break;
         case Window::HireStaff: call(0x4951f0, {to, 0}); break;
         case Window::TownInformation: call(0x4a6c20, {to}); break;
@@ -295,7 +296,6 @@ const std::vector<Replacement>& functions() {
         // A restaurant
         plain<fill_restaurant_window>(0x48e800, "fill window of a restaurant", {0x56, 0x8b, 0x74, 0x24, 0x08}),
         plain<leave_restaurant_window>(kRestaurantEnds, "end of the window of a restaurant", {0x8b, 0x0d, 0x0c, 0xba, 0x57}),
-        plain<fill_extension_page>(0x48f860, "fill page about extending", {0x56, 0x57, 0x8b, 0x7c, 0x24}),
         plain<show_extension>(0x48f710, "show state of the extension", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
         events<on_restaurant_event>(Window::BranchScreen, "events of a restaurant", {0x64, 0xa1, 0x00, 0x00, 0x00}),
         method<show_time>(0x488a10, "show time", {0x83, 0xec, 0x40, 0x53, 0x8b}),

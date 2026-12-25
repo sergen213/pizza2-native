@@ -111,14 +111,14 @@ void Rivals::run() {
     constexpr int32_t kTurnMs = 100, kPausedMs = 20, kTurnsBetweenChanges = 10;
     enum Position : int32_t { AtRest = 0, Waiting = 1, Done = 2, Changing = 10 };
     RivalPorts& ports = rival_ports();
-    host().random_state() = ports.now_ms();
+    host().random_state() = ports.game_ms();
     thread() = host().thread_id();
     has_stopped() = 0;
     const auto turn_begins = [&] {
         const Locked lock(game().rivals_lock());
         game().rivals_act() = 1;
     };
-    uint32_t started = ports.now_ms();
+    uint32_t started = ports.game_ms();
     for (int32_t player = 0, turns = 0; !stop_wanted();) {
         position() = AtRest;
         if (pause_wanted()) {
@@ -128,10 +128,10 @@ void Rivals::run() {
             if (stop_wanted()) break;
         }
         position() = Waiting;
-        const int32_t left = int32_t(started - ports.now_ms()) + kTurnMs;
+        const int32_t left = int32_t(started - ports.game_ms()) + kTurnMs;
         if (stop_wanted()) break;
-        if (left > 0) ports.sleep(uint32_t(std::min(left, kTurnMs)));
-        started = ports.now_ms();
+        if (left > 0) ports.wait_game_ms(uint32_t(std::min(left, kTurnMs)));
+        started = ports.game_ms();
         turn_begins();
         if (!pause_wanted()) {
             if (ports.program_ends() || stop_wanted()) { game().rivals_act() = 0; break; }

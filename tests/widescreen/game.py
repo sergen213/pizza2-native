@@ -16,11 +16,12 @@ def s32(v):
 class Game:
     """width 0 runs at 800 without the widescreen module."""
 
-    def __init__(self, driver, game_dir, width, log=None):
+    def __init__(self, driver, game_dir, width, log=None, without_program=False):
         self.dir = tempfile.mkdtemp(prefix="pc2-widescreen-")
         self.width, self.dx = width or 800, max(width - 800, 0)
         self.logfile = log or os.path.join(self.dir, "log.txt")
         env = dict(os.environ, SDL_AUDIO_DRIVER="dummy")
+        if without_program: env["PC2_WITHOUT_PROGRAM"] = "1"
         self.p = subprocess.Popen([driver, game_dir, self.dir, str(width)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=open(self.logfile, "w"), text=True, env=env)
 

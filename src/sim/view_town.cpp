@@ -69,7 +69,7 @@ static void pick(Game& g, const gui::Mouse& mouse) {
     enum { kNothing, kPerson };
     const TownViewPorts::Picked& hit = town_view_ports().pick(g.played_city(), mouse.at.x, mouse.at.y);
     if (hit.kind == kNothing || !hit.what) return;
-    if (hit.kind == kPerson) show_person(g, static_cast<Person&>(*hit.what));
+    if (hit.kind == kPerson) show_person_or_his_place(g, static_cast<Person&>(*hit.what));
     else show_building_page(static_cast<Building&>(*hit.what), false);
 }
 static void leave_city(Game& g) {

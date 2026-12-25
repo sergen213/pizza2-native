@@ -82,7 +82,6 @@ void stop_placing(Game&, bool tells_page);              // of furniture
 // ---- a restaurant (view_restaurant.cpp)
 void fill_restaurant_window(gui::Window&);
 void leave_restaurant_window();                         // when it ends
-void fill_extension_page(gui::Window&);
 void show_extension(gui::Window&);                      // hours and price on that page
 
 // ---- rows of little figures that stand for guests (view_people.cpp). field: the element that they lie on

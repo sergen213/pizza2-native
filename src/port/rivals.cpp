@@ -3,6 +3,7 @@
 #include <cstring>
 #include "port/guest_io.h"
 #include "port/port.h"
+#include "port/recipes.h"
 #include "runtime/internal.h"
 #include "sim/ad_campaign.h"
 #include "sim/building.h"
@@ -23,7 +24,7 @@ using namespace guest;
 namespace {
 using namespace sim;
 constexpr addr kGame = 0x57c670, kSettings = 0x57bb20, kSound = 0x57ba0c, kStartCash = 0x57bcd8, kStartCashStride = 0xc0;
-constexpr addr kSleep = 0x55c08c, kWait = 0x55c090, kTime = 0x55c294, kQuitEvent = 0x57c0d8;   // imports, and an event
+constexpr addr kSleep = 0x55c08c, kWait = 0x55c090, kQuitEvent = 0x57c0d8;   // imports, and an event
 constexpr addr kCityMap = 0x25c, kOtherWindow = 0x264;  // of the game: open windows
 constexpr uint32_t kNone = uint32_t(-1);
 
@@ -51,7 +52,8 @@ struct Ports final : RivalPorts {
 
     const GameSettings& settings() override { return ref<const GameSettings>(kSettings); }
     int32_t start_cash_percent(int32_t company) override { return ref<int32_t>(kStartCash + uint32_t(company) * kStartCashStride); }
-    uint32_t now_ms() override { return call(ref<addr>(kTime)); }
+    uint32_t game_ms() override { return port::game_ms(); }
+    void wait_game_ms(uint32_t ms) override { port::wait_game_ms(ref<uint32_t>(kQuitEvent), ms); }
     void sleep(uint32_t ms) override { call(ref<addr>(kSleep), {ms}); }
     bool program_ends() override { return call(ref<addr>(kWait), {ref<addr>(kQuitEvent), 0}) == 0; }
     void lock_game() override { on(0x486be0, &game(), 0); }
