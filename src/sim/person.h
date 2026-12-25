@@ -68,6 +68,7 @@ struct Person : Object {
     static constexpr int32_t kAtEvent = 10, kLeaving = 11, kAbductedOrHurt = 12;     // in the stadium; his work is done
     int32_t& partner() { return field<int32_t>(0x10c); }        // officials: the office. Policemen: their weapon
     int32_t& hired_by() { return field<int32_t>(0x110); }       // company or -1
+    int32_t& visits(int32_t company) { return field<int32_t>(0x14c + size_t(company) * 4); } // of a guest, to its restaurants
     int32_t& id() { return field<int32_t>(0x164); }
     Ptr<Building>& listed_in() { return field<Ptr<Building>>(0x168); }
 

@@ -18,4 +18,6 @@ void install_screen_parts();
 void connect_city();        // called by install_host()
 void install_city();
 void install_rivals();
+void connect_missions();    // called by install_host()
+void install_missions();
 } // namespace pc2::port

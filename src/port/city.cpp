@@ -26,7 +26,6 @@ constexpr uint32_t kCallingThread = uint32_t(-1);
 
 addr game_at() { return ref<addr>(kGame); }
 addr computer_players() { return ref<addr>(game_at() + 0x90); }
-addr missions() { return address_of(game().player(0)->missions().get()); }
 
 struct Ports final : CityWorkPorts {
     // Buildings
@@ -100,7 +99,6 @@ struct Ports final : CityWorkPorts {
     const char* supplier_name(int32_t index) override { return ptr<char>(ref<addr>(0x58325c + uint32_t(index) * 4)); }
     const char* event_name(int32_t event) override { return ptr<char>(ref<addr>(0x582fd8 + uint32_t(event) * 4)); }
     GameSettings& settings() override { return ref<GameSettings>(kSettings); }
-    Medal* new_medal() override { return ptr<Medal>(thiscall(0x5019d0, call(kNew, {sizeof(Medal)}), {0})); }
     void announce_medal(MedalKind kind, Restaurant& r) override {
         const uint32_t picture = kind == MedalKind::BestRestaurant ? 0x11 : 0x12;
         call(0x54a980, {game_at() + 0x304, picture, 0, 4, 1, r.building().value, ref<addr>(0x581128), ref<addr>(0x5824e8)});
@@ -111,8 +109,6 @@ struct Ports final : CityWorkPorts {
         std::snprintf(ptr<char>(text.at()), kLongest, ptr<char>(ref<addr>(0x5828b0)), c.name());
         call(0x48bf90, {game_at(), uint32_t(-1), 3, 1, 2, 0, ref<addr>(0x581744), text.at()});
     }
-    void count_mission(Mission m) override { thiscall(0x502f10, missions(), {uint32_t(m), uint32_t(-1), uint32_t(-1)}); }
-    void start_mission(Mission m) override { thiscall(0x503250, missions(), {uint32_t(m), uint32_t(-1)}); }
     void refresh(Page page) override {
         constexpr struct { uint32_t window, message; } kPages[] = {{0x264, 0xfffe79ee}, {0x25c, 0xfffe79e9}, {0x25c, 0xfffe79f3}};
         const auto [window, message] = kPages[int(page)];

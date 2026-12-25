@@ -40,6 +40,8 @@ struct GameHost final : sim::Host {
         case sim::Class::Archives: return 0x55c2f0;
         case sim::Class::Timers: return 0x55c308;
         case sim::Class::ListEntry: return 0x55c2f8;
+        case sim::Class::Missions: return 0x55c664;
+        case sim::Class::Medal: return 0x55c660;
         }
         return 0;
     }
@@ -51,6 +53,7 @@ void install_host() {
     sim::set_host(g_host);
     connect_restaurant();
     connect_city();
+    connect_missions();
     sim::set_game_slot(ptr<sim::Ptr<sim::Game>>(0x57c670));
 }
 void install() {
@@ -65,5 +68,6 @@ void install() {
     install_screen_parts();
     install_city();
     install_rivals();
+    install_missions();
 }
 } // namespace pc2::port

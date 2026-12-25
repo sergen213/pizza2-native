@@ -51,15 +51,8 @@ public:
     virtual const char* supplier_name(int32_t index) = 0;                   // three for each grade
     virtual const char* event_name(int32_t event) = 0;
     virtual GameSettings& settings() = 0;
-    virtual Medal* new_medal() = 0;                                         // of this year
     virtual void announce_medal(MedalKind, Restaurant&) = 0;
     virtual void announce_contest_winner(Company&) = 0;
-    enum class Mission : int32_t {
-        PoliceStationBuilt = 0, HeadquartersExtended = 1, HeadquartersBuilt = 2, RestaurantChanged = 0x0c, WarehouseExtended = 0x0d,
-        WarehouseBuilt = 0x0e, LargestRestaurant = 0x10, RestaurantBuilt = 0x11, MedalWon = 0x13,
-    };
-    virtual void count_mission(Mission) = 0;                                // of the player at this computer
-    virtual void start_mission(Mission) = 0;
     enum class Page { Donations, Headquarters, Contest };
     virtual void refresh(Page) = 0;
     enum class Comment { BuildingDone, NothingFound, ViolationFound };
