@@ -73,6 +73,7 @@ protected:
             constexpr InnerFunction kPicture{0x531850, 0x10, 6}, kSetPicture{0x531910, 8, 7}, kAddSprite{0x5317b0, 0x14, 7}; // leave parts of what they make as they were
             o.ignore.insert(o.ignore.end(), {{0x568388, 4}, {0x57c694, 8}, {0x57c640, 8}});   // variables of functions; the native ones have their own
             o.unset = {kPicture, kSetPicture, kAddSprite};
+            o.ignore.emplace_back(0x57c6fc, 4);                     // a number that the original only keeps to sort the menu of a restaurant
             // Native code reads pictures in other portions, so it takes the locks of the archives and of their files another number of times.
             // That every lock was also left is in the record: record_locks().
             auto& archives = guest::ref<sim::Archives>(guest::ref<guest::addr>(0x57c5d8));

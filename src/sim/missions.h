@@ -90,6 +90,8 @@ struct Missions : Object {
     int32_t& larger_influence() { return field<int32_t>(0xc4); }
     int32_t& fast_ovens() { return field<int32_t>(0xc8); }                      // the smallest so many of the eight sizes
     int32_t& free_furnishing() { return field<int32_t>(0xd4); }                 // by the computer, the next one
+    int32_t& free_courses() { return field<int32_t>(0xdc); }                    // for staff, so are the treatments
+    int32_t& free_treatments() { return field<int32_t>(0xe0); }
     int32_t& better_layout() { return field<int32_t>(0xe4); }
     int32_t& better_recipes() { return field<int32_t>(0xe8); }
     int32_t& free_advertising() { return field<int32_t>(0xec); }
@@ -111,6 +113,8 @@ struct Missions : Object {
     int32_t& slow_ovens() { return field<int32_t>(0x1a8); }                     // like fast_ovens()
     int32_t& small_influence() { return field<int32_t>(0x1ac); }
     int32_t& dear_furnishing() { return field<int32_t>(0x1b8); }
+    int32_t& dear_courses() { return field<int32_t>(0x1c0); }
+    int32_t& dear_treatments() { return field<int32_t>(0x1c4); }
     int32_t& worse_layout() { return field<int32_t>(0x1c8); }
     int32_t& worse_recipes() { return field<int32_t>(0x1cc); }
     int32_t& dear_advertising() { return field<int32_t>(0x1d0); }

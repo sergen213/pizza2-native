@@ -25,6 +25,8 @@ void install_drawing();
 void install_recipes();
 void connect_views();       // called by install_host()
 void install_views();
+void connect_branch_views();    // called by install_host()
+void install_branch_views();
 void connect_menu_views();  // called by install_host()
 void install_menu_views();
 void install_company();
