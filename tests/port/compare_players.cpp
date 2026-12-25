@@ -67,6 +67,7 @@ protected:
         o.ignore = {{0x57dfc0, 28}, // totals of the flavours, never read again
                     {0x579b04, 8}, {0x585798, 8}}; // how often the locks of lists and heap were taken: rating a menu, see compare_restaurant.h
         begin_coverage();
+        const GameStandsStill now;
         const Comparison c = parts->compare([&] {
             constexpr uint8_t kJump = 0xe9;             // to a native function
             if (g_coverage && ref<uint8_t>(0x50efe0) != kJump) watch_original_code();
