@@ -21,7 +21,7 @@ def settings():
     """The program goes on after a report, so that one run finds many."""
     for name, value in (("ASAN_OPTIONS", "detect_leaks=0:halt_on_error=0:detect_stack_use_after_return=1"), ("UBSAN_OPTIONS", "print_stacktrace=1"),
                         ("TSAN_OPTIONS", f"halt_on_error=0:second_deadlock_stack=1:history_size=4:suppressions={os.path.dirname(os.path.abspath(__file__))}/tsan.supp")):
-        os.environ[name] = value + (":" + os.environ[name] if name in os.environ else "")
+        os.environ[name] = ":".join(filter(None, (os.environ.get(name), value)))
 
 def reports(log):
     """(what it is about, its text) for every report of a log."""
@@ -58,7 +58,7 @@ def days(options, file, seed, width, log):
         if not file and kind == 3: g.campaign()
         else: g.free_game(0 if file else kind)
         if file: load(g, file)
-        live.soak(g, check, None, options.minutes, seed, speed=8)
+        live.soak(g, check, None, options.minutes, f"{os.path.basename(file)} {seed}", speed=8)
     finally: g.close()
 
 def play(options, kind, file, seed):

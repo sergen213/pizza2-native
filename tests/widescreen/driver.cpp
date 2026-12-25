@@ -97,8 +97,9 @@ bool readable(uint32_t a, uint32_t words) { // a probe that cannot fault: the ke
     close(p[0]); close(p[1]);
     return ok;
 }
-PC2_UNCHECKED uint32_t look(uint32_t a) { return *guest::ptr<const volatile uint32_t>(a); }
-PC2_UNCHECKED void change(uint32_t a, uint32_t v) { *guest::ptr<volatile uint32_t>(a) = v; }
+struct __attribute__((packed)) Word { uint32_t value; };                // at any address
+PC2_UNCHECKED uint32_t look(uint32_t a) { return guest::ptr<const volatile Word>(a)->value; }
+PC2_UNCHECKED void change(uint32_t a, uint32_t v) { guest::ptr<volatile Word>(a)->value = v; }
 void nap(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 } // namespace
 

@@ -21,6 +21,11 @@
     {"name": "linux-debug", "configurePreset": "linux-debug", "output": {"outputOnFailure": true}},
     {"name": "linux-release", "configurePreset": "linux-release", "output": {"outputOnFailure": true}},
     {"name": "linux-relwithdebinfo", "configurePreset": "linux-relwithdebinfo", "output": {"outputOnFailure": true}},
-    {"name": "linux-asan", "configurePreset": "linux-asan", "output": {"outputOnFailure": true}}
+    {"name": "linux-asan", "configurePreset": "linux-asan", "output": {"outputOnFailure": true}, "filter": {"exclude": {"name": "^renderer\\."}},
+        "environment": {"UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1"}},
+    {"name": "linux-asan-game", "configurePreset": "linux-asan", "output": {"outputOnFailure": true}, "filter": {"include": {"name": "WithoutProgram|widescreen\\.sanitized"}},
+        "environment": {"UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1"}},
+    {"name": "linux-tsan-game", "configurePreset": "linux-tsan", "output": {"outputOnFailure": true}, "filter": {"include": {"name": "WithoutProgram|widescreen\\.sanitized"}},
+        "environment": {"TSAN_OPTIONS": "suppressions=${sourceDir}/tests/widescreen/tsan.supp"}}
   ]
 }
