@@ -16,6 +16,21 @@ struct StillPorts final : port::MapPorts {
     uint32_t game_ms() override { return guest::call(guest::ref<guest::addr>(0x55c294)); }  // stands still in the copies
 };
 class Installed {
+    template <class Run> auto alone(const Run& run) const {
+        // No other thread may be inside these when the copies start: they would wait for ever.
+        std::vector<sim::Lock*> locks{&guest::ref<sim::Lock>(guest::ref<guest::addr>(guest::ref<guest::addr>(0x57c5e0) + 0x1c8))}; // of all windows
+        if (guest::ref<guest::addr>(0x57c670)) locks.insert(locks.end(), {&sim::game().figures_lock(), &sim::game().drawing_lock(), &ports_->map_lock()}); // not in the main menu
+        locks.insert(locks.end(), {&ports_->animation_lock(), &ports_->frames_lock(), &sim::host().list_lock()});
+        for (sim::Lock* l : locks) l->enter();
+        std::vector<void*> searches;                // for ways, one on every map
+        const sim::List& maps = ports_->library().maps();
+        for (int32_t i = 0; i < maps.count; ++i) searches.push_back(maps.at<sim::Map>(i)->path_section());
+        for (void* s : searches) sim::host().enter(s);
+        const auto result = run();
+        for (void* s : searches) sim::host().leave(s);
+        for (sim::Lock* l : locks) l->leave();
+        return result;
+    }
 public:
     // Installs the part and takes it out again. Call it once per process, before the first comparison.
     explicit Installed(void (*install)()) {
@@ -24,6 +39,7 @@ public:
         ports_ = &ports;
         const std::vector<uint8_t> before(guest::ptr<uint8_t>(kCode), guest::ptr<uint8_t>(kCodeEnd));
         install();
+        sim::set_map_ports(ports);                  // a part may have set its own
         for (guest::addr a = kCode; a < kCodeEnd; ++a) {
             const uint8_t old = before[a - kCode], now = guest::ref<uint8_t>(a);
             if (old == now) continue;
@@ -38,19 +54,11 @@ public:
     void use() const { for (const auto& c : changes_) guest::ref<uint8_t>(c.at) = c.value; }
     Comparison compare(const std::function<uint32_t()>& run, CompareOptions o = {}) const {
         ignore_scratch(o);
-        // No other thread may be inside these when the copies start: they would wait for ever.
-        std::vector<sim::Lock*> locks{&guest::ref<sim::Lock>(guest::ref<guest::addr>(guest::ref<guest::addr>(0x57c5e0) + 0x1c8))}; // of all windows
-        if (guest::ref<guest::addr>(0x57c670)) locks.insert(locks.end(), {&sim::game().figures_lock(), &sim::game().drawing_lock(), &ports_->map_lock()}); // not in the main menu
-        locks.insert(locks.end(), {&ports_->animation_lock(), &ports_->frames_lock(), &sim::host().list_lock()});
-        for (sim::Lock* l : locks) l->enter();
-        std::vector<void*> searches;                // for ways, one on every map
-        const sim::List& maps = ports_->library().maps();
-        for (int32_t i = 0; i < maps.count; ++i) searches.push_back(maps.at<sim::Map>(i)->path_section());
-        for (void* s : searches) sim::host().enter(s);
-        const Comparison c = live::compare(run, [&] { use(); return run(); }, o);
-        for (void* s : searches) sim::host().leave(s);
-        for (sim::Lock* l : locks) l->leave();
-        return c;
+        return alone([&] { return live::compare(run, [&] { use(); return run(); }, o); });
+    }
+    // See live::unset_fields().
+    std::vector<std::pair<guest::addr, uint32_t>> unset_fields(const std::function<uint32_t()>& run, const std::vector<InnerFunction>& inner) const {
+        return alone([&] { return live::unset_fields(run, inner); });
     }
 private:
     static constexpr guest::addr kCode = 0x401000, kCodeEnd = 0x55c000;
