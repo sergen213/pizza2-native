@@ -66,6 +66,7 @@ public:
     virtual ProgramState& state() = 0;
     virtual void begin() = 0;                           // of the program: what the system has to give for all the rest
     virtual void end() = 0;
+    virtual const char* directory() = 0;                // of the game, with a \ at the end
     virtual void create_folders() = 0;                  // for saved games, menus and pizzas
     virtual void load_texts() = 0;
     virtual const char* language() = 0;                 // of the texts, as it is part of names of files

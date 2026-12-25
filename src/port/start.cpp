@@ -70,8 +70,10 @@ struct Program final : sim::ProgramPorts {
             .logos = ref<int32_t[8]>(0x57b768), .colours = ref<int32_t[8]>(0x57c258)};
         return s;
     }
+    static constexpr addr kDirectory = 0x57c278;
+    const char* directory() override { return ptr<char>(kDirectory); }
     void begin() override {
-        constexpr addr kCreateEvent = 0x55c09c, kDirectory = 0x57c278;
+        constexpr addr kCreateEvent = 0x55c09c;
         ref<uint32_t>(kEnd) = system(kCreateEvent, {0, 1, 0, 0});
         ref<uint32_t>(kWakesLoop) = system(kCreateEvent, {0, 0, 0, 0});
         std::sprintf(ptr<char>(kDirectory), "%s\\", win32::kGuestDir);

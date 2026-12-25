@@ -234,8 +234,8 @@ void mouse_pressed(Game& g, uint32_t place) {
 }
 
 // ---- news of the game ------------------------------------------------------------------------------------------------------
-void tell_end(Game& g, GameStartPorts::Text text, int32_t statement) {
-    ports().tell_end(g, ports().text(GameStartPorts::Text::Space), ports().text(text));
+void tell_end(Game& g, GameStartPorts::Text title, GameStartPorts::Text text, int32_t statement) {
+    ports().tell_end(g, ports().text(title), ports().text(text));
     sound().play_statement(statement);
 }
 // One of the animations beside the city moves now and then.
@@ -249,8 +249,8 @@ void play_decoration(Game* g) {
 bool tell(Game& g, GameNote note, uint32_t value) {
     using Text = GameStartPorts::Text;
     switch (note) {
-    case GameNote::TimeIsUp: tell_end(g, g.player(0)->tasks()->hours_left() ? Text::AimMissed : Text::TimeIsUp, 40); break;
-    case GameNote::Bankrupt: tell_end(g, Text::Bankrupt, 43); break;
+    case GameNote::TimeIsUp: tell_end(g, Text::Space, g.player(0)->tasks()->hours_left() ? Text::AimMissed : Text::TimeIsUp, 40); break;
+    case GameNote::Bankrupt: tell_end(g, Text::Bankrupt, Text::Space, 43); break;
     case GameNote::BuildingChosen:
         if (Building* const b = g.found_building().get()) is_town_view(g.view()) ? open_in_town(g, *b) : show_in_city(g, *b);
         break;

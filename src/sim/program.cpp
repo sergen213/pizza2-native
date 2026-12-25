@@ -1,6 +1,7 @@
 #include "sim/program.h"
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <string_view>
 #include <utility>
 #include "sim/archives.h"
@@ -52,7 +53,7 @@ void open_archives() {
         a->create();
         a->files_first = 0;
         for (const Directory& d : directories) a->set_directory(d.path, d.type);
-        for (const char* const f : files) a->add_file(f);   // one that is missing does no harm. The original also looked on the CD
+        for (const char* const f : files) a->add_file((std::string(g_ports->directory()) + f).c_str()); // one that is missing does no harm. The original also looked on the CD
         return a;
     };
     ProgramState& s = program();
