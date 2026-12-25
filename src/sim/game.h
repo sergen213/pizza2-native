@@ -11,6 +11,7 @@ struct Furniture;
 struct Ingredient;
 struct Lock;
 struct Messages;
+struct NumberDisplay;
 struct Map;
 struct Person;
 struct Player;
@@ -53,6 +54,7 @@ struct Game : Object {
     Ptr<List>& dialog_list() { return field<Ptr<List>>(0x27c); }                // of ListEntry; belongs to the dialog
     int32_t& dialog_position() { return field<int32_t>(0x280); }                // of the list: first line, at the end the chosen one
     int32_t& dialog_subject() { return field<int32_t>(0x284); }                 // what it is about: a letter, a town
+    int32_t& dialog_value() { return field<int32_t>(0x288); }                   // of the chosen line
     int32_t& dialog_marked() { return field<int32_t>(0x28c); }                  // line of the list
     int32_t& view() { return field<int32_t>(0x290); }
     int32_t& page_number(int32_t view) { return field<int32_t>(0x298 + size_t(view) * 4); } // the page that a view shows
@@ -61,6 +63,7 @@ struct Game : Object {
     int32_t& next_view() { return field<int32_t>(0x2dc); }                      // the main loop changes to it
     int32_t& selected_page() { return field<int32_t>(0x2e4); }                  // what kind of thing was clicked
     int32_t& next_view_option() { return field<int32_t>(0x2e0); }
+    int32_t& glossary_page() { return field<int32_t>(0x2e8); }                  // 0 people, 1 houses, 2 buildings, 3 icons
     int32_t& own_company() { return field<int32_t>(0x2ec); }                    // number
     int32_t& user() { return field<int32_t>(0x2f0); }                           // number of the player at this computer
     int32_t& current_city() { return field<int32_t>(0x2f4); }                   // id
@@ -72,9 +75,12 @@ struct Game : Object {
     int32_t& can_be_placed() { return field<int32_t>(0x358); }
     int32_t& ticks_of_slot() { return field<int32_t>(0x340); }                  // of the running three hours
     int32_t& ring_half(int32_t ring) { return field<int32_t>(0x388 + size_t(ring) * 0x140); } // places on half a ring of a pizza
+    Ptr<NumberDisplay>& money_display() { return field<Ptr<NumberDisplay>>(0x2d9c); }
     int32_t& person_was_chosen() { return field<int32_t>(0x2da8); }
     int32_t& small_map_number() { return field<int32_t>(0x2dac); }              // number of its window
     int32_t& question_state() { return field<int32_t>(0x2e14); }
+    int32_t& zoom() { return field<int32_t>(0x384); }                           // of the city: 0 near
+    int32_t& small_map_is_plain() { return field<int32_t>(0x2e18); }            // without the picture of the city
     int32_t& view_height() { return field<int32_t>(0x2da0); }                   // of the city: 0 near, 2 far
 
     Company* company_or_none(int32_t number) { return number < 0 || number >= kCompanies ? nullptr : company(number).get(); }
