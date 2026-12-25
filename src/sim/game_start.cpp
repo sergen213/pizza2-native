@@ -8,6 +8,7 @@
 #include "sim/animation.h"
 #include "sim/city.h"
 #include "sim/company.h"
+#include "sim/drawing_ports.h"
 #include "sim/employee.h"
 #include "sim/game_windows.h"
 #include "sim/gui_menu.h"
@@ -133,6 +134,38 @@ void create_game(Game& g) {
     constexpr Rect kPlace{635, 33, 128, 128};
     g.small_map_number() = int32_t(menu().open(kPlace, g_ports->small_map_handler()));
     menu().find(g.small_map_number())->add_canvas(kMapElement, 0, 0, kPlace.right, kPlace.bottom);
+}
+
+void destroy_game(Game& g) {
+    const auto destroy = [](auto& p) {
+        g_ports->destroy(reinterpret_cast<Object*>(p.get()));
+        p = nullptr;
+    };
+    g.vtable() = g_ports->game_vtable();
+    g.pause();
+    menu().drop_events();
+    destroy(g.rivals());                                        // these two have threads
+    destroy(g.clock_object());
+    destroy(drawing_ports().changed_area());
+    menu().close(menu().find(g.small_map_number()));
+    g_ports->destroy(g.map_signs().get());
+    g_ports->destroy(&g.pizza_view());
+    if (NumberDisplay* const d = g.money_display().get()) {
+        d->destroy();
+        host().release(d);
+    }
+    close_tutorial(g);
+    g.clear();
+    for (int32_t i = 0; i < kIngredients; ++i) destroy(g.ingredient(i));
+    List& types = g.furniture_types();
+    for (int32_t i = 0, count = types.live; i < count; ++i) g_ports->destroy(types.at<Object>(i));
+    types.clear();
+    for (const uint32_t lock : {0x23c, 0x240, 0x244, 0x248}) g_ports->destroy(g.field<Ptr<Object>>(lock).get());
+    // The authors compare the view with a page of the main menu, which it never is.
+    if (g.view() != int32_t(MenuPage::PlaySavedGame)) program().settings.saved_game[0] = 0;
+    g.timers().destroy();
+    g.messages().destroy();
+    for (const uint32_t list : {0x74, 0x58, 0x3c, 0x20, 0x04}) g.field<List>(list).destroy();
 }
 
 // ---- a new game ----------------------------------------------------------------------------------------------------------
@@ -335,7 +368,8 @@ void run_game() {
     g_ports->stop_timers(g);
     g_ports->close_page(g);
     close_tutorial(g);
-    g_ports->destroy(&g);
+    destroy_game(g);
+    host().release(&g);
     g_ports->game_slot() = nullptr;
     program.is_busy = 0;
 }

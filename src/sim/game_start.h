@@ -33,6 +33,7 @@ enum class GameNote : int32_t {
 
 // Creation and the loop: game_start.cpp, game_loop.cpp
 void create_game(Game&);                                        // the new object becomes the running game on the way
+void destroy_game(Game&);                                       // everything in it; the memory stays
 void begin_new_game(Game&);                                     // as the settings say; after loading only the last steps
 void run_game();                                                // returns to the main menu, or because the program ends
 void step_game();                                               // moves the figures; called by a timer

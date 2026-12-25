@@ -33,6 +33,8 @@ Films and sound are native: `binkw32.dll` and the original's sound library are n
 | Sound, messages, portraits, films | 107 functions; 162 more of the sound library are replaced by `src/audio`, films by FFmpeg | `src/sim/sound`, `messages`, `portraits`, `film*` | sound output compared sample by sample; the replaced library functions were **not** compared one by one. Not yet heard on a real sound device |
 | Window system: windows, buttons, texts, lists, sliders, mouse and keys | 312 functions between 0x51E9D0 and 0x532B60, and 1 only read | `src/sim/gui_*` | `compare_toolkit`, `compare_toolkit_scripts` |
 | Drawing: sprites, fonts, surfaces, maps | 134 functions, 16 of them as part of their callers | `src/sim/sprite*`, `font*`, `surface*`, `map_drawing` | `compare_drawing_*`: same pixels |
+| Start of the program, settings, main menu, loading window, a game from its creation to its end, events of the game, small map, screen, messages of the window | 0x403D90 to 0x406D70, 0x481190 to 0x481D90, 0x488E20, 0x523100 to 0x526E80; DirectDraw and the window of Windows are replaced ([how](architecture-decisions.md#start-loops-input-and-pictures)) | `src/sim/program`, `game_start`, `game_events`, `gui_screen`, `screen` | `compare_start`, `compare_screen`. The program's start, its main menu loop and the frame of a game's loop are read from the machine code and run in every live test |
+
 The bytes overstate the window layouts: they are 58 % of the rewritten code, but simple. Without them
 317,669 of 874,948 bytes (36 %) are rewritten. Still original: what the windows do when they are used
 (their handlers), missions, people, companies, the start of the program and its main loops. The 194 placeholder texts of the layouts are read

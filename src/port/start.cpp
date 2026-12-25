@@ -303,6 +303,12 @@ constexpr Replacement kFunctions[] = {
     {0x406d70, "show notice", {0xb8, 0x04, 0x10, 0x00, 0x00}, show_notice, 0, true},
     {kStepGame, "step of the game", {0x8b, 0x0d, 0x70, 0xc6, 0x57}, [](Call& c) { sim::step_game(); c.r.eax = 1; }, 0, true},
     {0x4811b0, "create game", {0x6a, 0xff, 0x68, 0xa6, 0x81}, [](Call& c) { sim::create_game(game(c)); c.r.eax = c.r.ecx; }, 4, true},
+    {0x4817a0, "delete game", {0x56, 0x8b, 0xf1, 0xe8, 0x78}, [](Call& c) {
+        sim::destroy_game(game(c));
+        if (c.args[0] & 1) sim::host().release(&game(c));
+        c.r.eax = c.r.ecx;
+    }, 4, true},
+    {0x488e20, "destroy game", {0x6a, 0xff, 0x68, 0x33, 0x83}, [](Call& c) { sim::destroy_game(game(c)); }, 0, true},
     {kSmallMapEvent, "event of small map", {0x8b, 0x0d, 0x70, 0xc6, 0x57}, [](Call& c) {
         if (sim::Game* const g = g_start.game_slot().get()) sim::small_map_event(*g, ref<Window>(c.args[0]), int32_t(c.args[1]), Note(c.args[2]), c.args[3]);
     }, 0, true},

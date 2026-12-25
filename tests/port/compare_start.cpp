@@ -164,12 +164,12 @@ TEST_F(StartCompare, LoadingWindow) {
 // the first step to the last one without a single picture.
 class NewGameCompare : public StartCompare {
 protected:
-    void run(const std::string& what, const std::function<void(sim::GameSettings&)>& choose) {
+    void run(const std::string& what, const std::function<void(sim::GameSettings&)>& choose, bool to_the_end = false) {
         on_guest([&] {
             prepare();
             silence<0x54f167, 1, false>();                          // threads
             const Installed native(install);
-            const auto start = [&choose] {
+            const auto start = [&choose, to_the_end] {
                 seed(4711);
                 call(0x4050e0);
                 auto& s = ref<sim::GameSettings>(kSettings);
@@ -183,6 +183,13 @@ protected:
                 std::memset(ptr(g), 0x55, sim::kGameBytes);
                 thiscall(0x4811b0, g, {0});
                 thiscall(0x481d90, g);
+                if (!to_the_end) return;
+                ref<sim::Game>(g).timers().stopped = 1;             // the threads that were never started have ended
+                ref<int32_t>(ref<addr>(g + 0x94) + 0x24) = 1;
+                ref<int32_t>(ref<addr>(g + 0x90) + 0x04) = 1;
+                thiscall(0x4817a0, g, {1});
+                ref<addr>(kGame) = 0;
+                g_record.add("saved game", ref<uint8_t>(0x57bb54));
             };
             CompareOptions o = Files::other_file_access(false);
             o.timeout_ms = 60'000;
@@ -192,6 +199,7 @@ protected:
     }
 };
 TEST_F(NewGameCompare, Free) { run("free game", [](sim::GameSettings& s) { s.free_game = 1; s.population = 250; s.difficulty = 5; s.play_time = 11; s.most_headquarters = 6; }); }
+TEST_F(NewGameCompare, ToTheEnd) { run("game from beginning to end", [](sim::GameSettings& s) { s.free_game = 1; s.population = 250; s.difficulty = 5; s.play_time = 11; s.most_headquarters = 6; }, true); }
 TEST_F(NewGameCompare, FreeWithGapsAndTalents) {
     run("free game", [](sim::GameSettings& s) {
         s.free_game = 1; s.population = 400; s.difficulty = 11; s.play_time = 5; s.most_headquarters = 3;

@@ -83,7 +83,9 @@ TEST_F(ScreenCompare, MenuSystemFromBeginningToEnd) {
     on_guest([] {
         prepare();
         CompareOptions o = statics();
-        const addr box = guest::to_guest(&menu().box);
+        o.ignore.emplace_back(guest::to_guest(&menu().cursor_event), 4);        // the native code needs none
+        o.ignore.emplace_back(guest::alloc(16), 0x200);                         // the native texts of the message box, which are made after this
+        o.ignore.emplace_back(addr(guest::current()->teb) + 0x34, 4);                 // Windows' last error of the thread: the original asks for an event that exists already
         o.unset.emplace();
         // Deletes the old one first, which has the pages of the main menu open.
         const Comparison again = native->compare([] {
@@ -95,9 +97,13 @@ TEST_F(ScreenCompare, MenuSystemFromBeginningToEnd) {
             m.box.font = m.box.cancel = m.box.ok = {};      // the texts themselves are elsewhere
             return h.value();
         }, o);
-        EXPECT_TRUE(again) << again << " box at " << std::hex << box;
+        EXPECT_TRUE(again) << again;
         EXPECT_LT(again.unset_fields, 60u);
-        const Comparison end = native->compare([] { call(0x4055d0); return ref<uint32_t>(kMenu); }, [&] { CompareOptions all = o; all.ignore.emplace_back(0x10000000, 0x10000000); return all; }());
+        const Comparison end = native->compare([] {
+            ref<addr>(0x57ba0c) = 0;                        // the sounds have a test of their own; their device cannot be closed in a copy
+            call(0x4055d0);
+            return ref<uint32_t>(kMenu);
+        }, [&] { CompareOptions all = o; all.ignore.emplace_back(0x10000000, 0x10000000); return all; }());
         EXPECT_TRUE(end) << end;
     });
 }
@@ -108,6 +114,8 @@ TEST_F(ScreenCompare, Pictures) {
             const Comparison c = native->compare([=] {
                 MenuSystem& m = menu();
                 ref<int32_t>(kFocus) = focus;
+                m.is_active = m.clears_screen = m.draws_all = 1;    // both begin with the same picture
+                thiscall(0x5243c0, ref<addr>(kMenu));
                 m.is_active = active;
                 m.clears_screen = clears;
                 m.draws_all = 1;
