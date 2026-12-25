@@ -1,9 +1,98 @@
 #include "sim/sprite_library.h"
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
+#include <string>
+#include <string_view>
+#include "sim/archive_file.h"
+#include "sim/drawing_ports.h"
+#include "sim/host.h"
+#include "sim/map_ports.h"
+#include "sim/new_list.h"
 #include "sim/stream.h"
 
 namespace pc2::sim {
+// ---- life ------------------------------------------------------------------------------------------------------
+void SpriteLibrary::load() {
+    constexpr int32_t kStep = 16;                   // of the progress that is shown
+    Archives& archives = *from_address<Archives>(container());
+    ArchiveFile index(archives, "isodaten.idx");
+    index.read(&sprite_count(), sizeof(int32_t));
+    const auto load_sprite = [&](const char* file) {
+        auto* const s = static_cast<Sprite*>(host().allocate(Sprite::kBytes));
+        s->vtable() = host().vtable(Class::Sprite);
+        s->create(drawing_ports().display_surface(), archives, file, true, false);
+        return s;
+    };
+    for (int32_t i = 0; i < sprite_count(); ++i) {
+        if (i % kStep == 0) drawing_ports().show_progress(i, sprite_count());
+        LibrarySprite& entry = sprites()[i];
+        index.read(&entry.layer, sizeof entry.layer);
+        index.read(entry.name, sizeof entry.name);
+        entry.sprite = load_sprite(entry.name);
+        struct Part { Ptr<Sprite>& sprite; const char* ending; };
+        for (const Part& part : {Part{entry.lights, ".L.SPR"}, Part{entry.shadow, ".S.SPR"}, Part{entry.glow, ".M.SPR"}}) {
+            part.sprite = nullptr;
+            if (index.get<int32_t>() != 1) continue;
+            const std::string_view name = entry.name;
+            part.sprite = load_sprite((std::string(name.substr(0, name.find('.'))) + part.ending).c_str());
+        }
+        const auto animations = index.get<int32_t>();
+        entry.animations = animations > 0 ? new_list(uint32_t(animations)) : nullptr;
+        for (int32_t k = 0; k < animations; ++k) {
+            auto* const a = static_cast<SpriteAnimation*>(host().allocate(sizeof(SpriteAnimation)));
+            index.read(a, offsetof(SpriteAnimation, reserved_45));
+            a->set = drawing_ports().load_animations(archives, a->file);
+            entry.animations->add(a);
+        }
+    }
+}
+void SpriteLibrary::destroy() {
+    const auto drop = [](Object* o) { if (o) map_ports().destroy(*o); };
+    if (palettes()) {
+        palettes()->destroy();
+        host().release(palettes().get());
+    }
+    for (int32_t i = 0; i < kRoom; ++i) {
+        LibrarySprite& entry = sprites()[i];
+        drop(entry.sprite.get());
+        entry.sprite = nullptr;
+        if (List* const animations = entry.animations.get()) {
+            for (int32_t k = 0; k < animations->live; ++k) drop(animations->at<SpriteAnimation>(k)->set.get()); // the entries stay behind
+            delete_list(animations);
+        }
+        for (Sprite* const s : {entry.lights.get(), entry.shadow.get(), entry.glow.get()}) drop(s);
+    }
+    for (Sprite* const s : {city_nothing().get(), city_taken().get(), room_nothing().get(), room_taken().get()}) drop(s);
+
+    dirt()->remove(dirt_animation());
+    signs()->remove(building_signs());
+    for (int32_t company = 0; company < kCompanyCount; ++company) {
+        planes()->remove(company_planes()[company]);
+        for (int32_t side = 0; side < kSides; ++side) {
+            plane_shield(side)->remove(plane_shield_animation(company, side));
+            plane_label(side)->remove(plane_label_animation(company, side));
+        }
+    }
+    constexpr int32_t kTwice = 16, kKinds = 2, kCarModels = 45; // the look kTwice is the set of another one
+    for (int32_t look = 0; look < kLooks; ++look) {
+        if (look == kTwice) continue;
+        for (int32_t kind = 0; kind < kKinds; ++kind) drop(people(kind, look).get());
+        for (int32_t kind = 0; kind < kKinds; ++kind) drop(special_people(kind, look).get());
+    }
+    for (int32_t model = 0; model < kCarModels; ++model) drop(people(2, model).get());
+    for (const int32_t model : {0, 1, 7, 13, 19, 25, 26, 32, 38, 39}) drop(people(2, kCarModels + model).get()); // models of one shape share their lights
+    for (const int32_t i : {0, 1, 2, 3, 5, 4, 6, 7, 8}) drop(sets()[i].get());
+    for (int32_t side = 0; side < kSides; ++side) {
+        drop(plane_shield(side).get());
+        drop(plane_label(side).get());
+    }
+    for (int32_t i = 0; i < DrawingPorts::kRangeColours; ++i) for (const bool outer : {false, true}) drop(drawing_ports().range_dots(outer)[i].get());
+    drop(drawing_ports().person_shadow().get());
+    maps().destroy();
+}
+
+// ---- sprites ---------------------------------------------------------------------------------------------------
 Sprite* SpriteLibrary::sprite(int32_t index) {
     if (index == -1) return nothing().get();
     if (index < 0) return taken().get();

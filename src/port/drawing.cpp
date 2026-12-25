@@ -24,11 +24,13 @@ namespace {
 constexpr addr kDisplay = 0x57c5c8, kScreenWidth = 0x574734, kScreenHeight = 0x574738, kSpriteLock = 0x585520, kDaylight = 0x585518;
 constexpr addr kViewWidth = 0x571950, kViewHeight = 0x571954, kZoom = 0x580a50, kChangedArea = 0x58072c, kShowsGhost = 0x580a4c, kGhostArea = 0x5719a8;
 constexpr addr kPersonShadow = 0x580730, kInnerDots = 0x5806ec, kOuterDots = 0x58070c, kCityName = 0x57bb44;
-constexpr addr kSurfaceVtable = 0x55c818, kSpriteVtable = 0x55c82c, kImageVtable = 0x55c828, kPictureVtable = 0x55c814;
+constexpr addr kSurfaceVtable = 0x55c818, kSpriteVtable = 0x55c82c, kImageVtable = 0x55c828, kPictureVtable = 0x55c814, kLibraryVtable = 0x55c5d0;
 // Original code
 constexpr addr kUnlock = 0x539220, kReleaseDisplay = 0x5387d0, kRecolour = 0x48ce70, kColourOf = 0x4e2250, kDrawRanges = 0x4899d0, kLeftCorner = 0x4eda60, kRightCorner = 0x4edaf0;
 constexpr addr kDecorationChance = 0x4ee308, kDrawRoomGround = 0x4efc73;  // inside of the function that draws a map: src/game changes them
 constexpr addr kOpen = 0x54dfe0, kClose = 0x54dee4, kWriteBlock = 0x54fb27, kWriteMode = 0x563114;
+constexpr addr kNew = 0x54e221, kLoadingWindow = 0x57c5f4, kWindows = 0x57c5e0, kSetProgressRange = 0x52fd00, kSetProgress = 0x52fd70, kHandleMessages = 0x525a10, kLoadAnimations = 0x532c40;
+constexpr uint32_t kAnimationSetBytes = 0x98;
 constexpr uint32_t kNoFont = 801, kNoPicture = 501;
 
 template <class T> T& self(const Call& c) { return ref<T>(c.r.ecx); }
@@ -85,14 +87,25 @@ struct Adapter final : sim::DrawingPorts {
     int32_t& shows_ghost() override { return ref<int32_t>(kShowsGhost); }
     sim::Rect& ghost_area() override { return ref<sim::Rect>(kGhostArea); }
     int32_t decoration_chance() override { return ref<int8_t>(kDecorationChance) - 1; }
-    sim::Sprite* person_shadow() override { return ref<sim::Ptr<sim::Sprite>>(kPersonShadow).get(); }
-    sim::Sprite* range_dot(int32_t colour, bool outer) override { return ptr<sim::Ptr<sim::Sprite>>(outer ? kOuterDots : kInnerDots)[colour].get(); }
+    sim::Ptr<sim::Sprite>& person_shadow() override { return ref<sim::Ptr<sim::Sprite>>(kPersonShadow); }
+    sim::Ptr<sim::Sprite>* range_dots(bool outer) override { return ptr<sim::Ptr<sim::Sprite>>(outer ? kOuterDots : kInnerDots); }
     int32_t colour_of(sim::Company& c) override { return int32_t(thiscall(kColourOf, at(c))); }
     void draw_ranges(sim::Map& m, sim::Surface& s, const sim::Rect& r) override {
         thiscall(kDrawRanges, at(sim::game()), {at(s), at(m), uint32_t(r.left), uint32_t(r.top), uint32_t(r.right), uint32_t(r.bottom)});
     }
     void city_picture_name(char (&name)[256]) override { std::snprintf(name, sizeof name, "%s.tga", ptr<char>(kCityName)); }
 
+    void show_progress(int32_t done, int32_t count) override {
+        constexpr uint32_t kBar = 0x3f7;
+        const addr window = ref<addr>(kLoadingWindow);
+        if (done == 0) thiscall(kSetProgressRange, window, {kBar, 0, uint32_t(count), 0});
+        thiscall(kSetProgress, window, {kBar, uint32_t(done), 0});
+        thiscall(kHandleMessages, ref<addr>(kWindows), {0});
+    }
+    sim::AnimationSet* load_animations(sim::Archives& a, const char* file) override {
+        const StackMemory error(4);
+        return ptr<sim::AnimationSet>(thiscall(kLoadAnimations, call(kNew, {kAnimationSetBytes}), {ref<addr>(kDisplay), at(a), to_guest(file), error.at(), 1}));
+    }
     void draw(sim::Image& i, sim::Surface& s, const uint8_t* data, const uint16_t* colours, int32_t x, int32_t y, int32_t width_bytes, int32_t height) override {
         if (!g_draw.hooked()) return i.draw(s, data, colours, x, y, width_bytes, height);
         g_draw.call(at(i), {at(s), to_guest(data), to_guest(colours), uint32_t(x), uint32_t(y), uint32_t(width_bytes), uint32_t(height)});
@@ -249,6 +262,8 @@ constexpr Replacement kDrawing[] = {
 };
 constexpr Replacement kMapDrawing[] = {
     {0x4ea230, "create view", {0x6a, 0xff, 0x68, 0x86, 0x9e}, [](Call& c) { const uint32_t* const a = c.args; self<sim::SpriteLibrary>(c).create_view(ref<sim::Surface>(a[0]), int32_t(a[1]), int32_t(a[2]), ptr<sim::Surface>(a[3]), int32_t(a[4]), int32_t(a[5])); }, 24, true},
+    {0x4e9e30, "destroy sprite library", {0x6a, 0xff, 0x68, 0x5e, 0x9e}, [](Call& c) { auto& l = self<sim::SpriteLibrary>(c); l.vtable() = kLibraryVtable; l.destroy(); }, 0, true},
+    {0x4ea440, "load sprite library", {0x64, 0xa1, 0x00, 0x00, 0x00}, [](Call& c) { self<sim::SpriteLibrary>(c).load(); c.r.eax = 1; }, 0, true},
     native<&sim::SpriteLibrary::compose>(0x4ea400, "show view", {0xa1, 0x50, 0x0a, 0x58, 0x00}),
     {0x4ed980, "cells of view", {0x8b, 0x44, 0x24, 0x18, 0x53}, [](Call& c) { const uint32_t* const a = c.args; const auto w = map(c).walk(ref<sim::Rect>(a[0])); out(a[1], w.column); out(a[2], w.row); out(a[3], w.last_column); out(a[4], w.last_row); out(a[5], w.row_is_next); }, 24, true},
     native<&sim::Map::draw_links>(0x4edbf0, "draw links of node", {0x83, 0xec, 0x10, 0x53, 0x55}),
@@ -263,9 +278,9 @@ constexpr Replacement kMapDrawing[] = {
     {0x4ef1c0, "put figures on cells", {0x83, 0xec, 0x48, 0x33, 0xc0}, [](Call& c) { map(c).put_figures_on_cells(c.args[0]); }, 4, true},
     native<&sim::Map::collect_changes>(0x4ef4f0, "collect changes of view", {0x83, 0xec, 0x70, 0x53, 0x55}),
     {0x4ef9e0, "draw map", {0x83, 0xec, 0x50, 0x53, 0x55}, [](Call& c) { map(c).draw(ref<sim::Rect>(c.args[3])); }, 16, true},
-    {0x4f3510, "draw range", {0x55, 0x8b, 0xec, 0x83, 0xe4}, [](Call& c) { const uint32_t* const a = c.args; map(c).draw_range(int32_t(a[4]), int32_t(a[5]), int32_t(a[6]), int32_t(a[7])); }, 32, true},
+    {0x4f3510, "draw range", {0x55, 0x8b, 0xec, 0x83, 0xe4}, [](Call& c) { const uint32_t* const a = c.args; map(c).draw_range(int32_t(a[4]), int32_t(a[5]), int32_t(a[6]), int32_t(a[7])); c.r.eax = int32_t(a[6]) > 0; }, 32, true},
     {0x4f4400, "draw shadows into picture of city", {0x6a, 0xff, 0x68, 0x6e, 0xa0}, [](Call& c) { map(c).bake_ground(ptr<sim::Rect>(c.args[1])); }, 8, true},
-    {0x4f4960, "darken picture of city", {0x83, 0xec, 0x18, 0x53, 0x55}, [](Call& c) { auto& m = map(c); m.view_x() = int32_t(c.args[0]); m.view_y() = int32_t(c.args[1]); m.darken_ground(ref<sim::Picture>(c.args[2])); }, 16, true},
+    {0x4f4960, "darken picture of city", {0x83, 0xec, 0x18, 0x53, 0x55}, [](Call& c) { map(c).darken_ground(ref<sim::Picture>(c.args[2])); }, 16, true},
     {0x4f4ae0, "draw shadow", {0x55, 0x8b, 0xec, 0x83, 0xec}, [](Call& c) { const uint32_t* const a = c.args; ref<sim::Sprite>(a[0]).darken(*map(c).canvas(), int32_t(a[1]), int32_t(a[2])); }, 12, true},
     native<&sim::Map::draw_shadows>(0x4f4cf0, "draw shadows", {0x83, 0xec, 0x3c, 0x53, 0x56}),
 };

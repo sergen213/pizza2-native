@@ -4,6 +4,7 @@
 
 namespace pc2::sim {
 struct AnimationSet;
+struct Archives;
 struct Company;
 struct Font;
 struct Map;
@@ -32,11 +33,16 @@ public:
     virtual int32_t& shows_ghost() = 0;             // a piece of furniture where it would be put
     virtual Rect& ghost_area() = 0;                 // where it was drawn last; right = -1: nowhere
     virtual int32_t decoration_chance() = 0;        // in 10000, that a resting animation starts when it is drawn
-    virtual Sprite* person_shadow() = 0;            // may be null
-    virtual Sprite* range_dot(int32_t colour, bool outer) = 0;
+    virtual Ptr<Sprite>& person_shadow() = 0;       // may be null
+    virtual Ptr<Sprite>* range_dots(bool outer) = 0; // [kRangeColours]
+    static constexpr int32_t kRangeColours = 8;
     virtual int32_t colour_of(Company&) = 0;
     virtual void draw_ranges(Map&, Surface&, const Rect& clip) = 0; // of the company's branches
     virtual void city_picture_name(char (&name)[256]) = 0;
+
+    // Loading
+    virtual void show_progress(int32_t done, int32_t count) = 0; // done = 0 begins
+    virtual AnimationSet* load_animations(Archives&, const char* file) = 0;
 
     // The rest of this file leads back to functions of the same name in src/sim. They are the ones that the high-resolution pictures
     // (src/mirror) and the wide view (src/game) watch or change, so native code must not call them directly.

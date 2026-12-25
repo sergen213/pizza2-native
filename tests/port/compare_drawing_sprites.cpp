@@ -218,3 +218,46 @@ TEST_F(SpriteCompare, Create) {
         EXPECT_TRUE(c) << c;
     });
 }
+
+// The functions that native code normally reaches without their addresses. High-resolution pictures call them there.
+TEST_F(SpriteCompare, InnerFunctions) {
+    on_guest([&] {
+        const Installed native(install);
+        prepare();
+        const auto names = all_sprites();
+        const Comparison c = native.compare([&] {
+            uint32_t drawn = 0;
+            clip(surface, kPart);
+            clip(view, kPart);
+            const addr buffer = call(kNew, {sim::Sprite::kBytes});
+            thiscall(0x53c710, buffer, {arg(kWidth * kViewPixelBytes), arg(kHeight), 0, 8, 0});
+            for (size_t i = 0; i < names.size(); i += 13) {
+                const addr s = load(names[i], true);
+                if (ref<uint32_t>(out)) continue;
+                thiscall(0x53cea0, s);
+                auto& sprite = ref<sim::Sprite>(s);
+                const addr data = to_guest(sprite.data().get()), colours = to_guest(sprite.colours().get());
+                const sim::Size size = size_of(s);
+                clear_surface();
+                thiscall(0x53a780, s, {surface, data, colours, 20, 30, arg(-1), arg(-1)});
+                thiscall(0x53a780, s, {surface, data, colours, 60, 90, arg(sprite.row_bytes()), arg(sprite.rows())});
+                result(surface_hash());
+                if (size.width == 0) { destroy(s); continue; }
+                clear_view();
+                thiscall(0x53b300, s, {view, changed, data, colours, 10, 20, 0x1c8});
+                if (sprite.bits_per_pixel() == 8 && (sprite.flags() & 0x13) == 3) {
+                    thiscall(0x53bf00, s, {view, changed, data, 50, 60});
+                    if (size.width <= 128) thiscall(0x53d690, s, {view, 90, 40});
+                    ++drawn;
+                }
+                result(view_hash());
+                for (uint32_t zoom = 0; zoom < 3; ++zoom) thiscall(0x53c130, buffer, {surface, changed, view_pixels, 0, 0, zoom});
+                result(surface_hash());
+                destroy(s);
+            }
+            return drawn;
+        });
+        EXPECT_TRUE(c) << c;
+        EXPECT_GT(c.original_result, 20u);
+    });
+}

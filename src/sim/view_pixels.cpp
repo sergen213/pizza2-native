@@ -1,7 +1,7 @@
 // Drawing in the view of a map: a colour and a light for every pixel. At the end compose() mixes both.
-#include <utility>
 #include <array>
 #include <cstddef>
+#include <utility>
 #include "sim/image.h"
 #include "sim/mixing.h"
 #include "sim/picture.h"
@@ -182,6 +182,7 @@ void Sprite::compose(Surface& s, ChangedArea& changed, const uint8_t* view, int3
     // Added to the lights of four pixels in a row, so that steps between them are not seen. A light that gets less than 0 becomes very bright;
     // the game has no lights as dark as that.
     static constexpr int8_t kPattern[4][4] = {{0, -1, 1, -2}, {-2, 3, -3, 2}, {2, -1, 1, 0}, {-4, 3, -3, 4}};
+    constexpr uint32_t kChannels = 31u << 22 | 31u << 11 | 31u;
     const int32_t round_up = (1 << zoom) - 1;
     const int32_t lines = std::min(changed.height(), int32_t(rows())) >> zoom;
     for (int32_t line = 0; line < lines; ++line) {
@@ -194,9 +195,10 @@ void Sprite::compose(Surface& s, ChangedArea& changed, const uint8_t* view, int3
             uint16_t* const to = to_row + first;
             for (int32_t i = 0; i < count; ++i) {
                 const ViewPixel p = from[i << zoom];
-                const int32_t change = pattern[i & 3], sum = p.light + change;
-                const int32_t light = (change >= 0 ? std::min(sum, 255) : sum & 255) >> 3;
-                to[i] = uint16_t((p.colour >> 11) * light >> 5 << 11 | (p.colour >> 6 & 31) * light >> 5 << 6 | (p.colour & 31) * light >> 5);
+                const uint32_t light = (uint32_t(std::min(p.light + pattern[i & 3], 255)) & 255) >> 3;
+                // Green moves up by 16 bits. So every channel has room for its product, and one multiplication does all three.
+                const uint32_t darker = ((p.colour | uint32_t(p.colour) << 16) & kChannels) * light >> 5 & kChannels;
+                to[i] = uint16_t(darker | darker >> 16);
             }
         }
     }

@@ -32,12 +32,16 @@ static_assert(sizeof(LibrarySprite) == 0x48);
 struct Surface;
 struct SpriteLibrary : Object {
     static constexpr int32_t kRoom = 2500;
+    void load();                                    // from the index file: names now, pixels when they are first drawn
+    void destroy();
+
     Ptr<Sprite>& nothing() { return field<Ptr<Sprite>>(0x04); }     // drawn for kNoSprite
     Ptr<Sprite>& taken() { return field<Ptr<Sprite>>(0x08); }       // drawn for other negative numbers
     Ptr<Sprite>& city_nothing() { return field<Ptr<Sprite>>(0x0c); }
     Ptr<Sprite>& room_nothing() { return field<Ptr<Sprite>>(0x10); }
     Ptr<Sprite>& city_taken() { return field<Ptr<Sprite>>(0x14); }
     Ptr<Sprite>& room_taken() { return field<Ptr<Sprite>>(0x18); }
+    Ptr<PaletteSet>& palettes() { return field<Ptr<PaletteSet>>(0x1c); } // no file shares any
     int32_t& sprite_count() { return field<int32_t>(0x20); }
     LibrarySprite* sprites() { return &field<LibrarySprite>(0x24); }
     uint32_t& container() { return field<uint32_t>(0x2bf44); }      // the archives with the files
@@ -56,6 +60,8 @@ struct SpriteLibrary : Object {
     int32_t& plane_label_animation(int32_t company, int32_t side) { return (&field<int32_t>(0x2c434))[4 * company + side]; }
     int32_t& plane_shield_animation(int32_t company, int32_t side) { return (&field<int32_t>(0x2c494))[4 * company + side]; }
     Ptr<AnimationSet>& planes() { return field<Ptr<AnimationSet>>(0x2c3d4); }
+    Ptr<AnimationSet>* sets() { return &field<Ptr<AnimationSet>>(0x2c3b4); } // nine: the ones above, from signs() to planes()
+    static constexpr int32_t kSides = 4, kCompanyCount = 6;
     AnimationSet* figure_set(int32_t group, int32_t kind, int32_t look) {
         return group == 0 ? people(kind, look).get() : group == 1 ? special_people(kind, look).get() : nullptr;
     }

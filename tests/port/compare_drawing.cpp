@@ -63,6 +63,10 @@ TEST_F(DrawingCompare, Fonts) {
                 thiscall(0x5355d0, f, {31, 200});
                 for (const char l : {'A', 'g', ' ', '\xfc', '\x01'}) thiscall(0x535800, f, {surface, uint32_t(uint8_t(l))});
                 result(surface_hash());
+                auto& font = ref<sim::Font>(f);
+                const addr pixels_of_g = to_guest(font.data()['g' - ' '].get());
+                if (pixels_of_g) for (const int32_t left : {0, 7, -40}) thiscall(0x5358d0, f, {surface, pixels_of_g, font.widths()['g' - ' '], font.heights()['g' - ' '], arg(left), 3});
+                result(surface_hash());
                 result(h.value());
                 thiscall(0x5354e0, f);
                 call(kDelete, {f});
@@ -242,6 +246,9 @@ TEST_F(DrawingCompare, Surfaces) {
             thiscall(0x538930, second, {0});
             thiscall(0x538930, second, {display});
             for (const addr s : {other, second, third, fourth}) result(hash(s + 4, 0x3c));
+            const addr fifth = call(kNew, {sim::Surface::kBytes});
+            thiscall(0x537d80, fifth, {second});
+            result(hash(fifth + 4, 0x3c));
             destroy(third);
             thiscall(0x539e90, second);
             result(ref<uint32_t>(fourth + 0x54));

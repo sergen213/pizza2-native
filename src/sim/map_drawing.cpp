@@ -265,7 +265,7 @@ void Map::draw_figures(Cell& c, Image::Figure way) {
             }
         } else if (zoom == 0) {
             set.draw_in_view(s, changed, animation, in_view.x, in_view.y, way, outline);
-            if (Sprite* const shadow = drawing_ports().person_shadow(); shadow && first_pass) shadow->cast_shadow(s, feet_x() + in_view.x - 64, feet_y() + in_view.y - 77);
+            if (Sprite* const shadow = drawing_ports().person_shadow().get(); shadow && first_pass) shadow->cast_shadow(s, feet_x() + in_view.x - 64, feet_y() + in_view.y - 77);
         } else if (first_pass) set.draw_in_view(s, changed, animation, in_view.x, in_view.y, Image::Figure::Plain, outline);
 
         if (bubble(*f) == -1 || bubble(*f) == 0) continue;
@@ -506,7 +506,7 @@ void Map::draw_range(int32_t x, int32_t y, int32_t radius, int32_t colour) {
     };
     const int32_t light = std::max(drawing_ports().daylight(), kNight);
     const auto ring = [&](int32_t r, size_t number, bool outer) {
-        Sprite* const dot = drawing_ports().range_dot(colour, outer);
+        Sprite* const dot = drawing_ports().range_dots(outer)[colour].get();
         const int32_t step = kCircle / kDots[number];
         for (int32_t angle = 0; angle < kCircle; angle += step) {
             const int32_t dx = whole(r * sine(angle) * 2), dy = whole(r * sine(angle + kQuarter));
