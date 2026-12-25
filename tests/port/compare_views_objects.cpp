@@ -133,11 +133,16 @@ protected:
         std::vector<uint32_t> args{w};
         args.insert(args.end(), more);
         args.resize(4);
+        // For a punk the original makes an entry of a list, which it deletes at the end. Native code needs none, but then its texts lie
+        // elsewhere in memory. The second entry takes the same place and removes what the original left in it.
+        const bool makes_entry = kind == Window::SelectedCriminal && subject && subject->role() == Role::Punk, is_native = guest::ref<uint8_t>(0x4bb760) == 0xe9;
+        const addr entry = makes_entry && is_native ? guest::call(0x54e221, {8}) : 0;
         guest::call(fill, {args[0], args[1], args[2], args[3]});
-        if (kind == Window::SelectedCriminal) {             // the original makes an entry of a list for a punk and deletes it: its leftovers
-            const addr entry = guest::call(0x54e221, {8});
-            std::memset(guest::ptr<void>(entry), 0, 8);
-            guest::call(0x54dd78, {entry});
+        if (entry) guest::call(0x54dd78, {entry});
+        if (makes_entry) {
+            const addr again = guest::call(0x54e221, {8});
+            std::memset(guest::ptr<void>(again), 0, 8);
+            guest::call(0x54dd78, {again});
         }
         call(0x523d60, {guest::ref<uint32_t>(number)});
     }

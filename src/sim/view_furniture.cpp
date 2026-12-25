@@ -101,6 +101,7 @@ void show_furniture(gui::Window& w) {
     w.end_function = object_window_ports().function(ObjectWindowPorts::End::Furniture);
     w.end_argument = 0;
     show_furniture_now(w);
+    show_room_ratings(w, *game().shown_restaurant());       // once more, as in the original: the places of its texts in memory depend on it
 }
 void on_furniture_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     enum { kRepairAll = 1469, kSellAll };
