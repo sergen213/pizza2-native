@@ -24,6 +24,7 @@ public:
     virtual Lock& map_lock() = 0;                   // cells and their animations
     virtual Lock& view_lock() = 0;                  // everything that is drawn
     virtual ChangedArea& changed_area() = 0;        // of the view
+    virtual bool has_changed_area() = 0;            // false while a new game is being made
     virtual int32_t view_width() = 0;               // at normal size
     virtual int32_t view_height() = 0;
     virtual bool has_bottom_bar() = 0;              // the page that covers the lowest part of the view

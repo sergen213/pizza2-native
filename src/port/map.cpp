@@ -85,6 +85,7 @@ sim::Lock& MapPorts::frames_lock() { return ref<sim::Lock>(kFramesLock); }
 sim::Lock& MapPorts::map_lock() { return ref<sim::Lock>(ref<addr>(the_game() + kMapLock)); }
 sim::Lock& MapPorts::view_lock() { return ref<sim::Lock>(ref<addr>(the_game() + kViewLock)); }
 sim::ChangedArea& MapPorts::changed_area() { return ref<sim::ChangedArea>(ref<addr>(kChangedArea)); }
+bool MapPorts::has_changed_area() { return ref<addr>(kChangedArea); }
 sim::SpriteLibrary& MapPorts::library() { return ref<sim::SpriteLibrary>(ref<addr>(kSpriteLibrary)); }
 int32_t MapPorts::view_width() { return ref<int32_t>(kViewWidth); }
 int32_t MapPorts::view_height() { return ref<int32_t>(kViewHeight); }

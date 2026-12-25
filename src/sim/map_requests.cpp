@@ -101,7 +101,7 @@ void Map::show_lights(int32_t place, uint8_t lights) {
     CellState* const s = cell(place)->state.get();
     if (!s || s->flags[2] == lights) return;
     s->flags[2] = lights;
-    redraw_object(*cell(place));
+    if (map_ports().has_changed_area()) redraw_object(*cell(place));
 }
 void clear_marks(Cell& c) {
     if (!c.state) return;
