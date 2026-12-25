@@ -49,9 +49,11 @@ struct Tabs {
         else mark(t, level > 0);
     }
 };
+bool has_empty_restaurant(City& c) { return WorkList(c.empty_restaurants())->count > 0; }
+bool has_empty_warehouse(City& c) { return WorkList(c.empty_warehouses())->count > 0; }
 bool has_empty_building(City& c) {
-    const int32_t restaurants = WorkList(c.empty_restaurants())->count;
-    return restaurants + WorkList(c.empty_warehouses())->count > 0;
+    const bool restaurant = has_empty_restaurant(c);
+    return has_empty_warehouse(c) || restaurant;
 }
 bool is_type(const Ptr<Building>& b, BuildingType t) { return b && b->type() == t; }
 bool shows_building_site(Game& g) {
@@ -136,7 +138,7 @@ void on_town_tabs_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     } else if (id == kRent.id) {
         g.shown_building() = nullptr;
         City& c = g.played_city();
-        const bool is_there = WorkList(c.empty_restaurants())->count || WorkList(c.empty_warehouses())->count;
+        const bool is_there = has_empty_restaurant(c) || has_empty_warehouse(c);
         change(is_there ? kRent.page : kInformation.page);
     } else if (id == kAims.id) {
         go_to_page(g, kAims.page);

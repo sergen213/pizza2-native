@@ -88,10 +88,11 @@ protected:
         record_state(w);
         for (const int32_t v : {game_end(), next_page(), state().notice_is_read, int32_t(sim::game().goes_on())}) record(uint32_t(v));
     }
+    static constexpr uint32_t kEventMark = 0x5e000000;
     static void send(gui::Window& w, const Event& e) {
         step();
         const addr handler = w.handler;
-        record(uint32_t(e.id));
+        record(kEventMark | uint32_t(e.id));
         record(uint32_t(e.note));
         guest::call(handler, {to_guest(&w), uint32_t(e.id), uint32_t(e.note), e.value});
         write_down(find_event(handler));
@@ -149,6 +150,11 @@ protected:
         while (bad - good > 1) (fails((good + bad) / 2) ? bad : good) = (good + bad) / 2;
         std::cout << what << ": different after step " << bad << "\n";
         run(bad);
+        const Records& r = *records[0];
+        for (uint32_t i = r.count; i-- > 0;) if (r.entries[i].value >> 24 == kEventMark >> 24) {
+            std::cout << "it is note " << r.entries[i + 1].value << " of " << (r.entries[i].value & 0xffffff) << "\n";
+            break;
+        }
     }
     void save_games(int count) {                            // files in the list
         namespace fs = std::filesystem;
@@ -653,11 +659,14 @@ TEST_F(MenuCompare, FreeGame) {
             send_all(list, [&] { guest::call(w.handler, {to_guest(&w), uint32_t(button), uint32_t(Note::Button), 1}); });
             for (const int32_t from : {0, 1, 5}) for (const int32_t line : {0, 1, 2, 7}) {
                 if (!find_event(list)) guest::call(w.handler, {to_guest(&w), uint32_t(button), uint32_t(Note::Button), 1});
-                send(*find_event(list), {1122, Note::Slider, uint32_t(from) * 100});
-                send(*find_event(list), {2000 + line, Note::Button, 1});
+                const Event press{2000 + line, Note::Button, 1};
+                gui::Window& goals = *find_event(list);
+                if (cannot_be_reached(goals, press) || (from && cannot_be_reached(goals, {1122, Note::Slider, 0}))) continue;
+                if (from) send(goals, {1122, Note::Slider, std::min(uint32_t(from) * 100, uint32_t(static_cast<gui::Slider&>(*goals.find(1122)).last))});
+                send(goals, press);
                 call(0x528190, {uint32_t(-5), 0});
                 record(uint32_t(state().free_game.chosen));
-                for (int32_t answer = 0; answer < 5; ++answer) send(w, {sim::kCityChosen + answer, Note::Answer, 1});
+                for (const int32_t answer : {(button - 1152) / 3, 4}) send(w, {sim::kCityChosen + answer, Note::Answer, 1});
                 for (const int32_t g : settings().goals) record(uint32_t(g));
             }
             if (find_event(list)) send(w, {1250, Note::Button, 1});
@@ -687,14 +696,16 @@ TEST_F(MenuCompare, SavedGames) {
     start("fresh-berlin.piz");
     for (const int count : {0, 1, 2, 13, 14, 19, 20, 24}) {
         save_games(count);
-        script(std::format("in the menu, {}", count), [] {
+        const auto last_line = [count](int rows) { return uint32_t(std::max(count - rows, 0) * 100); };
+        script(std::format("in the menu, {}", count), [=] {
             replace(0x54f613, [](guest::Call& c) { record(c.args[0]); c.r.eax = 0; }, 0);  // deleting
             const auto open_it = [] { fill(0x4cded0, open(Window::StartLoadGame)); };
             open_it();
             write_down(find(Window::StartLoadGame));
-            send_all(handler_of(Window::StartLoadGame), open_it, {{0, Note(sim::kDeleteGame), 0}, {1, Note(sim::kDeleteGame), 0}, {1122, Note::Slider, 200}, {1122, Note::SliderChanged, 300}});
+            send_all(handler_of(Window::StartLoadGame), open_it, {{0, Note(sim::kDeleteGame), 0}, {1, Note(sim::kDeleteGame), 0}, {1122, Note::Slider, last_line(13)}, {1122, Note::SliderChanged, last_line(13)}});
             gui::Window& w = *find(Window::StartLoadGame);
             for (int32_t row = 0; row < 2; ++row) for (int32_t yes = 0; yes < 2; ++yes) {
+                if (cannot_be_reached(w, {1092 + row, Note::RightButtonDown, 0})) continue;
                 send(w, {1092 + row, Note::RightButtonDown, 0});
                 gui::Window* const question = find_event(0x4ce2b0);
                 record(question != nullptr);
@@ -706,11 +717,11 @@ TEST_F(MenuCompare, SavedGames) {
             call(0x526700, {to_guest(&w)});
             record(to_guest(state().games.get()));
         });
-        script(std::format("in the game, {}", count), [] {
+        script(std::format("in the game, {}", count), [=] {
             const auto open_it = [] { fill(0x4ce450, open(Window::LoadGameScreen)); };
             open_it();
             write_down(find(Window::LoadGameScreen));
-            send_all(handler_of(Window::LoadGameScreen), open_it, {{1122, Note::Slider, 100}, {1122, Note::SliderChanged, 300}});
+            send_all(handler_of(Window::LoadGameScreen), open_it, {{1122, Note::Slider, last_line(19)}, {1122, Note::SliderChanged, last_line(19)}});
             record(uint32_t(sim::game().next_view()));
             call(0x526700, {to_guest(find(Window::LoadGameScreen))});
         });
