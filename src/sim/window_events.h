@@ -27,7 +27,7 @@ enum Answer : int32_t {
     // To its pages
     kOtherRestaurant = answer(82),              // the value is its number
     // To the page of a restaurant, or to the lists that were opened here
-    kSloganChosen = answer(15),                 
+    kSloganChosen = answer(15),
     kPosterPutUp = answer(18), kPosterChosen,
     kLoadChosenGame = answer(21), kLoadFailed,
     kReplaceGame = answer(25), kSaveGame,
@@ -42,7 +42,7 @@ enum Answer : int32_t {
     kRestaurantTabsHaveChanged = answer(149),
     kDeleteGame = answer(155),                  // as a note: a question of the main menu was answered with id
     kTownChosen = answer(74), kBuild, kCityLeft, kRentBuilding, kLeaveCity,
-    kOtherStatistics = answer(80),              
+    kOtherStatistics = answer(80),
     kRecipesOfChosen = answer(83), kQuarterChosen, kPeriodChosen,
     kEnterRestaurant = answer(86), kEnterWarehouse,         // value: where
     kPeopleMoved = answer(103),

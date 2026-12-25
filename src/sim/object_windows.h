@@ -38,7 +38,6 @@ enum ObjectAnswer : int32_t {
     kContestBegins = answer(91),
     kShowRivalRecipe = answer(92),             // value: Recipe*
     kVisitSupplier = answer(106),
-    kBuildHere = answer(118),
     kObjectIsGone = answer(119),                // back to the first page
     kShowWarehouse = answer(120), kShowSupplier = answer(121),
     kRivalIsGone = answer(124),
@@ -46,9 +45,9 @@ enum ObjectAnswer : int32_t {
     kVisitHeadquarters = answer(130),
     kRivalTabsHaveChanged = answer(137),
     // to a page: something may look different now
-    kStaffHasChanged = answer(13), kStockHasChanged = answer(82),
+    kStockHasChanged = answer(82),
     kOtherRival = answer(94),              // chosen in the list, or with the arrows
-    kDayHasPassed = answer(100), kHourHasPassed = answer(101), kPeopleHaveMoved = answer(103),
+    kPeopleHaveMoved = answer(103),
     kCustomersHaveChanged = answer(132), kConditionHasChanged = answer(133), kCriminalsHaveChanged = answer(138), kJailHasChanged = answer(139),
     kWarehouseIsGone = answer(141), kMayorHasChanged = answer(142), kStockWasDelivered = answer(148),
     // answers to questions and lists of the pages

@@ -410,7 +410,7 @@ TEST_F(ObjectViews, RivalScreen) {
         g().shown_restaurant()->staff().clear();
         for (const int32_t page : {1, 2, 3, 4, 5, 6, 7, 8}) {
             g().page_number(4) = page;
-            for (const int32_t id : {sim::kOtherRival, sim::kStaffHasChanged}) {
+            for (const int32_t id : {int32_t(sim::kOtherRival), int32_t(sim::kStaffHasChanged)}) {
                 g().dialog_value() = int32_t(to_guest(g().shown_restaurant().get()));
                 send(Window::RivalScreen, open, {id, gui::Note::Answer, 1});
             }
