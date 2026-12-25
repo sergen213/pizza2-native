@@ -318,7 +318,7 @@ const std::vector<Replacement>& functions() {
         {0x489c50, "is in the way", {0x83, 0xec, 0x1c, 0x8b, 0x81}, [](Call& c) { c.r.eax = is_in_the_way(self(c), ref<List>(c.args[0])); }, 4, true},
         {0x489e20, "blocks people", {0x8b, 0x81, 0x9c, 0x00, 0x00}, [](Call& c) { c.r.eax = blocks_people(self(c), ref<List>(c.args[0])); }, 4, true},
         method<turn_placed>(0x489b60, "turn furniture", {0x56, 0x8b, 0xf1, 0x6a, 0x00}),
-        {0x4893a0, "press while furnishing", {0x8b, 0x44, 0x24, 0x04, 0x56}, [](Call& c) { c.r.eax = press_while_furnishing(self(c), ref<int32_t>(c.args[0])); }, 8, true},   // nor the second one here
+        {0x4893a0, "press while furnishing", {0x8b, 0x44, 0x24, 0x04, 0x56}, [](Call& c) { c.r.eax = press_while_furnishing(self(c), int32_t(c.args[0])); }, 8, true},   // nor the second one here
         {0x489bc0, "take furniture away", {0x8b, 0x44, 0x24, 0x04, 0x53}, [](Call& c) { c.r.eax = take_away(self(c), ref<Restaurant>(c.args[0]), ref<Furniture>(c.args[1])); }, 8, true},
         {0x489ea0, "is furniture in use", {0x53, 0x55, 0x56, 0x8b, 0x74}, [](Call& c) { c.r.eax = is_in_use(ref<Restaurant>(c.args[0]), ref<Furniture>(c.args[1])); }, 8, true},
         // Parts
