@@ -8,6 +8,7 @@ sources.json pins the files for Qt and the AppImage runtime. Ubuntu packages com
 version, with the SHA-256 it publishes. Images built on Arch or Fedora are for local use and are refused.
 """
 import hashlib
+import http.client
 import io
 import json
 from pathlib import Path
@@ -54,7 +55,9 @@ def document(inventory):
         lines.append(f"## {name} {version}\n\nLicence: {licence}\n")
         kind, _, rest = origin.partition(" ")
         if files := pinned(name, version):
-            lines += [f"- <{f['url']}>  \n  SHA-256 `{f['sha256']}`" for f in files]
+            for f in files:
+                addresses = ", or ".join(f"<{url}>" for url in (f["url"], *f.get("mirrors", ())))
+                lines.append(f"- {addresses}  \n  SHA-256 `{f['sha256']}`")
         elif kind == "ubuntu":
             package, source_version = rest.split()
             lines.append(f"- Ubuntu source package <https://launchpad.net/ubuntu/+source/{package}/{source_version}>")
@@ -74,20 +77,31 @@ def document(inventory):
     return "\n".join(lines)
 
 
-def fetch(url, sha256=None):
-    for attempt in range(5):
+def download(url, attempts):
+    for attempt in range(attempts):
         try:
-            with urllib.request.urlopen(url, timeout=120) as response:
-                data = response.read()
-            break
-        except (urllib.error.URLError, TimeoutError) as error:
+            with urllib.request.urlopen(url, timeout=60) as response:
+                return response.read()
+        except (http.client.HTTPException, OSError) as error:
             permanent = isinstance(error, urllib.error.HTTPError) and error.code < 500 and error.code != 429
-            if permanent or attempt == 4:
+            if permanent or attempt == attempts - 1:
                 raise SystemExit(f"{url}: {error}")
             time.sleep(3 * 2 ** attempt)
-    if sha256 and hashlib.sha256(data).hexdigest() != sha256:
-        raise SystemExit(f"checksum mismatch: {url}")
-    return data
+
+
+def fetch(url, sha256=None, mirrors=()):
+    """Tries every address in turn; only a file that matches the checksum is accepted."""
+    problems = []
+    for address in (url, *mirrors):
+        try:
+            data = download(address, 2 if mirrors else 5)
+        except SystemExit as error:
+            problems.append(str(error))
+            continue
+        if not sha256 or hashlib.sha256(data).hexdigest() == sha256:
+            return data
+        problems.append(f"checksum mismatch: {address}")
+    raise SystemExit("\n".join(problems))
 
 
 def ubuntu_files(package, version):
@@ -127,7 +141,7 @@ def collect(target, output):
                     raise SystemExit(f"{name} comes from {origin}: only images from build-in-container.sh can be distributed")
                 files = ubuntu_files(*rest.split())
             for f in files:
-                add(tar, f"sources/{name}/{f['file']}", fetch(f["url"], f["sha256"]))
+                add(tar, f"sources/{name}/{f['file']}", fetch(f["url"], f["sha256"], f.get("mirrors", ())))
             manifest[name] = {"version": version, "licence": licence, "files": files}
             print(f"{name} {version}: {len(files)} files")
         add(tar, "sources/SOURCES.md", document(inventory).encode())
