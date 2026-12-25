@@ -266,11 +266,11 @@ void open_page(addr menu, uint32_t id) {
 // int create_window(x, y, skin name, callback), 0x523bb0. The sidebar panels, tabs and the town list belong to the right
 // edge, question boxes to the middle. The introduction of the campaign is cut to fit the arch beside it.
 void create_window(Call& c) {
-    constexpr addr kIntroductionSkin = 0x566eb4; // "RQ_MISSION.spr"
+    const bool introduction = c.args[2] && !std::strcmp(ptr<char>(c.args[2]), "RQ_MISSION.spr"); // native windows bring the name in memory of their own
     constexpr int kMenuBox = 85;                 // 426 wide, in the middle of a menu's part left of its column (mirror::Player::Menu)
     int32_t x = int32_t(c.args[0]);
-    const bool page = g_page.art && x == 0 && c.args[1] == 0 && c.args[2] != kIntroductionSkin;
-    if (g_wide) x += x >= 0x231 || c.args[2] == kIntroductionSkin ? dx() : x == 0xbb ? dx() / 2 : 0;
+    const bool page = g_page.art && x == 0 && c.args[1] == 0 && !introduction;
+    if (g_wide) x += x >= 0x231 || introduction ? dx() : x == 0xbb ? dx() / 2 : 0;
     else if (g_load_scene && x == 0xbb) x = kMenuBox;
     c.r.eax = thiscall(g_create_window, c.r.ecx, {uint32_t(x), c.args[1], c.args[2], c.args[3]});
     if (page) open_page(c.r.ecx, c.r.eax);
