@@ -102,15 +102,7 @@ struct Ports final : sim::RestaurantPorts {
         map_row = ref<int32_t>(out.at(4));
     }
     int direction_of(sim::Furniture& f, int sprite) override { return int(thiscall(0x489b20, at(&sim::game()), {uint32_t(sprite), uint32_t(f.type()), uint32_t(f.variant())})); }
-    void redraw_table(sim::Map& m, sim::Cell& t) override { thiscall(0x4f5bb0, at(&m), {at(&t)}); }
     void end_rebuilding_view() override { thiscall(0x4858d0, at(&sim::game()), {0}); }
-    int find_store_tiles(sim::Map& m, int32_t (&columns_and_rows)[160]) override {
-        const StackMemory out(sizeof columns_and_rows + 8);
-        const int count = std::min(int(thiscall(0x4f55e0, at(&m), {out.at()})), 80);
-        std::memcpy(columns_and_rows, ptr(out.at()), size_t(count) * 8);
-        return count;
-    }
-    sim::Node* random_node(sim::Map& m) override { return ptr<sim::Node>(thiscall(0x4f50d0, at(&m), {1, 0, 0})); }
     sim::FurnitureType* furniture_type(sim::FurnitureKind kind, int style, int grade, int32_t& number) override {
         const StackMemory out(4);
         ref<int32_t>(out.at()) = number;
@@ -125,11 +117,6 @@ struct Ports final : sim::RestaurantPorts {
         return ref<int32_t>(value.at());
     }
 
-    void load_floor(sim::Map& m, const char* file) override {
-        const StackMemory name(128);
-        std::strncpy(ptr<char>(name.at()), file, 127)[127] = 0;
-        thiscall(0x4f5660, at(&m), {name.at()});
-    }
     void show_map(sim::Map* m) override { thiscall(0x4858a0, at(&sim::game()), {at(m)}); }
     void show_background(const char* file) override {
         const StackMemory name(64);
@@ -165,7 +152,6 @@ struct Ports final : sim::RestaurantPorts {
     bool is_walking(sim::Person& p) override { return thiscall(0x50e7a0, at(&p)) != 0; }
     void live_in(sim::Person& p, sim::Building* b) override { thiscall(0x50a0b0, at(&p), {0, at(b)}); }
     void show_bubble(sim::Person& p, sim::Bubble bubble) override { thiscall(0x507550, at(&p), {uint32_t(bubble)}); }
-    void set_patience(sim::Person& p, int patience) override { thiscall(0x504a90, at(&p), {uint32_t(patience)}); }
     void remember_visit(sim::Person& p, sim::Restaurant& r, int rating) override { thiscall(0x5094a0, at(&p), {at(&r), uint32_t(rating)}); }
     sim::Cell* leave_seat(sim::Person& p) override { return ptr<sim::Cell>(thiscall(0x50ad00, at(&p))); }
     void set_dark(sim::Person& p, bool dark) override { thiscall(dark ? 0x509240 : 0x509220, at(&p)); }

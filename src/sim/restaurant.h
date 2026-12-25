@@ -102,6 +102,7 @@ struct Restaurant : Object {
     SlotReport* reports() { return &field<SlotReport>(0x151c); }    // [kSlots], of the last day
     SlotReport& report() { return field<SlotReport>(0x16bc); }      // of the running slot
     Ptr<Building>& building() { return field<Ptr<Building>>(0x16f0); }
+    uint8_t& is_built() { return field<uint8_t>(0x16f4); }      // built, not leased
     uint8_t& closed() { return field<uint8_t>(0x16f5); }        // for rebuilding
     List& furniture() { return field<List>(0x16f8); }
     int32_t& menu_rated() { return field<int32_t>(0x1714); }    // menu_ratings and price_ratings are up to date
@@ -411,15 +412,11 @@ public:
     virtual void draw_floor_plan(Map&, FloorPlan&) = 0;         // the plan has to be empty
     virtual void plan_to_map(Map&, int column, int row, int& map_column, int& map_row) = 0;
     virtual int direction_of(Furniture&, int sprite) = 0;      // -1: this is not one of its pictures
-    virtual void redraw_table(Map&, Cell&) = 0;
     virtual void end_rebuilding_view() = 0;
-    virtual int find_store_tiles(Map&, int32_t (&columns_and_rows)[160]) = 0;
-    virtual Node* random_node(Map&) = 0;
     virtual FurnitureType* furniture_type(FurnitureKind, int style, int grade, int32_t& number) = 0;
     virtual double furniture_price(FurnitureType&, Player&) = 0;
     virtual int furniture_value(Furniture&, Player&) = 0;       // when it is sold
 
-    virtual void load_floor(Map&, const char* file) = 0;
     virtual void show_map(Map*) = 0;                            // nullptr: none
     virtual void show_background(const char* file) = 0;
     virtual void lock_views() = 0;
@@ -449,7 +446,6 @@ public:
     virtual bool is_walking(Person&) = 0;
     virtual void live_in(Person&, Building*) = 0;
     virtual void show_bubble(Person&, Bubble) = 0;
-    virtual void set_patience(Person&, int) = 0;
     virtual void remember_visit(Person&, Restaurant&, int rating) = 0;
     virtual Cell* leave_seat(Person&) = 0;                 // frees the place at the table
     virtual void set_dark(Person&, bool) = 0;

@@ -19,7 +19,6 @@ struct Company : Object {
     List& recipes() { return field<List>(0x110); }
     List& campaigns() { return field<List>(0x12c); }
     List& restaurants() { return field<List>(0x148); }
-    List& warehouses() { return field<List>(0x180); }
     List& accounts() { return field<List>(0x164); }
     List& warehouses() { return field<List>(0x180); }
     Ptr<Recipe>& contest_recipe() { return field<Ptr<Recipe>>(0x1d4); }

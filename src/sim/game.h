@@ -12,6 +12,7 @@ struct Map;
 struct Person;
 struct Player;
 struct Restaurant;
+struct Rivals;
 constexpr int32_t kCompanies = 6, kIngredients = 86;
 
 // The running game.
@@ -21,6 +22,7 @@ struct Game : Object {
     List& people() { return field<List>(0x3c); }
     List& cars() { return field<List>(0x58); }
     List& furniture_types() { return field<List>(0x74); }
+    Ptr<Rivals>& rivals() { return field<Ptr<Rivals>>(0x90); }                  // the computer players
     Clock& clock() { return *reinterpret_cast<Clock*>(field<Ptr<std::byte>>(0x94).get() + 4); } // behind a vtable
     Ptr<Restaurant>& shown_restaurant() { return field<Ptr<Restaurant>>(0x9c); }
     Object& pizza_view() { return *field<Ptr<Object>>(0xa0); }
@@ -39,6 +41,7 @@ struct Game : Object {
     int32_t& current_city() { return field<int32_t>(0x2f4); }                   // id
     Ptr<Map>& shown_map() { return field<Ptr<Map>>(0x2fc); }
     int32_t& ticks_of_slot() { return field<int32_t>(0x340); }                  // of the running three hours
+    int32_t& placing() { return field<int32_t>(0x348); }                        // what the player is about to put on the map; -1: nothing
     int32_t& ring_half(int32_t ring) { return field<int32_t>(0x388 + size_t(ring) * 0x140); } // places on half a ring of a pizza
     int32_t& view_height() { return field<int32_t>(0x2da0); }                   // of the city: 0 near, 2 far
 

@@ -42,6 +42,12 @@ struct SpriteLibrary : Object {
     uint8_t& detail() { return field<uint8_t>(0x2bf48); }           // the player's setting
     Ptr<AnimationSet>& people(int32_t kind, int32_t look) { return (&field<Ptr<AnimationSet>>(0x2bf4c))[kind * kLooks + look]; }
     Ptr<AnimationSet>& special_people(int32_t kind, int32_t look) { return (&field<Ptr<AnimationSet>>(0x2c234))[kind * kLooks + look]; }
+    Ptr<AnimationSet>& signs() { return field<Ptr<AnimationSet>>(0x2c3b4); }        // above heads
+    Ptr<AnimationSet>& escorted(int32_t kind) { return (&field<Ptr<AnimationSet>>(0x2c3bc))[kind]; } // 0: guards and policemen, 1: gangsters
+    Ptr<AnimationSet>& smell_bomb() { return field<Ptr<AnimationSet>>(0x2c3c4); }
+    Ptr<AnimationSet>& stink_bomb() { return field<Ptr<AnimationSet>>(0x2c3c8); }
+    Ptr<AnimationSet>& explosion() { return field<Ptr<AnimationSet>>(0x2c3cc); }
+    Ptr<AnimationSet>& fire_bomb() { return field<Ptr<AnimationSet>>(0x2c3d0); }
     Ptr<AnimationSet>& planes() { return field<Ptr<AnimationSet>>(0x2c3d4); }
     AnimationSet* figure_set(int32_t group, int32_t kind, int32_t look) {
         return group == 0 ? people(kind, look).get() : group == 1 ? special_people(kind, look).get() : nullptr;

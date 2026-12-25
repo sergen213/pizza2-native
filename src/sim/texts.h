@@ -21,7 +21,7 @@ struct ListEntry {
     char text[64];
     Ptr<char> second, third;                            // of its own
     uint32_t value;
-    uint32_t reserved;
+    uint32_t place;                                     // in a sorted list
     uint32_t extra;
 
     void create(const char* text, uint32_t value, uint32_t extra);

@@ -33,7 +33,7 @@ void set_employee_ports(EmployeePorts& p) { g_ports = &p; }
 EmployeePorts& employee_ports() { return *g_ports; }
 Person& new_person(Role role, int32_t city, int32_t sex, Restaurant* at, Profession job) {
     Person& p = *static_cast<Person*>(host().allocate(Person::kBytes));
-    g_ports->create_person(p, role, city, sex, at, job);
+    p.create(role, city, sex, at, job);
     return p;
 }
 

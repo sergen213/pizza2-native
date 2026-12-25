@@ -111,16 +111,11 @@ public:
     virtual void save_advertising(Advertising&, Writer&) = 0;
     virtual void delete_advertising(Advertising&) = 0;
     virtual int32_t colour_of(Company&) = 0;
-    virtual void show_colour(Map&, int32_t place, int32_t colour) = 0; // 0: none
-    virtual void light(Map&, int32_t place, uint8_t lights) = 0;    // 1: nobody is inside, 2: somebody
     virtual void redraw(Map&, Cell&) = 0;
-    virtual Rect cell_area(Map&, Cell&) = 0;                        // in the view
-    virtual Rect visible_part(Map&) = 0;                            // of the map
     virtual void show_place(Map&, int32_t x, int32_t y) = 0;
     virtual void update_label(Building&) = 0;
     virtual bool is_gone(Person*) = 0;
     virtual void set_bubble(Person&, Bubble) = 0;
-    virtual void end_search(Person&) = 0;
     virtual void follow_plan(Person&, Building*) = 0;
     virtual void replace_in_plans(Building&) = 0;                   // by another one of the type
     virtual void send_visitors_away(Building&) = 0;

@@ -96,7 +96,7 @@ void Map::begin(SpriteLibrary& all) {
     canvas() = nullptr;
     picture() = nullptr;
     ground() = nullptr;
-    field_78() = nullptr;
+    flooring() = nullptr;
     shown() = 1;
 }
 void Map::show_after_loading() {
@@ -154,7 +154,7 @@ void Map::destroy() {
     const auto destroy = [](Ptr<Object> o) { if (o) map_ports().destroy(*o); };
     destroy(picture());
     destroy(from_address<Object>(address_of(ground().get())));
-    destroy(field_78());
+    destroy(flooring());
     for (const Graph g : {Graph::Footpaths, Graph::Roads}) if (nodes(g)) host().release(nodes(g).get());
     library()->maps().remove_item(address_of(this));
     map_ports().destroy_section(path_section());
@@ -215,7 +215,7 @@ void Map::load(Reader& r) {
         if (char* const dot = std::strrchr(picture_name(), '.')) *dot = 0;
         std::strcat(picture_name(), ".spr");
         ground() = map_ports().load_sprite(*library(), picture_name());
-        field_78() = nullptr;
+        flooring() = nullptr;
     } else picture() = map_ports().load_city_picture(*library());
     if (is_room()) find_room_corners();
     else stock_column() = stock_row() = guests_end_column() = kitchen_end_row() = 0;

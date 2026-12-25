@@ -99,6 +99,9 @@ struct Ports final : CityWorkPorts {
     // Texts, messages, windows and sound
     const char* supplier_name(int32_t index) override { return ptr<char>(ref<addr>(0x58325c + uint32_t(index) * 4)); }
     const char* event_name(int32_t event) override { return ptr<char>(ref<addr>(0x582fd8 + uint32_t(event) * 4)); }
+    const char* name_of(BuildingType t) override { return ptr<char>(ref<addr>(0x5840d4 + uint32_t(t) * 4)); }
+    const char* word_for_store() override { return ptr<char>(ref<addr>(0x582158)); }
+    const char* word_for_site() override { return ptr<char>(ref<addr>(0x5821b0)); }
     GameSettings& settings() override { return ref<GameSettings>(kSettings); }
     Medal* new_medal() override { return ptr<Medal>(thiscall(0x5019d0, call(kNew, {sizeof(Medal)}), {0})); }
     void announce_medal(MedalKind kind, Restaurant& r) override {
@@ -160,6 +163,7 @@ void install_city() {
     bind<&City::add_applicant>(0x4d8610, "add applicant", {0x56, 0x8b, 0xf1, 0x6a, 0x08});
     bind<&City::create_suppliers>(0x4d8650, "create suppliers", {0x83, 0xec, 0x0c, 0x53, 0x55});
     bind<&City::count>(0x4d8780, "count buildings", {0x51, 0x53, 0x8b, 0xd9, 0x56});
+    bind<&City::list_places>(0x4d87f0, "list places", {0x6a, 0xff, 0x68, 0x74, 0x91});
     bind<&City::nearest_department_store>(0x4d8be0, "nearest department store", {0x51, 0x8b, 0x44, 0x24, 0x08});
     bind<&City::add_people>(0x4d8c80, "add people", {0x64, 0xa1, 0x00, 0x00, 0x00});
     bind<&City::station_built>(0x4d8d30, "station built", {0x8b, 0x44, 0x24, 0x04, 0x8d});
