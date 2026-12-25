@@ -24,8 +24,6 @@ template <class T> addr at(T& object) { return to_guest(&object); }
 template <class T> T& global(addr a) { return *ref<sim::Ptr<T>>(a); }
 
 constexpr addr kGame = 0x57c670, kMenu = 0x57c5e0, kSound = 0x57ba0c, kSettings = 0x57bb20;
-constexpr addr kNew = 0x54e221;
-constexpr uint32_t kCallingThread = uint32_t(-1);
 
 addr game_at() { return ref<addr>(kGame); }
 Rivals& computer_players() { return *game().rivals(); }

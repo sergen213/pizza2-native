@@ -11,7 +11,7 @@
 namespace pc2::port {
 using namespace guest;
 namespace {
-constexpr addr kNames = 0x57ba10, kSettings = 0x57bb20, kPortraitPictures = 0x58557c, kArchives = 0x57c5d8;
+constexpr addr kNames = 0x57ba10, kSettings = 0x57bb20, kPortraitPictures = 0x58557c;
 constexpr uint32_t kAll = uint32_t(-1);
 template <class T> uint32_t at(T& object) { return to_guest(&object); }
 addr game_at() { return at(sim::game()); }

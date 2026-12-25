@@ -15,7 +15,6 @@ namespace pc2::sim {
 namespace {
 // Results of annoying somebody, as the original counts them.
 enum Result : int32_t { kNothing = 0, kSucceeded = 1, kNoMoney = 2, kNotNow = 3, kLater = 4 };
-constexpr int32_t kNobody = -1;
 constexpr int32_t kAngerPerCrime = 3, kReliefAfterDestruction = 20;
 
 int32_t talent(Company& c, Talent t) { return game().player(c.player())->talent(t); }

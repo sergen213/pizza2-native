@@ -10,6 +10,15 @@
 - Comparison with real Windows. The reference was the original program under Wine 11.23.
 - Late games with many large restaurants at 8x speed.
 
+## Native port
+
+- The game normally still starts `fastfood2.exe` from your copy and runs the few functions that are not rewritten yet
+  ([port status](docs/port-status.md)). The import refuses a copy without it.
+- `--without-program` starts the game without that file. From the AppImage only the opening films, the main menu and the first seconds
+  of a free game were tried this way. A function that is still missing ends the game with a message that names it.
+- Films and sound no longer use the original libraries. They were compared by their data, not by ear on a real sound device.
+- Some rewritten functions were read or run but not compared one by one; port status names them.
+
 ## Enhanced mode
 
 - Screens that the original draws as a fixed 800x600 picture (menus, character selection, briefings, results, recipes,
@@ -32,12 +41,12 @@
 ## Limits by design
 
 - x86-64 only; `modify_ldt` must be allowed. Flatpak needs `--allow=multiarch`.
-- `fsin`, `fpatan` and `fyl2x` come from the CPU, so the last bit may differ between AMD and Intel, as on Windows.
+- Where original code still runs, `fsin`, `fpatan` and `fyl2x` come from the CPU, so the last bit may differ between AMD and Intel, as on Windows.
 - Hotkeys cannot be changed. The launcher has no "Continue" button; use "Continue game" in the main menu.
 
 ## Packaging
 
 - An image built directly on CachyOS needs a new glibc and an x86-64-v3 CPU. Use the container build to share it.
-- Mounting through FUSE has not been tested; the tests used `APPIMAGE_EXTRACT_AND_RUN=1`.
+- Mounting through FUSE has not been tested, because the test session refuses mounts; the tests used `APPIMAGE_EXTRACT_AND_RUN=1`.
 - The GitHub workflows have never run.
 - GNOME on Wayland draws no title bar for the game window when libdecor is missing on the host (inferred from SDL's design).

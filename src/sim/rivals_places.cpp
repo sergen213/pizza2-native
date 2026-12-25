@@ -13,7 +13,7 @@
 
 namespace pc2::sim {
 namespace {
-constexpr int32_t kAnyBuilding = -1, kAsItIs = -1;
+constexpr int32_t kAsItIs = -1;
 constexpr double kNeighbourhood = 400;
 constexpr int32_t kNobody = -1;
 

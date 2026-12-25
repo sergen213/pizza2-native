@@ -24,6 +24,8 @@ release tag, otherwise `<version>-dev.<commit>`, with `-dirty` for uncommitted c
 Taken from the host: C and C++ runtime, GPU drivers and loaders, X11 and Wayland client libraries, audio, D-Bus,
 fontconfig and freetype.
 
+The C++ runtime of the host must offer GLIBCXX_3.4.32 (GCC 13 or newer).
+
 Without arguments, or with `--launcher`, the image starts the launcher. Any other first argument goes with all others
 to `pizza2-native`. No library path is exported to child programs.
 
@@ -36,6 +38,28 @@ to `pizza2-native`. No library path is exported to child programs.
 
 `build-in-container.sh` uses podman, docker or bubblewrap, in this order. The bubblewrap path needs no daemon and no
 root: it unpacks Ubuntu's base image below `build/container` and runs the same `container/setup-noble.sh`.
+
+The container compiles with GCC 14, which is older than the compiler of most development computers. Code that builds there can
+still fail here, so build the image after larger changes.
+
+## Checking an image
+
+```sh
+packaging/smoke-test.sh IMAGE.AppImage                                    # clean Ubuntu 24.04, without a game
+packaging/content_gate.py --originals .local/extracted IMAGE.AppImage     # also searches our programs for pieces of the game
+```
+
+The container cannot see `.local/extracted` in a separate worktree; there the build only compares hashes, and the second command
+has to be run by hand. The game itself is checked with your own copy on a private display:
+
+```sh
+export APPIMAGE_EXTRACT_AND_RUN=1
+IMAGE.AppImage --data-dir T/data --config-dir T/config --import-gog setup_pizza_connection_2_….exe
+scripts/headless.sh IMAGE.AppImage --data-dir T/data --config-dir T/config --skip-launcher --windowed --script FILE --output T/pictures
+```
+
+`src/app/script.h` lists the commands of a script; `scripts/path-to-script.py scripts/reference/paths/boot.json` makes one that shows
+the opening films and the main menu.
 
 ## Images with enhanced art
 
@@ -84,13 +108,17 @@ The release job needs a passed CI run, a passed content gate, release notes in `
   from `component-licences.json`; a library that is not in it stops the build
 - `SOURCES.md`: exact source packages of the LGPL components, a written offer, and how to replace a library
 
+FFmpeg is LGPL-2.1-or-later because it is configured without `--enable-gpl` and `--enable-nonfree`; `setup-noble.sh` stops when its
+`configure` reports anything else. The options are in `usr/share/licenses/ffmpeg/configuration.txt`, so that the same build can be repeated.
+Another film format needs its reader and decoder added there.
+
 ```sh
 packaging/collect_sources.py IMAGE.AppImage IMAGE-sources.tar
 packaging/collect_sources.py --check IMAGE.AppImage IMAGE-sources.tar
 ```
 
-The first command downloads those sources (Qt, GLib, the AppImage runtime with libfuse) and checks their hashes. Publish
-the archive beside the image. Images built directly on Arch or Fedora are refused here, because they are for local use.
+The first command downloads those sources (Qt, FFmpeg, GLib, the AppImage runtime with libfuse) and checks their hashes. When a
+server does not answer it tries the `mirrors` of `sources.json`. Publish the archive beside the image. Images built directly on Arch or Fedora are refused here, because they are for local use.
 
 ## Problems
 

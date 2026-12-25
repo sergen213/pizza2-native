@@ -22,7 +22,7 @@
 namespace pc2::port {
 using namespace guest;
 namespace {
-constexpr addr kSound = 0x57ba0c, kMenu = 0x57c5e0, kScreen = 0x57c5c8, kArchives = 0x57c5d8, kMessageMoves = 0x54a960, kNumberDraws = 0x54bd00;
+constexpr addr kSound = 0x57ba0c, kMenu = 0x57c5e0, kScreen = 0x57c5c8, kMessageMoves = 0x54a960, kNumberDraws = 0x54bd00;
 constexpr addr kMessagesVtable = 0x55cb40, kPortraitsVtable = 0x55cb44, kPortraitCounts = 0x58557c, kNew = 0x54e221, kVsprintf = 0x54f084, kTimeGetTime = 0x55c294;
 constexpr addr kDrawSprite = 0x53d570;
 constexpr uint32_t u(int32_t v) { return uint32_t(v); }

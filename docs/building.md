@@ -21,7 +21,8 @@ ctest --preset linux-release --output-on-failure
 | Preset | Use |
 |---|---|
 | `linux-release`, `linux-debug`, `linux-relwithdebinfo` | ordinary builds |
-| `linux-asan`, `linux-ubsan`, `linux-tsan` | sanitizers. Code that runs the guest may not work under them |
+| `linux-asan`, `linux-ubsan` | sanitizers; all quick tests pass under them |
+| `linux-tsan` | finds races. Not usable for everything: tests of the runtime that switch to 32-bit code crash, and the launcher's tests report races inside the system's Qt, which is not built for it |
 | `linux-profile` | optimised, with frame pointers for `perf` |
 
 CMake options: `PC2_BUILD_TESTS` (on), `PC2_BUILD_LAUNCHER` (on, needs Qt), `PC2_WERROR` (off).
