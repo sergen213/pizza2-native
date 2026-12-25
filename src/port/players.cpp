@@ -109,7 +109,7 @@ const Entry kEntries[] = {
     {0x50fb40, "set kind of campaign", {0x8b, 0x44, 0x24, 0x04, 0x89}, 4, [](Call& c) { self<Campaign>(c).set_kind(Campaign::Kind(int32_t(c.args[0]))); }},
     {0x50fb70, "start campaign", {0x56, 0x57, 0x8b, 0x7c, 0x24}, 8, [](Call& c) { self<Campaign>(c).start(int32_t(c.args[0]), int32_t(c.args[1])); }},
     {0x50fba0, "expected effect of campaign", {0x8b, 0x44, 0x24, 0x04, 0x50}, 4, [](Call& c) { c.r.eax = uint32_t(self<Campaign>(c).expected_effect(int32_t(c.args[0]))); }},
-    {0x50fbe0, "length of bar", {0x8b, 0x44, 0x24, 0x04, 0x83}, 0, [](Call& c) { c.r.eax = uint32_t(bar_length(int32_t(c.args[0]))); }},
+    {0x50fbe0, "length of bar", {0x8b, 0x44, 0x24, 0x04, 0x83}, 4, [](Call& c) { c.r.eax = uint32_t(bar_length(int32_t(c.args[0]))); }},
 };
 } // namespace
 

@@ -123,7 +123,7 @@ public:
     void happen() {
         Restaurant& r = *restaurants_[size_t(roll(0, int(restaurants_.size()) - 1))];
         g_.shown_restaurant() = roll(0, 3) ? &r : nullptr; // whoever is looked at makes noise
-        switch (roll(0, 23)) {
+        switch (roll(0, 24)) {
         case 0: case 1: case 2: case 3: return gang(r);
         case 4: case 5: return parcel(r);
         case 6: return send(0x50be60, near(create(Role::Punk), r), {at(r), uint32_t(roll(0, 1) ? Job::Harass : Job::PlantBomb)});
@@ -141,6 +141,7 @@ public:
         case 20: return raid_on_headquarters(r);
         case 21: return infestation(r);
         case 22: return deliveries();
+        case 23: return confusion(r);
         default: return telephones();
         }
     }
@@ -251,6 +252,15 @@ private:
         thiscall(0x50e730, at(p), {at(*r.building()), 0});
         send(0x507e20, p, {uint32_t(Errand::Visit), at(*r.building())});
         send(0x50e850, p, {uint32_t(kHunts[roll(0, 1)])});
+    }
+    void confusion(Restaurant& r) { // somebody inside is in a state that his role does not know
+        constexpr State kForeign[] = {State::WaitingForCourier, State::AmbushOutside};
+        for (int i = roll(0, g_.people().count - 1); i < g_.people().count; ++i) {
+            Person* const p = person(i);
+            if (!p || p->map() != r.map() || !p->figure() || p->is_dead() || !(p->is_walking() || p->is(State::Deciding))) continue;
+            send(0x50e890, *p, {uint32_t(kForeign[roll(0, 1)])});
+            if (roll(0, 2) == 0) return;
+        }
     }
     void deliveries() { // errand boys in the street stand before the door of somebody who waits for a pizza
         for (int i = 0; i < g_.people().count; ++i) {
