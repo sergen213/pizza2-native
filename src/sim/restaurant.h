@@ -403,7 +403,6 @@ public:
     virtual double accepted_price(City&, int type) = 0;
     virtual double empty_stock(Stock&, Company&) = 0;       // returns what the ingredients were worth
     virtual List* find_rivals(City&, Building&) = 0;
-    virtual void name_changed(Building&) = 0;
 
     // Maps and furniture
     virtual void draw_floor_plan(Map&, FloorPlan&) = 0;         // the plan has to be empty
@@ -411,14 +410,12 @@ public:
     virtual int direction_of(Furniture&, int sprite) = 0;      // -1: this is not one of its pictures
     virtual void end_rebuilding_view() = 0;
     virtual FurnitureType* furniture_type(FurnitureKind, int style, int grade, int32_t& number) = 0;
-    virtual int furniture_value(Furniture&, Player&) = 0;       // when it is sold
 
     virtual void show_map(Map*) = 0;                            // nullptr: none
     virtual void show_background(const char* file) = 0;
 
     // Beginning, end and saved games
     virtual const char* restaurant_name(int) = 0;               // 0..69
-    virtual void building_is_free(Building&) = 0;
 
     // People
     virtual bool covers(Sprite&, int x, int y) = 0;             // a point of its canvas

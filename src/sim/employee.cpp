@@ -7,6 +7,7 @@
 #include "sim/lock.h"
 #include "sim/names.h"
 #include "sim/new_list.h"
+#include "sim/person.h"
 #include "sim/player.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
@@ -128,7 +129,7 @@ void Employee::set_duty(Duty d) {
     Person* const p = person();
     if (!p) return;
     const Locked figures(game().figures_lock());
-    g_ports->set_bubble(*p, d == Duty::AnswerPhone ? Bubble::OnThePhone : Bubble::FetchesStock);
+    p->set_bubble(d == Duty::AnswerPhone ? Bubble::OnThePhone : Bubble::FetchesStock);
 }
 
 void Employee::pass_hour() {
@@ -141,11 +142,11 @@ void Employee::pass_hour() {
     Person* const p = person();
     if (!p || is_getting_worse()) return;
     const auto shows = [&](Bubble b) { return p->bubble() == b; };
-    const auto clear = [&] { g_ports->set_bubble(*p, Bubble::None); };
+    const auto clear = [&] { p->set_bubble(Bubble::None); };
     if (shows(Bubble::OnLeave)) clear();
-    if (base_health() < kPoor) return g_ports->set_bubble(*p, Bubble::Exhausted);
+    if (base_health() < kPoor) return p->set_bubble(Bubble::Exhausted);
     if (shows(Bubble::Exhausted)) clear();
-    if (motivation() < kPoor) return g_ports->set_bubble(*p, Bubble::Unmotivated);
+    if (motivation() < kPoor) return p->set_bubble(Bubble::Unmotivated);
     if (shows(Bubble::Exhausted)) clear();      // the original looks for the wrong sign here, so Unmotivated stays until another one comes
     if (in_training()) return;
     if (shows(Bubble::InTraining)) clear();
@@ -174,7 +175,7 @@ void Employee::apply(Measure m) {
     if (!in_training() && !in_treatment()) return;
     Person* const p = person();
     if (!p) return;
-    g_ports->set_bubble(*p, in_training() ? Bubble::InTraining : Bubble::InTreatment);
+    p->set_bubble(in_training() ? Bubble::InTraining : Bubble::InTreatment);
     if (!p->inside() || !p->pizzeria()) return;
     Building& b = *p->pizzeria();
     if (Restaurant* const r = g_ports->restaurant(b.company(), b.premises())) g_ports->update_speeds(*r);
@@ -195,10 +196,10 @@ void Employee::leave_restaurant() {
     p.next_role() = Role::JobSeeker;
     if (p.inside()) {
         p.sent_away() = 1;
-        g_ports->set_bubble(p, Bubble::Dismissed);
+        p.set_bubble(Bubble::Dismissed);
     } else {
-        g_ports->set_bubble(p, Bubble::Dismissed);
-        g_ports->change_role(p);
+        p.set_bubble(Bubble::Dismissed);
+        p.stop_walking();
     }
     home->add_applicant(this);
 }
@@ -217,7 +218,7 @@ void Employee::leave_labour_market() {
     if (p.next_role() == Role::Resident) return;
     p.next_role() = Role::Resident;
     if (p.inside()) p.sent_away() = 1;
-    else g_ports->change_role(p);
+    else p.stop_walking();
 }
 
 // ---- applicants of a city ---------------------------------------------------------------------------------------------------
@@ -229,7 +230,7 @@ Applicant* City::add_new_applicant(Profession p) {
     if (!g_ports->is_free_game() && special() == kLazyCity) e.set_motivation(draw(5, 20));
     auto* const a = static_cast<Applicant*>(host().allocate(sizeof(Applicant)));
     *a = {&e, -1};
-    g_ports->show_strength(*e.person());
+    e.person()->show_strength();
     applicants().add(a);
     return a;
 }

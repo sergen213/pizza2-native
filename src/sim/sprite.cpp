@@ -242,4 +242,13 @@ bool Sprite::lies_on(int32_t x, int32_t y, const uint8_t* mask) {
         }
     return true;
 }
+Sprite* new_sprite(Surface& display, Archives& archives, const char* file) {
+    auto* const s = static_cast<Sprite*>(host().allocate(Sprite::kBytes));
+    s->vtable() = host().vtable(Class::Sprite);
+    if (s->create(display, archives, file, false, false) == Sprite::Error::None) return s;
+    s->destroy();
+    s->vtable() = host().vtable(Class::SpriteBase);     // what the original leaves behind, too
+    host().release(s);
+    return nullptr;
+}
 } // namespace pc2::sim

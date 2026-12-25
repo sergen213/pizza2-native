@@ -29,9 +29,8 @@ constexpr addr kSurfaceVtable = 0x55c818, kSpriteVtable = 0x55c82c, kImageVtable
 constexpr addr kUnlock = 0x539220, kReleaseDisplay = 0x5387d0, kRecolour = 0x48ce70, kColourOf = 0x4e2250, kDrawRanges = 0x4899d0, kLeftCorner = 0x4eda60, kRightCorner = 0x4edaf0;
 constexpr addr kDecorationChance = 0x4ee308, kDrawRoomGround = 0x4efc73;  // inside of the function that draws a map: src/game changes them
 constexpr addr kOpen = 0x54dfe0, kClose = 0x54dee4, kWriteBlock = 0x54fb27, kWriteMode = 0x563114;
-constexpr addr kNew = 0x54e221, kLoadingWindow = 0x57c5f4, kWindows = 0x57c5e0, kSetProgressRange = 0x52fd00, kSetProgress = 0x52fd70, kHandleMessages = 0x525a10, kLoadAnimations = 0x532c40;
-constexpr uint32_t kAnimationSetBytes = 0x98;
-constexpr uint32_t kNoFont = 801, kNoPicture = 501;
+constexpr addr kNew = 0x54e221, kLoadingWindow = 0x57c5f4, kWindows = 0x57c5e0, kSetProgressRange = 0x52fd00, kSetProgress = 0x52fd70, kHandleMessages = 0x525a10;
+constexpr uint32_t kNoFont = 801, kNoPicture = 501, kNoAnimations = 402;
 
 template <class T> T& self(const Call& c) { return ref<T>(c.r.ecx); }
 template <class T> uint32_t at(T& object) { return to_guest(&object); }
@@ -101,10 +100,6 @@ struct Adapter final : sim::DrawingPorts {
         if (done == 0) thiscall(kSetProgressRange, window, {kBar, 0, uint32_t(count), 0});
         thiscall(kSetProgress, window, {kBar, uint32_t(done), 0});
         thiscall(kHandleMessages, ref<addr>(kWindows), {0});
-    }
-    sim::AnimationSet* load_animations(sim::Archives& a, const char* file) override {
-        const StackMemory error(4);
-        return ptr<sim::AnimationSet>(thiscall(kLoadAnimations, call(kNew, {kAnimationSetBytes}), {ref<addr>(kDisplay), at(a), to_guest(file), error.at(), 1}));
     }
     void draw(sim::Image& i, sim::Surface& s, const uint8_t* data, const uint16_t* colours, int32_t x, int32_t y, int32_t width_bytes, int32_t height) override {
         if (!g_draw.hooked()) return i.draw(s, data, colours, x, y, width_bytes, height);
@@ -255,6 +250,15 @@ constexpr Replacement kDrawing[] = {
     {0x53bf00, "light up view", {0x55, 0x8b, 0xec, 0x83, 0xec}, [](Call& c) { const auto* const a = ints(c); self<sim::Image>(c).light_up(surface(a[0]), area(a[1]), ptr<uint8_t>(c.args[2]), a[3], a[4]); }, 20, true},
     {0x53c130, "show view", {0x55, 0x8b, 0xec, 0x83, 0xec}, [](Call& c) { const auto* const a = ints(c); self<sim::Sprite>(c).compose(surface(a[0]), area(a[1]), ptr<uint8_t>(c.args[2]), a[3], a[4], a[5]); }, 24, true},
     // animations
+    {0x532c40, "load animations", {0x6a, 0xff, 0x68, 0x87, 0xac}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        auto& s = self<sim::AnimationSet>(c);
+        s.vtable() = sim::host().vtable(sim::Class::AnimationSet);
+        const bool found = s.create(surface(int32_t(a[0])), ref<sim::Archives>(a[1]), ptr<char>(a[2]), a[4]);
+        if (a[3]) out(a[3], found ? 0 : kNoAnimations);
+        c.r.eax = c.r.ecx;
+    }, 20, true},
+    {0x5335f0, "destroy animations", {0x6a, 0xff, 0x68, 0xa8, 0xac}, [](Call& c) { auto& s = self<sim::AnimationSet>(c); s.destroy(); s.vtable() = kImageVtable; }, 0, true},
     {0x5343d0, "draw animation", {0x56, 0x57, 0x8b, 0x7c, 0x24}, [](Call& c) { const uint32_t* const a = c.args; self<sim::AnimationSet>(c).draw(ref<sim::Surface>(a[0]), int32_t(a[1]), number(c, 2), number(c, 4)); }, 24, true},
     {0x5344e0, "draw animation in view", {0x56, 0x57, 0x8b, 0x7c, 0x24}, [](Call& c) { const uint32_t* const a = c.args; self<sim::AnimationSet>(c).draw_in_view(ref<sim::Surface>(a[0]), ref<sim::ChangedArea>(a[1]), int32_t(a[2]), number(c, 3), number(c, 5), sim::Image::Figure(a[7]), a[8]); }, 36, true},
     {0x5346a0, "light up view with animation", {0x56, 0x57, 0x8b, 0x7c, 0x24}, [](Call& c) { const uint32_t* const a = c.args; self<sim::AnimationSet>(c).light_up(ref<sim::Surface>(a[0]), ref<sim::ChangedArea>(a[1]), int32_t(a[2]), number(c, 3), number(c, 5)); }, 28, true},
@@ -262,6 +266,12 @@ constexpr Replacement kDrawing[] = {
 };
 constexpr Replacement kMapDrawing[] = {
     {0x4ea230, "create view", {0x6a, 0xff, 0x68, 0x86, 0x9e}, [](Call& c) { const uint32_t* const a = c.args; self<sim::SpriteLibrary>(c).create_view(ref<sim::Surface>(a[0]), int32_t(a[1]), int32_t(a[2]), ptr<sim::Surface>(a[3]), int32_t(a[4]), int32_t(a[5])); }, 24, true},
+    {0x4e64c0, "create sprite library", {0x55, 0x8b, 0xec, 0x83, 0xe4}, [](Call& c) {
+        auto& l = self<sim::SpriteLibrary>(c);
+        l.create(ref<sim::Archives>(c.args[0]));
+        l.vtable() = kLibraryVtable;
+        c.r.eax = c.r.ecx;
+    }, 4, true},
     {0x4e9e30, "destroy sprite library", {0x6a, 0xff, 0x68, 0x5e, 0x9e}, [](Call& c) { auto& l = self<sim::SpriteLibrary>(c); l.vtable() = kLibraryVtable; l.destroy(); }, 0, true},
     {0x4ea440, "load sprite library", {0x64, 0xa1, 0x00, 0x00, 0x00}, [](Call& c) { self<sim::SpriteLibrary>(c).load(); c.r.eax = 1; }, 0, true},
     native<&sim::SpriteLibrary::compose>(0x4ea400, "show view", {0xa1, 0x50, 0x0a, 0x58, 0x00}),

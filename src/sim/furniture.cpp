@@ -3,6 +3,7 @@
 #include "sim/map.h"
 #include "sim/map_ports.h"
 #include "sim/restaurant.h"
+#include "sim/rounding.h"
 #include "sim/stream.h"
 
 namespace pc2::sim {
@@ -37,6 +38,17 @@ void Furniture::create(int32_t new_type, int32_t new_variant) {
     taken_by() = 0;
     sprite() = column() = row() = -1;
     tile() = 0;
+}
+double Furniture::price(Player& buyer) {
+    FurnitureType* const t = type_of();
+    return t ? t->price(&buyer) : 0;
+}
+Furniture::Worth Furniture::worth(Player& owner) {
+    const double when_new = price(owner);
+    if (condition() == kNew) return {truncate(when_new), 0};
+    if (condition() <= 0) return {0, truncate(when_new)};
+    const int32_t left = truncate(condition() * 0.01 * when_new), repair = truncate(when_new - left) / 4;
+    return {truncate(when_new) - repair, repair};
 }
 FurnitureType* Furniture::type_of() { return map_ports().furniture_types().at<FurnitureType>(type()); }
 void Furniture::save(Writer& w) {

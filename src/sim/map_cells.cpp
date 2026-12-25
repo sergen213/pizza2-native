@@ -1,6 +1,7 @@
 #include "sim/map.h"
 #include <algorithm>
 #include <cstdlib>
+#include "sim/drawing_ports.h"
 #include "sim/host.h"
 #include "sim/map_ports.h"
 #include "sim/picture.h"
@@ -128,6 +129,23 @@ void Map::set_ghost(const Cell& c) {
 }
 
 // ---- view ----------------------------------------------------------------------------------------------------
+Point Map::corner_of_view(Point middle) {
+    const Size view = drawing_ports().view_size();
+    return {middle.x - (view.width >> 1), middle.y - (view.height >> 1)};
+}
+void Map::left_corner(Rect& area, int32_t& column, int32_t& row) {
+    Cell* c = cell_at(area.left, area.top, From::Map);
+    if (!c) c = cell_at(area.left + two_cells_wide(), area.top + two_cells_high(), From::Map);
+    while (!c) c = cell_at(++area.left, ++area.top, From::Map);
+    column = c->state->number % columns();
+    row = c->state->number / columns();
+}
+void Map::right_corner(const Rect& area, int32_t& column, int32_t& row) {
+    Cell* c = cell_at(area.right, area.top, From::Map);
+    if (!c) c = cell_at(area.right - two_cells_wide_again(), area.top + two_cells_high(), From::Map);
+    row = c->state->number / columns();
+    column = c->state->number % columns();
+}
 bool Map::move_view(int32_t x, int32_t y) {
     constexpr int32_t kBottomBar = 56;
     const int32_t before_x = wanted_view_x(), before_y = wanted_view_y();

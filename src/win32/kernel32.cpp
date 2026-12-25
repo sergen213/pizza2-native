@@ -223,6 +223,8 @@ void RaiseException(uint32_t code, uint32_t, uint32_t, uint32_t) {
 void OutputDebugStringA(const char* s) { log::debug(Cat::Compat, "debug output: {}", s); }
 } // namespace
 
+void create_critical_section(void* section) { InitializeCriticalSection(static_cast<CriticalSection*>(section)); }
+void destroy_critical_section(void* section) { DeleteCriticalSection(static_cast<CriticalSection*>(section)); }
 void enter_critical_section(void* section) { EnterCriticalSection(static_cast<CriticalSection*>(section)); }
 void leave_critical_section(void* section) { LeaveCriticalSection(static_cast<CriticalSection*>(section)); }
 

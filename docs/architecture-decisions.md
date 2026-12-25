@@ -18,6 +18,15 @@ Each entry: decision, reasons, alternatives, consequences. Measurements are from
   (`tests/port`). `SessionOptions::native_code = false` starts the game with the original's functions only.
 - What is done and what is missing: [port-status.md](port-status.md).
 
+**Texts of the game.** They belong to the game and are never in this repository. All 2,361 phrases that the player reads come from the file
+`language.ldf` of the installation. A language is nothing but another file with the same phrases under the same numbers, so native code
+names a phrase by its number (`src/sim/texts.h`) and every language works. The original finds phrases through global pointers of its own; `src/port/texts.cpp` sets them
+as long as original code runs. Only 196 words are in the program itself: what its authors left in the layouts of the windows and what
+the windows' code replaces. The installer reads them once from the user's own program (`installer::program_texts()`), when a game is imported or
+registered, into `program-texts.ldf` in the data directory, a file of the same form as `language.ldf`. As long as the
+program is there, every start of the game reads them again and renews the file; without the program the file is enough. The program is the same in every language, so one file
+serves all installations.
+
 **Not accepted.** Machine-translated code, pasted decompiler output, stubs, guessed rules.
 
 **Consequences.** Until the last original function is replaced, the original program still runs and decision 1 describes how. After

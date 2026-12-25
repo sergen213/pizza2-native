@@ -66,7 +66,6 @@ struct Ports final : sim::RestaurantPorts {
     double accepted_price(sim::City& c, int type) override { thiscall(0x489070, at(&sim::game()), {at(&c), uint32_t(type)}); return take_float(); }
     double empty_stock(sim::Stock& s, sim::Company& c) override { thiscall(0x48c060, at(&sim::game()), {at(&s), at(&c)}); return take_float(); }
     sim::List* find_rivals(sim::City& c, sim::Building& b) override { return ptr<sim::List>(thiscall(0x4dd130, at(&c), {at(&b)})); }
-    void name_changed(sim::Building& b) override { thiscall(0x4d2600, at(&b)); }
 
     void draw_floor_plan(sim::Map& map, sim::FloorPlan& plan) override {
         const StackMemory copy(sizeof plan);    // the native stack is out of reach for original code
@@ -89,12 +88,6 @@ struct Ports final : sim::RestaurantPorts {
         number = ref<int32_t>(out.at());
         return type;
     }
-    int furniture_value(sim::Furniture& f, sim::Player& p) override {
-        const StackMemory value(4);
-        thiscall(0x4e5f40, at(&f), {at(&p), value.at()});
-        return ref<int32_t>(value.at());
-    }
-
     void show_map(sim::Map* m) override { thiscall(0x4858a0, at(&sim::game()), {at(m)}); }
     void show_background(const char* file) override {
         const StackMemory name(64);
@@ -103,7 +96,6 @@ struct Ports final : sim::RestaurantPorts {
     }
 
     const char* restaurant_name(int i) override { return ptr<char>(ref<addr>(0x583078 + uint32_t(i) * 4)); }
-    void building_is_free(sim::Building& b) override { thiscall(0x4d28b0, at(&b)); }
 
     bool covers(sim::Sprite& s, int x, int y) override {
         const addr sprite = at(&s);

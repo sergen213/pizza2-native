@@ -80,9 +80,6 @@ public:
     virtual const NameTable& names() = 0;
     virtual const char* space() = 0;                                    // between first name and family name
     virtual int32_t portrait_pictures(int part) = 0;                    // how many there are
-    virtual void set_bubble(Person&, Bubble) = 0;
-    virtual void change_role(Person&) = 0;                              // to next_role()
-    virtual void show_strength(Person&) = 0;
     virtual Restaurant* restaurant(int32_t company, int32_t id) = 0;
     virtual void staff_changed(Restaurant&) = 0;
     virtual void update_speeds(Restaurant&) = 0;

@@ -21,7 +21,6 @@ uint32_t text_at(const char* text) { return at(std::strcpy(&scratch<char>(), tex
 
 struct CityAdapter final : sim::CityPorts {
     int32_t visits_planned(sim::Building& b) override { return int32_t(thiscall(0x48cdd0, game_at(), {at(b), at(scratch<int32_t[8][8]>())})); }
-    void load_small_picture(sim::City& c) override { thiscall(0x4d4880, at(c)); }
     sim::Archives& archives() override { return *ref<sim::Ptr<sim::Archives>>(kArchives); }
     void unknown_word(const char* word) override { call(0x403510, {0x56ce10, text_at(word)}); }
     sim::Map* load_map(const char* name) override {
@@ -34,13 +33,6 @@ struct CityAdapter final : sim::CityPorts {
         if (const addr old = ref<addr>(kNames)) thiscall(ref<addr>(ref<addr>(old)), old, {1});
         const addr memory = at(sim::host().allocate(kNameTableBytes));
         ref<addr>(kNames) = thiscall(0x402cf0, memory, {ref<addr>(kArchives), text_at(name), 0});
-    }
-    void centre_view(sim::Map& m, int32_t x, int32_t y) override {
-        int32_t* const p = &scratch<int32_t>();
-        p[0] = x;
-        p[1] = y;
-        thiscall(0x4f3490, at(m), {at(p), at(p + 1)});
-        m.move_view(p[0], p[1]);
     }
     const char* text(sim::CityText t) override {
         constexpr addr kTexts[] = {0x581064, 0x581fe8, 0x582aec, 0x582fbc, 0x581ad4, 0x582eec, 0x582dd0, 0x582418, 0x582484, 0x582294, 0x580af8, 0x580b40, 0x580dfc}; // by CityText

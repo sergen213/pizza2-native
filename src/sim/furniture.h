@@ -4,6 +4,7 @@
 
 namespace pc2::sim {
 struct Map;
+struct Player;
 struct Restaurant;
 struct Player;
 class Reader;
@@ -57,6 +58,9 @@ struct Furniture : Object {
     uint8_t kind() { FurnitureType* const t = type_of(); return t ? uint8_t(t->kind()) : 0; }
     uint8_t group() { FurnitureType* const t = type_of(); return t ? uint8_t(t->group()) : 0; }
     uint32_t grade() { FurnitureType* const t = type_of(); return t ? t->grade() : ~0u; }
+    double price(Player& buyer);                            // of a new piece; 0 when there is no such type
+    struct Worth { int32_t value, repair; };                // now, and what it costs to repair it: a quarter of what it has lost
+    Worth worth(Player& owner);
     void load(Reader&);
     void save(Writer&);
     void set_condition(uint8_t);

@@ -6,10 +6,10 @@
 | | Functions | Code |
 |---|---|---|
 | Game and engine code in `fastfood2.exe` (below 0x54CB80) | 3,031 | 1,310,251 bytes |
-| Rewritten | 1,471 | 752,972 bytes (57 %) |
-| Of these, compared with the original by running both | 1,460 | 752,332 bytes |
+| Rewritten | 1,686 | 806,241 bytes (62 %) |
+| Of these, compared with the original by running both | 1,675 | 805,601 bytes |
 | Replaced by a library or another design, not rewritten one by one | 162 | 32,872 bytes |
-| Still original | 1,398 | 524,407 bytes |
+| Still original | 1,183 | 471,138 bytes |
 
 The counts come from Ghidra's function list. They include small compiler-made functions, and a few functions it missed are absent. The other
 1,172 functions are mostly the C and C++ library and clean-up code of the compiler; they are not rewritten but become unnecessary.
@@ -33,10 +33,14 @@ Films and sound are native: `binkw32.dll` and the original's sound library are n
 | Sound, messages, portraits, films | 107 functions; 162 more of the sound library are replaced by `src/audio`, films by FFmpeg | `src/sim/sound`, `messages`, `portraits`, `film*` | sound output compared sample by sample; the replaced library functions were **not** compared one by one. Not yet heard on a real sound device |
 | Window system: windows, buttons, texts, lists, sliders, mouse and keys | 312 functions between 0x51E9D0 and 0x532B60, and 1 only read | `src/sim/gui_*` | `compare_toolkit`, `compare_toolkit_scripts` |
 | Drawing: sprites, fonts, surfaces, maps | 134 functions, 16 of them as part of their callers | `src/sim/sprite*`, `font*`, `surface*`, `map_drawing` | `compare_drawing_*`: same pixels |
-The bytes overstate the window layouts: they are 58 % of the rewritten code, but simple. Without them
-317,669 of 874,948 bytes (36 %) are rewritten. Still original: what the windows do when they are used
-(their handlers), missions, people, companies, the start of the program and its main loops. The 194 placeholder texts of the layouts are read
-from the user's program.
+| Companies, influence, accounts, furniture types; the game object: ends of hours and days, locks, saved games | 182 functions, most of them from 0x4DD6B0 to 0x4E4930 and 0x486590 to 0x488D90 | `src/sim/company*`, `game_*`, `influence`, `account` | `compare_company`: 39 tests, `compare_company_game`: 16 tests. 15 functions ran only through their callers; the game's lock was compared with simulated other threads |
+| Campaign goals, creation of people, requests to maps | 33 functions between 0x4D87F0 and 0x504E90 | `src/sim/goals`, `person_creation`, `map_requests`, `city_places` | `compare_goals`: 15 tests; each of the 44 goals both reached and missed (one cannot be missed) |
+| Texts of every language, animation files, the start of the sprite library, stored choices of the player, boxes over the game, tabs, small map, clicks into a city, steps of all people and cars, locks, three more windows | 34 functions; 0x5146D0 alone has 40,832 bytes, 0x4E64C0 14,505 | `src/sim/texts`, `animation_file`, `sprite_library_start`, `preferences`, `boxes*`, `tabs`, `small_map`, `city_click`, `movement`, `lock` | `compare_texts` (six forms of the language file), `compare_animation_files` (328 files, and twelve made ones of versions that the game does not have), `compare_city_screen` (three saved games), `compare_tabs`, `compare_windows` (120 windows, two of them in ten towns) |
+
+The bytes overstate the window layouts: they are 50 % of the rewritten code, but simple. Without them
+435,721 of 874,948 bytes (50 %) are rewritten. Still original: what the windows do when they are used
+(their handlers), missions, people, the start of the program and its main loops. The 196 placeholder texts of the layouts are read
+from the user's program at the import, see [decision 0](architecture-decisions.md).
 
 Not compared: the clock's message once per real minute, which starts automatic saves, and its exact waiting times. The live test
 `SpeedScalesTheClockExactly` checks the speed of the running clock.
@@ -45,7 +49,7 @@ Not compared: the clock's message once per real minute, which starts automatic s
 
 ## Order
 
-1. People, companies, the game object, missions: under way on branches.
+1. People, players, advertising, missions: under way on branches.
 2. What the windows do (0x482000 to 0x485FFF, 0x489000 to 0x4D0FFF), about 700 functions.
-3. Language tables, start of the program, main loops, input, screen.
+3. Start of the program, main loops, input, screen.
 4. Start without `fastfood2.exe`; then the program loader and the Win32 layer leave the shipped program.
