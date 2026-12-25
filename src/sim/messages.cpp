@@ -13,6 +13,7 @@ constexpr const char* kPictures[][2] = {                                // read,
     {"BRIEFBUTTONS_ALLGEM_00", "BRIEFBUTTONS_ALLGEM_00"}, {"BRIEFBUTTONS_MISSION_AKTIV_00", "BRIEFBUTTONS_MISSION_00"},
     {"BRIEFBUTTONS_FILIALE_00", "BRIEFBUTTONS_FILIALE_00"}, {"BRIEFBUTTONS_STADT_00", "BRIEFBUTTONS_STADT_00"},
     {"BRIEFBUTTONS_ANGRIFF_00", "BRIEFBUTTONS_ANGRIFF_00"}, {"BRIEFBUTTONS_WARNUNG_00", "BRIEFBUTTONS_WARNUNG_00"},
+    {"BRIEFBUTTONS_MISSION_AKTIV_00", "BRIEFBUTTONS_MISSION_00"},
 };
 // It arrives after a second. Rounded only once: letters that are not shown have an accidental target, which may be large.
 float speed_to(int32_t target, float x) { return float(-(double(x) - target)); }
