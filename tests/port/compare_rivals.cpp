@@ -1,5 +1,6 @@
 #include "compare_rivals.h"
 #include <cstdlib>
+#include "sim/ad_campaign.h"
 #include "sim/advertising.h"
 #include "sim/furnishing.h"
 
@@ -22,7 +23,7 @@ template <class Visit> void for_victims(Visit visit) {
 }
 std::vector<Building*> buildings(BuildingType type) {
     std::vector<Building*> out;
-    for (Building* b : all<Building>(sim::game().city().buildings())) if (b->type() == type) out.push_back(b);
+    for (Building* b : all<Building>(sim::game().played_city().buildings())) if (b->type() == type) out.push_back(b);
     return out;
 }
 
@@ -38,7 +39,7 @@ struct RivalsSave : RivalsCompare, testing::WithParamInterface<const char*> {
             if (only && std::strtoul(only, nullptr, 16) != c.function) break;
             const std::vector<Step> steps{{c.function, at(&rivals()), c.args, c.result, std::format("seed {} ", seed)}};
             const auto prepared = [&, seed] { vary(seed); if (prepare) prepare(); };
-            test.compare(steps, prepared);
+            test.compare(steps, prepared, with_native_neighbours());
             functions.insert(c.function);
             if (!with_effect.contains(c.function) && has_effect(steps, prepared)) with_effect.insert(c.function);
             ++count;
@@ -59,7 +60,7 @@ TEST_P(RivalsSave, Questions) {
         Cases c;
         const guest::addr memory = guest::alloc(0x10000);
         std::memset(guest::ptr(memory), 0xee, 0x10000);
-        City& city = sim::game().city();
+        City& city = sim::game().played_city();
         for (Company* company : companies()) {
             const uint32_t number = uint32_t(company->number());
             c.ask(0x4f7a50, {number});
@@ -77,7 +78,6 @@ TEST_P(RivalsSave, Questions) {
             c.ask(0x4fba90, {at(r->map().get()), 3, 5, memory, memory + 4}, Result::Nothing);
         }
         c.for_players({0x501980, 0x4ffa60, 0x4f7920});
-        c.for_players({0x500ec0}, Result::Nothing);
         for (const uint32_t p : players()) {
             const List& own = rivals().rival(int32_t(p)).company()->restaurants();
             const uint32_t first = own.count ? uint32_t(own.at<Restaurant>(0)->number()) : 0;
@@ -97,6 +97,9 @@ TEST_P(RivalsSave, Questions) {
         for (const guest::addr f : {0x4f6e70u, 0x500030u}) c.ask(f, {}, Result::Nothing);
         for (const uint32_t aside : {0u, 1u}) c.ask(0x4fc7a0, {aside}, Result::Nothing);
         each(test, c, 3, {}, {0x4f7920});            // that one really does nothing
+        Cases without_plans;                        // who has a plan already keeps it
+        without_plans.for_players({0x500ec0}, Result::Nothing);
+        each(test, without_plans, 8, [] { for (const uint32_t p : players()) rivals().rival(int32_t(p)).forget_intentions(); });
         Cases with_wrong_fields;
         for (const guest::addr f : {0x4f6fb0u, 0x4f7080u}) with_wrong_fields.ask(f, {}, Result::Nothing);
         each(test, with_wrong_fields, 1, [] {
@@ -132,14 +135,14 @@ TEST_P(RivalsSave, Business) {
         c.for_restaurants({0x4ff6e0});
         for (int i = 0; i < 4; ++i) c.ask(0x4fc560, {}, Result::Nothing);
         for (Restaurant* r : restaurants()) {
-            const uint32_t player = uint32_t(sim::game().company(r->company())->player_number());
-            for (const guest::addr reports : {0u, at(&r->reports())}) c.ask(0x4fccb0, {at(r), reports}, Result::Nothing);
+            const uint32_t player = uint32_t(sim::game().company(r->company())->player());
+            for (const guest::addr reports : {0u, at(r->reports())}) c.ask(0x4fccb0, {at(r), reports}, Result::Nothing);
             c.ask(0x4fc0f0, {player, at(r)});
             c.ask(0x4fd310, {player, at(r)});
         }
         const auto walls = buildings(BuildingType::Poster);
         for (const uint32_t p : players()) {
-            for (sim::Advertising* a : all<sim::Advertising>(rivals().rival(int32_t(p)).company()->advertising())) c.ask(0x4fe5f0, {p, at(a)});
+            for (sim::AdCampaign* a : all<sim::AdCampaign>(rivals().rival(int32_t(p)).company()->campaigns())) c.ask(0x4fe5f0, {p, at(a)});
             for (size_t i = p; i < walls.size(); i += 9) c.ask(0x5001f0, {p, at(walls[i]), 0});
         }
         for (Company* company : companies()) for (const guest::addr f : {0x4ff9e0u, 0x5003e0u}) c.ask(f, {at(company)}, Result::Nothing);
@@ -153,13 +156,13 @@ TEST_P(RivalsSave, Business) {
             for (Restaurant* r : restaurants()) {
                 const int32_t position = 3 * next++;
                 int32_t id = 0;
-                if (auto* const p = sim::from_address<Person>(g.persons().find(position, &id))) { p->role() = sim::Role::Rat; r->building()->visitors().add(uint32_t(id)); }
-                sim::rival_ports().count_nearby(*r);
-                for (sim::NearbyBuilding* b : all<sim::NearbyBuilding>(*r->rivals())) b->distance /= 8;
+                if (auto* const p = sim::from_address<Person>(g.people().find(position, &id))) { p->role() = sim::Role::Vermin1; r->building()->visitors().add(uint32_t(id)); }
+                r->count_rivals();
+                for (sim::NearbyWall* b : all<sim::NearbyWall>(*r->rivals())) b->distance /= 8;
             }
             Building* const house = buildings(BuildingType::Residence)[0];
             for (Company* c : companies()) if (!c->headquarters()) c->headquarters() = house;
-            for (int32_t& level : std::span(g.city().headquarters_level(), sim::Game::kCompanies)) level = 5;
+            for (int32_t& level : std::span(g.played_city().headquarters_level(), sim::kCompanies)) level = 5;
         });
     });
 }
@@ -169,7 +172,7 @@ TEST_P(RivalsSave, Places) {
         c.for_players({0x4fce20, 0x4ffad0});
         for (const uint32_t p : players()) if (rivals().rival(int32_t(p)).company()->restaurants().count) c.ask(0x4f7ed0, {p});   // see FirstRestaurant
         sim::Game& g = sim::game();
-        City& city = g.city();
+        City& city = g.played_city();
         const uint32_t city_number = uint32_t(g.current_city());
         const auto empty = buildings(BuildingType::EmptyRestaurant), stores = buildings(BuildingType::EmptyWarehouse), houses = buildings(BuildingType::Residence);
         const auto some = [&](const std::vector<Building*>& from, uint32_t i) { return at(from[(i * 37 + 5) % from.size()]); };
@@ -184,11 +187,11 @@ TEST_P(RivalsSave, Places) {
                 c.ask(0x4f8a80, {p, finished ? kNone : 1, finished, n % 4});
                 ++n;
             }
-            c.ask(0x4fd0a0, {at(g.company(int32_t(company))), at(&city), 2}, Result::Nothing);
+            c.ask(0x4fd0a0, {at(g.company(int32_t(company)).get()), at(&city), 2}, Result::Nothing);
         }
         for (const uint32_t count : {0u, 1u, 4u}) c.ask(0x4ffbe0, {count}, Result::Nothing);
         for (Restaurant* r : restaurants()) {
-            for (const guest::addr reports : {0u, at(&r->reports())}) c.ask(0x4fc7d0, {at(r), reports});
+            for (const guest::addr reports : {0u, at(r->reports())}) c.ask(0x4fc7d0, {at(r), reports});
             for (const uint32_t at_once : {0u, 1u}) c.ask(0x4fc990, {at(r), at_once}, Result::Nothing);
             for (const uint32_t change : {5u, 6u}) c.ask(0x4f78e0, {at(r), change}, Result::Nothing);
         }
@@ -206,7 +209,7 @@ TEST_P(RivalsSave, Rooms) {
         Cases c;
         uint32_t n = 0;
         for (Restaurant* r : restaurants()) {
-            const uint32_t player = uint32_t(sim::game().company(r->company())->player_number());
+            const uint32_t player = uint32_t(sim::game().company(r->company())->player());
             for (uint32_t style = 0; style < 5; ++style, ++n) c.ask(0x4fb660, {player, at(r), style, n % 3, (n / 2) % 3, n % 3 - 1});
             c.ask(0x4fb660, {player, at(r), kNone, kNone, kNone, kNone});
             for (const uint32_t count : {1u, 3u}) c.ask(0x4ffcb0, {at(r), count}, Result::Byte);
@@ -228,15 +231,15 @@ TEST_P(RivalsSave, Staff) {
         c.for_restaurants({0x4f7b50, 0x4fe420}, Result::Nothing);
         c.for_restaurants({0x4f7c30});
         for (Restaurant* r : restaurants()) {
-            Company* const company = sim::game().company(r->company());
-            c.ask(0x4f8d40, {at(r), at(&r->reports())});
+            Company* const company = sim::game().company(r->company()).get();
+            c.ask(0x4f8d40, {at(r), at(r->reports())});
             for (uint32_t profession = 0; profession < 4; ++profession) {
                 c.ask(0x4f7cb0, {at(r), memory, profession}, Result::Nothing);
                 c.ask(0x4f7dd0, {at(r), profession});
             }
-            c.ask(0x4febb0, {uint32_t(company->player_number()), at(r)});
+            c.ask(0x4febb0, {uint32_t(company->player()), at(r)});
             if (company->headquarters()) for (const guest::addr f : {0x4fe300u, 0x4fe370u}) c.ask(f, {at(company), at(r)});
-            for (sim::Shift* s : all<sim::Shift>(r->staff())) c.ask(0x4ffef0, {at(r), at(&sim::rival_ports().person_of(*s->employee))}, Result::Nothing);
+            for (sim::Shift* s : all<sim::Shift>(r->staff())) c.ask(0x4ffef0, {at(r), at(&*s->employee->person())}, Result::Nothing);
         }
         each(test, c, 3);
     });
@@ -260,8 +263,8 @@ TEST_P(RivalsSave, Crime) {
         for (Company* company : companies()) for (const uint32_t role : {0x1du, 0x1eu, 0x1fu}) jobs.ask(0x4fea70, {at(company), role});
         each(test, jobs, 3, [] {
             Building* const house = buildings(BuildingType::Residence)[0];
-            for (Company* company : companies()) { company->staff().clear(); company->cash() += 20'000; if (!company->headquarters()) company->headquarters() = house; }
-            for (int32_t& level : std::span(sim::game().city().headquarters_level(), sim::Game::kCompanies)) level = 5;
+            for (Company* company : companies()) { company->staff().clear(); company->money() += 20'000; if (!company->headquarters()) company->headquarters() = house; }
+            for (int32_t& level : std::span(sim::game().played_city().headquarters_level(), sim::kCompanies)) level = 5;
         });
     });
 }
@@ -281,7 +284,7 @@ TEST_P(RivalsSave, Turns) {
                     r.sleeps_until() = 0;
                     if (seed % 5 == p) r.company()->restaurants().clear();      // starts anew
                 }
-            });
+            }, with_native_neighbours());
         }
     });
 }
@@ -293,13 +296,13 @@ TEST_P(RivalsSave, FirstRestaurant) {
                 vary(seed);
                 sim::Rival& r = rivals().rival(int32_t(p));
                 r.company()->restaurants().clear();
-                r.company()->cash() = 400'000;
+                r.company()->money() = 400'000;
                 r.cash() = 400'000;
                 r.sleeps_until() = 0;
                 r.intentions()[0] = {-1, 0, uint16_t(p), 5, Plan::BuyRestaurant};
             };
             const std::vector<Step> turn{{0x500ec0, at(&rivals()), {p}, Result::Nothing}, {0x5016c0, at(&rivals()), {p}, Result::Nothing}};
-            test.compare(turn, prepare);
+            test.compare(turn, prepare, with_native_neighbours());
             EXPECT_TRUE(has_effect(turn, prepare));
         }
     });
@@ -327,7 +330,7 @@ TEST_P(RivalsSave, Thread) {
                 guest::ref<guest::addr>(0x55c08c) = sleep;
             };
             const std::vector<Step> run{{0x4f7090, at(&rivals()), {}, Result::Nothing}};
-            test.compare(run, prepare);
+            test.compare(run, prepare, with_native_neighbours());
             EXPECT_TRUE(has_effect(run, prepare));
         }
         // Waiting for the thread: it does not answer, or it is at rest already.

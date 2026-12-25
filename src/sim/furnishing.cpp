@@ -5,7 +5,7 @@
 #include "sim/company.h"
 #include "sim/game.h"
 #include "sim/host.h"
-#include "sim/new_list.h"
+#include "sim/restaurant_internal.h"
 #include "sim/rival_ports.h"
 #include "sim/rounding.h"
 
@@ -14,6 +14,7 @@ namespace {
 // Marks on the grid. Letters of the tables' patterns: s chair, t table.
 constexpr char kOutside = '@', kForGuests = '.', kKitchen = '-', kStock = '+', kFree = ' ', kWallOfGuests = 'W', kWallOfOthers = '1', kUsed = 'x';
 constexpr char kChair = 's', kTable = 't';
+constexpr int32_t kFitsAllGrades = 4, kVariants = 8;   // of types of furniture
 constexpr int kChairCells = 2;                      // in both directions
 
 // Which cells a piece of furniture takes around the one where its sprite stands. Other sizes than 1 to 4 keep the span of the
@@ -37,7 +38,7 @@ Bounds bounds(Map& m) { return {m.stock_column(), m.guests_end_column(), m.stock
 template <class Visit> void for_each_cell(Map& m, Visit visit) {
     const Bounds b = bounds(m);
     for (int32_t row = b.row; row < b.end_row; ++row) for (int32_t column = b.column; column < b.end_column; ++column) {
-        Cell* const c = rival_ports().cell(m, column, row);
+        Cell* const c = m.cell(column, row);
         visit(row - b.row, column - b.column, c ? c->state.get() : nullptr);
     }
 }
@@ -52,16 +53,15 @@ template <class Visit> void for_neighbours(int32_t row, int32_t column, Visit vi
 } // namespace
 
 void describe_room(Map& m, RoomCells& cells) {
-    RivalPorts& ports = rival_ports();
     for (auto& row : cells) for (RoomCell& c : row) { c.furniture = nullptr; c.kind = RoomCell::Nothing; }
     for_each_cell(m, [&](int32_t row, int32_t column, CellState* s) {
         if (!s) return;
         const int32_t ground = s->ground.sprite;
         int16_t& kind = cells[row][column].kind;
-        if (ports.is_for_guests(ground)) kind = RoomCell::Floor;
-        else if (ports.is_kitchen(ground)) kind = RoomCell::Kitchen;
-        else if (ports.is_stock(ground)) kind = RoomCell::Stock;
-        else if (ports.is_floor(ground)) kind = RoomCell::Floor;
+        if (is_for_guests(ground)) kind = RoomCell::Floor;
+        else if (is_kitchen(ground)) kind = RoomCell::Kitchen;
+        else if (is_stock(ground)) kind = RoomCell::Stock;
+        else if (is_floor(ground)) kind = RoomCell::Floor;
     });
     Span width, depth;
     for_each_cell(m, [&](int32_t row, int32_t column, CellState* s) {
@@ -92,16 +92,15 @@ bool Furnisher::all(int32_t row, int32_t column, int32_t rows, int32_t columns, 
     return true;
 }
 void Furnisher::read_room() {
-    RivalPorts& ports = rival_ports();
     std::memset(grid_, kOutside, sizeof grid_);
     for_each_cell(map_, [&](int32_t row, int32_t column, CellState* s) {
         if (!s) return;
         const int32_t ground = s->ground.sprite;
         char& mark = grid_[row][column];
-        if (ports.is_for_guests(ground)) mark = kForGuests;
-        else if (ports.is_kitchen(ground)) mark = kKitchen;
-        else if (ports.is_stock(ground)) mark = kStock;
-        else if (ports.is_floor(ground)) mark = kFree;
+        if (is_for_guests(ground)) mark = kForGuests;
+        else if (is_kitchen(ground)) mark = kKitchen;
+        else if (is_stock(ground)) mark = kStock;
+        else if (is_floor(ground)) mark = kFree;
     });
     Span width, depth;
     for_each_cell(map_, [&](int32_t row, int32_t column, CellState* s) {
@@ -222,7 +221,7 @@ bool Furnisher::plan_room() {
     }
     add_ovens(restaurant_.size() == 2 ? 2 : 1);
     add_tables_and_chairs();
-    add_heaters(rival_ports().heaters_needed(restaurant_));
+    add_heaters(restaurant_.heaters_needed());
     add_partitions();
     add_decoration();
     return true;
@@ -240,11 +239,11 @@ bool Furnisher::choose(FurnitureType::Group group, int32_t style, Choice& choice
     uint32_t count = 0;
     for (int32_t i = 0; i < types.count && count < kMost; ++i) {
         FurnitureType& t = *types.at<FurnitureType>(i);
-        if (t.group() != group || (style != FurnitureType::kAnyStyle && t.style() != FurnitureType::kAnyStyle && t.style() != style)) continue;
+        if (t.group() != group || (style != kNoStyle && t.style() != kNoStyle && t.style() != style)) continue;
         const auto fits = [](int32_t wanted, int32_t size) { return wanted == -1 || wanted == size; };
         if (!(fits(width, t.width()) && fits(depth, t.depth())) && !(fits(width, t.depth()) && fits(depth, t.width()))) continue;
         if (!first) first = &t;
-        if (look_.grade == -1 || t.grade() == FurnitureType::kAnyGrade || t.grade() == look_.grade) fitting[count++] = &t;
+        if (look_.grade == -1 || t.grade() == kFitsAllGrades || t.grade() == look_.grade) fitting[count++] = &t;
     }
     if (!count) {
         if (!first) return false;
@@ -252,12 +251,12 @@ bool Furnisher::choose(FurnitureType::Group group, int32_t style, Choice& choice
     }
     FurnitureType& t = *fitting[random().below(count)];
     int32_t variants = 0;
-    while (variants < FurnitureType::kVariants && t.tiles(variants)[0] != -1) ++variants;
+    while (variants < kVariants && t.tiles(variants)[0] != -1) ++variants;
     choice.type = types.position_of(address_of(&t));
     choice.variants = variants;
     // A colour that does not exist leads to the end mark behind the variants: such pieces have no sprite and are not placed.
     int32_t variant = look_.furniture_colour;
-    if (look_.only_essentials) variant = std::min(variants, FurnitureType::kVariants - 1);
+    if (look_.only_essentials) variant = std::min(variants, kVariants - 1);
     else if (variant == -1) variant = int32_t(random().below(uint32_t(variants)));
     else variant = std::min(variant, variants);
     choice.sprite = t.tiles(variant)[0];
@@ -269,7 +268,7 @@ int32_t Furnisher::choose_oven() const {
     int32_t found = -1;
     for (int32_t i = 0; i < types.count; ++i) {
         FurnitureType& t = type(i);
-        if (t.group() != FurnitureType::Oven || (look_.only_essentials && t.grade()) || (style != FurnitureType::kAnyStyle && t.style() != style)) continue;
+        if (t.group() != FurnitureType::Oven || (look_.only_essentials && t.grade()) || (style != kNoStyle && t.style() != style)) continue;
         found = i;
         if (look_.grade != -1 && t.grade() == look_.oven_grade) break;
     }
@@ -287,7 +286,7 @@ void Furnisher::find_type(int32_t sprite, Found& found) const {
     found.type = -1;
     FurnitureType* const t = rival_ports().furniture_of(sprite);
     if (!t) return;
-    for (int32_t variant = 0; variant < FurnitureType::kVariants && t->tiles(variant)[0] != -1; ++variant) {
+    for (int32_t variant = 0; variant < kVariants && t->tiles(variant)[0] != -1; ++variant) {
         const int16_t* const tiles = t->tiles(variant);
         int count = 0;
         while (count < kDirections && tiles[count] != -1) ++count;
@@ -318,7 +317,7 @@ void Furnisher::add_piece(int32_t sprite, int32_t column, int32_t row, bool esse
         if (t.group() == FurnitureType::Oven) p->grade = look_.oven_grade;
         else p->grade = uint32_t(t.style()) < std::size(kClasses) && t.grade() < kGrades ? kClasses[t.style()][t.grade()] : look_.grade;
         if (t.group() == FurnitureType::Oven || t.group() == FurnitureType::Heater) p->essential = 1;
-        p->price = truncate(rival_ports().furniture_price(t, *game().players()[game().company(restaurant_.company())->player_number()]));
+        p->price = truncate(rival_ports().furniture_price(t, *game().player(game().company_or_none(restaurant_.company())->player())));
     }
     pieces_->add(p);
 }
@@ -376,7 +375,7 @@ void Furnisher::add_partitions() {
     Sprites letters[2];
     if (!choose(FurnitureType::Partition, style, c)) return;
     letters[0] = sprites_of(c);
-    if (!choose(FurnitureType::Plant, FurnitureType::kAnyStyle, c, 2, 2)) return;
+    if (!choose(FurnitureType::Decoration, kNoStyle, c, 2, 2)) return;
     letters[1] = sprites_of(c);
     const uint32_t count = style == 3 ? random().in_range(0, 1) : random().in_range(1, 2);
     for (uint32_t i = 0; i < count; ++i) place(12, 6, kPattern, letters, Where::FirstWall, false);
@@ -397,23 +396,23 @@ void Furnisher::add_decoration() {
     };
     switch (restaurant_.style()) {
     case 0:
-        for (uint32_t i = random().below(10); i > 0; --i) if (choose(FurnitureType::Plant, FurnitureType::kAnyStyle, c, 2, 2)) {
+        for (uint32_t i = random().below(10); i > 0; --i) if (choose(FurnitureType::Decoration, kNoStyle, c, 2, 2)) {
             letters[0] = sprites_of(c);
             place(6, 4, kPlant, letters, Where::AnyWall, false);
         }
         break;
     case 2:
         for (int i = (random().next() & 1) + 1; i > 0; --i) {
-            letters[0] = next(FurnitureType::Decoration, FurnitureType::kAnyStyle, 3);
-            letters[1] = next(FurnitureType::Plant, FurnitureType::kAnyStyle, 2);
-            letters[2] = next(FurnitureType::Plant, FurnitureType::kAnyStyle, 2);
+            letters[0] = next(FurnitureType::Centrepiece, kNoStyle, 3);
+            letters[1] = next(FurnitureType::Decoration, kNoStyle, 2);
+            letters[2] = next(FurnitureType::Decoration, kNoStyle, 2);
             place(9, 11, kFountains[random().below(3)], letters, Where::Anywhere, false);
         }
         break;
     case 3:
         for (int i = (random().next() & 1) + 1; i > 0; --i) {
-            letters[0] = next(FurnitureType::Decoration, 3, 3);
-            letters[1] = next(FurnitureType::Plant, FurnitureType::kAnyStyle, 2);
+            letters[0] = next(FurnitureType::Centrepiece, 3, 3);
+            letters[1] = next(FurnitureType::Decoration, kNoStyle, 2);
             place(11, 7, kGroup, letters, Where::Anywhere, false);
         }
         break;
@@ -521,16 +520,15 @@ Furnisher::Costs Furnisher::costs() {
     return sum;
 }
 void Furnisher::put_in_place(bool all) {
-    RivalPorts& ports = rival_ports();
     const int32_t style = restaurant_.style();
-    ports.remove_all_litter(restaurant_);
+    restaurant_.remove_all_litter();
     for (int32_t i = 0, count = pieces_->count; i < count; ++i) {
         Piece* const p = pieces_->at<Piece>(i);
         if (all || p->essential) {
-            Cell& c = *ports.cell(map_, p->column, p->row);
-            ports.put_sprite(map_, c, p->sprite, p->layer - 1);
+            Cell& c = *map_.cell(p->column, p->row);
+            map_.put_sprite(c, p->sprite, p->layer - 1);
             if (p->is_furniture && p->type != -1) {
-                Furniture* const f = ports.create_furniture(host().allocate(Furniture::kBytes), p->type, p->variant);
+                Furniture* const f = new_furniture(p->type, p->variant);
                 f->column() = p->column;
                 f->row() = p->row;
                 f->tile() = c.state->number;
@@ -542,10 +540,10 @@ void Furnisher::put_in_place(bool all) {
     pieces_->clear();
     if (!look_.only_essentials) {
         restaurant_.flooring() = style;
-        restaurant_.walls() = style;
+        restaurant_.style_of_room() = style;
         restaurant_.wallpaper() = look_.wall_colour;
-        ports.cover_floor(restaurant_, style, restaurant_.wallpaper());
-        ports.cover_walls(restaurant_, restaurant_.walls());
+        restaurant_.show_flooring(style, restaurant_.wallpaper());
+        restaurant_.show_style(restaurant_.style_of_room());
     }
     delete_list(pieces_);
     restaurant_.room_rated() = 0;

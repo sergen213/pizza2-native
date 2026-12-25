@@ -5,7 +5,7 @@
 #include "sim/restaurant.h"
 
 namespace pc2::sim {
-struct Advertising;
+struct AdCampaign;
 struct Building;
 struct City;
 struct Company;
@@ -85,6 +85,9 @@ struct Rival : Object {
     void forget_intentions();
 };
 
+// In the list Restaurant::rivals().
+struct NearbyWall { int32_t building, distance, unused; };       // a wall for posters: place in the city's list, distance on the map
+
 // All computer players. They think on a thread of their own, one after the other.
 struct Rivals : Object {
     static constexpr int kPlayers = 6;
@@ -154,7 +157,7 @@ struct Rivals : Object {
     // --- Daily business: rivals_business.cpp
     bool bribe_mayor(int32_t player);
     int32_t favourite_style(Restaurant&);                       // sets it, too
-    void count_guests_nearby(Restaurant&, int32_t (&)[kGuestTypes][kSlots]);
+    void count_guests_nearby(Restaurant&, int32_t (&)[kGuestGroups][kSlots]);
     void choose_music(Restaurant&, SlotReport*);
     bool set_prices(Restaurant&);
     Outcome invent_recipe(int32_t player, Restaurant&);
@@ -167,7 +170,7 @@ struct Rivals : Object {
     void fight_vermin(int32_t player);
     void work_hour(Restaurant&);
     Outcome advertise(int32_t player);
-    bool improve_advertising(int32_t player, Advertising&);
+    bool improve_advertising(int32_t player, AdCampaign&);
     void share_advertising_money(int32_t player);
     void put_up_posters(int32_t player);
     bool put_up_poster(int32_t player, Building& wall, int32_t restaurant);

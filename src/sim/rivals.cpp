@@ -18,7 +18,7 @@ constexpr int32_t kReserveLoss = 250;           // while the company does not ne
 void set_rival_ports(RivalPorts& p) { g_ports = &p; }
 RivalPorts& rival_ports() { return *g_ports; }
 
-Rival& Rivals::rival_of(Company& c) { return rival(c.player_number()); }
+Rival& Rivals::rival_of(Company& c) { return rival(c.player()); }
 
 void Rival::forget_intentions() {
     for (int i = 0; i < kIntentions; ++i) {
@@ -29,17 +29,17 @@ void Rival::forget_intentions() {
 
 void Rivals::start_game() {
     Game& g = game();
-    Player* const user = g.players()[g.own_player()].get();
+    Player* const user = g.player(g.user()).get();
     for (int32_t i = 0; i < kPlayers; ++i) {
         Rival& r = rival(i);
-        Player* const player = g.players()[i].get();
+        Player* const player = g.player(i).get();
         if (!player) { r.exists() = 0; r.is_computer() = 0; continue; }
         std::fill_n(&r.field<uint8_t>(0), Rival::kBytes, 0);
         r.is_computer() = player != user;
         r.annoyance() = Annoyance::None;
         r.annoyance_variant() = -1;
         r.player() = player;
-        r.company() = g.company(player->company());
+        r.company() = g.company_or_none(player->company());
         r.company_number() = g.company_of(i);
         r.reserve() = kStartReserve;
         const int32_t difficulty = rival_ports().settings().difficulty;
@@ -53,10 +53,10 @@ void Rivals::find_companies() {
     Game& g = game();
     for (int32_t i = 0; i < kPlayers; ++i) {
         Rival& r = rival(i);
-        Player* const player = g.players()[i].get();
+        Player* const player = g.player(i).get();
         if (!player) { r.exists() = 0; r.is_computer() = 0; continue; }
         r.player() = player;
-        r.company() = g.company(player->company());
+        r.company() = g.company_or_none(player->company());
         r.company_number() = g.company_of(i);
     }
 }
@@ -85,7 +85,7 @@ void Rivals::notice_state(int32_t player) {
     Rival& r = rival(player);
     if (!r.exists()) return;
     r.automatic() = r.company()->automatic();
-    r.cash() = truncate(r.company()->cash());
+    r.cash() = truncate(r.company()->money());
     if (uint8_t(r.automatic()) == kAllAutomatic) r.automatic() |= kMore;
 }
 void Rivals::take_turn(int32_t player) {
@@ -98,10 +98,10 @@ namespace {
 void change_empty_restaurants() {
     Game& g = game();
     for (int32_t i = 0, companies = g.company_count(); i < companies; ++i) {
-        Company* const c = g.company(i);
+        Company* const c = g.company_or_none(i);
         if (!c) continue;
         for (int32_t n = c->restaurants().count; n-- > 0;)
-            if (Restaurant* const r = c->restaurants().at<Restaurant>(n); r && rival_ports().can_change_now(*r)) rival_ports().change_now(*r);
+            if (Restaurant* const r = c->restaurants().at<Restaurant>(n); r && r->wait_for_empty_room()) rival_ports().change_now(*r);
     }
 }
 } // namespace
@@ -115,7 +115,7 @@ void Rivals::run() {
     thread() = host().thread_id();
     has_stopped() = 0;
     const auto turn_begins = [&] {
-        const Locked lock(*game().rivals_lock());
+        const Locked lock(game().rivals_lock());
         game().rivals_act() = 1;
     };
     uint32_t started = ports.now_ms();
@@ -157,18 +157,18 @@ void Rivals::run() {
 void Rivals::restart(Company& c) {
     constexpr int32_t kUsualCash = 50'000;
     Rival& r = rival_of(c);
-    c.cash() = rival_ports().start_cash_percent(r.company_number()) * kUsualCash / 100;
+    c.money() = rival_ports().start_cash_percent(r.company_number()) * kUsualCash / 100;
     r.forget_intentions();
     r.state() = Plan::Anything;
 }
 // Every hour. The first player's company has no reserve.
 void Rivals::give_from_reserve(Company& c) {
-    if (c.player_number() == 0) return;
+    if (c.player() == 0) return;
     int32_t& reserve = rival_of(c).reserve();
     if (reserve < 1) return;
-    if (c.cash() < 0) {
+    if (c.money() < 0) {
         const double amount = std::min(double(reserve), kReserveStep);
-        c.cash() += amount;
+        c.money() += amount;
         reserve -= truncate(amount);
     } else reserve = std::max(reserve - kReserveLoss, 0);
 }

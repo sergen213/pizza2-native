@@ -1,6 +1,6 @@
 #pragma once
 // Runs lists of calls to the original's functions twice: as they are, and with native functions in their place. The native ones are
-// called through src/port, exactly as original code will call them.
+// called through src/port, exactly as original code will call them. Where they use other native parts, those are in place, too.
 #include <algorithm>
 #include <format>
 #include <map>
@@ -9,6 +9,7 @@
 #include <sys/mman.h>
 #include <vector>
 #include "compare.h"
+#include "installed.h"
 #include "port/bind.h"
 #include "port/replacement.h"
 #include "sim/lock.h"
@@ -38,18 +39,8 @@ private:
 
 class FunctionTest {
 public:
-    explicit FunctionTest(std::span<const port::Replacement> functions) : functions_(functions) {
-        for (const port::Replacement& f : functions_) thunks_.push_back(guest::make_thunk(f.name, f.handler, f.arg_bytes));
-    }
+    FunctionTest(const Installed& native, std::span<const port::Replacement> functions) : native_(native), functions_(functions) {}
     bool against_itself = false;                        // to see whether a test is sound: the original has to equal itself
-    // Only in a copy of the game: every native function takes the place of its original.
-    void go_native() const {
-        for (size_t i = 0; i < functions_.size(); ++i) {
-            const uint32_t distance = thunks_[i] - (functions_[i].function + 5);
-            guest::ref<uint8_t>(functions_[i].function) = 0xe9;
-            std::memcpy(guest::ptr<uint8_t>(functions_[i].function + 1), &distance, 4);
-        }
-    }
     static void run(const Step& s, uint32_t* result) {
         const uint32_t eax = call(s);
         if (s.result == Result::Float) { const double v = port::take_float(); std::memcpy(result, &v, sizeof v); }
@@ -62,13 +53,14 @@ public:
         void* const seen = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);    // for this process
         const auto play = [&](bool native) {
             GameStandsStill::forget_other_threads();
-            if (native) go_native();
+            if (native) native_.use();
             if (prepare) prepare();
             for (size_t i = 0; i < steps.size(); ++i) run(steps[i], guest::ptr<uint32_t>(results + uint32_t(8 * i)));
             if (native) std::memcpy(seen, guest::ptr(results), bytes);
             if (native && __gcov_dump) __gcov_dump();       // a build that measures coverage: the copy is killed afterwards
             return 0u;
         };
+        native_.ignore_scratch(options);
         const GameStandsStill lock;
         const Comparison c = live::compare([&] { return play(false); }, [&] { return play(!against_itself); }, options);
         EXPECT_TRUE(c) << describe(steps[0]) << ": " << c;
@@ -120,8 +112,8 @@ private:
         default: return guest::thiscall(s.function, s.self, {a[0], a[1], a[2], a[3], a[4], a[5]});
         }
     }
+    const Installed& native_;
     std::span<const port::Replacement> functions_;
-    std::vector<guest::addr> thunks_;
     std::map<guest::addr, std::set<uint64_t>> answers_;
 };
 } // namespace pc2::live

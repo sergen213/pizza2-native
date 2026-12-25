@@ -27,15 +27,14 @@ void Rivals::find_applicants(Restaurant& r, Candidate (&best)[kCandidates], int3
     std::fill(std::begin(best), std::end(best), Candidate{});
     City* const city = game().cities().at<City>(r.city());
     if (r.company() == -1 || !city) return;
-    RivalPorts& ports = rival_ports();
-    const int32_t count = ports.count_applicants(*city);
+    const int32_t count = city->count_applicants(Profession::Any);
     for (int32_t i = 0; i < count; ++i) {
         int32_t id;
-        Employee* const e = ports.applicant(*city, i, &id)->employee.get();
+        Employee* const e = from_address<Applicant>(city->applicants().find(i, &id))->employee.get();
         if (!e || number(e->profession()) != profession) continue;
-        Person& p = ports.person_of(*e);
+        Person& p = *e->person();
         if (p.condition() == Person::kAbductedOrHurt || p.inside()) continue;
-        const int32_t ability = ports.ability(*e);
+        const int32_t ability = e->ability();
         // From the end: an equal one stands behind those who came first. Nobody replaces the first place's better one.
         int at = kCandidates;
         while (at > 0 && ability > best[at - 1].ability) --at;
@@ -45,35 +44,33 @@ void Rivals::find_applicants(Restaurant& r, Candidate (&best)[kCandidates], int3
     }
 }
 Shift* Rivals::hire_best(Restaurant& r, int32_t profession) {
-    City& city = game().city();
-    RivalPorts& ports = rival_ports();
+    City& city = game().played_city();
     Candidate best[kCandidates];
     find_applicants(r, best, profession);
     Applicant* found = nullptr;
     for (const Candidate& c : best) {
         if (!c.ability) continue;
-        found = ports.applicant(city, c.applicant, nullptr);
-        if (found && ports.remove_applicant(city, *found)) break;
+        found = city.applicants().at<Applicant>(c.applicant);
+        if (found && city.remove_applicant(found->employee.get())) break;
         found = nullptr;
     }
     if (!found) {
-        found = ports.new_applicant(city, profession);
-        ports.remove_applicant(city, *found);
+        found = city.add_new_applicant(Profession(profession));
+        city.remove_applicant(found->employee.get());
     }
     Shift& shift = reinterpret_cast<Shift&>(*found);
-    ports.hire(r, shift, profession);
+    r.hire(&shift, uint32_t(profession), 0);
     return &shift;
 }
 void Rivals::dismiss_all(Restaurant& r) {
     for (int32_t i = r.staff().count; i-- > 0;)
-        if (Shift* const s = r.staff().at<Shift>(i); s->employee) rival_ports().dismiss(r, *s);
+        if (Shift* const s = r.staff().at<Shift>(i); s->employee) r.dismiss(s, false);
 }
 
 // A team that lacks cooks, or both waiters and errand boys, is replaced as a whole.
 Outcome Rivals::improve_staff(Restaurant& r) {
-    RivalPorts& ports = rival_ports();
-    const int32_t all = r.staff().count, cooks = ports.count_staff(r, number(Profession::Cook));
-    const int32_t others = ports.count_staff(r, number(Profession::ErrandBoy)) + ports.count_staff(r, number(Profession::Waiter));
+    const int32_t all = r.staff().count, cooks = r.count_staff(uint32_t(number(Profession::Cook)));
+    const int32_t others = r.count_staff(uint32_t(number(Profession::ErrandBoy))) + r.count_staff(uint32_t(number(Profession::Waiter)));
     const bool useless = (!cooks || !others) && all > 0;
     if (useless) dismiss_all(r);
     if (useless || !all) plan_shifts(r, nullptr);
@@ -142,11 +139,11 @@ int32_t missing_staff(Restaurant& r, const SlotReport* reports, Profession profe
     for (int i = 0; i < kSlots; ++i) {
         const SlotReport& s = reports[i];
         switch (profession) {
-        case Profession::Cook: sum += (s.turned_away >> 2) - idle(s); break;
-        case Profession::Waiter: sum += (s.waited_too_long >> 2) - idle(s); break;
+        case Profession::Cook: sum += (s.closed >> 2) - idle(s); break;
+        case Profession::Waiter: sum += (s.unknown16 >> 2) - idle(s); break;
         case Profession::ErrandBoy: {           // two for each waiter, and at least two. Only the last slot counts
-            const int32_t errand_boys = rival_ports().count_staff(r, number(Profession::ErrandBoy));
-            sum = rival_ports().count_staff(r, number(Profession::Waiter)) * 2 - errand_boys - idle(s);
+            const int32_t errand_boys = r.count_staff(uint32_t(number(Profession::ErrandBoy)));
+            sum = r.count_staff(uint32_t(number(Profession::Waiter))) * 2 - errand_boys - idle(s);
             sum = std::max(sum, 2 - errand_boys);
             break;
         }
@@ -160,14 +157,13 @@ int32_t first_staff(int32_t size, Profession profession) { return size + (profes
 
 bool Rivals::plan_shifts(Restaurant& r, SlotReport* reports) {
     LocalList free;                             // those of the profession who have no shift yet
-    RivalPorts& ports = rival_ports();
     Hours hours;
     if (!reports) hours = usual_hours(r.size());
     else {
         hours = hours_for(reports);
         if (hours.closed() == kSlots) {         // nobody comes
             Game& g = game();
-            if (!g.is_own(g.company(r.company()))) { give_up(r, false); return false; }
+            if (!g.is_own(g.company_or_none(r.company()))) { give_up(r, false); return false; }
             hours.open[3] = hours.open[4] = hours.open[5] = true;
         } else close_for_the_night(hours);
     }
@@ -211,7 +207,7 @@ bool Rivals::plan_shifts(Restaurant& r, SlotReport* reports) {
             }
         }
         if (missing < 0 && free.count > 0) {
-            ports.dismiss(r, *free.at<Shift>(0));
+            r.dismiss(free.at<Shift>(0), false);
             free.remove(0);
             changed = true;
         }
@@ -227,12 +223,12 @@ bool Rivals::plan_shifts(Restaurant& r, SlotReport* reports) {
                 if (best < 0 || guests > most) { best = i; most = guests; }
             }
             if (best >= 0 && most > 0) works_from(s, best);
-            else ports.dismiss(r, s);
+            else r.dismiss(&s, false);
             free.remove(0);
         }
     }
-    ports.check_staff(r);
-    ports.staff_changed(r);
+    r.check_staff();
+    r.staff_changed();
     return changed;
 }
 
@@ -241,17 +237,17 @@ void Rivals::replace_victim(Restaurant& r, Person& victim) {
     constexpr int32_t kAnger = 25;
     Game& g = game();
     RivalPorts& ports = rival_ports();
-    if (r.company() == g.own_player_company()) ports.employee_killed(r, victim);
-    Company* const company = g.company(r.company());
+    if (r.company() == g.user_company()) ports.employee_killed(r, victim);
+    Company* const company = g.company_or_none(r.company());
     if (!company) return;
-    const int32_t player = company->player_number();
+    const int32_t player = company->player();
     change_anger(player, kAnger);
     for (int32_t i = 0, count = r.staff().count; i < count; ++i) {
         Shift* const s = r.staff().at<Shift>(i);
-        if (&ports.person_of(*s->employee) != &victim) continue;
+        if (s->employee->person() != &victim) continue;
         // The record of the dismissed one is still readable.
-        ports.dismiss(r, *s);
-        ++g.city().unknown_10b4();
+        r.dismiss(s, false);
+        ++g.played_city().unknown_10b4();
         if (!rival(player).is_computer()) return;
         const int32_t slot = s->slot;
         if (Shift* const other = hire_best(r, number(s->employee->profession()))) other->slot = slot;
@@ -274,10 +270,10 @@ Outcome Rivals::instruct_manager(int32_t player, Restaurant& r) {
     r.least_freshness() = o.freshness;
     r.least_condition() = o.condition;
     r.courtesy() = o.courtesy;
-    ports.update_speeds(r);
+    r.update_speeds();
     r.haggling() = o.haggling;
     r.staff_pressure() = 0;
-    ports.update_speeds(r);
+    r.update_speeds();
     return Outcome::Done;
 }
 
@@ -296,12 +292,12 @@ Outcome Rivals::check_guards(int32_t player) {
     Company& c = *rival.company();
     RivalPorts& ports = rival_ports();
     if (ports.level(c) < 2) return Outcome::Done;
-    if (c.guard_level() < kMostTraining && ports.level(c) - c.guard_level() - 1 > 0) ports.buy_guard_training(c);
+    if (c.guard_weight() < kMostTraining && ports.level(c) - c.guard_weight() - 1 > 0) ports.buy_guard_training(c);
 
     // Meant is the level of the strongest competitor, but the original asks for its own.
     Game& g = game();
     int32_t level = 0;
-    for (int32_t i = 0, count = g.company_count(); i < count; ++i) if (g.company(i) != &c && level <= ports.level(c)) level = ports.level(c);
+    for (int32_t i = 0, count = g.company_count(); i < count; ++i) if (g.company_or_none(i) != &c && level <= ports.level(c)) level = ports.level(c);
     if (level < 2) return Outcome::Done;
     int32_t most = rival.anger() / 40 + 1;
     if (level == 5) most = std::max(most, 2);
@@ -312,7 +308,7 @@ Outcome Rivals::check_guards(int32_t player) {
         Restaurant& r = *c.restaurants().at<Restaurant>(i);
         float sales = 0;
         int32_t quarters = 0;
-        for (int32_t q = g.quarter() - 1; q >= 0 && quarters < kQuarters; --q, ++quarters) sales = float(ports.income(r, q) + sales);
+        for (int32_t q = g.quarter() - 1; q >= 0 && quarters < kQuarters; --q, ++quarters) sales = float(r.income(kAll, kAll, q) + sales);
         wanted[i] = quarters < 1 ? 1 : std::min(truncate(double(ports.settings().difficulty) * sales / (quarters * kSalesPerGuard)) + 1, most);
         sum += wanted[i];
     }
@@ -331,7 +327,7 @@ bool Rivals::place_guard(Company& c, Restaurant& r) {
     RivalPorts& ports = rival_ports();
     Building& home = *c.headquarters();
     for (int32_t i = 0, count = home.visitors().count; i < count; ++i) {
-        Person& p = *ports.visitor(home, i);
+        Person& p = *home.visitor(i);
         if (p.role() != Role::Guard) continue;
         ports.set_job(p, Job::Protect);
         ports.go_to(p, Errand::Visit, *r.building());

@@ -30,11 +30,11 @@ Outcome Rivals::furnish(int32_t player, Restaurant& r, FurnishingOrder order) {
     if (r.pending_change() != Restaurant::NoChange && r.pending_change() != Restaurant::Furnish) return Outcome::Done;
     Building& b = *r.building();
     if (b.hours_of_work()) return Outcome::TryAgain;
-    if (b.visitors().count > 0) { ports.request_change(r, Restaurant::Furnish); return Outcome::Done; }
+    if (b.visitors().count > 0) { r.request_change(Restaurant::Furnish); return Outcome::Done; }
     if (r.furniture().count > 0) {
         if (!(r.warnings() & Restaurant::EquipmentMissing) && r.furniture().count >= kWaitsForGuests) return Outcome::Done;
-        ports.clear_room(r);
-        ports.finish_furnishing(r);
+        r.clear_room(false);
+        r.finish_furnishing();
     }
     const bool bare = order.style == Restaurant::kBare;
     if (order.style != -1) r.style() = bare ? 0 : order.style;
@@ -52,7 +52,7 @@ Outcome Rivals::furnish(int32_t player, Restaurant& r, FurnishingOrder order) {
     if (!room.plan_room()) { room.drop_plan(); return Outcome::TryAgain; }
 
     const Furnisher::Costs costs = room.costs();
-    const auto pay = [&](int32_t price) { return ports.spend(r, RestaurantExpense::Furniture, float(price), true); };
+    const auto pay = [&](int32_t price) { return r.spend(int(RestaurantExpense::Furniture), float(price), true, kAll); };
     bool furnished = true;
     if (bare) {
         room.put_in_place(false);
@@ -60,19 +60,20 @@ Outcome Rivals::furnish(int32_t player, Restaurant& r, FurnishingOrder order) {
     } else if (pay(costs.all) || rival.is_computer()) room.put_in_place(true);  // computer players get it even without money
     else if (pay(costs.essential)) room.put_in_place(false);
     else furnished = false;                         // the original forgets to free the plan here, and so in add_ovens()
-    ports.forget_reports(r);
+    r.forget_reports();
     if (!furnished) { ports.cannot_furnish(r); return Outcome::NoMoney; }
 
-    ports.check_equipment(r);
-    ports.build_footpaths(*r.map(), r);
-    ports.rate_room(r);
-    if (rival.is_computer() || company != game().own_player_company()) {
+    r.check_equipment();
+    r.map()->mark_furniture(r);
+    r.map()->build_footpaths();
+    r.rate_room();
+    if (rival.is_computer() || company != game().user_company()) {
         choose_music(r, nullptr);
         set_prices(r);
         return Outcome::Done;
     }
-    Missions& missions = *game().players()[0]->missions();
-    ports.spend(r, RestaurantExpense::Planning, float(planning_price(style, order, missions)), false);
+    Missions& missions = *game().player(0)->missions();
+    r.spend(int(RestaurantExpense::Planning), float(planning_price(style, order, missions)), false, kAll);
     if (missions.free_furnishing()) --missions.free_furnishing();
     else if (missions.dear_furnishing()) --missions.dear_furnishing();
     return Outcome::Done;
@@ -83,7 +84,7 @@ bool Rivals::add_ovens(Restaurant& r, int32_t count) {
     room.add_ovens(count);
     const int32_t price = room.costs().all;
     if (!price) { room.drop_plan(); return false; }
-    if (!rival_ports().spend(r, RestaurantExpense::Furniture, float(price), true)) return false;
+    if (!r.spend(int(RestaurantExpense::Furniture), float(price), true, kAll)) return false;
     room.put_in_place(true);
     return true;
 }

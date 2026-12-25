@@ -130,7 +130,7 @@ void Rivals::carry_out(int32_t player) {
     Plan plan = r.intentions()[0].plan;
     Restaurant* place = nullptr;
     if (id >= 0) {
-        Company* const c = game().company(r.company_number());
+        Company* const c = game().company_or_none(r.company_number());
         place = c ? c->restaurants().at<Restaurant>(id) : nullptr;
         if (!place) plan = Plan::Forget;
     }

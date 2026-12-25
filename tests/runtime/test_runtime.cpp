@@ -2,6 +2,7 @@
 #include "runtime/guest.h"
 #include "runtime/internal.h"
 #include "runtime/sync.h"
+#include <array>
 #include <chrono>
 #include <gtest/gtest.h>
 #include <thread>
@@ -96,6 +97,20 @@ TEST(Runtime, HooksOnOneFunctionChain) {
     std::vector<uint8_t> c{0xb9}; put(c, 30); c.push_back(0x68); put(c, 3); c.push_back(0xb8); put(c, fn);
     c.insert(c.end(), {0xff, 0xd0, 0xc2, 4, 0});
     EXPECT_EQ(run(c), 67u);
+}
+namespace { addr g_replaced; void tripled(Call& c) { c.r.eax = 3 * (c.r.ecx + c.args[0]); } void after_replacement(Call& c) { c.r.eax = 1 + thiscall(g_replaced, c.r.ecx, {c.args[0]}); } }
+TEST(Runtime, HookOnAReplacedFunctionCallsTheReplacement) {
+    init_memory(); init_thunks();
+    const addr fn = alloc_code(32);
+    const uint8_t body[] = {0x8b, 0x44, 0x24, 4, 0x01, 0xc8, 0xc2, 4, 0};
+    std::copy(std::begin(body), std::end(body), ptr<uint8_t>(fn));
+    EXPECT_FALSE(replace_function(fn, "f", std::array<uint8_t, 5>{}, &tripled, 4));     // other bytes than expected
+    EXPECT_TRUE(replace_function(fn, "f", std::span(body).first(5), &tripled, 4));
+    EXPECT_FALSE(replace_function(fn, "f", std::span(body).first(5), &tripled, 4));
+    g_replaced = hook(fn, "f", &after_replacement, 4, 6);
+    std::vector<uint8_t> c{0xb9}; put(c, 30); c.push_back(0x68); put(c, 3); c.push_back(0xb8); put(c, fn);
+    c.insert(c.end(), {0xff, 0xd0, 0xc2, 4, 0});
+    EXPECT_EQ(run(c), 100u);
 }
 TEST(Runtime, HeapReusesAndPreserves) {
     init_memory();

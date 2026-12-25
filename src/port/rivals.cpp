@@ -2,6 +2,7 @@
 #include <cstring>
 #include "port/port.h"
 #include "runtime/internal.h"
+#include "sim/ad_campaign.h"
 #include "sim/advertising.h"
 #include "sim/building.h"
 #include "sim/company.h"
@@ -72,8 +73,8 @@ struct Ports final : RivalPorts {
     void shown_building_changed() override { notify(kCityMap, int32_t(0xfffe7972), 1); }
     void choose_music() override { thiscall(0x547e70, ref<addr>(kSound)); }
     void sound_alarm() override { thiscall(0x548d70, ref<addr>(kSound)); }
-    void count_for_campaign(int32_t goal) override { on(0x4f5fa0, game().players()[0]->campaign().get(), goal); }
-    void set_campaign_progress(int32_t goal, int32_t value) override { on(0x4f5f70, game().players()[0]->campaign().get(), goal, value); }
+    void count_for_campaign(int32_t goal) override { on(0x4f5fa0, game().player(0)->tasks().get(), goal); }
+    void set_campaign_progress(int32_t goal, int32_t value) override { on(0x4f5f70, game().player(0)->tasks().get(), goal, value); }
 
     int32_t level(Company& c) override { return whole(0x4e2280, &c); }
     bool pay(Company& c, CompanyExpense e, float amount, bool only) override { return low(on(0x4e0b60, &c, e, bits(amount), only, kNone)); }
@@ -109,119 +110,39 @@ struct Ports final : RivalPorts {
     void remove_recipe(Company& c, Recipe& r) override { on(0x4ddd60, &c, &r); }
     void forget_sales(Company& c) override { on(0x4e1b80, &c); }
     List* slow_sellers(Company& c) override { return object<List>(0x4e1bc0, &c); }
-    void invent(Recipe* r, int32_t company, int32_t group, int32_t city) override { on(0x510c90, r, company, group, 2, city, kNone); }
-    void name_after_ingredient(Recipe& r, int32_t company) override { on(0x513a90, &r, company); }
-    double profit_of(Recipe& r, int32_t quarter) override { return number(0x5100b0, &r, quarter, 0, kNone); }
-    void create(Advertising* a, int32_t kind) override { on(0x50f630, a); on(0x50fb40, a, kind); }
-    void stop(Company& c, Advertising& a) override { on(0x4e3ab0, &c, &a, 0); }
-    void set_running(Advertising& a, bool running, int32_t company) override { on(0x50fb70, &a, running, company); }
-    int32_t effect(Advertising& a, int32_t company) override { return whole(0x50f840, &a, company); }
-    Advertising* poster_on(Company& c, Building& b) override { return object<Advertising>(0x4e3510, &c, &b); }
+    void create(AdCampaign* a, int32_t kind) override { on(0x50f630, a); on(0x50fb40, a, kind); }
+    void stop(Company& c, AdCampaign& a) override { on(0x4e3ab0, &c, &a, 0); }
+    void set_running(AdCampaign& a, bool running, int32_t company) override { on(0x50fb70, &a, running, company); }
+    int32_t effect(AdCampaign& a, int32_t company) override { return whole(0x50f840, &a, company); }
+    AdCampaign* poster_on(Company& c, Building& b) override { return object<AdCampaign>(0x4e3510, &c, &b); }
     void show_poster(City& city, Building& b, Company& c) override { on(0x4dc540, &city, 1, &b, &c); }
 
-    void create(Restaurant* r, int32_t size, int32_t company, int32_t city) override { on(0x476b60, r, size, company, city); }
-    void invent_name(Restaurant& r) override { on(0x477aa0, &r); }
-    void move_into(Restaurant& r, Building& b) override { on(0x47c2b0, &r, &b); }
-    void check_all(Restaurant& r) override { on(0x47fb70, &r); }
-    void check_equipment(Restaurant& r) override { on(0x47f100, &r); }
-    void check_staff(Restaurant& r) override { on(0x47ec70, &r); }
-    void staff_changed(Restaurant& r) override { on(0x4805d0, &r); }
-    void update_speeds(Restaurant& r) override { on(0x480690, &r); }
-    bool spend(Restaurant& r, RestaurantExpense e, float amount, bool only) override { return low(on(0x477e40, &r, e, bits(amount), only, kNone)); }
-    double income(Restaurant& r, int32_t quarter) override { return number(0x477fe0, &r, kNone, kNone, quarter); }
-    double expenses(Restaurant& r, int32_t quarter) override { return number(0x478090, &r, kNone, kNone, quarter); }
-    void request_change(Restaurant& r, Restaurant::Change change) override { on(0x47f420, &r, change); }
-    void forget_reports(Restaurant& r) override { on(0x47c590, &r); }
-    void set_own_pizza(Restaurant& r, Recipe& recipe) override { on(0x477bd0, &r, &recipe); }
-    void repair_all(Restaurant& r, int32_t below) override { const StackMemory costs(4); on(0x47f2e0, &r, 1, below, costs.at()); }
-    bool expel_killers(Restaurant& r) override { return on(0x47f670, &r); }
-    int32_t rating(Restaurant& r, int32_t group) override { return whole(0x47a3b0, &r, group, 0); }
-    int32_t cleanliness(Restaurant& r) override { return whole(0x4781b0, &r); }
-    int32_t count_vermin(Restaurant& r) override { return whole(0x47fed0, &r); }
-    int32_t count_guards(Restaurant& r) override { return whole(0x480060, &r); }
-    int32_t count_staff(Restaurant& r, int32_t profession) override { return whole(0x47aac0, &r, profession); }
-    int32_t count_ovens(Restaurant& r) override { return whole(0x47cc10, &r, FurnitureType::Oven); }
-    void hire(Restaurant& r, Shift& s, int32_t profession) override { on(0x47c3e0, &r, &s, profession, 0); }
-    void dismiss(Restaurant& r, Shift& s) override { on(0x47a9d0, &r, &s, 0); }
-    void rate_room(Restaurant& r) override { on(0x478db0, &r); }
-    int32_t count_nearby(Restaurant& r) override { return whole(0x481140, &r); }
-    bool can_change_now(Restaurant& r) override { return on(0x47fa40, &r); }
     void change_now(Restaurant& r) override { on(0x486f30, &game(), &r); }
-    void clear_room(Restaurant& r) override { on(0x47c5e0, &r, 0); }
-    void finish_furnishing(Restaurant& r) override { on(0x47c7d0, &r); }
-    void remove_all_litter(Restaurant& r) override { on(0x47c730, &r); }
-    void cover_floor(Restaurant& r, int32_t style, int32_t wallpaper) override { on(0x47e5e0, &r, style, wallpaper); }
-    void cover_walls(Restaurant& r, int32_t style) override { on(0x47e6a0, &r, style); }
-    int32_t heaters_needed(Restaurant& r) override { return whole(0x47c830, &r); }
-
-    Cell* cell(Map& m, int32_t column, int32_t row) override { return object<Cell>(0x4ef4b0, &m, column, row); }
-    void put_sprite(Map& m, Cell& c, int32_t sprite, int32_t layer) override { on(0x4ed330, &m, &c, sprite, layer); }
-    void build_footpaths(Map& m, Restaurant& r) override { on(0x4f3200, &m, &r); }
-    bool is_floor(int32_t sprite) override { return call(0x4f29d0, {word(sprite)}); }
-    bool is_kitchen(int32_t sprite) override { return low(call(0x4f2a60, {word(sprite)})); }
-    bool is_stock(int32_t sprite) override { return call(0x4f2a80, {word(sprite)}); }
-    bool is_for_guests(int32_t sprite) override { return call(0x4f2aa0, {word(sprite)}); }
     FurnitureType* furniture_of(int32_t sprite) override { return ptr<FurnitureType>(call(0x4e4140, {word(sprite)})); }
     double furniture_price(FurnitureType& t, Player& buyer) override { return number(0x4e4060, &t, &buyer); }
-    Furniture* create_furniture(void* memory, int32_t type, int32_t variant) override { return object<Furniture>(0x4e5d60, memory, type, variant); }
 
-    Warehouse* create_warehouse(void* memory) override { return object<Warehouse>(0x513c90, memory, 0); }
     void destroy_warehouse(Warehouse& w) override { on(0x4871a0, &game(), &w); }
-    void pay_rent(Warehouse& w) override { on(0x5140e0, &w); }
-    void choose_supplier(Warehouse& w, int32_t supplier) override { on(0x514450, &w, supplier); }
-    int32_t fill_level(Warehouse& w) override { return whole(0x5144f0, &w); }
-    void name_after_city(Warehouse& w, City& c) override { call(0x54dd83, {word(&w.field<char>(4)), 0x568964, word(&c.field<char>(4)), word(c.warehouses_built())}); }
 
-    Quote quote(City& c, Building& b, Work work, int32_t company) override {
-        const StackMemory m(12);
-        std::memset(ptr(m.at()), 0, 12);
-        on(0x4d5dd0, &c, &b, work, m.at(0), m.at(4), company, m.at(8));
-        return ref<Quote>(m.at());
-    }
-    int32_t extension_cost(City& c, Work work, int32_t level) override { return whole(0x4d6390, &c, work, level); }
     void start_work(City& c, Building& b, Work work, int32_t company, int32_t type, int32_t sprite) override { on(0x4d77b0, &c, &b, work, company, type, sprite); }
-    List* buildings_of(City& c, int32_t type, bool for_sale) override { return object<List>(0x4d59c0, &c, type, 0, for_sale); }
-    List* empty_restaurants(City& c) override { return object<List>(0x4d5b90, &c); }
-    int32_t count(City& c, int32_t type) override { return whole(0x4d8780, &c, type); }
     int32_t position_of(City& c, Building& b) override { return whole(0x4d7e90, &c, &b); }
     int32_t guests_near(City& c, Building& b, int32_t radius) override { return whole(0x4d8320, &c, &b, radius); }
-    void guests_by_day(City& c, Building& b, int32_t (&counts)[kGuestTypes][kSlots]) override {
+    void guests_by_day(City& c, Building& b, int32_t (&counts)[kGuestGroups][kSlots]) override {
         const StackMemory m(sizeof counts);
         on(0x4d7d60, &c, &b, m.at());
         std::memcpy(counts, ptr(m.at()), sizeof counts);
     }
-    int32_t x_of(Building& b) override { return whole(0x4d2320, &b); }
-    int32_t y_of(Building& b) override { return whole(0x4d2360, &b); }
-    bool is_empty_restaurant(Building& b) override { return low(on(0x4d2e40, &b)); }
-    int32_t radius(Building& b) override { return b.influence() ? whole(0x4e4490, b.influence().get()) : -1; }
+    int32_t radius(Building& b) override { return b.advertising() ? whole(0x4e4490, b.advertising().get()) : -1; }
     void set_owner(City& c, Building& b, int32_t company) override { on(0x4dc720, &c, &b, company); }
-    void map_changed(City& c) override { c.map().get()->field<int32_t>(0xf4) = 1; }
     int32_t best_sponsor(City& c) override { return whole(0x4d8090, &c); }
     void donate_to_mayor(City& c, int32_t company, uint32_t amount) override { on(0x4da200, &c, company, amount); }
     Supplier& supplier(City& c, int32_t i) override { return c.field<Supplier>(0xdc8 + size_t(i) * 0x60); }
-    void send_exterminators(City& c, int32_t kind, Restaurant& r) override { on(0x4d5250, &c, kind, &r); }
 
-    int32_t count_applicants(City& c) override { return whole(0x4d6ba0, &c, kNone); }
-    Applicant* applicant(City& c, int32_t position_or_id, int32_t* other) override {
-        const StackMemory m(4);
-        Applicant* const a = object<Applicant>(0x4d8120, &c, position_or_id, other ? m.at() : 0);
-        if (other) *other = ref<int32_t>(m.at());
-        return a;
-    }
-    Applicant* new_applicant(City& c, int32_t profession) override { return object<Applicant>(0x4d4940, &c, profession); }
-    bool remove_applicant(City& c, Applicant& a) override { return on(0x4d6c00, &c, &a); }
-    Person& person_of(Employee& e) override { return *object<Person>(0x4d3910, &e); }
-    int32_t ability(Employee& e) override { return whole(0x4d4000, &e); }
-    int32_t skill(Employee& e) override { return whole(0x4d3f90, &e); }
-    int32_t health(Employee& e) override { return whole(0x4d3fe0, &e); }
 
     int32_t count_unemployed(Role role) override { return whole(0x48a200, &game(), role); }
     Person* find_unemployed(Role role) override { return object<Person>(0x48a270, &game(), role); }
     Person* find_free(Role role) override { return object<Person>(0x483c90, &game(), role, 1); }
     Person* find_official(int32_t office) override { return object<Person>(0x48b960, &game(), office); }
     int32_t on_the_way(Job job, Role role, Building& b, int32_t company) override { return whole(0x48a130, &game(), job, role, &b, company); }
-    int32_t count_visitors(Building& b, Role role) override { return whole(0x4d2ae0, &b, role); }
-    Person* visitor(Building& b, int32_t position) override { return object<Person>(0x4d2a60, &b, position); }
     bool is_being_abducted(Person& p) override { return on(0x50bba0, &p); }
     void set_job(Person& p, Job job) override { on(0x50e850, &p, job); }
     void go_to(Person& p, Errand errand, Building& b) override { on(0x507e20, &p, errand, &b); }

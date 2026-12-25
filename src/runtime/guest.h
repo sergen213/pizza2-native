@@ -128,6 +128,9 @@ void patch(addr where, std::span<const uint8_t> expected, std::span<const uint8_
 // argument) and must know the callee's own stack cleanup. Returns an address that runs the unhooked original.
 // Hooking the same function again chains: the newest handler runs first. prologue_bytes: whole instructions covering at least 5 bytes, containing no relative jumps or calls.
 addr hook(addr function, const char* name, Handler, uint32_t arg_bytes, uint32_t prologue_bytes);
+// Replaces a guest function for good, after checking its first bytes (at least 5). Also works where the function begins with a
+// relative call. Later hooks on the same function see the replacement as the original. False when it is already hooked.
+bool replace_function(addr function, const char* name, std::span<const uint8_t> expected, Handler, uint32_t arg_bytes);
 
 // Starts the main module's entry point (after the DLLs' DllMain) on a new guest thread and returns at once.
 bool start_main(const Module&, uint32_t stack_bytes, std::string& error);
