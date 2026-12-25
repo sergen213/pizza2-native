@@ -45,6 +45,36 @@ difference only shows with large numbers, so a test may fail once in several run
 **Hot small functions.** A crossing between original and native code costs about 60 ns or more. Do not install tiny functions that original
 code calls all the time, such as list access; native code just uses its own version on the same data.
 
+## Windows
+
+Every kind of window has one function that is told what happens in it: `(window, id of the element, note, value)`.
+
+- **Write** it in `src/sim/view_<topic>.cpp` as `void on_<window>_event(gui::Window&, int32_t id, gui::Note, uint32_t value)` and declare it in
+  `sim/window_events.h`. Give the ids that it uses a name in a local `enum`. What the value means depends on the note.
+- **Install** it with one line in the table of `src/port/views.cpp`, or of your own `src/port/<part>.cpp`:
+  `events<on_message_event>(Window::Message, "events of a message", {first 5 bytes})`. It takes the original's address, so every window gets it,
+  whether native or original code opened it, and hooks on that address keep working.
+- **Speak** to elements with the named functions of `gui::Window` (`set_text`, `press`, `set_value`, `hide_now`, ...). Texts are
+  `texts()[number]`; the number is that of the phrase in the language file, the same as `phrase(number)` in the layouts.
+- **Dialogs and pages** are in `sim/game_windows.h`: `show_message`, `ask`, `show_help`, `choose_from_list`, `ask_for_text`, `close_dialog`,
+  `change_view`. The answer comes to the owner's function as `Note::Answer` with the id that the caller chose; name it in `enum Answer`.
+  Questions about the game that several windows ask are in `sim/game_queries.h`.
+- **Open** a window with `window_ports().open(Window::..., number)`, fill it, then `menu().show(number)`. The function that fills a page is
+  still called through `WindowPorts::fill()` until it is native; then call it there directly and remove its address from `src/port/views.cpp`.
+- **Test** with `tests/port/views.h`. `same_events()` opens the window in both copies and sends it every note for every element, with the values that
+  the element can send; add the answers it understands. After every event the state of the window, the game's windows and the sounds are written down, so
+  a failure names the first event that did something else. `same()` runs any other script, such as filling a page in different states of the game.
+
+```cpp
+TEST_F(ViewCompare, Message) {
+    start("third-quarter.piz");
+    same_events(Window::Message, [] { method(0x482b70, 5, words("Title"), words("Text"), 0); }, {{kHelpWasRead, gui::Note::Answer, 1}});
+}
+```
+
+The test sends each event to a window that the earlier events have changed. When a handler depends on a state that no event reaches, run it again after
+setting that state. Work that belongs to another part and cannot run in a copy (files, other threads, a network) is replaced by a recorder, in both copies.
+
 ## Proof
 
 `compare(original, native)` starts two copies of the whole running game from the same state, runs one function in each and compares results and
@@ -54,7 +84,7 @@ numbers. Functions with random draws need many runs with different seeds. A test
 
 `compare()` does not notice a wrong number of argument bytes; `compare_installed` checks that for all replaced functions. Before a comparison in a running
 game, take the locks of the game (`tests/port/installed.h`, `map_objects.h`), or a copy may wait for ever for a lock that another thread held.
-Fields that the original never sets are found by `unset_fields()`.
+Fields that the original never sets are found and ignored with `CompareOptions::unset`, in the same frozen copy of the game that is then compared.
 
 Ignoring memory needs a reason in the test. Functions that post to other threads or call the system may need a recorder
 (`Compare::replace`). A function counts as **proven** only if such a test ran it. "Read from the machine code" is a

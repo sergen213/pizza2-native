@@ -77,7 +77,7 @@ struct Person : Object {
     static constexpr int32_t kTimeZones = 8;                    // of three hours each
     Ptr<Building>& plan(int32_t zone) { return field<Ptr<Building>>(0xd4 + size_t(zone) * 4); }
     Ptr<Building>& pizzeria() { return field<Ptr<Building>>(0xf4); } // where he is or goes
-    Ptr<Node>& destination() { return field<Ptr<Node>>(0xf8); }
+    Ptr<Node>& destination() { return field<Ptr<Node>>(0xf8); }  // of the footpaths
     Ptr<Building>& building() { return field<Ptr<Building>>(0xfc); }
     Ptr<Building>& assignment() { return field<Ptr<Building>>(0x100); }
     uint8_t& waits_for_shift() { return field<uint8_t>(0x104); } // in a building

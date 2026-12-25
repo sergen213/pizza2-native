@@ -7,6 +7,7 @@
 #include "live_game.h"
 #include <cstring>
 #include <functional>
+#include <optional>
 #include <gtest/gtest.h>
 #include <string>
 #include <unistd.h>
@@ -18,23 +19,23 @@ struct Comparison {
     enum class Outcome { Equal, Different, OriginalFailed, NativeFailed, NoStart } outcome = Outcome::NoStart;
     uint32_t original_result = 0, native_result = 0;
     size_t different_bytes = 0;
+    size_t unset_fields = 0;                        // that were ignored because of CompareOptions::unset
     std::vector<Difference> differences;            // the first ones, by dword
     explicit operator bool() const { return outcome == Outcome::Equal; }
 };
 std::ostream& operator<<(std::ostream&, const Comparison&);
+struct InnerFunction { guest::addr at; uint32_t arg_bytes, prologue_bytes; }; // a method with stack arguments; see guest::hook
 struct CompareOptions {
     std::vector<std::pair<guest::addr, uint32_t>> ignore;  // address, bytes; only with a stated reason
     int timeout_ms = 20'000;
+    // Fields that the original never sets keep whatever lay on the caller's stack before. With this they are found and ignored: the original
+    // runs against itself, called from other stack depths over other leftovers. Functions that the original calls and that have the same
+    // habit are named here; the leftovers before each of their calls change too. An empty list: only the function itself.
+    std::optional<std::vector<InnerFunction>> unset{};
 };
 // Call it on a guest thread. The time does not move in the copies. The calling thread's stack is not compared.
 // Everything the functions do stays in the copies, except files.
 Comparison compare(const std::function<uint32_t()>& original, const std::function<uint32_t()>& native, const CompareOptions& = {});
-
-// Fields that the original never sets keep whatever lay on the caller's stack before. This finds them: it runs the original against itself,
-// called from other stack depths over other leftovers, and returns what changed. Pass the result as CompareOptions::ignore.
-// Functions that the original calls and that have the same habit are named in inner; the leftovers before each of their calls change too.
-struct InnerFunction { guest::addr at; uint32_t arg_bytes, prologue_bytes; }; // a method with stack arguments; see guest::hook
-std::vector<std::pair<guest::addr, uint32_t>> unset_fields(const std::function<uint32_t()>& original, const std::vector<InnerFunction>& inner = {});
 
 // Making a slider writes C:\test.spr, a leftover of the authors that the native code does not have. This takes it out of the original.
 inline void skip_test_sprite() {

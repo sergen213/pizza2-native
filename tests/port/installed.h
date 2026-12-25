@@ -24,6 +24,7 @@ public:
         ports_ = &ports;
         const std::vector<uint8_t> before(guest::ptr<uint8_t>(kCode), guest::ptr<uint8_t>(kCodeEnd));
         install();
+        sim::set_map_ports(ports);                  // a part may have set its own
         for (guest::addr a = kCode; a < kCodeEnd; ++a) {
             const uint8_t old = before[a - kCode], now = guest::ref<uint8_t>(a);
             if (old == now) continue;

@@ -148,15 +148,10 @@ TEST_F(ScreenPartsCompare, Portraits) {
                 hash.add_bytes(ptr(ref<addr>(sprite + 0x2c)), size_t(ref<int16_t>(sprite + 6)) * size_t(ref<int16_t>(sprite + 8)));
                 return hash.value();
             };
-            // The original leaves fields of the new picture unset. Other threads of the game use the heap between these two steps; when the
-            // picture has moved because of that, both are done again.
-            Comparison c;
-            for (int attempt = 0; attempt < 5 && !c; ++attempt) {
-                CompareOptions o;
-                o.ignore = unset_fields(run, {{0x5317b0, 0x14, 7}, {0x531850, 0x10, 6}});
-                EXPECT_LE(o.ignore.size(), 2u * 16) << "one picture, with two patterns";
-                c = native.compare(run, o);
-            }
+            CompareOptions o;                               // the original leaves fields of the new picture unset
+            o.unset = {{0x5317b0, 0x14, 7}, {0x531850, 0x10, 6}};
+            const Comparison c = native.compare(run, o);
+            EXPECT_LE(c.unset_fields, 16u) << "one picture";
             EXPECT_TRUE(c) << first << ": " << c;
         }
     });

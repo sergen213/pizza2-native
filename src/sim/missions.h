@@ -78,7 +78,7 @@ struct Missions : Object {
     int32_t& giver() { return field<int32_t>(0x58); }
     int32_t& hours_to_offer() { return field<int32_t>(0x5c); }                  // the next one
     uint8_t& accepted() { return field<uint8_t>(0x60); }
-    int32_t& letter() { return field<int32_t>(0x64); }                          // id
+    int32_t& letter() { return field<int32_t>(0x64); }                          // position among the messages, or id
     List& counted() { return field<List>(0x68); }                               // guests, deliveries and so on; or the building where it has to happen
     int32_t& amount() { return field<int32_t>(0x84); }                          // that is asked for
     int32_t* rewards() { return &field<int32_t>(0x88); }                        // [kEffects], by Reward. Most are counters: how often it may still happen, or how strong it is

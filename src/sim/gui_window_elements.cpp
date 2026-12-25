@@ -199,6 +199,11 @@ bool Window::centre(int32_t id, int32_t y) {
     if (e) e->move((e->area.left - e->area.right - inside.left + inside.right) / 2, y);
     return e;
 }
+void Window::set_range(int32_t id, int32_t first, int32_t last, bool reversed) {
+    tell(id, Kind::Slider, Message::SetFirst, first);
+    tell(id, Kind::Slider, Message::SetLast, last);
+    tell(id, Kind::Slider, Message::SetReversed, (last > first) == reversed);
+}
 bool Window::position(int32_t id, int32_t& x, int32_t& y) const {
     const Element* const e = find(id);
     if (!e) return false;

@@ -83,7 +83,7 @@ void Goals::create() {
     std::fill_n(&progress(0), kKinds, 0);
     special() = city.special;
     is_over() = free_game ? -1 : city.special - 1;
-    field_d4() = free_game ? 11 : city.special == 1 ? 0 : 12;
+    tutorial_step() = free_game ? kTutorialEnd + 1 : city.special == 1 ? 0 : kTutorialEnd + 2;
     is_won() = 0;
 }
 void Goals::create(Reader& r) {
@@ -98,7 +98,7 @@ void Goals::load(Reader& r) {
     r.get(special());
     r.get(is_won());
     r.get(is_over());
-    r.get(field_d4());
+    r.get(tutorial_step());
 }
 void Goals::save(Writer& w) {
     w.write(&kind(0), kActive * 4);
@@ -108,7 +108,7 @@ void Goals::save(Writer& w) {
     w.put(special());
     w.put(is_won());
     w.put(is_over());
-    w.put(field_d4());
+    w.put(tutorial_step());
 }
 
 bool Goals::is_wanted(int32_t of_kind) { return std::find(&kind(0), &kind(0) + kActive, of_kind) != &kind(0) + kActive; }

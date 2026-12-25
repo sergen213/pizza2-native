@@ -185,7 +185,7 @@ TEST_P(GameTest, HousesThatAreGivenUp) {
                     r->pending_change() = change;
                     g.view() = view;
                     g.shown_restaurant() = shown ? r : nullptr;
-                    g.info_page() = page;
+                    g.page_state() = page;
                 };
                 test.compare(steps, prepare);
             }
@@ -272,7 +272,8 @@ TEST_P(GameTest, SavedGame) {
         // Some objects keep a field that nobody sets when they are loaded. There are few of them.
         const auto compare_loading = [&](const std::vector<Step>& steps, const std::function<void()>& prepare) {
             const GameStandsStill between_both;
-            CompareOptions options = test.without_unset_fields(steps, prepare, {});
+            CompareOptions options;
+            options.unset.emplace();
             EXPECT_LE(options.ignore.size(), 40u);
             options.ignore.insert(options.ignore.end(), kRatesMenus.ignore.begin(), kRatesMenus.ignore.end());
             test.compare(steps, prepare, options);

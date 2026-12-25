@@ -45,7 +45,8 @@ struct Goals : Object {
     int32_t& special() { return field<int32_t>(0xc8); }         // the city's rule
     uint8_t& is_won() { return field<uint8_t>(0xcc); }
     int32_t& is_over() { return field<int32_t>(0xd0); }         // 0 only in the city whose rule is 1
-    int32_t& field_d4() { return field<int32_t>(0xd4); }        // not understood: 0 in that city, 11 in free games, else 12
+    static constexpr int32_t kTutorialEnd = 10;
+    int32_t& tutorial_step() { return field<int32_t>(0xd4); }   // begins at 0 in that city; kTutorialEnd or more: over, or never begun
 
     void create();                                              // from the city's file, or from what the player chose
     void create(Reader&);

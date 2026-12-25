@@ -78,16 +78,6 @@ public:
         munmap(seen, bytes);
         guest::free(results);
     }
-    // Without the fields that the original demonstrably never sets: see unset_fields().
-    CompareOptions without_unset_fields(const std::vector<Step>& steps, const std::function<void()>& prepare, const std::vector<InnerFunction>& inner) const {
-        const GameStandsStill lock;
-        return {.ignore = unset_fields([&] {
-            GameStandsStill::forget_other_threads();
-            if (prepare) prepare();
-            for (const Step& s : steps) { uint32_t result[2]; run(s, result); }
-            return 0u;
-        }, inner)};
-    }
     // A question that always got the same answer proves little.
     void expect_different_answers(std::initializer_list<guest::addr> except = {}) const {
         for (const auto& [function, answers] : answers_) {

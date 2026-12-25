@@ -42,10 +42,10 @@ void Game::remove_restaurant(Restaurant& r) {
             ports.notify(GamePorts::Notice::RestaurantGone);
         }
     }
-    if (std::ranges::contains(kPagesAboutRestaurants, info_page()) && view() < RestaurantView) {
+    if (std::ranges::contains(kPagesAboutRestaurants, page_state()) && view() < RestaurantView) {
         ports.close_info_window();
-        last_page(view()) = page(view());
-        page(view()) = kFirstPage;
+        last_page_number(view()) = page_number(view());
+        page_number(view()) = kFirstPage;
         ports.open_page();
     }
     {
