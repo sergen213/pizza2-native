@@ -38,10 +38,6 @@ The bytes overstate the window layouts: they are 58 % of the rewritten code, but
 (their handlers), missions, people, companies, the start of the program and its main loops. The 194 placeholder texts of the layouts are read
 from the user's program.
 
-**Open failures** since the window system and drawing were put together: `SpriteCompare.InnerFunctions`,
-`MirrorCompare.SeesEverythingNativeCodeDraws` (11 differences, 8 allowed) and `widescreen.live` (in the campaign's introduction at 1066 pixels a
-button does not react). Being repaired on `port/seams`.
-
 Not compared: the clock's message once per real minute, which starts automatic saves, and its exact waiting times. The live test
 `SpeedScalesTheClockExactly` checks the speed of the running clock.
 
