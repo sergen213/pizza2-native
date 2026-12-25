@@ -135,6 +135,11 @@ void fill_branch_staff(gui::Window& w, bool of_chosen_person, bool speaks) {
         w.set_text(kRestaurantName, r->name());
     }
     if (r) s.restaurant = r->number();
+    // After the hour in which the restaurant was lost, or when the user looks at one of somebody else, the original crashes.
+    if (!r || !s.company->restaurants().at<Restaurant>(s.restaurant)) {
+        show_empty_plan(w);
+        return;
+    }
     const int32_t count = r->count_staff(kAll);
     for (const int32_t id : {1103, 1104, 1324, 1326, 1325, 1319, 1322, 1320, 1321, 1105, 1151}) w.show(id, count > 0);
     show_treatment_price(w, g);
