@@ -3,11 +3,11 @@
 #include <iterator>
 #include <numeric>
 #include "sim/ad_campaign.h"
-#include "sim/advertising.h"
 #include "sim/building.h"
 #include "sim/company.h"
 #include "sim/game.h"
 #include "sim/host.h"
+#include "sim/influence.h"
 #include "sim/new_list.h"
 #include "sim/recipe.h"
 #include "sim/rival_ports.h"
@@ -40,7 +40,7 @@ bool Rivals::bribe_mayor(int32_t player) {
         return false;
     }
     if (city.best_sponsor() == company) return true;
-    if (now + kStep > limit || !ports.pay(*r.company(), CompanyExpense::Mayor, float(kStep), true)) return false;
+    if (now + kStep > limit || !ports.pay(*r.company(), Expense::MayorDonation, float(kStep), true)) return false;
     city.donate_to_mayor(company, uint32_t(now + kStep));
     return true;
 }
@@ -177,7 +177,7 @@ Outcome Rivals::invent_missing_recipe(int32_t player) {
     Recipe* const r = invent(c, c.number(), group, game().current_city());
     r->target_group() = group;
     c.recipes().add(r);
-    ports.pay(c, CompanyExpense::Planning, kPrice, false);
+    ports.pay(c, Expense::Planning, kPrice, false);
     return Outcome::GoOn;
 }
 
@@ -281,8 +281,8 @@ void Rivals::work_hour(Restaurant& r) {
     SlotReport day[kSlots];
     r.copy_reports(day);
     if (!rival_of(c).is_computer()) {           // the user can buy the same service
-        if (r.computer_plans() & Restaurant::kPlansStaff) { plan_shifts(r, day); ports.pay(c, CompanyExpense::Planning, kStaffPrice, false); }
-        if (r.computer_plans() & Restaurant::kPlansPrices) { set_prices(r); ports.pay(c, CompanyExpense::Planning, kPricesPrice, false); }
+        if (r.computer_plans() & Restaurant::kPlansStaff) { plan_shifts(r, day); ports.pay(c, Expense::Planning, kStaffPrice, false); }
+        if (r.computer_plans() & Restaurant::kPlansPrices) { set_prices(r); ports.pay(c, Expense::Planning, kPricesPrice, false); }
         r.forget_reports();
         return;
     }
@@ -433,7 +433,7 @@ bool Rivals::put_up_poster(int32_t player, Building& wall, int32_t restaurant) {
         if (wall.company() != g.own_player_company()) return false;
         Company& owner = *g.company_or_none(wall.company());
         AdCampaign& old = *ports.poster_on(owner, wall);
-        if (!ports.pay(c, CompanyExpense::Crime, float(old.daily_cost() * kTimes), true)) return false;
+        if (!ports.pay(c, Expense::Crime, float(old.daily_cost() * kTimes), true)) return false;
         change_anger(player, kAnger);
         ports.stop(owner, old);
     }
@@ -446,7 +446,7 @@ bool Rivals::put_up_poster(int32_t player, Building& wall, int32_t restaurant) {
         a->restaurant() = restaurant;
     }
     improve_advertising(player, *a);
-    Advertising* const signs = wall.advertising().get();
+    Influence* const signs = wall.influence().get();
     a->daily_cost() = kPoster;
     ports.set_running(*a, true, rival(player).company_number());
     c.campaigns().add(a);                     // a second time when it was there already

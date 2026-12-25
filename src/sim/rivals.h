@@ -98,11 +98,19 @@ struct Rivals : Object {
     uint32_t& thread() { return field<uint32_t>(0x10); }
     int32_t& position() { return field<int32_t>(0x14); }        // in the thread's work, for error messages
     int32_t& stop_wanted() { return field<int32_t>(0x18); }
+    Ptr<Object>& drawing() { return field<Ptr<Object>>(0x1c); } // the thread's own access to the display
+    void* section() { return &field<uint32_t>(0x20); }
     int32_t& is_thinking() { return field<int32_t>(0x38); }
     Rival& rival(int32_t player) { return field<Rival>(0x3c + size_t(player) * Rival::kBytes); }
     Rival& rival_of(Company&);
 
-    // --- Life of the object, and the thread: rivals.cpp
+    // --- Beginning and end: rivals_life.cpp
+    void construct();                                           // starts the thread
+    void destruct();                                            // waits until the thread has ended, but not for ever
+    void load(Reader&);
+    void save(Writer&);
+
+    // --- The thread: rivals.cpp
     void start_game();
     void find_companies();                                      // after loading
     void sleep_at_start();
@@ -218,4 +226,18 @@ struct Rivals : Object {
     bool send_gangster(Company&, Building& headquarters);
     bool send_thug(Company&, Restaurant&);
 };
+
+class RivalsLifePorts {
+public:
+    virtual Object* open_drawing() = 0;
+    virtual void close_drawing(Object&) = 0;
+    virtual void create_section(void*) = 0;
+    virtual void destroy_section(void*) = 0;
+    virtual void start_thread(Rivals&) = 0;
+    virtual void sleep(uint32_t ms) = 0;
+    virtual void thread_hangs(int32_t position) = 0;            // for the log
+protected:
+    ~RivalsLifePorts() = default;
+};
+void set_rivals_life_ports(RivalsLifePorts&);
 } // namespace pc2::sim
