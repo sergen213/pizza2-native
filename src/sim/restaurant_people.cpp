@@ -275,7 +275,7 @@ void Restaurant::update_company_sign() {
 }
 void Restaurant::rename(const char* text) {
     std::strcpy(name(), text);
-    ports().name_changed(*building());
+    building()->show_on_small_map();
 }
 
 void Restaurant::forget_rivals() {

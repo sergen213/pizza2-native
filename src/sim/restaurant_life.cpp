@@ -105,7 +105,7 @@ void Restaurant::destroy() {
     ports().destroy(map().get());
     for (List* const l : {&furniture(), &accounts()}) for (int i = 0; i < l->count; ++i) ports().destroy(l->at<Object>(i));
     for (List* const l : {&served(), &stocks()}) for (int i = 0; i < l->count; ++i) host().release(l->at<void>(i));
-    ports().building_is_free(*building());
+    building()->remove_from_small_map();
     forget_rivals();
     for (List* const l : {&litter(), &served(), &stocks(), &replacements(), &meals(), &orders(), &furniture(), &staff(), &accounts()}) l->destroy();
 }

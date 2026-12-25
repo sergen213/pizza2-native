@@ -87,7 +87,6 @@ struct Ports final : sim::RestaurantPorts {
     sim::Account* company_account(sim::Company& c, int day) override { return ptr<sim::Account>(thiscall(0x4ddce0, at(&c), {uint32_t(day)})); }
     sim::Account* create_account(int day, int year) override { return ptr<sim::Account>(thiscall(0x4010f0, at(sim::host().allocate(sim::Account::kBytes)), {uint32_t(day), uint32_t(year)})); }
     sim::List* find_rivals(sim::City& c, sim::Building& b) override { return ptr<sim::List>(thiscall(0x4dd130, at(&c), {at(&b)})); }
-    void name_changed(sim::Building& b) override { thiscall(0x4d2600, at(&b)); }
 
     void draw_floor_plan(sim::Map& map, sim::FloorPlan& plan) override {
         const StackMemory copy(sizeof plan);    // the native stack is out of reach for original code
@@ -119,12 +118,6 @@ struct Ports final : sim::RestaurantPorts {
         return type;
     }
     double furniture_price(sim::FurnitureType& t, sim::Player& p) override { thiscall(0x4e4060, at(&t), {at(&p)}); return take_float(); }
-    int furniture_value(sim::Furniture& f, sim::Player& p) override {
-        const StackMemory value(4);
-        thiscall(0x4e5f40, at(&f), {at(&p), value.at()});
-        return ref<int32_t>(value.at());
-    }
-
     void load_floor(sim::Map& m, const char* file) override {
         const StackMemory name(128);
         std::strncpy(ptr<char>(name.at()), file, 127)[127] = 0;
@@ -143,7 +136,6 @@ struct Ports final : sim::RestaurantPorts {
     sim::Advertising* construct_advertising(void* memory, int size, int company) override { return ptr<sim::Advertising>(thiscall(0x4e42f0, at(memory), {uint32_t(size), uint32_t(company)})); }
     void renew_advertising(sim::Advertising& r, int size, int company) override { resize_advertising(r, size); thiscall(0x4e4760, at(&r), {uint32_t(company)}); }
     void resize_advertising(sim::Advertising& r, int size) override { thiscall(0x4e43a0, at(&r), {uint32_t(size)}); }
-    void building_is_free(sim::Building& b) override { thiscall(0x4d28b0, at(&b)); }
     sim::Account* load_account(void* memory, sim::Reader& r) override { return ptr<sim::Account>(thiscall(0x401000, at(memory), {static_cast<FileReader&>(r).stream()})); }
     void save_account(sim::Account& a, sim::Writer& w) override { thiscall(0x401200, at(&a), {static_cast<FileWriter&>(w).stream()}); }
 

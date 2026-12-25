@@ -1,5 +1,6 @@
-#include "compare.h"
+#include "installed.h"
 #include "port/windows.h"
+#include "sim/city.h"
 
 using namespace pc2;
 using namespace pc2::live;
@@ -22,6 +23,7 @@ TEST_F(WindowCompare, EveryWindowIsTheSame) {
         const guest::addr number = guest::alloc(4);
         size_t unset = 0;
         for (const port::WindowFunction& f : port::window_functions()) {
+            if (f.window == sim::Window::HeadquartersScreen) continue;  // only exists in a running game
             const auto original = [&] { return guest::call(f.builder, {number}); };
             CompareOptions options;
             options.ignore = unset_fields(original, {kPicture});
@@ -32,5 +34,45 @@ TEST_F(WindowCompare, EveryWindowIsTheSame) {
             EXPECT_LE(options.ignore.size(), 100 + 40 * pictures(sim::layout_of(f.window))) << "too much is unset to prove anything, window " << int(f.window);
         }
         std::cout << unset << " fields ignored\n";
+    });
+}
+
+// Two windows show pictures of a town: the one that is played, or the one of the mission.
+TEST_F(WindowCompare, WindowsOfEveryTown) {
+    ASSERT_NO_FATAL_FAILURE(load("third-quarter.piz"));
+    on_guest([] {
+        skip_test_sprite();
+        using guest::ref;
+        const sim::Locked windows(ref<sim::Lock>(ref<guest::addr>(ref<guest::addr>(0x57c5e0) + 0x1c8))), figures(sim::game().figures_lock()), drawing(sim::game().drawing_lock()), lists(sim::host().list_lock());
+        const guest::addr number = guest::alloc(4), name = guest::alloc(16);
+        const auto check = [&](sim::Window w, const char* town) {
+            const port::WindowFunction& f = port::window_functions()[size_t(w)];
+            const auto original = [&] { return guest::call(f.builder, {number}); };
+            CompareOptions options;
+            options.ignore = unset_fields(original, {kPicture});
+            const Comparison c = compare(original, [&] { return port::build_window(f.window, ref<uint32_t>(number)); }, options);
+            EXPECT_TRUE(c) << town << ", window " << int(w) << ": " << c;
+            EXPECT_GT(c.original_result, 0x10000u) << town;
+            EXPECT_LE(options.ignore.size(), 100 + 40 * pictures(sim::layout_of(w)));
+        };
+        constexpr const char* kTowns[] = {"ber", "lon", "mad", "mos", "par", "rio", "rom", "syd", "tok", "yor"};
+        char* const played = sim::game().played_city().file().short_name;
+        const std::string before = played;
+        for (const char* town : kTowns) {
+            std::strcpy(played, town);                  // the window only looks at the name
+            check(sim::Window::HeadquartersScreen, town);
+        }
+        std::strcpy(played, before.c_str());
+        auto& towns = ref<sim::List>(0x57c590);
+        auto& mission = ref<int32_t>(0x57bb40);
+        const int32_t mission_before = mission;
+        for (const char* town : kTowns) {
+            std::strcpy(guest::ptr<char>(name), town);
+            const int32_t id = guest::thiscall(0x4014b0, 0x57c590, {name});
+            mission = id;
+            check(sim::Window::MissionBriefing, town);
+            towns.remove(id);
+        }
+        mission = mission_before;
     });
 }

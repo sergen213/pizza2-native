@@ -86,8 +86,6 @@ static_assert(offsetof(Archives, count) == 0x1684 && offsetof(Archives, open_fil
 
 class ArchivePorts {
 public:
-    virtual void create_lock(Lock&) = 0;
-    virtual void destroy_lock(Lock&) = 0;
     // The C library's files. 0: cannot be opened.
     virtual uint32_t open(const char* path) = 0;
     virtual void close(uint32_t file) = 0;

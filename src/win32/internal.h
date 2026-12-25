@@ -26,6 +26,8 @@ void shutdown_audio();
 void flush_registry();
 
 uint32_t now_ms();          // timeGetTime
+void create_critical_section(void* section);
+void destroy_critical_section(void* section);
 void enter_critical_section(void* section); // for native game code that shares locks with original code
 void leave_critical_section(void* section);
 

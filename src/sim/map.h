@@ -179,6 +179,11 @@ struct Map : Object {
     void put_sprite(Cell&, int32_t sprite, int32_t layer); // -1 = the layer where the sprite belongs
     void set_ghost(const Cell&);
     bool move_view(int32_t x, int32_t y);           // only wanted_view; true when it changed
+    Point corner_of_view(Point middle);             // where the view has to be to show this in its middle
+    // The cells in two corners of an area on the map, for drawing: the walk begins and ends there. The first one may make the area smaller,
+    // until its corner lies on a cell. The wide view replaces both, because they need cells that exist only near the buildings.
+    void left_corner(Rect& area, int32_t& column, int32_t& row);
+    void right_corner(const Rect& area, int32_t& column, int32_t& row);
     void set_view_margins();
     void set_cell_sizes();
     void find_view_limits(Size view, Size view_cells); // view_min and view_max, and moves the view between them

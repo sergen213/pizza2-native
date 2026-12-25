@@ -43,6 +43,26 @@ protected:
 };
 } // namespace
 
+TEST_F(SystemCompare, Locks) {
+    on_guest([&] {
+        const Installed native(install);
+        const addr lock = buffer, name = text("a name", 0x100);
+        for (const addr n : {addr(0), name}) {
+            const Comparison c = native.compare([&] {
+                std::memset(ptr(lock), 0x5a, sizeof(sim::Lock));
+                Hash h;
+                h.add(thiscall(0x401280, lock, {n}));
+                for (int i = 0; i < 3; ++i) thiscall(0x401320, lock);
+                h.add_bytes(ptr(lock), sizeof(sim::Lock));
+                for (int i = 0; i < 3; ++i) thiscall(0x401340, lock);
+                ref<uint32_t>(lock) = 0;
+                thiscall(0x401300, lock);
+                return h.value();
+            });
+            EXPECT_TRUE(c) << c;
+        }
+    });
+}
 TEST_F(SystemCompare, Files) {
     on_guest([&] {
         const Installed native(install);

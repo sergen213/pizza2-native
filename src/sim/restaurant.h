@@ -409,7 +409,6 @@ public:
     virtual Account* company_account(Company&, int day) = 0;
     virtual Account* create_account(int day, int year) = 0;
     virtual List* find_rivals(City&, Building&) = 0;
-    virtual void name_changed(Building&) = 0;
 
     // Maps and furniture
     virtual void draw_floor_plan(Map&, FloorPlan&) = 0;         // the plan has to be empty
@@ -421,7 +420,6 @@ public:
     virtual Node* random_node(Map&) = 0;
     virtual FurnitureType* furniture_type(FurnitureKind, int style, int grade, int32_t& number) = 0;
     virtual double furniture_price(FurnitureType&, Player&) = 0;
-    virtual int furniture_value(Furniture&, Player&) = 0;       // when it is sold
 
     virtual void load_floor(Map&, const char* file) = 0;
     virtual void show_map(Map*) = 0;                            // nullptr: none
@@ -434,7 +432,6 @@ public:
     virtual Advertising* construct_advertising(void* memory, int size, int company) = 0;
     virtual void renew_advertising(Advertising&, int size, int company) = 0;
     virtual void resize_advertising(Advertising&, int size) = 0;
-    virtual void building_is_free(Building&) = 0;
     virtual Account* load_account(void* memory, Reader&) = 0;
     virtual void save_account(Account&, Writer&) = 0;
 

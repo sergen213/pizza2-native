@@ -21,12 +21,8 @@ constexpr uint32_t kFailed = uint32_t(-1);
 uint32_t import(addr slot, std::initializer_list<uint32_t> args) { return call(ref<addr>(slot), args); }
 template <class T> uint32_t at(T& object) { return to_guest(&object); }
 uint32_t text_at(const char* text) { return to_guest(std::strcpy(&scratch<char>(), text)); }
-void create_original_lock(sim::Lock& l) { thiscall(0x401280, at(l), {0}); }
-void destroy_original_lock(sim::Lock& l) { thiscall(0x401300, at(l)); }
 
 struct ArchiveAdapter final : sim::ArchivePorts {
-    void create_lock(sim::Lock& l) override { create_original_lock(l); }
-    void destroy_lock(sim::Lock& l) override { destroy_original_lock(l); }
     uint32_t open(const char* path) override { return call(0x54dfe0, {text_at(path), kReadBinary}); }
     void close(uint32_t file) override { call(0x54dee4, {file}); }
     void seek(uint32_t file, uint32_t position) override { call(0x54ede0, {file, position, 0}); }
@@ -53,8 +49,6 @@ struct ArchiveAdapter final : sim::ArchivePorts {
 } g_archives;
 
 struct TimerAdapter final : sim::TimerPorts {
-    void create_lock(sim::Lock& l) override { create_original_lock(l); }
-    void destroy_lock(sim::Lock& l) override { destroy_original_lock(l); }
     uint32_t create_event() override { return import(kCreateEvent, {0, 0, 0, kTimerEventName}); }
     void set_event(uint32_t event) override { import(kSetEvent, {event}); }
     void close_event(uint32_t event) override { import(kCloseHandle, {event}); }
@@ -71,6 +65,13 @@ sim::Timers& timers(const Call& c) { return ref<sim::Timers>(c.r.ecx); }
 sim::ListEntry& entry(const Call& c) { return ref<sim::ListEntry>(c.r.ecx); }
 
 constexpr Replacement kFunctions[] = {
+    {0x401280, "create lock", {0x53, 0x8b, 0xd9, 0x55, 0x56}, [](Call& c) {
+        auto& l = ref<sim::Lock>(c.r.ecx);
+        if (c.args[0]) l.create(ptr<char>(c.args[0]));
+        else l.create();
+        c.r.eax = c.r.ecx;
+    }, 4, true},
+    native<&sim::Lock::destroy>(0x401300, "destroy lock", {0xc7, 0x01, 0xe8, 0xc2, 0x55}),
     {0x401970, "create archives", {0x53, 0x55, 0x8b, 0xe9, 0x56}, [](Call& c) { archives(c).create(); c.r.eax = c.r.ecx; }, 0, true},
     native<&sim::Archives::destroy>(0x401a20, "destroy archives", {0x6a, 0xff, 0x68, 0x2e, 0x7c}),
     native<&sim::Archives::add_file>(0x401af0, "add archive", {0x83, 0xec, 0x70, 0x53, 0x55}),

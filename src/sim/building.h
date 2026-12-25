@@ -5,6 +5,7 @@
 #include "sim/stream.h"
 
 namespace pc2::sim {
+namespace gui { struct MenuSystem; }
 struct Advertising;
 struct City;
 struct Company;
@@ -32,6 +33,7 @@ struct Building : Object {
     static constexpr uint32_t kBytes = 0x9c;
     BuildingType& type() { return field<BuildingType>(0x04); }
     int32_t& company() { return field<int32_t>(0x08); }             // number of the owner or -1
+    static constexpr int32_t kNoTarget = 19101910;                  // as station(): it cannot be clicked
     int32_t& station() { return field<int32_t>(0x0c); }             // police: number of the station; of any other building a mark or -1
     Rect& area() { return field<Rect>(0x10); }                      // of the picture, on the map
     int32_t& sprite() { return field<int32_t>(0x20); }
@@ -100,6 +102,11 @@ struct Building : Object {
     void hide_signs(Map&, int32_t signs);
     bool has_signs(Map&, int32_t signs);
     void set_phone_progress(Map&, uint8_t);
+
+    // The symbol on the small map of the city, for buildings of companies, the police, the jail and the administration (small_map.cpp).
+    // Nothing happens while that map is not open.
+    void show_on_small_map();                                       // as it is now, in the place of the one before
+    void remove_from_small_map();
 private:
     Cell* cell(Map& m) { return m.cell(place()); }
 };
@@ -117,7 +124,7 @@ public:
     virtual Rect cell_area(Map&, Cell&) = 0;                        // in the view
     virtual Rect visible_part(Map&) = 0;                            // of the map
     virtual void show_place(Map&, int32_t x, int32_t y) = 0;
-    virtual void update_label(Building&) = 0;
+    virtual gui::MenuSystem& menu() = 0;
     virtual bool is_gone(Person*) = 0;
     virtual void set_bubble(Person&, Bubble) = 0;
     virtual void end_search(Person&) = 0;
@@ -128,4 +135,5 @@ protected:
     ~BuildingPorts() = default;
 };
 void set_building_ports(BuildingPorts&);
+BuildingPorts& building_ports();
 } // namespace pc2::sim

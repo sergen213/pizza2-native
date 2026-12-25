@@ -30,6 +30,7 @@ void load_list(Reader& r, List& list) {
 Rect moved(const Rect& r, int32_t x, int32_t y) { return {r.left + x, r.top + y, r.right + x, r.bottom + y}; }
 } // namespace
 void set_building_ports(BuildingPorts& p) { g_ports = &p; }
+BuildingPorts& building_ports() { return *g_ports; }
 
 void Building::create() {
     vtable() = host().vtable(Class::Building);
@@ -125,7 +126,7 @@ void Building::change_to(BuildingType new_type, int32_t new_sprite) {
         if (type() == BuildingType::Restaurant) show_sign(true);
         set_area(*m, c);
     }
-    g_ports->update_label(*this);
+    show_on_small_map();
 }
 bool Building::is_inside_city() {
     constexpr int32_t kTolerance = 35;

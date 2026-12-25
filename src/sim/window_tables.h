@@ -24,5 +24,5 @@ extern const Layout
     kComputerPlayerStatus, kMissionNotFulfilled, kConfirmEndGame, kRequest, kHelpTopic, kChooseFromList, kMissionText,
     kMissionOffer, kMessage, kChooseTown, kPleaseWait, kPleaseWaitWithProgress,
     kCharacterSelection, kStartOptions, kResultCurves, kResultPoints, kFreeGame, kStartLoadGame, kLoadGameScreen,
-    kMissionFailed, kMissionGoals;
+    kMissionFailed, kMissionGoals, kHeadquartersScreen, kMissionBriefing, kStartScreen;
 } // namespace pc2::sim::windows

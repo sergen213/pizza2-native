@@ -67,4 +67,5 @@ struct Sprite : Image {
 private:
     void convert_colours();                         // from the 5 green bits of files
 };
+Sprite* new_sprite(Surface& display, Archives&, const char* file); // on the game's heap; null: no such file
 } // namespace pc2::sim
