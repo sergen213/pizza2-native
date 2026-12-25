@@ -7,9 +7,12 @@
 #include "sim/city.h"
 #include "sim/game_queries.h"
 #include "sim/gui_menu.h"
+#include "sim/portraits.h"
+#include "sim/program.h"
 #include "sim/rivals.h"
 #include "sim/sound.h"
 #include "sim/texts.h"
+#include "sim/view_pages_town.h"
 #include "sim/view_tools.h"
 #include "sim/visits.h"
 #include "sim/window_events.h"
@@ -50,8 +53,8 @@ constexpr int32_t kOfChosenPerson = 0x1d;                   // as Game::page_sta
 auto& state() { return branch_views().staff; }
 Restaurant& restaurant() { return *state().company->restaurants().at<Restaurant>(state().restaurant); }
 Shift* marked_shift() { return restaurant().staff().at<Shift>(state().marked); }
-void show_marked(gui::Window& w) { branch_ports().show_employee(w, *state().company, state().restaurant, state().marked); }
-void show_plan(gui::Window& w, int32_t first) { branch_ports().show_plan(w, first, *state().company, state().restaurant, state().marked); }
+void show_marked(gui::Window& w) { show_employee(w, *state().company, state().restaurant, false, state().marked); }
+void show_plan(gui::Window& w, int32_t first) { show_shifts(w, first, *state().company, state().restaurant, state().marked); }
 void show_treatment_price(gui::Window& w, Game& g) {
     char text[32];
     std::snprintf(text, sizeof text, texts()[84], treatment_price(g).of(kUsualTreatment));
@@ -350,7 +353,7 @@ void show(gui::Window& w) {
     w.set_value(kSpeed, e.speed());
     w.set_value(kMotivation, e.motivation());
     w.set_value(kHealth, e.health());
-    branch_ports().show_face(w, kFace, e);
+    program().portraits->show(address_of(&w), kFace, e);
     int32_t ratings[kGuestGroups];
     rate_employee(e, ratings);
     show_moods(w, kMood, texts()[1671], [&](int32_t group) { return ratings[group]; });

@@ -16,6 +16,7 @@
 #include "sim/game_people.h"
 #include "sim/game_queries.h"
 #include "sim/game_windows.h"
+#include "sim/gui_canvas.h"
 #include "sim/gui_menu.h"
 #include "sim/map.h"
 #include "sim/map_picture.h"
@@ -25,6 +26,8 @@
 #include "sim/restaurant.h"
 #include "sim/settings.h"
 #include "sim/sound.h"
+#include "sim/sprite_library.h"
+#include "sim/surface.h"
 #include "sim/texts.h"
 #include "sim/window_ports.h"
 
@@ -36,7 +39,7 @@ constexpr addr kMenu = 0x57c5e0, kSound = 0x57ba0c, kArchives = 0x57c5d8, kDispl
 addr at(const void* p) { return to_guest(p); }
 Game& self(const Call& c) { return ref<Game>(c.r.ecx); }
 
-addr context_of(gui::Canvas& c) { return thiscall(0x521b10, at(&c)); }
+addr context_of(gui::Canvas& c) { return at(c.context.get()); }
 struct Ports final : WindowPorts {
     gui::MenuSystem& menu() override { return ref<gui::MenuSystem>(ref<addr>(kMenu)); }
     Sound& sound() override { return ref<Sound>(ref<addr>(kSound)); }
@@ -44,204 +47,42 @@ struct Ports final : WindowPorts {
     gui::Window* open(Window w, uint32_t& number) override { return ptr<gui::Window>(build_window(w, number)); }
     void remove(Object* o) override { thiscall(ref<addr>(o->vtable()), at(o), {1}); }
 
-    void fill(Window w, gui::Window& window) override {
-        const addr to = at(&window);
-        switch (w) {
-        case Window::BranchInformation: call(0x491ea0, {to}); break;
-        case Window::BranchStaff: call(0x493110, {to, 0, 0}); break;
-        case Window::BranchFurnishing: call(0x490b00, {to}); break;
-        case Window::BranchMenu: call(0x4962e0, {to, 1}); break;
-        case Window::BranchBalance: call(0x48fad0, {to}); break;
-        case Window::BranchAdvertising: call(0x497180, {to}); break;
-        case Window::BranchDecorator: call(0x492440, {to}); break;
-        case Window::BranchManager: call(0x492b20, {to}); break;
-        case Window::BranchExpansion: fill_branch_expansion(window); break;
-        case Window::UnderConstruction: call(0x4c03c0, {to}); break;
-        case Window::HireStaff: call(0x4951f0, {to, 0}); break;
-        case Window::TownInformation: call(0x4a6c20, {to}); break;
-        case Window::TownCharacters: call(0x4a6990, {to}); break;
-        case Window::ConstructBuilding: call(0x4a5420, {to}); break;
-        case Window::RentBuilding: call(0x4a7180, {to, 1}); break;
-        case Window::TownAims: call(0x4a7c30, {to, 1}); break;
-        case Window::TownBalance: call(0x4a5bb0, {to}); break;
-        case Window::TownAdvertising: call(0x4a81f0, {to}); break;
-        case Window::WarehouseDeliveries: call(0x4c2000, {to}); break;
-        case Window::WarehouseExpansion: call(0x4c16e0, {to}); break;
-        case Window::RivalInformation: call(0x4b83f0, {to, 0}); break;
-        case Window::RivalStaff: call(0x4b8da0, {to}); break;
-        case Window::RivalFurnishing: call(0x4b81e0, {to}); break;
-        case Window::RivalMenu: call(0x4b9a40, {to}); break;
-        case Window::RivalContest: call(0x4b9c90, {to}); break;
-        case Window::RivalAnnoyances: call(0x4b63f0, {to}); break;
-        case Window::RivalAttacks: call(0x4b7a00, {to}); break;
-        case Window::RivalManager: call(0x4b8870, {to}); break;
-        case Window::Syndicate: call(0x4a36d0, {to}); break;
-        case Window::HeadquartersGuards: call(0x4a48b0, {to}); break;
-        case Window::HeadquartersExpansion: call(0x4a2a10, {to}); break;
-        case Window::HeadquartersInformation: call(0x4a3f70, {to}); break;
-        case Window::TownPolice: call(0x4aa690, {to}); break;
-        case Window::TownAdministration: call(0x4aa340, {to}); break;
-        case Window::RecipeBook: call(0x4983f0, {to}); break;
-        case Window::CreateRecipe: call(0x4999f0, {to, 1}); break;
-        case Window::ContestIngredients: call(0x49e940, {to}); break;
-        case Window::MenuCard: call(0x49bd90, {to, 1}); break;
-        case Window::AutomaticRecipes: call(0x49af20, {to}); break;
-        case Window::ContestTask: call(0x49cf90, {to}); break;
-        case Window::CreateContestRecipe: call(0x49d770, {to}); break;
-        case Window::RecipeIngredients: call(0x49e270, {to}); break;
-        case Window::StatisticsBranches: call(0x4ad9a0, {to, 1}); break;
-        case Window::StatisticsStaff: call(0x4b2240, {to}); break;
-        case Window::StatisticsRecipes: call(0x4b3fb0, {to, 1}); break;
-        case Window::StatisticsBalance: call(0x4ab970, {to}); break;
-        case Window::StatisticsCompanies: call(0x4b0090, {to}); break;
-        case Window::GlossaryPersons: call(0x4afd10, {to}); break;
-        case Window::GlossaryHouses: call(0x4aef90, {to}); break;
-        case Window::GlossaryBuildings: call(0x4aeac0, {to}); break;
-        case Window::GlossaryIcons: call(0x4af370, {to}); break;
-        case Window::LoadGame: call(0x4a0a70, {to}); break;
-        case Window::SaveGame: call(0x4a1b00, {to}); break;
-        case Window::SoundOptions: call(0x4a1170, {to}); break;
-        case Window::SelectedCriminal: call(0x4bb760, {to}); break;
-        case Window::WarehouseInformation: call(0x4c0ff0, {to}); break;
-        case Window::SelectedRivalWarehouse: call(0x4be490, {to}); break;
-        case Window::SelectedRivalHeadquarters: call(0x4bd750, {to}); break;
-        case Window::Mayor: call(0x4bb120, {to, 1}); break;
-        case Window::HireCriminals: call(0x4bf980, {to}); break;
-        case Window::PosterAdvertising: call(0x4c3a40, {to}); break;
-        case Window::Stadium: call(0x4c51b0, {to}); break;
-        case Window::WarehouseSupplier: call(0x4c2950, {to}); break;
-        case Window::SelectedFurniture: call(0x4c3070, {to}); break;
-        case Window::SelectedJobSeekingGuard: call(0x4bd340, {to}); break;
-        case Window::SelectedRivalGuard: call(0x4be820, {to, 1}); break;
-        case Window::SelectedGuest: call(0x4c5a60, {to}); break;
-        case Window::CivilServant: call(0x4bade0, {to, 1}); break;
-        case Window::SelectedOwnCriminal: call(0x4befd0, {to}); break;
-        case Window::SelectedPublicBuilding: call(0x4bf4d0, {to}); break;
-        case Window::SelectedOwnGuard: call(0x4c54d0, {to}); break;
-        case Window::SelectedRivalBranch: call(0x4bb650, {to}); break;
-        case Window::WarehouseStock: call(0x4c0b30, {to}); break;
-        case Window::SelectedRivalEmployee: call(0x4bc530, {to, 1}); break;
-        case Window::Pests: call(0x4c5280, {to}); break;
-        case Window::RivalPosterAdvertising: call(0x4c47d0, {to}); break;
-        case Window::SelectedBranch: call(0x4bbfd0, {to}); break;
-        case Window::PoliceStation: call(0x4c4e30, {to}); break;
-        case Window::SelectedEmployee: call(0x493110, {to, 1, 1}); break;
-        case Window::ComputerPlayerStatus: call(0x4c5fc0, {to}); break;
-        case Window::TownScreen: call(0x4a90a0, {to}); break;
-        case Window::RivalScreen: call(0x4ba0d0, {to}); break;
-        case Window::BranchScreen: fill_restaurant_window(window); break;
-        case Window::PizzaEditor: call(0x49f6e0, {to}); break;
-        case Window::StatisticsScreen: call(0x4b5110, {to}); break;
-        case Window::HeadquartersScreen: call(0x4a24a0, {to}); break;
-        case Window::ResultPoints: call(0x4ca880, {to}); break;
-        case Window::ResultCurves: call(0x4c86f0, {to}); break;
-        case Window::MissionFailed: call(0x4ce720, {to}); break;
-        case Window::MissionBriefing: call(0x4cdac0, {to}); break;
-        case Window::LoadGameScreen: call(0x4ce450, {to}); break;
-        case Window::SelectedOven: call(0x4c3610, {to}); break;
-        default: break;                                     // nothing to fill, as in the options of the pictures and of the game
-        }
-    }
-    void mark_tab(int32_t view, gui::Window* tabs) override {
-        constexpr addr kMarks[] = {0x4cec60, 0x4cefe0, 0x4cf380, 0x4cf690, 0x4cfc80, 0x4d0040, 0x4d01c0};  // by view, from 1
-        call(kMarks[view - 1], {at(tabs)});
-    }
-    void mark_rival_tabs(gui::Window* tabs) override { call(0x4cfa20, {at(tabs)}); }
-    void wait_in_failed_mission() override {
-        constexpr addr kIsOpen = 0x56b40c, kSleep = 0x55c08c, kWaitForSingleObject = 0x55c090, kProgramEnds = 0x57c0d8;
-        while (ref<int32_t>(kIsOpen)) {
-            thiscall(0x525a10, ref<addr>(kMenu), {0});
-            call(ref<addr>(kSleep), {1});
-            if (!call(ref<addr>(kWaitForSingleObject), {ref<uint32_t>(kProgramEnds), 0})) return;
-        }
-    }
-    bool campaign_is_won() override { return ref<int32_t>(0x57c5c0) == 2 && ref<int32_t>(0x57bb40) > 9; }
-    void play_ending() override {
-        constexpr uint32_t kToMainMenu = 0x15;
-        for (const char* const film : {"won_s.bik", "credits_s.bik"}) call(0x4ce9d0, {0, at(std::strcpy(&scratch<char>(), film))});
-        ref<uint32_t>(0x56386c) = kToMainMenu;
-    }
-
-    void fill_subject(Window w, gui::Window& window) override {
-        if (w == Window::HireStaff) call(0x4951f0, {at(&window), 1});
-        else fill(w, window);
-    }
-    void take_away_placed_furniture(Map& m) override { thiscall(0x4f58e0, at(&m)); }
     int32_t furniture_button() override { return ref<int32_t>(0x568404); }
 
     int32_t& asked_letter() override { return ref<int32_t>(0x567da0); }
     uint32_t restaurant_end_function() override { return kRestaurantEnds; }
-    void show_inside(Restaurant& r) override { thiscall(0x488de0, at(&game()), {at(&r)}); }
     uint32_t menu_failure_handler() override { return 0x4c63f0; }
-    void follow(Person& p) override { thiscall(0x508070, at(&p)); }
-    void visit(Building& b, bool v) override { call(0x4a9320, {at(&b), v}); }
     FurnitureTool furniture_tool() override { return FurnitureTool(ref<int32_t>(0x56adec)); }
-    void move_furniture(Furniture& f) override { call(0x4c2ed0, {at(&f)}); }
-    void sell_furniture(Furniture& f) override { call(0x4c3000, {at(&f)}); }
     sim::Ptr<gui::Window>& map_window() override { return ref<sim::Ptr<gui::Window>>(0x57c674); }
     Size screen() override { return {ref<int32_t>(0x571958), ref<int32_t>(0x57195c)}; }
-    void add_map_canvas(gui::Window& w) override { thiscall(0x4859c0, at(&game()), {at(&w)}); }
     void create_map_view(gui::Canvas* canvas, int32_t height) override {
         ref<int32_t>(0x580a50) = height;
         const Size view{screen().width << height, screen().height << height};
         ref<Size>(0x571950) = view;
-        thiscall(0x4ea230, ref<addr>(0x57c5cc), {ref<addr>(kDisplay), uint32_t(view.width), uint32_t(view.height), canvas ? context_of(*canvas) : 0, 0, 0});
+        ref<SpriteLibrary>(ref<addr>(0x57c5cc)).create_view(ref<Surface>(ref<addr>(kDisplay)), view.width, view.height, canvas ? ptr<Surface>(context_of(*canvas)) : nullptr, 0, 0);
     }
     int32_t zoom() override { return ref<int32_t>(0x580a50); }
+    Size map_view() override { return {ref<int32_t>(0x571950), ref<int32_t>(0x571954)}; }
+    float& least_daylight() override { return ref<float>(0x57ba00); }
+    int32_t& light() override { return ref<int32_t>(0x585518); }
+
+    // By number: src/game/widescreen.cpp hooks the first four, src/mirror the drawing of the map and of discs.
+    void add_map_canvas(gui::Window& w) override { thiscall(0x4859c0, at(&game()), {at(&w)}); }
+    void set_height(int32_t h) override { thiscall(0x485a80, at(&game()), {uint32_t(h)}); }
+    int32_t greatest_height() override { return int32_t(thiscall(0x485ac0, at(&game()))); }
+    void set_view_limits(Map& m) override { thiscall(0x4ed0a0, at(&m)); }
     void draw_map(Map& m, const Rect& view) override {
         const StackMemory area(sizeof view);
         ref<Rect>(area.at()) = view;
-        thiscall(0x4ef9e0, at(&m), {0, 0, 0, area.at()});   // the first three were for a window of Windows; src/mirror has a hook here
+        thiscall(0x4ef9e0, at(&m), {0, 0, 0, area.at()});   // the first three were for a window of Windows
     }
     void draw_building_site(Object& picture, gui::Canvas& canvas) override { port::draw_building_site(at(&picture), context_of(canvas)); }
-    Object* load_picture(const char* file) override {
-        const StackMemory memory(260);
-        auto* const failed = ptr<uint32_t>(memory.at());
-        char* const name = ptr<char>(memory.at() + 4);
-        std::snprintf(name, 256, "%s", file);
-        *failed = 0;
-        auto* const picture = ptr<Object>(thiscall(0x535fc0, call(0x54e221, {0x11c}), {at(name), ref<addr>(kDisplay), ref<addr>(kArchives), at(failed), 0}));
-        if (!*failed) return picture;
-        remove(picture);
-        return nullptr;
-    }
-    void forget_figures() override { thiscall(0x4e9d90, ref<addr>(0x57c5cc)); }
-    void set_view_limits(Map& m) override { thiscall(0x4ed0a0, at(&m)); }
-    void set_height(int32_t h) override { thiscall(0x485a80, at(&game()), {uint32_t(h)}); }
-    float& least_daylight() override { return ref<float>(0x57ba00); }
-    int32_t& light() override { return ref<int32_t>(0x585518); }
-    void draw_small_picture(gui::Canvas& canvas, Object* picture) override {
-        if (picture) {
-            thiscall(0x53d570, at(picture), {context_of(canvas), 0, 0});
-            return;
-        }
-        const StackMemory area(sizeof(Rect));
-        ref<Rect>(area.at()) = {0, 0, 128, 128};
-        thiscall(0x5395a0, context_of(canvas), {area.at(), 0, 1});
-    }
     void draw_disc(gui::Canvas& canvas, int32_t x, int32_t y, int32_t radius, uint32_t colour) override {
-        call(0x53e5a0, {context_of(canvas), uint32_t(x), uint32_t(y), uint32_t(radius), thiscall(0x539840, context_of(canvas), {colour}) & 0xffff});
+        call(0x53e5a0, {context_of(canvas), uint32_t(x), uint32_t(y), uint32_t(radius), to_16_bits(colour)});
     }
-    Point position_of(Person& p) override {
-        const StackMemory place(8);
-        ref<Point>(place.at()) = {};
-        thiscall(0x505ef0, at(&p), {0, place.at(), place.at() + 4});
-        return ref<Point>(place.at());
-    }
+
     AutomaticSaves& automatic_saves() override { return ref<AutomaticSaves>(0x57b9f0); }
-    Size map_view() override { return {ref<int32_t>(0x571950), ref<int32_t>(0x571954)}; }
-    bool is_on_floor(Person& p) override { return uint8_t(thiscall(0x505e00, at(&p))); }
-    const Cell* cell_of(Person& p) override { return ptr<Cell>(thiscall(0x509e20, at(&p))); }
-    bool would_be_locked_in(Person& p, const List& cells) override { return uint8_t(thiscall(0x509cf0, at(&p), {at(&cells)})) || uint8_t(thiscall(0x509eb0, at(&p), {at(&cells)})); }
-    void hide_in(Person& p, Building* b) override { thiscall(0x50ab30, at(&p), {at(b)}); }
-    void avoid_obstacles(Person& p) override { thiscall(0x509c10, at(&p)); }
-    void go_to(Person& p, int32_t errand, Building* b) override { thiscall(0x507e20, at(&p), {uint32_t(errand), at(b)}); }
-    void set_job(Person& p, Job j) override { thiscall(0x50e850, at(&p), {uint32_t(j)}); }
-    void set_bubble(Person& p, int32_t b) override { thiscall(0x507550, at(&p), {uint32_t(b)}); }
-    void give_up_job(Person& p) override { thiscall(0x50bc40, at(&p)); }
     void leave_program() override { ref<int32_t>(0x57c5c0) = 1; }
-    void save_options() override { call(0x406cd0); }
-    bool has_saved_game() override { return call(0x4a1450); }
 } g_ports;
 
 

@@ -1,6 +1,7 @@
 // The statistics about recipes: how much the ones on the menu are sold, earn and please.
 #include <algorithm>
 #include <cstdio>
+#include "sim/game_queries.h"
 #include "sim/new_list.h"
 #include "sim/original_sort.h"
 #include "sim/recipe.h"
@@ -27,8 +28,7 @@ double value_of(Recipe& r, int32_t quarter) {
 }
 Colour colour_of(Company& own, Restaurant* branch, Recipe& r) {
     constexpr int32_t kOwnPizza = 20;                       // of one restaurant
-    TownViewPorts& ports = town_view_ports();
-    return ports.recipe_colour(branch && branch->own_pizza() == &r ? kOwnPizza : own.menu_position_of(&r));
+    return line_colour(branch && branch->own_pizza() == &r ? kOwnPizza : own.menu_position_of(&r));
 }
 void sort_recipes(Game& g) {
     auto& s = state();

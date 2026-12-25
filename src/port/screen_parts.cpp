@@ -138,7 +138,7 @@ constexpr Replacement kFunctions[] = {
     native<&sim::Messages::set_tag>(0x54b2c0, "set tag of message", {0x8b, 0x44, 0x24, 0x04, 0x6a}),
     {0x54b2e0, "message with tag", {0x53, 0x55, 0x8b, 0x69, 0x18}, [](Call& c) { c.r.eax = to_guest(self<sim::Messages>(c).with_tag(int32_t(c.args[0]))); }, 4, true},
     {0x54b320, "message with tag about building", {0xa1, 0x70, 0xc6, 0x57, 0x00}, [](Call& c) { c.r.eax = to_guest(self<sim::Messages>(c).with_tag(int32_t(c.args[0]), ptr<sim::Building>(c.args[1]))); }, 8, true},
-    {0x54b460, "load portraits", {0x6a, 0xff, 0x68, 0x31, 0xb9}, [](Call& c) { g_portraits.screen_ = c.args[0]; g_portraits.archives_ = c.args[1]; ref<addr>(c.r.ecx) = kPortraitsVtable; self<sim::Portraits>(c).create(); c.r.eax = c.r.ecx; }, 8, true},
+    {0x54b460, "load portraits", {0x6a, 0xff, 0x68, 0x31, 0xb9}, [](Call& c) { create_portraits(self<sim::Portraits>(c), ref<sim::Surface>(c.args[0]), ref<sim::Archives>(c.args[1])); c.r.eax = c.r.ecx; }, 8, true},
     {0x54b620, "delete portraits", {0x56, 0x8b, 0xf1, 0xe8, 0x18}, [](Call& c) { deleting<sim::Portraits>(c); }, 4, true},
     native<&sim::Portraits::destroy>(0x54b640, "destroy portraits", {0x6a, 0xff, 0x68, 0xa1, 0xb9}),
     {0x54b770, "draw portrait", {0x8b, 0x44, 0x24, 0x08, 0x53}, [](Call& c) { const auto* const a = reinterpret_cast<const int32_t*>(c.args); self<sim::Portraits>(c).draw(c.args[0], a[1], {a[4], a[3], a[5], a[2]}); }, 24, true},
@@ -155,6 +155,12 @@ constexpr Replacement kFunctions[] = {
 };
 } // namespace
 
+void create_portraits(sim::Portraits& p, sim::Surface& screen, sim::Archives& archives) {
+    g_portraits.screen_ = to_guest(&screen);
+    g_portraits.archives_ = to_guest(&archives);
+    p.vtable() = kPortraitsVtable;
+    p.create();
+}
 void draw_building_site(uint32_t picture, uint32_t surface) { game::draw_building_site(picture, surface, 0); }
 void tell_of_attack(sim::Building& b, int32_t statement, int32_t view, int32_t page) {
     constexpr int32_t kAttacks = 7;

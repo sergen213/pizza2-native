@@ -403,15 +403,7 @@ TEST_F(ViewPages, ChangesOfTheView) {
 // The window of a restaurant with everything that can happen in it.
 class RestaurantWindow : public ViewPages {
 protected:
-    // In every copy, after the native functions are in place: they would cover these.
-    static void only_records() {
-        replace(0x488de0, record_arguments<1>, 4);      // changes the map that is shown
-        replace(0x4a9320, record_arguments<2>, 0);
-        replace(0x4c2ed0, record_arguments<1>, 0);
-        replace(0x4c3000, record_arguments<1>, 0);
-    }
     static void open() {
-        only_records();
         sim::Game& g = sim::game();
         g.view() = 4;
         method(0x48cbb0);
@@ -525,10 +517,6 @@ TEST_F(RestaurantWindow, Mouse) {
 
 TEST_F(ViewPages, Search) {
     start(kSaves[0]);
-    on_guest([] {
-        replace(0x4a9320, record_arguments<2>, 0);
-        replace(0x508070, [](guest::Call& c) { record(c.r.ecx); }, 0);  // moves the view of the map
-    });
     same("names", [] {
         sim::Game& g = sim::game();
         method(0x48bae0);

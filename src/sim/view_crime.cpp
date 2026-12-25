@@ -391,7 +391,7 @@ void show_rival_headquarters(gui::Window& w) {
     show_number(w, kMedals[int(MedalKind::Contest)], medals[int(MedalKind::Contest)]);
     show_number(w, kMedals[int(MedalKind::BestRoom)], medals[int(MedalKind::BestRoom)]);
     show_number(w, kMedals[int(MedalKind::BestRestaurant)], medals[int(MedalKind::BestRestaurant)]);
-    for (int32_t t = 0; t < 6; ++t) object_window_ports().show_talent(w, kTalents[t], leader.talent(Talent(t)));
+    for (int32_t t = 0; t < 6; ++t) show_talent(w, kTalents[t], leader.talent(Talent(t)));
     show_number(w, 9081, c->restaurants().count);
     show_number(w, 9097, c->warehouses().count);
     show_money(w, kIncome, truncate(c->income(kAll, kAll, kAll)));

@@ -67,7 +67,7 @@ struct Records {
 };
 static_assert(sizeof(Records) == 0xcc);
 
-// What these windows need from the program, and from functions that are not native yet.
+// What these windows need from the program.
 class MenuPorts {
 public:
     virtual MenuState& state() = 0;
@@ -82,35 +82,22 @@ public:
     virtual bool& curve_is_shown(int32_t company) = 0;
     virtual int32_t spare_logo() = 0;                       // for a rival who has the user's
     virtual int32_t spare_colour() = 0;
-    virtual void write_options() = 0;
-    virtual void end_program() = 0;
-    virtual void close_upper_page() = 0;
-    virtual void show_notice(const char* button, const char* text) = 0;     // until the user has read it
-    virtual void play_film(gui::Window* behind, const char* file) = 0;
     virtual void set_map_detail(int32_t) = 0;
 
     virtual bool read_record(const char* name, Records&) = 0;
     virtual void write_record(const char* name, const Records&) = 0;
     virtual void each_loose_city(const std::function<void(const char* file)>&) = 0;   // that is not in an archive
-    virtual void list_saved_games(List&) = 0;               // the newest one last
     virtual bool delete_file(const char* name) = 0;
     virtual uint32_t end_of_saved_games(bool in_view) = 0;  // addresses for windows: forget_saved_games(), ...
     virtual uint32_t question_handler() = 0;                // ... on_menu_question_event()
 
-    virtual void show_portrait(gui::Window&, int32_t id, int32_t look, const int32_t (&parts)[4]) = 0;  // by Portraits::Part
     virtual int32_t portrait_count(int32_t part) = 0;
     virtual NameTable& names() = 0;
     virtual NameTable* load_names(const char* file) = 0;    // null: there are none
 
     // The game
     virtual int32_t& marked_line() = 0;                     // of a dialog's list, by keys; -1: none
-    virtual void keep_chosen_line(Game&) = 0;               // of the dialog's list: its value, when the list is gone
-    virtual uint32_t open_headquarters_page(Game&) = 0;
-    virtual uint32_t open_administration_page(Game&) = 0;
-    virtual uint32_t open_rival_page(Game&) = 0;
-    virtual void play_company(Game&, int32_t player) = 0;   // the user changes to another company
     virtual KeptPlayer& kept_player() = 0;                  // see game_end.h
-    virtual void forget_mission(Game&) = 0;                 // the offered one
     virtual uint8_t& holds_ingredient() = 0;                // the mouse, on the pages of the recipes
 protected:
     ~MenuPorts() = default;

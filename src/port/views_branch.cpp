@@ -11,14 +11,13 @@
 #include "sim/missions.h"
 #include "sim/person.h"
 #include "sim/restaurant.h"
-#include "game/internal.h"
 
 namespace pc2::port {
 using namespace guest;
 namespace {
 using namespace sim;
 using sim::Ptr;
-constexpr addr kMenu = 0x57c5e0, kPortraits = 0x57c5ec, kFileVersion = 0x57c668, kShareMode = 0x55cc38;
+constexpr addr kFileVersion = 0x57c668, kShareMode = 0x55cc38;
 addr at(const void* p) { return to_guest(p); }
 template <class T> T& var(addr a) { return ref<T>(a); }
 
@@ -77,20 +76,12 @@ struct Ports final : BranchPorts {
     BranchViews& views() override { static BranchViews v = views_in_memory(); return v; }
     void at_end(gui::Window& w, PageEnd what) override {
         constexpr addr kEnds[] = {0x4900e0, 0x491990, 0x494970, 0x495f80, 0x498160, 0x4995b0, 0x49b4c0, 0x49d2b0, 0x49f200};
-        thiscall(0x532310, at(&w), {kEnds[size_t(what)], 0});
+        w.end_function = kEnds[size_t(what)];
+        w.end_argument = 0;
     }
 
-    void show_employee(gui::Window& w, Company& c, int32_t restaurant, int32_t position) override { call(0x4b1a50, {at(&w), at(&c), uint32_t(restaurant), 0, uint32_t(position)}); }
-    void show_plan(gui::Window& w, int32_t first, Company& c, int32_t restaurant, int32_t marked) override { call(0x4b1f40, {at(&w), uint32_t(first), at(&c), uint32_t(restaurant), uint32_t(marked)}); }
-    void show_face(gui::Window& w, int32_t id, Employee& e) override { thiscall(0x54bb00, ref<addr>(kPortraits), {at(&w), uint32_t(id), at(&e)}); }
+    // By number: src/game/widescreen.cpp has hooks on both.
     void drop_ingredient(bool in_contest, const Point& mouse) override { call(in_contest ? 0x49da50 : 0x499d20, {uint32_t(mouse.x), uint32_t(mouse.y)}); }
-    void process_messages() override {
-        thiscall(0x525a10, ref<addr>(kMenu), {0});
-        game::wait_for_input(10);
-    }
-    bool program_ends() override { return gui::ports().is_ending(); }
-
-    void sort_ingredients(int32_t* by_name, int32_t* unsorted) override { call(0x4a8030, {at(by_name), at(unsorted)}); }
 
     std::vector<std::string> files(SavedKind kind) override {
         constexpr addr kFindFirst = 0x55c070, kFindNext = 0x55c06c, kFindClose = 0x55c0b0; // imports

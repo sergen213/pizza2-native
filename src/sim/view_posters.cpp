@@ -75,7 +75,7 @@ void choose(int32_t answer, int32_t text, List* lines, int32_t marked) { choose_
 } // namespace
 void show_poster_advertising(gui::Window& w) {
     ObjectWindows& state = object_windows();
-    object_window_ports().sort_names(state.poster_ingredients, state.poster_styles);
+    sort_ingredients(state.poster_ingredients, state.poster_styles);
     Building& b = *game().shown_building();
     Company& own = own_company();
     state.poster_restaurant = own.restaurant_nearest_to(&b);
@@ -180,7 +180,7 @@ void show_rival_poster(gui::Window& w) {
     enum { kEnd = 1047, kOwner = 1051, kFirstLine = 1053, kItsIngredient = 1058, kItsRival = 1060, kCostLabel, kCost, kItsRatings = 1198, kItsStyle = 1208, kItsRestaurant = 8002 };
     constexpr int32_t kLines = 4, kNothing = 16, kStrengths = 197, kQuit = 196;
     ObjectWindows& state = object_windows();
-    object_window_ports().sort_names(state.rival_poster_ingredients, state.rival_poster_styles);
+    sort_ingredients(state.rival_poster_ingredients, state.rival_poster_styles);
     Building& b = *game().shown_building();
     Company& owner = *game().company_or_none(b.company());
     state.rival_poster = owner.poster_on(&b);

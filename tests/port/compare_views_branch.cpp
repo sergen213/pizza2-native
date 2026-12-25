@@ -195,29 +195,24 @@ protected:
         return std::ranges::contains(kUsed, n);
     }
     static void answer_with_text(Window kind, int32_t id, const char* s) { answer(kind, id, words(s)); }
-    // The user answers the next question that a page waits for, instead of the window system's next step.
+    // The user answers the next question that a page waits for, when its loop looks whether the program ends.
     static void next_answer(Window kind, int32_t id, int32_t position = 1) {
         static Window waits;
         static int32_t gives, at;
-        static std::array<uint8_t, 5> step;
         waits = kind, gives = id, at = position;
-        if (give_back_) give_back_();
-        std::memcpy(step.data(), guest::ptr(kStep), step.size());
-        answered_ = false;
-        replace(kStep, [](guest::Call& c) {
-            std::memcpy(guest::ptr(kStep), step.data(), step.size());
-            answered_ = true;
-            gui::Window* const w = find(waits);
-            g().dialog_position() = at;
-            guest::call(w->handler, {to_guest(w), uint32_t(gives), uint32_t(Note::Answer), 1});
-            c.r.eax = 0;
-        }, 4);
-        give_back_ = [] { if (!answered_) std::memcpy(guest::ptr(kStep), step.data(), step.size()); };
+        is_asked_ = true;
+        guest::ref<guest::addr>(0x55c090) = guest::stdcall_thunk<+[](uint32_t, uint32_t) {
+            if (std::exchange(is_asked_, false)) {
+                gui::Window* const w = find(waits);
+                g().dialog_position() = at;
+                guest::call(w->handler, {to_guest(w), uint32_t(gives), uint32_t(Note::Answer), 1});
+            }
+            return 0x102u;                                          // it goes on
+        }>("WaitForSingleObject");
     }
     // The windows get what they told each other.
     static void settle() {
-        if (give_back_) give_back_();
-        give_back_ = nullptr;
+        is_asked_ = false;
         for (int i = 0; i < 3; ++i) call(kStep, {0});
         record_state(g().page().get());
         record_state(g().main_window().get());
@@ -255,8 +250,7 @@ private:
     static inline uint32_t next_words_, pizza_number_;
     static constexpr guest::addr kStep = 0x525a10;
     static inline guest::addr pizza_;
-    static inline bool answered_;
-    static inline void (*give_back_)();
+    static inline bool is_asked_;
 };
 
 // ---- a restaurant ------------------------------------------------------------------------------------------------------------

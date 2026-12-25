@@ -40,7 +40,7 @@ void open_statistics_screen(gui::Window& w) {
     state.company = &own_company(g);
     if (group != -1) w.remove_group(group);
     group = group_view_buttons(g, w, kStatisticsButton);
-    town_view_ports().show_time(g, &w);
+    show_time(g, &w);
     show_logo(w, kLogo, &own_company(g));
     if (Restaurant* const r = g.shown_restaurant().get()) {
         state.restaurant = r->number();
@@ -80,7 +80,7 @@ void on_statistics_screen_event(gui::Window& w, int32_t id, gui::Note note, uint
     } else if (note == gui::Note::Answer) switch (id) {
     case kOtherStatistics:
         close_page(g);
-        window_ports().menu().show(int32_t(town_view_ports().open_statistics_page(g)));
+        window_ports().menu().show(int32_t(open_statistics_page(g)));
         break;
     case kRestaurantWasChosen: case kOtherRestaurant:
         if (Restaurant* const r = state.company->restaurants().at<Restaurant>(id == kRestaurantWasChosen ? g.dialog_value() : int32_t(value))) {

@@ -9,6 +9,7 @@
 #include "sim/menu_windows.h"
 #include "sim/new_list.h"
 #include "sim/texts.h"
+#include "sim/view_saves.h"
 #include "sim/window_ports.h"
 
 namespace pc2::sim {
@@ -42,7 +43,7 @@ struct GameList {
         w.set_text(kSubtitle, texts()[kChoose]);
         games = new_list();
         first = 0;
-        menu_ports().list_saved_games(*games);
+        list_saved_games(*games, false);
         // With a single game the original adds the line for none as well, but its row is hidden.
         const int32_t count = games->live, others = count - 1;
         if (others >= rows) {
