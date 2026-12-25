@@ -5,6 +5,7 @@
 #include "sim/company.h"
 #include "sim/goals.h"
 #include "sim/host.h"
+#include "sim/missions.h"
 #include "sim/people_ports.h"
 
 namespace pc2::sim {
@@ -76,7 +77,6 @@ int verdict_on(Person& p, Restaurant& r, Recipe& recipe, int rating) {
 }
 // The competitors he passed on his way here have lost him.
 void beat_competitors(Person& p, Restaurant& r) {
-    auto& ports = people_ports();
     const int n = p.seen().count;
     for (int i = 0; i < n; ++i) {
         Building& b = *p.seen().at<Building>(i);
@@ -86,13 +86,12 @@ void beat_competitors(Person& p, Restaurant& r) {
         ++other->guests_lost_to()[p.guest_group()][r.company()];
         ++other->guests_lost()[p.guest_group()];
         if (!is_own(r)) continue;
-        ports.task_note(TaskEvent::CompetitorBeaten, 1);
-        ports.task_event(TaskEvent::CompetitorBeaten);
+        game().missions().note(Mission::TakeGuestsAway, 1);
+        game().missions().check(Mission::TakeGuestsAway);
     }
     p.seen().clear();
 }
 void judge_meal(Person& p, Building& b, Restaurant& r, Order& o) {
-    auto& ports = people_ports();
     const int group = p.guest_group();
     r.count_guest(group, p.look() & 1);
     ++r.guests_today()[group][game().three_hours()];
@@ -106,16 +105,16 @@ void judge_meal(Person& p, Building& b, Restaurant& r, Order& o) {
         ++p.visits(r.company());
         remember_rating(p, r, rating);
         if (is_own(r)) {
-            ports.task_note(TaskEvent::PizzaRated, p.id());
-            ports.task_event(TaskEvent::PizzaRated);
+            game().missions().note(Mission::EveryGuest, p.id());
+            game().missions().check(Mission::EveryGuest);
         }
     }
     rate_restaurant(p, r, rating);
     p.verdict() = verdict_on(p, r, *o.recipe, rating);
     // Where something in the restaurant itself displeased him, the rating of the pizza is not noticed.
     if (p.verdict() > 0x6a && rating > 69 && is_own(r)) {
-        ports.task_note(TaskEvent::GuestSatisfied, 1);
-        ports.task_event(TaskEvent::GuestSatisfied);
+        game().missions().note(Mission::HappyGuests, 1);
+        game().missions().check(Mission::HappyGuests);
     }
     o.recipe = nullptr;
     r.add_served(&o);
@@ -189,7 +188,6 @@ void leave_table(Person& p) {
     p.set_state(State::LeavingTable);
 }
 void lose_patience(Person& p, Restaurant& r, Bubble complaint) {
-    auto& ports = people_ports();
     p.set_bubble(complaint);
     ++r.report().waited_too_long;
     p.start_countdown(Countdown::ShowComplaint);
@@ -198,8 +196,8 @@ void lose_patience(Person& p, Restaurant& r, Bubble complaint) {
     rate_restaurant(p, r, kNeglected);
     remember_rating(p, r, kNeglected);
     if (!is_own(r)) return;
-    ports.task_note(TaskEvent::GuestLost, 1);
-    ports.task_failed_below(TaskEvent::GuestLost, kNeglected);
+    game().missions().note(Mission::LoseNoGuests, 1);
+    game().missions().check_limit(Mission::LoseNoGuests, kNeglected);
 }
 void wait_at_table(Person& p, Restaurant& r, Bubble complaint, int last_picture, int minutes_needed) {
     if (!p.countdown()) return lose_patience(p, r, complaint);

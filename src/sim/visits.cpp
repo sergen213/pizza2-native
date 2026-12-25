@@ -2,6 +2,7 @@
 #include "sim/host.h"
 #include "sim/company.h"
 #include "sim/goals.h"
+#include "sim/missions.h"
 #include "sim/people_ports.h"
 #include "sim/visits.h"
 
@@ -296,7 +297,6 @@ void end_of_match(Person& p) {
 // ---- errands ---------------------------------------------------------------------------------------------------------------
 namespace {
 void hand_over_pizza(Person& p) {
-    auto& ports = people_ports();
     p.set_job(Job::None);
     Employee& e = *game().staff().at<Employee>(p.employee());
     Restaurant* const r = game().restaurant(e.company(), e.restaurant());
@@ -304,8 +304,8 @@ void hand_over_pizza(Person& p) {
     if (Person* const guest = person(p.partner()); guest && guest->is(State::WaitingForCourier)) {
         if (Order* const sale = r->order_of(p.partner())) {
             if (r->company() == game().own_player_company()) {
-                ports.task_note(TaskEvent::DeliveryPaid, 1);
-                ports.task_event(TaskEvent::DeliveryPaid);
+                game().missions().note(Mission::Deliveries, 1);
+                game().missions().check(Mission::Deliveries);
             }
             constexpr int kDeliveries = 0x16; // line of the accounts
             r->earn(kDeliveries, sale->sale.revenue, kAll);

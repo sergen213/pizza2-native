@@ -16,41 +16,14 @@ using namespace sim;
 constexpr uint32_t kNobody = ~0u;
 
 addr at(const void* p) { return to_guest(p); }
-uint32_t stream_of(Reader& r) { return static_cast<FileReader&>(r).stream(); }
-uint32_t stream_of(Writer& w) { return static_cast<FileWriter&>(w).stream(); }
-template <class T> T* construct(addr constructor, uint32_t bytes, Reader* from) {
-    return ptr<T>(thiscall(constructor, at(host().allocate(bytes)), {from ? stream_of(*from) : 0}));
-}
 
 struct Ports final : PlayerPorts {
     addr news() { return at(&game().messages()); }
     const PlayerChoice& choice() override { return ref<PlayerChoice>(0x57c1f8); }
     void destroy(Object* o) override { thiscall(ref<addr>(o->vtable()), at(o), {1}); }
-    Medal* load_medal(Reader& in) override { return construct<Medal>(0x5019d0, sizeof(Medal), &in); }
-    void save_medal(Medal& m, Writer& out) override { thiscall(0x501a40, at(&m), {stream_of(out)}); }
-    Missions* new_missions(Reader* in) override { return construct<Missions>(0x501aa0, Missions::kBytes, in); }
-    void save_missions(Missions& m, Writer& out) override { thiscall(0x501cb0, at(&m), {stream_of(out)}); }
 
-    void pass_hour(Missions& m, int32_t hour) override { thiscall(0x504430, at(&m), {uint32_t(hour)}); }
     bool has_missions() override { return ref<uint8_t>(0x57bb3e) == 1; }
-    void choose_mission(Missions& m) override { thiscall(0x502ce0, at(&m), {kNobody, kNobody, kNobody, kNobody, kNobody, kNobody, kNobody}); }
     int32_t announce_mission() override { return int32_t(call(0x54aa10, {news(), 0x21, 1, kNobody, kNobody, 0, ref<addr>(0x580d60), ref<addr>(0x582e4c)})); }
-    void survived(Missions& of_first_player, Missions& m) override {
-        constexpr uint32_t kSurvive = 0x23;
-        thiscall(0x503250, at(&of_first_player), {kSurvive, kNobody});
-        thiscall(0x502f10, at(&m), {kSurvive, kNobody, kNobody});
-    }
-    void remove_message(int32_t id) override { thiscall(0x54acc0, news(), {uint32_t(id), 1}); }
-    void close_mission_window() override {
-        constexpr uint32_t kMissionWindow = 0x11d7;
-        const addr g = at(&game());
-        if (ref<addr>(g + 0x268) && ref<uint32_t>(g + 0x278) == kMissionWindow) thiscall(0x482890, g);
-    }
-    void punish(Missions& m) override {
-        thiscall(0x503b20, at(&m));
-        call(0x54a980, {news(), 0x24, 0, kNobody, kNobody, 0, ref<addr>(0x581c14), kTwoLines, ref<addr>(0x582968), ref<addr>(0x583ef0 + uint32_t(m.punishment_text()) * 4)});
-    }
-    void forget_mission(Missions& m) override { thiscall(0x503280, at(&m)); }
     double turnover(Company& c, int32_t day) override {
         thiscall(0x4e0920, at(&c), {kNobody, uint32_t(day)});
         double d;

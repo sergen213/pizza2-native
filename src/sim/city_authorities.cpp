@@ -14,7 +14,11 @@
 
 namespace pc2::sim {
 namespace {
-using Mission = CityWorkPorts::Mission;
+Medal* new_medal() {
+    auto* const m = static_cast<Medal*>(host().allocate(sizeof(Medal)));
+    m->create();
+    return m;
+}
 constexpr int32_t kOrdered = 2;             // an inspection that a competitor ordered
 constexpr int32_t kUnscheduled = -1;
 
@@ -156,18 +160,18 @@ void City::award_medals() {
     if (Restaurant* const r = best_restaurant(-1); r && r->rating(-1, true) > enough(*r)) {
         Company& c = *game().company_or_none(r->company());
         Player& player = game().player_of(c);
-        Medal* const medal = ports.new_medal();
+        Medal* const medal = new_medal();
         medal->kind = MedalKind::BestRestaurant;
         player.medals().add(medal);
-        if (r->company() == game().own_player_company()) ports.count_mission(Mission::MedalWon);
+        if (r->company() == game().own_player_company()) game().missions().check(Mission::WinContest);
         ++events()[int(CityEvent::RestaurantMedals)][c.number()];
         if (player.is_human()) ports.announce_medal(medal->kind, *r);
     }
     if (Restaurant* const r = best_room(); r && r->room_rating(kAll) > enough(*r)) {
         Company& c = *game().company_or_none(r->company());
         Player& player = game().player_of(c);
-        Medal* const medal = ports.new_medal();
-        if (r->company() == game().own_player_company()) ports.count_mission(Mission::MedalWon);
+        Medal* const medal = new_medal();
+        if (r->company() == game().own_player_company()) game().missions().check(Mission::WinContest);
         medal->kind = MedalKind::BestRoom;
         player.medals().add(medal);
         ++events()[int(CityEvent::RoomMedals)][c.number()];
@@ -203,10 +207,10 @@ void City::finish_contest() {
     ++winner.contests_won();
     winner.earn(Income::ContestPrize, float(contest_prize()), kAll, false);
     if (game().is_own(&winner)) {
-        ports.start_mission(Mission::MedalWon);
-        ports.count_mission(Mission::MedalWon);
+        game().missions().note(Mission::WinContest);
+        game().missions().check(Mission::WinContest);
     }
-    Medal* const medal = ports.new_medal();
+    Medal* const medal = new_medal();
     medal->kind = MedalKind::Contest;
     game().player_of(winner).medals().add(medal);
     ports.announce_contest_winner(winner);

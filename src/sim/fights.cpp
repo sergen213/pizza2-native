@@ -5,6 +5,7 @@
 #include "sim/goals.h"
 #include "sim/host.h"
 #include "sim/local_list.h"
+#include "sim/missions.h"
 #include "sim/people_ports.h"
 #include "sim/rivals.h"
 
@@ -425,11 +426,10 @@ Person* pick_opponent(Person& p) {
     return v;
 }
 void end_fight_outside(Person& p) {
-    auto& ports = people_ports();
     p.set_job(Job::None);
     if (p.is(State::DefenceOutside)) return p.wait_or_leave();
     if (!p.is(State::AmbushOutside)) return;
-    if (p.hired_by() == game().own_player_company()) ports.task_event(TaskEvent::StreetFightWon);
+    if (p.hired_by() == game().own_player_company()) game().missions().check(Mission::AttackHeadquarters);
     // The couriers of the beaten side disappear too. Everyone who leaves the list moves the others up, so every second one stays.
     for (int i = 0; i < p.building()->visitors().count; ++i) {
         Person& v = *visitor(*p.building(), i);
@@ -542,7 +542,6 @@ bool is_being_abducted(Person& employee) {
 }
 bool abduct(Person& p, Restaurant& r) {
     if (!p.figure()) return false;
-    auto& ports = people_ports();
     const int32_t employee = p.partner();
     const auto row = [&](Point at) { return cell_under(*p.map(), at)->state->number / p.map()->columns(); };
     for (int i = 0; i < r.building()->visitors().count; ++i) {
@@ -551,7 +550,7 @@ bool abduct(Person& p, Restaurant& r) {
         const Point there = v.position();
         // Only the rows of tiles are compared, however far away he is along the row.
         if (std::abs(row({there.x + p.map()->feet_x(), there.y + p.map()->feet_y()}) - row(p.map_position())) >= 5) continue;
-        if (p.hired_by() == game().own_player_company()) ports.task_event(TaskEvent::EmployeeAbducted, v.id());
+        if (p.hired_by() == game().own_player_company()) game().missions().check(Mission::AbductCook, v.id());
         v.set_state(State::Abducted);
         v.condition() = Condition::Abducted;
         game().rivals()->replace_victim(r, v);

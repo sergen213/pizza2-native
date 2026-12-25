@@ -63,7 +63,7 @@ void Company::earn(Income what, float amount, int32_t quarter, bool silent) {
     CompanyPorts& ports = company_ports();
     if (quarter == kAll) {
         quarter = game().quarter();
-        if (number() == game().own_player_company() && !silent) ports.count_income_for_missions(int32_t(int64_t(amount)));
+        if (number() == game().own_player_company() && !silent) game().missions().count_income(int32_t(int64_t(amount)));
     }
     if (Account* const s = account(quarter)) {
         money() += amount;

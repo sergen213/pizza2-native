@@ -34,7 +34,6 @@ constexpr uint32_t kAll = uint32_t(-1);
 
 struct Ports final : sim::CompanyPorts {
     sim::Game& game() { return sim::game(); }
-    addr missions() { return at(&game().missions()); }
 
     void destroy(void* o) override { if (o) thiscall(ref<addr>(ref<addr>(at(o))), at(o), {1}); }
     int save_version() override { return ref<int32_t>(kSaveVersion); }
@@ -50,11 +49,6 @@ struct Ports final : sim::CompanyPorts {
 
     void send_everybody_out(sim::Building* b) override { on(0x48c220, &game(), at(b), 1, 0); }
 
-    void count_income_for_missions(int32_t amount) override {
-        constexpr uint32_t kEarnMoney = 0x14, kEarnMoneyInTime = 0x17;
-        for (const uint32_t kind : {kEarnMoney, kEarnMoneyInTime}) thiscall(0x503250, missions(), {kind, kAll});
-        for (const uint32_t kind : {kEarnMoney, kEarnMoneyInTime}) thiscall(0x502f10, missions(), {kind, uint32_t(amount), kAll});
-    }
     void end_own_game() override { thiscall(0x528190, ref<addr>(kMenu), {0xfffe797d, 0}); }
 
     void read_data_file(const char* name, const std::function<void(sim::Reader&)>& read) override {

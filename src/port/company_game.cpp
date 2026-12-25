@@ -71,7 +71,6 @@ struct Ports final : sim::GamePorts {
         const StackMemory text(256);
         call(kSprintf, {text.at(), ref<addr>(0x5825d8), at(r.name())});
         call(0x54a980, {game_at() + kNews, kAny, 0, 4, 1, at(r.building().get()), ref<addr>(0x582a6c), text.at()});
-        for (const uint32_t mission : {0x07u, 0x12u}) thiscall(0x503250, at(&game().missions()), {mission, kAny});
     }
 
     void choose_music() override { thiscall(0x547e70, ref<addr>(kSound)); }

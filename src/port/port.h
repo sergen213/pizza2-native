@@ -41,4 +41,6 @@ void install_players();
 void connect_goals();       // called by install_host()
 void install_goals();
 void install_rivals();
+void connect_missions();    // called by install_host()
+void install_missions();
 } // namespace pc2::port

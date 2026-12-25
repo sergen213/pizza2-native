@@ -39,7 +39,6 @@ private:
 struct Ports final : PeoplePorts {
     uint32_t game_ms() override { return uint32_t(game::game_time_ns() / 1'000'000); }
     addr g() { return ref<addr>(game::kGame); }
-    addr tasks() { return ref<addr>(at(sim::game().player(0).get()) + 0xa8); }
 
     AnimationSet& bubbles() override { return ref<AnimationSet>(ref<addr>(ref<addr>(kIso) + 0x2c3b4)); }
     void redraw(const Rect& r) override { thiscall(0x534e20, ref<addr>(kScreen), {at(&r)}); }
@@ -74,9 +73,6 @@ struct Ports final : PeoplePorts {
     }
     void report_ambush(Building& b) override { report_attack(b, 4, 2, 10); }
     void report_explosion(Building& b) override { report_attack(b, 5, ~0u, ~0u); }
-    void task_event(TaskEvent e, int a, int b) override { thiscall(0x502f10, tasks(), {uint32_t(e), uint32_t(a), uint32_t(b)}); }
-    void task_note(TaskEvent e, int v) override { thiscall(0x503250, tasks(), {uint32_t(e), uint32_t(v)}); }
-    void task_failed_below(TaskEvent e, int v) override { thiscall(0x503180, tasks(), {uint32_t(e), uint32_t(v)}); }
     bool notify(WindowNews n) override {
         constexpr uint32_t kRestaurantWindow = 0x25c, kCityWindow = 0x264;
         const auto send = [&](uint32_t window, uint32_t message) {

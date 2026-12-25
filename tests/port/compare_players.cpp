@@ -172,17 +172,17 @@ TEST_P(PlayersCompare, Hours) {
                     if (p->tasks()) p->tasks()->tutorial_step() = roll(8, 12);
                     if (p->missions()) {
                         Missions& m = *p->missions();
-                        if (m.is_running()) {
-                            if (!roll(0, 2)) m.offered_hours() = 1;
-                            if (!roll(0, 5)) m.offered_reward() = 0x23;
-                            m.must_be_accepted() = uint8_t(roll(0, 1));
-                        } else if (!roll(0, 2)) m.hours_to_next() = roll(-1, 1);
+                        if (m.offered()) {
+                            if (!roll(0, 2)) m.hours_left() = 1;
+                            if (!roll(0, 5)) m.mission() = Mission::LoseNoGuests;
+                            m.accepted() = uint8_t(roll(0, 1));
+                        } else if (!roll(0, 2)) m.hours_to_offer() = roll(-1, 1);
                     }
                     p->crimes() += roll(0, 3);
                     g.company(p->company())->attacks() += roll(0, 6);
                     if (!roll(0, 9)) p->levels()[roll(0, 5)] = roll(0, 4);
                     thiscall(0x50efe0, at(p), {uint32_t(hour % 24), 1, 2000});
-                    if (Missions* const m = p->missions().get()) a << uint32_t(m->hours_to_next()) << uint32_t(m->offered_hours()) << uint32_t(m->offer_letter()) << m->is_running();
+                    if (Missions* const m = p->missions().get()) a << uint32_t(m->hours_to_offer()) << uint32_t(m->hours_left()) << uint32_t(m->letter()) << m->offered();
                 }
                 return (a << host().random_state()).value;
             });

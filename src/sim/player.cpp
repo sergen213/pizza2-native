@@ -32,10 +32,10 @@ void Player::create() {
     tasks() = nullptr;
 }
 namespace {
-Goals* load_goals(Reader& in) {
-    Goals* const g = static_cast<Goals*>(host().allocate(Goals::kBytes));
-    g->create(in);
-    return g;
+template <class T> T* make(auto&&... from) {
+    T* const t = static_cast<T*>(host().allocate(T::kBytes));
+    t->create(from...);
+    return t;
 }
 } // namespace
 void Player::create(Reader& in) {
@@ -48,17 +48,17 @@ void Player::create(Reader& in) {
     record() = e;
     const int32_t count = in.get<int32_t>();
     if (count < 0 || count > kMostSavedEntries) return in.fail();
-    for (int32_t i = 0; i < count; ++i) medals().add(g_ports->load_medal(in));
-    missions() = in.get<int32_t>() ? g_ports->new_missions(&in) : nullptr;
-    tasks() = in.get<int32_t>() ? load_goals(in) : nullptr;
+    for (int32_t i = 0; i < count; ++i) medals().add(make<Medal>(in));
+    missions() = in.get<int32_t>() ? make<Missions>(in) : nullptr;
+    tasks() = in.get<int32_t>() ? make<Goals>(in) : nullptr;
 }
 void Player::save(Writer& out) {
     for (const Part& p : kParts) out.write(&field<uint8_t>(p.offset), p.bytes);
     record()->save(out);
     out.put(medals().count);
-    for (int32_t i = 0; i < medals().count; ++i) g_ports->save_medal(*medals().at<Medal>(i), out);
+    for (int32_t i = 0; i < medals().count; ++i) medals().at<Medal>(i)->save(out);
     out.put(missions() ? 1 : 0);
-    if (missions()) g_ports->save_missions(*missions(), out);
+    if (missions()) missions()->save(out);
     out.put(tasks() ? 1 : 0);
     if (tasks()) tasks()->save(out);
 }
@@ -77,10 +77,8 @@ void Player::become_computer() {
     is_human() = 0;
 }
 void Player::create_missions() {
-    missions() = g_ports->new_missions(nullptr);
-    Goals* const goals = static_cast<Goals*>(host().allocate(Goals::kBytes));
-    goals->create();
-    tasks() = goals;
+    missions() = make<Missions>();
+    tasks() = make<Goals>();
 }
 void Player::take_choice() {
     const PlayerChoice& c = g_ports->choice();
@@ -101,28 +99,34 @@ int32_t Player::violence() {
 namespace {
 void run_missions(Player& p) {
     Missions& m = *p.missions();
-    if (!m.is_running()) {
+    if (!m.offered()) {
         constexpr int32_t kTutorialIsOver = 9;
         Player::Tasks& t = *p.tasks();
         if (t.is_won() || !g_ports->has_missions() || (!t.is_over() && t.tutorial_step() <= kTutorialIsOver)) return;
-        if (m.hours_to_next()) {
-            if (--m.hours_to_next() < 0) m.hours_to_next() = 0;
+        if (m.hours_to_offer()) {
+            if (--m.hours_to_offer() < 0) m.hours_to_offer() = 0;
             return;
         }
-        g_ports->choose_mission(m);
-        m.offer_letter() = g_ports->announce_mission();
-        m.is_running() = true;
+        m.offer(Missions::kChoose, Missions::kChoose, Mission::None, Missions::kChoose, Missions::kChoose, Reward::None, Punishment::None);
+        m.letter() = g_ports->announce_mission();
+        m.offered() = true;
         return;
     }
-    if (--m.offered_hours()) return;
-    constexpr int32_t kSurvive = 0x23;                  // the end of the time is what it asks for
-    if (m.offered_reward() == kSurvive) return g_ports->survived(*game().player(0)->missions(), m);
-    g_ports->remove_message(m.offer_letter());
-    m.is_running() = false;
-    g_ports->close_mission_window();
-    if (m.must_be_accepted()) g_ports->punish(m);
-    g_ports->forget_mission(m);
-    m.hours_to_next() = int32_t(random().in_range(19, 29));
+    if (--m.hours_left()) return;
+    if (m.mission() == Mission::LoseNoGuests) {             // the end of the time is what it asks for
+        game().missions().note(Mission::LoseNoGuests);
+        m.check(Mission::LoseNoGuests);
+        return;
+    }
+    mission_ports().remove_letter(m.letter());
+    m.offered() = false;
+    mission_ports().close_letter();
+    if (m.accepted()) {
+        m.punish();
+        mission_ports().tell_failure(m.punishment());
+    }
+    m.forget();
+    m.hours_to_offer() = int32_t(random().in_range(19, 29));
 }
 int32_t count_staff(Company& c) {
     int32_t all = 0;
@@ -142,7 +146,7 @@ void learn(Player& p, Company& c, Talent talent, const int32_t (&goals)[Player::
 void Player::pass_hour(int32_t hour) {
     if (tasks()) tasks()->pass_hour(hour);
     if (missions()) {
-        g_ports->pass_hour(*missions(), hour);
+        missions()->work_hour(hour);
         run_missions(*this);
     }
     Company& c = *game().company(company());

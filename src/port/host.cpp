@@ -48,6 +48,8 @@ struct GameHost final : sim::Host {
         case sim::Class::Archives: return 0x55c2f0;
         case sim::Class::Timers: return 0x55c308;
         case sim::Class::ListEntry: return 0x55c2f8;
+        case sim::Class::Missions: return 0x55c664;
+        case sim::Class::Medal: return 0x55c660;
         case sim::Class::Company: return 0x55c568;
         case sim::Class::Influence: return 0x55c5a4;
         case sim::Class::FurnitureType: return 0x55c5a0;
@@ -80,6 +82,7 @@ void install_host() {
     sim::set_drawing_ports(drawing_ports());
     connect_restaurant();
     connect_city();
+    connect_missions();
     connect_goals();
     sim::set_map_ports(map_ports());
     connect_toolkit();
@@ -112,5 +115,6 @@ void install() {
     install_players();
     install_goals();
     install_rivals();
+    install_missions();
 }
 } // namespace pc2::port

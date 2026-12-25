@@ -31,7 +31,7 @@ public:
     // Steps and hours
     virtual void play_sounds_of(int32_t hour, int32_t minute) = 0;
     virtual void strike_off(City&, Person&) = 0;                // from the lists of all houses
-    virtual void celebrity_visits_user(Restaurant&) = 0;        // news, and missions that asked for it
+    virtual void celebrity_visits_user(Restaurant&) = 0;        // news
 
     // Views
     virtual void choose_music() = 0;

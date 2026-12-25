@@ -22,11 +22,6 @@ enum class Sound : int32_t {
 };
 enum class CitySound : int32_t { Explosion = 0x1b, HitMedium = 0x20, HitHeavy = 0x23, HitByThug = 0x28, HitLight = 0x29 };
 
-// Things that the player's current task or a goal of the mission may wait for.
-enum class TaskEvent : int32_t {
-    CourierDone = 3, PunkAtWork = 4, CockroachesReleased = 5, CelebrityServed = 7, GangsterBack = 8, FireBombPlaced = 9, EmployeeAbducted = 0x0a, StreetFightWon = 0x0b,
-    CelebrityHappy = 0x12, PizzaServed = 0x15, PizzaRated = 0x16, DeliveryPaid = 0x19, GuestSatisfied = 0x1d, CompetitorBeaten = 0x22, GuestLost = 0x23,
-};
 
 // What an explosion does to the building it hides.
 enum class Blast : int32_t { Ruin = 1, Headquarters = 2, Warehouse = 3 };
@@ -62,9 +57,6 @@ public:
     virtual void say(Restaurant*, Role, int sentence) = 0;                  // only when the restaurant is shown
     virtual void report_ambush(Building&) = 0;                              // once for each fight
     virtual void report_explosion(Building&) = 0;
-    virtual void task_event(TaskEvent, int a = -1, int b = -1) = 0;
-    virtual void task_note(TaskEvent, int value) = 0;
-    virtual void task_failed_below(TaskEvent, int value) = 0;
     virtual bool notify(WindowNews) = 0;                                    // false: the window is not open
 protected:
     ~PeoplePorts() = default;

@@ -9,6 +9,7 @@
 #include "sim/local_list.h"
 #include "sim/map.h"
 #include "sim/meals.h"
+#include "sim/missions.h"
 #include "sim/people_ports.h"
 #include "sim/rivals.h"
 
@@ -285,7 +286,6 @@ void serve_or_wait(Person& p, Restaurant& r) {
     take_order_or_wait(p, r);
 }
 void hand_over_plate(Person& p, Restaurant& r) {
-    auto& ports = people_ports();
     if (Order* const o = r.order_of(p.partner())) r.earn(o->sale.group, o->sale.revenue, kAll);
     Person& guest = *person(p.partner());
     guest.set_bubble(Bubble::None);
@@ -295,11 +295,11 @@ void hand_over_plate(Person& p, Restaurant& r) {
     guest.start_countdown(Countdown::Eat);
     if (is_own(r)) {
         if (guest.is(Role::Celebrity)) {
-            ports.task_event(TaskEvent::CelebrityServed);
-            ports.task_event(TaskEvent::CelebrityHappy);
+            game().missions().check(Mission::PoisonCelebrity);
+            game().missions().check(Mission::CelebrityComes);
         }
-        ports.task_note(TaskEvent::PizzaServed, 1);
-        ports.task_event(TaskEvent::PizzaServed);
+        game().missions().note(Mission::ManyGuestsAtOnce, 1);
+        game().missions().check(Mission::ManyGuestsAtOnce);
     }
     p.end_pause();
     p.set_bubble(Bubble::None);
@@ -622,7 +622,7 @@ void punk(Person& p, Restaurant& r) {
     constexpr int32_t kHandsUp = 0x28, kInHandcuffs = 0x10;
     if (!p.is_moving()) switch (p.state()) {
     case Deciding: {
-        ports.task_event(TaskEvent::PunkAtWork, p.id());
+        game().missions().check(Mission::SendPunk, p.id());
         if (p.job() != Job::Harass && p.job() != Job::PlantBomb) return p.halt_and_leave();
         Node* const n = p.map()->random_place(p.job() == Job::Harass ? Map::Place::Outside : Map::Place::BehindGuests);
         if (n) p.start_work_at(n);
@@ -689,11 +689,11 @@ void open_parcel(Person& p, Restaurant& r) {
     }
     case Job::ReleaseCockroaches:
         thing = leave_here(Role::Cockroach);
-        ports.task_event(TaskEvent::CockroachesReleased, p.id());
+        game().missions().check(Mission::SendCockroach, p.id());
         break;
     case Job::ReleaseWoodworms:
         thing = leave_here(Role::Woodworm);
-        ports.task_event(TaskEvent::CourierDone, p.id());
+        game().missions().check(Mission::SendWoodworm, p.id());
         break;
     case Job::PlantStinkBomb: thing = leave_here(Role::StinkBomb); break;
     case Job::PlantFireBomb:
@@ -702,7 +702,7 @@ void open_parcel(Person& p, Restaurant& r) {
         if (own_courier) {
             constexpr int kPlantFireBombs = 18;
             users_goals().add_progress(kPlantFireBombs);
-            ports.task_event(TaskEvent::FireBombPlaced, p.id());
+            game().missions().check(Mission::BombRestaurant, p.id());
         }
         ++g.played_city().fire_bombs();
         ports.call_off_attacks(*p.building(), true, p);
@@ -1161,13 +1161,12 @@ void decide_after_raid(Person& p, Restaurant& r) {
     p.set_state(GoingToWork);
 }
 void armed_person_stands(Person& p, Restaurant& r) {
-    auto& ports = people_ports();
     const bool watchful = p.is(Role::Policeman) || p.is(Role::Guard) || p.is(Role::Gangster);
     switch (p.state()) {
     case Deciding: return choose_place(p, r);
     case GoingToExit: return go_to_exit(p);
     case AtExit:
-        if (p.hired_by() == game().own_player_company()) ports.task_event(TaskEvent::GangsterBack, p.id());
+        if (p.hired_by() == game().own_player_company()) game().missions().check(Mission::WinShooting, p.id());
         p.leave_restaurant();
         return p.set_job(Job::None);
     case GoingToWork: return begin_work(p, r);
