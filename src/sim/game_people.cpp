@@ -31,15 +31,15 @@ int32_t add_person(Game& g, Person& p) {
     p.id() = g.people().add(&p);
     switch (p.role()) {
     case Role::Cleaner:
-    case Role::Vermin1:
-    case Role::Vermin2:
-    case Role::Vermin3:
+    case Role::Rat:
+    case Role::Cockroach:
+    case Role::Woodworm:
     case Role::FlyerBoy:
-    case Role::Killer1:
-    case Role::Killer2:
-    case Role::Bomber:
+    case Role::Graffiti:
+    case Role::Graffiti2:
+    case Role::StinkBomb:
     case Role::Explosion:
-    case Role::Saboteur: break;
+    case Role::Bomb: break;
     default: window_ports().hide_in(p, p.home().get());
     }
     return p.id();

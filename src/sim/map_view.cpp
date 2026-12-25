@@ -149,7 +149,7 @@ void count_guests_near(Game& g, Building& place, int32_t distance, int32_t (&cou
     const Point middle = map.middle(*map.cell(place.place()));
     for (int32_t i = 0, n = g.people().count; i < n; ++i) {
         Person& p = *g.person(i);
-        if (!p.is_guest() || p.inside() || p.is_outside()) continue;
+        if (!p.is_guest() || p.inside() || p.is_dead()) continue;
         const Point at = window_ports().position_of(p);
         const int32_t dx = middle.x - at.x, dy = middle.y - at.y;
         if (dx * dx + dy * dy * 4 < distance * distance * 4) ++counts[int32_t(p.role())];  // the map is seen from the side
