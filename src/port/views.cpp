@@ -7,10 +7,13 @@
 #include "sim/building.h"
 #include "sim/company.h"
 #include "sim/game.h"
+#include "sim/city.h"
+#include "sim/game_people.h"
 #include "sim/game_queries.h"
 #include "sim/game_windows.h"
 #include "sim/gui_menu.h"
 #include "sim/map.h"
+#include "sim/messages.h"
 #include "sim/restaurant.h"
 #include "sim/sound.h"
 #include "sim/texts.h"
@@ -20,8 +23,9 @@ namespace pc2::port {
 using namespace guest;
 namespace {
 using namespace sim;
-constexpr addr kGame = 0x57c670, kMenu = 0x57c5e0, kSound = 0x57ba0c, kArchives = 0x57c5d8, kTexts = 0x580ad0;
+constexpr addr kGame = 0x57c670, kMenu = 0x57c5e0, kSound = 0x57ba0c, kArchives = 0x57c5d8, kTexts = 0x580ad0, kUnknownRole = 0x568310;
 addr at(const void* p) { return to_guest(p); }
+Game& self(const Call& c) { return ref<Game>(c.r.ecx); }
 
 struct Ports final : WindowPorts {
     gui::MenuSystem& menu() override { return ref<gui::MenuSystem>(ref<addr>(kMenu)); }
@@ -126,6 +130,10 @@ struct Ports final : WindowPorts {
     int32_t furniture_button() override { return ref<int32_t>(0x568404); }
 
     int32_t& asked_letter() override { return ref<int32_t>(0x567da0); }
+    void go_to(Person& p, int32_t errand, Building* b) override { thiscall(0x507e20, at(&p), {uint32_t(errand), at(b)}); }
+    void set_job(Person& p, Job j) override { thiscall(0x50e850, at(&p), {uint32_t(j)}); }
+    void set_bubble(Person& p, int32_t b) override { thiscall(0x507550, at(&p), {uint32_t(b)}); }
+    void give_up_job(Person& p) override { thiscall(0x50bc40, at(&p)); }
     void leave_program() override { ref<int32_t>(0x57c5c0) = 1; }
     void save_options() override { call(0x406cd0); }
     bool has_saved_game() override { return call(0x4a1450); }
@@ -186,6 +194,41 @@ const std::vector<Replacement>& functions() {
         method<find_unemployed>(0x48a270, "find unemployed", {0x53, 0x55, 0x8b, 0xe9, 0x56}),
         method<satisfaction>(0x48c7b0, "satisfaction with goods", {0x83, 0xec, 0x20, 0x8b, 0x44}),
         method<may_be_attacked>(0x48e1a0, "may be attacked", {0x8b, 0x44, 0x24, 0x08, 0x56}),
+        method<warehouse_of>(0x489850, "warehouse of a company", {0x8b, 0x44, 0x24, 0x04, 0x50}),
+        method<list_rival_restaurants>(0x489880, "restaurants of the rivals", {0x6a, 0xff, 0x68, 0x4b, 0x83}),
+        {0x489950, "count restaurants in a city", {0x83, 0xec, 0x0c, 0x53, 0x55}, [](Call& c) { c.r.eax = uint32_t(count_restaurants(self(c), ref<City>(c.args[0]).number())); }, 4, true},
+        method<direction_of>(0x489b20, "direction of furniture", {0x8b, 0x44, 0x24, 0x08, 0x56}),
+        {0x4897c0, "end sprites of furniture", {0x8b, 0x44, 0x24, 0x04, 0x56}, [](Call& c) { get_end_sprites(self(c), int32_t(c.args[0]), int32_t(c.args[1]), ref<int32_t>(c.args[2]), ref<int32_t>(c.args[3])); }, 16, true},
+        method<applicant_before>(0x48a2d0, "applicant before", {0x6a, 0xff, 0x68, 0x68, 0x83}),
+        method<applicant_after>(0x48a3b0, "applicant after", {0x6a, 0xff, 0x68, 0x88, 0x83}),
+        method<find_official>(0x48b960, "find official", {0x53, 0x8b, 0xd9, 0x56, 0x33}),
+        {0x489070, "accepted price", {0x51, 0x8b, 0x44, 0x24, 0x08}, [](Call& c) { give_float(accepted_price(ref<City>(c.args[0]), int32_t(c.args[1]))); }, 8, true},
+        method<empty_stock>(0x48c060, "empty stock", {0x8b, 0x44, 0x24, 0x04, 0x83}),
+        method<share_of_sales>(0x48ca10, "share of sales", {0x83, 0xec, 0x18, 0x53, 0x56}),
+        method<has_rival_in_contest>(0x48e060, "has rival in contest", {0x56, 0x57, 0x8b, 0xf1, 0x33}),
+        {0x48cc10, "count targets of an attack", {0x83, 0xec, 0x08, 0x8b, 0x91}, [](Call& c) { c.r.eax = uint32_t(count_attack_targets(self(c), ref<int32_t>(c.args[0]), ref<int32_t>(c.args[1]))); }, 8, true},
+        method<is_attack_target>(0x48cd40, "is target of an attack", {0x8b, 0x44, 0x24, 0x08, 0x56}),
+        {0x48d110, "name of a role", {0x8b, 0x44, 0x24, 0x04, 0x83}, [](Call& c) {
+            const char* const name = role_name(Role(c.args[0]));
+            c.r.eax = *name == '?' ? kUnknownRole : at(name);
+        }, 0, true},
+        // Many people at once
+        method<list_free_guests>(0x48c340, "free guests", {0x6a, 0xff, 0x68, 0xeb, 0x83}),
+        method<replace_in_plans>(0x48b420, "replace building in plans", {0x83, 0xec, 0x0c, 0x53, 0x55}),
+        method<send_visitors_away>(0x48b500, "send visitors away", {0x51, 0x53, 0x55, 0x8b, 0xe9}),
+        method<share_guests>(0x48c6d0, "share guests", {0x83, 0xec, 0x10, 0x8b, 0x81}),
+        method<send_travelling>(0x48c400, "send guests travelling", {0x8b, 0x44, 0x24, 0x08, 0x53}),
+        method<change_opinions>(0x48c2c0, "change opinions", {0x51, 0x8b, 0x41, 0x50, 0x55}),
+        {0x48c1c0, "give up job at a building", {0x56, 0x8b, 0x74, 0x24, 0x08}, [](Call& c) { give_up_job_at(ref<Person>(c.args[0]), ptr<Building>(c.args[1]), c.args[2] != 0); }, 12, true},
+        {0x48c220, "give up jobs at a building", {0x55, 0x8b, 0xe9, 0x8b, 0x0d}, [](Call& c) { give_up_jobs_at(game(), ptr<Building>(c.args[0]), c.args[1] != 0, ptr<Person>(c.args[2])); }, 12, true},
+        {0x48cdd0, "count planned visits", {0x83, 0xec, 0x08, 0x53, 0x8b}, [](Call& c) {
+            c.r.eax = uint32_t(count_planned_visits(self(c), ref<Building>(c.args[0]), ref<int32_t[Person::kTimeZones][sim::kGuestGroups]>(c.args[1])));
+        }, 8, true},
+        method<share_of_visits>(0x48c920, "share of visits", {0x83, 0xec, 0x1c, 0x53, 0x8b}),
+        // Messages
+        {0x48c000, "message with tag", {0x8b, 0x44, 0x24, 0x04, 0x81}, [](Call& c) { c.r.eax = at(self(c).messages().with_tag(int32_t(c.args[0]))); }, 4, true},
+        {0x48c020, "message with tag about building", {0x8b, 0x44, 0x24, 0x08, 0x8b}, [](Call& c) { c.r.eax = at(self(c).messages().with_tag(int32_t(c.args[0]), ptr<Building>(c.args[1]))); }, 8, true},
+        {0x48c040, "set tag of message", {0x8b, 0x44, 0x24, 0x08, 0x8b}, [](Call& c) { self(c).messages().set_tag(int32_t(c.args[0]), int32_t(c.args[1])); }, 8, true},
         {0x48e720, "restaurant before", {0xa1, 0x70, 0xc6, 0x57, 0x00}, [](Call& c) { c.r.eax = uint32_t(restaurant_before(game(), int32_t(c.args[0]), c.args[1] != 0)); }, 0, true},
         {0x48e790, "restaurant after", {0xa1, 0x70, 0xc6, 0x57, 0x00}, [](Call& c) { c.r.eax = uint32_t(restaurant_after(game(), int32_t(c.args[0]), c.args[1] != 0)); }, 0, true},
         // What happens in the windows

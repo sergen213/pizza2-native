@@ -13,6 +13,7 @@
 #include "sim/player.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
+#include "sim/warehouse.h"
 #include "sim/texts.h"
 #include "sim/window_events.h"
 
@@ -431,5 +432,110 @@ TEST_F(ViewCompare, Questions) {
             record(guest::call(f, {uint32_t(own.at<sim::Restaurant>(i)->number()), any}));
         }
     });
+}
+TEST_F(ViewCompare, MoreQuestions) {
+    start(kSaves[0]);
+    same("more questions", [] {
+        sim::Game& g = sim::game();
+        const guest::addr out = words(""), table = guest::alloc(256);
+        const auto result = [](guest::addr f, std::initializer_list<uint32_t> a) { uint64_t v; const double d = float_call(f, to_guest(&sim::game()), a); std::memcpy(&v, &d, 8); record(uint32_t(v)); record(uint32_t(v >> 32)); };
+        for (int32_t c = -1; c <= sim::kCompanies; ++c) for (int32_t i = 0; i < 4; ++i) record(method(0x489850, c, i));
+        const sim::List& rivals = guest::ref<sim::List>(method(0x489880));
+        for (int32_t i = 0; i < rivals.count; ++i) record(to_guest(rivals.at<void>(i)));
+        for (int32_t i = 0; i < g.cities().count; ++i) record(method(0x489950, to_guest(g.cities().at<sim::City>(i))));
+        for (int32_t t = -1; t < g.furniture_types().count; ++t) for (int32_t variant = 0; variant < 2; ++variant) {
+            sim::FurnitureType* const type = g.furniture_types().at<sim::FurnitureType>(t);
+            if (type && *type->tiles(variant) != -1) {
+                method(0x4897c0, t, variant, out, out + 4);
+                record(guest::ref<uint32_t>(out));
+                record(guest::ref<uint32_t>(out + 4));
+                record(method(0x489b20, guest::ref<uint32_t>(out + 4), t, variant));
+            }
+            record(method(0x489b20, 5, t, variant));
+        }
+        for (int32_t i = 0; i < g.people().count; ++i) {
+            sim::Person& p = *g.person(i);
+            for (const guest::addr f : {0x48a2d0u, 0x48a3b0u}) if (p.role() >= sim::Role::JobSeeker || i % 20 == 0) record(method(f, to_guest(&p)));
+            if (p.role() == sim::Role::Official) record(method(0x48b960, p.partner()));
+        }
+        record(method(0x48b960, 999));
+        for (uint32_t kind = 0; kind < 12; ++kind) result(0x489070, {to_guest(&g.played_city()), kind});
+        for (int32_t c = 0; c < sim::kCompanies; ++c) {
+            record(method(0x48ca10, c));
+            for (int32_t group = -1; group < 9; ++group) record(method(0x48c920, group, c));
+            sim::Company* const company = g.company_or_none(c);
+            for (int32_t i = 0; company && i < company->warehouses().count; ++i) {
+                sim::Stock s{};
+                for (const int32_t grams : {0, 1, 777, 150'000}) for (const int32_t delivered : {0, 1}) {
+                    s.grams = grams;
+                    s.delivered = delivered;
+                    s.price = 1.37f;
+                    guest::ref<sim::Stock>(table) = s;
+                    result(0x48c060, {table, to_guest(company)});
+                    record(guest::ref<uint32_t>(table));
+                }
+            }
+            if (company) for (int32_t entry : {0, 1, -1}) {
+                company->contest_entry() = entry;
+                record(uint8_t(method(0x48e060)));
+            }
+        }
+        const auto targets = [&] {
+            guest::ref<int32_t>(out) = guest::ref<int32_t>(out + 4) = -1;
+            record(method(0x48cc10, out, out + 4));
+            record(guest::ref<uint32_t>(out));
+            record(guest::ref<uint32_t>(out + 4));
+            for (int32_t c = 0; c < sim::kCompanies; ++c) for (const int32_t place : {0, 1, 2, 20, 21, 40}) record(uint8_t(method(0x48cd40, place, c)));
+        };
+        targets();
+        for (int32_t i = 0; i < g.people().count; ++i) { // criminals of the user in some buildings of a rival
+            sim::Person& p = *g.person(i);
+            if (p.role() != sim::Role::Gangster && p.role() != sim::Role::Thug) continue;
+            p.hired_by() = g.own_company();
+            p.assignment() = p.building() = g.company(1)->restaurants().at<sim::Restaurant>(0)->building();
+            p.job() = sim::Job(0x19);
+        }
+        targets();
+        for (uint32_t role = 0; role < 40; ++role) record(guest::call(0x48d110, {role}));
+        for (int32_t i = 0; i < 60; i += 7) {
+            method(0x48c040, i % 4, i);
+            record(method(0x48c000, i));
+            record(method(0x48c020, i, to_guest(g.played_city().buildings().at<sim::Building>(i))));
+        }
+    });
+}
+TEST_F(ViewCompare, ManyPeople) {
+    start(kSaves[0]);
+    // The original's functions for sorting have variables of their own.
+    for (uint32_t turn = 0; turn < 6; ++turn) same(std::format("many people {}", turn), [turn] {
+        sim::Game& g = sim::game();
+        seed(turn * 77 + 5);
+        const guest::addr table = guest::alloc(0x100);
+        const sim::List& free = guest::ref<sim::List>(method(0x48c340));
+        record(uint32_t(free.count));
+        for (int32_t c = 0; c < sim::kCompanies; ++c) for (const int32_t group : {-1, 0, 3}) method(0x48c2c0, c, int32_t(turn) * 9 - 20, group);
+        const sim::List& buildings = g.played_city().buildings();
+        for (int32_t i = int32_t(turn); i < buildings.count; i += 13) {
+            sim::Building& b = *buildings.at<sim::Building>(i);
+            if (b.facing() == -1 || b.door() < 0) continue;     // nobody goes there
+            record(method(0x48cdd0, to_guest(&b), table));
+            for (uint32_t k = 0; k < 64; ++k) record(guest::ref<uint32_t>(table + k * 4));
+            if (turn == 1 || turn > 2) method(0x48c6d0, to_guest(&b));
+            if (turn == 0 || turn > 2) method(0x48b420, to_guest(&b));
+            bool have_plans = true;                         // the original cannot do without
+            for (int32_t k = 0; k < g.people().count; ++k) if (g.person(k)->building().get() == &b && (!g.person(k)->plan(g.three_hours()) || !g.person(k)->figure() || !g.person(k)->node())) have_plans = false;
+            if (have_plans && turn > 1) method(0x48b500, to_guest(&b));
+        }
+        for (int32_t i = 0; i < g.people().count; ++i) {
+            sim::Person& p = *g.person(i);
+            const auto r = p.role();
+            if (r < sim::Role::Policeman || (r > sim::Role::Policeman && r < sim::Role::Punk) || i % 6 != int32_t(turn)) continue;
+            method(0x48c220, to_guest(p.whereabouts()), turn % 2, turn > 3 ? to_guest(&p) : 0);
+            record(uint32_t(p.job()));
+        }
+        if (turn < 2) method(0x48c400, 15, -1, 0);
+        else method(0x48c400, 15, turn % 4, turn % 2 ? 5 : -5);
+        for (int32_t i = 0; i < g.people().count; ++i) record(uint32_t(g.person(i)->errand()));
+    }, {.ignore = {{0x57c638, 8}}});
 }
 } // namespace pc2::live

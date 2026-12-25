@@ -3,10 +3,13 @@
 #include "sim/window.h"
 
 namespace pc2::sim {
+enum class Job : int32_t;
 struct Archives;
+struct Building;
 struct Company;
 struct Map;
 struct Object;
+struct Person;
 struct Sound;
 namespace gui { struct MenuSystem; struct Window; }
 // What the code of the windows needs from original code and from the engine.
@@ -26,6 +29,11 @@ public:
 
     virtual int32_t furniture_button() = 0;                                 // that is pressed on the page of furniture, or -1
     virtual int32_t& asked_letter() = 0;                                    // the letter that the open question is about, or -1
+    // Of people; until they are native
+    virtual void go_to(Person&, int32_t errand, Building*) = 0;
+    virtual void set_job(Person&, Job) = 0;
+    virtual void set_bubble(Person&, int32_t) = 0;
+    virtual void give_up_job(Person&) = 0;
     virtual void leave_program() = 0;                                       // the main loop ends the game
     virtual void save_options() = 0;
     virtual bool has_saved_game() = 0;

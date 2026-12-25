@@ -17,8 +17,11 @@ template <class T, class Compare> void original_sort(std::span<T> v, const Compa
             std::swap(v[low], v[high]);
         }
         std::swap(v[0], v[high]);
-        original_sort(v.first(high), compare);
-        v = v.subspan(low);
+        // The smaller part first: this shows when the comparison itself is random.
+        const std::span<T> before = v.first(high), after = v.subspan(low);
+        const bool after_first = before.size() >= after.size();
+        original_sort(after_first ? after : before, compare);
+        v = after_first ? before : after;
     }
     for (; v.size() > 1; v = v.first(v.size() - 1)) {
         size_t most = 0;
