@@ -11,7 +11,7 @@
 namespace pc2::port {
 using namespace guest;
 namespace {
-constexpr addr kOptions = 0x575090, kLanguage = 0x582530, kTimeGetTime = 0x55c294, kCreateLock = 0x401280, kDestroyLock = 0x401300;
+constexpr addr kOptions = 0x575090, kLanguage = 0x582530, kTimeGetTime = 0x55c294;
 
 formats::Bytes find_sound(std::string_view name) {
     static const std::optional<formats::Archive> archive = [] {
@@ -38,8 +38,6 @@ struct Ports final : sim::SoundPorts {
     sim::SoundOptions& options() override { return ref<sim::SoundOptions>(kOptions); }
     const char* language() override { return ptr<char>(ref<addr>(kLanguage)); }
     uint32_t time_ms() override { return call(ref<addr>(kTimeGetTime)); }
-    void create_lock(sim::Lock& l) override { thiscall(kCreateLock, to_guest(&l), {0}); }
-    void destroy_lock(sim::Lock& l) override { thiscall(kDestroyLock, to_guest(&l)); }
 } g_ports;
 
 constexpr Replacement kFunctions[] = {

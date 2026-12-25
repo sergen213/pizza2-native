@@ -125,7 +125,6 @@ const std::vector<Replacement>& functions() {
 std::span<const Replacement> view_functions() { return functions(); }
 void connect_views() {
     set_window_ports(g_ports);
-    set_texts(ref<Texts>(kTexts));
 }
 void install_views() { install(functions()); }
 } // namespace pc2::port

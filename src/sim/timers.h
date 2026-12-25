@@ -33,8 +33,6 @@ static_assert(sizeof(Timers) == 0x70);
 
 class TimerPorts {
 public:
-    virtual void create_lock(Lock&) = 0;
-    virtual void destroy_lock(Lock&) = 0;
     virtual uint32_t create_event() = 0;
     virtual void set_event(uint32_t event) = 0;
     virtual void close_event(uint32_t event) = 0;

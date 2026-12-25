@@ -167,7 +167,7 @@ void Restaurant::clear_room(int keep_money) {
         clear_marks(cell);
         remove_sprite(m, cell);
         remove_furniture(f);
-        value = float(double(ports().furniture_value(*f, p)) + value);
+        value = float(double(f->worth(p).value) + value);
         ports().destroy(f);
     }
     m.mark_furniture(*this);

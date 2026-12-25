@@ -1,13 +1,10 @@
 #include "sim/texts.h"
 #include <algorithm>
 #include <cstring>
+#include "sim/archive_file.h"
 #include "sim/host.h"
 
 namespace pc2::sim {
-namespace { Texts* g_texts; }
-void set_texts(Texts& t) { g_texts = &t; }
-Texts& texts() { return *g_texts; }
-
 namespace {
 int32_t order_of(char c) {
     switch (uint8_t(c)) {                               // Windows-1252
@@ -21,6 +18,23 @@ int32_t order_of(char c) {
 int32_t compare_names(const char* a, const char* b) {
     for (; *a; ++a, ++b) if (const int32_t x = order_of(*a), y = order_of(*b); x != y) return x < y ? -1 : 1;
     return *b ? -1 : 0;
+}
+namespace { Texts* g_texts; }
+void set_texts(Texts& t) { g_texts = &t; }
+Texts& texts() { return *g_texts; }
+
+void Texts::load(Archives& archives) {
+    ArchiveFile file(archives, "language.ldf");         // the number of phrases, then their texts, each with a zero at its end
+    memory = static_cast<char*>(host().allocate(file.bytes()));
+    file.read(memory.get(), file.bytes());
+    std::memcpy(&count, memory.get(), sizeof count);
+    all = static_cast<Ptr<const char>*>(host().allocate(uint32_t(count) * sizeof all[0]));
+    const char* text = memory.get() + sizeof count;
+    for (int32_t i = 0; i < count; ++i, text += std::strlen(text) + 1) all[i] = text;
+}
+void Texts::destroy() {
+    host().release(memory.get());
+    host().release(all.get());
 }
 int32_t Texts::index_of(const char* text) const {
     const auto* const found = std::find(all.get(), all.get() + count, Ptr(text));

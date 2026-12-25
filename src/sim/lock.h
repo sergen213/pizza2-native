@@ -8,6 +8,8 @@ struct Lock {
     char name[52];
     uint32_t owner;                     // the last thread that entered
     int32_t depth;
+    void create(const char* new_name = "-- no name --");   // the name is for the authors
+    void destroy();
     void enter();
     void leave();
 };

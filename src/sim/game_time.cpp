@@ -8,6 +8,7 @@
 #include "sim/game_ports.h"
 #include "sim/items.h"
 #include "sim/lock.h"
+#include "sim/movement.h"
 #include "sim/player.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
@@ -96,9 +97,9 @@ void Game::step(int32_t& phase) {
     }
     {
         const Locked l(figures_lock());
-        ports.move_people(phase);
+        move_people(*this, phase);
         ++ticks_of_slot();
-        if (phase == 0) ports.move_cars();
+        if (phase == 0) move_cars(*this);
         ports.play_sounds_of(clock().hour, clock().shown_step * 5);
     }
     figures_act() = 0;

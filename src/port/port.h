@@ -1,14 +1,24 @@
 #pragma once
 // Puts the native game code (src/sim) in the place of the original's functions while the rest of the original program still
 // runs. Everything here goes away when no original code is left; progress is in docs/port-status.md.
+#include <string>
+#include <vector>
+
 namespace pc2::port {
 void install_host();    // always, after the program is mapped: native code needs it even where nothing is replaced
 void install();         // every part below, before the program starts
 
+void connect_texts();       // called by install_host()
+void install_texts();
+void connect_preferences(); // called by install_host()
+void install_preferences();
+void connect_city_screen(); // called by install_host()
+void install_city_screen();
 void install_random();
 void install_clock();
 void connect_restaurant();  // called by install_host()
 void install_restaurant();
+void set_placeholders(std::vector<std::string>); // the texts of sim::placeholder(), before the program starts
 void install_windows();
 void install_map();
 void install_drawing();
