@@ -414,7 +414,7 @@ TEST_F(MenuCompare, TabEvents) {
         build();
         sim::game().shown_restaurant() = sim::game().company(sim::game().own_company())->restaurants().at<sim::Restaurant>(0); });
     for (const TabWindow& t : kTabWindows) {
-        if (t.kind == Window::RivalTabs) break;             // the events of the others are elsewhere
+        if (t.kind == Window::StatisticsTabs) break;        // the events of the others are elsewhere
         script(std::format("events of tabs {}", int(t.kind)), [&t] {
             using sim::BuildingType;
             sim::Game& g = sim::game();
@@ -422,6 +422,9 @@ TEST_F(MenuCompare, TabEvents) {
             g.view() = t.view;
             g.page_number(t.view) = 1;
             g.tabs() = &open(t.kind);
+            if (t.kind == Window::RivalTabs) for (int32_t c = 0; c < sim::kCompanies; ++c)
+                if (sim::Company* const rival = g.company_or_none(c); rival && c != g.own_company() && rival->restaurants().count) g.shown_restaurant() = rival->restaurants().at<sim::Restaurant>(0);
+            record(uint32_t(g.shown_restaurant()->company()));
             const BuildingType about = t.view == 1 ? BuildingType::Warehouse : t.view == 2 ? BuildingType::Headquarters : BuildingType::Administration;
             const auto before = [&] {
                 g.selected_page() = 0;

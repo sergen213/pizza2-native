@@ -326,9 +326,13 @@ void on_restaurant_tabs_event(gui::Window& w, int32_t id, gui::Note note, uint32
     show(open_restaurant_page(g));
 }
 
-// ---- views whose tabs do what they say elsewhere -------------------------------------------------------------------------------------------
+// ---- a rival's restaurant ------------------------------------------------------------------------------------------------------------------
+namespace {
+constexpr Tab kRivalTabs[] = {{1012, 1}, {1013, 2}, {1014, 3}, {1015, 4}, {1022, 5}, {1023, 6}, {1024, 7}, {1025, 8}};
+}
 void mark_rival_tabs(gui::Window& w) {
-    constexpr Tab kInformation{1012, 1}, kStaff{1013, 2}, kFurnishing{1014, 3}, kMenu{1015, 4}, kContest{1022, 5}, kAnnoyances{1023, 6}, kAttacks{1024, 7}, kManager{1025, 8}, kSubject{1021, 10};
+    constexpr Tab kSubject{1021, 10};
+    const auto& [kInformation, kStaff, kFurnishing, kMenu, kContest, kAnnoyances, kAttacks, kManager] = kRivalTabs;
     constexpr int32_t kAnnoyancesLevel = 2, kAttacksLevel = 4;
     Tabs t{w};
     t.begin({kInformation.id, kStaff.id, kFurnishing.id, kMenu.id, kContest.id, kAnnoyances.id, kAttacks.id, kManager.id, kSubject.id});
@@ -340,6 +344,17 @@ void mark_rival_tabs(gui::Window& w) {
     t.mark(kManager, t.level >= kManagerLevel && r && r->count_staff(uint32_t(Profession::Manager)) > 0);
     t.mark(kSubject, t.page == kSubject.page);
 }
+void on_rival_tabs_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
+    const Tab* const t = note == gui::Note::Button ? find(kRivalTabs, id) : nullptr;
+    if (!t) return;
+    Game& g = game();
+    go_to_page(g, t->page);
+    mark_rival_tabs(*g.tabs());
+    close_page(g);
+    show(menu_ports().open_rival_page(g));
+}
+
+// ---- views whose tabs do what they say elsewhere -------------------------------------------------------------------------------------------
 void mark_recipe_tabs(gui::Window& w) {
     constexpr Tab kBook{1012, 1}, kCreate{1022, 2}, kContestIngredients{1023, 3}, kMenu{1024, 4}, kAutomatic{1025, 5}, kContestTask{1027, 6}, kContestRecipe{1028, 7}, kIngredients{1029, 8}, kSubject{1026, 10};
     enum { kDelete = 1070, kRedo, kUndo, kPizza = 1080, kPizzaPicture = 1082 };      // of the main window

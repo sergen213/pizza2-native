@@ -107,6 +107,7 @@ struct Ports final : MenuPorts {
     void keep_chosen_line(Game& g) override { on(g, 0x483120); }
     uint32_t open_headquarters_page(Game& g) override { return on(g, 0x4848b0); }
     uint32_t open_administration_page(Game& g) override { return on(g, 0x484a90); }
+    uint32_t open_rival_page(Game& g) override { return on(g, 0x4844c0); }
     void play_company(Game& g, int32_t player) override { on(g, 0x48c160, {uint32_t(player)}); }
     void total_scores(Game& g, sim::Ptr<Score> (&to)[6]) override { on(g, 0x48d530, {at(to)}); }
     void enter_record(Game& g) override { on(g, 0x48e270); }
@@ -170,6 +171,7 @@ const std::vector<Replacement>& functions() {
         events<on_headquarters_tabs_event>(Window::HeadquartersTabs, "events of the tabs of the headquarters", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
         events<on_administration_tabs_event>(Window::AdministrationTabs, "events of the tabs of the administration", {0x8b, 0x44, 0x24, 0x0c, 0x56}),
         events<on_restaurant_tabs_event>(Window::BranchTabs, "events of the tabs of a restaurant", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+        events<on_rival_tabs_event>(Window::RivalTabs, "events of the tabs of a rival", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
     };
     return all;
 }

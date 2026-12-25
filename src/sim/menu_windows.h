@@ -106,6 +106,7 @@ public:
     virtual void keep_chosen_line(Game&) = 0;               // of the dialog's list: its value, when the list is gone
     virtual uint32_t open_headquarters_page(Game&) = 0;
     virtual uint32_t open_administration_page(Game&) = 0;
+    virtual uint32_t open_rival_page(Game&) = 0;
     virtual void play_company(Game&, int32_t player) = 0;   // the user changes to another company
     virtual void total_scores(Game&, Ptr<Score> (&)[6]) = 0; // makes them
     virtual void enter_record(Game&) = 0;                   // of the city, if the user is good enough
@@ -180,6 +181,7 @@ void on_town_tabs_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
 void on_headquarters_tabs_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
 void on_administration_tabs_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
 void on_restaurant_tabs_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
+void on_rival_tabs_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
 
 void set_help_texts(gui::Window&, const HelpText*, size_t count);
 template <size_t N> void set_help_texts(gui::Window& w, const HelpText (&t)[N]) { set_help_texts(w, t, N); }
