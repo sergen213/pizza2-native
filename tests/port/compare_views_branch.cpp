@@ -898,10 +898,6 @@ TEST_F(BranchViewCompare, PizzaEditor) {
         click(kWindow, 1070);
         settle();
         send(kWindow, gui::Window::kNoElement, Note::WindowShow);
-        const List& letters = g().messages().all();
-        record(uint32_t(letters.count));
-        if (letters.count) letters.at<sim::Message>(0)->element = 7003;
-        for (int32_t i = 0; i < letters.count; ++i) if (const int32_t id = letters.at<sim::Message>(i)->element; id >= 7000 && id <= 7010) send(kWindow, id, Note::Button);
         close_own_page();
         g().shown_restaurant() = nullptr;
         g().view() = 1;
@@ -912,6 +908,21 @@ TEST_F(BranchViewCompare, PizzaEditor) {
             g().shown_restaurant() = nullptr;
             g().view() = 1;
             again();
+        }
+    });
+}
+
+TEST_F(BranchViewCompare, LettersBesideThePizza) {
+    begin("third-quarter.piz");
+    same_pages("letters", [] {
+        open(kRecipes, kBook);
+        const List& letters = g().messages().all();
+        record(uint32_t(letters.count));
+        for (int32_t i = 0; i < letters.count && i < 11; ++i) {
+            letters.at<sim::Message>(i)->element = 7000 + i;
+            answer(Window::PizzaEditor, kHourHasPassed);
+            send(Window::PizzaEditor, 7000 + i, Note::Button);
+            record(bool(g().dialog()));
         }
     });
 }
