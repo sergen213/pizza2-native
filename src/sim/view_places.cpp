@@ -5,7 +5,9 @@
 #include "sim/city.h"
 #include "sim/company.h"
 #include "sim/game.h"
+#include "sim/game_people.h"
 #include "sim/game_queries.h"
+#include "sim/game_windows.h"
 #include "sim/gui_menu.h"
 #include "sim/local_list.h"
 #include "sim/new_list.h"
@@ -148,9 +150,9 @@ void show_visitors(gui::Window& w) {
     int32_t people[kRoles];
     PlansByZone plans = {};
     for (int32_t role = 0; role < kRoles; ++role) people[role] = b->count_visitors(Role(role));
-    object_window_ports().show_people(w, kPeople, people);
-    object_window_ports().count_plans(*b, plans);
-    object_window_ports().show_plans(w, kPlans, plans);
+    show_crowd(w, kPeople, people);
+    count_planned_visits(game(), *b, plans);
+    show_visits_by_hour(w, kPlans, plans);
 }
 // How many percent of a group want to be in such a building, at the best time of the day.
 void most_interested(BuildingType type, int32_t (&percent)[kGuestGroups]) {
@@ -273,7 +275,7 @@ static void show_stadium_state(gui::Window& w) {
         spectators.add(&p);
         if (p.is_guest()) ++counts[size_t(p.role())];
     }
-    object_window_ports().show_guests(w, kSpectators, counts);
+    show_guests(w, kSpectators, counts);
 }
 void show_stadium(gui::Window& w) {
     enum { kFaces = 1422, kPicture = 8021 };

@@ -5,6 +5,7 @@
 #include "sim/company.h"
 #include "sim/employee.h"
 #include "sim/game.h"
+#include "sim/game_people.h"
 #include "sim/game_queries.h"
 #include "sim/object_windows.h"
 #include "sim/player.h"
@@ -147,7 +148,7 @@ void on_own_criminal_event(gui::Window& w, int32_t id, gui::Note note, uint32_t)
         if (id == kHelp) return help("In_gangster.txt", 412);
         if (id != kGoHome && id != kAllGoHome) return;
         Person& p = *game().shown_person();
-        if (id == kAllGoHome) object_window_ports().call_back(p.building().get(), &p);
+        if (id == kAllGoHome) give_up_jobs_at(game(), p.building().get(), false, &p);
         p.give_up_job();
         if (p.inside()) p.sent_away() = 1;
         show_own_criminal_now(w);
@@ -356,7 +357,7 @@ void on_unemployed_guard_event(gui::Window& w, int32_t id, gui::Note note, uint3
             own.hire(person, Role::Guard);
             return say(kGuardWasHired, texts()[kNoMoreGuards]);
         }
-        choose(object_window_ports().unemployed_after(*guard));
+        choose(applicant_after(g, *guard));
         own.hire(person, Role::Guard);
         show_unemployed_guard_now(w);
         break;
@@ -364,7 +365,7 @@ void on_unemployed_guard_event(gui::Window& w, int32_t id, gui::Note note, uint3
     case kAfter:
     case kBefore:
         if (count_unemployed(g, Role::Guard) < 2) return;
-        choose(id == kAfter ? object_window_ports().unemployed_after(*guard) : object_window_ports().unemployed_before(*guard));
+        choose(id == kAfter ? applicant_after(g, *guard) : applicant_before(g, *guard));
         show_unemployed_guard_now(w);
         break;
     default: break;

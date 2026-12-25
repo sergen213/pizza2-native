@@ -41,36 +41,14 @@ struct Ports final : ObjectWindowPorts {
     void show_annoyances(gui::Window& w) override { call(0x4b5ac0, {at(&w)}); }
     void on_right_click(gui::Window& w, int32_t id, gui::Note note, uint32_t value) override { thiscall(0x4894d0, game_at(), {at(&w), uint32_t(id), uint32_t(note), value}); }
     void on_employee_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) override { call(0x4936a0, {at(&w), uint32_t(id), uint32_t(note), value}); }
-    void mark_rival_tab(gui::Window* tabs) override { call(0x4cfa20, {at(tabs)}); }
-    void show_clock(gui::Window& w) override { thiscall(0x488a10, game_at(), {at(&w)}); }
     void show_room(Restaurant& r) override { thiscall(0x488de0, game_at(), {at(&r)}); }
-    List* rival_restaurants() override { return ptr<List>(thiscall(0x489880, game_at())); }
-    bool contest_runs() override { return uint8_t(thiscall(0x48e060, game_at())) != 0; }
     void show_use_of_capacity(gui::Window& w, int32_t canvas, gui::Font& f, Restaurant& r, const int32_t* lines) override { call(0x4919f0, {at(&w), uint32_t(canvas), at(&f), at(&r), at(lines)}); }
     void show_lost_guests(gui::Window& w, int32_t canvas, int32_t company, Restaurant* r) override { call(0x491c80, {at(&w), uint32_t(canvas), uint32_t(company), at(r)}); }
     void show_place(gui::Window& w, int32_t canvas) override { call(0x4a53e0, {at(&w), uint32_t(canvas)}); }
     void show_talent(gui::Window& w, int32_t id, int32_t value) override { call(0x4a6680, {at(&w), uint32_t(id), uint32_t(value)}); }
     void sort_names(int32_t* ingredients, int32_t* styles) override { call(0x4a8030, {at(ingredients), at(styles)}); }
-    bool is_in_use(Restaurant& r, Furniture& f) override { return call(0x489ea0, {at(&r), at(&f)}) != 0; }
-    Person* unemployed_before(Person& p) override { return ptr<Person>(thiscall(0x48a2d0, game_at(), {at(&p)})); }
-    Person* unemployed_after(Person& p) override { return ptr<Person>(thiscall(0x48a3b0, game_at(), {at(&p)})); }
-    void show_people(gui::Window& w, int32_t place, const int32_t (&counts)[36]) override { show_counts(0x48a970, w, place, counts, sizeof counts); }
-    void show_plans(gui::Window& w, int32_t place, const int32_t (&counts)[8][8]) override { show_counts(0x48ac00, w, place, counts, sizeof counts); }
-    void show_guests(gui::Window& w, int32_t place, const int32_t (&counts)[8]) override { show_counts(0x48aef0, w, place, counts, sizeof counts); }
-    void count_plans(Building& b, int32_t (&counts)[8][8]) override {
-        const StackMemory m(sizeof counts);
-        thiscall(0x48cdd0, game_at(), {at(&b), m.at()});
-        std::memcpy(counts, ptr<void>(m.at()), sizeof counts);
-    }
-    Person* free_official(int32_t office) override { return ptr<Person>(thiscall(0x48b960, game_at(), {uint32_t(office)})); }
-    void call_back(Building* from, Person* except) override { call(0x48c220, {at(from), 0, at(except)}); }
 private:
     static addr game_at() { return ref<addr>(kGame); }
-    static void show_counts(addr function, gui::Window& w, int32_t place, const void* counts, uint32_t bytes) {
-        const StackMemory m(bytes);
-        std::memcpy(ptr<void>(m.at()), counts, bytes);
-        call(function, {at(&w), uint32_t(place), m.at()});
-    }
 } g_ports;
 
 template <void (*Fn)(Reader&)> Replacement loads(addr function, const char* name, std::array<uint8_t, 5> expected) {

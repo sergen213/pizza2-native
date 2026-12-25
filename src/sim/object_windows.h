@@ -120,25 +120,12 @@ public:
     virtual void show_annoyances(gui::Window&) = 0;
     virtual void on_right_click(gui::Window&, int32_t id, gui::Note, uint32_t value) = 0;
     virtual void on_employee_event(gui::Window&, int32_t id, gui::Note, uint32_t value) = 0;
-    virtual void mark_rival_tab(gui::Window* tabs) = 0;
-    virtual void show_clock(gui::Window&) = 0;
     virtual void show_room(Restaurant&) = 0;
-    virtual List* rival_restaurants() = 0;                  // the caller deletes it
-    virtual bool contest_runs() = 0;
     virtual void show_use_of_capacity(gui::Window&, int32_t canvas, gui::Font&, Restaurant&, const int32_t* lines) = 0;
     virtual void show_lost_guests(gui::Window&, int32_t canvas, int32_t company, Restaurant*) = 0;
     virtual void show_place(gui::Window&, int32_t canvas) = 0; // of the shown building
     virtual void show_talent(gui::Window&, int32_t id, int32_t value) = 0;
     virtual void sort_names(int32_t* ingredients, int32_t* styles) = 0;
-    virtual bool is_in_use(Restaurant&, Furniture&) = 0;
-    virtual Person* unemployed_before(Person&) = 0;         // of the same role; nullptr: none
-    virtual Person* unemployed_after(Person&) = 0;
-    virtual void show_people(gui::Window&, int32_t place, const int32_t (&counts)[36]) = 0; // by role
-    virtual void show_plans(gui::Window&, int32_t place, const int32_t (&counts)[8][8]) = 0; // of guests, by part of the day and group
-    virtual void show_guests(gui::Window&, int32_t place, const int32_t (&counts)[8]) = 0;
-    virtual void count_plans(Building&, int32_t (&counts)[8][8]) = 0;
-    virtual Person* free_official(int32_t office) = 0;
-    virtual void call_back(Building* from, Person* except) = 0; // the user's criminals
 protected:
     ~ObjectWindowPorts() = default;
 };

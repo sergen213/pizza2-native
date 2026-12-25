@@ -20,6 +20,7 @@
 #include "sim/texts.h"
 #include "sim/visits.h"
 #include "sim/window_ports.h"
+#include "sim/placing.h"
 
 namespace pc2::sim {
 namespace { ObjectWindowPorts* g_ports; }
@@ -134,7 +135,7 @@ void show_building_picture(gui::Window& w, int32_t sprite, BuildingPicture size,
 // ---- furniture that the user moves or sells
 static bool cannot_be_moved(Restaurant& r, Furniture& f, FurnitureType& t) {
     const int32_t kind = t.kind();
-    return (kind == FurnitureType::kChair || kind == FurnitureType::kTable) && object_window_ports().is_in_use(r, f);
+    return (kind == FurnitureType::kChair || kind == FurnitureType::kTable) && is_in_use(r, f);
 }
 void take_up_furniture(Furniture& f) {
     Game& g = game();

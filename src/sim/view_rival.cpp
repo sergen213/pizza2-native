@@ -11,6 +11,7 @@
 #include "sim/game_queries.h"
 #include "sim/gui_menu.h"
 #include "sim/list.h"
+#include "sim/menu_windows.h"
 #include "sim/messages.h"
 #include "sim/new_list.h"
 #include "sim/number_display.h"
@@ -35,7 +36,7 @@ void send_official_to(Restaurant& r, Office office) {
     Company& own = own_company();
     const int32_t number = int32_t(office), price = (100 - 3 * talent_of(own, int32_t(Talent::Politician))) * 1000 / 100;
     if (r.official_expected()[number]) return show_message(game(), kHelpWasRead, texts()[kAnnoyances], texts()[158], nullptr);
-    Person* const official = object_window_ports().free_official(number);
+    Person* const official = find_official(game(), number);
     if (!official) return warn(345);
     if (!pay_for_crime(own, kOfficialPrice.of(price))) return;
     if (int32_t(random().in_range(0, 99)) > game().city(r.city())->official_consent()[own.number()][number])
@@ -536,7 +537,7 @@ void show_rival_contest(gui::Window& w) {
         w.press(kContestButtons + i, takes_part[i] == 1);
     }
     takes_part[g.own_player_company()] = 1;
-    show_visible(w, {kStart}, !object_window_ports().contest_runs());
+    show_visible(w, {kStart}, !has_rival_in_contest(game()));
 }
 void on_rival_contest_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
     constexpr int32_t kAnyBodyElse = 1678, kQuestion = 1682;
@@ -632,7 +633,7 @@ void show_shown_rival(gui::Window& w) {
         window_ports().menu().show(int32_t(open_rival_page(g)));
     }
     if (r.count_staff(uint32_t(Profession::Manager)) == 0 && g.page_number(g.view()) == kManagerPage) w.notify(kSubjectIsGone, gui::Note::Answer);
-    else object_window_ports().mark_rival_tab(g.tabs().get());
+    else mark_rival_tabs(*g.tabs());
     show_stars(w);
     g.page()->notify(kOtherRival, gui::Note::Answer, uint32_t(r.number()));
 }
@@ -643,7 +644,7 @@ void leave_for(Game& g, int32_t view) {
 }
 void choose_rival(Game& g, gui::Window& w) {
     List* const lines = new_list();
-    List* const all = object_window_ports().rival_restaurants();
+    List* const all = list_rival_restaurants(g);
     for (int32_t i = 0; i < all->count; ++i) {
         auto& r = *all->at<Restaurant>(i);
         add_line(*lines, r.name(), address_of(&r), g.company_or_none(r.company())->colour());
@@ -657,7 +658,7 @@ void on_rival_screen_answer(gui::Window& w, int32_t id, uint32_t value) {
     // The page of the own restaurants, not of the competitors: that is what the original opens.
     const auto show_first_page = [&] {
         go_to_first_page(g);
-        object_window_ports().mark_rival_tab(g.tabs().get());
+        mark_rival_tabs(*g.tabs());
         close_page(g);
         menu.show(int32_t(open_restaurant_page(g)));
     };
@@ -669,7 +670,7 @@ void on_rival_screen_answer(gui::Window& w, int32_t id, uint32_t value) {
         break;
     case kStaffHasChanged:
         if (g.page_number(g.view()) != kManagerPage) {
-            if (g.view() == kRestaurantView) object_window_ports().mark_rival_tab(g.tabs().get());
+            if (g.view() == kRestaurantView) mark_rival_tabs(*g.tabs());
         } else if (!g.shown_restaurant()->count_staff(uint32_t(Profession::Manager))) {
             forget_subject(g);
             show_first_page();
@@ -698,7 +699,7 @@ void on_rival_screen_answer(gui::Window& w, int32_t id, uint32_t value) {
         forget_subject(g);
         if (g.view() != kRestaurantView) return;
         go_to_first_page(g);
-        object_window_ports().mark_rival_tab(g.tabs().get());
+        mark_rival_tabs(*g.tabs());
         close_page(g);
         menu.show(int32_t(open_rival_page(g)));
         break;
@@ -708,7 +709,7 @@ void on_rival_screen_answer(gui::Window& w, int32_t id, uint32_t value) {
         go_to_first_page(g);
         menu.show(int32_t(open_rival_page(g)));
         break;
-    case kRivalTabsHaveChanged: object_window_ports().mark_rival_tab(g.tabs().get()); break;
+    case kRivalTabsHaveChanged: mark_rival_tabs(*g.tabs()); break;
     case kStarsHaveChanged: show_stars(w); break;
     default: break;
     }
@@ -728,7 +729,7 @@ void open_rival_screen(gui::Window& w) {
     w.end_function = object_window_ports().function(ObjectWindowPorts::End::RivalScreen);
     w.end_argument = 0;
     w.add_group(gui::Group::Kind::OneDown, {{1019, 1018, 1020, 1021, 1022}});
-    object_window_ports().show_clock(w);
+    show_time(g, &w);
     if (state.rival_restaurant) w.set_text(kName, state.rival_restaurant->name());
     show_logo(w, kLogo, &own_company());
     NumberDisplay& money = *g.money_display();
