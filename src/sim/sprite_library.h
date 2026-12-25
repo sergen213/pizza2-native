@@ -32,6 +32,7 @@ static_assert(sizeof(LibrarySprite) == 0x48);
 struct Surface;
 struct SpriteLibrary : Object {
     static constexpr int32_t kRoom = 2500;
+    void create(Archives&);                         // with the pictures of people, cars and signs (sprite_library_start.cpp)
     void load();                                    // from the index file: names now, pixels when they are first drawn
     void destroy();
 
@@ -48,6 +49,9 @@ struct SpriteLibrary : Object {
     uint8_t& detail() { return field<uint8_t>(0x2bf48); }           // the player's setting
     Ptr<AnimationSet>& people(int32_t kind, int32_t look) { return (&field<Ptr<AnimationSet>>(0x2bf4c))[kind * kLooks + look]; }
     Ptr<AnimationSet>& special_people(int32_t kind, int32_t look) { return (&field<Ptr<AnimationSet>>(0x2c234))[kind * kLooks + look]; }
+    static constexpr int32_t kCars = 2, kCarModels = 45;            // as a kind of people(): the cars and then their lights
+    Ptr<AnimationSet>& car(int32_t model) { return people(kCars, model); }
+    Ptr<AnimationSet>& car_lights(int32_t model) { return people(kCars, kCarModels + model); }
     Ptr<AnimationSet>& angel() { return field<Ptr<AnimationSet>>(0x2c3bc); }
     Ptr<AnimationSet>& devil() { return field<Ptr<AnimationSet>>(0x2c3c0); }
     Ptr<AnimationSet>& stink_bomb() { return field<Ptr<AnimationSet>>(0x2c3c4); }
@@ -71,6 +75,8 @@ struct SpriteLibrary : Object {
     }
     int32_t* company_planes() { return &field<int32_t>(0x2c41c); }  // animations in planes()
     List& maps() { return field<List>(0x2c3f8); }
+    static constexpr int32_t kCircleRadius = 2048;
+    int32_t* circle_widths() { return &field<int32_t>(0x2c4f4); }   // of a circle, at every distance from its middle; for round pizzas
     // The view of a map: colours and lights in one buffer, which compose() writes to the target.
     Ptr<Surface>& view() { return field<Ptr<Surface>>(0x2f87c); }
     Ptr<Surface>& target() { return field<Ptr<Surface>>(0x2f880); }

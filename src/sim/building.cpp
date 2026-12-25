@@ -127,7 +127,7 @@ void Building::change_to(BuildingType new_type, int32_t new_sprite) {
         if (type() == BuildingType::Restaurant) show_sign(true);
         set_area(*m, c);
     }
-    g_ports->update_label(*this);
+    show_on_small_map();
 }
 bool Building::is_inside_city() {
     constexpr int32_t kTolerance = 35;

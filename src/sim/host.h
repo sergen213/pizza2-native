@@ -5,13 +5,15 @@
 namespace pc2::sim {
 struct Lock;
 
-enum class Class { List, Map, Furniture, Restaurant, Topping, Recipe, Warehouse, Account, NameTable, Employee, Building, Car, City, Archives, Timers, ListEntry, Company, Influence, FurnitureType, Ingredient, Surface, Sprite, Picture, ChangedArea, Person, Rivals, Goals }; // classes that native code creates; add as needed
+enum class Class { List, Map, Furniture, Restaurant, Topping, Recipe, Warehouse, Account, NameTable, Employee, Building, Car, City, Archives, Timers, ListEntry, Company, Influence, FurnitureType, Ingredient, Surface, Sprite, Picture, ChangedArea, Person, Rivals, Goals, AnimationSet, Lock, SpriteBase }; // classes that native code creates; add as needed
 
 // What all native game code may use from its surroundings. Needs of a single part go into that part's own ports interface.
 class Host {
 public:
     virtual void* allocate(uint32_t bytes) = 0;         // game memory, not cleared
     virtual void release(void*) = 0;                    // nullptr is allowed
+    virtual void create_section(void*) = 0;             // 24 bytes; for Lock
+    virtual void destroy_section(void*) = 0;
     virtual void enter(void* section) = 0;              // recursive
     virtual void leave(void* section) = 0;
     virtual uint32_t thread_id() = 0;

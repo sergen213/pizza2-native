@@ -690,7 +690,29 @@ constexpr Element kTownScreenElements[] = {
     Film{1043, 763, 27, "TOMATENANIM.ani"},
     Film{1042, 763, 124, "KAKANIM.ani"},
 };
+constexpr Element kHeadquartersScreenElements[] = {
+    Picture{8012, 0, 0, "OP_BACK.*.spr"},
+    Picture{8010, 534, -2, "MAUERBOGEN.spr"},
+    Frames{1023, 600, 178, "HPB__##.spr", 0, 5, {1, 40, 0, 1}},
+    Button{1018, 599, 177, "RB01_00.spr"},
+    Button{1019, 639, 177, "RB02_00.spr"},
+    Button{1020, 679, 177, "RB03_00.spr"},
+    Button{1021, 719, 177, "RB04_00.spr"},
+    Button{1022, 759, 177, "RB05_00.spr"},
+    Text{1039, 604, 3, Font::Times, placeholder(17), kBlack, Align::Centre, 180},
+    Text{1040, 10, 568, Font::Times14, "17:32", kBlack, Align::Centre, 50},
+    Film{1045, 616, 3, "SPIDERANIM.ani"},
+    Button{8000, 572, 217, "HILFEBUTTONSNIP_00.spr"},
+    Text{1067, 202, 576, Font::Verdana10, "$", kBlack, Align::Centre, 0, -1},
+    Canvas{1072, 88, 576, 108, 16},
+    Text{8001, 104, 560, Font::Verdana8, placeholder(194), kBlack, Align::Centre, 91, -1},
+    Film{1041, 27, 551, "KAKANIM2.ani"},
+    Picture{8008, 236, 562, "PLAYLOG_8_01_02.spr"},
+    Picture{8009, 236, 562, "PLAYLOG_8_01_02.spr"},
+    Film{1042, 763, 124, "KAKANIM.ani"},
+};
 } // namespace
+constinit const Layout kHeadquartersScreen{0, 0, "BG001.spr", kHeadquartersScreenElements};
 constinit const Layout kHeadquartersTabs{567, 248, "DUMMYSPRITE.spr", kHeadquartersTabsElements};
 constinit const Layout kTownTabs{567, 248, "DUMMYSPRITE.spr", kTownTabsElements};
 constinit const Layout kHeadquartersExpansion{561, 218, "SUBMENUE.spr", kHeadquartersExpansionElements};

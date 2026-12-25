@@ -1,10 +1,12 @@
 #include "app/session.h"
 #include "core/log.h"
 #include "game/game.h"
+#include "installer/installer.h"
 #include "mirror/mirror.h"
 #include "port/films.h"
 #include "port/port.h"
 #include "runtime/guest.h"
+#include "sim/window.h"
 
 namespace fs = std::filesystem;
 namespace pc2::app {
@@ -28,6 +30,10 @@ bool start_game(const SessionOptions& o, win32::Host& host, std::string& error) 
     port::provide_films();
     const auto game = guest::load_module(*exe, false, error);
     if (!game) return false;
+    static_assert(installer::kProgramTexts == sim::kPlaceholders);
+    auto texts = installer::program_texts(o.paths, o.settings.game_dir);
+    if (texts.empty()) { error = "The texts of the game's program cannot be read from " + exe->string() + "."; return false; }
+    port::set_placeholders(std::move(texts));
     port::install_host();
     if (o.native_code) port::install();
     game::install_fixes();

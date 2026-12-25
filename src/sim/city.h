@@ -30,6 +30,12 @@ enum class Office : int32_t { Hygiene = 0, Labour = 1, Trade = 2 }; // whose off
 constexpr int kOffices = 3;
 enum class CityEvent : int32_t { MayorVisits = 0, RestaurantMedals = 1, RoomMedals = 2, BuildingsArranged = 3 };
 
+struct ClickTarget {
+    enum Kind : uint8_t { Nothing, Person, Building } kind;
+    Ptr<Object> object;
+};
+static_assert(sizeof(ClickTarget) == 8);
+
 struct City : Object {
     static constexpr int kCompanies = 6, kSuppliers = 5, kSquads = 5, kFavourites = 6, kGuestGroups = 8;
     static constexpr int32_t kNobody = -1;
@@ -91,6 +97,7 @@ struct City : Object {
     void populate(int32_t population, int32_t gangsters);
     void load(Reader&);                                                     // city_load.cpp
     void find_stations();
+    void load_small_picture();
 
     // --- Buildings and what they cost: city_prices.cpp
     List* buildings_of(BuildingType, Building* except, bool for_sale);      // with an address. The caller deletes the lists
@@ -207,6 +214,11 @@ struct City : Object {
     void start_rival(Company&);
     void save(Writer&);
     void destroy();
+
+    // --- Clicks at a place of the view: city_click.cpp
+    ClickTarget target_at(Point in_view);
+    void people_at(List& found, Point in_view);                             // adds ClickTargets on the game's heap
+    void buildings_at(List& found, Point in_view);                          // by the rectangles of their pictures
 
 private:
     int32_t& trend_of(int32_t kind);

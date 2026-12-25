@@ -24,7 +24,8 @@ struct Words {
 };
 constexpr Words phrase(int number) { return {Words::Kind::Phrase, number}; }
 constexpr Words placeholder(int number) { return {Words::Kind::Placeholder, number}; }
-constexpr int kPlaceholders = 194;
+constexpr int kPlaceholders = 196;
+// A * in a file name stands for the short name of a town: some pictures exist for each of them.
 
 struct Picture { int id, x, y; const char* file; };
 // count pictures in a row. The #s of the file name stand for a number that begins with first. step says what changes from one to
@@ -36,7 +37,7 @@ struct Text {
     int overflow = 0;                           // 2 to 4; how a text that is too long for a given height is treated
 };
 struct Button { int id, x, y; const char* file; bool has_fourth_picture = true; }; // three or four pictures: up, down, ...
-struct TextButton { int id, x, y; Font font; Words words; const char* file; Colour colour; Align align; int width, text_y = 0; };
+struct TextButton { int id, x, y; Font font; Words words; const char* file; Colour colour; Align align; int width, text_y = 0; Colour active_colour = kBlack; };
 struct Slider { int id, x, y, length; const char* file; std::array<Colour, 3> colours; int style = 0; bool vertical = false; }; // colours along the track
 struct Canvas { int id, x, y, width, height; }; // drawn by the window's code
 struct Film { int id, x, y; const char* file; };
@@ -67,9 +68,10 @@ enum class Window : uint8_t {
     ComputerPlayerStatus, MissionNotFulfilled, ConfirmEndGame, Request, HelpTopic, ChooseFromList, MissionText,
     MissionOffer, Message, ChooseTown, PleaseWait, PleaseWaitWithProgress,
     CharacterSelection, StartOptions, ResultCurves, ResultPoints, FreeGame, StartLoadGame, LoadGameScreen,
-    MissionFailed, MissionGoals
+    MissionFailed, MissionGoals,
+    HeadquartersScreen, MissionBriefing, StartScreen
 };
-constexpr int kWindows = 117;
+constexpr int kWindows = 120;
 const Layout& layout_of(Window);
 
 // The original's window system, until it is native.
@@ -92,6 +94,6 @@ public:
 protected:
     ~WindowToolkit() = default;
 };
-// Returns whether the window exists; number is set in any case.
-bool build(Window, WindowToolkit&, uint32_t& number);
+// Returns whether the window exists; number is set in any case. town: for the names of files that depend on it.
+bool build(Window, WindowToolkit&, uint32_t& number, const char* town = "");
 } // namespace pc2::sim

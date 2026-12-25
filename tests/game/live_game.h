@@ -42,7 +42,7 @@ public:
         app::SessionOptions o;
         settings.game_dir = game_dir;
         settings.skip_intro = !opening_films;
-        save_dir = o.save_dir = o.paths.config = saves;
+        save_dir = o.save_dir = o.paths.config = o.paths.data = saves;
         o.settings = settings;
         o.native_code = native_code;
         return app::start_game(o, host, error);

@@ -42,7 +42,6 @@ public:
 
     // Loading
     virtual void show_progress(int32_t done, int32_t count) = 0; // done = 0 begins
-    virtual AnimationSet* load_animations(Archives&, const char* file) = 0;
 
     // The rest of this file leads back to functions of the same name in src/sim. They are the ones that the high-resolution pictures
     // (src/mirror) and the wide view (src/game) watch or change, so native code must not call them directly.

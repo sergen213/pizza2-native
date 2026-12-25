@@ -26,7 +26,8 @@ const Layout& layout_of(Window w) {
         &kComputerPlayerStatus, &kMissionNotFulfilled, &kConfirmEndGame, &kRequest, &kHelpTopic, &kChooseFromList,
         &kMissionText, &kMissionOffer, &kMessage, &kChooseTown, &kPleaseWait, &kPleaseWaitWithProgress,
         &kCharacterSelection, &kStartOptions, &kResultCurves, &kResultPoints, &kFreeGame, &kStartLoadGame,
-        &kLoadGameScreen, &kMissionFailed, &kMissionGoals};
+        &kLoadGameScreen, &kMissionFailed, &kMissionGoals,
+        &kHeadquartersScreen, &kMissionBriefing, &kStartScreen};
     static_assert(std::size(kLayouts) == kWindows);
     return *kLayouts[size_t(w)];
 }

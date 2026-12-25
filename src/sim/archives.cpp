@@ -36,7 +36,7 @@ void OpenFile::seek(int32_t by, From from) {
 void set_archive_ports(ArchivePorts& p) { g_ports = &p; }
 
 void Archives::create() {
-    g_ports->create_lock(lock);
+    lock.create();
     vtable = host().vtable(Class::Archives);
     std::strcpy(lock.name, "loadclass-crit");
     last_position = -1;
@@ -59,7 +59,7 @@ void Archives::destroy() {
         types = old->next;
         host().release(old);
     }
-    g_ports->destroy_lock(lock);
+    lock.destroy();
 }
 
 // ---- archives ---------------------------------------------------------------------------------------------------------------

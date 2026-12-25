@@ -4,6 +4,7 @@
 
 namespace pc2::sim {
 namespace gui { struct Window; }
+struct AnimationSet;
 struct Building;
 struct City;
 struct Company;
@@ -40,6 +41,7 @@ struct Game : Object {
     Ptr<Restaurant>& shown_restaurant() { return field<Ptr<Restaurant>>(0x9c); }
     Object& pizza_view() { return *field<Ptr<Object>>(0xa0); }
     Ptr<Ingredient>& ingredient(int32_t number) { return field<Ptr<Ingredient>>(0xa8 + size_t(number) * 4); }
+    AnimationSet& building_symbols() { return *field<Ptr<AnimationSet>>(0xa4); } // for the small map
     Ptr<Company>& company(int32_t number) { return field<Ptr<Company>>(0x200 + size_t(number) * 4); }   // nullptr: nobody
     Ptr<Building>& shown_building() { return field<Ptr<Building>>(0x218); }
     Ptr<Person>& shown_person() { return field<Ptr<Person>>(0x21c); }
@@ -89,6 +91,7 @@ struct Game : Object {
     int32_t& can_be_placed() { return field<int32_t>(0x358); }
     int32_t* plane_origins() { return &field<int32_t>(0x36c); }                 // by company, see PlaneOrigin
     int32_t& ring_half(int32_t ring) { return field<int32_t>(0x388 + size_t(ring) * 0x140); } // places on half a ring of a pizza
+    int32_t& restarts_figures() { return field<int32_t>(0x150c); }              // after a pause, before they move again
     NumberDisplay& money_display() { return *field<Ptr<NumberDisplay>>(0x2d9c); }
     int32_t& person_was_chosen() { return field<int32_t>(0x2da8); }
     int32_t& small_map_number() { return field<int32_t>(0x2dac); }              // number of its window

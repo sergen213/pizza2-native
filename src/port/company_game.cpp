@@ -64,8 +64,6 @@ struct Ports final : sim::GamePorts {
     void show_clock() override { thiscall(0x488a10, game_at(), {0}); }
     void restart_figures() override { thiscall(0x4ead50, ref<addr>(kIsoEngine)); }
 
-    void move_people(int32_t phase) override { thiscall(0x40b900, game_at(), {uint32_t(phase)}); }
-    void move_cars() override { thiscall(0x40bab0, game_at()); }
     void play_sounds_of(int32_t hour, int32_t minute) override { thiscall(0x548780, ref<addr>(kSound), {uint32_t(hour), uint32_t(minute)}); }
     void pass_hour(sim::Player& p, int32_t hour, int32_t quarter, int32_t year) override { thiscall(0x50efe0, at(&p), {uint32_t(hour), uint32_t(quarter), uint32_t(year)}); }
     bool is_away(sim::Person& p) override { return thiscall(0x50dbd0, at(&p)); }
