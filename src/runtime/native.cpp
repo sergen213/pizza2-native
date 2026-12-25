@@ -8,6 +8,7 @@
 #include <sys/mman.h>
 #include <utility>
 #include "core/log.h"
+#include "runtime/heap_check.h"
 #include "runtime/internal.h"
 
 namespace pc2::guest {
@@ -79,6 +80,8 @@ uint32_t call_native(addr function, uint32_t ecx, std::initializer_list<uint32_t
     const addr top = t->host_rsp ? reinterpret_cast<const Regs*>(t->host_rsp - kRegsRoom)->esp : t->stack_base + t->stack_size - 64;
     const addr stack = ((top - 64) & ~15u) - addr(args.size() * 4);
     std::ranges::copy(args, ptr<uint32_t>(stack));
+    const addr behind = stack + addr(args.size() * 4);
+    heap_check::close(behind, top - behind);    // who takes more arguments than there are is found
 
     struct alignas(16) Frame { Regs regs; std::byte unused[kRegsRoom - sizeof(Regs)]; } frame{};
     static_assert(sizeof(Frame) == kRegsRoom);
@@ -91,6 +94,7 @@ uint32_t call_native(addr function, uint32_t ecx, std::initializer_list<uint32_t
     t->last_call = thunk.name;
     Call c{frame.regs, ptr<uint32_t>(stack), thunk.name};
     thunk.handler(c);
+    heap_check::open(behind, top - behind);
     t->native_call = call.outer;
     t->host_rsp = outer;
     return frame.regs.eax;

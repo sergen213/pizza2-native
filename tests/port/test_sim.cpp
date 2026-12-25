@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
+#include <limits>
 #include <utility>
 #include <vector>
 #include "sim/clock.h"
 #include "sim/random.h"
+#include "sim/rounding.h"
 using namespace pc2::sim;
 
 namespace {
@@ -53,4 +55,10 @@ TEST(Clock, SavedFieldsComeBack) {
     EXPECT_EQ(d.step_ms, kStepMs);
     d.step_ms = 77;
     EXPECT_EQ(save_clock(d, 2000), bytes);
+}
+TEST(Rounding, NumbersThatDoNotFitAreCutAsByTheProcessor) {
+    EXPECT_EQ(truncate(-1.9), -1);
+    EXPECT_EQ(truncate(4294967296.0 + 5), 5);
+    EXPECT_EQ(truncate(1e300), 0);
+    EXPECT_EQ(truncate(std::numeric_limits<double>::quiet_NaN()), 0);
 }

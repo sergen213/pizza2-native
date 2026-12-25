@@ -1,5 +1,6 @@
 #pragma once
 #include "sim/image.h"
+#include "sim/rounding.h"
 
 namespace pc2::sim {
 struct Archives;
@@ -147,6 +148,5 @@ struct OldSequence {                            // in files from before version 
 static_assert(sizeof(OldSequence) == 0x98);
 AnimationSet* new_animations(Surface& display, Archives&, const char* file); // on the game's heap; frames are loaded late
 void convert_sequence(const OldSequence&, Sequence&);
-// The original's conversion to whole numbers: towards zero, and the low 32 bits of numbers that are too large.
-inline int32_t whole(double v) { return int32_t(int64_t(v)); }
+inline int32_t whole(double v) { return truncate(v); }
 } // namespace pc2::sim
