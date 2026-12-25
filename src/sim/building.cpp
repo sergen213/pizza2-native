@@ -5,6 +5,7 @@
 #include "sim/company.h"
 #include "sim/game.h"
 #include "sim/host.h"
+#include "sim/influence.h"
 #include "sim/lock.h"
 #include "sim/map_ports.h"
 
@@ -40,7 +41,7 @@ void Building::create() {
     company() = sprite() = place() = city() = door() = premises() = facing() = station() = next_sprite() = kNone;
     area() = {};
     for_rent() = for_sale() = hours_of_work() = entrance_x() = entrance_y() = price() = destroyed() = 0;
-    advertising() = nullptr;
+    influence() = nullptr;
 }
 void Building::load(Reader& r) {
     vtable() = host().vtable(Class::Building);
@@ -49,27 +50,27 @@ void Building::load(Reader& r) {
     visit_saved(*this, [&](void* v, uint32_t bytes) { r.read(v, bytes); });
     r.get<int32_t>();                                       // the map, which the city knows
     load_list(r, more_doors());
-    advertising() = r.get<int32_t>() == 1 ? g_ports->load_advertising(r) : nullptr;
+    influence() = r.get<int32_t>() == 1 ? static_cast<Influence*>(host().allocate(Influence::kBytes))->load(r) : nullptr;
     load_list(r, visitors());
 }
 void Building::save(Writer& w) {
     visit_saved(*this, [&](const void* v, uint32_t bytes) { w.write(v, bytes); });
     w.put(map_ports().library().maps().id_of(address_of(home()->map().get())));
     save_list(w, more_doors());
-    w.put(int32_t(bool(advertising())));
-    if (advertising()) g_ports->save_advertising(*advertising(), w);
+    w.put(int32_t(bool(influence())));
+    if (influence()) influence()->save(w);
     save_list(w, visitors());
 }
 void Building::destroy() {
     vtable() = host().vtable(Class::Building);
-    if (type() == BuildingType::Poster && advertising()) { // that of a restaurant belongs to somebody else
-        g_ports->delete_advertising(*advertising());
-        advertising() = nullptr;
+    if (type() == BuildingType::Poster && influence()) { // that of a restaurant belongs to somebody else
+        host().release(influence().get());
+        influence() = nullptr;
     }
     visitors().destroy();
     more_doors().destroy();
 }
-void Building::create_advertising(int32_t kind) { advertising() = g_ports->new_advertising(kind); }
+void Building::create_influence(int32_t size_class) { influence() = static_cast<Influence*>(host().allocate(Influence::kBytes))->create_unowned(size_class); }
 
 // ---- place and picture ---------------------------------------------------------------------------------------------------
 City* Building::home() { return game().city(city()); }
@@ -143,7 +144,7 @@ bool Building::is_inside_city() {
 // ---- owner and price -----------------------------------------------------------------------------------------------------
 void Building::set_owner(Map& m, int32_t new_company) {
     company() = new_company;
-    m.show_colour(place(), uint8_t(new_company == kNone ? 0 : g_ports->colour_of(*game().company_or_none(new_company)) + 1));
+    m.show_colour(place(), uint8_t(new_company == kNone ? 0 : game().company_or_none(new_company)->colour_index() + 1));
 }
 void Building::set_price() {
     if (!is_inside_city()) return;

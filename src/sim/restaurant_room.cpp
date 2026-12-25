@@ -80,7 +80,7 @@ void Restaurant::remove_furniture(Furniture* f) {
 
 // A repair costs a quarter of the damage, a broken piece its full price. value receives what the piece still brings.
 double Restaurant::repair_price(Furniture& f, float* value) {
-    const float price = float(ports().furniture_price(*f.type_of(), player_of(company_of(*this))));
+    const float price = float(f.type_of()->price(&player_of(company_of(*this))));
     if (value) *value = price;
     const int state = f.condition();
     if (state == Furniture::kNew) return 0;

@@ -127,8 +127,9 @@ int32_t Missions::underworld_talent() { return level_above(leader().talent(Talen
 int32_t Missions::public_talent() { return level_above(leader().talent(Talent::Politician) + leader().talent(Talent::Salesperson), 4, 2, 0); }
 int32_t Missions::business_talent() { return level_above(leader().talent(Talent::Purchaser) + leader().talent(Talent::Expert), 4, 2, 0); }
 int32_t Missions::underworld_staff() {
-    MissionPorts& ports = mission_ports();
-    return level_above(ports.staff(user(), Role::Courier) + ports.staff(user(), Role::Thug) + ports.staff(user(), Role::Gangster), 20, 10, 4);
+    int32_t all = 0;
+    for (const Role role : {Role::Courier, Role::Thug, Role::Gangster}) all += user().available(int32_t(role));
+    return level_above(all, 20, 10, 4);
 }
 int32_t Missions::wealth() { return level_above(user().money(), 1'000'000.0, 500'000.0, 100'000.0); }
 int32_t Missions::score_share() {
@@ -163,10 +164,10 @@ int32_t Missions::bad_reputation() {
     return average > 90 ? 0 : average > 70 ? 1 : average > 50 ? 2 : 3;
 }
 int32_t Missions::income_share() {
-    MissionPorts& ports = mission_ports();
+    const auto sales = [](Company& c) { return c.income(kAll, kAll, kAll); };
     float all = 0;
-    for (int i = 0; i < kCompanies; ++i) if (Company* const c = game().company_or_none(i)) all = float(ports.sales(*c) + double(all));
-    const double own = ports.sales(user());
+    for (int i = 0; i < kCompanies; ++i) if (Company* const c = game().company_or_none(i)) all = float(sales(*c) + double(all));
+    const double own = sales(user());
     return all > 0 ? level_above(int32_t(100.0 / double(all) * own), 60, 49, 39) : 0;
 }
 int32_t Missions::crime_share() {

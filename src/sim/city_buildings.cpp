@@ -2,12 +2,13 @@
 #include <cstring>
 #include <limits>
 #include <vector>
-#include "sim/advertising.h"
+#include "sim/ad_campaign.h"
 #include "sim/city.h"
 #include "sim/city_work_ports.h"
 #include "sim/company.h"
 #include "sim/game.h"
 #include "sim/host.h"
+#include "sim/influence.h"
 #include "sim/items.h"
 #include "sim/lock.h"
 #include "sim/map.h"
@@ -25,7 +26,7 @@ int32_t distance_squared(int32_t dx, int32_t dy) { return square(dx) + square(dy
 int32_t limit_squared(int32_t radius) { return square(radius) * 4; }
 int32_t distance_squared(Point a, Point b) { return distance_squared(a.x - b.x, a.y - b.y); }
 Point middle_of(Building& b) { return {b.x(), b.y()}; }
-int32_t advertising_radius(Building& b) { return b.advertising() ? city_work_ports().radius(*b.advertising()) : -1; }
+int32_t advertising_radius(Building& b) { return b.influence() ? b.influence()->radius() : -1; }
 
 bool is_empty_restaurant(BuildingType t) { return t >= BuildingType::EmptyRestaurant && t <= BuildingType::EmptyRestaurant3; }
 
@@ -94,14 +95,14 @@ List* City::buildings_near(Map&, BuildingType type, Node& centre, int32_t radius
 List* City::advertised_restaurants(int32_t group, int32_t x, int32_t y) {
     List* const found = new_list();
     for (Building* b : items<Building>(buildings())) {
-        if ((b->type() != BuildingType::Restaurant && b->type() != BuildingType::Poster) || !b->advertising()) continue;
-        const int32_t radius = city_work_ports().radius(*b->advertising());
+        if ((b->type() != BuildingType::Restaurant && b->type() != BuildingType::Poster) || !b->influence()) continue;
+        const int32_t radius = b->influence()->radius();
         if (radius == -1 || distance_squared(map()->middle(*map()->cell(b->place())), {x, y}) >= limit_squared(radius)) continue;
         if (b->type() == BuildingType::Poster) {
             Company& c = *game().company_or_none(b->company());
-            Advertising* poster = nullptr;
-            for (Advertising* a : items<Advertising>(c.campaigns()))
-                if (a->kind() == Advertising::Kind::Poster && a->place() == b->place()) { poster = a; break; }
+            AdCampaign* poster = nullptr;
+            for (AdCampaign* a : items<AdCampaign>(c.campaigns()))
+                if (a->kind() == AdCampaign::Kind::Poster && a->place() == b->place()) { poster = a; break; }
             if (!poster->running() || city_work_ports().attraction(*poster, c.number(), group) <= 50) continue;
             b = c.restaurants().at<Restaurant>(poster->restaurant())->building().get();
         }
@@ -313,11 +314,11 @@ void City::change_signs(bool on, Building& b, const char* colour_name, int32_t c
 }
 void City::show_signs(bool on, Building& b, Company& c) {
     const Locked lock(game().map_lock());
-    change_signs(on, b, "SCHILD", city_work_ports().colour_index(c) + 1, "ZLOGO", c.logo() + 1);
+    change_signs(on, b, "SCHILD", c.colour_index() + 1, "ZLOGO", c.logo() + 1);
 }
 void City::show_poster(bool on, Building& b, Company& c) {
     const Locked lock(game().map_lock());
-    change_signs(on, b, "FARBANIM", city_work_ports().colour_index(c), "LOGO", c.logo());
+    change_signs(on, b, "FARBANIM", c.colour_index(), "LOGO", c.logo());
 }
 
 static Restaurant* best_of_all(auto rate) {

@@ -215,10 +215,10 @@ Outcome Rivals::buy_restaurant(int32_t player) {
     if (buys) {
         place.rent() = truncate(double(size + 1) * city.price_level() * kRentAfterPurchase);
         o.building->price() = o.price;
-        place.spend(int(RestaurantExpense::Building), float(o.price), false, kAll);
+        place.spend(int(Expense::Building), float(o.price), false, kAll);
     } else {
         place.rent() = o.rent;
-        place.spend(int(RestaurantExpense::Rent), float(o.rent), false, kAll);
+        place.spend(int(Expense::Rent), float(o.rent), false, kAll);
     }
     return Outcome::Done;
 }
@@ -324,7 +324,7 @@ int32_t Rivals::open_warehouse(int32_t city_number, Building& b, int32_t company
         w->pay_rent();
     } else {
         w->rent() = 0;
-        ports.pay(c, CompanyExpense::Building, float(q.price), false);
+        ports.pay(c, Expense::Building, float(q.price), false);
     }
     return id;
 }
@@ -380,7 +380,7 @@ Outcome Rivals::enlarge_if_worthwhile(Restaurant& r, SlotReport* reports) {
     City& city = g.played_city();
     const int32_t now = city.guests_near(*r.building(), radius - 10), then = city.guests_near(*r.building(), kReachAfter);
     const auto enlarge = [&] {
-        ports.pay(c, CompanyExpense::Building, float(city.extension_cost(Work::Restaurant, r.size())), false);
+        ports.pay(c, Expense::Building, float(city.extension_cost(Work::Restaurant, r.size())), false);
         change(r, Restaurant::Enlarge);
         return Outcome::Done;
     };
@@ -426,7 +426,7 @@ Outcome Rivals::check_headquarters(int32_t player) {
         int32_t wanted = truncate(((100 - std::max(r.boldness(), r.anger())) * 6 * 0.01 + 1) * price);
         if (level + 1 < highest) wanted = truncate(wanted * 0.5);
         if (wanted > cash) return Outcome::NoMoney;
-        ports.pay(c, CompanyExpense::Headquarters, float(price), false);
+        ports.pay(c, Expense::Headquarters, float(price), false);
         headquarters->price() = wanted;
         city.start_work(*headquarters, Work::Headquarters, company, BuildingType::Any, kAsItIs);
         return Outcome::Done;
@@ -435,7 +435,7 @@ Outcome Rivals::check_headquarters(int32_t player) {
     if (!site) return Outcome::TryAgain;
     const int32_t price = city.quote(*site, Work::Headquarters, company).price;
     if ((highest > 1 ? truncate(price * 1.1) : price * 2) > cash) return Outcome::NoMoney;
-    ports.pay(c, CompanyExpense::Headquarters, float(price), false);
+    ports.pay(c, Expense::Headquarters, float(price), false);
     build_headquarters(company, city, *site, 0, false);
     site->price() = price;
     return Outcome::Done;
@@ -499,7 +499,7 @@ Outcome Rivals::supply(int32_t player, Restaurant& r) {
                 static_assert(kRestaurantsPerLevel == 1 << 2);
                 City& city = *g.city(b.city());
                 const int32_t price = city.extension_cost(Work::Warehouse, w->level());
-                if (ports.pay(c, CompanyExpense::Building, float(price), true)) {
+                if (ports.pay(c, Expense::Building, float(price), true)) {
                     b.price() = price;
                     city.start_work(b, Work::Warehouse, company, BuildingType::Any, kAsItIs);
                 }
@@ -518,8 +518,8 @@ Outcome Rivals::supply(int32_t player, Restaurant& r) {
         // Paid once more: open_warehouse() has already done it.
         w.is_built() = !rents;
         w.rent() = rents ? q.rent : truncate(double(city.price_level()) * kRentAfterPurchase);
-        if (rents) ports.pay(c, CompanyExpense::WarehouseRent, float(q.rent), false);
-        else ports.pay(c, CompanyExpense::Building, float(q.price), false);
+        if (rents) ports.pay(c, Expense::WarehouseRent, float(q.rent), false);
+        else ports.pay(c, Expense::Building, float(q.price), false);
     }
     r.warnings() |= Restaurant::StoreChecked;
     return Outcome::Done;
@@ -540,7 +540,7 @@ Outcome Rivals::improve_security(int32_t player) {
     if (!site) return Outcome::Done;
     const int32_t price = city.quote(*site, Work::PoliceStation, r.company_number()).price;
     if ((stations * 3 + 1) * price <= truncate(cash)) return Outcome::Done;     // the original has this test the wrong way round
-    if (!ports.pay(c, CompanyExpense::Building, float(price), true)) return Outcome::Done;
+    if (!ports.pay(c, Expense::Building, float(price), true)) return Outcome::Done;
     site->price() = price;
     city.start_work(*site, Work::PoliceStation, r.company_number(), BuildingType::Any, kAsItIs);
     return Outcome::Done;

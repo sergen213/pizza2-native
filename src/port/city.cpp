@@ -1,4 +1,4 @@
-#include "sim/advertising.h"
+#include "sim/ad_campaign.h"
 #include "sim/archives.h"
 #include "sim/city.h"
 #include "sim/city_work_ports.h"
@@ -48,8 +48,7 @@ struct Ports final : CityWorkPorts {
     }
     void refresh_small_map() override { thiscall(0x48b600, game_at()); }
     // Advertising
-    int32_t radius(Advertising& a) override { return int32_t(thiscall(0x4e4490, at(a))); }
-    int32_t attraction(Advertising& a, int32_t company, int32_t group) override { return int32_t(thiscall(0x50f870, at(a), {uint32_t(company), uint32_t(group)})); }
+    int32_t attraction(AdCampaign& a, int32_t company, int32_t group) override { return int32_t(thiscall(0x50f870, at(a), {uint32_t(company), uint32_t(group)})); }
     // Restaurants, warehouses and companies
     int32_t open_restaurant(City& city, Building& b, Company& c) override {
         return int32_t(thiscall(0x4f7420, computer_players(), {uint32_t(city.number()), at(b), uint32_t(c.player()), 0, 1}));
@@ -61,20 +60,6 @@ struct Ports final : CityWorkPorts {
         thiscall(0x489070, game_at(), {at(city), uint32_t(group)});
         return take_float();
     }
-    void favourite_ingredients(Company& c, int32_t& first, int32_t& second) override {
-        const StackMemory out(8);
-        thiscall(0x4e2a90, at(c), {out.at(), out.at(4)});
-        first = ref<int32_t>(out.at());
-        second = ref<int32_t>(out.at(4));
-    }
-    int32_t favourite_kind(Company& c) override { return int32_t(thiscall(0x4e2b70, at(c))); }
-    static bool pay(Company& c, uint32_t what, float amount) { return uint8_t(thiscall(0x4e0b60, at(c), {what, bits(amount), 1, uint32_t(-1)})); }
-    bool pay_police(Company& c, float amount) override { return pay(c, 0x15, amount); }
-    bool pay_mayor(Company& c, float amount) override { return pay(c, 0x14, amount); }
-    void earn_prize(Company& c, float amount) override { thiscall(0x4e0c40, at(c), {0x18, bits(amount), uint32_t(-1), 0}); }
-    void lose_official_favour(Company& c) override { thiscall(0x4e3f50, at(c)); }
-    int32_t staff_in(Company& c, Role role) override { return int32_t(thiscall(0x4e1d40, at(c), {uint32_t(role)})); }
-    int32_t colour_index(Company& c) override { return int32_t(thiscall(0x4e2250, at(c))); }
     // Computer players
     void was_inspected(int32_t company) override { thiscall(0x4fcc00, computer_players(), {uint32_t(company)}); }
     void extension_done(Restaurant& r) override { thiscall(0x4fc7d0, computer_players(), {at(r), 0}); }

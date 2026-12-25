@@ -91,24 +91,34 @@ struct Missions : Object {
     int32_t& free_furnishing() { return field<int32_t>(0xd4); }                 // by the computer, the next one
     int32_t& better_layout() { return field<int32_t>(0xe4); }
     int32_t& better_recipes() { return field<int32_t>(0xe8); }
+    int32_t& free_advertising() { return field<int32_t>(0xec); }
     int32_t& mayor_gifts() { return field<int32_t>(0xf8); }                     // while there are any the mayor prefers the player to every sponsor
     int32_t& half_rent() { return field<int32_t>(0xfc); }
     int32_t& no_rent() { return field<int32_t>(0x10c); }
-    int32_t& cheap_supplier() { return field<int32_t>(0x114); }                 // these two: see supplier_code()
+    int32_t& cheap_supplier() { return field<int32_t>(0x114); }                 // these two: see supplier_of()
     int32_t& cheap_restaurant() { return field<int32_t>(0x120); }
     int32_t& cheap_headquarters() { return field<int32_t>(0x14c); }
     int32_t& free_headquarters() { return field<int32_t>(0x15c); }
+    int32_t& healthier_guards() { return field<int32_t>(0x164); }
+    int32_t& stronger_guards() { return field<int32_t>(0x168); }
     int32_t* punishments() { return &field<int32_t>(0x16c); }                   // [kEffects], by Punishment
+    int32_t& dear_guard_training() { return field<int32_t>(0x180); }
+    int32_t& weaker_gangsters() { return field<int32_t>(0x18c); }
     int32_t& dear_warehouse() { return field<int32_t>(0x1a0); }
     int32_t& dear_restaurant() { return field<int32_t>(0x1a4); }
     int32_t& slow_ovens() { return field<int32_t>(0x1a8); }                     // like fast_ovens()
+    int32_t& small_influence() { return field<int32_t>(0x1ac); }
     int32_t& dear_furnishing() { return field<int32_t>(0x1b8); }
     int32_t& worse_layout() { return field<int32_t>(0x1c8); }
     int32_t& worse_recipes() { return field<int32_t>(0x1cc); }
+    int32_t& dear_advertising() { return field<int32_t>(0x1d0); }
     int32_t& dear_rent() { return field<int32_t>(0x1e0); }
     int32_t& dear_supplier() { return field<int32_t>(0x1f8); }
     int32_t& dear_headquarters() { return field<int32_t>(0x230); }
+    int32_t& sicklier_guards() { return field<int32_t>(0x248); }
+    int32_t& weaker_guards() { return field<int32_t>(0x24c); }
 
+    static constexpr int32_t supplier_of(int32_t code) { return code / 100'000 - 1; }     // -1: none
     static constexpr int32_t supplier_code(int32_t supplier) { return (supplier + 1) * 100'000; }
 
     void create();
@@ -174,15 +184,6 @@ private:
 // Functions of the original that missions use, until they are native.
 class MissionPorts {
 public:
-    // Companies
-    virtual int32_t staff(Company&, Role) = 0;                                  // fit for work
-    virtual double sales(Company&) = 0;                                         // in all its restaurants since the beginning
-    virtual int32_t level(Company&) = 0;                                        // of the headquarters, 0: none
-    static constexpr int32_t kThisDay = -1;
-    virtual void earn(Company&, float amount, int32_t day, bool counts_for_missions) = 0;
-    virtual void pay(Company&, float amount, int32_t day) = 0;
-    virtual void recipes_changed(Company&) = 0;                                 // the menus have to be rated again
-    virtual int32_t usual_supplier(Company&) = 0;                               // -1: none
     // The city
     static constexpr int32_t kEverybody = -1;
     virtual void change_opinion(int32_t company, int32_t percent, int32_t group) = 0;

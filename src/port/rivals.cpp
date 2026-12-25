@@ -3,11 +3,11 @@
 #include "port/port.h"
 #include "runtime/internal.h"
 #include "sim/ad_campaign.h"
-#include "sim/advertising.h"
 #include "sim/building.h"
 #include "sim/company.h"
 #include "sim/furnishing.h"
 #include "sim/game.h"
+#include "sim/influence.h"
 #include "sim/recipe.h"
 #include "sim/rival_ports.h"
 #include "sim/rivals.h"
@@ -75,7 +75,7 @@ struct Ports final : RivalPorts {
     void sound_alarm() override { thiscall(0x548d70, ref<addr>(kSound)); }
 
     int32_t level(Company& c) override { return whole(0x4e2280, &c); }
-    bool pay(Company& c, CompanyExpense e, float amount, bool only) override { return low(on(0x4e0b60, &c, e, bits(amount), only, kNone)); }
+    bool pay(Company& c, Expense e, float amount, bool only) override { return low(on(0x4e0b60, &c, e, bits(amount), only, kNone)); }
     double profit_of_last_year(Company& c) override { return number(0x4e3780, &c); }
     int32_t add_restaurant(Company& c, Restaurant& r) override { return whole(0x4ddb80, &c, &r); }
     void go_bankrupt(Company& c) override { on(0x4e3900, &c, 0); }
@@ -83,17 +83,17 @@ struct Ports final : RivalPorts {
     void dismiss(Company& c, int32_t person) override { on(0x4e2110, &c, person); }
     int32_t available(Company& c, Role role) override { return whole(0x4e1d40, &c, role); }
     int32_t idle(Company& c, Role role) override { return whole(0x4e1ee0, &c, role); }
-    Hireling* find_idle(Company& c, Role role) override { return object<Hireling>(0x4e1e40, &c, role); }
-    Hireling* weakest_idle(Company& c, Role role) override { return object<Hireling>(0x4e1fe0, &c, role); }
+    Henchman* find_idle(Company& c, Role role) override { return object<Henchman>(0x4e1e40, &c, role); }
+    Henchman* weakest_idle(Company& c, Role role) override { return object<Henchman>(0x4e1fe0, &c, role); }
     int32_t most_staff(Company& c, Role role) override { return whole(0x4e3730, &c, role); }
     int32_t guards_of(Company& c, Restaurant& r) override { return whole(0x4e2750, &c, &r, Role::Guard); }
-    Hireling* guard_of(Company& c, Restaurant& r, bool inside) override { return object<Hireling>(0x4e2860, &c, &r, inside); }
+    Henchman* guard_of(Company& c, Restaurant& r, bool inside) override { return object<Henchman>(0x4e2860, &c, &r, inside); }
     void buy_guard_training(Company& c) override { on(0x4e3660, &c); }
     int32_t thug_training_price(Company& c) override { return whole(0x4e3820, &c); }
     int32_t gangster_training_price(Company& c) override { return whole(0x4e3890, &c); }
     void train_thugs(Company& c) override { on(0x4e2950, &c); }
     void train_gangsters(Company& c) override { on(0x4e28e0, &c); }
-    void demand_protection(Company& c, Restaurant& r, int32_t price, Hireling& h) override { on(0x4e3d30, &c, &r, price, &h); }
+    void demand_protection(Company& c, Restaurant& r, int32_t price, Henchman& h) override { on(0x4e3d30, &c, &r, price, &h); }
     void start_protection(Company& c, int32_t payer) override { on(0x4e3dd0, &c, payer); }
     void end_protection(Company& c, int32_t payer, int32_t ended_by) override { on(0x4e3d80, &c, payer, ended_by, 1); }
     void supply_from(Company& c, Restaurant& r, Warehouse& w) override { on(0x4e22c0, &c, &r, &w); }
@@ -120,7 +120,7 @@ struct Ports final : RivalPorts {
 
     void destroy_warehouse(Warehouse& w) override { on(0x4871a0, &game(), &w); }
 
-    int32_t radius(Building& b) override { return b.advertising() ? whole(0x4e4490, b.advertising().get()) : -1; }
+    int32_t radius(Building& b) override { return b.influence() ? b.influence()->radius() : -1; }
 
     int32_t count_unemployed(Role role) override { return whole(0x48a200, &game(), role); }
     Person* find_unemployed(Role role) override { return object<Person>(0x48a270, &game(), role); }

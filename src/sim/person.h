@@ -21,8 +21,9 @@ enum class State : int32_t { AtBuilding = 4, Deciding = 5, Standing = 6, GoingTo
     Outside1 = 0x2d, Outside2 = 0x2e, Unloading = 0x34, Down1 = 0x38, Down2 = 0x39 };
 // Why somebody visits a place.
 enum class Job : int32_t {
-    None = -1, Harass = 1, PlantBomb = 2, ReleaseRats = 3, FillStock = 4, BlowUpHeadquarters = 5, Fight = 6, ReleaseCockroaches = 7, ReleaseWoodworms = 9, PlantStinkBomb = 0x0d,
-    Abduct = 0x0e, SmashFurniture = 0x0f, FrightenGuests = 0x10, PlantFireBomb = 0x11, Protect = 0x12, RaidGangsters = 0x16, RaidAll = 0x17, DeliverStock = 0x18, RaidStockroom = 0x1b,
+    None = -1, Harass = 1, PlantBomb = 2, ReleaseRats = 3, FillStock = 4, BlowUpHeadquarters = 5, Fight = 6, ReleaseCockroaches = 7, ReleaseWoodworms = 9,
+    PlantStinkBomb = 0x0d, Abduct = 0x0e, SmashFurniture = 0x0f, FrightenGuests = 0x10, PlantFireBomb = 0x11, Protect = 0x12, RaidGangsters = 0x16, RaidAll = 0x17,
+    DeliverStock = 0x18, DemandProtectionMoney = 0x19, CollectProtectionMoney = 0x1a, RaidStockroom = 0x1b, BlowUpWarehouse = 0x1d,
 };
 // What sets the countdown. Its length depends on the role.
 enum class Countdown : int32_t {
@@ -67,7 +68,7 @@ struct Person : Object {
     int32_t& weapon() { return field<int32_t>(0xa0); }
     int32_t& has_plan() { return field<int32_t>(0xa0); }        // guests: another place in every time zone
     Job& job() { return field<Job>(0xa4); }
-    int32_t& health() { return field<int32_t>(0xa8); }
+    int32_t& health() { return field<int32_t>(0xa8); }          // percent
     int32_t& last_rating(int32_t company) { return field<int32_t>(0xac + size_t(company) * 4); } // of its restaurants, by a guest
     Ptr<Map>& map() { return field<Ptr<Map>>(0xc4); }
     Ptr<Figure>& figure() { return field<Ptr<Figure>>(0xc8); }
@@ -82,8 +83,8 @@ struct Person : Object {
     uint8_t& waits_for_shift() { return field<uint8_t>(0x104); } // in a building
     int32_t& condition() { return field<int32_t>(0x108); }
     static constexpr int32_t kAtEvent = 10, kLeaving = 11, kAbductedOrHurt = 12;     // in the stadium; his work is done
-    int32_t& partner() { return field<int32_t>(0x10c); }        // officials: the office. Policemen: their weapon
-    int32_t& hired_by() { return field<int32_t>(0x110); }       // company or -1
+    int32_t& partner() { return field<int32_t>(0x10c); }        // id of another person. Officials: the office. Policemen: their weapon. Guards: the restaurant they protect or -1
+    int32_t& hired_by() { return field<int32_t>(0x110); }       // company of a gangster, thug, courier or guard, or -1
     List& orders() { return field<List>(0x114); }               // ids of guests
     List& seen() { return field<List>(0x130); }                 // pizzerias passed since the search began
     int32_t& visits(int32_t company) { return field<int32_t>(0x14c + size_t(company) * 4); }
@@ -103,6 +104,7 @@ struct Person : Object {
     bool is_outside() { return state() == State::Outside1 || state() == State::Outside2; }
     bool is_vermin() { return role() >= Role::Vermin1 && role() <= Role::Vermin3; }
     bool is_man() { return !look(); }
+    Building* whereabouts() { return (inside() ? pizzeria() : building()).get(); }
     Node* node() { return figure() ? figure()->node().get() : nullptr; }
 };
 

@@ -1,6 +1,7 @@
 #include "sim/host.h"
 #include "port/map.h"
 #include "port/port.h"
+#include "port/rivals.h"
 #include "runtime/guest.h"
 #include "sim/game.h"
 #include "sim/lock.h"
@@ -32,7 +33,7 @@ struct GameHost final : sim::Host {
         case sim::Class::Topping: return 0x55c4e8;
         case sim::Class::Recipe: return 0x55c698;
         case sim::Class::Warehouse: return 0x55c700;
-        case sim::Class::Statement: return 0x55c2e0;
+        case sim::Class::Account: return 0x55c2e0;
         case sim::Class::NameTable: return 0x55c2f4;
         case sim::Class::Employee: return 0x55c4fc;
         case sim::Class::Building: return 0x55c4ec;
@@ -43,6 +44,10 @@ struct GameHost final : sim::Host {
         case sim::Class::ListEntry: return 0x55c2f8;
         case sim::Class::Missions: return 0x55c664;
         case sim::Class::Medal: return 0x55c660;
+        case sim::Class::Company: return 0x55c568;
+        case sim::Class::Influence: return 0x55c5a4;
+        case sim::Class::FurnitureType: return 0x55c5a0;
+        case sim::Class::Ingredient: return 0x55c5b8;
         case sim::Class::Person: return 0x55c668;
         case sim::Class::Rivals: return 0x55c618;
         case sim::Class::Goals: return 0x55c5e8;
@@ -66,6 +71,8 @@ void install_host() {
     sim::set_map_ports(map_ports());
     connect_toolkit();
     sim::set_game_slot(ptr<sim::Ptr<sim::Game>>(0x57c670));
+    install_company_ports();
+    install_rivals_ports();
 }
 void install() {
     install_random();
@@ -75,6 +82,7 @@ void install() {
     install_map();
     install_drawing();
     install_recipes();
+    install_company();
     install_toolkit();
     install_sound();
     install_films();

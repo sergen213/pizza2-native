@@ -118,7 +118,10 @@ int Restaurant::mean_freshness() {
 }
 double Restaurant::ingredient_factor() {
     if (const Stock* const s = stock(0); s && s->delivered) return s->price;
-    return ports().market_factor(company_of(*this), *game().city(city()), *this);
+    Company& c = company_of(*this);
+    City& town = *game().city(city());
+    Warehouse* const w = c.warehouse_for(this);
+    return c.ingredient_price(town, w && w->supplier() >= 0 ? &town.suppliers()[w->supplier()] : nullptr);
 }
 
 int Restaurant::bake(Order* o, int /*always 1*/) {

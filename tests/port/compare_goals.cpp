@@ -285,7 +285,7 @@ TEST_P(GoalsCompare, Maps) {
                 m->ghost()->state->object.sprite = m->cell(m->cell_count() / 2)->state ? m->cell(m->cell_count() / 2)->state->object.sprite : -1;
                 m->ghost()->x = m->view_x() + 200;
                 m->ghost()->y = m->view_y() + 150;
-                for (const int32_t placing : {-1, 1}) { sim::game().placing() = placing; thiscall(0x4f58e0, to_guest(m)); }
+                for (const int32_t placing : {-1, 1}) { sim::game().placed_column() = placing; thiscall(0x4f58e0, to_guest(m)); }
                 thiscall(0x4f5c20, to_guest(m), {out});
                 add_all(h, ptr(out), 16);
                 for (int32_t i = 0; i < m->cell_count(); i += 7) {

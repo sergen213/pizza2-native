@@ -97,7 +97,8 @@ struct MissionsSave : Compare, testing::WithParamInterface<const char*> {
         const Installed native([] { port::install_recipes(); port::install_restaurant(); port::install_city(); port::install_rivals_ports(); install_all(port::missions_functions()); });
         ASSERT_NO_FATAL_FAILURE(load(GetParam()));
         // The original counts the warehouses of each supplier in variables that it never sets to 0: what it answers depends on what its caller did before.
-        replace(0x4e2a20, [](guest::Call& c) { const sim::List& l = guest::ref<Company>(c.r.ecx).warehouses(); c.r.eax = l.count ? l.at<sim::Object>(0)->field<uint32_t>(0x30) : kNone; }, 0);
+        // So its copy gets the answer of the native function, which begins at 0.
+        replace(0x4e2a20, [](guest::Call& c) { c.r.eax = uint32_t(guest::ref<Company>(c.r.ecx).usual_supplier()); }, 0);
         on_guest([&] {
             port::map_ports();
             for (int i = 0; i < 100; ++i) {

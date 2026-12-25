@@ -5,9 +5,9 @@
 #include "sim/stream.h"
 
 namespace pc2::sim {
-struct Advertising;
 struct City;
 struct Company;
+struct Influence;
 
 // What a building is used for, named as in the game's texts.
 enum class BuildingType : int32_t {
@@ -49,7 +49,7 @@ struct Building : Object {
     int32_t& for_sale() { return field<int32_t>(0x50); }
     int32_t& door() { return field<int32_t>(0x54); }                // node of the footpaths or -1
     List& more_doors() { return field<List>(0x58); }                // nodes, of large buildings
-    Ptr<Advertising>& advertising() { return field<Ptr<Advertising>>(0x74); }
+    Ptr<Influence>& influence() { return field<Ptr<Influence>>(0x74); }
     List& visitors() { return field<List>(0x78); }                  // ids of people
     int32_t& destroyed() { return field<int32_t>(0x94); }           // or about to be
     int32_t& counter() { return field<int32_t>(0x98); }             // for work
@@ -65,7 +65,7 @@ struct Building : Object {
     void load(Reader&);                                             // into new memory
     void save(Writer&);
     void destroy();
-    void create_advertising(int32_t);
+    void create_influence(int32_t size_class);
     void set_door(Node&);
     void set_sprite(int32_t);                                       // also what follows from the picture
     void set_price();                                               // by type; decides whether the building can be had at all
@@ -106,11 +106,6 @@ private:
 
 class BuildingPorts {
 public:
-    virtual Advertising* new_advertising(int32_t) = 0;
-    virtual Advertising* load_advertising(Reader&) = 0;
-    virtual void save_advertising(Advertising&, Writer&) = 0;
-    virtual void delete_advertising(Advertising&) = 0;
-    virtual int32_t colour_of(Company&) = 0;
     virtual void redraw(Map&, Cell&) = 0;
     virtual void show_place(Map&, int32_t x, int32_t y) = 0;
     virtual void update_label(Building&) = 0;

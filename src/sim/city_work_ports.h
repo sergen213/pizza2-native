@@ -3,7 +3,7 @@
 #include "sim/player.h"
 
 namespace pc2::sim {
-struct Advertising;
+struct AdCampaign;
 struct GameSettings;
 
 // What the daily life of a city needs from parts of the game that are not native yet. CityPorts is for its beginning.
@@ -14,20 +14,11 @@ public:
     virtual void leave_page_of(Building&) = 0;                              // if the player looks at the page of this building site
     virtual void refresh_small_map() = 0;
     // Advertising
-    virtual int32_t radius(Advertising&) = 0;
-    virtual int32_t attraction(Advertising&, int32_t company, int32_t group) = 0;
+    virtual int32_t attraction(AdCampaign&, int32_t company, int32_t group) = 0;
     // Restaurants, warehouses and companies
     virtual int32_t open_restaurant(City&, Building&, Company&) = 0;        // returns its position
     virtual int32_t open_warehouse(City&, Building&, Company&) = 0;
     virtual double best_pizza_price(City&, int32_t group) = 0;              // that this group likes to pay
-    virtual void favourite_ingredients(Company&, int32_t& first, int32_t& second) = 0;
-    virtual int32_t favourite_kind(Company&) = 0;                           // of ingredients, 1..6, or 0
-    virtual bool pay_police(Company&, float amount) = 0;                    // false: it cannot
-    virtual bool pay_mayor(Company&, float amount) = 0;
-    virtual void earn_prize(Company&, float amount) = 0;
-    virtual void lose_official_favour(Company&) = 0;
-    virtual int32_t staff_in(Company&, Role) = 0;
-    virtual int32_t colour_index(Company&) = 0;
     // Computer players
     virtual void was_inspected(int32_t company) = 0;                        // because somebody ordered it
     virtual void extension_done(Restaurant&) = 0;

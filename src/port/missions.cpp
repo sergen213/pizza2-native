@@ -1,36 +1,25 @@
 #include "port/missions.h"
 #include "port/guest_io.h"
 #include "port/port.h"
-#include "sim/company.h"
 #include "sim/game.h"
+#include "sim/host.h"
 #include "sim/medal.h"
 #include "sim/missions.h"
-#include "sim/person.h"
 
 namespace pc2::port {
 using namespace guest;
 namespace {
-using sim::Company, sim::Medal, sim::Missions;
+using sim::Medal, sim::Missions;
 constexpr addr kGame = 0x57c670;
 
 struct Ports final : sim::MissionPorts {
     static addr game_at() { return ref<addr>(kGame); }
     static addr letters() { return game_at() + 0x304; }
-    template <class... A> static uint32_t on(addr function, Company& c, A... args) { return thiscall(function, to_guest(&c), {uint32_t(args)...}); }
     // The addresses of the texts are where the program keeps pointers to them.
     static void tell(uint32_t picture, addr title, addr text, addr effect) {
         constexpr addr kTwoLines = 0x5729bc;
         call(0x54a980, {letters(), picture, 0, uint32_t(-1), uint32_t(-1), 0, ref<addr>(title), kTwoLines, ref<addr>(text), ref<addr>(effect)});
     }
-
-    int32_t staff(Company& c, sim::Role role) override { return int32_t(on(0x4e1d40, c, role)); }
-    double sales(Company& c) override { on(0x4e09e0, c, -1, -1, -1); return take_float(); }
-    int32_t level(Company& c) override { return int32_t(on(0x4e2280, c)); }
-    static constexpr int32_t kOther = 0x18;             // of the incomes and the expenses
-    void earn(Company& c, float amount, int32_t day, bool counts_for_missions) override { on(0x4e0c40, c, kOther, bits(amount), day, !counts_for_missions); }
-    void pay(Company& c, float amount, int32_t day) override { on(0x4e0b60, c, kOther, bits(amount), false, day); }
-    void recipes_changed(Company& c) override { on(0x4ddd20, c); }
-    int32_t usual_supplier(Company& c) override { return int32_t(on(0x4e2a20, c)); }
 
     void change_opinion(int32_t company, int32_t percent, int32_t group) override { thiscall(0x48c2c0, game_at(), {uint32_t(company), uint32_t(percent), uint32_t(group)}); }
     void move_guests(int32_t count, int32_t company, bool come) override { thiscall(0x48c400, game_at(), {uint32_t(count), uint32_t(company), uint32_t(come ? 1 : -1)}); }

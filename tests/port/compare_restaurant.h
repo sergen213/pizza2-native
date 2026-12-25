@@ -12,6 +12,7 @@
 #include "port/bind.h"
 #include "port/port.h"
 #include "sim/host.h"
+#include "sim/influence.h"
 #include "sim/restaurant.h"
 
 namespace pc2::live {
@@ -111,7 +112,7 @@ inline void shake(sim::Restaurant& r, sim::Game& g, Dice& dice) {
     for (int32_t* v : {&m.fast_ovens(), &m.slow_ovens()}) *v = std::max(dice(-6, 5), 0);
     m.better_layout() = dice(0, 1); m.worse_layout() = dice(0, 1);
     first.tasks()->kind(dice(0, 2)) = dice(0, 3) ? 1 : Player::Tasks::kFurnishedRoom;
-    c.guard_weight() = dice(0, 3);
+    c.guard_level() = dice(0, 3);
 
     r.stars() = dice(0, 5); r.music() = dice(-1, 8); r.victims() = std::max(dice(-5, 3), 0);
     r.style_of_room() = dice(0, 4); r.flooring() = dice(0, 4); r.size() = dice(0, 2);
@@ -141,7 +142,7 @@ inline void shake(sim::Restaurant& r, sim::Game& g, Dice& dice) {
         s.price = float(dice(1, 300)) / 100; s.delivered = dice(0, 2) != 0;
     }
     if (Building* const b = r.building().get()) {
-        if (b->advertising()) b->advertising()->effect() = dice(0, 600);
+        if (b->influence()) b->influence()->medals() = dice(0, 600);
         for (int i = 0; i < b->visitors().count; ++i) {
             Person* const person = g.people().at<Person>(int32_t(b->visitors().find(i)));
             constexpr int kRoles[] = {0x0d, 0x0f, 0x11, 0x13, 0x14, 0x16, 0x17, 0x1a, 0x1b, 0x1c, 0x1d, 0x21, 7};

@@ -55,12 +55,12 @@ double Restaurant::highest_expense_group() {
 
 void Restaurant::earn(int kind, float amount, int day) {
     Account* const a = account(day);
-    if (is_users(*this)) game().player(0)->missions()->count_income(truncate(amount));
+    if (is_users(*this)) game().missions().count_income(truncate(amount));
     if (a) {
         a->income()[kind] = float(double(amount) + a->income()[kind]);
         Company& c = company_of(*this);
         c.money() = std::min(c.money() + amount, Company::kMostMoney);
-        if (c.money() >= 0) ports().left_debt(c);
+        if (c.money() >= 0) c.forget_overdraft();
     }
     if (kind < 9) {
         float& sales = sales_today()[kind][game().three_hours()];

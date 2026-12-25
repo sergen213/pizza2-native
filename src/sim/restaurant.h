@@ -1,6 +1,5 @@
 #pragma once
 #include "sim/account.h"
-#include "sim/advertising.h"
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/company.h"
@@ -19,6 +18,7 @@
 namespace pc2::sim {
 constexpr int kSlots = 8;           // of three hours each: the day in all statistics
 
+struct AdCampaign;
 struct Box {                        // on the screen
     int left, top, right, bottom;
     bool contains(int x, int y) const { return x >= left && x <= right && y >= top && y <= bottom; }
@@ -54,6 +54,7 @@ struct Order {
 static_assert(sizeof(Order) == 0x30);
 
 struct Restaurant : Object {
+    static constexpr uint32_t kBytes = 0x1a3c;
     enum Warning : int32_t { StaffMissing = 0x02, EquipmentMissing = 0x04, StoreChecked = 0x08, OwnPizzaChecked = 0x10, PizzaMissing = 0x20 };
     enum Sign : int32_t { NoCook = 0x02, NoWaiter = 0x04, NoHelper = 0x08, NoEquipment = 0x10, NoPizza = 0x20, NoStock = 0x40, AllSigns = -1 }; // on the city map
     // Waits until all guests have left. A later one replaces those before it.
@@ -103,7 +104,7 @@ struct Restaurant : Object {
     SlotReport* reports() { return &field<SlotReport>(0x151c); }    // [kSlots], of the last day
     SlotReport& report() { return field<SlotReport>(0x16bc); }      // of the running slot
     Ptr<Building>& building() { return field<Ptr<Building>>(0x16f0); }
-    uint8_t& bought() { return field<uint8_t>(0x16f4); }        // 0: rented
+    uint8_t& bought() { return field<uint8_t>(0x16f4); }        // or built there; 0: rented
     uint8_t& closed() { return field<uint8_t>(0x16f5); }        // for rebuilding
     List& furniture() { return field<List>(0x16f8); }
     int32_t& menu_rated() { return field<int32_t>(0x1714); }    // menu_ratings and price_ratings are up to date
@@ -386,7 +387,6 @@ public:
     enum class Alarm { Victims = 3, Vermin = 4, NoGuard = 5, Fright = 7 };
     virtual void notify(Notice) = 0;                            // redraws a view that is open
     virtual void show_money(int64_t before, int64_t change) = 0;
-    virtual void left_debt(Company&) = 0;
     virtual void raise(Alarm, Building&) = 0;                   // tells the user, unless that message is still open
     virtual void stars_changed(Restaurant&, bool more) = 0;
     virtual void change_reputation(int company, int amount) = 0;
@@ -396,17 +396,8 @@ public:
 
     // Pizzas, companies, cities
     virtual double accepted_price(City&, int type) = 0;
-    virtual int count_recipes(Company&) = 0;                     // on the menu of all its restaurants
-    virtual Recipe* recipe(Company&, int) = 0;
-    virtual void* campaign(Company&, int restaurant) = 0;       // nullptr when none is running
-    virtual int campaign_rating(void* campaign, int company, int type) = 0;
-    virtual void menus_changed(Company&) = 0;                   // of all its restaurants
-    virtual double market_factor(Company&, City&, Restaurant&) = 0;
+    virtual int campaign_rating(AdCampaign&, int company, int type) = 0;
     virtual double empty_stock(Stock&, Company&) = 0;       // returns what the ingredients were worth
-    virtual int guards_wanted(Company&) = 0;
-    virtual int count_guards_of(Company&, Restaurant&) = 0;
-    virtual Account* company_account(Company&, int day) = 0;
-    virtual Account* create_account(int day, int year) = 0;
     virtual List* find_rivals(City&, Building&) = 0;
     virtual void name_changed(Building&) = 0;
 
@@ -416,22 +407,14 @@ public:
     virtual int direction_of(Furniture&, int sprite) = 0;      // -1: this is not one of its pictures
     virtual void end_rebuilding_view() = 0;
     virtual FurnitureType* furniture_type(FurnitureKind, int style, int grade, int32_t& number) = 0;
-    virtual double furniture_price(FurnitureType&, Player&) = 0;
     virtual int furniture_value(Furniture&, Player&) = 0;       // when it is sold
 
     virtual void show_map(Map*) = 0;                            // nullptr: none
     virtual void show_background(const char* file) = 0;
-    virtual void lock_views() = 0;
-    virtual void unlock_views() = 0;
 
     // Beginning, end and saved games
     virtual const char* restaurant_name(int) = 0;               // 0..69
-    virtual Advertising* construct_advertising(void* memory, int size, int company) = 0;
-    virtual void renew_advertising(Advertising&, int size, int company) = 0;
-    virtual void resize_advertising(Advertising&, int size) = 0;
     virtual void building_is_free(Building&) = 0;
-    virtual Account* load_account(void* memory, Reader&) = 0;
-    virtual void save_account(Account&, Writer&) = 0;
 
     // People
     virtual bool covers(Sprite&, int x, int y) = 0;             // a point of its canvas

@@ -117,7 +117,7 @@ Rect Map::object_area(const Cell& c) {
 }
 void Map::redraw_object(const Cell& c) { map_ports().changed_area().add(object_area(c)); }
 void Map::redraw_ghost() {
-    if (game().placing() == -1) return;
+    if (game().placed_column() == -1) return;
     if (Sprite* const s = library()->sprite(ghost()->state->object.sprite)) map_ports().changed_area().add(picture_at(place_in_view(*ghost(), *s), *s));
 }
 void Map::redraw_table(const Cell& c) {

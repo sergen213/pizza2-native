@@ -16,7 +16,6 @@ Medal* new_medal() {
     m->create();
     return m;
 }
-Missions& user_missions() { return *game().player(0)->missions(); }
 constexpr int32_t kOrdered = 2;             // an inspection that a competitor ordered
 constexpr int32_t kUnscheduled = -1;
 
@@ -63,7 +62,7 @@ void City::pay_mayor_donations() {
     for (int i = 0; i < kCompanies; ++i) {
         Company* const c = game().company_or_none(i);
         uint32_t& donation = mayor_donations()[i];
-        if (!c || !donation || city_work_ports().pay_mayor(*c, float(donation))) continue;
+        if (!c || !donation || c->pay(Expense::MayorDonation, float(donation), true, kAll)) continue;
         donation = 0;
         mayor_favour()[i] = 0;
         add_percent(mayor_favour()[i], politician(*c) * 3);
@@ -144,7 +143,7 @@ void City::finish_inspection(Office office, Restaurant& r, int32_t order, int32_
         ++statistics.with_violation;
         if (r.company() == game().own_player_company()) ++violations()[violation - 1].own;
         ++violations()[violation - 1].all;
-        ports.lose_official_favour(*game().company_or_none(r.company()));
+        game().company_or_none(r.company())->lose_official_favour();
         if (consent) *consent = std::max(0, *consent * 5 / 10 + skill * 3);
     } else if (consent) *consent = std::min(100, *consent * 18 / 10);
     if (&r == game().shown_restaurant().get()) ports.say(violation ? CityWorkPorts::Comment::ViolationFound : CityWorkPorts::Comment::NothingFound);
@@ -161,7 +160,7 @@ void City::award_medals() {
         Medal* const medal = new_medal();
         medal->kind = MedalKind::BestRestaurant;
         player.medals().add(medal);
-        if (r->company() == game().own_player_company()) user_missions().check(Mission::WinContest);
+        if (r->company() == game().own_player_company()) game().missions().check(Mission::WinContest);
         ++events()[int(CityEvent::RestaurantMedals)][c.number()];
         if (player.is_human()) ports.announce_medal(medal->kind, *r);
     }
@@ -169,7 +168,7 @@ void City::award_medals() {
         Company& c = *game().company_or_none(r->company());
         Player& player = game().player_of(c);
         Medal* const medal = new_medal();
-        if (r->company() == game().own_player_company()) user_missions().check(Mission::WinContest);
+        if (r->company() == game().own_player_company()) game().missions().check(Mission::WinContest);
         medal->kind = MedalKind::BestRoom;
         player.medals().add(medal);
         ++events()[int(CityEvent::RoomMedals)][c.number()];
@@ -203,10 +202,10 @@ void City::finish_contest() {
     }
     Company& winner = *game().company_or_none(best);
     ++winner.contests_won();
-    ports.earn_prize(winner, float(contest_prize()));
+    winner.earn(Income::ContestPrize, float(contest_prize()), kAll, false);
     if (game().is_own(&winner)) {
-        user_missions().note(Mission::WinContest);
-        user_missions().check(Mission::WinContest);
+        game().missions().note(Mission::WinContest);
+        game().missions().check(Mission::WinContest);
     }
     Medal* const medal = new_medal();
     medal->kind = MedalKind::Contest;

@@ -14,7 +14,6 @@
 namespace pc2::sim {
 namespace {
 constexpr int32_t kTwoDays = 48;                                // the game counts these down every hour
-constexpr int32_t kAllGroups = -1;
 
 Company& user() { return *game().company(game().own_company()); }
 
@@ -43,7 +42,7 @@ void change_stars(int32_t change) {
 }
 void remember_supplier(int32_t& effect) {
     if (effect) ++effect;                                       // also a later one keeps the first supplier
-    else if (const int32_t supplier = mission_ports().usual_supplier(user()); supplier >= 0) effect = Missions::supplier_code(supplier);
+    else if (const int32_t supplier = user().usual_supplier(); supplier >= 0) effect = Missions::supplier_code(supplier);
 }
 } // namespace
 
@@ -53,7 +52,7 @@ Reward Missions::choose_reward(Kind of) {
         {29, 30, 31, 32}, {33, 34, 35, 36}, {37, 38, 39, 40}, {41, 42, 43, 44}, {45, 46, 47, 48}, {49, 50, 50, 52}, {53, 54, 55, 56},
     };
     const uint32_t choice = random().in_range(0, 1);
-    const bool has_headquarters = mission_ports().level(user()) > 0;
+    const bool has_headquarters = user().level() > 0;
     const int32_t by_level = has_headquarters && of == Kind::Any && level() == 0 ? 1 : level();
     return Reward(kRewards[uint32_t(of) * 2 + choice][by_level]);
 }
@@ -86,15 +85,15 @@ void Missions::give_reward() {
     case Reward::FreeGangsterAttacks:
     case Reward::FreeStinkBombs:
     case Reward::FreeCockroaches: effect += 5; break;
-    case Reward::Money10000: ports.earn(user(), 10'000, MissionPorts::kThisDay, false); break;
-    case Reward::Money50000: ports.earn(user(), 50'000, MissionPorts::kThisDay, false); break;
+    case Reward::Money10000: user().earn(Income::MissionReward, 10'000, kAll, true); break;
+    case Reward::Money50000: user().earn(Income::MissionReward, 50'000, kAll, true); break;
     // Two arguments are mixed up in the original: this one goes into the books of the first day, and is lost when there are none.
-    case Reward::Money100000: ports.earn(user(), 99'999, 1, true); break;
+    case Reward::Money100000: user().earn(Income::MissionReward, 99'999, 1, false); break;
     case Reward::BetterWaiters: change_character(Profession::Waiter, 110); break;
     case Reward::BetterCooks: change_character(Profession::Cook, 110); break;
     case Reward::LowerWages: for_employees(Profession::Any, [](Employee& e) { e.set_wage(e.wage() * 8 / 10); }); break;
     case Reward::Motivation: for_employees(Profession::Any, [](Employee& e) { e.set_motivation(std::min(e.motivation() * 12 / 10, 100)); }); break;
-    case Reward::BetterRecipes: ++effect; ports.recipes_changed(user()); break;
+    case Reward::BetterRecipes: ++effect; user().menu_changed(); break;
     case Reward::OfficialFavour: city.official_favour()[company] = 100; break;
     case Reward::PoliceFavour: city.police_attention()[company] = 100; break;
     case Reward::MoreResidents: city.develop(company, true); break;
@@ -108,7 +107,7 @@ void Missions::give_reward() {
         break;
     case Reward::FavouriteIngredients: city.adopt_favourites(company); break;
     case Reward::CheapSupplier: remember_supplier(effect); break;
-    case Reward::Popularity: ports.change_opinion(company, +20, kAllGroups); break;
+    case Reward::Popularity: ports.change_opinion(company, +20, kAll); break;
     case Reward::NewTrend: city.new_trend(company); break;
     case Reward::MoreGuests: ports.move_guests(10, company, true); break;
     default: ++effect; break;
@@ -142,15 +141,15 @@ void Missions::punish() {
     case Punishment::DearGangsterAttacks:
     case Punishment::DearStinkBombs:
     case Punishment::DearCockroaches: effect += 5; break;
-    case Punishment::Money5000: ports.pay(user(), 5'000, day); break;
-    case Punishment::Money25000: ports.pay(user(), 25'000, day); break;
-    case Punishment::Money50000: ports.pay(user(), 50'000, day); break;
-    case Punishment::Money100000: ports.pay(user(), 100'000, day); break;
+    case Punishment::Money5000: user().pay(Expense::MissionPenalty, 5'000, false, day); break;
+    case Punishment::Money25000: user().pay(Expense::MissionPenalty, 25'000, false, day); break;
+    case Punishment::Money50000: user().pay(Expense::MissionPenalty, 50'000, false, day); break;
+    case Punishment::Money100000: user().pay(Expense::MissionPenalty, 100'000, false, day); break;
     case Punishment::WorseWaiters: change_character(Profession::Waiter, 95); break;
     case Punishment::WorseCooks: change_character(Profession::Cook, 95); break;
     case Punishment::HigherWages: for_employees(Profession::Any, [](Employee& e) { e.set_wage(e.wage() * 11 / 10); }); break;
     case Punishment::LessMotivation: for_employees(Profession::Any, [](Employee& e) { e.set_motivation(e.motivation() * 9 / 10); }); break;
-    case Punishment::WorseRecipes: ++effect; ports.recipes_changed(user()); break;
+    case Punishment::WorseRecipes: ++effect; user().menu_changed(); break;
     case Punishment::OfficialDisfavour: city.official_favour()[company] = city.official_favour()[company] * 8 / 10; break;
     case Punishment::PoliceDisfavour: city.police_attention()[company] = city.police_attention_now(company) * 8 / 10; break;
     case Punishment::NoPoliceFavour: city.police_attention()[company] = 0; break;
@@ -162,7 +161,7 @@ void Missions::punish() {
         for (const Role group : {Role::Yuppie, Role::Teen}) ports.change_opinion(company, -40, int32_t(group));
         break;
     case Punishment::DearSupplier: remember_supplier(effect); break;
-    case Punishment::Unpopularity: ports.change_opinion(company, -20, kAllGroups); break;
+    case Punishment::Unpopularity: ports.change_opinion(company, -20, kAll); break;
     case Punishment::FewerGuests: ports.move_guests(10, company, false); break;
     default: ++effect; break;
     }

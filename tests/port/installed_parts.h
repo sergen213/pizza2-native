@@ -1,6 +1,6 @@
 #pragma once
 // Compares calls at the original's addresses with everything native that belongs to a running game: maps, restaurants, recipes,
-// buildings, cities, goals. Other parts can join install_parts().
+// buildings, cities, goals, companies. Other parts can join install_parts().
 #include "installed.h"
 #include "port/port.h"
 
@@ -29,6 +29,7 @@ inline void install_parts() {
     port::install_recipes();
     port::install_city();
     port::install_goals();
+    port::install_company();
     sim::set_map_ports(still_ports());
 }
 
@@ -39,7 +40,7 @@ inline uint32_t same(const char* what, const std::function<uint32_t()>& calls) {
     static const Installed native(install_parts);
     // First what the original's comparison functions use while it sorts. Then how often the locks of the lists and of the heap were
     // taken: to rate a menu the original makes and deletes some lists twice.
-    CompareOptions options{.ignore = {{0x57df98, 20}, {0x57dfb8, 4}, {0x579b04, 8}, {0x585798, 8}}, .timeout_ms = 30'000};
+    CompareOptions options{.ignore = {{0x57df98, 20}, {0x57dfb8, 4}, {0x57dfc0, 28}, {0x579b04, 8}, {0x585798, 8}}, .timeout_ms = 30'000};
     // Buffers of native map functions; the original has these on its stack. The readers of files use those of the game itself.
     for (const port::MapPorts* p : {static_cast<const port::MapPorts*>(&still_ports()), static_cast<const port::MapPorts*>(&port::map_ports())}) {
         options.ignore.emplace_back(p->scratch(), p->kScratchBytes);

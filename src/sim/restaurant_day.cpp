@@ -70,10 +70,10 @@ void Restaurant::pass_slot(int hour) {
 
 void Restaurant::pass_day(int with_warnings) {
     const Clock& now = game().clock();
-    accounts().add(ports().create_account(now.days, now.year));
+    accounts().add(new_account(now.days, now.year));
     if (with_warnings && is_users(*this)) {
         Company& c = company_of(*this);
-        if (ports().guards_wanted(c) >= 2 && !ports().count_guards_of(c, *this)) ports().raise(RestaurantPorts::Alarm::NoGuard, *building());
+        if (c.level() >= 2 && !c.guards_of(this, Role::Guard)) ports().raise(RestaurantPorts::Alarm::NoGuard, *building());
     }
     const int day = now.days;
     wear_out();
@@ -120,7 +120,7 @@ bool Restaurant::update_stars() {
     if (more && stars() == 5) return false;
     stars() += more ? 1 : -1;
     // Compares the number of the restaurant, not that of the company: only one of the user's restaurants gets the message.
-    if (number() == user_company()) ports().stars_changed(*this, more);
+    if (number() == game().own_player_company()) ports().stars_changed(*this, more);
     return more;
 }
 void Restaurant::add_victim() {
@@ -131,7 +131,7 @@ void Restaurant::add_victim() {
 // The restaurant is given up: its last day goes to the company.
 void Restaurant::close_books() {
     const int today = game().clock().days;
-    Account& total = *ports().company_account(company_of(*this), today);
+    Account& total = *company_of(*this).account(today);
     if (Account* const a = account(kAll)) for (int i = 0; i < kExpenses; ++i) total.expenses()[i] = float(double(a->expenses()[i]) + total.expenses()[i]);
     float& closed_restaurants = total.income()[kSales];
     closed_restaurants = float(income(kAll, kAll, today) + closed_restaurants);

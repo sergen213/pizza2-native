@@ -13,6 +13,8 @@ void install_windows();
 void install_map();
 void install_drawing();
 void install_recipes();
+void install_company();
+void install_company_ports();   // always, as install_host()
 void connect_toolkit();     // called by install_host()
 void install_toolkit();
 void install_sound();

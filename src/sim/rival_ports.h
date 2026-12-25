@@ -1,4 +1,5 @@
 #pragma once
+#include "sim/account.h"
 #include "sim/city.h"
 #include "sim/employee.h"
 #include "sim/person.h"
@@ -10,15 +11,12 @@ struct AdCampaign;
 struct Building;
 struct Company;
 struct FurnitureType;
+struct Henchman;
 struct Player;
 struct Recipe;
 struct Rivals;
 struct Warehouse;
 
-enum class CompanyExpense : int32_t { WarehouseRent = 0, Building = 2, Headquarters = 3, Planning = 9, Mayor = 20, Crime = 23 };
-enum class RestaurantExpense : int32_t { Rent = 1, Building = 2, Furniture = 4, Planning = 9 };
-// Somebody who works for the underworld or guards, in a company's list.
-struct Hireling { int32_t person; Role role; };
 
 // Functions of the original that computer players use, until they are native.
 class RivalPorts {
@@ -48,7 +46,7 @@ public:
 
     // Companies
     virtual int32_t level(Company&) = 0;                                // of the headquarters, 0: none
-    virtual bool pay(Company&, CompanyExpense, float amount, bool only_with_cover) = 0;
+    virtual bool pay(Company&, Expense, float amount, bool only_with_cover) = 0;
     virtual double profit_of_last_year(Company&) = 0;
     virtual int32_t add_restaurant(Company&, Restaurant&) = 0;          // returns its id
     virtual void go_bankrupt(Company&) = 0;
@@ -56,17 +54,17 @@ public:
     virtual void dismiss(Company&, int32_t person) = 0;
     virtual int32_t available(Company&, Role) = 0;                      // not in prison or hospital
     virtual int32_t idle(Company&, Role) = 0;
-    virtual Hireling* find_idle(Company&, Role) = 0;
-    virtual Hireling* weakest_idle(Company&, Role) = 0;
+    virtual Henchman* find_idle(Company&, Role) = 0;
+    virtual Henchman* weakest_idle(Company&, Role) = 0;
     virtual int32_t most_staff(Company&, Role) = 0;
     virtual int32_t guards_of(Company&, Restaurant&) = 0;
-    virtual Hireling* guard_of(Company&, Restaurant&, bool inside) = 0;
+    virtual Henchman* guard_of(Company&, Restaurant&, bool inside) = 0;
     virtual void buy_guard_training(Company&) = 0;
     virtual int32_t thug_training_price(Company&) = 0;                  // these two: -1: not possible now
     virtual int32_t gangster_training_price(Company&) = 0;
     virtual void train_thugs(Company&) = 0;
     virtual void train_gangsters(Company&) = 0;
-    virtual void demand_protection(Company&, Restaurant&, int32_t price, Hireling&) = 0;
+    virtual void demand_protection(Company&, Restaurant&, int32_t price, Henchman&) = 0;
     virtual void start_protection(Company&, int32_t payer) = 0;
     virtual void end_protection(Company&, int32_t payer, int32_t ended_by) = 0;
     virtual void supply_from(Company&, Restaurant&, Warehouse&) = 0;
