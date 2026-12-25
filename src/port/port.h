@@ -22,6 +22,8 @@ void install_drawing();
 void install_recipes();
 void connect_views();       // called by install_host()
 void install_views();
+void connect_menu_views();  // called by install_host()
+void install_menu_views();
 void install_company();
 void install_company_ports();   // always, as install_host()
 void connect_toolkit();     // called by install_host()

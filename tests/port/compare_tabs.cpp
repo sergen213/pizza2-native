@@ -16,17 +16,16 @@ struct Tabs : ViewCompare, testing::WithParamInterface<uint32_t> {
 
 TEST_P(Tabs, EveryButton) {
     start("third-quarter.piz");
-    on_guest([] {
-        replace(0x4cfc80, written_down<0x4cfc80>, 0);
-        replace(0x4d0040, written_down<0x4d0040>, 0);
-        replace(0x4d01c0, written_down<0x4d01c0>, 0);
-        replace(0x484c50, written_down<0x484c50>, 0);
-        replace(0x484de0, written_down<0x484de0>, 0);
-        replace(0x484f60, written_down<0x484f60>, 0);
-        replace(0x482f10, written_down<0x482f10>, 0);
-    });
     for (int32_t variant = 0; variant < 4; ++variant) {
         same(std::format("variant {}", variant), [=] {
+            // In the copies, because native functions have been installed there.
+            replace(0x4cfc80, written_down<0x4cfc80>, 0);
+            replace(0x4d0040, written_down<0x4d0040>, 0);
+            replace(0x4d01c0, written_down<0x4d01c0>, 0);
+            replace(0x484c50, written_down<0x484c50>, 0);
+            replace(0x484de0, written_down<0x484de0>, 0);
+            replace(0x484f60, written_down<0x484f60>, 0);
+            replace(0x482f10, written_down<0x482f10>, 0);
             sim::Game& g = sim::game();
             sim::Goals& goals = *g.player(0)->tasks();
             goals.is_over() = variant == 1;
