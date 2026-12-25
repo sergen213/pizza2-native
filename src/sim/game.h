@@ -14,6 +14,7 @@ struct Lock;
 struct Messages;
 struct NumberDisplay;
 struct Recipe;
+struct Timers;
 struct Map;
 struct Missions;
 struct Person;
@@ -71,6 +72,7 @@ struct Game : Object {
     int32_t& dialog_value() { return field<int32_t>(0x288); }                   // of the chosen line
     int32_t& dialog_marked() { return field<int32_t>(0x28c); }                  // line of the list
     int32_t& view() { return field<int32_t>(0x290); }
+    uint8_t& town_is_open() { return field<uint8_t>(0x294); }                   // under the pages of the headquarters and the administration
     int32_t& page_number(int32_t view) { return field<int32_t>(0x298 + size_t(view) * 4); } // the page that a view shows
     int32_t& last_page_number(int32_t view) { return field<int32_t>(0x2b8 + size_t(view) * 4); }
     int32_t& page_state() { return field<int32_t>(0x2d8); }
@@ -88,15 +90,25 @@ struct Game : Object {
     int32_t& placed_type() { return field<int32_t>(0x344); }                    // of furniture, -1: none
     int32_t& placed_column() { return field<int32_t>(0x348); }                  // where a piece of furniture would be put, -1: nowhere
     int32_t& placed_row() { return field<int32_t>(0x34c); }
+    int32_t& shows_room() { return field<int32_t>(0x33c); }                     // the inside of a restaurant, not the town
     int32_t& placed_direction() { return field<int32_t>(0x350); }
     int32_t& placed_variant() { return field<int32_t>(0x354); }
     int32_t& can_be_placed() { return field<int32_t>(0x358); }
     int32_t* plane_origins() { return &field<int32_t>(0x36c); }                 // by company, see PlaneOrigin
+    int32_t& town_height() { return field<int32_t>(0x384); }                    // view_height() when the town is shown
     int32_t& ring_half(int32_t ring) { return field<int32_t>(0x388 + size_t(ring) * 0x140); } // places on half a ring of a pizza
     int32_t& restarts_figures() { return field<int32_t>(0x150c); }              // after a pause, before they move again
+    Timers& timers() { return field<Timers>(0x2d1c); }
+    int32_t& step_timer() { return field<int32_t>(0x2d8c); }                    // ids; -1: none
     NumberDisplay& money_display() { return *field<Ptr<NumberDisplay>>(0x2d9c); }
+    int32_t& drag_timer() { return field<int32_t>(0x2da4); }
     int32_t& person_was_chosen() { return field<int32_t>(0x2da8); }
     int32_t& small_map_number() { return field<int32_t>(0x2dac); }              // number of its window
+    uint8_t& is_running() { return field<uint8_t>(0x2d94); }                    // 0: the main loop ends
+    int32_t& light(int32_t hour) { return field<int32_t>(0x2db0 + size_t(hour) * 4); } // 0 to 24
+    int32_t& hides_small_picture() { return field<int32_t>(0x2e18); }           // of the small map
+    int32_t& memory_mb() { return field<int32_t>(0x2e1c); }                     // of the computer
+    int32_t& video_memory_mb() { return field<int32_t>(0x2e20); }
     int32_t& question_state() { return field<int32_t>(0x2e14); }
     int32_t& view_height() { return field<int32_t>(0x2da0); }                   // of the city: 0 near, 2 far
 

@@ -11,7 +11,10 @@
 #include "installed_parts.h"
 #include "port/views.h"
 #include "port/windows.h"
+#include "sim/lock.h"
+#include "sim/timers.h"
 #include "sim/archives.h"
+#include "sim/gui_canvas.h"
 #include "sim/gui_slider.h"
 #include "sim/sound.h"
 #include "sound_recorder.h"
@@ -37,7 +40,6 @@ protected:
             replace(0x406cd0, [](guest::Call& c) { record(1); c.r.eax = 0; }, 0);          // writing the options
             constexpr uint8_t kCanStand[] = {0x51, 0x53, 0x55, 0x8b, 0xe9};  // the game around it has a repair here
             std::memcpy(guest::ptr(0x489180), kCanStand, sizeof kCanStand);
-            for (const uint32_t flag : {0x24c, 0x250, 0x254}) sim::game().field<int32_t>(flag) = 0;
             part.emplace([] {                               // the whole native game against the original
                 port::install();
                 sim::set_sound_ports(g_ports);              // sounds are only written down
@@ -62,6 +64,7 @@ protected:
                 guest::ref<sim::Sound>(guest::ref<guest::addr>(0x57ba0c)).device() = original_engine();
                 guest::ref<guest::addr>(0x55c294) = guest::stdcall_thunk<+[] { return now; }>("timeGetTime");
                 guest::ref<guest::addr>(0x55c1fc) = guest::stdcall_thunk<+[](uint32_t x, uint32_t y) { record(x); record(y); return 1u; }>("SetCursorPos");
+                for (const uint32_t flag : {0x24c, 0x250, 0x254}) sim::game().field<int32_t>(flag) = 0; // what other threads have begun
                 script();
                 record(g_record.hash.value());
                 record_locks();
@@ -73,8 +76,10 @@ protected:
             // Native code reads pictures in other portions, so it takes the locks of the archives and of their files another number of times.
             // That every lock was also left is in the record: record_locks().
             auto& archives = guest::ref<sim::Archives>(guest::ref<guest::addr>(0x57c5d8));
+            o.ignore.emplace_back(guest::ref<guest::addr>(0x586c20), 0x480); // the C library's table of open files, with a lock for each
             o.ignore.emplace_back(guest::to_guest(archives.lock.section), uint32_t(sizeof archives.lock.section));
             for (int32_t i = 0; i < archives.count; ++i) if (archives.archives[i].is_file) o.ignore.emplace_back(lock_of_file(archives.archives[i].file), uint32_t(sizeof archives.lock.section));
+            const sim::Locked timers(sim::game().timers().lock); // a copy has no timer thread that could leave it
             const Comparison c = part->compare(run, o);
             std::cout << what << ": " << c.unset_fields << " fields ignored\n";
             EXPECT_TRUE(c) << what << ": " << c << first_difference();

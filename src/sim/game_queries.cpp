@@ -200,6 +200,11 @@ bool is_attack_target(Game& g, int32_t place, int32_t company) {
     return b && has_criminals_at(g, b);
 }
 
+uint32_t line_colour(int32_t number) {
+    constexpr uint32_t kColours[] = {0x3300ff, 0xcc0000, 0x00cc00, 0x33ffff, 0xff66ff, 0xffff00, 0x0066ff, 0x990066, 0x99cc33, 0x66ff99, 0xcc6666,
+                                     0x009966, 0x505214, 0x5eb2ff, 0xff9900, 0x000066, 0x660000, 0x003300, 0x00ccff, 0xc1ff00, 0x000000};
+    return kColours[number];
+}
 const char* role_name(Role role) {
     if (role <= Role::LastGuest) return texts()[475 + int32_t(role)];
     switch (role) {

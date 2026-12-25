@@ -189,6 +189,7 @@ static void close(Ptr<gui::Window>& place) {
     window_ports().menu().close(w);
 }
 void close_tabs(Game& g) { close(g.tabs()); }
+void close_main_window(Game& g) { close(g.main_window()); }
 void close_all_windows(Game& g, int32_t before_view) {
     if (before_view == g.view()) return;
     close(g.main_window());
@@ -249,7 +250,7 @@ uint32_t open_administration_page(Game& g) {
 uint32_t open_recipe_page(Game& g) { return open_page(g, kRecipePages); }
 uint32_t open_statistics_page(Game& g) {
     const uint32_t number = g.page_number(g.view()) == kGlossary ? (g.dialog() ? close_dialog(g) : void(), open_page(g, kind_of(kGlossaryPages, g.glossary_topic()))) : open_page(g, kStatisticsPages);
-    window_ports().menu().put_to_front(g.tabs()->number);
+    window_ports().menu().put_to_front(g.tabs() ? g.tabs()->number : -1);
     return number;
 }
 uint32_t open_options_page(Game& g) {
