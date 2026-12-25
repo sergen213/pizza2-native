@@ -21,7 +21,6 @@ struct Company : Object {
     List& restaurants() { return field<List>(0x148); }
     List& warehouses() { return field<List>(0x180); }
     List& accounts() { return field<List>(0x164); }
-    List& warehouses() { return field<List>(0x180); }
     Ptr<Recipe>& contest_recipe() { return field<Ptr<Recipe>>(0x1d4); }
     Ptr<Building>& headquarters() { return field<Ptr<Building>>(0x1d8); }
     uint32_t& colour() { return field<uint32_t>(0x1dc); }
