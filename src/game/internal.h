@@ -11,6 +11,12 @@ constexpr uint32_t kView = 0x290, kNextView = 0x2dc;
 // Runs on the game's main thread between two passes of its main loop: no menu callback active, no lock held.
 void main_loop_pass();
 void main_menu_pass();
+// For the native loops, which the lists of callers in timing.cpp do not know. They wait for input, but not longer than a picture, and
+// tell what the passes above need to know. true: the program ends.
+bool wait_in_main_menu();
+bool wait_in_game();
+bool plays_opening();                      // the films at the start
+int extra_pizza_width();                  // of the pizza editor in the wide view; widescreen.cpp
 void install_input();                     // part of install_timing()
 
 // ---- measurements and test switches ----

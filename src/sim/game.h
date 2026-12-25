@@ -1,14 +1,19 @@
 #pragma once
 #include "sim/clock.h"
+#include "sim/image.h"
 #include "sim/list.h"
+#include "sim/timers.h"
 
 namespace pc2::sim {
+namespace gui { struct Window; }
 struct Building;
 struct City;
 struct Company;
 struct Furniture;
 struct Ingredient;
 struct Lock;
+struct Messages;
+struct NumberDisplay;
 struct Map;
 struct Person;
 struct Player;
@@ -24,6 +29,7 @@ struct Game : Object {
     List& cars() { return field<List>(0x58); }
     List& furniture_types() { return field<List>(0x74); }
     Ptr<Rivals>& rivals() { return field<Ptr<Rivals>>(0x90); }                  // the computer players
+    Ptr<Object>& clock_object() { return field<Ptr<Object>>(0x94); }
     Clock& clock() { return *reinterpret_cast<Clock*>(field<Ptr<std::byte>>(0x94).get() + 4); } // behind a vtable
     Ptr<Restaurant>& shown_restaurant() { return field<Ptr<Restaurant>>(0x9c); }
     Object& pizza_view() { return *field<Ptr<Object>>(0xa0); }
@@ -37,18 +43,74 @@ struct Game : Object {
     Lock& figures_lock() { return *field<Ptr<Lock>>(0x240); }
     Lock& drawing_lock() { return *field<Ptr<Lock>>(0x244); }
     Lock& map_lock() { return *field<Ptr<Lock>>(0x248); }
-    int32_t& rivals_act() { return field<int32_t>(0x250); }                     // a computer player is changing the game: others wait
+    // Who is changing the game at the moment; who wants to begin is at 0x2d10.
+    int32_t& windows_act() { return field<int32_t>(0x24c); }
+    int32_t& rivals_act() { return field<int32_t>(0x250); }                     // a computer player
+    int32_t& figures_act() { return field<int32_t>(0x254); }
     int32_t& loading() { return field<int32_t>(0x258); }                        // the views must not be touched
+    // The windows, see game_windows.h
+    Ptr<gui::Window>& main_window() { return field<Ptr<gui::Window>>(0x25c); }
+    Ptr<gui::Window>& tabs() { return field<Ptr<gui::Window>>(0x260); }         // of the pages
+    Ptr<gui::Window>& page() { return field<Ptr<gui::Window>>(0x264); }
+    Ptr<gui::Window>& dialog() { return field<Ptr<gui::Window>>(0x268); }       // over everything else; only one at a time
+    Ptr<gui::Window>& tutorial() { return field<Ptr<gui::Window>>(0x26c); }
+    Ptr<gui::Window>& dialog_owner() { return field<Ptr<gui::Window>>(0x270); } // gets the answer; null: the page
+    int32_t& dialog_yes() { return field<int32_t>(0x274); }                     // Answer that it gets
+    int32_t& dialog_no() { return field<int32_t>(0x278); }
+    Ptr<List>& dialog_list() { return field<Ptr<List>>(0x27c); }                // of ListEntry; belongs to the dialog
+    int32_t& dialog_position() { return field<int32_t>(0x280); }                // of the list: first line, at the end the chosen one
+    int32_t& dialog_subject() { return field<int32_t>(0x284); }                 // what it is about: a letter, a town
+    Ptr<Building>& found_building() { return field<Ptr<Building>>(0x288); }     // that the user has chosen from a list
+    int32_t& dialog_marked() { return field<int32_t>(0x28c); }                  // line of the list
     int32_t& view() { return field<int32_t>(0x290); }
+    enum View : int32_t { kCityView = 1, kHeadquartersView = 2, kOfficeView = 3, kRestaurantView = 4, kPizzaView = 5, kStatisticsView = 6, kSystemView = 7 };
+    int32_t& page_number(int32_t view) { return field<int32_t>(0x298 + size_t(view) * 4); } // the page that a view shows
+    int32_t& last_page_number(int32_t view) { return field<int32_t>(0x2b8 + size_t(view) * 4); }
+    int32_t& page_state() { return field<int32_t>(0x2d8); }
+    int32_t& next_view() { return field<int32_t>(0x2dc); }                      // the main loop changes to it
+    int32_t& selected_page() { return field<int32_t>(0x2e4); }                  // what kind of thing was clicked
+    int32_t& next_view_option() { return field<int32_t>(0x2e0); }
     int32_t& own_company() { return field<int32_t>(0x2ec); }                    // number
     int32_t& user() { return field<int32_t>(0x2f0); }                           // number of the player at this computer
     int32_t& current_city() { return field<int32_t>(0x2f4); }                   // id
     Ptr<Map>& shown_map() { return field<Ptr<Map>>(0x2fc); }
+    Messages& messages() { return field<Messages>(0x304); }
+    int32_t& placed_type() { return field<int32_t>(0x344); }                    // of furniture, -1: none
     int32_t& placed_column() { return field<int32_t>(0x348); }                  // where a piece of furniture would be put, -1: nowhere
     int32_t& placed_row() { return field<int32_t>(0x34c); }
     int32_t& can_be_placed() { return field<int32_t>(0x358); }
     int32_t& ticks_of_slot() { return field<int32_t>(0x340); }                  // of the running three hours
-    int32_t& ring_half(int32_t ring) { return field<int32_t>(0x388 + size_t(ring) * 0x140); } // places on half a ring of a pizza
+    // Where an ingredient can lie on a pizza when somebody else than the user makes it. The two halves lie opposite to each other.
+    struct Ring { int32_t half, reserved; Point places[39]; };                  // half: places on it; the other half begins at kOpposite
+    static constexpr int32_t kRings = 14, kOpposite = 16;
+    Ring& ring(int32_t number) { return field<Ring>(0x388 + size_t(number) * sizeof(Ring)); }
+    int32_t& ring_half(int32_t number) { return ring(number).half; }
+    int32_t& person_was_chosen() { return field<int32_t>(0x2da8); }
+    int32_t& small_map_number() { return field<int32_t>(0x2dac); }              // number of its window
+    int32_t& question_state() { return field<int32_t>(0x2e14); }
+
+    int32_t* plane_origins() { return &field<int32_t>(0x36c); }                 // by company
+    int32_t& paused() { return field<int32_t>(0x1508); }
+    int32_t& rivals_wait() { return field<int32_t>(0x2d10); }
+    int32_t& windows_wait() { return field<int32_t>(0x2d14); }
+    int32_t& figures_wait() { return field<int32_t>(0x2d18); }
+
+    // The life of the game: game_start.h
+    Ptr<Object>& map_signs() { return field<Ptr<Object>>(0xa4); }               // animations with the signs on the small map
+    uint8_t& shows_city() { return field<uint8_t>(0x294); }
+    int32_t& placed_variant() { return field<int32_t>(0x354); }                 // of furniture
+    int32_t& ignores_click() { return field<int32_t>(0x35c); }                  // the next one, while furniture is being placed
+    Timers& timers() { return field<Timers>(0x2d1c); }
+    int32_t& steps_timer() { return field<int32_t>(0x2d8c); }                   // number of the timer that moves the figures
+    int32_t& drawing_timer() { return field<int32_t>(0x2da4); }
+    uint8_t& goes_on() { return field<uint8_t>(0x2d94); }                       // the main loop ends without it
+    enum class Drag : int32_t { None = 0, Map = 1, Glide = 2, SmallMap = 3 };
+    Drag& drag() { return field<Drag>(0x2d98); }                                // what the mouse is moving
+    Ptr<NumberDisplay>& money_display() { return field<Ptr<NumberDisplay>>(0x2d9c); }
+    int32_t& small_map_shows() { return field<int32_t>(0x2e18); }
+    int32_t& memory_mb() { return field<int32_t>(0x2e1c); }                     // of the computer: too little limits the zoom
+    int32_t& video_memory_mb() { return field<int32_t>(0x2e20); }
+    int32_t& load_destroyed_it() { return field<int32_t>(0x2e24); }             // a damaged file, noticed after the old game was gone
     int32_t& view_height() { return field<int32_t>(0x2da0); }                   // of the city: 0 near, 2 far
 
     Company* company_or_none(int32_t number) { return number < 0 || number >= kCompanies ? nullptr : company(number).get(); }

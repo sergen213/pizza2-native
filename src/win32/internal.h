@@ -36,5 +36,9 @@ bool handle_message(uint32_t ms); // the next one, or waits not longer than this
 void close_window();
 void set_pointer(uint32_t id);    // of a system cursor, 0: none
 
+// What the game remembers about itself, in the file of the registry. Reading returns the bytes that there were.
+uint32_t read_setting(const char* name, void* to, uint32_t bytes);
+void write_setting(const char* name, const void* from, uint32_t bytes);
+
 #define PC2_EXPORT(dll, fn) export_symbol(dll, #fn, stdcall_thunk<fn>(#fn))
 } // namespace pc2::win32

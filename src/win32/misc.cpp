@@ -1,7 +1,11 @@
 // gdi32, advapi32 (registry file), ole32, winmm, comctl32 and comdlg32.
 #include "core/config.h"
 #include "win32/internal.h"
+#include <algorithm>
+#include <format>
 #include <mutex>
+#include <span>
+#include <vector>
 
 namespace pc2::win32 {
 namespace {
@@ -49,27 +53,37 @@ uint32_t RegCreateKeyA(uint32_t root, const char* sub, uint32_t* out) {
     return 0;
 }
 uint32_t RegCloseKey(uint32_t k) { if (k < kHives) handles().close(k); return 0; }
+std::vector<uint8_t> value_bytes(const std::string& v) {
+    const auto colon = v.find(':');
+    if (colon == v.npos) return {};
+    const std::string_view hex = std::string_view(v).substr(colon + 1);
+    const auto digit = [](char c) { return c <= '9' ? c - '0' : (c | 32) - 'a' + 10; };
+    std::vector<uint8_t> bytes(hex.size() / 2);
+    for (size_t i = 0; i < bytes.size(); ++i) bytes[i] = uint8_t(digit(hex[i * 2]) << 4 | digit(hex[i * 2 + 1]));
+    return bytes;
+}
+void store_value(const std::string& path, uint32_t type, std::span<const uint8_t> bytes) {
+    std::string v = std::to_string(type) + ":";
+    for (const uint8_t b : bytes) v += std::format("{:02x}", b);
+    registry().set(path, v);
+    if (!g_registry.save(g_options.registry_file)) log::error(Cat::App, "cannot save {}", g_options.registry_file.string());
+}
 uint32_t RegQueryValueExA(uint32_t k, const char* name, uint32_t, uint32_t* type, uint8_t* data, uint32_t* size) {
     std::lock_guard l(g_reg_mutex);
     const std::string v = registry().get(key_path(k, nullptr) + "." + clean(name ? name : "@"));
-    const auto colon = v.find(':');
-    if (colon == v.npos) return 2;
-    const std::string_view hex = std::string_view(v).substr(colon + 1);
-    const uint32_t n = uint32_t(hex.size() / 2);
+    if (v.find(':') == v.npos) return 2;
+    const std::vector<uint8_t> bytes = value_bytes(v);
+    const auto n = uint32_t(bytes.size());
     if (type) *type = uint32_t(std::atoi(v.c_str()));
     if (!data) { if (size) *size = n; return 0; }
     if (!size || *size < n) { if (size) *size = n; return 234; }
-    const auto digit = [](char c) { return c <= '9' ? c - '0' : (c | 32) - 'a' + 10; };
-    for (uint32_t i = 0; i < n; ++i) data[i] = uint8_t(digit(hex[i * 2]) << 4 | digit(hex[i * 2 + 1]));
+    std::ranges::copy(bytes, data);
     *size = n;
     return 0;
 }
 uint32_t RegSetValueExA(uint32_t k, const char* name, uint32_t, uint32_t type, const uint8_t* data, uint32_t size) {
     std::lock_guard l(g_reg_mutex);
-    std::string v = std::to_string(type) + ":";
-    for (uint32_t i = 0; i < size; ++i) v += std::format("{:02x}", data[i]);
-    registry().set(key_path(k, nullptr) + "." + clean(name ? name : "@"), v);
-    if (!g_registry.save(g_options.registry_file)) log::error(Cat::App, "cannot save {}", g_options.registry_file.string());
+    store_value(key_path(k, nullptr) + "." + clean(name ? name : "@"), type, {data, size});
     return 0;
 }
 
@@ -90,6 +104,25 @@ uint32_t GetSaveFileNameA(uint8_t* ofn) { // developer dialog behind a debug key
 }
 } // namespace
 
+namespace {
+const std::string& own_key() {
+    static const std::string path = key_path(0x80000002, "Software\\Software2000\\Pizza Connection 2");
+    return path;
+}
+std::string value_path(const char* name) { return own_key() + "." + clean(name); }
+} // namespace
+uint32_t read_setting(const char* name, void* to, uint32_t bytes) {
+    std::lock_guard l(g_reg_mutex);
+    const std::vector<uint8_t> v = value_bytes(registry().get(value_path(name)));
+    const uint32_t n = std::min(bytes, uint32_t(v.size()));
+    std::copy_n(v.begin(), n, static_cast<uint8_t*>(to));
+    return n;
+}
+void write_setting(const char* name, const void* from, uint32_t bytes) {
+    std::lock_guard l(g_reg_mutex);
+    registry().set(own_key() + "._key", "1");
+    store_value(value_path(name), 3, {static_cast<const uint8_t*>(from), bytes});
+}
 void flush_registry() { std::lock_guard l(g_reg_mutex); if (g_reg_loaded) g_registry.save(g_options.registry_file); }
 
 void register_misc() {
