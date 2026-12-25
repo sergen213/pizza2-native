@@ -415,15 +415,11 @@ public:
     virtual void draw_floor_plan(Map&, FloorPlan&) = 0;         // the plan has to be empty
     virtual void plan_to_map(Map&, int column, int row, int& map_column, int& map_row) = 0;
     virtual int direction_of(Furniture&, int sprite) = 0;      // -1: this is not one of its pictures
-    virtual void redraw_table(Map&, Cell&) = 0;
     virtual void end_rebuilding_view() = 0;
-    virtual int find_store_tiles(Map&, int32_t (&columns_and_rows)[160]) = 0;
-    virtual Node* random_node(Map&) = 0;
     virtual FurnitureType* furniture_type(FurnitureKind, int style, int grade, int32_t& number) = 0;
     virtual double furniture_price(FurnitureType&, Player&) = 0;
     virtual int furniture_value(Furniture&, Player&) = 0;       // when it is sold
 
-    virtual void load_floor(Map&, const char* file) = 0;
     virtual void show_map(Map*) = 0;                            // nullptr: none
     virtual void show_background(const char* file) = 0;
     virtual void lock_views() = 0;
@@ -453,7 +449,6 @@ public:
     virtual bool is_walking(Person&) = 0;
     virtual void live_in(Person&, Building*) = 0;
     virtual void show_bubble(Person&, Bubble) = 0;
-    virtual void set_patience(Person&, int) = 0;
     virtual void remember_visit(Person&, Restaurant&, int rating) = 0;
     virtual Cell* leave_seat(Person&) = 0;                 // frees the place at the table
     virtual void set_dark(Person&, bool) = 0;

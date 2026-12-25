@@ -27,6 +27,7 @@ void save_list(Writer& w, const List& list) {
 void load_list(Reader& r, List& list) {
     for (int32_t left = r.get<int32_t>(); left > 0; --left) list.add(r.get<uint32_t>());
 }
+Rect grown(const Rect& r) { constexpr int32_t kBy = 50; return {r.left - kBy, r.top - kBy, r.right + kBy, r.bottom + kBy}; }
 Rect moved(const Rect& r, int32_t x, int32_t y) { return {r.left + x, r.top + y, r.right + x, r.bottom + y}; }
 } // namespace
 void set_building_ports(BuildingPorts& p) { g_ports = &p; }
@@ -85,7 +86,7 @@ void Building::set_area(Map& m, Cell& c) {
     const Point at = m.place_in_view(c, *m.largest_sprite(c, size));
     area() = moved({at.x, at.y, at.x + size.width, at.y + size.height}, m.view_x(), m.view_y());
 }
-void Building::update_lights(Map& m) { g_ports->light(m, place(), visitors().count > 0 ? 2 : 1); }
+void Building::update_lights(Map& m) { m.show_lights(place(), visitors().count > 0 ? 2 : 1); }
 void Building::set_door(Node& n) {
     door() = n.index;
     n.kind = type() == BuildingType::UndergroundStation ? Node::kStation : Node::kAddress;
@@ -118,7 +119,7 @@ void Building::change_to(BuildingType new_type, int32_t new_sprite) {
         Cell& c = *cell(*m);
         Layer& picture = c.state->object;
         drop_animations(picture);
-        const Rect old = moved(g_ports->cell_area(*m, c), m->view_x(), m->view_y());
+        const Rect old = moved(grown(m->object_area(c)), m->view_x(), m->view_y());
         picture.sprite = new_sprite;
         m->redraw_ground(old);
         m->load_animations(picture, new_sprite);
@@ -135,14 +136,14 @@ bool Building::is_inside_city() {
     const Point corner = m->place_in_view(*cell(*m), *s), start = s->position();
     const Size size = s->picture();
     const Rect painted = moved({start.x, start.y, start.x + size.width, start.y + size.height}, corner.x + m->view_x(), corner.y + m->view_y());
-    const Rect part = g_ports->visible_part(*m);
+    const Rect part = m->visible_part();
     return painted.left >= part.left - kTolerance && painted.right <= part.right + kTolerance && painted.top >= part.top - kTolerance && painted.bottom <= part.bottom + kTolerance;
 }
 
 // ---- owner and price -----------------------------------------------------------------------------------------------------
 void Building::set_owner(Map& m, int32_t new_company) {
     company() = new_company;
-    g_ports->show_colour(m, place(), new_company == kNone ? 0 : g_ports->colour_of(*game().company_or_none(new_company)) + 1);
+    m.show_colour(place(), uint8_t(new_company == kNone ? 0 : g_ports->colour_of(*game().company_or_none(new_company)) + 1));
 }
 void Building::set_price() {
     if (!is_inside_city()) return;
@@ -214,7 +215,7 @@ void Building::evict() {
         if (p.bubble() == Bubble::OnThePhone) {
             p.searching() = p.found() = 0;
             g_ports->set_bubble(p, Bubble::None);
-            g_ports->end_search(p);
+            p.start_countdown(Countdown::UntilHungry);
         }
         if (p.building().get() != this) leave(p, true);
         else {

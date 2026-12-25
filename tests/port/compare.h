@@ -5,6 +5,7 @@
 //    native one; then results and all memory of the game are compared.
 // One session per process; every test runs in its own.
 #include "live_game.h"
+#include <cstring>
 #include <functional>
 #include <gtest/gtest.h>
 #include <string>
@@ -34,6 +35,12 @@ Comparison compare(const std::function<uint32_t()>& original, const std::functio
 // Functions that the original calls and that have the same habit are named in inner; the leftovers before each of their calls change too.
 struct InnerFunction { guest::addr at; uint32_t arg_bytes, prologue_bytes; }; // a method with stack arguments; see guest::hook
 std::vector<std::pair<guest::addr, uint32_t>> unset_fields(const std::function<uint32_t()>& original, const std::vector<InnerFunction>& inner = {});
+
+// Making a slider writes C:\test.spr, a leftover of the authors that the native code does not have. This takes it out of the original.
+inline void skip_test_sprite() {
+    constexpr uint8_t kPastIt[] = {0x89, 0x44, 0x24, 0x64, 0x8b, 0x4c, 0x24, 0x14, 0xeb, 0x2e};
+    std::memcpy(guest::ptr(0x52a71c), kPastIt, sizeof kPastIt);
+}
 
 class Compare : public testing::Test {
 protected:

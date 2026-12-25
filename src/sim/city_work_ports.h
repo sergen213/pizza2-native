@@ -51,6 +51,9 @@ public:
     virtual const char* supplier_name(int32_t index) = 0;                   // three for each grade
     virtual const char* event_name(int32_t event) = 0;
     virtual GameSettings& settings() = 0;
+    virtual const char* name_of(BuildingType) = 0;
+    virtual const char* word_for_store() = 0;                               // before the name of a warehouse
+    virtual const char* word_for_site() = 0;                                // where something is being built
     virtual void announce_medal(MedalKind, Restaurant&) = 0;
     virtual void announce_contest_winner(Company&) = 0;
     enum class Page { Donations, Headquarters, Contest };

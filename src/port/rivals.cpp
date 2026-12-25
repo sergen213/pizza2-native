@@ -73,8 +73,6 @@ struct Ports final : RivalPorts {
     void shown_building_changed() override { notify(kCityMap, int32_t(0xfffe7972), 1); }
     void choose_music() override { thiscall(0x547e70, ref<addr>(kSound)); }
     void sound_alarm() override { thiscall(0x548d70, ref<addr>(kSound)); }
-    void count_for_campaign(int32_t goal) override { on(0x4f5fa0, game().player(0)->tasks().get(), goal); }
-    void set_campaign_progress(int32_t goal, int32_t value) override { on(0x4f5f70, game().player(0)->tasks().get(), goal, value); }
 
     int32_t level(Company& c) override { return whole(0x4e2280, &c); }
     bool pay(Company& c, CompanyExpense e, float amount, bool only) override { return low(on(0x4e0b60, &c, e, bits(amount), only, kNone)); }

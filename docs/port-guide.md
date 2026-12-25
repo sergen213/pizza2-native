@@ -37,6 +37,9 @@ Order of memory allocations, random draws, posts and lock use is part of the beh
 53 bits even in `float` expressions, so compute in `double` and round to `float` only where the original stores one. `__ftol`
 truncates towards zero.
 
+Mind the hidden conversion: `f - float(i)` and `f - i` round the integer to `float` first and then the result again. Write `double(f) - i`. The
+difference only shows with large numbers, so a test may fail once in several runs. `g++ -fsyntax-only -Wconversion` lists such places.
+
 **Whole numbers.** Sums of money wrap around in the original's 32-bit numbers, so `pc2_sim` is compiled with `-fwrapv`.
 
 **Hot small functions.** A crossing between original and native code costs about 60 ns or more. Do not install tiny functions that original

@@ -331,7 +331,7 @@ int32_t Rivals::open_warehouse(int32_t city_number, Building& b, int32_t company
 
 void Rivals::change(Restaurant& r, Restaurant::Change change) {
     constexpr int32_t kRestaurantsClosed = 7;   // a goal of a campaign
-    if (change == Restaurant::Hold) rival_ports().set_campaign_progress(kRestaurantsClosed, 1);
+    if (change == Restaurant::Hold) game().player(0)->tasks()->set_progress(kRestaurantsClosed, 1);
     r.request_change(change);
 }
 // Closes a restaurant and remembers the place as a bad one. New ones get some time.
@@ -364,8 +364,8 @@ void Rivals::close_down(Company& c) {
     ports.go_bankrupt(c);
     c.money() = 0;
     if (g.is_own(&c)) return;
-    ports.count_for_campaign(kRivalsRuined);
-    ports.count_for_campaign(kOnlyOne);
+    game().player(0)->tasks()->add_progress(kRivalsRuined);
+    game().player(0)->tasks()->add_progress(kOnlyOne);
 }
 
 // Larger rooms when they would reach more guests, or when there are many and they bring money.

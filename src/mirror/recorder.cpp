@@ -241,7 +241,11 @@ bool push_surface(addr target, Ctx c, addr source, int x, int y, Box clip, int k
 uint16_t color_565(uint32_t c) { return uint16_t(((c & 0xf8) << 5 | (c >> 8 & 0xf8)) << 3 | (c >> 19 & 31)); }
 bool distrusted(addr data) { const auto i = g_distrust.find(data); return i != g_distrust.end() && i->second > 3; }
 
+// The timer thread draws the small map while the main thread shows it. Changing the pixels and recording that is one step for other threads,
+// or a copy in between is recorded in the wrong order. Hooked functions call each other, and none of them waits for another thread.
+std::recursive_mutex g_drawing;
 struct Locked { // handler bookkeeping around the original call
+    std::unique_lock<std::recursive_mutex> drawing{g_drawing};
     std::unique_lock<std::mutex> lock{g_mutex};
     Timer t;
     template <class F> void around(F&& f) { t.pause(); lock.unlock(); f(); lock.lock(); t.resume(); }
@@ -371,8 +375,8 @@ void h_fill(guest::Call& c) { // 0x5395a0 (RECT*, color, is_colorref)
 }
 void h_sprite_fill(guest::Call& c) { // 0x53d6c0 (color or -1 = key)
     const addr self = c.r.ecx;
-    original(kSpriteFill, c);
     Locked l;
+    l.around([&] { original(kSpriteFill, c); });
     const addr data = ref<addr>(self + 0x2c);
     if (!data) return;
     const Shape s = sprite_shape(self);
@@ -703,7 +707,7 @@ Site g_sites[kCount] = {
 
 bool install(const Options& o, std::string& error) {
     for (const Site& s : g_sites)
-        if (std::memcmp(ptr(s.at), s.bytes, s.length) != 0) { error = std::format("unexpected code at {:#x} ({})", s.at, s.name); return false; }
+        if (const uint32_t jump = guest::is_hooked(s.at) ? 5 : 0; std::memcmp(ptr(s.at + jump), s.bytes + jump, s.length - jump) != 0) { error = std::format("unexpected code at {:#x} ({})", s.at, s.name); return false; }
     if (!start_replay(o)) { error = "the replay thread did not start"; return false; }
     // Cycle counter rate, for the cost figures only.
     const auto t0 = std::chrono::steady_clock::now();

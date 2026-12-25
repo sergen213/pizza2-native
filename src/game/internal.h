@@ -19,4 +19,5 @@ RedrawStats redraw_stats(bool reset);
 void set_redraw_period(int ms);           // real milliseconds between city redraws; 16 by default
 int64_t game_time_ns();                   // the clock that set_speed() scales
 bool wait_game_time(uint32_t handle, uint32_t ms); // waits on that clock; true: the object was signalled or the program ends
+void wait_for_input(uint32_t ms);         // real time, or until there is some
 } // namespace pc2::game

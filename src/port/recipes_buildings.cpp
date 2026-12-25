@@ -25,11 +25,7 @@ struct BuildingAdapter final : sim::BuildingPorts {
     void save_advertising(sim::Advertising& a, sim::Writer& w) override { thiscall(0x4e43f0, at(a), {static_cast<FileWriter&>(w).stream()}); }
     void delete_advertising(sim::Advertising& a) override { thiscall(ref<addr>(ref<addr>(at(a))), at(a), {1}); }
     int32_t colour_of(sim::Company& c) override { return int32_t(thiscall(0x4e2250, at(c))); }
-    void show_colour(sim::Map& m, int32_t place, int32_t colour) override { thiscall(0x4f5770, at(m), {uint32_t(place), uint32_t(colour)}); }
-    void light(sim::Map& m, int32_t place, uint8_t lights) override { thiscall(0x4f57a0, at(m), {uint32_t(place), lights}); }
     void redraw(sim::Map& m, sim::Cell& c) override { thiscall(0x4ee370, at(m), {at(c), 1}); }
-    sim::Rect cell_area(sim::Map& m, sim::Cell& c) override { sim::Rect& r = scratch<sim::Rect>(); thiscall(0x4f5990, at(m), {at(c), at(r)}); return r; }
-    sim::Rect visible_part(sim::Map& m) override { sim::Rect& r = scratch<sim::Rect>(); thiscall(0x4f5c20, at(m), {at(r)}); return r; }
     void show_place(sim::Map& m, int32_t x, int32_t y) override {
         int32_t* const p = &scratch<int32_t>();
         p[0] = x;
@@ -40,7 +36,6 @@ struct BuildingAdapter final : sim::BuildingPorts {
     void update_label(sim::Building& b) override { thiscall(0x4d2600, at(b)); }
     bool is_gone(sim::Person* p) override { return thiscall(0x50dbd0, at(p)); }
     void set_bubble(sim::Person& p, sim::Bubble b) override { thiscall(0x507550, at(p), {uint32_t(b)}); }
-    void end_search(sim::Person& p) override { thiscall(0x504a90, at(p), {0}); }
     void follow_plan(sim::Person& p, sim::Building* b) override { thiscall(0x507e20, at(p), {6, at(b)}); }
     void replace_in_plans(sim::Building& b) override { thiscall(0x48b420, game_at(), {at(b)}); }
     void send_visitors_away(sim::Building& b) override { thiscall(0x48b500, game_at(), {at(b)}); }

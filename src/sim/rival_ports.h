@@ -45,8 +45,6 @@ public:
     virtual void shown_building_changed() = 0;
     virtual void choose_music() = 0;                                    // of the program, after the view or the restaurant's music changed
     virtual void sound_alarm() = 0;
-    virtual void count_for_campaign(int32_t goal) = 0;                  // of the first player
-    virtual void set_campaign_progress(int32_t goal, int32_t) = 0;
 
     // Companies
     virtual int32_t level(Company&) = 0;                                // of the headquarters, 0: none
