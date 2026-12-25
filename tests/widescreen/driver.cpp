@@ -1,12 +1,14 @@
 // Runs the user's game without a window and obeys one command per line on stdin, answering each with one line. Used by
 // live.py. Guest memory is read directly, so checks see the same window and gadget lists the game uses.
-//   usage: widescreen_driver GAME_DIR EMPTY_SAVE_DIR WIDTH      (WIDTH 0 = 800 without the widescreen module)
+//   usage: widescreen_driver GAME_DIR EMPTY_SAVE_DIR WIDTH      (WIDTH 0 = 800 without the widescreen module; PC2_ORIGINAL=1: without native code)
 #include "app/frame_store.h"
 #include "app/keys.h"
 #include "app/script.h"
 #include "core/log.h"
 #include "core/paths.h"
 #include "game/game.h"
+#include "port/films.h"
+#include "port/port.h"
 #include "runtime/guest.h"
 #include "win32/host.h"
 #include <algorithm>
@@ -52,11 +54,13 @@ bool start(const std::filesystem::path& game_dir, const std::filesystem::path& s
     o.game_dir = game_dir; o.overlay_dir = save_dir; o.registry_file = save_dir / "registry.ini";
     o.screen_width = width ? width : 800;
     win32::install(o, host);
-    const auto bink = resolve_nocase(game_dir, "binkw32.dll"), exe = resolve_nocase(game_dir, "fastfood2.exe");
-    if (!bink || !exe) { error = "game files are missing"; return false; }
-    if (!guest::load_module(*bink, true, error)) return false;
+    const auto exe = resolve_nocase(game_dir, "fastfood2.exe");
+    if (!exe) { error = "game files are missing"; return false; }
+    port::provide_films();
     const auto game = guest::load_module(*exe, false, error);
     if (!game) return false;
+    port::install_host();
+    if (!getenv("PC2_ORIGINAL")) port::install();
     Settings settings;
     game::install_timing(settings);
     game::install_saves(settings);

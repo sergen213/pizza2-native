@@ -392,10 +392,10 @@ void die(Person& p, Person* killer, bool outside) {
         p.building()->leave(p, false);
     }
     if (p.is(Role::Policeman)) {
-        City::PoliceSquad& raid = city.squads()[p.regular_of()];
+        PoliceSquad& raid = city.squads()[p.squad()];
         ++raid.killed;
-        if (raid.killed == raid.officers) ports.end_raid(city, RaidResult::AllKilled, p.regular_of());
-        else if (raid.killed + raid.returned == raid.officers) ports.end_raid(city, RaidResult::Over, p.regular_of());
+        if (raid.killed == raid.officers) city.end_raid(RaidResult::AllKilled, p.squad());
+        else if (raid.killed + raid.returned == raid.officers) city.end_raid(RaidResult::Over, p.squad());
     }
     if (!outside) {
         p.place_at(at);
@@ -427,7 +427,7 @@ void end_fight_outside(Person& p) {
     p.set_job(Job::None);
     if (p.is(State::DefenceOutside)) return p.wait_or_leave();
     if (!p.is(State::AmbushOutside)) return;
-    if (p.hired_by() == game().own_company()) ports.task_event(TaskEvent::StreetFightWon);
+    if (p.hired_by() == game().own_player_company()) ports.task_event(TaskEvent::StreetFightWon);
     // The couriers of the beaten side disappear too. Everyone who leaves the list moves the others up, so every second one stays.
     for (int i = 0; i < p.building()->visitors().count; ++i) {
         Person& v = *visitor(*p.building(), i);
@@ -549,7 +549,7 @@ bool abduct(Person& p, Restaurant& r) {
         const Point there = v.position();
         // Only the rows of tiles are compared, however far away he is along the row.
         if (std::abs(row({there.x + p.map()->feet_x(), there.y + p.map()->feet_y()}) - row(p.map_position())) >= 5) continue;
-        if (p.hired_by() == game().own_company()) ports.task_event(TaskEvent::EmployeeAbducted, v.id());
+        if (p.hired_by() == game().own_player_company()) ports.task_event(TaskEvent::EmployeeAbducted, v.id());
         v.set_state(State::Abducted);
         v.condition() = Condition::Abducted;
         ports.abducted(r, v);

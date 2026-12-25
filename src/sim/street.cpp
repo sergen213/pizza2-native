@@ -16,7 +16,6 @@ Errand take_errand(Person& p) {
 }
 // A tourist takes the train, and somebody else comes to the city.
 void change_places(Person& p) {
-    auto& ports = people_ports();
     Game& g = game();
     int group;
     do group = int(random().in_range(int(Role::Kid), uint32_t(Role::Tourist)));
@@ -24,9 +23,9 @@ void change_places(Person& p) {
     const bool followed = g.shown_person().get() == &p;
     p.hidden() = true;
     p.set_state(State::Gone);
-    Building& station = *ports.random_building(g.own_city(), BuildingType::TrainStation);
+    Building& station = *g.own_city().random_building(BuildingType::TrainStation, nullptr, false);
     City& city = g.own_city();
-    Person& next = ports.create_guest(city, group, int(random().in_range(0, 1)));
+    Person& next = *city.add_people(1, Role(group), int(random().in_range(0, 1)));
     next.appear_at(station, true);
     if (!followed) return;
     g.shown_person() = &next;
@@ -91,7 +90,7 @@ void explosion(Person& p) {
     if (p.counter() == kMiddle) {
         Building& b = *p.home();
         const auto ruin = [&] {
-            ports.make_ruin(g.own_city(), b);
+            g.own_city().start_work(b, Work::Demolition, -1, BuildingType::Ruin, -1);
             b.for_sale() = true;
             b.for_rent() = false;
         };

@@ -183,7 +183,7 @@ void Person::settle_in(Building& b) {
     go_to(b, Errand::Report);
 }
 void Person::move_home(int building_type, Building* b) {
-    if (!b) b = people_ports().random_building(game().own_city(), BuildingType(building_type));
+    if (!b) b = game().own_city().random_building(BuildingType(building_type), nullptr, false);
     home() = b;
     for (int zone = 0; zone < kTimeZones; ++zone) plan(zone) = b;
 }
@@ -237,9 +237,8 @@ namespace {
 bool likes(Person& p, Restaurant& r) { return !r.pending_change() && r.rating(p.guest_group(), false) >= p.expected_rating(); }
 } // namespace
 void Person::look_for_pizzeria() {
-    auto& ports = people_ports();
     const Point p = position();
-    List& near = *ports.pizzerias_near(*game().cities().at<City>(city()), guest_group(), {p.x + kFeet.x, p.y + kFeet.y});
+    List& near = *game().cities().at<City>(city())->advertised_restaurants(guest_group(), p.x + kFeet.x, p.y + kFeet.y);
     const int n = near.count;
     for (int i = 0; i < n; ++i) {
         const uint32_t b = near.find(i);
@@ -256,7 +255,7 @@ void Person::look_for_pizzeria() {
         if (b.type() == BuildingType::Restaurant)
             if (Restaurant* const r = game().restaurant_in(b); r && likes(*this, *r)) visit(b);
     } else if (n > 1) { // he changes his mind for another company only
-        Building& b = *ports.favourite(*this, near);
+        Building& b = *favourite_of(*this, near);
         if (likes(*this, *game().restaurant_in(b)) && (!found() || pizzeria()->company() != b.company())) visit(b);
     }
     delete_list(&near);

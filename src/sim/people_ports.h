@@ -28,8 +28,6 @@ enum class TaskEvent : int32_t {
     CelebrityHappy = 0x12, PizzaServed = 0x15, PizzaRated = 0x16, DeliveryPaid = 0x19, GuestSatisfied = 0x1d, CompetitorBeaten = 0x22, GuestLost = 0x23,
 };
 
-enum class RaidResult : int32_t { AllKilled = 1, Over = 2 };
-
 // What an explosion does to the building it hides.
 enum class Blast : int32_t { Ruin = 1, Headquarters = 2, Warehouse = 3 };
 
@@ -54,18 +52,6 @@ public:
     virtual Stand random_furniture_to_destroy(Map&, Person&, Restaurant&) = 0;
 
     // Buildings and cities
-    virtual Building* random_building(City&, BuildingType) = 0;
-    virtual int count_buildings(City&, BuildingType) = 0;
-    virtual List* pizzerias_near(City&, int group, Point) = 0;              // give the lists back with delete_list
-    virtual Building* favourite(Person&, List& pizzerias) = 0;
-    virtual Building* nearest_department_store(City&, Building& from) = 0;
-    virtual Person& create_object(City&, Role, Restaurant&) = 0;            // a bomb or vermin
-    virtual Person& create_guest(City&, int group, int sex) = 0;
-    virtual void create_explosion(City&, Blast, Building&) = 0;
-    virtual void make_ruin(City&, Building&) = 0;
-    virtual void end_raid(City&, RaidResult, int number) = 0;
-    virtual void alarm_police(City&, Restaurant&) = 0;
-    virtual void hold_inspection(City&, int office, Restaurant&, Condition, int bribed_by) = 0;
 
     // Restaurants
     virtual int chair_direction(int32_t object, Furniture&) = 0;            // -1 when unknown
@@ -73,9 +59,6 @@ public:
     // Pizzas
     virtual int recipes_offered(Company&) = 0;
     virtual Recipe* offered_recipe(Company&, int number) = 0;
-    struct Liking { int32_t trend, taste; };
-    virtual Liking ingredient_liking(City&, int group, Ingredient&) = 0;
-    virtual int group_opinion(City&, int group, Ingredient&) = 0;
 
     // Staff, companies, gangsters
     virtual int gangster_limit(Company&, Role) = 0;

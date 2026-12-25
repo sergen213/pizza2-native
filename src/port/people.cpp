@@ -59,31 +59,11 @@ struct Ports final : PeoplePorts {
         return {n, out.value(0), out.value(1)};
     }
 
-    Building* random_building(City& c, BuildingType t) override { return object<Building>(thiscall(0x4d74c0, at(&c), {uint32_t(t), 0, 0})); }
-    int count_buildings(City& c, BuildingType t) override { return int(thiscall(0x4d8780, at(&c), {uint32_t(t)})); }
-    List* pizzerias_near(City& c, int group, Point p) override { return object<List>(thiscall(0x4d7ed0, at(&c), {uint32_t(group), uint32_t(p.x), uint32_t(p.y)})); }
-    Building* favourite(Person& p, List& l) override { return object<Building>(thiscall(0x4d82b0, at(&l), {at(&p), at(&l)})); }
-    Building* nearest_department_store(City& c, Building& from) override { return object<Building>(thiscall(0x4d8be0, at(&c), {at(&from)})); }
-    Person& create_object(City& c, Role what, Restaurant& r) override { return ref<Person>(thiscall(0x4d50a0, at(&c), {uint32_t(what), at(&r)})); }
-    Person& create_guest(City& c, int group, int sex) override { return ref<Person>(thiscall(0x4d8c80, at(&c), {1, uint32_t(group), uint32_t(sex)})); }
-    void create_explosion(City& c, Blast what, Building& b) override { thiscall(0x4d5160, at(&c), {uint32_t(what), uint32_t(Role::Explosion), at(&b)}); }
-    void make_ruin(City& c, Building& b) override { thiscall(0x4d77b0, at(&c), {at(&b), 7, ~0u, 0x23, ~0u}); }
-    void end_raid(City& c, RaidResult r, int number) override { thiscall(0x4dc330, at(&c), {uint32_t(r), uint32_t(number)}); }
-    void alarm_police(City& c, Restaurant& r) override { thiscall(0x4d9de0, at(&c), {at(&r)}); }
-    void hold_inspection(City& c, int office, Restaurant& r, Condition condition, int bribed_by) override {
-        thiscall(0x4d9a10, at(&c), {uint32_t(office), at(&r), uint32_t(condition), uint32_t(bribed_by)});
-    }
 
     int chair_direction(int32_t thing, Furniture& f) override { return int(thiscall(0x489b20, g(), {uint32_t(thing), uint32_t(f.type()), uint32_t(f.variant())})); }
 
     int recipes_offered(Company& c) override { return int(thiscall(0x4ddde0, at(&c))); }
     Recipe* offered_recipe(Company& c, int number) override { return object<Recipe>(thiscall(0x4dde30, at(&c), {uint32_t(number)})); }
-    Liking ingredient_liking(City& c, int group, Ingredient& i) override {
-        const Out<int32_t, 2> out;
-        thiscall(0x4d7640, at(&c), {0, uint32_t(group), at(&i), out[0], out[1]});
-        return {out.value(0), out.value(1)};
-    }
-    int group_opinion(City& c, int group, Ingredient& i) override { return int(thiscall(0x4dbfc0, at(&c), {uint32_t(group), i.kind()})); }
 
     int gangster_limit(Company& c, Role r) override { return int(thiscall(0x4e3730, at(&c), {uint32_t(r)})); }
     int count_gangsters(Company& c, Role r) override { return int(thiscall(0x4e1d40, at(&c), {uint32_t(r)})); }

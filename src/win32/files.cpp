@@ -326,6 +326,12 @@ uint32_t FileTimeToSystemTime(const uint64_t* in, SystemTime* s) {
 }
 } // namespace
 
+std::optional<FilePlace> file_place(uint32_t handle) {
+    const auto f = handles().as<FileObject>(handle);
+    const off_t at = f ? ::lseek(f->fd, 0, SEEK_CUR) : -1;
+    if (at < 0) return {};
+    return FilePlace{f->fd, uint64_t(at)};
+}
 void set_commit_check(CommitCheck check) { g_commit_check = check; }
 void remove_partial_saves() {
     const auto save = resolve_nocase(g_options.overlay_dir, "save");

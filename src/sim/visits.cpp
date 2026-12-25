@@ -87,7 +87,7 @@ void Person::enter_restaurant() {
         show_health();
     }
 
-    const bool own = r.company() == game().own_company();
+    const bool own = r.company() == game().own_player_company();
     if (is(Role::Punk)) {
         ++r.visits_by_punks();
         if (own && job() == Job::PlantBomb) count_unwanted_visit();
@@ -150,7 +150,7 @@ void send_errand_boy(Person& p, Restaurant& r, City& city) {
         p.set_gait(kOnMoped);
         Company* const c = game().company_or_none(r.company());
         Warehouse* const warehouse = c ? ports.supplier_of(*c, r) : nullptr;
-        p.go_to(warehouse ? *warehouse->building() : *ports.nearest_department_store(city, *p.pizzeria()), Errand::CollectStock);
+        p.go_to(warehouse ? *warehouse->building() : *city.nearest_department_store(*p.pizzeria()), Errand::CollectStock);
     } else if (p.job() == Job::DeliverPizza) {
         p.set_gait(kOnMoped);
         Person* const guest = person(p.partner());
@@ -272,7 +272,7 @@ bool Person::return_stock(Restaurant& r) {
 }
 StaffProblem staff_problem(Person& p) {
     Employee& e = *game().staff().at<Employee>(p.employee());
-    if (e.company() != game().own_company()) return StaffProblem::None;
+    if (e.company() != game().own_player_company()) return StaffProblem::None;
     if (e.health() < 20) return StaffProblem::Exhausted;
     if (e.pending(Employee::Skill) > 0 || e.pending(Employee::Speed) > 0) return StaffProblem::InTraining;
     if (e.pending(Employee::Health) > 0) return StaffProblem::InTreatment;
@@ -281,7 +281,7 @@ StaffProblem staff_problem(Person& p) {
 }
 
 // ---- the stadium -----------------------------------------------------------------------------------------------------------
-void go_to_stadium(Person& p) { p.go_to(*people_ports().random_building(game().own_city(), BuildingType::Stadium), Errand::Holiday); }
+void go_to_stadium(Person& p) { p.go_to(*game().own_city().random_building(BuildingType::Stadium, nullptr, false), Errand::Holiday); }
 void invite_to_stadium(Person& p) {
     p.condition() = Condition::OnHoliday;
     if (p.inside()) return;
@@ -303,7 +303,7 @@ void hand_over_pizza(Person& p) {
     if (!r) return go_home(p);
     if (Person* const guest = person(p.partner()); guest && guest->is(State::WaitingForCourier)) {
         if (Order* const sale = r->order_of(p.partner())) {
-            if (r->company() == game().own_company()) {
+            if (r->company() == game().own_player_company()) {
                 ports.task_note(TaskEvent::DeliveryPaid, 1);
                 ports.task_event(TaskEvent::DeliveryPaid);
             }
@@ -381,7 +381,7 @@ void report(Person& p) {
 
 void blow_up(Person& p, Building& b, Blast kind) {
     auto& ports = people_ports();
-    ports.create_explosion(game().own_city(), kind, b);
+    game().own_city().start_explosion(int32_t(kind), b);
     ports.call_off_attacks(b, true, p);
 }
 void attack_headquarters(Person& p) {
@@ -393,7 +393,7 @@ void attack_headquarters(Person& p) {
     const bool gangster = p.is(Role::Gangster);
     if (gangster) {
         p.set_state(State::AmbushOutside);
-        if (b.company() == game().own_company()) ports.report_ambush(b);
+        if (b.company() == game().own_player_company()) ports.report_ambush(b);
     }
     int defenders = 0;
     for (int i = 0; i < b.visitors().count; ++i) {
@@ -419,7 +419,7 @@ void attack_headquarters(Person& p) {
     p.settle_in(*c.headquarters());
     p.set_gait(kEmptyHands);
     ++c.attacks();
-    if (p.hired_by() == game().own_company()) {
+    if (p.hired_by() == game().own_player_company()) {
         constexpr int kBlowUpHeadquarters = 20, kBlowUpAnything = 29;
         ports.goal_progress(kBlowUpHeadquarters);
         ports.goal_progress(kBlowUpAnything);
@@ -440,7 +440,7 @@ void arrive_at_warehouse(Person& p) {
     b.station() = kExploding;
     p.settle_in(*c.headquarters());
     p.set_gait(kEmptyHands);
-    if (b.company() == game().own_company()) ports.report_explosion(b);
+    if (b.company() == game().own_player_company()) ports.report_explosion(b);
 }
 
 void disappear(Person& p) {
@@ -457,9 +457,9 @@ void arrive_at_home(Person& p) {
     };
     switch (p.role()) {
     case Role::Policeman: {
-        City::PoliceSquad& raid = city.squads()[p.regular_of()];
+        PoliceSquad& raid = city.squads()[p.squad()];
         ++raid.returned;
-        if (raid.killed + raid.returned == raid.officers) ports.end_raid(city, RaidResult::Over, p.regular_of());
+        if (raid.killed + raid.returned == raid.officers) city.end_raid(RaidResult::Over, p.squad());
         leave_game();
         break;
     }
@@ -474,7 +474,7 @@ void arrive_at_home(Person& p) {
         }
         p.condition() = Condition::None;
         p.make_plan();
-        Building& jail = *ports.random_building(city, BuildingType::Jail);
+        Building& jail = *city.random_building(BuildingType::Jail, nullptr, false);
         p.place_at(footpath(*city.map(), jail.door()));
         p.set_gait(kEmptyHands);
         p.wait_or_leave();

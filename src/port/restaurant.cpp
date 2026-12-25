@@ -77,8 +77,8 @@ struct Ports final : sim::RestaurantPorts {
     void menus_changed(sim::Company& c) override { thiscall(0x4ddd20, at(&c)); }
     double market_factor(sim::Company& c, sim::City& city, sim::Restaurant& r) override {
         const addr depot = thiscall(0x4e23b0, at(&c), {at(&r)});
-        const addr offers = depot ? thiscall(0x4da630, at(&city), {ref<uint32_t>(depot + 0x30)}) : 0;
-        thiscall(0x4e2410, at(&c), {at(&city), offers});
+        sim::Supplier* const offers = depot ? city.supplier(ref<sim::Warehouse>(depot).supplier()) : nullptr;
+        thiscall(0x4e2410, at(&c), {at(&city), at(offers)});
         return take_float();
     }
     double empty_stock(sim::Stock& s, sim::Company& c) override { thiscall(0x48c060, at(&sim::game()), {at(&s), at(&c)}); return take_float(); }
@@ -86,10 +86,7 @@ struct Ports final : sim::RestaurantPorts {
     int count_guards_of(sim::Company& c, sim::Restaurant& r) override { return int(thiscall(0x4e2750, at(&c), {at(&r), uint32_t(sim::Role::Guard)})); }
     sim::Account* company_account(sim::Company& c, int day) override { return ptr<sim::Account>(thiscall(0x4ddce0, at(&c), {uint32_t(day)})); }
     sim::Account* create_account(int day, int year) override { return ptr<sim::Account>(thiscall(0x4010f0, at(sim::host().allocate(sim::Account::kBytes)), {uint32_t(day), uint32_t(year)})); }
-    int outside_temperature(sim::City& c) override { return int(thiscall(0x4dc6a0, at(&c))); }
-    sim::List* homes_near(sim::City& c, sim::Node& node, int radius) override { return ptr<sim::List>(thiscall(0x4d8470, at(&c), {at(c.map().get()), 0, at(&node), uint32_t(radius), 0})); }
     sim::List* find_rivals(sim::City& c, sim::Building& b) override { return ptr<sim::List>(thiscall(0x4dd130, at(&c), {at(&b)})); }
-    void show_company_sign(sim::City& c, sim::Building& b, sim::Company& owner) override { thiscall(0x4dc420, at(&c), {1, at(&b), at(&owner)}); }
     void name_changed(sim::Building& b) override { thiscall(0x4d2600, at(&b)); }
 
     void draw_floor_plan(sim::Map& map, sim::FloorPlan& plan) override {
@@ -147,7 +144,6 @@ struct Ports final : sim::RestaurantPorts {
     void renew_advertising(sim::Advertising& r, int size, int company) override { resize_advertising(r, size); thiscall(0x4e4760, at(&r), {uint32_t(company)}); }
     void resize_advertising(sim::Advertising& r, int size) override { thiscall(0x4e43a0, at(&r), {uint32_t(size)}); }
     void building_is_free(sim::Building& b) override { thiscall(0x4d28b0, at(&b)); }
-    void start_building(sim::City& c, sim::Building& b, int company) override { thiscall(0x4d77b0, at(&c), {at(&b), 1, uint32_t(company), kEverything, kEverything}); }
     sim::Account* load_account(void* memory, sim::Reader& r) override { return ptr<sim::Account>(thiscall(0x401000, at(memory), {static_cast<FileReader&>(r).stream()})); }
     void save_account(sim::Account& a, sim::Writer& w) override { thiscall(0x401200, at(&a), {static_cast<FileWriter&>(w).stream()}); }
 

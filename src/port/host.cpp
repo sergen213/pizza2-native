@@ -1,4 +1,5 @@
 #include "sim/host.h"
+#include "port/map.h"
 #include "port/port.h"
 #include "runtime/guest.h"
 #include "sim/game.h"
@@ -40,6 +41,10 @@ struct GameHost final : sim::Host {
         case sim::Class::Archives: return 0x55c2f0;
         case sim::Class::Timers: return 0x55c308;
         case sim::Class::ListEntry: return 0x55c2f8;
+        case sim::Class::Surface: return 0x55c818;
+        case sim::Class::Sprite: return 0x55c82c;
+        case sim::Class::Picture: return 0x55c814;
+        case sim::Class::ChangedArea: return 0x55c810;
         }
         return 0;
     }
@@ -50,6 +55,9 @@ struct GameHost final : sim::Host {
 void install_host() {
     sim::set_host(g_host);
     connect_restaurant();
+    connect_city();
+    sim::set_map_ports(map_ports());
+    connect_toolkit();
     connect_people();
     sim::set_game_slot(ptr<sim::Ptr<sim::Game>>(0x57c670));
 }
@@ -59,7 +67,13 @@ void install() {
     install_restaurant();
     install_windows();
     install_map();
+    install_drawing();
     install_recipes();
+    install_toolkit();
+    install_sound();
+    install_films();
+    install_screen_parts();
+    install_city();
     install_people();
 }
 } // namespace pc2::port

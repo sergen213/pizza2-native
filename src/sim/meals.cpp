@@ -8,7 +8,7 @@
 namespace pc2::sim {
 namespace {
 void remember_rating(Person& p, Restaurant& r, int rating) { p.last_rating(r.company()) = rating; }
-bool is_own(Restaurant& r) { return r.company() == game().own_company(); }
+bool is_own(Restaurant& r) { return r.company() == game().own_player_company(); }
 
 // Steps that remain of a countdown when the whole of it has 1 / share steps.
 int steps_left(Person& p, float share) {
@@ -26,7 +26,6 @@ constexpr uint8_t kPlates[4] = {0x28, 0x1e, 0x14, 0x0a};
 
 // ---- the meal ----------------------------------------------------------------------------------------------------------
 int rate_pizza(Person& p, Building& b, Order& o, bool by_quality) {
-    auto& ports = people_ports();
     Restaurant& r = *game().restaurant_in(b);
     City& city = *game().cities().at<City>(p.city());
     Recipe& recipe = *o.recipe;
@@ -37,13 +36,14 @@ int rate_pizza(Person& p, Building& b, Order& o, bool by_quality) {
     for (int i = 0; i < kIngredients; ++i) {
         if (recipe.amount(i) <= 0) continue;
         Ingredient& what = *game().ingredient(i);
-        const auto l = ports.ingredient_liking(city, p.guest_group(), what);
+        int32_t trend_here = 0, taste_here = 0;
+        city.appeal(false, uint8_t(p.guest_group()), what, trend_here, taste_here);
         if (i != kDough) {
-            opinion += ports.group_opinion(city, p.guest_group(), what);
-            trend += l.trend;
+            opinion += city.kind_appeal(p.guest_group(), what.kind());
+            trend += trend_here;
             ++toppings;
         }
-        taste += l.taste;
+        taste += taste_here;
     }
     constexpr int kPlainPizza = -40;
     const int extra = toppings ? taste + trend / toppings + opinion / toppings : kPlainPizza;

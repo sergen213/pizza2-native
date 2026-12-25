@@ -39,7 +39,6 @@ struct Ports final : sim::EmployeePorts {
         return position == kAll ? nullptr : r.staff().at<sim::Shift>(int32_t(position));
     }
     void dismiss(sim::Restaurant& r, sim::Shift& s) override { thiscall(0x47a9d0, at(r), {at(s), 0}); }
-    void add_applicant(sim::City& c, sim::Employee& e) override { thiscall(0x4d8610, at(c), {at(e)}); }
     bool is_free_game() override { return ref<uint8_t>(kSettings) != 0; }
 } g_ports;
 

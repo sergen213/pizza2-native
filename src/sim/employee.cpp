@@ -200,7 +200,7 @@ void Employee::leave_restaurant() {
         g_ports->set_bubble(p, Bubble::Dismissed);
         g_ports->change_role(p);
     }
-    g_ports->add_applicant(*home, *this);
+    home->add_applicant(this);
 }
 void Employee::leave_labour_market() {
     if (restaurant() != kNobody) {

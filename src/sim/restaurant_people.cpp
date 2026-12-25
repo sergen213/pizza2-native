@@ -267,7 +267,7 @@ void Restaurant::finish_rebuilding() {
 bool Restaurant::belongs_to_user() { return is_users(*this); }
 void Restaurant::update_company_sign() {
     if (!building() || building()->type() != BuildingType::Restaurant) return;
-    if (Company* const c = game().company_or_none(company())) ports().show_company_sign(*game().city(game().current_city()), *building(), *c);
+    if (Company* const c = game().company_or_none(company())) game().city(game().current_city())->show_signs(true, *building(), *c);
 }
 void Restaurant::rename(const char* text) {
     std::strcpy(name(), text);

@@ -112,7 +112,7 @@ protected:
         if (IsSkipped() || HasFatalFailure()) return;
         read_blocks();
         // People use the native maps, buildings, employees and recipes, so these belong to the native copy.
-        people = new Installed([] { port::install_map(); port::install_recipes(); port::install_restaurant(); port::install_people(); });
+        people = new Installed([] { port::install_map(); port::install_recipes(); port::install_city(); port::install_restaurant(); port::install_people(); });
     }
     void TearDown() override {
         write_coverage();

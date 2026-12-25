@@ -13,7 +13,7 @@ using enum State;
 constexpr int32_t kTurnTo[8] = {0, 2, 4, 6, 1, 3, 5, 7}; // from the direction of a neighbour on the map to that of a motion
 constexpr int32_t kStrikeThing = 0x10;
 
-bool is_own(Restaurant& r) { return r.company() == game().own_company(); }
+bool is_own(Restaurant& r) { return r.company() == game().own_player_company(); }
 Employee& file_of(Person& p) { return *game().staff().at<Employee>(p.employee()); }
 
 void go_to_exit(Person& p) {
@@ -557,7 +557,7 @@ void visitor_of_rank(Person& p, Restaurant& r) {
         return;
     case GoingToWork: {
         const int32_t look = p.goal() + 0x10;
-        if (official) ports.hold_inspection(*game().cities().at<City>(p.city()), p.partner(), r, p.condition(), p.target());
+        if (official) game().cities().at<City>(p.city())->finish_inspection(Office(p.partner()), r, int32_t(p.condition()), p.target());
         return mayor ? do_for(p, 5, 9, Inspecting) : do_for(p, 12, look, Inspecting);
     }
     case FoundNothing: case AwardingStar: return p.set_state(GoingToExit);
@@ -636,7 +636,7 @@ void punk(Person& p, Restaurant& r) {
         if (p.job() == Job::PlantBomb) {
             p.start_motion(0x31);
             p.set_state(PlacingBomb);
-            Person& bomb = ports.create_object(game().own_city(), Role(random().in_range(int(Role::StinkBomb), uint32_t(Role::StinkBomb2))), r);
+            Person& bomb = *game().own_city().send_to(r, Role(random().in_range(int(Role::StinkBomb), uint32_t(Role::StinkBomb2))));
             bomb.place_at(p.node());
             bomb.set_state(Arrived);
             bomb.partner() = p.id();
@@ -668,8 +668,8 @@ void open_parcel(Person& p, Restaurant& r) {
     p.set_gait(0);
     p.set_state(GoingToExit);
     p.set_bubble(Bubble::None);
-    const bool own_courier = p.hired_by() == g.own_company();
-    const auto leave_here = [&](Role what) { return &ports.create_object(g.own_city(), what, r); };
+    const bool own_courier = p.hired_by() == g.own_player_company();
+    const auto leave_here = [&](Role what) { return g.own_city().send_to(r, what); };
     Person* thing = nullptr;
     switch (p.job()) {
     case Job::ReleaseRats: {
@@ -1163,7 +1163,7 @@ void armed_person_stands(Person& p, Restaurant& r) {
     case Deciding: return choose_place(p, r);
     case GoingToExit: return go_to_exit(p);
     case AtExit:
-        if (p.hired_by() == game().own_company()) ports.task_event(TaskEvent::GangsterBack, p.id());
+        if (p.hired_by() == game().own_player_company()) ports.task_event(TaskEvent::GangsterBack, p.id());
         p.leave_restaurant();
         return p.set_job(Job::None);
     case GoingToWork: return begin_work(p, r);
@@ -1273,7 +1273,7 @@ void armed_person_moves(Person& p, Restaurant& r) {
 }
 void armed_person(Person& p, Restaurant& r) {
     const bool moving = p.is_moving();
-    if ((p.is(Role::Gangster) && p.job() == Job::FrightenGuests) || p.is(Role::Thug)) people_ports().alarm_police(game().own_city(), r);
+    if ((p.is(Role::Gangster) && p.job() == Job::FrightenGuests) || p.is(Role::Thug)) game().own_city().raid_for_gangsters(r);
     if (p.is(Dying)) {
         // The souls of guards and policemen rise until they are out of sight.
         constexpr int kOutOfSight = 350;

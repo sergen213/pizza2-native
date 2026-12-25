@@ -175,6 +175,7 @@ template <size_t I> void inner_call(guest::Call& c) {
     std::array<uint32_t, 8> a{};
     std::copy_n(c.args, g_inner_arguments[I], a.begin());
     switch (g_inner_arguments[I]) {
+    case 2: c.r.eax = guest::thiscall(g_inner[I], c.r.ecx, {a[0], a[1]}); break;
     case 4: c.r.eax = guest::thiscall(g_inner[I], c.r.ecx, {a[0], a[1], a[2], a[3]}); break;
     case 5: c.r.eax = guest::thiscall(g_inner[I], c.r.ecx, {a[0], a[1], a[2], a[3], a[4]}); break;
     case 6: c.r.eax = guest::thiscall(g_inner[I], c.r.ecx, {a[0], a[1], a[2], a[3], a[4], a[5]}); break;

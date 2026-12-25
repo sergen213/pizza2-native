@@ -1,6 +1,7 @@
 // The beginning of a city, its people and its cars.
 #include "port/guest_io.h"
 #include "port/recipes.h"
+#include "sim/archives.h"
 #include "sim/car.h"
 #include "sim/city_ports.h"
 #include "sim/game.h"
@@ -19,11 +20,11 @@ addr game_at() { return at(sim::game()); }
 uint32_t text_at(const char* text) { return at(std::strcpy(&scratch<char>(), text)); }
 
 struct CityAdapter final : sim::CityPorts {
-    int32_t count_buildings(sim::City& c, sim::BuildingType t) override { return int32_t(thiscall(0x4d8780, at(c), {uint32_t(t)})); }
     int32_t visits_planned(sim::Building& b) override { return int32_t(thiscall(0x48cdd0, game_at(), {at(b), at(scratch<int32_t[8][8]>())})); }
     int32_t player_company() override { return int32_t(thiscall(0x482820, game_at())); }
     void load_small_picture(sim::City& c) override { thiscall(0x4d4880, at(c)); }
-    void* read_city_file(const char* name) override { return ptr(call(0x4db430, {ref<addr>(kArchives), text_at(name)})); }
+    sim::Archives& archives() override { return *ref<sim::Ptr<sim::Archives>>(kArchives); }
+    void unknown_word(const char* word) override { call(0x403510, {0x56ce10, text_at(word)}); }
     sim::Map* load_map(const char* name) override {
         sim::SpriteLibrary& library = sim::map_ports().library();
         auto* const map = ptr<sim::Map>(thiscall(0x4eb0f0, at(sim::host().allocate(kMapBytes)), {at(library), text_at(name)}));
@@ -35,7 +36,6 @@ struct CityAdapter final : sim::CityPorts {
         const addr memory = at(sim::host().allocate(kNameTableBytes));
         ref<addr>(kNames) = thiscall(0x402cf0, memory, {ref<addr>(kArchives), text_at(name), 0});
     }
-    void plan_event(sim::City& c) override { thiscall(0x4dca00, at(c)); }
     void centre_view(sim::Map& m, int32_t x, int32_t y) override {
         int32_t* const p = &scratch<int32_t>();
         p[0] = x;

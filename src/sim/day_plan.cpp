@@ -33,8 +33,7 @@ constexpr DayPlan kPlans[kGroups] = {
 // Who works in a factory may also work at the docks where a city has them.
 std::array<BuildingType, kPlaces> places_in(City& city, const DayPlan& plan) {
     auto places = plan.places;
-    auto& ports = people_ports();
-    if (ports.count_buildings(city, Dock) > 0 && ports.random_building(city, Dock))
+    if (city.count(Dock) > 0 && city.random_building(Dock, nullptr, false))
         for (BuildingType& p : places)
             if (p == Factory && random().in_range(1, 100) > 50) p = Dock;
     return places;
@@ -48,15 +47,14 @@ void Person::make_plan(int kind) {
     if (kind >= 0 && kind < kGroups) {
         const DayPlan& p = kPlans[kind];
         const auto places = places_in(game().own_city(), p);
-        auto& ports = people_ports();
         for (int i = 1; i <= kTimeZones; ++i) {
             const int zone = i % kTimeZones;
             int dice = int(random().in_range(0, 99)), k = 0;
             while (dice >= p.percent[size_t(zone)][size_t(k)]) dice -= p.percent[size_t(zone)][size_t(k++)];
             if (places[size_t(k)] == Residence) { plan(zone) = home(); continue; }
             City& c = *game().cities().at<City>(city());
-            Building* b = ports.random_building(c, places[size_t(k)]);
-            plan(zone) = b ? b : ports.random_building(c, Residence);
+            Building* b = c.random_building(places[size_t(k)], nullptr, false);
+            plan(zone) = b ? b : c.random_building(Residence, nullptr, false);
         }
         return;
     }

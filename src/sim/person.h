@@ -11,7 +11,7 @@ enum class Weapon : int32_t;
 
 // What somebody is, named as in the game's texts.
 enum class Role : int32_t {
-    Kid = 0, Teen, Student, Lout, Yuppie, BigShot, Gothic, Tourist,         // the eight groups of guests
+    Kid = 0, Teen, Student, Lout, Yuppie, BigShot, Gothic, Tourist, LastGuest = Tourist, // the eight groups of guests
     Official = 0x0a, FatMan, Supplier, Policeman, Cleaner, Celebrity, JobSeeker, Cook, Manager, Waiter, ErrandBoy,
     Punk = 0x16, Guard, Mayor, Unused19, Rat = 0x1a, Cockroach, Woodworm, Gangster, Thug,
     Courier = 0x1f,                                                         // brings vermin and bombs to competitors
@@ -19,6 +19,8 @@ enum class Role : int32_t {
     Resident = 0x23,                                                        // no name in the game; stays in his building
     StinkBomb = 0x2b, StinkBomb2, SmellBomb, Explosion, FireBomb,           // not people, but objects with a figure
 };
+
+constexpr int kGuestGroups = 8;
 
 // What somebody does at the moment. Every role goes its own way through these; the role's function decides.
 enum class State : int32_t {
@@ -93,7 +95,8 @@ struct Person : Object {
     int32_t& searching() { return field<int32_t>(0x4c); }
     int32_t& employee() { return field<int32_t>(0x50); }        // id of the personal file
     int32_t& found() { return field<int32_t>(0x54); }           // a pizzeria
-    int32_t& regular_of() { return field<int32_t>(0x58); }      // the only company a guest visits, or -1. For policemen: number of the raid
+    int32_t& squad() { return field<int32_t>(0x58); }           // of a policeman
+    int32_t& regular_of() { return field<int32_t>(0x58); }      // the only company a guest visits, or -1
     int32_t& opinion(int company) { return field<int32_t>(0x5c + size_t(company) * 4); } // -100..100
     int32_t& inside() { return field<int32_t>(0x74); }          // a restaurant
     Role& next_role() { return field<Role>(0x78); }       // 0 = stays

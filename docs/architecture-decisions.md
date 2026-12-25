@@ -71,8 +71,9 @@ user's own executable. Executables are accepted by hash, because hooks use fixed
 logged by name and is a bug, not something to guess at. Alternative: port Wine's DLLs. Rejected: they expect Wine's
 server, loader and window system, and they are LGPL code of several hundred thousand lines for about 170 functions.
 
-`binkw32.dll` is the exception: it is the user's own file and runs as guest code. That avoids a Bink decoder and keeps
-the original timing. Alternative: FFmpeg. Possible later if the DLL causes trouble.
+Films were the exception until 2026-12-24: `binkw32.dll` ran as guest code. Now `src/port/films.cpp` offers its functions to the
+game and `src/video` decodes with FFmpeg. Compared with the DLL: all pixels equal in 2,981 pictures, pictures at most 7 ms apart,
+the sound equal and not shifted.
 
 ## 3. The guest has its own threads; presentation belongs to the main thread
 

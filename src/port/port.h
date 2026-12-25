@@ -11,7 +11,15 @@ void connect_restaurant();  // called by install_host()
 void install_restaurant();
 void install_windows();
 void install_map();
+void install_drawing();
 void install_recipes();
+void connect_toolkit();     // called by install_host()
+void install_toolkit();
+void install_sound();
+void install_films();
+void install_screen_parts();
+void connect_city();        // called by install_host()
+void install_city();
 void connect_people();      // called by install_host()
 void install_people();
 } // namespace pc2::port
