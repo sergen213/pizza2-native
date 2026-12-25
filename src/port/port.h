@@ -12,6 +12,8 @@ void install_restaurant();
 void install_windows();
 void install_map();
 void install_recipes();
+void connect_toolkit();     // called by install_host()
+void install_toolkit();
 void install_sound();
 void install_films();
 void install_screen_parts();

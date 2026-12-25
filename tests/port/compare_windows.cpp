@@ -17,8 +17,8 @@ size_t pictures(const sim::Layout& l) {
 // Every window is built by the original and from the native layout. Same memory means: same elements, in the same places, with the
 // same pictures, fonts, texts and handlers.
 TEST_F(WindowCompare, EveryWindowIsTheSame) {
-    port::prepare_windows();
     on_guest([] {
+        skip_test_sprite();
         const guest::addr number = guest::alloc(4);
         size_t unset = 0;
         for (const port::WindowFunction& f : port::window_functions()) {

@@ -1,4 +1,5 @@
 #include "sim/host.h"
+#include "port/map.h"
 #include "port/port.h"
 #include "runtime/guest.h"
 #include "sim/game.h"
@@ -51,6 +52,8 @@ void install_host() {
     sim::set_host(g_host);
     connect_restaurant();
     connect_city();
+    sim::set_map_ports(map_ports());
+    connect_toolkit();
     sim::set_game_slot(ptr<sim::Ptr<sim::Game>>(0x57c670));
 }
 void install() {
@@ -60,6 +63,7 @@ void install() {
     install_windows();
     install_map();
     install_recipes();
+    install_toolkit();
     install_sound();
     install_films();
     install_screen_parts();
