@@ -1,15 +1,16 @@
 # Port status
 
-**The original program still runs.** Its functions are replaced one subsystem at a time by native code in `src/sim`
-([decision 0](architecture-decisions.md)).
+**The game can be played without the original program** (`pizza2-native --without-program`, [how](architecture-decisions.md#the-game-without-fastfood2exe)):
+no code and no data of `fastfood2.exe` is in memory. This is not the normal way yet: started without the option, the original is still loaded and
+its functions are replaced by the native code in `src/sim` ([decision 0](architecture-decisions.md)).
 
 | | Functions | Code |
 |---|---|---|
 | Game and engine code in `fastfood2.exe` (below 0x54CB80) | 3,031 | 1,310,251 bytes |
-| Rewritten | 2,462 | 1,191,805 bytes (91 %) |
-| Of these, compared with the original by running both | 2,444 | 1,186,245 bytes |
-| Replaced by a library or another design, not rewritten one by one | 190 | 40,681 bytes |
-| Still original | 379 | 77,765 bytes |
+| Rewritten | 2,680 | 1,254,804 bytes (96 %) |
+| Of these, compared with the original by running both | 2,679 | 1,253,977 bytes |
+| Replaced by a library or another design, not rewritten one by one | 280 | 42,878 bytes |
+| Not needed: never reached by the native game, or made by the compiler | 71 | 12,569 bytes |
 
 The counts come from Ghidra's function list. They include small compiler-made functions, and a few functions it missed are absent. The other
 1,172 functions are mostly the C and C++ library and clean-up code of the compiler; they are not rewritten but become unnecessary.
@@ -45,9 +46,9 @@ Films and sound are native: `binkw32.dll` and the original's sound library are n
 | Windows of rivals, people, warehouses, furniture and other things that are clicked | 120 functions from 0x4B6400 to 0x4C5EFF | `src/sim/view_rival`, `view_crime`, `view_people`, `view_places`, `view_warehouse`, `view_furniture` | `compare_views_objects`: 39 tests; 33 functions ran only through their callers |
 | People: movement, work, guests, crime, fights, saving; players and advertising | most of 0x406E90 to 0x40B8FF and 0x504000 to 0x50FFFF; not yet in the counts above | `src/sim/movement*`, `duties*`, `fights`, `player*` and others | `compare_people`: 27 tests, `compare_players`: 16 tests |
 
-The bytes overstate the window layouts: they are 37 % of the rewritten code, but simple. Without them
-754,909 of 873,355 bytes (86 %) are rewritten. Still original: drawing the picture and dragging the map
-(under way on a branch), some small functions, and code that the game does not use. The 196 placeholder texts of the layouts are read
+The bytes overstate the window layouts: they are 35 % of the rewritten code, but simple. Without them
+817,908 of 873,355 bytes (94 %) are rewritten. Nothing that the running game reaches is
+missing. The 196 placeholder texts of the layouts are read
 from the user's program at the import, with an archive of pictures and the kinds of furniture, see [decision 0](architecture-decisions.md).
 
 Not compared: the clock's message once per real minute, which starts automatic saves, and its exact waiting times. The live test
@@ -55,10 +56,9 @@ Not compared: the clock's message once per real minute, which starts automatic s
 
 `compare_installed` reads from the original how many bytes of arguments each replaced function has to remove, which the other comparisons cannot see.
 
-## Order
+## What is left
 
-1. The picture, dragging the map and a few small functions: under way on a branch.
-2. `pizza2-native --without-program` ([how](architecture-decisions.md#the-game-without-fastfood2exe)) already shows the opening, the main menu and the
-   page of a free game. The first function that is missing for a running game ends it with a message. Next:
-   play in this way and complete what is missing.
-3. Make it the only way; then the program loader, the switch to 32-bit code and the unused parts of the Win32 layer leave the shipped program.
+1. Make the start without `fastfood2.exe` the normal and only one; the program loader, the switch to 32-bit code and the unused parts of the Win32
+   layer leave the shipped program. The comparisons keep them.
+2. Direct calls where native code still names native functions by their old address.
+3. Play a long game by hand, on a real sound device.
