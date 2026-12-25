@@ -267,7 +267,7 @@ namespace {
 namespace decorator {
 enum { kLastColour = 1028, kNextColour, kMood = 1266, kColour = 1277, kSwatch = 1279, kLastStyle = 8004, kStyle, kNextStyle, kLastOvens, kOvens, kNextOvens,
        kArchitects, kBestArchitect = 8012, kFurnish = 8014, kPrice = 8016 };
-constexpr int32_t kOvenSizes = 3, kArchitectCount = 3;
+constexpr int32_t kOvenSizes = 3;
 
 auto& state() { return branch_views().decorator; }
 void show_price(gui::Window& w) {

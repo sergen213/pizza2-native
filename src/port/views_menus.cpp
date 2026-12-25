@@ -17,7 +17,7 @@ namespace pc2::port {
 using namespace guest;
 namespace {
 using namespace sim;
-constexpr addr kGame = 0x57c670, kMenu = 0x57c5e0, kArchives = 0x57c5d8, kNames = 0x57ba10, kPortraits = 0x57c5ec, kLibrary = 0x57c5cc;
+constexpr addr kArchives = 0x57c5d8, kNames = 0x57ba10, kPortraits = 0x57c5ec, kLibrary = 0x57c5cc;
 constexpr addr kEndOfStartList = 0x4cde30, kEndOfViewList = 0x4ce3b0, kMenuQuestion = 0x4ce2b0;
 addr at(const void* p) { return to_guest(p); }
 addr readable(const char* text) { return reinterpret_cast<uintptr_t>(text) < kArenaEnd ? at(text) : at(std::strcpy(&scratch<char>(), text)); }

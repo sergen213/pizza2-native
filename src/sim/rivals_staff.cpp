@@ -13,7 +13,6 @@
 
 namespace pc2::sim {
 namespace {
-constexpr int32_t kEverybody = -1;
 constexpr int kShiftSlots = 3;
 constexpr int slot_of_day(int i) { return i & (kSlots - 1); }
 constexpr int32_t number(Profession p) { return int32_t(p); }

@@ -17,7 +17,7 @@ using namespace pc2::live;
 namespace fs = std::filesystem;
 namespace {
 using guest::addr, guest::ptr, guest::ref, guest::thiscall, guest::to_guest, guest::call;
-constexpr addr kPhrases = 0x580adc, kPhrasesEnd = 0x582fc0, kLists = 0x582fc0, kListsEnd = 0x584164;    // where original code looks for them
+constexpr addr kPhrases = 0x580adc, kLists = 0x582fc0, kListsEnd = 0x584164;    // where original code looks for them
 constexpr int32_t kPhraseCount = 2361;
 
 // The user's game with a language file that the test can change.

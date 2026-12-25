@@ -32,7 +32,6 @@ addr at(const void* p) { return to_guest(p); }
 addr object(const sim::Object& o, uint32_t offset) { return const_cast<sim::Object&>(o).field<addr>(offset); }  // an object that o points to
 template <class... A> uint32_t on(addr fn, const void* self, A... args) { return thiscall(fn, at(self), {uint32_t(args)...}); }
 template <class... A> double number(addr fn, const void* self, A... args) { on(fn, self, args...); return take_float(); }
-constexpr uint32_t kAll = uint32_t(-1);
 
 struct Ports final : sim::CompanyPorts {
     sim::Game& game() { return sim::game(); }
