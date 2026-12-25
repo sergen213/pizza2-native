@@ -1,6 +1,9 @@
 // The windows of the town, the headquarters, the options, the statistics and the glossary.
 #include "views.h"
+#include <algorithm>
 #include <set>
+#include <span>
+#include <string_view>
 #include "port/guest_io.h"
 #include "sim/ad_campaign.h"
 #include "sim/building.h"
@@ -38,8 +41,8 @@ struct Step {
     std::function<void()> before = {};
 };
 using Steps = std::vector<Step>;
-// By the ratings, and by the search for people in a house.
-const CompareOptions kLeftBehind{.ignore = {{0x579b04, 8}, {0x585798, 8}, {0x57df98, 20}, {0x57dfb8, 4}}, .timeout_ms = 40'000};
+// By the ratings, by the search for people in a house, and between the fields of what was found on the map.
+const CompareOptions kLeftBehind{.ignore = {{0x579b04, 8}, {0x585798, 8}, {0x57df98, 20}, {0x57dfb1, 3}, {0x57dfb8, 4}}, .timeout_ms = 40'000};
 } // namespace
 
 class TownViews : public ViewCompare, public testing::WithParamInterface<const char*> {
@@ -58,13 +61,25 @@ protected:
         g.windows_act() = g.rivals_act() = g.figures_act() = g.rivals_wait() = g.windows_wait() = g.figures_wait() = 0;
         g.rivals()->is_thinking() = 0;
         guest::call(guest::ref<guest::addr>(0x55c174), {to_guest(g.rivals_lock().section)});
-        // Pictures get their names from the stack, with whatever lies there behind the name. For those of the neighbours it is always nothing.
-        static guest::addr show_neighbours;
-        show_neighbours = guest::hook(0x48b1b0, "show neighbours", [](guest::Call& c) {
-            constexpr uint32_t kBelow = 0x2000;
-            std::memset(guest::ptr<uint8_t>(c.r.esp - kBelow), 0, kBelow);
-            c.r.eax = guest::thiscall(show_neighbours, c.r.ecx, {c.args[0], c.args[1], c.args[2]});
-        }, 12, 6);
+        // The names of pictures have room for 64 characters. The original copies all of them from its stack, with whatever is there behind the
+        // name.
+        static guest::addr add_picture, set_picture;
+        static const auto clear_behind_name = [](guest::addr w, uint32_t id) {
+            if (auto* const p = guest::ptr<gui::PictureRef>(guest::ref<gui::Window>(w).tell(int32_t(id), gui::Kind::Picture, gui::Message::GetPicture)))
+                std::fill(p->name + std::strlen(p->name), std::end(p->name), '\0');
+        };
+        add_picture = guest::hook(0x531850, "add picture", [](guest::Call& c) {
+            const guest::addr w = c.r.ecx;
+            const uint32_t id = c.args[0];
+            c.r.eax = guest::thiscall(add_picture, w, {id, c.args[1], c.args[2], c.args[3]});
+            clear_behind_name(w, id);
+        }, 0x10, 6);
+        set_picture = guest::hook(0x531910, "set picture", [](guest::Call& c) {
+            const guest::addr w = c.r.ecx;
+            const uint32_t id = c.args[0];
+            c.r.eax = guest::thiscall(set_picture, w, {id, c.args[1]});
+            clear_behind_name(w, id);
+        }, 8, 7);
         gui::Window& w = build(Window::Message);
         w.handler = recorder;
         sim::game().main_window() = &w;
@@ -75,13 +90,10 @@ protected:
         on_guest([kind] { w = &build(kind); });
         return *w;
     }
-    // The names of pictures have room for 64 characters. The original copies all of them from its stack, with whatever is there behind the name.
-    static void clear_behind_names() {
-        auto& m = guest::ref<gui::MenuSystem>(menu);
-        for (int32_t i = 0; i < m.count; ++i) if (gui::Window* const w = m.windows[i].get())
-            for (int32_t k = 0; k < w->count; ++k) if (w->in_order[k].element->kind == gui::Kind::Picture)
-                if (auto* const p = guest::ptr<gui::PictureRef>(w->tell(w->in_order[k].id, gui::Kind::Picture, gui::Message::GetPicture)))
-                    std::fill(p->name + std::strlen(p->name), std::end(p->name), '\0');
+    // The original never sets the tag of a new message: it is what the memory held before. The native one begins with 0.
+    static void forget_tags() {
+        sim::List& all = sim::game().messages().all();
+        for (int32_t i = 0; i < all.live; ++i) if (auto* const m = all.at<sim::Message>(i)) m->tag = 0;
     }
     static void open_page(guest::addr opener, int32_t view, int32_t page) {
         sim::Game& g = sim::game();
@@ -175,11 +187,10 @@ protected:
                 }
                 if (const gui::Element* const e = w->find(s.id); e && !e->visible) continue; // nobody can press it
                 send(*w, s);
-                clear_behind_names();                       // also of those that the next step takes away
                 record_content(find(kind));
             }
-            clear_behind_names();
             method(0x482880);
+            forget_tags();
         }, kLeftBehind);
         if (HasFailure()) tell_where();
     }
