@@ -5,6 +5,8 @@
 #include "sim/archives.h"
 #include "sim/city.h"
 #include "sim/employee.h"
+#include "sim/gui_menu.h"
+#include "sim/gui_tooltip.h"
 #include "sim/host.h"
 #include "sim/messages.h"
 #include "sim/number_display.h"
@@ -34,7 +36,7 @@ struct MessageWindow final : sim::MessagePorts {
     void remove_element(uint32_t w, int32_t id) override { thiscall(0x5311a0, w, {u(id)}); }
     void set_hint(uint32_t w, int32_t id, const char* title) override {
         const uint32_t at = text(title);
-        thiscall(0x535c10, thiscall(0x5272c0, ref<addr>(kMenu)), {at, 300});
+        thiscall(0x535c10, ref<sim::gui::MenuSystem>(ref<addr>(kMenu)).tooltip->font.value, {at, 300});
         thiscall(0x531f50, w, {u(id), at});
     }
     void slide(uint32_t w, int32_t id, sim::Message& m) override {

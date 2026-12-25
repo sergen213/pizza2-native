@@ -14,7 +14,7 @@ struct Paths {
     static Paths from_environment();
     std::filesystem::path saves() const { return data / "saves"; }
     std::filesystem::path installs() const { return data / "installations"; }
-    std::filesystem::path program_texts() const { return data / "program-texts.ldf"; } // see installer::program_texts()
+    std::filesystem::path program_content() const { return data / "program-content.bin"; } // see installer::program_content()
     std::filesystem::path config_file() const { return config / "config.ini"; }
     std::filesystem::path log_file() const { return state / "logs" / "pizza2-native.log"; }
 };

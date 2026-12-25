@@ -84,11 +84,13 @@ void install_atomic_distance() {
 }
 } // namespace
 
+bool merges_only_moves() { return !has_program() || ref<uint8_t>(0x525e95) == 0x33; }     // see the patch below
+
 void install_input() {
     // Merge only mouse moves in the input ring; the original also overwrote queued button presses.
     patch_bytes(0x525e95, {0x8b, 0x44, 0x24, 0x24, 0x33, 0xd2, 0x3b, 0xc2, 0x75, 0x30}, {0x33, 0xd2, 0x81, 0xfd, 0x00, 0x02, 0x00, 0x00, 0x75, 0x30});
     g_set_pointer = hook(0x527e20, "set pointer", set_pointer, 16, 7);
     g_process_input = hook(0x525fd0, "process input", process_input, 12, 5);
-    install_atomic_distance();
+    if (has_program()) install_atomic_distance();
 }
 } // namespace pc2::game

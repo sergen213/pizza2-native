@@ -1,5 +1,6 @@
 #include "game/game.h"
 #include "game/internal.h"
+#include "sim/lock.h"
 #include "win32/host.h"
 #include <algorithm>
 #include <chrono>
@@ -36,10 +37,8 @@ void render(Call& c) {
         const int dx = int(rest_x), dy = int(rest_y);
         rest_x -= dx; rest_y -= dy;
         if (dx || dy) {
-            const addr lock = ref<addr>(game + 0x240);
-            thiscall(0x401320, lock);
+            const sim::Locked view(ref<sim::Lock>(ref<addr>(game + 0x240)));
             thiscall(0x48b8a0, game, {map, ref<uint32_t>(map + 0x24) + uint32_t(dx) * (1u << zoom), ref<uint32_t>(map + 0x28) + uint32_t(dy) * (1u << zoom)});
-            thiscall(0x401340, lock);
         }
     } else rest_x = rest_y = 0;
     c.r.eax = thiscall(g_render, c.r.ecx, {c.args[0]});

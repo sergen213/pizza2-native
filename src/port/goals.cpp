@@ -1,5 +1,6 @@
 // Goals of missions, the creation of people, the object of the computer players, and what others ask of a map.
 #include "sim/goals.h"
+#include "core/log.h"
 #include "port/guest_io.h"
 #include "port/port.h"
 #include "port/replacement.h"
@@ -27,7 +28,7 @@ struct GoalAdapter final : GoalPorts {
     int32_t average_worker(Company& c) override { return on(0x4e2d00, c); }
     int32_t share_of_visits(int32_t group, int32_t company) override { return int32_t(thiscall(0x48c920, game_at(), {uint32_t(group), uint32_t(company)})); }
     int32_t share_of_sales(int32_t company) override { return int32_t(thiscall(0x48ca10, game_at(), {uint32_t(company)})); }
-    void announce_victory() override { call(0x48bf90, {game_at(), 0x25, 6, 1, 4, 0, ref<addr>(0x581b14), ref<addr>(0x58102c)}); }
+    void announce_victory() override { call(0x48bf90, {game_at(), 0x25, 6, 1, 4, 0, phrase(165), phrase(166)}); }
     void leave_game(Screen next) override {
         ref<Screen>(0x57c5c0) = next;
         thiscall(0x528190, ref<addr>(0x57c5e0), {uint32_t(-0x18684), 0});
@@ -51,7 +52,7 @@ struct RivalsAdapter final : RivalsLifePorts {
     void destroy_section(void* s) override { call(ref<addr>(0x55c1c0), {to_guest(s)}); }
     void start_thread(Rivals& r) override { call(0x54f167, {kThread, 0, at(r)}); }
     void sleep(uint32_t ms) override { call(ref<addr>(0x55c08c), {ms}); }
-    void thread_hangs(int32_t position) override { call(0x403510, {0x572170, uint32_t(position)}); }
+    void thread_hangs(int32_t position) override { log::warn(log::Cat::App, "the thread of the computer players does not end; position {}", position); }
 } g_rivals;
 
 Goals& goals(const Call& c) { return ref<Goals>(c.r.ecx); }
@@ -102,6 +103,7 @@ constexpr Replacement kFunctions[] = {
     native<&Person::start_countdown>(0x504a90, "start countdown", {0x8b, 0x44, 0x24, 0x04, 0x56}),
     {0x504e90, "create figure", {0x64, 0xa1, 0x00, 0x00, 0x00}, [](Call& c) { person(c).create_figure(c.args[0], c.args[1] == kEverything ? person(c).role() : Role(c.args[1]), Profession(c.args[2])); }, 12, true},
     // --- computer players
+    {0x4f6da0, "thread of the computer players", {0xff, 0x15, 0x74, 0xc0, 0x55}, [](Call& c) { ref<Rivals>(c.args[0]).run(); }, 0, true},
     {0x4f6d30, "create computer players", {0x56, 0x57, 0x8b, 0xf1, 0x33}, [](Call& c) { rivals(c).construct(); c.r.eax = c.r.ecx; }, 0, true},
     {0x4f6dd0, "load computer players", {0x53, 0x8b, 0x5c, 0x24, 0x08}, [](Call& c) { FileReader r(c.args[0]); rivals(c).load(r); }, 4, true},
     {0x4f6e20, "save computer players", {0x51, 0x53, 0x8b, 0x5c, 0x24}, [](Call& c) { FileWriter w(c.args[0]); rivals(c).save(w); }, 4, true},

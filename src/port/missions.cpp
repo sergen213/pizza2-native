@@ -15,10 +15,9 @@ constexpr addr kGame = 0x57c670;
 struct Ports final : sim::MissionPorts {
     static addr game_at() { return ref<addr>(kGame); }
     static addr letters() { return game_at() + 0x304; }
-    // The addresses of the texts are where the program keeps pointers to them.
-    static void tell(uint32_t picture, addr title, addr text, addr effect) {
-        constexpr addr kTwoLines = 0x5729bc;
-        call(0x54a980, {letters(), picture, 0, uint32_t(-1), uint32_t(-1), 0, ref<addr>(title), kTwoLines, ref<addr>(text), ref<addr>(effect)});
+    static void tell(uint32_t picture, int32_t title, int32_t text, const char* effect) {
+        static const addr kTwoLines = guest::strdup("%s \n %s");
+        call(0x54a980, {letters(), picture, 0, uint32_t(-1), uint32_t(-1), 0, phrase(title), kTwoLines, phrase(text), to_guest(effect)});
     }
 
     void change_opinion(int32_t company, int32_t percent, int32_t group) override { thiscall(0x48c2c0, game_at(), {uint32_t(company), uint32_t(percent), uint32_t(group)}); }
@@ -29,8 +28,8 @@ struct Ports final : sim::MissionPorts {
         constexpr uint32_t kMissionWindow = 0x11d7;
         if (ref<addr>(game_at() + 0x268) && ref<uint32_t>(game_at() + 0x278) == kMissionWindow) thiscall(0x482890, game_at());
     }
-    void tell_success(sim::Reward r) override { tell(0x23, 0x582c08, 0x581218, addr(0x583e10 + int32_t(r) * 4)); }
-    void tell_failure(sim::Punishment p) override { tell(0x24, 0x581c14, 0x582968, addr(0x583ef0 + int32_t(p) * 4)); }
+    void tell_success(sim::Reward r) override { tell(0x23, 154, 53, sim::phrases::kRewards[int32_t(r) - 1]); }
+    void tell_failure(sim::Punishment p) override { tell(0x24, 153, 52, sim::phrases::kPenalties[int32_t(p) - 1]); }
     void refresh(News news) override {
         constexpr uint32_t kStatistics = 0x264, kCityMap = 0x25c;      // of the game: open windows
         const uint32_t what = news == News::Success ? 0xfffe79ea : news == News::Failure ? 0xfffe79eb : 0xfffe79ec;

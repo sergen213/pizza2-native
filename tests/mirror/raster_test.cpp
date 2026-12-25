@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
-#include "guest_tables.h"
+#include <cstring>
+#include "mirror/internal.h"
 
 using namespace pc2;
 using namespace pc2::mirror;
@@ -16,7 +17,6 @@ Image keyed(int w, int h, std::vector<uint16_t> px, uint16_t key) {
 struct Raster : testing::Test {
     std::vector<uint16_t> px = std::vector<uint16_t>(8 * 4, 0);
     View view{px.data(), 8, 4, 8};
-    void SetUp() override { if (!map_guest_tables()) GTEST_SKIP() << "low addresses are not available"; }
     uint16_t at(int x, int y) const { return px[size_t(y * 8 + x)]; }
 };
 } // namespace

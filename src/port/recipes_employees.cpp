@@ -11,7 +11,7 @@
 namespace pc2::port {
 using namespace guest;
 namespace {
-constexpr addr kNames = 0x57ba10, kSpace = 0x582e4c, kSettings = 0x57bb20, kPortraitPictures = 0x58557c, kArchives = 0x57c5d8;
+constexpr addr kNames = 0x57ba10, kSettings = 0x57bb20, kPortraitPictures = 0x58557c, kArchives = 0x57c5d8;
 constexpr uint32_t kAll = uint32_t(-1);
 template <class T> uint32_t at(T& object) { return to_guest(&object); }
 addr game_at() { return at(sim::game()); }
@@ -19,7 +19,7 @@ addr game_at() { return at(sim::game()); }
 struct Ports final : sim::EmployeePorts {
     int32_t add_person(sim::Person& p) override { return int32_t(thiscall(0x482790, game_at(), {at(p)})); }
     const sim::NameTable& names() override { return ref<sim::NameTable>(ref<addr>(kNames)); }
-    const char* space() override { return ptr<char>(ref<addr>(kSpace)); }
+    const char* space() override { return sim::texts()[16]; }
     int32_t portrait_pictures(int part) override { return ref<int32_t>(kPortraitPictures + uint32_t(part) * 4); }
     void set_bubble(sim::Person& p, sim::Bubble b) override { thiscall(0x507550, at(p), {uint32_t(b)}); }
     void change_role(sim::Person& p) override { thiscall(0x507a80, at(p)); }

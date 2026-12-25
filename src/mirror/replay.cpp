@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <utility>
 #include <variant>
+#include "sim/mixing.h"
 
 namespace pc2::mirror {
 namespace {
@@ -63,12 +64,11 @@ std::atomic<bool> g_alive = false;
 
 uint32_t light_rgba(uint8_t light) { // average of the 16 dither steps of 0x53c130: colour * (light + dither >> 3) / 32
     static const std::array<uint32_t, 256> table = [] {
-        const int8_t* dither = guest::ptr<int8_t>(0x574798);
         std::array<uint32_t, 256> t{};
         for (int l = 0; l < 256; ++l) {
             int sum = 0;
             for (int i = 0; i < 16; ++i) {
-                const int v = l + dither[i];
+                const int v = l + sim::kLightPattern[i / 4][i % 4];
                 sum += (v > 255 ? 255 : v < 0 ? v + 256 : v) >> 3;
             }
             const uint32_t c = uint32_t(std::lround(sum / 16.0 / 32 * 255));
@@ -501,13 +501,7 @@ private:
     }
 
     // ---- frames ------------------------------------------------------------------------------------------------------
-    void ensure_blend() {
-        if (blend_) return;
-        set_blend_table(guest::ptr<int>(0x584518)); // filled by the game's static initialisers
-        blend_ = true;
-    }
     void frame(UiBatch& b) {
-        ensure_blend();
         batch_start_ = ticks_;
         ++b_count_;
         if (w_ != b.w || h_ != b.h || frame_.empty()) {
@@ -714,7 +708,6 @@ private:
         sprite(iso_layer_, d);
     }
     void iso(IsoBatch& b) {
-        ensure_blend();
         batch_start_ = ticks_;
         for (GroundUpdate& u : b.ground) update_ground(u);
         if (iso_w_ != b.w || iso_h_ != b.h || iso_px_.empty()) {
@@ -825,7 +818,6 @@ private:
     uint32_t iso_canvas_ = 0;       // the canvas that iso_layer_ stands for
     std::vector<uint16_t> iso_px_;
     Handle iso_layer_ = 0, light_texture_ = 0;
-    bool blend_ = false;
 };
 } // namespace
 

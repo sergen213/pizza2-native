@@ -706,7 +706,7 @@ Site g_sites[kCount] = {
 } // namespace
 
 bool install(const Options& o, std::string& error) {
-    for (const Site& s : g_sites)
+    if (guest::has_program()) for (const Site& s : g_sites)
         if (const uint32_t jump = guest::is_hooked(s.at) ? 5 : 0; std::memcmp(ptr(s.at + jump), s.bytes + jump, s.length - jump) != 0) { error = std::format("unexpected code at {:#x} ({})", s.at, s.name); return false; }
     if (!start_replay(o)) { error = "the replay thread did not start"; return false; }
     // Cycle counter rate, for the cost figures only.

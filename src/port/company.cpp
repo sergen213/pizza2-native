@@ -3,6 +3,7 @@
 #include "port/bind.h"
 #include "port/guest_io.h"
 #include "port/port.h"
+#include "port/program_content.h"
 #include "port/replacement.h"
 #include "sim/building.h"
 #include "sim/city.h"
@@ -24,7 +25,7 @@ using sim::Company;
 using sim::Restaurant;
 
 constexpr addr kSaveVersion = 0x57c668, kStartYear = 0x57dfbc, kMenu = 0x57c5e0, kFiles = 0x57c5d8;
-constexpr addr kIngredientNames = 0x583544, kFurnitureNames = 0x583770, kFurnitureRecords = 0x56d160, kFurnitureBySprite = 0x57dfdc;
+constexpr addr kFurnitureBySprite = 0x57dfdc;
 
 addr at(const void* p) { return to_guest(p); }
 addr object(const sim::Object& o, uint32_t offset) { return const_cast<sim::Object&>(o).field<addr>(offset); }  // an object that o points to
@@ -47,7 +48,7 @@ struct Ports final : sim::CompanyPorts {
     void warn_of_bad_advertising() override {
         constexpr uint32_t kThisWarning = 2;
         if (on(0x48c000, &game(), kThisWarning)) return;
-        on(0x48c040, &game(), show(ref<addr>(0x5825b8), ref<addr>(0x582860)), kThisWarning);
+        on(0x48c040, &game(), show(phrase(148), phrase(149)), kThisWarning);
     }
     void load(sim::AdCampaign* a, sim::Reader& in) override { on(0x50f690, a, stream_of(in)); }
     void save(sim::AdCampaign* a, sim::Writer& out) override { on(0x50f6b0, a, stream_of(out)); }
@@ -78,44 +79,42 @@ struct Ports final : sim::CompanyPorts {
         read(file);
         thiscall(0x402990, ref<addr>(kFiles), {file.handle});
     }
-    const char* ingredient_name(int32_t n) override { return ptr<char>(ref<addr>(kIngredientNames + uint32_t(n) * 4)); }
-    const char* furniture_name(int32_t n) override { return ptr<char>(ref<addr>(kFurnitureNames + uint32_t(n) * 4)); }
-    const std::byte* furniture_records() override { return ptr<std::byte>(kFurnitureRecords); }
+    const char* ingredient_name(int32_t n) override { return sim::phrases::kIngredients[n]; }
+    const char* furniture_name(int32_t n) override { return sim::phrases::kFurniture[n]; }
+    const std::byte* furniture_records() override { return port::furniture_records(); }
     sim::Ptr<sim::FurnitureType>* furniture_by_sprite() override { return ptr<sim::Ptr<sim::FurnitureType>>(kFurnitureBySprite); }
 
     static addr text_at(sim::Text t) {
         switch (t) {
-        case sim::Text::Blank: return ref<addr>(0x582e4c);
-        case sim::Text::Overdrawn: return ref<addr>(0x581fd8);
-        case sim::Text::OverdrawnWarning: return ref<addr>(0x582de4);
-        case sim::Text::OverdrawnLastWarning: return ref<addr>(0x582d80);
-        case sim::Text::Attack: return ref<addr>(0x582ce8);
-        case sim::Text::Annoyances: return ref<addr>(0x58114c);
+        case sim::Text::Blank: return phrase(16);
+        case sim::Text::Overdrawn: return phrase(143);
+        case sim::Text::OverdrawnWarning: return phrase(144);
+        case sim::Text::OverdrawnLastWarning: return phrase(145);
+        case sim::Text::Attack: return phrase(101);
+        case sim::Text::Annoyances: return phrase(103);
         }
         return 0;
     }
     const char* text(sim::Text t) override { return ptr<char>(text_at(t)); }
     const char* task_name(sim::Job t) override {
         using enum sim::Job;
-        addr name = 0;
         switch (t) {
-        case Harass: name = 0x582bc4; break;
-        case PlantBomb: name = 0x582024; break;
-        case ReleaseRats: name = 0x58200c; break;
-        case BlowUpHeadquarters: name = 0x582698; break;
-        case Fight: name = 0x580e1c; break;
-        case ReleaseCockroaches: name = 0x5827c4; break;
-        case ReleaseWoodworms: name = 0x582fa4; break;
-        case PlantStinkBomb: name = 0x581788; break;
-        case Abduct: name = 0x580f4c; break;
-        case SmashFurniture: name = 0x582398; break;
-        case FrightenGuests: name = 0x5828a8; break;
-        case PlantFireBomb: name = 0x582a70; break;
-        case DemandProtectionMoney: case CollectProtectionMoney: name = 0x582918; break;
-        case BlowUpWarehouse: name = 0x582aac; break;
+        case Harass: return sim::texts()[104];
+        case PlantBomb: return sim::texts()[105];
+        case ReleaseRats: return sim::texts()[106];
+        case BlowUpHeadquarters: return sim::texts()[113];
+        case Fight: return sim::texts()[102];
+        case ReleaseCockroaches: return sim::texts()[107];
+        case ReleaseWoodworms: return sim::texts()[108];
+        case PlantStinkBomb: return sim::texts()[109];
+        case Abduct: return sim::texts()[110];
+        case SmashFurniture: return sim::texts()[115];
+        case FrightenGuests: return sim::texts()[116];
+        case PlantFireBomb: return sim::texts()[112];
+        case DemandProtectionMoney: case CollectProtectionMoney: return sim::texts()[111];
+        case BlowUpWarehouse: return sim::texts()[114];
         default: return nullptr;
         }
-        return ptr<char>(ref<addr>(name));
     }
     uint32_t show(addr title, addr text) { return call(0x48bf90, {at(&game()), kAll, 5, kAll, kAll, 0, title, text}); }
     void message(sim::Text title, sim::Text text) override { show(text_at(title), text_at(text)); }

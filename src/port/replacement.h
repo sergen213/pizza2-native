@@ -33,6 +33,6 @@ template <auto Fn> constexpr Replacement plain(guest::addr function, const char*
     return {function, name, expected, detail::Bound<Fn>::handle, 0, true};
 }
 inline void install(std::span<const Replacement> functions) {
-    for (const Replacement& f : functions) if (f.install) replace(f.function, f.name, f.expected, f.handler, f.arg_bytes);
+    for (const Replacement& f : functions) if (f.install || !guest::has_program()) replace(f.function, f.name, f.expected, f.handler, f.arg_bytes);
 }
 } // namespace pc2::port

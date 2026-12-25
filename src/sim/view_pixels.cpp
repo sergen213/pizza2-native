@@ -179,16 +179,14 @@ void Picture::draw_ground(Surface& s, ChangedArea& changed, int32_t from_x, int3
 }
 void Sprite::compose(Surface& s, ChangedArea& changed, const uint8_t* view, int32_t x, int32_t y, int32_t zoom) {
     if (zoom < 0 || zoom > 2) return;
-    // Added to the lights of four pixels in a row, so that steps between them are not seen. A light that gets less than 0 becomes very bright;
-    // the game has no lights as dark as that.
-    static constexpr int8_t kPattern[4][4] = {{0, -1, 1, -2}, {-2, 3, -3, 2}, {2, -1, 1, 0}, {-4, 3, -3, 4}};
+    // A light that the pattern takes below 0 becomes very bright; the game has no lights as dark as that.
     constexpr uint32_t kChannels = 31u << 22 | 31u << 11 | 31u;
     const int32_t round_up = (1 << zoom) - 1;
     const int32_t lines = std::min(changed.height(), int32_t(rows())) >> zoom;
     for (int32_t line = 0; line < lines; ++line) {
         const auto* const from_row = reinterpret_cast<const ViewPixel*>(view + (line << zoom) * row_bytes());
         uint16_t* const to_row = s.pixels().get() + (y + line) * s.row() + x;
-        const int8_t* const pattern = kPattern[(lines - line) & 3];
+        const int8_t* const pattern = kLightPattern[(lines - line) & 3];
         for (const ChangedArea::Span* span = changed.line(line << zoom); uint16_t(span->left) != uint16_t(ChangedArea::Span::kNone); ++span) {
             const int32_t first = (span->left + round_up) >> zoom, count = (span->right - span->left) >> zoom;
             const ViewPixel* const from = from_row + (first << zoom);

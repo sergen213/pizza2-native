@@ -8,6 +8,7 @@
 #include "core/log.h"
 #include "game/internal.h"
 #include "game/save_format.h"
+#include "sim/texts.h"
 #include "win32/files.h"
 #include "win32/internal.h"
 
@@ -91,7 +92,7 @@ void quick_save(addr game) {
 void quick_load(addr game) {
     static const addr path = guest::strdup(kQuickFile);
     if (!call(0x4a0b80, {path})) { // hooked above
-        thiscall(0x482b70, game, {0xfffe7976, ref<addr>(0x582464), ref<addr>(kLoadError), 0});
+        thiscall(0x482b70, game, {0xfffe7976, to_guest(sim::texts()[223]), ref<addr>(kLoadError), 0});
         return;
     }
     thiscall(0x4850a0, game, {1, 0}); // the city, as after a load from the main menu; leaving the system view ends the pause

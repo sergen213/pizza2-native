@@ -5,7 +5,7 @@
 #include <map>
 #include <thread>
 #include "formats/png.h"
-#include "guest_tables.h"
+#include "mirror/internal.h"
 
 using namespace pc2;
 using namespace pc2::mirror;
@@ -102,7 +102,6 @@ struct Replay : testing::Test {
     static inline std::filesystem::path dir;
     static inline std::atomic<int> ready = 0;
     static void SetUpTestSuite() {
-        if (!map_guest_tables()) return;
         dir = std::filesystem::temp_directory_path() / ("pc2-replay-" + std::to_string(getpid()));
         std::filesystem::create_directories(dir);
         std::string error;
@@ -114,7 +113,6 @@ struct Replay : testing::Test {
         start_replay(o);
     }
     static void TearDownTestSuite() { std::filesystem::remove_all(dir); }
-    void SetUp() override { if (!map_guest_tables()) GTEST_SKIP() << "low addresses are not available"; }
 
     std::vector<uint16_t> screen = std::vector<uint16_t>(W * H, 0); // what the guest shows
     void guest_fill(Box b, uint16_t c) { draw_fill({screen.data(), W, H, W}, b, c); }

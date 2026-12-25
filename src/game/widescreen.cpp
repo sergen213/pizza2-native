@@ -11,6 +11,8 @@
 #include "core/log.h"
 #include "game/internal.h"
 #include "game/widescreen_layout.h"
+#include "sim/list.h"
+#include "sim/lock.h"
 
 namespace pc2::game {
 using namespace guest;
@@ -28,6 +30,7 @@ constexpr uint32_t kPictureWidth = 4, kPictureHeight = 8, kPictureBits = 0x10, k
 constexpr addr kSpriteDraw = 0x53d570, kIsoSpriteDraw = 0x53d600, kPictureDraw = 0x5374e0;
 constexpr uint32_t kZoomBar = 0x1f4e, kZoomBarText = 0x1f4f;
 constexpr int kTopOfStatusBar = 551;
+constexpr uint32_t kWholePicture = uint32_t(-9999);     // as width and height
 
 int g_width = 800;                       // logical width of the wide screens
 bool g_wide = false;                     // main guest thread: the open scene uses the whole width
@@ -63,11 +66,9 @@ void redirect_call(addr at, addr callee, const char* name, Handler handler, uint
 }
 class MenuLock {
 public:
-    explicit MenuLock(addr menu) : lock_(ref<addr>(menu + kMenuLock)) { thiscall(0x401320, lock_); }
-    ~MenuLock() { thiscall(0x401340, lock_); }
-    MenuLock(const MenuLock&) = delete;
+    explicit MenuLock(addr menu) : locked_(ref<sim::Lock>(ref<addr>(menu + kMenuLock))) {}
 private:
-    addr lock_;
+    sim::Locked locked_;
 };
 
 // ---- switching between wide and fixed screens --------------------------------------------------------------------
@@ -87,7 +88,7 @@ const std::vector<Backing>* page_art(addr game, int scene) {
     static std::map<std::string, std::vector<Backing>> loaded;
     if (!g_load_scene || scene < 5 || scene > 7) return nullptr;
     std::string name = scene == 5 ? "bg002" : "bg003";
-    if (scene == 7) name = std::string("op_back.") + ptr<char>(thiscall(0x4017f0, game + kGameCities, {ref<uint32_t>(game + kGameCity), 0}) + 0x44);
+    if (scene == 7) name = std::string("op_back.") + ptr<char>(ref<sim::List>(game + kGameCities).find(ref<int32_t>(game + kGameCity)) + 0x44);
     const auto [it, fresh] = loaded.try_emplace(name);
     if (fresh) {
         const std::vector<SceneArt> art = g_load_scene(name);
@@ -112,10 +113,12 @@ void set_mode(addr game, int scene) {
     // Limits for tooltips, menus and message boxes, and the size of a screenshot (0x405d01).
     ref<int32_t>(menu + kMenuWidth) = width;
     ref<int32_t>(kScreenWidth) = width;
-    ref<int32_t>(0x405d02) = width;
-    // Where the pointer shows an ingredient instead of the arrow in the pizza editor (0x4058d0).
-    ref<int32_t>(0x4062fa) = 0x244 + (page.art ? dx() : 0);
-    ref<int32_t>(0x4063cc) = ref<int32_t>(0x4063fa) = 0x253 + (page.art ? dx() : 0);
+    if (has_program()) {
+        ref<int32_t>(0x405d02) = width;
+        // Where the pointer shows an ingredient instead of the arrow in the pizza editor (0x4058d0). Native code asks extra_pizza_width().
+        ref<int32_t>(0x4062fa) = 0x244 + (page.art ? dx() : 0);
+        ref<int32_t>(0x4063cc) = ref<int32_t>(0x4063fa) = 0x253 + (page.art ? dx() : 0);
+    }
     g_page = page;
     // The minimap is the only window that lives through all scenes.
     if (const addr map = thiscall(0x528040, menu, {ref<uint32_t>(game + kGameMinimap), 0})) move_window(map, 635 + width - 800);
@@ -201,31 +204,31 @@ void page_background(addr context) {
     if (g_page.arch) draw_part(g_page.arch, context, {0, 0, right, kTopOfStatusBar}, 0x216 + dx(), -2);
     bar.draw(context, 0, 0, kTopOfStatusBar, 600);
 }
-void window_picture(Call& c) { // replaces the draw at 0x52f422
-    if (g_page.art && c.r.ecx == g_page.background) page_background(c.args[0]);
-    else thiscall(kPictureDraw, c.r.ecx, {c.args[0], c.args[1], c.args[2], c.args[3], c.args[4], c.args[5], c.args[6]});
-}
 constexpr int kPaper = 577;              // the statistics' backgrounds show the paper left of this column, the panel right of it
-void window_skin(Call& c) { // replaces the draw at 0x52f400
-    const addr sprite = c.r.ecx, context = c.args[0];
-    const int x = int32_t(c.args[1]), y = int32_t(c.args[2]);
-    if (g_page.art && sprite == g_page.background) { page_background(context); return; }
+} // namespace
+
+void draw_window_picture(addr picture, addr surface, int x, int y) {
+    if (g_page.art && picture == g_page.background) page_background(surface);
+    else thiscall(kPictureDraw, picture, {surface, uint32_t(x), uint32_t(y), kWholePicture, kWholePicture, 0, 0});
+}
+void draw_window_skin(addr sprite, addr surface, int x, int y) {
+    if (g_page.art && sprite == g_page.background) { page_background(surface); return; }
     if (g_page.art && x == 0 && y == 0 && ref<int16_t>(sprite + 6) / (ref<uint8_t>(sprite + 5) / 8) == 800) {
-        draw_part(sprite, context, {0, 0, content_shift() + kPaper, 600}, content_shift(), 0);
-        draw_part(sprite, context, {dx() + kPaper, 0, g_width, 600}, dx(), 0);
+        draw_part(sprite, surface, {0, 0, content_shift() + kPaper, 600}, content_shift(), 0);
+        draw_part(sprite, surface, {dx() + kPaper, 0, g_width, 600}, dx(), 0);
         return;
     }
-    if (!g_wide || sprite != g_status_bar.sprite) { thiscall(kSpriteDraw, sprite, {context, c.args[1], c.args[2]}); return; }
-    draw_part(sprite, context, {g_width - layout::kSidebar, 0, g_width, kTopOfStatusBar}, x + dx(), y);
-    g_status_bar.draw(context, x, y, kTopOfStatusBar, 600);
+    if (!g_wide || sprite != g_status_bar.sprite) { thiscall(kSpriteDraw, sprite, {surface, uint32_t(x), uint32_t(y)}); return; }
+    draw_part(sprite, surface, {g_width - layout::kSidebar, 0, g_width, kTopOfStatusBar}, x + dx(), y);
+    g_status_bar.draw(surface, x, y, kTopOfStatusBar, 600);
 }
-void gadget_picture(Call& c) { // replaces the draw at 0x52b3e5
-    const addr sprite = c.r.ecx, context = c.args[0];
+void draw_element_picture(addr sprite, addr surface, int x, int y) {
     if (g_page.art && sprite == g_page.city) return;
-    if (!g_wide || g_page.art || sprite != g_zoom_bar.sprite) thiscall(kSpriteDraw, sprite, {context, c.args[1], c.args[2]});
-    else g_zoom_bar.draw(context, int32_t(c.args[1]), int32_t(c.args[2]), 0, 600);
+    if (!g_wide || g_page.art || sprite != g_zoom_bar.sprite) thiscall(kSpriteDraw, sprite, {surface, uint32_t(x), uint32_t(y)});
+    else g_zoom_bar.draw(surface, x, y, 0, 600);
 }
 
+namespace {
 // ---- windows and gadgets -----------------------------------------------------------------------------------------
 // void open_view(window*), 0x4859c0: adds the map gadget to the finished main window of scenes 1 to 4.
 void open_view(Call& c) {
@@ -454,10 +457,9 @@ void prepare_edges(addr sprite) {
         g_edges.light[size_t(d)] = uint8_t(std::max(4.f, 136 * f * f * (3 - 2 * f))); // dithering takes up to 3 off and wraps around below 0
     }
 }
-void room_ground(Call& c) { // (context, spans, x, y, light)
-    const addr sprite = c.r.ecx, context = c.args[0];
+void draw_room_edges(addr sprite, addr context, int x, int y) {
     prepare_edges(sprite);
-    const int left = int32_t(c.args[2]) + ref<int16_t>(sprite + 0xa), right = left + sprite_width(sprite), top = int32_t(c.args[3]) + ref<int16_t>(sprite + 0xc);
+    const int left = x + ref<int16_t>(sprite + 0xa), right = left + sprite_width(sprite), top = y + ref<int16_t>(sprite + 0xc);
     const int32_t* clip = ptr<int32_t>(context + kContextClip);
     const uint32_t pitch = ref<uint32_t>(context + kContextPitch);
     const auto put = [](uint8_t* pixel, uint16_t colour, uint8_t light) { std::memcpy(pixel, &colour, 2); pixel[2] = light; };
@@ -475,7 +477,6 @@ void room_ground(Call& c) { // (context, spans, x, y, light)
             std::memset(line + dark * 3, 0, size_t(clip[1] - dark) * 3);
         }
     }
-    thiscall(kIsoSpriteDraw, sprite, {context, c.args[1], c.args[2], c.args[3], c.args[4]});
 }
 // Picture shown instead of a building that is not ready, 0x4851f9.
 void building_site(Call& c) { // (context, x, y, w, h, source x, source y)
@@ -488,6 +489,10 @@ void building_site(Call& c) { // (context, x, y, w, h, source x, source y)
 
 int logical_width(const Settings& s, int window_w, int window_h) {
     return s.aspect == Aspect::Wide ? layout::logical_width(window_w, window_h) : 800;
+}
+void draw_room_ground(addr sprite, addr surface, addr changed_area, int x, int y, uint32_t light) {
+    if (g_width > 800) draw_room_edges(sprite, surface, x, y);
+    thiscall(kIsoSpriteDraw, sprite, {surface, changed_area, uint32_t(x), uint32_t(y), light});
 }
 int extra_pizza_width() { return g_page.art ? dx() : 0; }
 View current_view() {
@@ -507,9 +512,10 @@ void install_widescreen(int width, SceneLoader load_scene) {
     g_can_place = hook(0x489180, "can place", can_place, 24, 5);
     hook(0x4eda60, "left corner", corner<false>, 12, 5);
     hook(0x4edaf0, "right corner", corner<true>, 12, 5);
-    redirect_call(0x52f400, kSpriteDraw, "window skin", window_skin, 12);
-    redirect_call(0x52b3e5, kSpriteDraw, "gadget picture", gadget_picture, 12);
-    redirect_call(0x4efc73, kIsoSpriteDraw, "room ground", room_ground, 20);
+    // The places where original code draws the pictures that native code draws through the functions above.
+    redirect_call(0x52f400, kSpriteDraw, "window skin", [](Call& c) { draw_window_skin(c.r.ecx, c.args[0], int(c.args[1]), int(c.args[2])); }, 12);
+    redirect_call(0x52b3e5, kSpriteDraw, "gadget picture", [](Call& c) { draw_element_picture(c.r.ecx, c.args[0], int(c.args[1]), int(c.args[2])); }, 12);
+    redirect_call(0x4efc73, kIsoSpriteDraw, "room ground", [](Call& c) { draw_room_ground(c.r.ecx, c.args[0], c.args[1], int(c.args[2]), int(c.args[3]), c.args[4]); }, 20);
     redirect_call(0x4851f9, kPictureDraw, "building site", building_site, 28);
     if (load_scene) {
         const uint8_t minimap[] = {0x81, 0x3b, 0x44, 0x02, 0, 0}, arrow[] = {0x3d, 0x53, 0x02, 0, 0}; // rewritten by set_mode
@@ -526,7 +532,7 @@ void install_widescreen(int width, SceneLoader load_scene) {
         g_drop_new = hook(0x49da50, "drop ingredient", drop_new, 0, 6);
         g_drop_editor = hook(0x499d20, "drop ingredient", drop_editor, 0, 6);
         g_show_loading = hook(0x406910, "show loading", show_loading, 0, 7);
-        redirect_call(0x52f422, kPictureDraw, "window picture", window_picture, 28);
+        redirect_call(0x52f422, kPictureDraw, "window picture", [](Call& c) { draw_window_picture(c.r.ecx, c.args[0], int(c.args[1]), int(c.args[2])); }, 28);
     }
     log::info(log::Cat::App, "wide view: {}x600", g_width);
 }

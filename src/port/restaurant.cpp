@@ -34,23 +34,23 @@ struct Ports final : sim::RestaurantPorts {
         show(ref<int64_t>(display + 0x1b0) + change, 1);
     }
     void raise(Alarm a, sim::Building& b) override {
-        struct Text { uint32_t kind, importance, lines, seconds; addr title, text; };
+        struct Text { uint32_t kind, importance, lines, seconds; int32_t title, text; };
         const auto text = [a]() -> Text {
             switch (a) {
-            case Alarm::Victims: return {kEverything, 5, 4, 10, 0x582944, 0x581ff0};
-            case Alarm::Vermin: return {kEverything, 5, 4, 10, 0x58112c, 0x580ee8};
-            case Alarm::NoGuard: return {kEverything, 5, 4, 10, 0x5811a8, 0x581280};
-            case Alarm::Fright: return {3, 4, 4, 1, 0x5828a8, 0x5819e8};
+            case Alarm::Victims: return {kEverything, 5, 4, 10, 1697, 1689};
+            case Alarm::Vermin: return {kEverything, 5, 4, 10, 1696, 1688};
+            case Alarm::NoGuard: return {kEverything, 5, 4, 10, 1698, 1690};
+            case Alarm::Fright: return {3, 4, 4, 1, 116, 1692};
             }
             return {};
         }();
         const uint32_t number = uint32_t(a);
         if (a == Alarm::Fright ? thiscall(0x48c020, at(&sim::game()), {number, at(&b)}) : thiscall(0x48c000, at(&sim::game()), {number})) return;
-        const uint32_t shown = call(0x48bf90, {at(&sim::game()), text.kind, text.importance, text.lines, text.seconds, at(&b), ref<addr>(text.title), ref<addr>(text.text)});
+        const uint32_t shown = call(0x48bf90, {at(&sim::game()), text.kind, text.importance, text.lines, text.seconds, at(&b), phrase(text.title), phrase(text.text)});
         thiscall(0x48c040, at(&sim::game()), {shown, number});
     }
     void stars_changed(sim::Restaurant& r, bool more) override {
-        const addr text = ref<addr>(more ? 0x58262c : 0x5819e0);
+        const addr text = phrase(more ? 64 : 62);
         call(0x54a980, {at(&sim::game()) + kMessages, more ? 0x13u : 0x14u, 0, 4, 1, at(r.building().get()), text, text, at(r.name())});
     }
     void change_reputation(int company, int amount) override { thiscall(0x4ffeb0, players(), {uint32_t(company), uint32_t(amount)}); }
@@ -63,7 +63,7 @@ struct Ports final : sim::RestaurantPorts {
         return int(type == sim::kAll ? thiscall(0x50f840, at(&a), {uint32_t(company)}) : thiscall(0x50f870, at(&a), {uint32_t(company), uint32_t(type)}));
     }
     double empty_stock(sim::Stock& s, sim::Company& c) override { thiscall(0x48c060, at(&sim::game()), {at(&s), at(&c)}); return take_float(); }
-    sim::List* find_rivals(sim::City& c, sim::Building& b) override { return ptr<sim::List>(thiscall(0x4dd130, at(&c), {at(&b)})); }
+    sim::List* find_rivals(sim::City& c, sim::Building& b) override { return c.posters_from(b); }
 
     void draw_floor_plan(sim::Map& map, sim::FloorPlan& plan) override {
         const StackMemory copy(sizeof plan);    // the native stack is out of reach for original code
@@ -93,7 +93,7 @@ struct Ports final : sim::RestaurantPorts {
         thiscall(0x4858d0, at(&sim::game()), {name.at()});
     }
 
-    const char* restaurant_name(int i) override { return ptr<char>(ref<addr>(0x583078 + uint32_t(i) * 4)); }
+    const char* restaurant_name(int i) override { return sim::phrases::kRestaurantNames[i]; }
 
     bool covers(sim::Sprite& s, int x, int y) override {
         const addr sprite = at(&s);

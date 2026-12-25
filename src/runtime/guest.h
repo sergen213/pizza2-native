@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <initializer_list>
 #include <optional>
+#include <source_location>
 #include <span>
 #include <string>
 #include <string_view>
@@ -95,8 +96,19 @@ bool has_module(std::string_view dll);
 
 // ---- calls into the guest ---------------------------------------------------------------------------
 // Only valid on a guest thread. Arguments are pushed right to left; works for stdcall and cdecl.
-uint32_t call(addr fn, std::initializer_list<uint32_t> args = {});
-uint32_t thiscall(addr fn, uint32_t ecx, std::initializer_list<uint32_t> args = {});
+uint32_t call(addr fn, std::initializer_list<uint32_t> args = {}, const std::source_location& from = std::source_location::current());
+uint32_t thiscall(addr fn, uint32_t ecx, std::initializer_list<uint32_t> args = {}, const std::source_location& from = std::source_location::current());
+
+// ---- without the original program -------------------------------------------------------------------
+// Instead of load_module(): nothing of the original is in memory, and no 32-bit code runs. Its functions keep their addresses as numbers.
+// replace_function() and hook() work as before, call() and thiscall() run the native function behind a number. A number without one ends the
+// program with a message that names it and its caller. The original's variables have their places, empty; everything else that is read or
+// written there is a fault. patch() does nothing: native code is asked in another way.
+bool begin_without_program(std::string& error);
+bool start_without_program(addr first_function, uint32_t stack_bytes, std::string& error); // instead of start_main()
+bool has_program();                                     // false after begin_without_program()
+constexpr uint32_t kMissingFunction = 5;                // exit code
+std::string missing_function();                         // the message; empty when none was missing
 
 // ---- COM --------------------------------------------------------------------------------------------
 // A guest object whose first word points at a shared vtable built from thunks. Host state hangs off `host`.
@@ -131,6 +143,7 @@ addr hook(addr function, const char* name, Handler, uint32_t arg_bytes, uint32_t
 // Replaces a guest function for good, after checking its first bytes (at least 5). Also works where the function begins with a
 // relative call. Later hooks on the same function see the replacement as the original. False when it is already hooked.
 bool replace_function(addr function, const char* name, std::span<const uint8_t> expected, Handler, uint32_t arg_bytes);
+addr entry_of(addr function);    // what runs when it is called: itself, or the last hook or replacement
 bool is_hooked(addr function);   // or replaced: its first 5 bytes are a jump, and were checked before
 
 // Starts the main module's entry point (after the DLLs' DllMain) on a new guest thread and returns at once.

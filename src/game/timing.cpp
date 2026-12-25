@@ -97,6 +97,7 @@ uint32_t DispatchMessageA(uint32_t message) {
 // ---- city redraw ---------------------------------------------------------------------------------------------
 std::atomic<int> g_period{16};
 int g_applied = 0; // timer thread only
+std::atomic<int> g_decoration_chance{59};
 addr g_redraw;
 std::atomic<uint64_t> g_redraws{0}, g_redraw_ns{0}, g_redraw_max{0};
 
@@ -111,7 +112,8 @@ void apply_period() {
     if (want == g_applied) return;
     g_applied = want;
     // Decorations start with probability 59/10000 per redraw at the original 83 ms (cmp eax, 60 at 0x4ee306).
-    ref<uint8_t>(0x4ee308) = uint8_t(std::clamp(int(std::lround(59.0 * want / 83)) + 1, 2, 127));
+    g_decoration_chance = std::clamp(int(std::lround(59.0 * want / 83)), 1, 126);
+    if (has_program()) ref<uint8_t>(0x4ee308) = uint8_t(g_decoration_chance + 1);
 }
 void redraw(Call& c) {
     const int64_t from = real_ns();
@@ -161,6 +163,7 @@ bool wait_in_game() {
     return wait_or_input(events, 20) == 0;
 }
 bool plays_opening() { return g_plays_opening; }
+int decoration_chance() { return g_decoration_chance; }
 void set_redraw_period(int ms) { g_period = std::clamp(ms, 1, 1000); }
 RedrawStats redraw_stats(bool reset) {
     if (reset) return {g_redraws.exchange(0), g_redraw_ns.exchange(0), g_redraw_max.exchange(0)};
