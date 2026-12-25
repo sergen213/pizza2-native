@@ -21,6 +21,8 @@ struct Player : Object {                                                // the p
 
     struct Tasks : Object {                                             // of the running mission
         static constexpr int kActive = 3, kFurnishedRoom = 0x0f;
+        static constexpr int32_t kTutorialEnd = 10;
+        int32_t& tutorial_step() { return field<int32_t>(0xd4); }       // kTutorialEnd: over, or never begun
         int32_t& kind(int i) { return field<int32_t>(size_t(0x04 + i * 4)); }
     };
     Ptr<Tasks>& tasks() { return field<Ptr<Tasks>>(0xac); }

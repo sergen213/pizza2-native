@@ -91,6 +91,24 @@ struct Window {
     uint32_t tell(int32_t id, Kind, Message, int32_t value = 0, uint32_t data = 0); // Kind{}: any kind
     void set_picture(int32_t id, const char* file);
 
+    // What the game's windows say most often
+    void set_text(int32_t id, const char* text) { tell(id, Kind::Text, Message::SetText, 0, ports().share_text(text)); }
+    void set_text_colour(int32_t id, Colour c) { tell(id, Kind::Text, Message::SetColour, int32_t(c)); }
+    void set_text_overflow(int32_t id, int32_t o) { tell(id, Kind::Text, Message::SetVertical, o); }    // as in the layouts
+    int32_t lines_of(int32_t id) { return int32_t(tell(id, Kind::Text, Message::GetLines)); }
+    int32_t visible_lines_of(int32_t id) { return int32_t(tell(id, Kind::Text, Message::GetHeight)); }
+    void set_first_line(int32_t id, int32_t line) { tell(id, Kind::Text, Message::SetFirstLine, line); }
+    void press(int32_t id, bool down) { tell(id, Kind::Button, Message::SetState, down); }
+    void press_text_button(int32_t id, bool down) { tell(id, Kind::TextButton, Message::SetState, down); }
+    void set_button_text(int32_t id, const char* text) { tell(id, Kind::TextButton, Message::SetText, 0, ports().share_text(text)); }
+    void set_input(int32_t id, const char* text) { tell(id, Kind::Input, Message::SetText, 0, ports().share_text(text)); }
+    const char* input(int32_t id) { return pointer<const char>(tell(id, Kind::Input, Message::GetText)); }
+    void allow_input(int32_t id, int32_t characters) { tell(id, Kind::Input, Message::SetAllowed, characters); }    // Input::Allowed
+    void set_range(int32_t id, int32_t first, int32_t last, bool reversed);         // of a slider
+    void set_value(int32_t id, int32_t value) { tell(id, Kind::Slider, Message::SetValue, value); }
+    int32_t value_of(int32_t id) { return int32_t(tell(id, Kind::Slider, Message::GetValue)); }
+    void follow_slider(int32_t id, bool every_step) { tell(id, Kind::Slider, Message::SetFollowing, every_step); }
+
     bool move(int32_t id, int32_t x, int32_t y);
     bool centre(int32_t id, int32_t y);
     bool position(int32_t id, int32_t& x, int32_t& y) const;

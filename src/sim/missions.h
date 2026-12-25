@@ -4,6 +4,13 @@
 namespace pc2::sim {
 // Rewards and punishments that the missions left behind. Most are counters: how often it may still happen, or how strong it is.
 struct Missions : Object {
+    int32_t& offered_level() { return field<int32_t>(0x44); }                   // 0..3; this and what follows is about the mission that is offered
+    int32_t& offered_reward() { return field<int32_t>(0x48); }
+    int32_t& offered_hours() { return field<int32_t>(0x4c); }                   // to do it in
+    int32_t& offered_punishment() { return field<int32_t>(0x50); }              // from 1
+    int32_t& offered_task() { return field<int32_t>(0x58); }
+    uint8_t& must_be_accepted() { return field<uint8_t>(0x60); }
+    int32_t& offer_letter() { return field<int32_t>(0x64); }                    // position among the messages
     int32_t& free_warehouse() { return field<int32_t>(0xbc); }                  // the next one
     int32_t& free_restaurant() { return field<int32_t>(0xc0); }
     int32_t& fast_ovens() { return field<int32_t>(0xc8); }                      // the smallest so many of the eight sizes
