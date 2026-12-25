@@ -12,6 +12,7 @@
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <unistd.h>
+#include <utility>
 #include "core/log.h"
 #include "game/save_format.h"
 #include "sim/account.h"
@@ -165,6 +166,33 @@ std::string describe_day(sim::Game& g) {
     j.put("won", goals.is_won()).put("hours_left", goals.hours_left());
     return j.put("memory", memory_mb()).put("cpu", cpu_seconds()).put("time", real_seconds()).take();
 }
+
+// The game seeds its random numbers with the milliseconds since the program began, which are nearly the same in every run here. Runs would repeat
+// each other and could not be compared. So every thread that plays gets a seed from --seed, when the game has begun or was loaded.
+class Seeds {
+    static inline std::atomic<uint32_t> wanted_{0};             // changes with every game; 0: leave them
+    static inline guest::addr step_ = 0, plan_ = 0, wait_ = 0;
+public:
+    static void take() {
+        thread_local uint32_t has = 0;
+        const uint32_t now = wanted_;
+        if (now == has) return;
+        has = now;
+        constexpr guest::addr kThreadData = 0x552398;
+        constexpr uint32_t kRandomState = 0x14;
+        std::seed_seq mixed{now, guest::current_thread_id()};
+        mixed.generate(&ref<uint32_t>(guest::call(kThreadData) + kRandomState), &ref<uint32_t>(guest::call(kThreadData) + kRandomState) + 1);
+    }
+    static void set(uint32_t seed, int game) { wanted_ = seed * 1000 + uint32_t(game) + 1; }
+    static void install(bool original) {
+        step_ = guest::hook(0x481190, "seed of the figures", [](guest::Call& c) { take(); c.r.eax = guest::call(step_); }, 0, 6);
+        if (original) plan_ = guest::hook(0x500ec0, "seed of the computer players", [](guest::Call& c) { take(); c.r.eax = guest::thiscall(plan_, c.r.ecx, {c.args[0]}); }, 4, 5);
+        else {                                                  // native code asks here in every turn whether the program ends
+            constexpr guest::addr kWaitForSingleObject = 0x55c090;
+            wait_ = std::exchange(ref<guest::addr>(kWaitForSingleObject), guest::make_thunk("WaitForSingleObject", [](guest::Call& c) { take(); c.r.eax = guest::call(wait_, {c.args[0], c.args[1]}); }, 8));
+        }
+    }
+};
 
 // ---- somebody who runs a business -------------------------------------------------------------------------------------------------------
 class Owner {
@@ -511,6 +539,7 @@ class Run {
     }
     // On the thread of the windows, before every picture.
     void watch() {
+        Seeds::take();
         sim::Game* const g = running_game();
         if (!g || !g->clock_object() || !g->company(0) || g->view() >= kResults) { last_hour_ = -1; return; }
         const int32_t hour = g->clock().total_hours, day = g->clock().days;
@@ -578,6 +607,7 @@ class Run {
         game::request_quick_load();
         if (!User::wait([&] { sim::Game* const g = running_game(); return g && year() != kNoYear && g->view() == sim::Game::CityView && !g->next_view(); }, 5000)) throw Stuck("the game was not loaded");
         ++reloads_;
+        Seeds::set(options_.seed, reloads_);
     }
 
     void start() {
@@ -685,6 +715,8 @@ public:
         try {
             MainThread::each_pass = [this] { watch(); };
             MainThread::install();
+            Seeds::install(options_.code == "original");
+            Seeds::set(options_.seed, 0);
             start();
             event("first picture");
             if (!options_.load.empty()) { load(options_.load); event("loaded"); }

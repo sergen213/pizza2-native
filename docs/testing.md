@@ -43,8 +43,9 @@ tests/game/long_play.py exchange --program ... --out DIR                        
 tests/game/long_play.py speed    --program ... --out DIR
 ```
 
-`compare` cannot expect equal games, because of threads and random numbers. It compares about 150 values over several runs with a rank test and marks what
-chance does not explain. Winning, losing and debts are brought about by setting the goal, the clock or the money; what follows is the game's own.
+`compare` gives both programs the same seeds for the random numbers of every thread. Two such games stay alike until the threads take turns in another
+order, so they cannot be equal for long. About 160 values of each pair are compared with a signed-rank test over all saved games, and what chance does not explain is
+marked. `--code original-again` plays the original twice and shows how much chance does. Winning, losing and debts are brought about by setting the goal, the clock or the money; what follows is the game's own.
 
 ## Renderer tests
 
