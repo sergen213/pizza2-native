@@ -113,7 +113,9 @@ struct OriginalPorts final : Ports {
     using Ports::share;
     uint32_t share(const void* p, uint32_t bytes) override {
         if (reinterpret_cast<uintptr_t>(p) < kArenaEnd) return at(p);
-        return at(std::memcpy(&scratch<uint8_t>(kShared), p, std::min(bytes, kScratchBytes - kShared)));
+        constexpr uint32_t kLong = 0x4000, kMostLong = 0x4000;          // whole texts lie behind everything else
+        const bool is_long = bytes > kScratchBytes - kShared;
+        return at(std::memcpy(&scratch<uint8_t>(is_long ? kLong : kShared), p, is_long ? std::min(bytes, kMostLong) : bytes));
     }
     uint32_t call(uint32_t function, std::initializer_list<uint32_t> arguments) override { return guest::call(function, arguments); }
     uint32_t box_handler() override { return 0x526830; }
@@ -128,15 +130,6 @@ struct OriginalPorts final : Ports {
 } g_ports;
 
 // ---- functions whose arguments the original passes in another way -----------------------------------------------------------
-template <auto Fn> struct WithSelf;
-template <class R, class T, class... A, R (*Fn)(T&, A...)> struct WithSelf<Fn> {
-    static constexpr uint32_t bytes = (0 + ... + detail::Argument<A>::bytes);
-    static void handle(Call& c) { T& self = ref<T>(c.r.ecx); detail::run<R, A...>(c, [&self](A... a) -> R { return Fn(self, static_cast<A>(a)...); }); }
-};
-// Fn takes the object as its first argument.
-template <auto Fn> constexpr Replacement method(addr function, const char* name, std::array<uint8_t, 5> expected) {
-    return {function, name, expected, WithSelf<Fn>::handle, WithSelf<Fn>::bytes, true};
-}
 constexpr Replacement free_arguments(addr function, const char* name, std::array<uint8_t, 5> expected, Handler h) { return {function, name, expected, h, 0, true}; } // printf and its like
 
 template <class T> uint32_t delete_object(T& t, uint32_t flags) {
@@ -177,11 +170,7 @@ void set_button_colours(Window& w, int32_t id, Colour normal, Colour hover, Colo
     w.tell(id, Kind::TextButton, Message::SetHoverColour, int32_t(hover));
     w.tell(id, Kind::TextButton, Message::SetActiveColour, int32_t(active));
 }
-void set_range(Window& w, int32_t id, int32_t first, int32_t last, int32_t reversed) {
-    w.tell(id, Kind::Slider, Message::SetFirst, first);
-    w.tell(id, Kind::Slider, Message::SetLast, last);
-    w.tell(id, Kind::Slider, Message::SetReversed, (last > first) == (reversed != 0));
-}
+void set_range(Window& w, int32_t id, int32_t first, int32_t last, int32_t reversed) { w.set_range(id, first, last, reversed != 0); }
 uint32_t sprite_of(Window& w, int32_t id) {
     const auto* const p = pointer<PictureRef>(w.tell(id, Kind::Picture, Message::GetPicture));
     return p ? p->sprite.value : 0;

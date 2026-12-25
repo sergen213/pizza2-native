@@ -79,7 +79,7 @@ City::Quote City::quote(Building& b, Work w, int32_t company) {
     const Neighbourhood n = neighbourhood(b);
     q.has_station = n.has_station;
     double location = location_factor(n);
-    const bool is_player = company == g_ports->player_company();
+    const bool is_player = company == game().own_player_company();
     const int32_t favour = mayor_favour()[company];
     const auto dearer = [&](int32_t amount) { return amount + truncate(mayor_surcharge(amount, favour)); };
 

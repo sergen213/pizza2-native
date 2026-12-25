@@ -31,7 +31,11 @@ class GameStandsStill {
 public:
     GameStandsStill() { for (const uint32_t lock : kLocks) if (sim::Lock* l = at(lock)) l->enter(); }
     ~GameStandsStill() { for (size_t i = std::size(kLocks); i-- > 0;) if (sim::Lock* l = at(kLocks[i])) l->leave(); }
-    static void forget_other_threads() { if (Game::object()) for (const uint32_t busy : {0x24c, 0x250, 0x254}) guest::ref<int32_t>(Game::object() + busy) = 0; }
+    static void forget_other_threads() {
+        if (!Game::object()) return;
+        for (const uint32_t busy : {0x24c, 0x250, 0x254}) guest::ref<int32_t>(Game::object() + busy) = 0;
+        guest::ref<int32_t>(guest::ref<guest::addr>(Game::object() + 0x90) + 0x38) = 0;     // the round of the computer players
+    }
 private:
     static constexpr uint32_t kLocks[] = {0x23c, 0x240, 0x244, 0x248};     // in the order in which the game takes them
     static sim::Lock* at(uint32_t offset) { return Game::object() ? guest::ptr<sim::Lock>(guest::ref<guest::addr>(Game::object() + offset)) : nullptr; }
@@ -64,6 +68,7 @@ public:
         const GameStandsStill lock;
         const Comparison c = live::compare([&] { return play(false); }, [&] { return play(!against_itself); }, options);
         EXPECT_TRUE(c) << describe(steps[0]) << ": " << c;
+        EXPECT_LE(c.unset_fields, 40u) << describe(steps[0]) << ": too much is unset to prove anything";
         for (const Difference& d : c.differences)
             if (d.at >= results && d.at < results + 8 * steps.size()) ADD_FAILURE() << "result of step " << (d.at - results) / 8 << ": " << describe(steps[(d.at - results) / 8]);
         for (size_t i = 0; i < steps.size(); ++i) {
@@ -85,10 +90,11 @@ public:
         const guest::addr results = guest::alloc(8 * steps.size() + 8);
         const GameStandsStill lock;
         const Comparison c = live::compare([&] {
+            GameStandsStill::forget_other_threads();
             if (prepare) prepare();
             for (size_t i = 0; i < steps.size(); ++i) run(steps[i], guest::ptr<uint32_t>(results + uint32_t(8 * i)));
             return 0u;
-        }, [&] { if (prepare) prepare(); return 0u; });
+        }, [&] { GameStandsStill::forget_other_threads(); if (prepare) prepare(); return 0u; });
         EXPECT_EQ(c.outcome, Comparison::Outcome::Different) << describe(steps[0]);
         guest::free(results);
     }

@@ -4,6 +4,10 @@
 #include "sim/host.h"
 
 namespace pc2::sim {
+namespace { Texts* g_texts; }
+void set_texts(Texts& t) { g_texts = &t; }
+Texts& texts() { return *g_texts; }
+
 namespace {
 int32_t order_of(char c) {
     switch (uint8_t(c)) {                               // Windows-1252

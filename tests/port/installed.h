@@ -24,6 +24,7 @@ public:
         ports_ = &ports;
         const std::vector<uint8_t> before(guest::ptr<uint8_t>(kCode), guest::ptr<uint8_t>(kCodeEnd));
         install();
+        sim::set_map_ports(ports);                  // a part may have set its own
         for (guest::addr a = kCode; a < kCodeEnd; ++a) {
             const uint8_t old = before[a - kCode], now = guest::ref<uint8_t>(a);
             if (old == now) continue;
@@ -32,8 +33,10 @@ public:
         }
     }
     void ignore_scratch(CompareOptions& o) const {
-        o.ignore.emplace_back(ports_->scratch(), ports_->kScratchBytes);    // the original has these things on its stack
-        o.ignore.emplace_back(ports_->stream_buffer(), 1u << 16);
+        for (port::MapPorts* const p : {static_cast<port::MapPorts*>(ports_), &port::map_ports()}) {    // the original has these things on its stack
+            o.ignore.emplace_back(p->scratch(), p->kScratchBytes);
+            o.ignore.emplace_back(p->stream_buffer(), 1u << 16);
+        }
     }
     void use() const { for (const auto& c : changes_) guest::ref<uint8_t>(c.at) = c.value; }
     Comparison compare(const std::function<uint32_t()>& run, CompareOptions o = {}) const {

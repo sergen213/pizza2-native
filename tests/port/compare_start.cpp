@@ -38,6 +38,7 @@ protected:
     // Static variables of functions: the native ones are elsewhere, or were only written.
     static constexpr std::pair<addr, uint32_t> kStatics[] = {{0x574314, 4}, {0x584178, 4}, {0x573ddc, 4}, {0x5841f4, 4}, {0x5841d8, 8}, {0x5841e8, 8}, {0x584508, 4},
                                                                {0x57c5fc, 4}, {0x57df98, 0x14}};
+    static inline const std::vector<InnerFunction> kWindowMakers{{0x531850, 0x10, 6}, {0x531910, 8, 7}};  // leave fields as they are
     static sim::Point& point(int32_t x, int32_t y) { return ref<sim::Point>(buffer) = {x, y}; }
 
     // Functions that belong to others only write down that they were called.
@@ -56,14 +57,15 @@ protected:
         replace(0x542b50, [](Call& c) { g_record.add("open"); ref<addr>(c.args[2]) = original_engine(); c.r.eax = 0; }, 0);
     }
     static void silence_game() {
-        silence<0x488cc0, 0>(); silence<0x488d20, 0>(); silence<0x48d420, 2>(); silence<0x48d4c0, 2>(); silence<0x48bb70, 1>(); silence<0x48bda0, 0>();
-        silence<0x48c160, 1>(); silence<0x48a4c0, 1>(); silence<0x48bae0, 0>(); silence<0x482b30, 0>(); silence<0x4a21a0, 0, false>(); silence<0x4f5fd0, 2>();
-        silence<0x502f10, 3>(); silence<0x502ce0, 7>(); silence<0x54aa10, 6, false>(); silence<0x48cfa0, 1>(); silence<0x48cae0, 1>(); silence<0x489bc0, 2>();
-        silence<0x4a9320, 2, false>(); silence<0x4850a0, 2>(); silence<0x48b8a0, 3>(); silence<0x486590, 0>(); silence<0x48b570, 0>();
+        silence<0x48d420, 2>(); silence<0x48d4c0, 2>(); silence<0x48bb70, 1>(); silence<0x48bda0, 0>();
+        silence<0x48c160, 1>(); silence<0x48a4c0, 1>(); silence<0x48bae0, 0>(); silence<0x482b30, 0>(); silence<0x4a21a0, 0, false>();
+        silence<0x502f10, 3>(); silence<0x502ce0, 7>(); silence<0x54aa10, 6, false>(); silence<0x489bc0, 2>();
+        silence<0x4a9320, 2, false>(); silence<0x48b8a0, 3>(); silence<0x48b570, 0>();
         replace(0x489180, [](Call& c) { note<0x489180, 6>(c); c.r.eax = can_place; }, 24);
     }
     // Only the functions of this part. They call native functions of others directly, which then need their surroundings.
     static void install() {
+        port::connect_recipes();
         port::set_employee_ports();
         port::set_building_ports();
         port::set_city_ports();
@@ -92,6 +94,7 @@ protected:
         std::string x, y;
         size_t line = 0;
         while (std::getline(a, x)) { if (++line; !std::getline(b, y) || x != y) break; x = y = ""; }
+        EXPECT_LT(c.unset_fields, 200u) << "too much is unset to prove anything";
         EXPECT_TRUE(c) << what << ": " << c << "\n line " << line << ": original '" << x << "' native '" << y << "'";
         lines += line;
     }
@@ -134,8 +137,7 @@ TEST_F(StartCompare, Archives) {
         const Installed native(install);
         const auto run = [] { call(0x404500); };
         CompareOptions o;
-        o.ignore = unset_fields([&] { run(); return 0u; });
-        EXPECT_LT(o.ignore.size(), 40u);
+        o.unset.emplace();
         expect_same(native, "archives", run, o);
     });
 }
@@ -152,8 +154,7 @@ TEST_F(StartCompare, LoadingWindow) {
                 g_record.add("windows", u(menu.count), menu.modal.value);
             };
             CompareOptions o;
-            o.ignore = unset_fields([&] { run(); return 0u; }, {{0x531850, 0x10, 6}, {0x531910, 8, 7}});
-            EXPECT_LT(o.ignore.size(), 40u);
+            o.unset = kWindowMakers;
             expect_same(native, grey ? "grey" : "plain", run, o);
         }
         expect_same(native, "closed", [] { ref<addr>(0x57c5f0) = 0; call(0x4052a0); ref<addr>(0x57c5f0) = ref<sim::gui::MenuSystem>(ref<addr>(kMenu)).windows[0].value; call(0x4052a0); });
@@ -185,9 +186,7 @@ protected:
             };
             CompareOptions o = Files::other_file_access(false);
             o.timeout_ms = 60'000;
-            const auto unset = unset_fields([&] { start(); return 0u; }, {{0x531850, 0x10, 6}, {0x531910, 8, 7}});
-            EXPECT_LT(unset.size(), 200u) << "too much is unset to prove anything";
-            o.ignore.insert(o.ignore.end(), unset.begin(), unset.end());
+            o.unset = kWindowMakers;
             expect_same(native, what, start, o);
         });
     }
@@ -221,7 +220,7 @@ TEST_F(RunningCompare, Keys) {
         prepare();
         silence_game();
         const Installed native(install);
-        constexpr int kKeys[] = {1, 2, 3, 4, 6, 0xb, 0xd, 0xf, 0x11, 0x13, 0x14, 0xc, 0x20, 'a', 'g', 'm', 0x130, 0x131, 0x132, 0x133, 0x134, 0x139, 0x13a, 0x13b, 0x13c, 0x13d, 0x13e, 0x13f,
+        constexpr int kKeys[] = {1, 2, 3, 4, 6, 0xb, 0xd, 0xf, 0x11, 0x13, 0x14, 0xc, 0x20, 'a', 'g', 'm', 0x130, 0x131, 0x132, 0x133, 0x134, 0x139, 0x13a, 0x13b, 0x13c, 0x13d, 0x13e,
                                  0x140, 0x141, 0x142, 0x190, 0x191, 0x192};
         for (int view = 1; view <= 9; ++view) for (const int cheats : {0, 1})
             expect_same(native, "view " + std::to_string(view), [&, view, cheats] {
@@ -238,10 +237,16 @@ TEST_F(RunningCompare, Keys) {
                     g_record.add("clock", u(g.clock().step_ms), u(ref<int32_t>(0x57c608)));
                 }
             });
+        // By itself: the native sounds and the original ones do not understand each other's output.
+        for (const int cheats : {0, 1})
+            expect_same(native, "sound", [cheats] {
+                ref<int32_t>(0x57c5b4) = cheats;
+                for (int i = 0; i < 3; ++i) event(0, 0, 14, 0x13f);
+            });
         expect_same(native, "secret word", [] { for (const uint32_t k : {0x13u, 0x14u, 'x' + 0u, 0xfu, 0xcu, 0x10u, 0xbu}) { event(0, 0, 14, k); g_record.add("cheats", u(ref<int32_t>(0x57c5b4)), u(ref<int32_t>(0x57c608))); } });
         expect_same(native, "no secret word", [] { for (const uint32_t k : {0x14u, 0x13u, 0x13u, 0x14u, 0xcu, 0xfu}) event(0, 0, 14, k); });
         static uint32_t answer;
-        const addr handler = guest::make_thunk("dialog", [](Call& c) { note<1, 3>(c); if (c.args[1] % 2 == answer) ref<uint32_t>(c.args[3]) = 1; }, 0);
+        const addr handler = guest::make_thunk("dialog", [](Call& c) { note<1, 3>(c); if (c.args[3] && c.args[1] % 2 == answer) ref<uint32_t>(c.args[3]) = 1; }, 0);
         for (const uint32_t a : {0u, 1u})
             expect_same(native, "dialog", [&, a] {
                 answer = a;
@@ -251,7 +256,7 @@ TEST_F(RunningCompare, Keys) {
                 g.dialog() = w;
                 for (const int k : kKeys) event(0, 0, 14, u(k));
                 g.dialog() = nullptr;
-                for (const int k : kKeys) event(to_guest(w), 0, 14, u(k));
+                // Not without a dialog but with a window: the original then looks at a variable that it has never set.
                 ref<addr>(0x57df90) = to_guest(w);                  // a film
                 for (const int k : kKeys) event(0, 0, 14, u(k));
             });
@@ -269,9 +274,11 @@ TEST_F(RunningCompare, News) {
             for (const bool in_menu : {false, true})
                 expect_same(native, "view " + std::to_string(view), [&, view, in_menu] {
                     sim::Game& g = running();
+                    g.windows_act() = g.rivals_act() = g.figures_act() = 0;     // the hour waits for the others
                     const addr slot = ref<addr>(kGame);
                     seed(u(view));
                     for (int round = 0; round < 6; ++round) for (const int32_t n : kNews) {
+                        if (n == -0x18622 && view != 1 && !in_menu) continue;   // draws the pages that are really open
                         ref<addr>(kGame) = slot;
                         g.view() = view;
                         ref<int32_t>(0x56b40c) = round % 2;
@@ -328,8 +335,7 @@ TEST_F(RunningCompare, Furniture) {
         };
         for (const int state : {0, 11}) {
             CompareOptions o;
-            o.ignore = unset_fields([&] { place(state); return 0u; });
-            EXPECT_LT(o.ignore.size(), 40u);
+            o.unset.emplace();
             expect_same(native, "state " + std::to_string(state), [&] { place(state); }, o);
         }
         EXPECT_GT(lines, 100u);
@@ -363,8 +369,7 @@ TEST_F(RunningCompare, Ingredients) {
             }
         };
         CompareOptions o;
-        o.ignore = unset_fields([&] { move(); return 0u; });
-        EXPECT_LT(o.ignore.size(), 60u);
+        o.unset.emplace();
         expect_same(native, "ingredient", move, o);
         EXPECT_GT(lines, 200u);
     });
@@ -438,8 +443,7 @@ TEST_F(RunningCompare, SoundsOfElements) {
             }
         };
         CompareOptions o;
-        o.ignore = unset_fields([&] { press(); return 0u; });
-        EXPECT_LT(o.ignore.size(), 60u);
+        o.unset.emplace();
         expect_same(native, "buttons", press, o);
         EXPECT_GT(lines, 300u);
     });

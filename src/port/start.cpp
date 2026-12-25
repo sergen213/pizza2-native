@@ -178,7 +178,6 @@ struct Start final : sim::GameStartPorts {
     int32_t campaign_year() override { return ref<int32_t>(0x57c24c); }
     int32_t& campaign_money() override { return ref<int32_t>(0x57c254); }
     uint32_t company_colour(int32_t number) override { return ref<uint32_t>(0x563874 + u(number) * 4); }
-    void find_first_recipes(sim::Company& c) override { thiscall(0x4dd8f0, at(&c)); }
     void show_labels(sim::Game& g) override { on(g, 0x48cb30); }
 
     // The original's file stream: its virtual base is behind an offset
@@ -199,8 +198,6 @@ struct Start final : sim::GameStartPorts {
     }
     void close_saved_game(uint32_t file) override { destroy_object(ptr<sim::Object>(base_of(file))); }
     void tell_damaged(const char* part) override { call(0x526870, {at(sim::program().menu.get()), at(g_program.keep("Invalid savegame !\nErrorpos:%s")), at(part)}); }
-    void lock(sim::Game& g) override { on(g, 0x486be0, {0}); }
-    void unlock(sim::Game& g) override { on(g, 0x486e00); }
 
     void show_loading() override { g_program.show_loading(true); }
     bool wait_in_game() override { return game::wait_in_game(); }
@@ -210,14 +207,9 @@ struct Start final : sim::GameStartPorts {
     void change_scene(sim::Game& g) override { on(g, 0x485bb0); }
     void stop_timers(sim::Game& g) override { on(g, 0x48d0c0); }
     void close_page(sim::Game& g) override { on(g, 0x483c40, {u(-1)}); }
-    void close_tutorial(sim::Game& g) override { on(g, 0x4830e0); }
 
-    void pause(sim::Game& g) override { on(g, 0x488cc0); }
-    void resume(sim::Game& g) override { on(g, 0x488d20); }
     void move_figures(sim::Game& g) override { on(g, 0x488c00); }
-    void work_hour(sim::Game& g) override { on(g, 0x486590); }
     void save_now_and_then(sim::Game& g) override { on(g, 0x48b570); }
-    void change_view(sim::Game& g, int32_t view, int32_t option) override { on(g, 0x4850a0, {u(view), u(option)}); }
     void open_building(sim::Building& b, int32_t option) override { call(0x4a9320, {at(&b), u(option)}); }
     void move_view(sim::Game& g, sim::Map& m, int32_t x, int32_t y) override { on(g, 0x48b8a0, {at(&m), u(x), u(y)}); }
 
@@ -235,7 +227,6 @@ struct Start final : sim::GameStartPorts {
     void ask_for_name(sim::Game& g) override { on(g, 0x48bae0); }
     void show_rivals(sim::Game& g) override { on(g, 0x482b30); }
     void quick_options() override { call(0x4a21a0); }
-    void check_goals(sim::Game& g) override { thiscall(0x4f5fd0, at(g.player(0)->tasks().get()), {0, 1}); }
     void offer_mission(sim::Missions& m) override {
         constexpr uint32_t kAny = uint32_t(-1);
         thiscall(0x502ce0, at(&m), {kAny, kAny, kAny, kAny, kAny, kAny, kAny});
@@ -246,8 +237,6 @@ struct Start final : sim::GameStartPorts {
         return int32_t(call(0x54aa10, {at(&game_slot()->messages()), kStatement, uint32_t(sim::MessageKind::Mission), kNone, kNone, 0, ref<addr>(kNewMission), ref<addr>(kSpace)}));
     }
     void finish_mission(sim::Missions& m) override { thiscall(0x502f10, at(&m), {u(-1), u(-1), 0}); }
-    void stop_placing(sim::Game& g, bool tells_page) override { on(g, 0x48cfa0, {tells_page}); }
-    void show_tutorial(sim::Game& g, bool shown) override { on(g, 0x48cae0, {shown}); }
     bool ask_about_key(Window& w, int32_t key) override {
         constexpr uint32_t kDoYouTakeKey = 0xfffe79a9;
         const StackMemory answer(4);
@@ -266,7 +255,6 @@ struct Start final : sim::GameStartPorts {
         return on(g, 0x489180, {u(x), u(y), commits, is_cell, u(view_x), u(view_y)}) != 0;
     }
     double furniture_price(sim::Furniture& f, sim::Player& leader) override { thiscall(0x4e63f0, at(&f), {at(&leader)}); return take_float(); }
-    sim::Player& leader_of(sim::Company& c) override { return ref<sim::Player>(thiscall(0x4ddcc0, at(&c))); }
     void tell_figures(sim::Game& g, sim::Restaurant& r, sim::Furniture& f) override { on(g, 0x489bc0, {at(&r), at(&f)}); }
     bool lies_on_dough(sim::Game& g, sim::Sprite& s, sim::Point p) override {
         return thiscall(0x53d720, at(&s), {u(p.x), u(p.y), static_cast<sim::Picture&>(g.pizza_view()).data().value}) != 0;

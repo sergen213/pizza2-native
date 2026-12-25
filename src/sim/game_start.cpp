@@ -9,6 +9,7 @@
 #include "sim/city.h"
 #include "sim/company.h"
 #include "sim/employee.h"
+#include "sim/game_windows.h"
 #include "sim/gui_menu.h"
 #include "sim/gui_window.h"
 #include "sim/host.h"
@@ -109,7 +110,7 @@ void create_game(Game& g) {
     g.map_signs() = gui::drawing().load_animation("MINSYM.ani", reinterpret_cast<gui::Context&>(*program().display), *program().files);
     find_pizza_places(g);
 
-    g.view() = g.next_view() = Game::kCityView;
+    g.view() = g.next_view() = Game::CityView;
     g.shows_city() = 1;
     // Nothing is open, chosen or placed yet.
     clear({0x2e0, 0x280, 0x2e8, 0x25c, 0x260, 0x264, 0x268, 0x26c, 0x270, 0x27c, 0x284, 0x2d8, 0x98, 0x9c, 0x340, 0x24c, 0x250, 0x254, 0x2ec, 0x2f0, 0x2f8, 0x350, 0x354, 0x364, 0x368,
@@ -207,7 +208,7 @@ void find_first_recipes(Game& g, int32_t count, int32_t difficulty) {
     int32_t order[kCompanies], next = 1;
     for (int32_t i = 0; i < count; ++i) order[i] = i == users_turn ? 0 : next++;
     for (int32_t i = 0; i < count; ++i) {
-        g_ports->find_first_recipes(*g.company(order[i]));
+        g.company(order[i])->start_campaign();
         show_loading_progress(50 * (i + 1) / count + 50);
     }
 }
@@ -276,8 +277,8 @@ void load_game(Game& g, GameSettings& s) {
     screen_host().show_pointer(Pointer::Hourglass);
     const char* damaged_part;
     {
-        g_ports->pause(g);
-        g_ports->lock(g);
+        g.pause();
+        g.lock(false);
         const Locked figures(g.figures_lock());
         damaged_part = g_ports->load(g, file);
     }
@@ -285,13 +286,13 @@ void load_game(Game& g, GameSettings& s) {
     screen_host().show_pointer(Pointer::Arrow);
     if (damaged_part) {                                         // the game begins as a new one, if there is enough left of it
         g_ports->tell_damaged(damaged_part);
-        g_ports->unlock(g);
+        g.unlock();
         if (g.load_destroyed_it()) g_ports->end_program();
         s.saved_game[0] = 0;
         return;
     }
-    g_ports->unlock(g);
-    g_ports->change_view(g, Game::kCityView, 0);
+    g.unlock();
+    change_view(g, Game::CityView, 0);
     std::strcpy(s.saved_game, GameSettings::kLoaded);
 }
 void let_windows_act(Game& g) {                                 // input, events, drawing; computer players wait
@@ -324,7 +325,7 @@ void run_game() {
         g_ports->change_scene(g);
         let_windows_act(g);
         if (std::exchange(is_first, false)) {
-            g_ports->resume(g);
+            g.resume();
             menu().show(g.small_map_number());
         }
     }
@@ -333,7 +334,7 @@ void run_game() {
     sound().stop_music();
     g_ports->stop_timers(g);
     g_ports->close_page(g);
-    g_ports->close_tutorial(g);
+    close_tutorial(g);
     g_ports->destroy(&g);
     g_ports->game_slot() = nullptr;
     program.is_busy = 0;

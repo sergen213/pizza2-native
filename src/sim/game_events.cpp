@@ -11,6 +11,7 @@
 #include "sim/drawing_ports.h"
 #include "sim/furniture.h"
 #include "sim/game_start.h"
+#include "sim/game_windows.h"
 #include "sim/gui_cursor.h"
 #include "sim/gui_menu.h"
 #include "sim/gui_window.h"
@@ -35,8 +36,7 @@ constexpr int32_t kPlacingWarehouseFurniture = 11;                  // Game::pag
 GameStartPorts& ports() { return game_start_ports(); }
 Sound& sound() { return *program().sound; }
 Game* running_game() { return ports().game_slot().get(); }
-void change_view(Game& g, int32_t view, int32_t option = 0) { ports().change_view(g, view, option); }
-bool is_town_view(int32_t v) { return v >= Game::kCityView && v <= Game::kOfficeView; }
+bool is_town_view(int32_t v) { return v >= Game::CityView && v <= Game::OfficeView; }
 
 // ---- buildings -----------------------------------------------------------------------------------------------------------
 void open_in_town(Game& g, Building& b) {
@@ -48,16 +48,16 @@ void open_in_town(Game& g, Building& b) {
 void show_in_city(Game& g, Building& b) {
     g.shown_building() = &b;
     b.show();
-    change_view(g, Game::kCityView, 1);
+    change_view(g, Game::CityView, 1);
 }
 void show_restaurant(Game& g, Restaurant* r) {
     g.shown_restaurant() = r;
     sound().choose_music();
-    g.last_page_number(Game::kRestaurantView) = g.page_number(Game::kRestaurantView);
-    g.page_number(Game::kRestaurantView) = 1;
-    change_view(g, Game::kRestaurantView);
+    g.last_page_number(Game::RestaurantView) = g.page_number(Game::RestaurantView);
+    g.page_number(Game::RestaurantView) = 1;
+    change_view(g, Game::RestaurantView, 0);
 }
-void show_own_restaurant(Game& g) {
+void show_own_restaurant_in_town(Game& g) {
     if (!is_town_view(g.view())) return;
     Restaurant* r = g.shown_restaurant().get();
     if (!r) r = g.company(g.own_company())->restaurants().at<Restaurant>(0);
@@ -104,31 +104,31 @@ void offer_mission(Game& g) {
 void press_key(Game& g, int32_t pressed) {
     constexpr int32_t kViews = 8;                                   // those after them are the results of a day, which have to be left in their own way
     const bool cheats = ports().has_cheats() != 0;
-    const auto go_to = [&](int32_t view) { if (g.view() < kViews && g.view() != view) change_view(g, view); };
+    const auto go_to = [&](int32_t view) { if (g.view() < kViews && g.view() != view) change_view(g, view, 0); };
     switch (pressed) {
     case key::kBuildings: ports().list_buildings(g); break;
     case key::kFindPerson: ports().ask_for_name(g); break;
     case key::kRivals: if (cheats) ports().show_rivals(g); break;
-    case key::kGoals: if (cheats) ports().check_goals(g); break;
+    case key::kGoals: if (cheats) g.player(0)->tasks()->check(0, true); break;
     case key::kOptions: ports().quick_options(); break;
-    case key::kSpace: if (g.view() == Game::kRestaurantView && g.page_number(Game::kRestaurantView) == kFurniturePage) ports().stop_placing(g, true); break;
+    case key::kSpace: if (g.view() == Game::RestaurantView && g.page_number(Game::RestaurantView) == kFurniturePage) stop_placing(g, true); break;
     case 'g': if (cheats) ports().finish_mission(*g.player(0)->missions()); break;
     case 'm': if (cheats) offer_mission(g); break;
-    case key::kLeft: case key::kRight: show_own_restaurant(g); break;
-    case key::kF1: go_to(Game::kCityView); break;
-    case key::kF2: if (g.company(g.own_company())->restaurants().live > 0) go_to(Game::kRestaurantView); break;
-    case key::kF3: go_to(Game::kPizzaView); break;
-    case key::kF4: go_to(Game::kStatisticsView); break;
-    case key::kF5: go_to(Game::kSystemView); break;
+    case key::kLeft: case key::kRight: show_own_restaurant_in_town(g); break;
+    case key::kF1: go_to(Game::CityView); break;
+    case key::kF2: if (g.company(g.own_company())->restaurants().live > 0) go_to(Game::RestaurantView); break;
+    case key::kF3: go_to(Game::PizzaView); break;
+    case key::kF4: go_to(Game::StatisticsView); break;
+    case key::kF5: go_to(Game::SystemView); break;
     case key::kF9: if (cheats) g.clock().step_ms = g.clock().step_ms == kClockStep ? kFastClockStep : kClockStep; break;
     case key::kPause:
         if (!cheats) {
             if (g.paused()) break;
-            ports().pause(g);
+            g.pause();
             ports().leave_game(GameStartPorts::kAfterPause);
             ports().show_pause(g, ports().text(GameStartPorts::Text::Space), ports().text(GameStartPorts::Text::Pause));
-        } else if (g.paused()) ports().resume(g);
-        else ports().pause(g);
+        } else if (g.paused()) g.resume();
+        else g.pause();
         break;
     default: break;
     }
@@ -149,7 +149,7 @@ void key_pressed(gui::Window* window, int32_t pressed) {
 
 // ---- furniture and ingredients that hang on the mouse ------------------------------------------------------------------------
 bool places_furniture(Game& g) {
-    return g.view() == Game::kRestaurantView && (g.page_number(Game::kRestaurantView) == kFurniturePage || g.page_state() == kPlacingWarehouseFurniture);
+    return g.view() == Game::RestaurantView && (g.page_number(Game::RestaurantView) == kFurniturePage || g.page_state() == kPlacingWarehouseFurniture);
 }
 void place_furniture(Game& g, Point mouse) {
     const Point cell{g.placed_column(), g.placed_row()};
@@ -161,7 +161,7 @@ void place_furniture(Game& g, Point mouse) {
     Restaurant& r = *g.shown_restaurant();
     if (g.page_state() != kPlacingWarehouseFurniture) {             // that has been paid for
         constexpr int kFurnishing = 4;
-        r.spend(kFurnishing, float(ports().furniture_price(f, ports().leader_of(*g.company(g.own_company())))), false, -1);
+        r.spend(kFurnishing, float(ports().furniture_price(f, *g.company(g.own_company())->leader())), false, -1);
     }
     r.add_furniture(&f, cell.x, cell.y);
     map.put_sprite(*map.cell(cell.x, cell.y), map.ghost_sprite(), 1);
@@ -195,8 +195,8 @@ void move_ingredient(Game& g, Point mouse) {
     constexpr int32_t kEditorX = 580, kEditorY = 180, kPizzaEnd = 595;
     gui::MenuSystem& menu = *program().menu;
     const int32_t shift = ports().extra_width();
-    if (menu.cursor_sprite) ports().show_tutorial(g, mouse.x >= kEditorX + shift || mouse.y >= kEditorY);
-    if (menu.cursor_sprite && g.view() == Game::kPizzaView)
+    if (menu.cursor_sprite) show_or_hide_tutorial(g, mouse.x >= kEditorX + shift || mouse.y >= kEditorY);
+    if (menu.cursor_sprite && g.view() == Game::PizzaView)
         ports().ingredient_fits() = show_whether_it_fits(g, menu.cursor->turned(), menu.cursor->is_checkered != 0);
     // Beside the pizza the mouse is an arrow, for the buttons.
     if (ports().shows_ingredient() == 1) {
@@ -209,7 +209,7 @@ void move_ingredient(Game& g, Point mouse) {
     }
 }
 void turn_ingredient(Game& g) {
-    if (g.view() != Game::kPizzaView) return;
+    if (g.view() != Game::PizzaView) return;
     if (ports().turns_ingredient() != 1) {
         ports().turns_ingredient() = 1;
         return;
@@ -222,12 +222,12 @@ void turn_ingredient(Game& g) {
     show_whether_it_fits(g, direction, checkered);
 }
 void mouse_moved(Game& g, Point mouse) {
-    if (g.view() == Game::kPizzaView) move_ingredient(g, mouse);
+    if (g.view() == Game::PizzaView) move_ingredient(g, mouse);
     else if (places_furniture(g)) move_furniture(g, mouse);
 }
 void mouse_pressed(Game& g, uint32_t place) {
-    const int32_t page = g.page_number(Game::kPizzaView);
-    if (g.view() == Game::kPizzaView && (page == kPizzaPage || page == kPizzaContestPage) && g.page() && ports().ingredient_fits()) g.page()->notify(kIngredientPlaced, kGameNote, place);
+    const int32_t page = g.page_number(Game::PizzaView);
+    if (g.view() == Game::PizzaView && (page == kPizzaPage || page == kPizzaContestPage) && g.page() && ports().ingredient_fits()) g.page()->notify(kIngredientPlaced, kGameNote, place);
     if (!places_furniture(g)) return;
     if (g.ignores_click()) g.ignores_click() = 0;
     else place_furniture(g, *from_address<Point>(place));
@@ -255,13 +255,13 @@ bool tell(Game& g, GameNote note, uint32_t value) {
         if (Building* const b = g.found_building().get()) is_town_view(g.view()) ? open_in_town(g, *b) : show_in_city(g, *b);
         break;
     case GameNote::MinutePassed: ports().save_now_and_then(g); break;
-    case GameNote::HourPassed: ports().work_hour(g); break;
+    case GameNote::HourPassed: g.end_hour(); break;
     case GameNote::NameEntered: ports().find_person(g, from_address<const char>(value)); break;
     case GameNote::PersonChosen: ports().show_chosen_person(g); break;
     case GameNote::CompanyChosen: ports().play_other_company(g); break;
-    case GameNote::GoOn: ports().resume(g); break;
-    case GameNote::ShowRestaurant: change_view(g, Game::kRestaurantView, 1); break;
-    case GameNote::ShowCity: change_view(g, Game::kCityView, 1); break;
+    case GameNote::GoOn: g.resume(); break;
+    case GameNote::ShowRestaurant: change_view(g, Game::RestaurantView, 1); break;
+    case GameNote::ShowCity: change_view(g, Game::CityView, 1); break;
     default: return false;
     }
     return true;
@@ -317,13 +317,13 @@ void click_sign(Game& g, int32_t id) {
         g.shown_person() = nullptr;
         g.person_was_chosen() = 1;
         if (is_town_view(g.view())) open_in_town(g, *b);
-        else if (g.view() != Game::kRestaurantView) show_in_city(g, *b);
+        else if (g.view() != Game::RestaurantView) show_in_city(g, *b);
         else {
             if (b->premises() != -1 && b->type() == BuildingType::Restaurant) return show_restaurant(g, g.restaurant(b->company(), b->premises()));
             g.shown_building() = b;
             b->show();
             const bool own_headquarters = b->type() == BuildingType::Headquarters && b->company() == g.own_player_company();
-            return change_view(g, own_headquarters ? Game::kHeadquartersView : b->type() == BuildingType::Administration ? Game::kOfficeView : Game::kCityView, 1);
+            return change_view(g, own_headquarters ? Game::HeadquartersView : b->type() == BuildingType::Administration ? Game::OfficeView : Game::CityView, 1);
         }
     }
 }
@@ -339,7 +339,7 @@ void go_to_place(Game& g, gui::Window& w, Point mouse) {
 void press_map(Game& g, gui::Window& w, uint32_t place) {
     g.shown_person() = nullptr;
     g.person_was_chosen() = 1;
-    if (g.view() == Game::kRestaurantView) {                        // to the restaurant that is nearest
+    if (g.view() == Game::RestaurantView) {                        // to the restaurant that is nearest
         Point& mouse = *from_address<Point>(place);
         w.to_inside(mouse);
         const int32_t sign = nearest_restaurant_sign(g, w, mouse);
@@ -348,7 +348,7 @@ void press_map(Game& g, gui::Window& w, uint32_t place) {
         return show_restaurant(g, g.restaurant(b->company(), b->premises()));
     }
     g.drag() = Game::Drag::SmallMap;
-    if (g.view() >= Game::kPizzaView && g.view() <= Game::kSystemView) change_view(g, Game::kCityView);
+    if (g.view() >= Game::PizzaView && g.view() <= Game::SystemView) change_view(g, Game::CityView, 0);
     let_signs_feel(g, false);
     go_to_place(g, w, *from_address<Point>(place));
 }
@@ -386,7 +386,7 @@ void play_element_sound(gui::Window* window, int32_t id, gui::Kind kind, uint32_
     const auto pictures = [&] { return from_address<const char>(window->tell(id, gui::Kind{}, gui::Message::GetPictures)); };
     if (kind == gui::Kind::Button && g) {
         if (g->tabs() == window) return play(kSideBar);
-        if (g->view() == Game::kPizzaView) {
+        if (g->view() == Game::PizzaView) {
             if (const char* const file = pictures()) {
                 constexpr const char* kKinds[] = {"06", "07X", "07Y", "07", "09", "11"};    // of ingredients, as in the names of their buttons' pictures
                 if (!std::strncmp(file, "PB", 2))

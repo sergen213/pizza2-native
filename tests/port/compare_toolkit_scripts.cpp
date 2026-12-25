@@ -41,11 +41,10 @@ protected:
                 log = nullptr;
                 return h.value();
             };
-            auto unset = unset_fields(run, {kPicture, kSetPicture, kAddSprite});
-            EXPECT_LE(unset.size(), most_ignored) << "too much is unset to prove anything";
-            std::ranges::copy(unset, std::back_inserter(o.ignore));
+            o.unset = {kPicture, kSetPicture, kAddSprite};
             const Comparison c = native.compare(run, o);
-            EXPECT_TRUE(c) << o.ignore.size() << " ignored: " << c << first_difference();
+            EXPECT_LE(c.unset_fields, most_ignored) << "too much is unset to prove anything";
+            EXPECT_TRUE(c) << c.unset_fields << " ignored: " << c << first_difference();
         });
     }
 };

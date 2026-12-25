@@ -77,7 +77,6 @@ public:
     virtual int32_t campaign_year() = 0;
     virtual int32_t& campaign_money() = 0;                      // that is left from the last mission
     virtual uint32_t company_colour(int32_t number) = 0;
-    virtual void find_first_recipes(Company&) = 0;
     virtual void show_labels(Game&) = 0;                        // of the buildings, on the small map
 
     // Loading
@@ -85,8 +84,6 @@ public:
     virtual const char* load(Game&, uint32_t file) = 0;         // null: done, otherwise the part of the file that is damaged
     virtual void close_saved_game(uint32_t file) = 0;
     virtual void tell_damaged(const char* part) = 0;
-    virtual void lock(Game&) = 0;                               // no other thread changes it
-    virtual void unlock(Game&) = 0;
 
     // The loop
     virtual void show_loading() = 0;                            // sim::show_loading(), which the wide screen replaces
@@ -97,15 +94,10 @@ public:
     virtual void change_scene(Game&) = 0;                       // when another view is wanted
     virtual void stop_timers(Game&) = 0;
     virtual void close_page(Game&) = 0;
-    virtual void close_tutorial(Game&) = 0;
 
     // Time and views
-    virtual void pause(Game&) = 0;
-    virtual void resume(Game&) = 0;
     virtual void move_figures(Game&) = 0;
-    virtual void work_hour(Game&) = 0;
     virtual void save_now_and_then(Game&) = 0;
-    virtual void change_view(Game&, int32_t view, int32_t option) = 0;
     virtual void open_building(Building&, int32_t option) = 0;
     virtual void move_view(Game&, Map&, int32_t x, int32_t y) = 0;
 
@@ -123,19 +115,15 @@ public:
     virtual void ask_for_name(Game&) = 0;                       // of a person
     virtual void show_rivals(Game&) = 0;                        // for the authors
     virtual void quick_options() = 0;
-    virtual void check_goals(Game&) = 0;
     virtual void offer_mission(Missions&) = 0;                  // by chance
     virtual int32_t announce_mission(Missions&) = 0;            // the tag of the message
     virtual void finish_mission(Missions&) = 0;
-    virtual void stop_placing(Game&, bool tells_page) = 0;
-    virtual void show_tutorial(Game&, bool) = 0;
     virtual bool ask_about_key(gui::Window&, int32_t key) = 0;  // whether the window's handler takes the key
     virtual bool end_film(gui::Window*, int32_t key) = 0;       // that fills the screen; false: there is none
 
     // Furniture and ingredients that hang on the mouse
     virtual bool can_place(Game&, int32_t x, int32_t y, bool commits, bool is_cell, int32_t view_x, int32_t view_y) = 0;
     virtual double furniture_price(Furniture&, Player& leader) = 0;
-    virtual Player& leader_of(Company&) = 0;
     virtual void tell_figures(Game&, Restaurant&, Furniture&) = 0; // who is in the way of new furniture
     virtual bool lies_on_dough(Game&, Sprite&, Point) = 0;
     virtual int32_t extra_width() = 0;                          // of the pizza editor in the wide view

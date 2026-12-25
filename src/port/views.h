@@ -1,0 +1,14 @@
+#pragma once
+#include <span>
+#include "port/replacement.h"
+#include "port/windows.h"
+#include "sim/window_events.h"
+
+namespace pc2::port {
+// The native event function of a kind of window, in the place of the original's. So every window gets it, whoever opens it, and whoever
+// watches the original's address still sees every event. The bytes are the first ones of the original.
+template <sim::WindowEvent Fn> Replacement events(sim::Window w, const char* name, std::array<uint8_t, 5> expected) {
+    return plain<Fn>(window_functions()[size_t(w)].handler, name, expected);
+}
+std::span<const Replacement> view_functions();
+} // namespace pc2::port

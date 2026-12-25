@@ -34,7 +34,7 @@ static_assert(sizeof(Supplier) == 0x60);
 
 struct Warehouse : Object {
     static constexpr int32_t kNone = -1, kCustomers = 20;
-    static constexpr uint32_t kNameBytes = 30;
+    static constexpr uint32_t kBytes = 0x150, kNameBytes = 30;
     struct Customer { int32_t used, restaurant, deliveries; };      // restaurant: id
     enum class Cost : int32_t { Rent = 0, Delivery = 14 };          // kinds of expenses in the books
 
@@ -81,11 +81,8 @@ class WarehousePorts {
 public:
     enum class Notice { Stock, Supplier };
     virtual void notify(Notice) = 0;                                // redraws a view that is open
-    virtual float stock_price(Company&, City&, Supplier&) = 0;
     virtual double value_of(Stock&, Company&) = 0;                  // empties the pile
     virtual void pay(Restaurant&, Warehouse::Cost, float amount) = 0;
-    virtual void pay(Company&, Warehouse::Cost, float amount) = 0;
-    virtual void earn_from_stock(Company&, float amount) = 0;
     virtual bool is_delivery_on_its_way(Building& to) = 0;
 protected:
     ~WarehousePorts() = default;
