@@ -74,8 +74,8 @@ protected:
     static void install_native() {
         port::install_toolkit();
         for (const port::Replacement& f : port::toolkit_functions()) {
-            if (guest::ref<uint8_t>(f.function) != 0xe9) guest::hook(f.function, f.name, f.handler, f.arg_bytes, 5);
-            EXPECT_EQ(guest::ref<uint8_t>(f.function), 0xe9) << f.name << " is not in place";
+            if (!Installed::is_replaced(f.function)) guest::hook(f.function, f.name, f.handler, f.arg_bytes, 5);
+            EXPECT_TRUE(Installed::is_replaced(f.function)) << f.name << " is not in place";
         }
     }
     // At the beginning of a script. The harness has just set its own clock.

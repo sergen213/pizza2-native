@@ -7,6 +7,7 @@
 #include "port/views.h"
 #include "sim/company.h"
 #include "sim/game.h"
+#include "sim/game_end.h"
 #include "sim/host.h"
 #include "sim/menu_windows.h"
 #include "sim/names.h"
@@ -26,9 +27,8 @@ class RegistryKey {
 public:
     RegistryKey() {
         constexpr uint32_t kLocalMachine = 0x80000002;
-        constexpr addr kName = 0x563c5c;                    // of the game
         ref<uint32_t>(key_.at()) = 0;
-        is_open_ = thiscall(0x4031b0, key_.at(), {kLocalMachine, kName}) != 0;
+        is_open_ = thiscall(0x4031b0, key_.at(), {kLocalMachine, readable("SOFTWARE\\Software2000\\Pizza Connection 2")}) != 0;
     }
     ~RegistryKey() { thiscall(0x4032e0, key_.at()); }
     bool read(const char* name, void* to, uint32_t bytes) {
@@ -77,10 +77,10 @@ struct Ports final : MenuPorts {
     bool read_record(const char* name, Records& r) override { return RegistryKey().read(name, &r, sizeof r); }
     void write_record(const char* name, const Records& r) override { RegistryKey().write(name, &r, sizeof r); }
     void each_loose_city(const std::function<void(const char*)>& f) override {
-        constexpr addr kFindFirst = 0x55c070, kFindNext = 0x55c06c, kClose = 0x55c0b0, kPattern = 0x56b344;
+        constexpr addr kFindFirst = 0x55c070, kFindNext = 0x55c06c, kClose = 0x55c0b0;
         constexpr uint32_t kNone = uint32_t(-1), kBytes = 0x140, kName = 0x2c;
         const StackMemory found(kBytes);
-        const uint32_t search = call(ref<addr>(kFindFirst), {kPattern, found.at()});
+        const uint32_t search = call(ref<addr>(kFindFirst), {readable("daten\\*.ini"), found.at()});
         if (search == kNone) return;
         do f(ptr<char>(found.at(kName))); while (call(ref<addr>(kFindNext), {search, found.at()}));
         call(ref<addr>(kClose), {search});
@@ -109,9 +109,7 @@ struct Ports final : MenuPorts {
     uint32_t open_administration_page(Game& g) override { return on(g, 0x484a90); }
     uint32_t open_rival_page(Game& g) override { return on(g, 0x4844c0); }
     void play_company(Game& g, int32_t player) override { on(g, 0x48c160, {uint32_t(player)}); }
-    void total_scores(Game& g, sim::Ptr<Score> (&to)[6]) override { on(g, 0x48d530, {at(to)}); }
-    void enter_record(Game& g) override { on(g, 0x48e270); }
-    void keep_player(Game& g) override { on(g, 0x48e0b0); }
+    KeptPlayer& kept_player() override { return ref<KeptPlayer>(0x57c1f8); }
     void forget_mission(Game& g) override { thiscall(0x503280, at(g.player(0)->missions().get())); }
     uint8_t& holds_ingredient() override { return ref<uint8_t>(0x57ca2c); }
 } g_ports;
@@ -145,6 +143,8 @@ const std::vector<Replacement>& functions() {
         events<on_free_game_list_event>(Window::MissionGoals, "events of the list of a free game", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
         {0x4cb950, "read record", {0x6a, 0xff, 0x68, 0xb8, 0x8b}, [](Call& c) { c.r.eax = RegistryKey().read(ptr<char>(c.args[0]), ptr(c.args[1]), sizeof(Records)); }, 0, true},
         {0x4cba60, "write record", {0x6a, 0xff, 0x68, 0xd8, 0x8b}, [](Call& c) { RegistryKey().write(ptr<char>(c.args[0]), ptr(c.args[1]), sizeof(Records)); c.r.eax = 1; }, 0, true},
+        method<keep_player>(0x48e0b0, "keep player", {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
+        method<enter_record>(0x48e270, "enter record", {0x64, 0xa1, 0x00, 0x00, 0x00}),
         // Saved games
         plain<fill_start_load_game>(0x4cded0, "fill list of saved games", {0x64, 0xa1, 0x00, 0x00, 0x00}),
         plain<fill_load_game_screen>(0x4ce450, "fill list of saved games in game", {0x64, 0xa1, 0x00, 0x00, 0x00}),

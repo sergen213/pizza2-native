@@ -83,6 +83,9 @@ struct Missions : Object {
     List& counted() { return field<List>(0x68); }                               // guests, deliveries and so on; or the building where it has to happen
     int32_t& amount() { return field<int32_t>(0x84); }                          // that is asked for
     int32_t* rewards() { return &field<int32_t>(0x88); }                        // [kEffects], by Reward. Most are counters: how often it may still happen, or how strong it is
+    int32_t& half_price_annoyances() { return field<int32_t>(0x9c); }
+    int32_t& free_thug_training() { return field<int32_t>(0xa0); }
+    int32_t& free_gangster_training() { return field<int32_t>(0xa4); }
     int32_t& stronger_gangsters() { return field<int32_t>(0xa8); }
     int32_t& expected_visitors() { return field<int32_t>(0xb8); }               // celebrities
     int32_t& free_warehouse() { return field<int32_t>(0xbc); }                  // the next one
@@ -90,6 +93,8 @@ struct Missions : Object {
     int32_t& larger_influence() { return field<int32_t>(0xc4); }
     int32_t& fast_ovens() { return field<int32_t>(0xc8); }                      // the smallest so many of the eight sizes
     int32_t& free_furnishing() { return field<int32_t>(0xd4); }                 // by the computer, the next one
+    int32_t& free_courses() { return field<int32_t>(0xdc); }                    // for staff, so are the treatments
+    int32_t& free_treatments() { return field<int32_t>(0xe0); }
     int32_t& better_layout() { return field<int32_t>(0xe4); }
     int32_t& better_recipes() { return field<int32_t>(0xe8); }
     int32_t& free_advertising() { return field<int32_t>(0xec); }
@@ -98,25 +103,40 @@ struct Missions : Object {
     int32_t& no_rent() { return field<int32_t>(0x10c); }
     int32_t& cheap_supplier() { return field<int32_t>(0x114); }                 // see supplier_of()
     int32_t& cheap_extension() { return field<int32_t>(0x11c); }
+    int32_t& cheap_headquarters_extension() { return field<int32_t>(0x160); }
     int32_t& cheap_restaurant() { return field<int32_t>(0x120); }
+    int32_t& free_rats() { return field<int32_t>(0x12c); }
+    int32_t& free_stink_bombs() { return field<int32_t>(0x13c); }
+    int32_t& free_cockroaches() { return field<int32_t>(0x140); }
+    int32_t& free_attacks() { return field<int32_t>(0x148); }
     int32_t& cheap_headquarters() { return field<int32_t>(0x14c); }
+    int32_t& free_headquarters_extension() { return field<int32_t>(0x150); }
     int32_t& free_headquarters() { return field<int32_t>(0x15c); }
     int32_t& healthier_guards() { return field<int32_t>(0x164); }
     int32_t& stronger_guards() { return field<int32_t>(0x168); }
     int32_t* punishments() { return &field<int32_t>(0x16c); }                   // [kEffects], by Punishment
     int32_t& dear_guard_training() { return field<int32_t>(0x180); }
+    int32_t& dear_thug_training() { return field<int32_t>(0x184); }
+    int32_t& dear_gangster_training() { return field<int32_t>(0x188); }
     int32_t& weaker_gangsters() { return field<int32_t>(0x18c); }
     int32_t& dear_warehouse() { return field<int32_t>(0x1a0); }
     int32_t& dear_restaurant() { return field<int32_t>(0x1a4); }
     int32_t& slow_ovens() { return field<int32_t>(0x1a8); }                     // like fast_ovens()
     int32_t& small_influence() { return field<int32_t>(0x1ac); }
     int32_t& dear_furnishing() { return field<int32_t>(0x1b8); }
+    int32_t& dear_courses() { return field<int32_t>(0x1c0); }
+    int32_t& dear_treatments() { return field<int32_t>(0x1c4); }
     int32_t& worse_layout() { return field<int32_t>(0x1c8); }
     int32_t& worse_recipes() { return field<int32_t>(0x1cc); }
     int32_t& dear_advertising() { return field<int32_t>(0x1d0); }
     int32_t& dear_rent() { return field<int32_t>(0x1e0); }
     int32_t& dear_supplier() { return field<int32_t>(0x1f8); }
+    int32_t& dear_rats() { return field<int32_t>(0x210); }
+    int32_t& dear_stink_bombs() { return field<int32_t>(0x220); }
+    int32_t& dear_cockroaches() { return field<int32_t>(0x224); }
+    int32_t& dear_everything() { return field<int32_t>(0x22c); }
     int32_t& dear_extension() { return field<int32_t>(0x200); }
+    int32_t& dear_headquarters_extension() { return field<int32_t>(0x234); }
     int32_t& dear_headquarters() { return field<int32_t>(0x230); }
     int32_t& sicklier_guards() { return field<int32_t>(0x248); }
     int32_t& weaker_guards() { return field<int32_t>(0x24c); }

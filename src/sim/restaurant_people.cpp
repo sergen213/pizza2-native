@@ -1,5 +1,6 @@
 #include <cstdlib>
 #include <cstring>
+#include "sim/game_people.h"
 #include "sim/restaurant_internal.h"
 
 namespace pc2::sim {
@@ -87,7 +88,7 @@ bool Restaurant::is_seat_taken(Furniture& chair, Person* except) {
 
 void Restaurant::expel(Person* p) {
     building()->leave(*p, false);
-    ports().delete_person(*p);
+    remove_person(game(), *p);
 }
 void Restaurant::expel_intruders() {
     if (!building()) return;
@@ -281,7 +282,7 @@ void Restaurant::forget_rivals() {
     rivals() = nullptr;
 }
 int Restaurant::count_rivals() {
-    if (!rivals()) rivals() = ports().find_rivals(*game().city(city()), *building());
+    if (!rivals()) rivals() = game().city(city())->posters_from(*building());
     return rivals()->count;
 }
 } // namespace pc2::sim

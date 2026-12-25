@@ -5,6 +5,8 @@
 #include "sim/city.h"
 #include "sim/company.h"
 #include "sim/game.h"
+#include "sim/game_end.h"
+#include "sim/game_queries.h"
 #include "sim/game_windows.h"
 #include "sim/gui_canvas.h"
 #include "sim/host.h"
@@ -61,7 +63,7 @@ void press_first_end_button(Game& g) {
     case GameEnd::MissionWon: change_view(g, result_view::kCampaigns, 0); break;
     case GameEnd::FreeGameWon:
     case GameEnd::FreeGameLost:
-        menu_ports().enter_record(g);
+        enter_record(g);
         leave_for(g, MenuPage::FreeGame);
         break;
     case GameEnd::MissionLost: change_view(g, result_view::kLoadGame, 0); break;
@@ -74,7 +76,7 @@ void press_second_end_button(Game& g) {
     case GameEnd::FreeGameWon:
     case GameEnd::FreeGameLost:
     case GameEnd::GivenUp:
-        if (end == GameEnd::FreeGameWon || end == GameEnd::FreeGameLost) menu_ports().enter_record(g);
+        if (end == GameEnd::FreeGameWon || end == GameEnd::FreeGameLost) enter_record(g);
         leave_for(g, MenuPage::Main);
         break;
     case GameEnd::MissionWon: leave_for(g, MenuPage::Play); break;
@@ -173,7 +175,7 @@ void fill_result_curves(gui::Window& w) {
     using namespace curves;
     Game& g = game();
     auto& totals = menu_ports().state().curve_totals;
-    menu_ports().total_scores(g, totals);
+    count_best_scores(g, totals);
     for (int32_t c = 0; c < kCompanies; ++c) {
         const int32_t name = kNames + c * 3, total = kTotals + c * 3;
         Company* const company = g.company_or_none(c);
@@ -349,7 +351,7 @@ void fill_result_points(gui::Window& w) {
     using namespace point_table;
     Game& g = game();
     auto& totals = menu_ports().state().point_totals;
-    menu_ports().total_scores(g, totals);
+    count_best_scores(g, totals);
     for (int32_t c = 0; c < kCompanies; ++c) {
         const int32_t name = kNames + c * 3, total = kTotals + c * 3;
         Company* const company = g.company_or_none(c);

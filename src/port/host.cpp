@@ -4,6 +4,8 @@
 #include "port/port.h"
 #include "port/recipes.h"
 #include "port/rivals.h"
+#include "port/start.h"
+#include "port/screen.h"
 #include "runtime/guest.h"
 #include "sim/game.h"
 #include "sim/lock.h"
@@ -86,9 +88,16 @@ void install_host() {
     connect_goals();
     sim::set_map_ports(map_ports());
     connect_toolkit();
+    connect_sound();
+    connect_screen_parts();
+    connect_screen();
+    connect_start();
     connect_people();
     connect_players();
     connect_views();
+    connect_branch_views();
+    connect_town_views();
+    connect_object_views();
     connect_menu_views();
     sim::set_game_slot(ptr<sim::Ptr<sim::Game>>(0x57c670));
     install_company_ports();
@@ -96,7 +105,6 @@ void install_host() {
 }
 void install() {
     install_texts();
-    install_preferences();
     install_city_screen();
     install_random();
     install_clock();
@@ -109,6 +117,9 @@ void install() {
     install_toolkit();
     install_screen();
     install_views();
+    install_branch_views();
+    install_town_views();
+    install_object_views();
     install_start();
     install_menu_views();
     install_sound();

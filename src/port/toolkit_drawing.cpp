@@ -1,6 +1,7 @@
 // What the window system draws with: functions of the original that belong to the drawing part.
 #include <algorithm>
 #include <cstring>
+#include "game/internal.h"
 #include "port/guest_io.h"
 #include "port/toolkit.h"
 #include "sim/animation.h"
@@ -34,8 +35,6 @@ addr readable(const char* text) {
     return at(copy);
 }
 addr readable(const Rect& r) { return at(&(scratch<Rect>(0x80) = r)); }
-// The function that a call instruction calls now: src/mirror gives some of them another target.
-addr callee(addr call) { return call + 5 + ref<uint32_t>(call + 1); }
 template <class T> void destroy_object(T* p) { if (p) thiscall(ref<addr>(p->vtable()), at(p), {1}); }
 
 struct OriginalDrawing final : Drawing {
@@ -74,8 +73,8 @@ struct OriginalDrawing final : Drawing {
     }
     void destroy(Sprite* s) override { destroy_object(s); }
     void draw(Sprite& s, Context& c, int32_t x, int32_t y) override { thiscall(0x53d570, at(&s), {at(&c), u(x), u(y)}); }
-    void draw_background(Sprite& s, Context& c, int32_t x, int32_t y) override { thiscall(callee(0x52f400), at(&s), {at(&c), u(x), u(y)}); }
-    void draw_element(Sprite& s, Context& c, int32_t x, int32_t y) override { thiscall(callee(0x52b3e5), at(&s), {at(&c), u(x), u(y)}); }
+    void draw_background(Sprite& s, Context& c, int32_t x, int32_t y) override { game::draw_window_skin(at(&s), at(&c), x, y); }
+    void draw_element(Sprite& s, Context& c, int32_t x, int32_t y) override { game::draw_element_picture(at(&s), at(&c), x, y); }
     void fill(Sprite& s, uint32_t pixel) override { thiscall(0x53d6c0, at(&s), {pixel}); }
     void make_transparent(Sprite& s) override { fill(s, uint32_t(-1)); }
     uint32_t transparent_pixel(Sprite& s) override { return thiscall(0x53d430, at(&s)); }
@@ -134,9 +133,7 @@ struct OriginalDrawing final : Drawing {
     Image* new_image(int32_t width, int32_t height) override { return make_image(width, height, 0x10); }
     void destroy(Image* i) override { destroy_object(i); }
     void draw(Image& i, Context& c, int32_t x, int32_t y) override { thiscall(0x5374e0, at(&i), {at(&c), u(x), u(y), kWholePicture, kWholePicture, 0, 0}); }
-    void draw_background(Image& i, Context& c, int32_t x, int32_t y) override {
-        thiscall(callee(0x52f422), at(&i), {at(&c), u(x), u(y), kWholePicture, kWholePicture, 0, 0});
-    }
+    void draw_background(Image& i, Context& c, int32_t x, int32_t y) override { game::draw_window_picture(at(&i), at(&c), x, y); }
     void draw_part(Image& i, Context& c, const Rect& r) override {
         thiscall(0x5374e0, at(&i), {at(&c), u(r.left), u(r.top), u(r.right - r.left), u(r.bottom - r.top), u(r.left), u(r.top)});
     }

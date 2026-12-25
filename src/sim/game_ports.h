@@ -30,7 +30,6 @@ public:
 
     // Steps and hours
     virtual void play_sounds_of(int32_t hour, int32_t minute) = 0;
-    virtual void strike_off(City&, Person&) = 0;                // from the lists of all houses
     virtual void celebrity_visits_user(Restaurant&) = 0;        // news
 
     // Views
@@ -58,7 +57,6 @@ public:
     virtual void load_news(Reader&) = 0;
     virtual void clear_news() = 0;
     virtual City* load_city(Reader&) = 0;
-    virtual void finish_visitors(City&) = 0;
     virtual void show_labels() = 0;                             // of the houses
     virtual bool clear_labels() = 0;                            // false: the window of the map has no map
     virtual void show_tasks() = 0;                              // of the running mission

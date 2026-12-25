@@ -21,6 +21,7 @@
 #include "sim/gui_window.h"
 #include "sim/host.h"
 #include "sim/map.h"
+#include "sim/map_picture.h"
 #include "sim/messages.h"
 #include "sim/names.h"
 #include "sim/picture.h"
@@ -43,9 +44,8 @@ using sim::gui::Note;
 using sim::gui::Window;
 namespace {
 constexpr addr kRunWindow = 0x4047b0, kElementSound = 0x405640, kGameEvent = 0x4058d0, kRunGame = 0x404af0, kShowLoading = 0x406910, kReadOptions = 0x406a90, kStepGame = 0x481190,
-               kDrawGame = 0x485120, kSmallMapEvent = 0x481840, kGameVtable = 0x55c44c;
+               kDrawGame = 0x485120, kDrawMap = 0x485140, kSmallMapEvent = 0x481840, kGameVtable = 0x55c44c;
 constexpr addr kEnd = 0x57c0d8, kWakesLoop = 0x57c5ac, kWindowOfLog = 0x57c1e0, kGame = 0x57c670;
-constexpr addr kSpace = 0x582e4c;                       // texts, by the address of their pointer
 
 addr at(const void* p) { return to_guest(p); }
 uint32_t u(int32_t v) { return uint32_t(v); }
@@ -89,7 +89,7 @@ struct Program final : sim::ProgramPorts {
         }
     }
     void load_texts() override { call(0x5145a0); }
-    const char* language() override { return ptr<char>(ref<addr>(0x582530)); }
+    const char* language() override { return sim::texts()[0]; }
     const char* keep(const char* text) override {
         static std::map<std::string, addr> kept;
         addr& a = kept[text];
@@ -104,7 +104,7 @@ struct Program final : sim::ProgramPorts {
     uint32_t open_window() override {
         const uint32_t window = win32::open_window(handle_window_message);
         sim::gui::ports().has_focus() = 1;
-        ref<addr>(kWindowOfLog) = at(construct<sim::Object>(0x54a5f0, 0x28, window));  // original code still writes to it, and nothing comes of it
+        if (has_program()) ref<addr>(kWindowOfLog) = at(construct<sim::Object>(0x54a5f0, 0x28, window));  // original code still writes to it, and nothing comes of it
         return window;
     }
     bool handle_message() override { return win32::handle_message(100); }
@@ -121,7 +121,7 @@ struct Program final : sim::ProgramPorts {
     sim::NameTable* load_names(sim::Archives& a, const char* file) override { return construct<sim::NameTable>(0x402cf0, 0x18, at(&a), at(keep(file)), 0); }
     sim::SpriteLibrary* create_library(sim::Archives& a) override { return construct<sim::SpriteLibrary>(0x4e64c0, 0x2f890, at(&a)); }
     void destroy(sim::Object* o) override { destroy_object(o); }
-    const char* company_name(int32_t number) override { return ptr<char>(ref<addr>(0x583bb0 + u(number) * 4)); }
+    const char* company_name(int32_t number) override { return sim::phrases::kCompanyNames[number]; }
     uint32_t game_event() override { return kGameEvent; }
     uint32_t element_sound() override { return kElementSound; }
 
@@ -165,14 +165,13 @@ struct Start final : sim::GameStartPorts {
     uint32_t small_map_handler() override { return kSmallMapEvent; }
 
     sim::City* create_city(const char* name) override { return construct<sim::City>(0x4d44e0, 0x1158, at(name), 0); }
-    void add_city(sim::Game& g, sim::City& c, int32_t population, int32_t companies) override { on(g, 0x482740, {at(&c), u(population), u(companies)}); }
     int32_t start_money(sim::Game& g) override { return int32_t(on(g, 0x48d3a0)); }
     sim::Company* create_company(int32_t number) override { return construct<sim::Company>(0x4dd6b0, 0x1f0, number); }
     sim::Employee* create_manager() override { return construct<sim::Employee>(0x4d3730, sim::Employee::kBytes, -1, 1); }
     void set_year(sim::Object& clock, int32_t year) override { thiscall(0x4dd650, at(&clock), {u(year)}); }
     int32_t campaign_year() override { return ref<int32_t>(0x57c24c); }
     int32_t& campaign_money() override { return ref<int32_t>(0x57c254); }
-    uint32_t company_colour(int32_t number) override { return ref<uint32_t>(0x563874 + u(number) * 4); }
+    uint32_t company_colour(int32_t number) override { return sim::kCompanyColours[number]; }
     void show_labels(sim::Game& g) override { on(g, 0x48cb30); }
 
     // The original's file stream: its virtual base is behind an offset
@@ -197,6 +196,7 @@ struct Start final : sim::GameStartPorts {
     void show_loading() override { g_program.show_loading(true); }
     bool wait_in_game() override { return game::wait_in_game(); }
     sim::Point& drag_distance() override { return ref<sim::Point>(0x57c660); }
+    bool is_key_down(int32_t key) override { return system(0x55c258, {u(key)}) & 0x8000; }
     void wake_up() override { system(0x55c094, {ref<uint32_t>(kWakesLoop)}); }
     void end_program() override { sim::gui::ports().end_program(); }
     void change_scene(sim::Game& g) override { on(g, 0x485bb0); }
@@ -209,8 +209,8 @@ struct Start final : sim::GameStartPorts {
     void move_view(sim::Game& g, sim::Map& m, int32_t x, int32_t y) override { on(g, 0x48b8a0, {at(&m), u(x), u(y)}); }
 
     const char* text(Text t) override {
-        constexpr addr kTexts[] = {kSpace, 0x5827e8, 0x581678, 0x581798, 0x582d68};
-        return ptr<char>(ref<addr>(kTexts[size_t(t)]));
+        constexpr int32_t kTexts[] = {16, 1695, 1649, 1702, 146};
+        return sim::texts()[kTexts[size_t(t)]];
     }
     void tell_end(sim::Game& g, const char* title, const char* text) override { on(g, 0x48d420, {at(title), at(text)}); }
     void show_pause(sim::Game& g, const char* title, const char* text) override { on(g, 0x48d4c0, {at(title), at(text)}); }
@@ -228,8 +228,7 @@ struct Start final : sim::GameStartPorts {
     }
     int32_t announce_mission(sim::Missions&) override {
         constexpr uint32_t kStatement = 33, kNone = uint32_t(-1);
-        constexpr addr kNewMission = 0x580d60;
-        return int32_t(call(0x54aa10, {at(&game_slot()->messages()), kStatement, uint32_t(sim::MessageKind::Mission), kNone, kNone, 0, ref<addr>(kNewMission), ref<addr>(kSpace)}));
+        return int32_t(call(0x54aa10, {at(&game_slot()->messages()), kStatement, uint32_t(sim::MessageKind::Mission), kNone, kNone, 0, phrase(51), phrase(16)}));
     }
     void finish_mission(sim::Missions& m) override { thiscall(0x502f10, at(&m), {u(-1), u(-1), 0}); }
     bool ask_about_key(Window& w, int32_t key) override {
@@ -297,6 +296,8 @@ constexpr Replacement kFunctions[] = {
     native<sim::write_options>(0x406cd0, "write options", {0x6a, 0xff, 0x68, 0x78, 0x7d}),
     {0x406d70, "show notice", {0xb8, 0x04, 0x10, 0x00, 0x00}, show_notice, 0, true},
     {kStepGame, "step of the game", {0x8b, 0x0d, 0x70, 0xc6, 0x57}, [](Call& c) { sim::step_game(); c.r.eax = 1; }, 0, true},
+    {kDrawGame, "draw the map", {0x8b, 0x44, 0x24, 0x04, 0x8b}, [](Call& c) { c.r.eax = thiscall(kDrawMap, ref<addr>(kGame), {c.args[0]}); }, 0, true}, // src/game hooks both
+    {kDrawMap, "draw the map of the game", {0x55, 0x8b, 0xec, 0x83, 0xe4}, [](Call& c) { sim::draw_map_picture(game(c)); c.r.eax = 1; }, 4, true},
     {0x4811b0, "create game", {0x6a, 0xff, 0x68, 0xa6, 0x81}, [](Call& c) { sim::create_game(game(c)); c.r.eax = c.r.ecx; }, 4, true},
     {0x4817a0, "delete game", {0x56, 0x8b, 0xf1, 0xe8, 0x78}, [](Call& c) {
         sim::destroy_game(game(c));

@@ -273,6 +273,7 @@ TEST_P(GameTest, SavedGame) {
         const auto compare_loading = [&](const std::vector<Step>& steps, const std::function<void()>& prepare) {
             CompareOptions options = kRatesMenus;
             options.unset.emplace();
+            options.ignore.emplace_back(stage, 4);      // the name of the damaged part: ours are other words at another place
             test.compare(steps, prepare, options);
         };
         compare_loading({save, names, load}, replace_progress);

@@ -27,8 +27,8 @@ struct Shared { // between this process and the copies
     uint32_t result[2];
     Comparison::Outcome outcome;
     size_t different_bytes, shown, unset_fields;
-    bool hangs;                         // a copy; its report is not one of a crash
     char crash[1024];
+    bool hung;                                              // the crash is the end that we made to a copy that hung
     struct { guest::addr at; uint32_t original, native; char where[64]; } list[kKept];
 };
 
@@ -106,7 +106,7 @@ bool finished(Shared& s, int which, pid_t pid, int timeout_ms) {
         if (waitpid(pid, nullptr, WNOHANG) == pid) return false;
     }
     if (!state) {                                           // hangs: the crash report says where
-        s.hangs = true;
+        s.hung = true;
         kill(pid, SIGSEGV);
         for (int i = 0; i < 1000 && !state; ++i) usleep(500);
     }
@@ -211,6 +211,8 @@ void judge(Shared& s, const std::function<uint32_t()>& original, const std::func
     run_both(s, original, native, ignore, o.timeout_ms);
 }
 std::function<void()> g_work;
+constexpr size_t kJump = 5;
+std::map<guest::addr, std::array<uint8_t, kJump>> g_recorders;
 } // namespace
 
 std::ostream& operator<<(std::ostream& out, const Comparison& c) {
@@ -234,7 +236,7 @@ Comparison compare(const std::function<uint32_t()>& original, const std::functio
         if (judge_pid == 0) { judge(*s, original, native, now); _exit(0); }
         waitpid(judge_pid, nullptr, 0);
         c.outcome = s->outcome;
-        if (c.outcome == Comparison::Outcome::Equal || c.outcome == Comparison::Outcome::Different || (*s->crash && !s->hangs)) break;
+        if (c.outcome == Comparison::Outcome::Equal || c.outcome == Comparison::Outcome::Different || (*s->crash && !s->hung)) break;
     }
     c.original_result = s->result[0]; c.native_result = s->result[1]; c.different_bytes = s->different_bytes; c.unset_fields = s->unset_fields;
     c.crash = s->crash;
@@ -276,7 +278,9 @@ void Compare::replace(guest::addr function, guest::Handler handler, uint32_t arg
     const uint32_t distance = guest::make_thunk("test", handler, arg_bytes) - (function + 5);
     guest::ref<uint8_t>(function) = 0xe9;
     std::memcpy(guest::ptr<uint8_t>(function + 1), &distance, 4);
+    std::memcpy(g_recorders[function].data(), guest::ptr(function), kJump);
 }
+void put_recorders_back() { for (const auto& [function, jump] : g_recorders) std::memcpy(guest::ptr(function), jump.data(), kJump); }
 } // namespace pc2::live
 
 int main(int argc, char** argv) {

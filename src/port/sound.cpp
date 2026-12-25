@@ -4,6 +4,7 @@
 #include "formats/archive.h"
 #include "port/port.h"
 #include "port/replacement.h"
+#include "sim/texts.h"
 #include "win32/internal.h"
 #include <sys/mman.h>
 #include <unistd.h>
@@ -11,7 +12,7 @@
 namespace pc2::port {
 using namespace guest;
 namespace {
-constexpr addr kOptions = 0x575090, kLanguage = 0x582530, kTimeGetTime = 0x55c294;
+constexpr addr kOptions = 0x575090, kTimeGetTime = 0x55c294;
 
 formats::Bytes find_sound(std::string_view name) {
     static const std::optional<formats::Archive> archive = [] {
@@ -36,7 +37,7 @@ struct Ports final : sim::SoundPorts {
         return player;
     }
     sim::SoundOptions& options() override { return ref<sim::SoundOptions>(kOptions); }
-    const char* language() override { return ptr<char>(ref<addr>(kLanguage)); }
+    const char* language() override { return sim::texts()[0]; }
     uint32_t time_ms() override { return call(ref<addr>(kTimeGetTime)); }
 } g_ports;
 
@@ -89,8 +90,9 @@ constexpr Replacement kFunctions[] = {
 
 sim::SoundPorts& sound_ports() { return g_ports; }
 std::span<const Replacement> sound_functions() { return kFunctions; }
+void connect_sound() { sim::set_sound_ports(g_ports); }
 void install_sound() {
-    sim::set_sound_ports(g_ports);
+    connect_sound();
     install(kFunctions);
 }
 } // namespace pc2::port

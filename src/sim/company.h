@@ -22,6 +22,8 @@ struct Henchman {
 };
 enum class Trait : int32_t { Success, Strength, Health };               // what training improves, percent
 
+// Of the companies in a game, as the player chooses them; red, green, blue from the lowest byte.
+inline constexpr uint32_t kCompanyColours[] = {0xc8, 0xedff, 0xff0000, 0xa600, 0xcd00cd, 0xe7e700, 0x65ff, 0x7da300};
 struct Company : Object {
     static constexpr uint32_t kBytes = 0x1f0;
     static constexpr double kMostMoney = 999'999'999.0;
@@ -42,6 +44,7 @@ struct Company : Object {
     int32_t& annoyances() { return field<int32_t>(0x70); }              // crimes; own ones unless it says otherwise
     int32_t& attacks() { return field<int32_t>(0x74); }
     int32_t& fights() { return field<int32_t>(0x78); }                  // this and the next ones count since the start of the game
+    int32_t& police_calls() { return field<int32_t>(0x7c); }            // against criminals
     int32_t& gangsters_lost() { return field<int32_t>(0x80); }
     int32_t& gangsters_arrested() { return field<int32_t>(0x84); }
     int32_t& bombs_set() { return field<int32_t>(0x88); }
@@ -68,6 +71,7 @@ struct Company : Object {
     Ptr<Building>& headquarters() { return field<Ptr<Building>>(0x1d8); }
     uint32_t& colour() { return field<uint32_t>(0x1dc); }
     int32_t& logo() { return field<int32_t>(0x1e0); }
+    int32_t& shows_ranges() { return field<int32_t>(0x1e4); }           // how far the advertising of the branches reaches, on the map
     int32_t& hours_in_debt() { return field<int32_t>(0x1e8); }
 
     static constexpr uint16_t kInventsRecipes = 0x10, kChoosesMenu = 0x20;

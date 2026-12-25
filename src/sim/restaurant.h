@@ -401,7 +401,6 @@ public:
     // Pizzas, companies, cities
     virtual double accepted_price(City&, int type) = 0;
     virtual double empty_stock(Stock&, Company&) = 0;       // returns what the ingredients were worth
-    virtual List* find_rivals(City&, Building&) = 0;
 
     // Maps and furniture
     virtual void draw_floor_plan(Map&, FloorPlan&) = 0;         // the plan has to be empty
@@ -419,7 +418,6 @@ public:
     // People
     virtual bool covers(Sprite&, int x, int y) = 0;             // a point of its canvas
     virtual Hit& picked() = 0;
-    virtual void delete_person(Person&) = 0;
 
     // Computer players, who also furnish for the user
     virtual void plan_while_closed(Restaurant&) = 0;

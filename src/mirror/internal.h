@@ -92,7 +92,6 @@ struct IsoBatch {
 };
 
 // ---- raster.cpp: the game's blitters at original size ----------------------------------------------
-void set_blend_table(const int* guest_table);   // 16 rows of 64, 0x584518
 void decode(Image&);                            // fills px, level, hash; releases bytes
 struct View { uint16_t* px; int w, h, pitch; };
 void draw_image(const View&, const Image&, int x, int y, Box clip);

@@ -1,12 +1,11 @@
 #include "port/windows.h"
 #include <algorithm>
 #include <array>
-#include <string>
 #include <utility>
-#include <vector>
 #include "game/internal.h"
 #include "port/internal.h"
 #include "port/port.h"
+#include "port/program_content.h"
 #include "sim/city.h"
 #include "sim/game.h"
 #include "sim/gui_menu.h"
@@ -141,7 +140,6 @@ constexpr WindowFunction kFunctions[] = {
 };
 static_assert(std::size(kFunctions) == sim::kWindows);
 
-std::vector<std::string> g_placeholders;
 constexpr const char* kFonts[] = {"VERDANA7.fnt", "VERDANA8.fnt", "VERDANA10.fnt", "VEDANA11.fnt", "VEDANA12.fnt", "VERDANA14.fnt", "VERDANA16.fnt",
                                   "TIMES14.fnt", "TIMESFONT.fnt"};
 
@@ -149,7 +147,7 @@ const char* words(const sim::Words& w) {
     switch (w.kind) {
     case sim::Words::Kind::Fixed: break;
     case sim::Words::Kind::Phrase: return sim::texts()[w.number];
-    case sim::Words::Kind::Placeholder: return g_placeholders.at(size_t(w.number)).c_str();
+    case sim::Words::Kind::Placeholder: return placeholder(size_t(w.number));
     }
     return w.fixed;
 }
@@ -210,12 +208,11 @@ addr build_window(Window w, uint32_t& number) {
     Toolkit toolkit;
     return sim::build(w, toolkit, number, town_of(w)) ? to_guest(toolkit.window) : 0;
 }
-void set_placeholders(std::vector<std::string> texts) { g_placeholders = std::move(texts); }
 void install_windows() {
     // The compiler scheduled the first instructions in three ways: make room on the stack, load the menu system, load the number of the mission.
     constexpr std::array<uint8_t, 5> kBeginnings[] = {{0x83, 0xec, 0x10, 0x8b, 0x0d}, {0x8b, 0x0d, 0xe0, 0xc5, 0x57}, {0xa1, 0x40, 0xbb, 0x57, 0x00}};
     const auto install = [&](addr builder, Handler handler) {
-        const auto* const b = std::ranges::find(kBeginnings, ref<uint8_t>(builder), [](const auto& bytes) { return bytes[0]; });
+        const auto* const b = std::ranges::find(kBeginnings, has_program() ? ref<uint8_t>(builder) : 0, [](const auto& bytes) { return bytes[0]; });
         replace(builder, "build window", b == std::end(kBeginnings) ? kBeginnings[0] : *b, handler, 0);
     };
     [&]<size_t... I>(std::index_sequence<I...>) { (install(kFunctions[I].builder, build<I>), ...); }(std::make_index_sequence<std::size(kFunctions)>{});

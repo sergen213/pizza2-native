@@ -148,24 +148,38 @@ TEST(InstallerOutput, ParsesProgress) {
 }
 
 // ---- inspection ----------------------------------------------------------------------------------------------
-// The words that are only in the program: read from it as long as it is there, and then from our copy.
-TEST_F(Installer, TextsOfTheProgramOutliveIt) {
-    const fs::path game = dir / "game";
-    std::string program(0x170000, '\0');
+// What is only in the program: read from it as long as it is there, and then from our copy.
+TEST_F(Installer, ContentOfTheProgramOutlivesIt) {
+    const fs::path game = dir / "game", old = paths.data / "program-texts.ldf";
+    std::string program(0x180000, '\0');
     for (size_t i = 0; i < program.size(); ++i) if (i % 8 != 7) program[i] = char('a' + i / 8 % 26);
+    constexpr size_t kArchive = 0x178940, kFurniture = 0x16d160;
+    program.replace(kArchive, 20, "ResourceFile-ID-7654");
+    program.replace(kFurniture + kProgramFurnitureBytes - 4, 4, std::string("\x0c\0\0\0", 4));
     put(game / "FastFood2.EXE", program);
-    const auto texts = program_texts(paths, game);
-    ASSERT_EQ(texts.size(), size_t(kProgramTexts));
-    EXPECT_EQ(texts[0], program.substr(0x163e7c, 0x163e7f - 0x163e7c));
-    put(paths.program_texts(), "damaged");
-    EXPECT_EQ(program_texts(paths, game), texts);       // and repairs the copy
+    put(old, "from an earlier version");
+    const auto content = program_content(paths, game);
+    ASSERT_TRUE(content);
+    ASSERT_EQ(content->texts.size(), kProgramTexts);
+    EXPECT_EQ(content->texts[0], program.substr(0x163e7c, 0x163e7f - 0x163e7c));
+    EXPECT_EQ(content->archive, program.substr(kArchive, kProgramArchiveBytes));
+    EXPECT_EQ(content->furniture, program.substr(kFurniture, kProgramFurnitureBytes));
+    EXPECT_FALSE(fs::exists(old));
+    const auto same = [&] {
+        const auto c = program_content(paths, game);
+        return c && c->texts == content->texts && c->archive == content->archive && c->furniture == content->furniture;
+    };
+    put(paths.program_content(), "damaged");
+    EXPECT_TRUE(same());                                // and repairs the copy
     fs::remove(game / "FastFood2.EXE");
-    EXPECT_EQ(program_texts(paths, game), texts);
-    std::string copy = get(paths.program_texts());
-    put(paths.program_texts(), copy.substr(0, copy.size() - 1));
-    EXPECT_TRUE(program_texts(paths, game).empty());    // cut off
+    EXPECT_TRUE(same());
+    const std::string copy = get(paths.program_content());
+    put(paths.program_content(), copy.substr(0, copy.size() - 1));
+    EXPECT_FALSE(program_content(paths, game));         // cut off
+    put(paths.program_content(), copy + "x");
+    EXPECT_FALSE(program_content(paths, game));
     put(game / "fastfood2.exe", "too short");
-    EXPECT_TRUE(program_texts(paths, game).empty());
+    EXPECT_FALSE(program_content(paths, game));
 }
 TEST_F(Installer, InspectReportsContents) {
     std::string version;

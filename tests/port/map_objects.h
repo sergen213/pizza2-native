@@ -72,6 +72,7 @@ inline void expect_same(const std::string& what, const std::function<uint32_t()>
         o.ignore.emplace_back(p->scratch(), p->kScratchBytes);  // the original has these things on its stack
         o.ignore.emplace_back(p->stream_buffer(), 1u << 16);
     }
+    o.ignore.emplace_back(0x58073c, 16);                        // the original also stores the limits of the view here, where nobody reads them
     // Other threads of the game still draw. The copies begin with all locks in the hands of this thread, so nobody is missing who has to
     // give one back.
     std::vector<sim::Lock*> locks{&ref<sim::Lock>(0x5842a0), &ref<sim::Lock>(0x584248), &sim::host().list_lock()};

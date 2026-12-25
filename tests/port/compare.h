@@ -56,4 +56,5 @@ protected:
     static void on_guest(const std::function<void()>&);  // on a new guest thread; returns when it is done
     static void replace(guest::addr function, guest::Handler, uint32_t arg_bytes); // for recorders; the original is gone
 };
+void put_recorders_back();                          // after native functions were installed over them
 } // namespace pc2::live

@@ -18,9 +18,8 @@
 namespace pc2::guest {
 extern "C" { __attribute__((visibility("hidden"))) extern uint32_t pc2_has_fsgsbase; }
 namespace {
-struct ThunkInfo { const char* name; Handler handler; uint32_t arg_bytes; };
 constexpr uint32_t kMaxThunks = 16384;
-std::array<ThunkInfo, kMaxThunks> g_thunks;
+std::array<Thunk, kMaxThunks> g_thunks;
 std::atomic<uint32_t> g_thunk_count{0};
 addr g_tramp_thunk = 0, g_return_stub = 0;
 thread_local Thread* t_thread = nullptr;
@@ -59,6 +58,8 @@ addr make_long_trampoline(void (*fn)()) { // 64-bit: movabs r11, fn; jmp r11
 }
 
 bool attach(Thread* t) {
+    syscall(SYS_arch_prctl, ARCH_GET_FS, &t->host_fs);
+    if (!has_program()) return (t->stack_base = alloc_pages(t->stack_size)) != 0;
     t->teb = alloc_pages(0x10000);
     t->stack_base = alloc_pages(t->stack_size);
     if (!t->teb || !t->stack_base) return false;
@@ -85,16 +86,18 @@ bool attach(Thread* t) {
     ref<uint32_t>(teb + 0x2c) = teb + 0x1000;
     ref<uint32_t>(teb + 0x30) = g_peb;
     ref<uint64_t>(teb + kTebThread) = uint64_t(reinterpret_cast<uintptr_t>(t));
-    syscall(SYS_arch_prctl, ARCH_GET_FS, &t->host_fs);
     if (!pc2_has_fsgsbase) return true;
     // Load the selector once so its limit and type are valid; afterwards only the base is switched.
     asm volatile("mov %0, %%fs\n wrfsbase %1" : : "r"(t->selector), "r"(t->host_fs));
     return true;
 }
 void detach(Thread* t) {
-    asm volatile("mov %0, %%fs" : : "r"(0));
-    syscall(SYS_arch_prctl, ARCH_SET_FS, t->host_fs);
-    { std::lock_guard lock(g_ldt_mutex); g_ldt_free.push_back(int(t->selector >> 3)); }
+    if (has_program()) {
+        asm volatile("mov %0, %%fs" : : "r"(0));
+        syscall(SYS_arch_prctl, ARCH_SET_FS, t->host_fs);
+        std::lock_guard lock(g_ldt_mutex);
+        g_ldt_free.push_back(int(t->selector >> 3));
+    }
     if (t->stack_base) free_pages(t->stack_base, t->stack_size);
     if (t->teb) free_pages(addr(t->teb), 0x10000);
     if (t->altstack) {
@@ -102,6 +105,12 @@ void detach(Thread* t) {
         sigaltstack(&off, nullptr);
         std::free(t->altstack);
     }
+}
+
+void run_native(Thread* t) {
+    jmp_buf end;
+    t->end = &end;
+    if (!_setjmp(end)) t->exit_code = thiscall(t->entry, 0, {t->param});
 }
 
 struct StartArgs { Thread* thread; ThreadObject* object; std::vector<std::pair<addr, addr>> dlls; };
@@ -115,18 +124,21 @@ void* thread_main(void* arg) {
     if (!ok) request_exit(3);
     if (ok) {
         start->object->wait_resumed();
-        for (auto [base, entry] : start->dlls) call(entry, {base, 1, 1});
-        Regs r{};
-        r.eip = t->entry;
-        r.esp = t->stack_base + t->stack_size - 64;
-        ref<uint32_t>(r.esp) = return_stub();
-        ref<uint32_t>(r.esp + 4) = t->param;
-        r.eflags = 0x202;
-        // exit_thread() resumes right after this call with t->exit_code already set.
-        t->base_rsp = 0;
-        r.ecx = 0x5eed;
-        pc2_enter(t, &r);
-        if (!t->base_rsp || r.ecx != 0) t->exit_code = r.eax;
+        if (!has_program()) run_native(t);
+        else {
+            for (auto [base, entry] : start->dlls) call(entry, {base, 1, 1});
+            Regs r{};
+            r.eip = t->entry;
+            r.esp = t->stack_base + t->stack_size - 64;
+            ref<uint32_t>(r.esp) = return_stub();
+            ref<uint32_t>(r.esp + 4) = t->param;
+            r.eflags = 0x202;
+            // exit_thread() resumes right after this call with t->exit_code already set.
+            t->base_rsp = 0;
+            r.ecx = 0x5eed;
+            pc2_enter(t, &r);
+            if (!t->base_rsp || r.ecx != 0) t->exit_code = r.eax;
+        }
     }
     if (t->is_main) request_exit(t->exit_code);
     start->object->finish(t->exit_code);
@@ -137,6 +149,7 @@ void* thread_main(void* arg) {
     return nullptr;
 }
 
+} // namespace
 uint32_t spawn(addr entry, addr param, uint32_t stack, bool suspended, uint32_t* id, bool is_main, std::vector<std::pair<addr, addr>> dlls) {
     if (!init_memory()) return 0;
     init_thunks();
@@ -160,6 +173,7 @@ uint32_t spawn(addr entry, addr param, uint32_t stack, bool suspended, uint32_t*
     if (rc) { log::error(log::Cat::Compat, "cannot start guest thread: {}", std::strerror(rc)); handles().close(handle); return 0; }
     return handle;
 }
+namespace {
 
 // ---- faults ------------------------------------------------------------------------------------------
 constexpr size_t kAltSize = 64 * 1024;
@@ -181,6 +195,8 @@ __attribute__((no_stack_protector, no_sanitize("address"))) void on_signal(int s
         esp = addr(g[REG_RSP]);
         report += std::format("  eip {}\n  eax {:08x} ebx {:08x} ecx {:08x} edx {:08x} esi {:08x} edi {:08x} ebp {:08x} esp {:08x}\n", describe(addr(g[REG_RIP])),
             uint32_t(g[REG_RAX]), uint32_t(g[REG_RBX]), uint32_t(g[REG_RCX]), uint32_t(g[REG_RDX]), uint32_t(g[REG_RSI]), uint32_t(g[REG_RDI]), uint32_t(g[REG_RBP]), esp);
+    } else if (!has_program()) {
+        report += describe_calls(t->native_call);
     } else if (t->host_rsp) {
         const Regs& r = *reinterpret_cast<const Regs*>(t->host_rsp - 48);
         esp = r.esp;
@@ -200,7 +216,7 @@ __attribute__((no_stack_protector, no_sanitize("address"))) void on_signal(int s
     }
     log::error(log::Cat::Compat, "guest process fault: {}", report);
     if (g_crash_hook) g_crash_hook(report.c_str());
-    if (cs == 0x23) { // stop this guest thread, keep the host alive to show the message and exit cleanly
+    if (cs == 0x23 || !has_program()) { // stop this guest thread, keep the host alive to show the message and exit cleanly
         g_exit_code = 0xc0000005;
         g_exited = true;
         sigset_t none; sigemptyset(&none);
@@ -266,8 +282,10 @@ addr make_thunk(const char* name, Handler h, uint32_t arg_bytes) {
     return a;
 }
 
+const Thunk& thunk_at(addr thunk) { return g_thunks[ref<uint32_t>(thunk + 1)]; }
+
 extern "C" uint32_t pc2_dispatch(Thread* t, Regs* r, uint32_t index) {
-    const ThunkInfo& info = g_thunks[index];
+    const Thunk& info = g_thunks[index];
     t->last_call = info.name;
     if (g_exited.load(std::memory_order_relaxed)) { // the process is going away; stop at the next host call
         t->exit_code = g_exit_code;
@@ -288,10 +306,11 @@ Thread* current() { return t_thread; }
 bool on_guest_thread() { return t_thread != nullptr; }
 addr caller_address() { return t_thread && t_thread->host_rsp ? reinterpret_cast<const Regs*>(t_thread->host_rsp - 48)->eip : 0; }
 uint32_t current_thread_id() { return t_thread ? t_thread->id : 0; }
-uint32_t last_error() { return t_thread ? ref<uint32_t>(addr(t_thread->teb) + 0x34) : t_host_error; }
-void set_last_error(uint32_t e) { (t_thread ? ref<uint32_t>(addr(t_thread->teb) + 0x34) : t_host_error) = e; }
+uint32_t last_error() { return t_thread && t_thread->teb ? ref<uint32_t>(addr(t_thread->teb) + 0x34) : t_host_error; }
+void set_last_error(uint32_t e) { (t_thread && t_thread->teb ? ref<uint32_t>(addr(t_thread->teb) + 0x34) : t_host_error) = e; }
 
-uint32_t thiscall(addr fn, uint32_t ecx, std::initializer_list<uint32_t> args) {
+uint32_t thiscall(addr fn, uint32_t ecx, std::initializer_list<uint32_t> args, const std::source_location& from) {
+    if (!has_program()) return call_native(fn, ecx, args, from);
     Thread* t = t_thread;
     Regs r{};
     // Below the interrupted guest frame, or at the top of a stack that has not run yet.
@@ -306,13 +325,14 @@ uint32_t thiscall(addr fn, uint32_t ecx, std::initializer_list<uint32_t> args) {
     pc2_enter(t, &r);
     return r.eax;
 }
-uint32_t call(addr fn, std::initializer_list<uint32_t> args) { return thiscall(fn, 0, args); }
+uint32_t call(addr fn, std::initializer_list<uint32_t> args, const std::source_location& from) { return thiscall(fn, 0, args, from); }
 
 uint32_t create_thread(addr entry, addr param, uint32_t stack, bool suspended, uint32_t* id) { return spawn(entry, param, stack, suspended, id, false, {}); }
 
 void exit_thread(uint32_t code) {
     Thread* t = t_thread;
     t->exit_code = code;
+    if (t->end) longjmp(*t->end, 1);
     // The outermost host_rsp is found by following the chain pc2_enter pushed (saved value 16 bytes above).
     uint64_t rsp = t->host_rsp;
     while (const uint64_t outer = *reinterpret_cast<const uint64_t*>(rsp + 16)) rsp = outer;

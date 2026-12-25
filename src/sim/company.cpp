@@ -101,8 +101,8 @@ void Company::start_campaign() {
 
 Player* Company::leader() { return game().player(player()).get(); }
 int32_t Company::colour_index() {
-    constexpr uint32_t kColours[] = {0xc8, 0xedff, 0xff0000, 0xa600, 0xcd00cd, 0xe7e700, 0x65ff};   // red, green, blue from the lowest byte
-    return int32_t(std::find(std::begin(kColours), std::end(kColours), colour()) - std::begin(kColours));
+    constexpr auto* kUnknown = std::end(kCompanyColours) - 1;           // the last one counts as unknown, too
+    return int32_t(std::find(std::begin(kCompanyColours), kUnknown, colour()) - std::begin(kCompanyColours));
 }
 int32_t Company::level() { return headquarters() ? game().played_city().headquarters_level()[number()] : 0; }
 void Company::lose_official_favour() {

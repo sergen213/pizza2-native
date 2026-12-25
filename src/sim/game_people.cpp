@@ -5,9 +5,11 @@
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/game.h"
+#include "sim/gui_window.h"
 #include "sim/new_list.h"
 #include "sim/original_sort.h"
 #include "sim/random.h"
+#include "sim/window_events.h"
 #include "sim/window_ports.h"
 
 namespace pc2::sim {
@@ -27,6 +29,20 @@ void travel(Game& g, Person& p) {
 }
 } // namespace
 
+void remove_person(Game& g, Person& p) {
+    if (g.shown_person().get() == &p) {
+        constexpr int32_t kPersonIsGone = 124;
+        g.main_window()->notify(answer(kPersonIsGone), gui::Note::Answer);
+        g.shown_person() = nullptr;
+        g.person_was_chosen() = 1;
+    }
+    p.redraw();
+    p.role() = Role::Resident;
+    p.set_state(State::Travelling);
+    p.hidden() = 1;
+    p.inside() = 0;
+    p.remove_figure();
+}
 int32_t add_person(Game& g, Person& p) {
     p.id() = g.people().add(&p);
     switch (p.role()) {

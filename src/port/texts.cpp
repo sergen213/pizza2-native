@@ -53,7 +53,7 @@ void publish_lists() {
 }
 void load_texts() {
     sim::texts().load(ref<sim::Archives>(ref<addr>(kArchives)));
-    publish_phrases();
+    if (has_program()) publish_phrases();
     publish_lists();
     call(kAtExit, {kFreeTexts});
 }

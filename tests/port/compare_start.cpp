@@ -56,10 +56,12 @@ protected:
         replace(0x523e20, [](Call& c) { c.r.eax = 1; }, 0);
         replace(0x542b50, [](Call& c) { g_record.add("open"); ref<addr>(c.args[2]) = original_engine(); c.r.eax = 0; }, 0);
     }
+    // Only what native code calls by its address, too. The missions (0x502ce0, 0x502f10) are called directly by the hour of a player, so both
+    // sides run them; their letters go through 0x54aa10.
     static void silence_game() {
         silence<0x48d420, 2>(); silence<0x48d4c0, 2>(); silence<0x48bb70, 1>(); silence<0x48bda0, 0>();
         silence<0x48c160, 1>(); silence<0x48a4c0, 1>(); silence<0x48bae0, 0>(); silence<0x482b30, 0>(); silence<0x4a21a0, 0, false>();
-        silence<0x502f10, 3>(); silence<0x502ce0, 7>(); silence<0x54aa10, 6, false>(); silence<0x489bc0, 2>();
+        silence<0x54aa10, 8, false>(); silence<0x489bc0, 2>();
         silence<0x4a9320, 2, false>(); silence<0x48b8a0, 3>(); silence<0x48b570, 0>();
         replace(0x489180, [](Call& c) { note<0x489180, 6>(c); c.r.eax = can_place; }, 24);
     }

@@ -16,7 +16,16 @@ void main_menu_pass();
 bool wait_in_main_menu();
 bool wait_in_game();
 bool plays_opening();                      // the films at the start
+// Instead of a room that is being built or torn down; the wide view has another place for it. Everything that draws it calls this.
+void draw_building_site(guest::addr picture, guest::addr surface, int y);
 int extra_pizza_width();                  // of the pizza editor in the wide view; widescreen.cpp
+// The wide view draws some pictures in its own way. Everything that draws such a picture calls these; in the narrow view they only draw.
+void draw_window_skin(guest::addr sprite, guest::addr surface, int x, int y);          // behind a window
+void draw_window_picture(guest::addr picture, guest::addr surface, int x, int y);      // the same for a picture of the whole screen
+void draw_element_picture(guest::addr sprite, guest::addr surface, int x, int y);      // of a button, a bar, ...
+void draw_room_ground(guest::addr sprite, guest::addr surface, guest::addr changed_area, int x, int y, uint32_t light);
+int decoration_chance();                  // of 10,000: that an animated decoration of a map starts when it is drawn
+bool merges_only_moves();                 // the input queue keeps every click
 void install_input();                     // part of install_timing()
 
 // ---- measurements and test switches ----

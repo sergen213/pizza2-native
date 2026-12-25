@@ -34,6 +34,8 @@ int32_t count_unemployed(Game&, Role);
 Person* find_unemployed(Game&, Role);
 int32_t satisfaction(Game&, int32_t guest_group, int32_t quality);     // with a recipe or with fresh goods, percent
 double accepted_price(City&, int32_t kind);             // by guests with the income of this city. kind: of what is sold
+double floor_price(int32_t floor);                      // of a room, by number of the floor, 0 to 3; others are free
+double wall_price(int32_t walls);
 double empty_stock(Game&, Stock&, Company&);            // returns what it was worth, with the ingredients of the menu
 int32_t share_of_sales(Game&, int32_t company);         // percent
 bool has_rival_in_contest(Game&);

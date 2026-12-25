@@ -9,8 +9,11 @@
 #include "sim/city.h"
 #include "sim/clock.h"
 #include "sim/company.h"
+#include "sim/figure.h"
 #include "sim/furniture.h"
 #include "sim/map.h"
+#include "sim/map_picture.h"
+#include "sim/screen.h"
 #include "sim/messages.h"
 #include "sim/missions.h"
 #include "sim/new_list.h"
@@ -394,7 +397,15 @@ TEST_F(ViewPages, ChangesOfTheView) {
 // The window of a restaurant with everything that can happen in it.
 class RestaurantWindow : public ViewPages {
 protected:
+    // In every copy, after the native functions are in place: they would cover these.
+    static void only_records() {
+        replace(0x488de0, record_arguments<1>, 4);      // changes the map that is shown
+        replace(0x4a9320, record_arguments<2>, 0);
+        replace(0x4c2ed0, record_arguments<1>, 0);
+        replace(0x4c3000, record_arguments<1>, 0);
+    }
     static void open() {
+        only_records();
         sim::Game& g = sim::game();
         g.view() = 4;
         method(0x48cbb0);
@@ -413,19 +424,9 @@ protected:
         guest::call(0x48e800, {w});
         method(0x488a10, 0);
     }
-    static void only_records() {
-        on_guest([] {
-            replace(0x4894d0, record_arguments<4>, 16);     // the map and the mouse
-            replace(0x488de0, record_arguments<1>, 4);      // changes the map that is shown
-            replace(0x4a9320, record_arguments<2>, 0);
-            replace(0x4c2ed0, record_arguments<1>, 0);
-            replace(0x4c3000, record_arguments<1>, 0);
-        });
-    }
 };
 TEST_F(RestaurantWindow, Buttons) {
     start(kSaves[0]);
-    only_records();
     same("buttons", [] {
         sim::Game& g = sim::game();
         open();
@@ -460,7 +461,6 @@ TEST_F(RestaurantWindow, Buttons) {
 }
 TEST_F(RestaurantWindow, Answers) {
     start(kSaves[0]);
-    only_records();
     for (const int32_t answer : {2, 9, 13, 54, 81, 102, 119, 120, 121, 124, 130, 137, 140, 143, 154, 155}) same(std::format("answer {}", answer), [answer] {
         sim::Game& g = sim::game();
         open();
@@ -486,7 +486,6 @@ TEST_F(RestaurantWindow, Answers) {
 }
 TEST_F(RestaurantWindow, Mouse) {
     start(kSaves[0]);
-    only_records();
     same("mouse", [] {
         sim::Game& g = sim::game();
         open();
@@ -780,6 +779,212 @@ TEST_F(ViewPages, MapView) {
     // Saving natively leaves another freed block in the heap. That the files are equal is the matter of compare_company_game;
     // here only the times count: the answers and all variables outside the heap.
     }, {.ignore = {{guest::kArenaBase, guest::kArenaEnd - guest::kArenaBase}}});
+}
+
+// The picture that the timer draws, and the right button that drags the map.
+class MapPicture : public ViewPages {
+protected:
+    static inline uint32_t control_key;
+    struct Recorder final : sim::ScreenHost {
+        Picture picture() override { return {}; }
+        void show() override {}
+        void show(const sim::Rect&) override {}
+        void show_pointer(Pointer p) override {
+            record(0x400);
+            record(p == Pointer::None ? 0 : 0x7f00);
+        }
+    };
+    static void begin() {
+        static Recorder host;
+        sim::set_screen_host(host);
+        guest::ref<guest::addr>(0x55c094) = guest::stdcall_thunk<+[](uint32_t e) { record(e); return 1u; }>("SetEvent");
+        guest::ref<guest::addr>(0x55c258) = guest::stdcall_thunk<+[](uint32_t key) { return key == 0x11 ? control_key : 0u; }>("GetAsyncKeyState");
+        guest::ref<guest::addr>(0x55c264) = guest::stdcall_thunk<+[](uint32_t, uint32_t message, uint32_t, uint32_t cursor) { record(message); record(cursor); return 1u; }>("PostMessageA");
+        guest::ref<guest::addr>(0x55c278) = guest::stdcall_thunk<+[](uint32_t, uint32_t cursor) { return cursor; }>("LoadCursorA");
+        control_key = 0;
+        sim::Game& g = sim::game();
+        const guest::addr w = guest::call(port::window_functions()[size_t(Window::TownScreen)].builder, {words("")});
+        g.main_window() = guest::ptr<gui::Window>(w);
+        g.view() = 1;
+        g.shown_person() = nullptr;
+        method(0x4859c0, w);
+        method(0x488db0, to_guest(g.played_city().map().get()));
+        seed(5);
+        // For the place of a hidden figure the original adds what lies on its stack to the part that is drawn again.
+        for (sim::Figure* f = g.shown_map()->figures().get(); f; f = f->next().get()) f->flags() &= ~1;
+    }
+    static void look() {
+        sim::Game& g = sim::game();
+        sim::Map* const m = g.shown_map().get();
+        gui::Window& w = *g.main_window();
+        for (const int32_t v : {m->view_x(), m->view_y(), m->wanted_view_x(), m->wanted_view_y(), m->changed(), guest::ref<int32_t>(0x580a50), guest::ref<int32_t>(0x571950), guest::ref<int32_t>(0x571954),
+                                int32_t(g.drag()), g.person_was_chosen(), g.next_view(), g.page_number(4), g.last_page_number(4), w.find(8014)->visible, w.find(8015)->visible}) record(uint32_t(v));
+        record(to_guest(g.shown_restaurant().get()));
+        const auto& m2 = guest::ref<gui::MenuSystem>(menu);
+        for (const int32_t v : {m2.changed.left, m2.changed.top, m2.changed.right, m2.changed.bottom, m2.event_end}) record(uint32_t(v));
+        const auto* const canvas = w.canvas(42);
+        Hash h;
+        const guest::addr sprite = canvas->sprite.value;
+        h.add_bytes(guest::ptr(guest::ref<guest::addr>(sprite + 0x2c)), size_t(guest::ref<int32_t>(0x571958)) * size_t(guest::ref<int32_t>(0x57195c)) * 2);
+        record(h.value());
+    }
+    static void draw(uint32_t ms = 16) {
+        now += ms;
+        record(method(0x485140, 0));
+        look();
+    }
+    static void mouse(uint32_t note, int32_t x, int32_t y, int32_t dx = 0, int32_t dy = 0, int32_t id = 42) {
+        const guest::addr at = buffer + 0x1c00;
+        guest::ref<sim::MouseMove>(at) = {x, y, dx, dy};
+        method(0x4894d0, to_guest(sim::game().main_window().get()), id, note, at);
+        look();
+    }
+    // The original counts how long its pictures take, and never tells anybody. What native code knows about a drag, and the time while it moves
+    // the figures, is in variables of its own; whether they are right is seen in the pictures.
+    static CompareOptions drawing_options() {
+        return {.ignore = {{0x57c634, 1}, {0x57c654, 4}, {0x57c678, 4}, {0x57c620, 20}, {0x57c648, 12}, {0x57c690, 4}, {0x580a40, 8}, {0x580a5c, 4}}, .timeout_ms = 200'000};
+    }
+};
+TEST_F(MapPicture, HeightsAndPeople) {
+    start(kSaves[0]);
+    same("heights", [] {
+        begin();
+        sim::Game& g = sim::game();
+        for (const int32_t height : {0, 1, 2, 0, 2, 1, 0}) for (const int32_t view : {1, 4}) {
+            g.view() = view;
+            g.view_height() = height;
+            draw();
+            draw();
+            g.view_height() = 0;
+            draw();
+        }
+        for (const int32_t c : {0, 1, 2, 3, 4, 5}) if (g.company_or_none(c)) g.company_or_none(c)->shows_ranges() = 1;
+        g.shown_map()->changed() = 1;
+        draw();
+        g.paused() = !g.paused();
+        draw();
+        g.shown_map() = nullptr;
+        record(method(0x485140, 0));
+    }, drawing_options());
+    same("people", [] {
+        begin();
+        sim::Game& g = sim::game();
+        int32_t inside = 0, outside = 0;
+        for (int32_t i = 0; i < g.people().count; ++i) {
+            sim::Person& p = *g.person(i);
+            if (p.is_dead() || !p.figure() || (p.inside() ? inside : outside) > 6) continue;
+            if (p.inside() && (!p.pizzeria() || !g.restaurant(p.pizzeria()->company(), p.pizzeria()->premises()))) continue;
+            ++(p.inside() ? inside : outside);
+            for (const int32_t next : {0, 1, 4}) for (const int32_t chosen : {1, 0}) {
+                g.next_view() = next;
+                g.shown_person() = &p;
+                g.person_was_chosen() = chosen;
+                g.page_number(4) = 3 + i % 5;
+                draw();
+            }
+        }
+        record(uint32_t(inside));
+        record(uint32_t(outside));
+    }, drawing_options());
+    same("rooms", [] {
+        begin();
+        sim::Game& g = sim::game();
+        sim::Restaurant& r = *g.company(1)->restaurants().at<sim::Restaurant>(0);
+        g.shown_restaurant() = &r;
+        g.shown_building() = r.building();
+        g.view() = 4;
+        for (const uint8_t closed : {0, 1}) for (const int32_t size : {0, 2}) {
+            r.closed() = closed;
+            r.size() = size;
+            method(0x488de0, to_guest(&r));
+            record(uint32_t(bool(g.background())));
+            draw();
+            sim::Person& p = *g.person(0);
+            g.shown_person() = &p;
+            g.person_was_chosen() = 1;
+            draw();
+            g.shown_person() = nullptr;
+        }
+    }, drawing_options());
+}
+TEST_F(MapPicture, Dragging) {
+    start(kSaves[0]);
+    for (const int32_t backwards : {0, 1}) for (const uint32_t control : {0u, 0x8000u}) same(std::format("drag {} {}", backwards, control), [backwards, control] {
+        begin();
+        control_key = control;
+        guest::ref<int32_t>(0x57ba08) = backwards;
+        sim::Game& g = sim::game();
+        constexpr uint32_t kMove = 8, kPress = 9, kRelease = 10;
+        std::mt19937 random(9);
+        const auto step = [&] { return int32_t(random() % 61) - 30; };
+        for (const int32_t height : {0, 1, 2}) {
+            g.view_height() = height;
+            draw();
+            mouse(kMove, 100, 100, 5, 5);                   // nothing is held
+            mouse(kPress, 211, 97, 0, 0, 45);               // another element
+            mouse(kPress, 211, 97);
+            for (int i = 0; i < 12; ++i) {
+                mouse(i % 7 == 6 ? 7 : kMove, 300, 275, step(), step());
+                for (uint32_t k = random() % 3; k--;) draw(random() % 40);
+            }
+            draw(0);
+            now += 500;
+            mouse(kRelease, 300, 275);
+            draw();
+            for (const uint32_t ms : {50u, 199u, 200u}) for (const int32_t way : {0, 1, 2}) {    // a click without a way shows the buildings
+                mouse(kPress, 50, 60);
+                if (way) mouse(kMove, 51, 60, way, -(way / 2));
+                now += ms;
+                mouse(kRelease, 51, 60);
+                record(uint32_t(bool(g.dialog())));
+                record_state(g.dialog().get());
+                method(0x482890);
+            }
+            g.drag() = sim::Game::Drag::SmallMap;
+            mouse(kMove, 1, 1, 4, 4);
+            draw();
+            mouse(kRelease, 1, 1);
+            g.shown_map() = nullptr;
+            g.drag() = sim::Game::Drag::Map;
+            guest::thiscall(0x4894d0, to_guest(&g), {0, 42, kMove, buffer + 0x1c00});
+            g.shown_map() = g.played_city().map();
+            g.drag() = sim::Game::Drag::None;
+        }
+    }, drawing_options());
+}
+TEST_F(ViewCompare, PricesMessagesAndPeopleWhoGo) {
+    start(kSaves[0]);
+    same("prices", [] {
+        for (const guest::addr f : {0x48d020u, 0x48d070u}) for (int32_t i = -1; i < 6; ++i) record(uint32_t(int32_t(float_call(f, to_guest(&sim::game()), {uint32_t(i)}) * 8)));
+    });
+    same("messages", [] {
+        sim::Game& g = sim::game();
+        g.messages().hide(true);                                // a letter on the screen loads its picture, which native code reads in other portions
+        const guest::addr title = words("Title"), format = words("%s has %d of %s"), who = words("Somebody"), what = words("something");
+        for (int32_t i = 0; i < 14; ++i) {
+            const uint32_t building = i % 3 ? to_guest(g.played_city().buildings().at<void>(i)) : 0;
+            record(guest::call(0x48bf90, {to_guest(&g), uint32_t(i % 5 - 1), uint32_t(i % 7), uint32_t(i), uint32_t(i * 2), building, title, format, who, uint32_t(i * 100), what}));
+            auto* const last = g.messages().all().at<sim::Message>(g.messages().all().live - 1);
+            Hash h;
+            h.add_bytes(last->text, std::strlen(last->text));
+            record(h.value());
+        }
+    });
+    same("people who go", [] {
+        sim::Game& g = sim::game();
+        const guest::addr w = guest::call(port::window_functions()[size_t(Window::TownScreen)].builder, {words("")});
+        g.main_window() = guest::ptr<gui::Window>(w);
+        g.main_window()->handler = recorder;
+        for (int32_t i = 0; i < g.people().count; i += 7) {
+            sim::Person& p = *g.person(i);
+            g.shown_person() = i % 2 ? &p : g.person(1);
+            g.person_was_chosen() = 0;
+            method(0x48c860, to_guest(&p));
+            for (const int32_t v : {int32_t(p.role()), int32_t(p.state()), int32_t(p.hidden()), p.inside(), g.person_was_chosen()}) record(uint32_t(v));
+            record(to_guest(g.shown_person().get()));
+            record(to_guest(p.figure().get()));
+        }
+    });
 }
 
 // From every view to the next one, as the main loop does it. Native code reads maps and pictures without copies on the game's heap, so everything

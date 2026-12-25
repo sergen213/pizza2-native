@@ -149,6 +149,12 @@ struct City : Object {
     void show_signs(bool on, Building&, Company&);
     void show_poster(bool on, Building&, Company&);
 
+    // --- All buildings together: city_visits.cpp
+    struct PosterDistance { int32_t position, distance, unused; };          // in buildings(); on the map
+    void strike_off(Person&);                                               // from the lists of all visitors
+    void list_visitors();                                                   // after loading: tells people in which list they are, and forgets ids without a person
+    List* posters_from(Building&);                                          // of PosterDistance on the game's heap; the caller deletes everything
+
     // --- Suppliers: city_suppliers.cpp
     void create_suppliers();
     Supplier* supplier(int32_t index);
@@ -203,6 +209,7 @@ struct City : Object {
     void plan_event();
     void start_event();
     const char* event_name();
+    int32_t event_interest(int32_t group);                                  // of a group of guests: percent who will come
     void headquarters_finished(int32_t company);
     Person* add_people(int32_t count, Role, int32_t look);                  // returns the last one
     void add_applicant(Employee*);

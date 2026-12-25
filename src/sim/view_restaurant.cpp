@@ -11,6 +11,7 @@
 #include "sim/game_windows.h"
 #include "sim/goals.h"
 #include "sim/gui_menu.h"
+#include "sim/map_picture.h"
 #include "sim/messages.h"
 #include "sim/missions.h"
 #include "sim/new_list.h"
@@ -169,12 +170,12 @@ void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
         forget_person(g);
         if (g.view() == kRestaurantView) show_other_page(kInformationPage);
         break;
-    case kManagerHasChanged:
+    case kStaffHasChanged:
         if (page(g) != kManagerPage) {
             if (g.view() == kRestaurantView) mark_tabs(g);
         } else if (!g.shown_restaurant()->count_staff(1)) show_other_page(kInformationPage);
         break;
-    case kRestaurantWasRenamed: w.set_text(kName, g.shown_restaurant()->name()); break;
+    case kNameHasChanged: w.set_text(kName, g.shown_restaurant()->name()); break;
     case kRestaurantWasChosen:
         if (auto* const r = g_company->restaurants().at<Restaurant>(g.dialog_value())) {
             g_number = r->number();
@@ -264,13 +265,12 @@ void on_restaurant_event(gui::Window& w, int32_t id, gui::Note note, uint32_t va
         on_answer(g, w, id, value);
         break;
     case gui::Note::GraphicLeftPress:
-        if (id == kFloor) window_ports().drag_map(w, id, note, gui::pointer<int32_t>(value));
-        else on_floor_clicked(g, gui::pointer<int32_t>(value));
+        if (id != kFloor) on_floor_clicked(g, gui::pointer<int32_t>(value));
         break;
     case gui::Note::GraphicLeftRelease:
     case gui::Note::GraphicMove:
     case gui::Note::GraphicRightPress:
-    case gui::Note::GraphicRightRelease: window_ports().drag_map(w, id, note, gui::pointer<int32_t>(value)); break;
+    case gui::Note::GraphicRightRelease: drag_map(g, id, note, *gui::pointer<MouseMove>(value)); break;
     case gui::Note::WindowHide:
         g.messages().hide(false);
         close_tutorial(g);

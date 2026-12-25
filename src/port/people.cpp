@@ -1,6 +1,8 @@
 #include "game/internal.h"
+#include "port/guest_io.h"
 #include "port/internal.h"
 #include "port/port.h"
+#include "port/screen_parts.h"
 #include "runtime/internal.h"
 #include "sim/duties.h"
 #include "sim/fights.h"
@@ -55,8 +57,8 @@ struct Ports final : PeoplePorts {
     Person& create_gangster(Role r, int32_t city) override {
         constexpr uint32_t kPersonBytes = 0x16c;
         const addr p = thiscall(0x504610, call(0x54e221, {kPersonBytes}), {uint32_t(r), uint32_t(city), 0, 0, ~0u});
-        const addr title = r == Role::Thug ? 0x580de0 : r == Role::Gangster ? 0x580dc8 : 0x580b00;
-        thiscall(0x4030f0, ref<addr>(kNames), {0, p + 4, ref<addr>(title)});
+        const int32_t title = r == Role::Thug ? 1201 : r == Role::Gangster ? 1196 : 1206;
+        thiscall(0x4030f0, ref<addr>(kNames), {0, p + 4, phrase(title)});
         return ref<Person>(p);
     }
     float stock_price(Company* c, City& city) override { thiscall(0x4e2410, at(c), {at(&city), 0}); return float(x87_result()); }
@@ -66,14 +68,8 @@ struct Ports final : PeoplePorts {
     void play_doorbell(Restaurant* r) override { thiscall(0x548480, ref<addr>(kSound), {at(r)}); }
     void say(int speaker, int sentence) override { thiscall(0x5499f0, ref<addr>(kSound), {uint32_t(speaker), uint32_t(sentence), 1}); }
     void say(Restaurant* r, Role role, int sentence) override { thiscall(0x549970, ref<addr>(kSound), {at(r), uint32_t(role), uint32_t(sentence), 1}); }
-    void report_attack(Building& b, uint32_t what, uint32_t x, uint32_t y) {
-        constexpr uint32_t kAttacks = 7; // one message of this kind for each building
-        if (thiscall(0x48c020, g(), {kAttacks, at(&b)})) return;
-        const uint32_t message = call(0x48bf90, {g(), what, 4, x, y, at(&b), ref<addr>(0x5828a8), ref<addr>(0x582188)});
-        thiscall(0x48c040, g(), {message, kAttacks});
-    }
-    void report_ambush(Building& b) override { report_attack(b, 4, 2, 10); }
-    void report_explosion(Building& b) override { report_attack(b, 5, ~0u, ~0u); }
+    void report_ambush(Building& b) override { tell_of_attack(b, 4, 2, 10); }
+    void report_explosion(Building& b) override { tell_of_attack(b, 5, -1, -1); }
     bool notify(WindowNews n) override {
         constexpr uint32_t kRestaurantWindow = 0x25c, kCityWindow = 0x264;
         const auto send = [&](uint32_t window, uint32_t message) {

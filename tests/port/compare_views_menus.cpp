@@ -6,7 +6,9 @@
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/company.h"
+#include "sim/employee.h"
 #include "sim/furniture.h"
+#include "sim/game_end.h"
 #include "sim/gui_text.h"
 #include "sim/map.h"
 #include "sim/menu_windows.h"
@@ -66,7 +68,25 @@ protected:
         ref<addr>(0x55c094) = guest::stdcall_thunk<+[](uint32_t e) { record(e); return 1u; }>("SetEvent");
         replace(0x406d70, record_arguments<2>, 0);          // a notice, which waits for the user
         replace(0x4ce9d0, [](guest::Call& c) { record(c.args[0]); for (const char* s = guest::ptr<char>(c.args[1]); *s; ++s) record(uint32_t(*s)); }, 0);      // a film
-        replace(0x48e270, record_arguments<0>, 0);          // the record of the user: the original crashes when he is second
+        write_records(1 << 30, 1 << 30, 1 << 30);           // the original crashes when the user becomes the second
+    }
+    static addr record_name() { return text(std::format("{}.hi", sim::game().played_city().short_name()).c_str(), 0x1a00); }
+    static void write_records(int32_t first, int32_t second, int32_t third) {
+        const addr r = guest::alloc(sizeof(sim::Records));
+        for (uint32_t i = 0; i < sizeof(sim::Records); i += 4) ref<uint32_t>(r + i) = 0x41414141 + i;  // so that what lies behind a name is seen
+        auto& records = ref<sim::Records>(r);
+        const int32_t points[] = {first, second, third};
+        for (int i = 0; i < 3; ++i) {
+            std::strcpy(records.places[i].name, i == 0 ? "The first of them" : i == 1 ? "Second" : "The one behind");
+            records.places[i].points = points[i];
+        }
+        guest::call(0x4cba60, {record_name(), r});
+    }
+    static int32_t points_of_user() {
+        const addr best = guest::alloc(32);
+        std::memset(guest::ptr(best), 0, 32);
+        method(0x48d530, best);
+        return ref<sim::Score>(ref<addr>(best + 4 * uint32_t(sim::game().company(sim::game().own_company())->number()))).sums.total;
     }
     // With PC2_FIRST_STEP a failed script is run again to find the first step after which something is different.
     struct Enough {};
@@ -704,10 +724,78 @@ TEST_F(MenuCompare, Records) {
             std::memset(guest::ptr(r), 0, sizeof(sim::Records));
             record(guest::call(0x4cb950, {text(name), r}));
         }
-        for (const int32_t end : {4, 5}) {                  // the original's function that enters the user
-            game_end() = end;
-            method(0x48e270);
+    });
+    // The names and points of the best, after the user was entered. The original never frees the scores that it makes for this.
+    const CompareOptions without_heap{.ignore = {{guest::kArenaBase, guest::kArenaEnd - guest::kArenaBase}}};
+    const auto enter = [](int32_t first, int32_t second, int32_t third) {
+        const int32_t mine = points_of_user();
+        write_records(mine + first, mine + second, mine + third);
+        method(0x48e270);
+        const addr r = guest::alloc(sizeof(sim::Records));
+        record(guest::call(0x4cb950, {record_name(), r}));
+        for (uint32_t i = 0; i < sizeof(sim::Records); i += 4) record(ref<uint32_t>(r + i));
+    };
+    script("user enters the records", [&] {
+        enter(-1, -2, -3);                                  // the first
+        enter(-1, 5, 9);
+        enter(3, 2, -1);                                    // the third
+        enter(3, 0, -1);
+        enter(3, 2, 0);                                     // not at all
+        enter(3, 2, 1);
+        enter(0, 0, 0);
+    }, without_heap);
+    script("player is kept", [] {
+        sim::Game& g = sim::game();
+        for (uint32_t turn = 0; turn < 3; ++turn) {
+            sim::Player& p = *g.company(g.own_company())->leader();
+            for (uint32_t i = 0x2c; i < 0x84; i += 4) p.field<uint32_t>(i) = turn * 1000 + i;
+            p.record()->hours() = int32_t(turn) * 77;
+            g.clock().hour = uint8_t(turn * 11);
+            g.clock().shown_quarter = uint8_t(turn);
+            g.clock().year = uint16_t(1999 + turn);
+            method(0x48e0b0);
+            for (addr a = 0x57c1f8; a < 0x57c254; a += 4) record(ref<uint32_t>(a));
         }
+    });
+}
+// What the original cannot do: the user becomes the second, and there are no records of the city yet. With points this is the same crash.
+TEST_F(MenuCompare, RecordsThatTheOriginalCrashesOn) {
+    start("third-quarter.piz");
+    on_guest([] {
+        const int32_t mine = points_of_user();
+        ASSERT_GT(mine, 10);
+        const addr r = guest::alloc(sizeof(sim::Records));
+        const auto& records = ref<sim::Records>(r);
+        const std::string user = sim::game().company(sim::game().own_company())->leader()->name();
+        const auto original_crashes = [] {
+            const NoStep now;
+            const Comparison c = compare([] { method(0x48e270); return 0u; }, [] { return 0u; });
+            EXPECT_EQ(c.outcome, Comparison::Outcome::OriginalFailed) << c;
+            std::cout << c << "\n";
+        };
+        const auto enter = [&] {
+            sim::enter_record(sim::game());
+            std::memset(guest::ptr(r), 0, sizeof records);
+            ASSERT_TRUE(guest::call(0x4cb950, {record_name(), r}));
+        };
+        std::strcpy(const_cast<char*>(sim::game().played_city().short_name()), "xyz");     // nobody has played there
+        ASSERT_FALSE(guest::call(0x4cb950, {record_name(), r}));
+        original_crashes();
+        enter();
+        EXPECT_EQ(records.places[0].name, user);
+        for (int i = 0; i < 3; ++i) EXPECT_EQ(records.places[i].points, mine / (i == 0 ? 1 : i == 1 ? 5 : 10));
+        EXPECT_NE(std::string(records.places[1].name), "");
+        EXPECT_NE(std::string(records.places[2].name), "");
+
+        write_records(mine + 1, mine - 1, mine - 2);
+        original_crashes();
+        enter();
+        EXPECT_STREQ(records.places[0].name, "The first of them");
+        EXPECT_EQ(records.places[1].name, user);
+        EXPECT_STREQ(records.places[2].name, "Second");
+        EXPECT_EQ(records.places[0].points, mine + 1);
+        EXPECT_EQ(records.places[1].points, mine);
+        EXPECT_EQ(records.places[2].points, mine - 1);
     });
 }
 TEST_F(MenuCompare, SavedGames) {

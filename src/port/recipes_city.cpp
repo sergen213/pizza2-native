@@ -1,10 +1,12 @@
 // The beginning of a city, its people and its cars.
+#include "core/log.h"
 #include "port/guest_io.h"
 #include "port/recipes.h"
 #include "sim/archives.h"
 #include "sim/car.h"
 #include "sim/city_ports.h"
 #include "sim/game.h"
+#include "sim/game_start.h"
 #include "sim/host.h"
 #include "sim/map_ports.h"
 #include "sim/restaurant.h"
@@ -22,7 +24,7 @@ uint32_t text_at(const char* text) { return at(std::strcpy(&scratch<char>(), tex
 struct CityAdapter final : sim::CityPorts {
     int32_t visits_planned(sim::Building& b) override { return int32_t(thiscall(0x48cdd0, game_at(), {at(b), at(scratch<int32_t[8][8]>())})); }
     sim::Archives& archives() override { return *ref<sim::Ptr<sim::Archives>>(kArchives); }
-    void unknown_word(const char* word) override { call(0x403510, {0x56ce10, text_at(word)}); }
+    void unknown_word(const char* word) override { log::warn(log::Cat::App, "unknown word in the file of a city: {}", word); }
     sim::Map* load_map(const char* name) override {
         sim::SpriteLibrary& library = sim::map_ports().library();
         auto* const map = ptr<sim::Map>(thiscall(0x4eb0f0, at(sim::host().allocate(kMapBytes)), {at(library), text_at(name)}));
@@ -35,8 +37,8 @@ struct CityAdapter final : sim::CityPorts {
         ref<addr>(kNames) = thiscall(0x402cf0, memory, {ref<addr>(kArchives), text_at(name), 0});
     }
     const char* text(sim::CityText t) override {
-        constexpr addr kTexts[] = {0x581064, 0x581fe8, 0x582aec, 0x582fbc, 0x581ad4, 0x582eec, 0x582dd0, 0x582418, 0x582484, 0x582294, 0x580af8, 0x580b40, 0x580dfc}; // by CityText
-        return ptr<char>(ref<addr>(kTexts[size_t(t)]));
+        constexpr int32_t kTexts[] = {1185, 69, 70, 71, 94, 96, 97, 95, 486, 1211, 1207, 1203, 1200}; // by CityText
+        return sim::texts()[kTexts[size_t(t)]];
     }
     const char* name_of(sim::Role r) override { return ptr<char>(call(0x48d110, {uint32_t(r)})); }
     bool pay_exterminator(sim::Restaurant& r, float amount, bool only_if_solvent) override { return uint8_t(thiscall(0x477e40, at(r), {5, bits(amount), only_if_solvent, kAll})); }
@@ -46,6 +48,7 @@ sim::City& city(const Call& c) { return ref<sim::City>(c.r.ecx); }
 sim::Car& car(const Call& c) { return ref<sim::Car>(c.r.ecx); }
 
 constexpr Replacement kFunctions[] = {
+    {0x482740, "add city to the game", {0x56, 0x8b, 0x74, 0x24, 0x08}, [](Call& c) { sim::add_city(ref<sim::Game>(c.r.ecx), ref<sim::City>(c.args[0]), int32_t(c.args[1]), int32_t(c.args[2])); }, 12, true},
     {0x4d31f0, "create car", {0x56, 0x8b, 0xf1, 0x8b, 0x4c}, [](Call& c) { car(c).create(*sim::game().city(int32_t(c.args[0]))); c.r.eax = c.r.ecx; }, 4, true},
     {0x4d3260, "create saved car", {0x8b, 0x44, 0x24, 0x04, 0x56}, [](Call& c) { FileReader r(c.args[0]); car(c).load(r); c.r.eax = c.r.ecx; }, 4, true},
     native<&sim::Car::destroy>(0x4d3280, "destroy car", {0x56, 0x8b, 0xf1, 0x8b, 0x46}),

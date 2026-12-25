@@ -14,6 +14,7 @@ struct Furniture;
 struct Ingredient;
 struct Lock;
 struct Messages;
+struct NumberDisplay;
 struct Map;
 struct Missions;
 struct NumberDisplay;
@@ -109,6 +110,7 @@ struct Game : Object {
     int32_t& small_map_number() { return field<int32_t>(0x2dac); }              // number of its window
     int32_t& light(int32_t hour) { return field<int32_t>(0x2db0 + size_t(hour) * 4); } // 0 to 24
     int32_t& question_state() { return field<int32_t>(0x2e14); }
+    int32_t& small_map_is_plain() { return field<int32_t>(0x2e18); }            // without the picture of the city
     int32_t& view_height() { return field<int32_t>(0x2da0); }                   // of the city: 0 near, 2 far
 
     // The life of the game: game_start.h
@@ -120,7 +122,6 @@ struct Game : Object {
     enum class Drag : int32_t { None = 0, Map = 1, Glide = 2, SmallMap = 3 };
     Drag& drag() { return field<Drag>(0x2d98); }                                // what the mouse is moving
     Ptr<NumberDisplay>& money_display() { return field<Ptr<NumberDisplay>>(0x2d9c); }
-    int32_t& small_map_is_plain() { return field<int32_t>(0x2e18); }             // without the picture of the town
     int32_t& memory_mb() { return field<int32_t>(0x2e1c); }                     // of the computer: too little limits the zoom
     int32_t& video_memory_mb() { return field<int32_t>(0x2e20); }
     int32_t& load_destroyed_it() { return field<int32_t>(0x2e24); }             // a damaged file, noticed after the old game was gone

@@ -2,9 +2,11 @@
 // Compares a part as it is installed: both copies of the game call the same addresses; in one of them the native functions
 // of the part are in place. So arguments, results and the calls between functions are tested as well.
 #include "compare.h"
+#include <algorithm>
 #include <cstring>
 #include "port/guest_io.h"
 #include "port/map.h"
+#include "port/program_content.h"
 #include "port/replacement.h"
 #include "sim/game.h"
 #include "sim/host.h"
@@ -17,29 +19,39 @@ struct StillPorts final : port::MapPorts {
 };
 class Installed {
 public:
-    // Installs the part and takes it out again. Call it once per process, before the first comparison.
+    // Prepares the part for the copies; the running game stays as it is. Call it once per process, before the first comparison.
     explicit Installed(void (*install)()) {
         static StillPorts ports;                    // parts call the native maps
         sim::set_map_ports(ports);
         ports_ = &ports;
-        const std::vector<uint8_t> before(guest::ptr<uint8_t>(kCode), guest::ptr<uint8_t>(kCodeEnd));
+        port::archive_in_program() = 0x587940;      // the same bytes, see compare_without_program; so pointers into it are the same, too
+        collected_ = &changes_;
+        guest::collect_code_changes(&changes_);
         install();
+        guest::collect_code_changes(nullptr);
+        collected_ = nullptr;
         sim::set_map_ports(ports);                  // a part may have set its own
-        for (guest::addr a = kCode; a < kCodeEnd; ++a) {
-            const uint8_t old = before[a - kCode], now = guest::ref<uint8_t>(a);
-            if (old == now) continue;
-            changes_.push_back({a, now});
-            guest::ref<uint8_t>(a) = old;
-        }
+    }
+    // While parts are being installed: does a jump begin there, or will it in the copies?
+    static bool is_replaced(guest::addr function) {
+        return guest::ref<uint8_t>(function) == kJump || (collected_ && std::ranges::contains(*collected_, function, &guest::CodeChange::at));
     }
     void ignore_scratch(CompareOptions& o) const {
+        o.ignore.emplace_back(0x58073c, 16);        // Map::find_view_limits(): the original also stores the limits here, where nobody reads them
         for (port::MapPorts* const p : {static_cast<port::MapPorts*>(ports_), &port::map_ports()}) {    // the original has these things on its stack
             o.ignore.emplace_back(p->scratch(), p->kScratchBytes);
             o.ignore.emplace_back(p->stream_buffer(), 1u << 16);
         }
     }
-    void use() const { for (const auto& c : changes_) guest::ref<uint8_t>(c.at) = c.value; }
-    Comparison compare(const std::function<uint32_t()>& run, CompareOptions o = {}) const {
+    void use() const {
+        for (const guest::CodeChange& c : changes_) std::memcpy(guest::ptr(c.at), c.bytes.data(), c.bytes.size());
+        put_recorders_back();
+    }
+    Comparison compare(const std::function<uint32_t()>& run, const CompareOptions& o = {}) const { return compare(run, [&] { use(); return run(); }, o); }
+    // The calls have to do something: nothing in their place must be noticed.
+    Comparison compare_with_nothing(const std::function<uint32_t()>& run, const CompareOptions& o = {}) const { return compare(run, [] { return 0u; }, o); }
+private:
+    Comparison compare(const std::function<uint32_t()>& run, const std::function<uint32_t()>& other, CompareOptions o) const {
         ignore_scratch(o);
         // No other thread may be inside these when the copies start: they would wait for ever.
         std::vector<sim::Lock*> locks{&guest::ref<sim::Lock>(guest::ref<guest::addr>(guest::ref<guest::addr>(0x57c5e0) + 0x1c8))}; // of all windows
@@ -50,15 +62,14 @@ public:
         const sim::List& maps = ports_->library().maps();
         for (int32_t i = 0; i < maps.count; ++i) searches.push_back(maps.at<sim::Map>(i)->path_section());
         for (void* s : searches) sim::host().enter(s);
-        const Comparison c = live::compare(run, [&] { use(); return run(); }, o);
+        const Comparison c = live::compare(run, other, o);
         for (void* s : searches) sim::host().leave(s);
         for (sim::Lock* l : locks) l->leave();
         return c;
     }
-private:
-    static constexpr guest::addr kCode = 0x401000, kCodeEnd = 0x55c000;
-    struct Change { guest::addr at; uint8_t value; };
-    std::vector<Change> changes_;
+    static constexpr uint8_t kJump = 0xe9;
+    static inline const std::vector<guest::CodeChange>* collected_;
+    std::vector<guest::CodeChange> changes_;
     StillPorts* ports_;
 };
 

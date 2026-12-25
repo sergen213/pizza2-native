@@ -166,6 +166,7 @@ TEST_P(SaveTest, EndOfAQuarter) {
 
 TEST_P(SaveTest, Actions) {
     on(GetParam(), [](FunctionTest& test) {
+        const GameStandsStill from_choice_to_comparison;            // the people chosen here must not leave the city meanwhile
         sim::Game& game = sim::game();
         const auto more_recipes = [] { // the first ones once more, for the lists of all lengths; some on the menu, with sales
             for (Company* c : companies()) for (int32_t i = c->recipes().count; i-- > 0;) {
@@ -190,6 +191,7 @@ TEST_P(SaveTest, Actions) {
             for (int32_t i = 0; i < 40 && i < game.people().count; ++i) {
                 int32_t id = 0;
                 game.people().find(i, &id);
+                if (!can_walk(persons[size_t(i)])) continue;
                 steps.push_back(does(0x4e2110, c, {uint32_t(id)}));
                 steps.push_back(does(0x4e21d0, c, {uint32_t(id)}));
                 steps.push_back(does(0x4e2dc0, c, {at(persons[size_t(i)])}));
@@ -205,6 +207,7 @@ TEST_P(SaveTest, Actions) {
                 for (Restaurant* r : all<Restaurant>(other->restaurants())) {
                     steps.push_back(does(0x4e2f30, c, {at(r->building().get()), counts, text}));
                     for (int32_t i = 0; i < 40 && i < game.people().count; i += 13) {
+                        if (!can_walk(persons[size_t(i)])) continue;
                         const auto employee = guest::alloc(8);
                         game.people().find(i, guest::ptr<int32_t>(employee));
                         steps.push_back(does(0x4e3d30, c, {at(r), 1234, employee}));
@@ -222,10 +225,19 @@ TEST_P(SaveTest, Actions) {
         for (Company* c : companies()) for (int32_t i = 0; i < game.people().count; i += 7) {
             int32_t id = 0;
             sim::Person* const p = sim::from_address<sim::Person>(game.people().find(i, &id));
-            if (!p || is_needed(p->role())) continue;
+            if (!can_walk(p) || is_needed(p->role())) continue;
             const auto with_headquarters = [=] { vary_companies(6); c->headquarters() = sim::game().played_city().buildings().at<sim::Building>(5); };
             for (const uint32_t kind : {0x17u, 0x1du, 0x1eu, 0x1fu}) test.compare({does(0x4e2080, c, {uint32_t(id), kind})}, with_headquarters);
             if (i == 0) test.expect_effect({does(0x4e2080, c, {uint32_t(id), 0x17})}, with_headquarters);
+        }
+        // Somebody who is gone: the original crashes, so the native function is compared with doing nothing.
+        for (sim::Person* p : all<sim::Person>(game.people())) {
+            if (!can_walk(p) || p->inside() || is_needed(p->role())) continue;
+            Company* const c = companies().front();
+            const auto leave = [=] { GameStandsStill::forget_other_threads(); p->set_state(sim::State::Gone); return 0u; };
+            const Comparison nothing = compare(leave, [=] { leave(); c->hire(p->id(), sim::Role::Guard); return 0u; });
+            EXPECT_TRUE(nothing) << "hiring somebody who is gone: " << nothing;
+            break;
         }
         const auto list = guest::alloc(sizeof(sim::List));
         // sub esp, 64; call 0x4e2a20; add esp, 64; ret. Entering original code leaves an address right below its stack pointer.
