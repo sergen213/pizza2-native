@@ -68,10 +68,7 @@ struct Ports final : sim::RestaurantPorts {
         return int(type == sim::kAll ? thiscall(0x50f840, at(&a), {uint32_t(company)}) : thiscall(0x50f870, at(&a), {uint32_t(company), uint32_t(type)}));
     }
     double empty_stock(sim::Stock& s, sim::Company& c) override { thiscall(0x48c060, at(&sim::game()), {at(&s), at(&c)}); return take_float(); }
-    int outside_temperature(sim::City& c) override { return int(thiscall(0x4dc6a0, at(&c))); }
-    sim::List* homes_near(sim::City& c, sim::Node& node, int radius) override { return ptr<sim::List>(thiscall(0x4d8470, at(&c), {at(c.map().get()), 0, at(&node), uint32_t(radius), 0})); }
     sim::List* find_rivals(sim::City& c, sim::Building& b) override { return ptr<sim::List>(thiscall(0x4dd130, at(&c), {at(&b)})); }
-    void show_company_sign(sim::City& c, sim::Building& b, sim::Company& owner) override { thiscall(0x4dc420, at(&c), {1, at(&b), at(&owner)}); }
     void name_changed(sim::Building& b) override { thiscall(0x4d2600, at(&b)); }
 
     void draw_floor_plan(sim::Map& map, sim::FloorPlan& plan) override {
@@ -123,7 +120,6 @@ struct Ports final : sim::RestaurantPorts {
 
     const char* restaurant_name(int i) override { return ptr<char>(ref<addr>(0x583078 + uint32_t(i) * 4)); }
     void building_is_free(sim::Building& b) override { thiscall(0x4d28b0, at(&b)); }
-    void start_building(sim::City& c, sim::Building& b, int company) override { thiscall(0x4d77b0, at(&c), {at(&b), 1, uint32_t(company), kEverything, kEverything}); }
 
     bool covers(sim::Sprite& s, int x, int y) override {
         const addr sprite = at(&s);

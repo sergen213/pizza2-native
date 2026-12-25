@@ -13,11 +13,12 @@
 | WINMM | 1 | `timeGetTime` | native |
 | comdlg32 | 1 | `GetSaveFileNameA`, developer dialog | native |
 | COMCTL32 | 1 (ordinal 17, `InitCommonControls`) | | native |
-| binkw32 | 10 | videos | the user's own DLL, see below |
+| binkw32 | 10 | films | nine native, `src/port/films.cpp` and `src/video`; the tenth, `BinkGetSummary`, is never called |
 
 `dsound.dll` is not imported. The name `WS2_32.dll` is in the file, but no import descriptor refers to it.
 
-`binkw32.dll` 1.0t itself imports KERNEL32 (51), USER32 (27), GDI32 (12) and WINMM (10: nine `waveOut*` functions and
+The DLL itself is neither loaded nor required. `tests/port/compare_films.cpp` loads it to compare pictures, time and sound.
+`binkw32.dll` 1.0t imports KERNEL32 (51), USER32 (27), GDI32 (12) and WINMM (10: nine `waveOut*` functions and
 `timeGetTime`). It also contains the names `DDRAW.DLL`, `DSOUND.DLL` and `MSS32.DLL`, which it would load at run time
 (inferred).
 
@@ -29,6 +30,7 @@ Run time:
 |---|---|---|
 | SDL 3 | window, input, audio | zlib |
 | Qt 6.5+ (Widgets, Svg, Concurrent) | launcher | LGPL-3.0 |
+| FFmpeg 6.1+ (libavformat, libavcodec, libavutil) | films (`src/video`): Bink picture and sound decoders | LGPL-2.1+ |
 | OpenSSL libcrypto | SHA-256 of game files and installer; MD5 for GOG's published checksums | Apache-2.0 |
 | zlib | asset tool and formats (`src/formats`) | zlib |
 | libpng | replacement art | libpng-2.0 |
@@ -52,6 +54,9 @@ AppImage carries the official static build.
 
 ## Why these
 
+* **FFmpeg** instead of an own Bink decoder: its decoder gives exactly the planes of the original DLL. The conversion to the game's
+  colours is ours, because the DLL rounds in its own way; every pixel is equal. The AppImage carries a small LGPL build with only the
+  Bink parts.
 * **innoextract as a program, not a library.** It has no library interface. As a process it can be killed at any time, and a
   crash on a damaged installer cannot take the launcher down.
 * **OpenSSL** instead of own hash code: uses the CPU's SHA instructions (450 MB in 0.27 s) and is present on every

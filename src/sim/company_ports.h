@@ -50,15 +50,6 @@ public:
     virtual void send_to_demand(Person*, Restaurant*) = 0;
     virtual void send_everybody_out(Building*) = 0;
 
-    // City and map
-    virtual Building* building_at(City&, int32_t place) = 0;
-    virtual int32_t mayor(City&) = 0;                                           // number of the company that has the mayor in its pocket
-    virtual void make_favourite(City&, int32_t group, int32_t ingredient) = 0;
-    virtual void redraw(City&, Building*) = 0;
-    virtual void paint_poster(City&, bool on, Building*, Company*) = 0;
-    virtual void set_up_in(City&, Company*) = 0;
-    virtual void give_up_headquarters(City&, Building*, bool for_good) = 0;
-
     // Computer players, missions and campaign
     virtual void move_reserve_to_cash(Company*) = 0;
     virtual void give_up(Company*) = 0;

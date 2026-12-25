@@ -65,7 +65,7 @@ void rate_missions(Company& c, Score::Missions& m, Score::Points& points) {
     for (int i = 0; i < 6; ++i) m.rating_improvements += player.learned_talents()[i];
     m.medals = player.medals().count;
     points[0] = (m.medals + m.rating_improvements * 10) * 100;
-    m.is_mayor = company_ports().mayor(city) == c.number();
+    m.is_mayor = city.best_sponsor() == c.number();
     points[1] = m.is_mayor ? 10'000 : 0;
     int32_t all_donations = 0;
     each_company([&](Company& other) { all_donations += city.mayor_donations()[other.number()]; });

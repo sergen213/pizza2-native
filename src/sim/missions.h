@@ -13,7 +13,7 @@ struct Missions : Object {
     int32_t& better_layout() { return field<int32_t>(0xe4); }
     int32_t& better_recipes() { return field<int32_t>(0xe8); }
     int32_t& free_advertising() { return field<int32_t>(0xec); }
-    int32_t& is_mayor() { return field<int32_t>(0xf8); }
+    int32_t& mayor_gifts() { return field<int32_t>(0xf8); }                     // while there are any the mayor prefers the player to every sponsor
     int32_t& half_rent() { return field<int32_t>(0xfc); }
     int32_t& no_rent() { return field<int32_t>(0x10c); }
     int32_t& cheap_supplier() { return field<int32_t>(0x114); }                 // see supplier_of()

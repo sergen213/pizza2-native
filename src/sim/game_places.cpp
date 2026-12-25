@@ -56,7 +56,7 @@ void Game::remove_restaurant(Restaurant& r) {
             house.station() = kNoStation;
         } else house.change_to(BuildingType(int32_t(BuildingType::EmptyRestaurant) + size), picture);
         house.influence() = nullptr;
-        ports.redraw_house(town, house);
+        town.set_owner(house, -1);
         house.premises() = -1;
         if (!blown_up) house.for_rent() = 1;
     }
@@ -78,7 +78,7 @@ void Game::remove_warehouse(Warehouse& w) {
     {
         const Locked l(figures_lock());
         house.change_to(BuildingType(int32_t(BuildingType::EmptyWarehouse) + size), picture);
-        ports.redraw_house(town, house);
+        town.set_owner(house, -1);
         house.premises() = -1;
         house.for_rent() = 1;
         town.map()->changed() = 1;

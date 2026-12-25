@@ -291,7 +291,7 @@ void Recipe::rate_harmony() {
 }
 void Recipe::rate_total(int32_t company) {
     int32_t bonus = 0;
-    if (company == game().user_company()) {
+    if (company == game().own_player_company()) {
         Missions& m = *game().player(0)->missions();
         bonus = (m.better_recipes() * 2 - m.worse_recipes()) * 5;
     }

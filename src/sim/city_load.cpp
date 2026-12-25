@@ -19,7 +19,7 @@ void City::load(Reader& r) {
     get(0x44, 4);
     get(0xc20, 24);
     const auto bytes = r.get<uint32_t>();
-    if (bytes != kFileBytes) std::memset(&field<uint8_t>(0x04), 0, kFileBytes); // an older version, with less
+    if (bytes != sizeof(CityFile)) file() = {}; // an older version, with less
     get(0x04, bytes);
     struct Part { uint16_t offset, bytes; };
     for (const Part p : {Part{0xdac, 24}, {0xdc4, 4}, {0xdc8, 0x1e0}, {0xc38, 0x60}, {0xc98, 24}, {0xcc8, 24}, {0xd40, 24}, {0xd58, 48}, {0xd88, 36}, {0xce0, 0x60},

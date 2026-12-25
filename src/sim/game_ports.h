@@ -35,14 +35,11 @@ public:
     virtual void move_people(int32_t phase) = 0;
     virtual void move_cars() = 0;                               // those that stand still
     virtual void play_sounds_of(int32_t hour, int32_t minute) = 0;
-    virtual void pass_hour(City&, int32_t hour) = 0;
     virtual void pass_hour(Player&, int32_t hour, int32_t quarter, int32_t year) = 0;
-    virtual void pass_day(City&, bool year_ends) = 0;
     virtual void computer_players_hour() = 0;
     virtual bool is_away(Person&) = 0;                          // for example in prison
     virtual bool is_finished(Person&) = 0;                      // can be deleted; he leaves his house then
     virtual void strike_off(City&, Person&) = 0;                // from the lists of all houses
-    virtual Restaurant* best_restaurant(City&, int32_t group) = 0;
     virtual void visit(Person&, Building&) = 0;
     virtual void celebrity_visits_user(Restaurant&) = 0;        // news, and missions that asked for it
 
@@ -52,7 +49,6 @@ public:
     virtual void show_city() = 0;
     virtual void close_info_window() = 0;
     virtual void open_page() = 0;                               // of the present view
-    virtual void redraw_house(City&, Building&) = 0;
     virtual void redraw_small_map() = 0;
 
     // Saved games
@@ -71,7 +67,6 @@ public:
     virtual void save_news(Writer&) = 0;
     virtual void load_news(Reader&) = 0;
     virtual void clear_news() = 0;
-    virtual void save(City&, Writer&) = 0;
     virtual void save(Person&, Writer&) = 0;
     virtual void save(Player&, Writer&) = 0;
     virtual void save_computer_players(Writer&) = 0;

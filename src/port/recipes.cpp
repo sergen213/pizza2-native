@@ -1,4 +1,5 @@
 // Recipes: ingredients on a pizza, ratings, sales.
+#include "sim/archives.h"
 #include "sim/recipe.h"
 #include "port/guest_io.h"
 #include "port/internal.h"
@@ -14,7 +15,7 @@ constexpr addr kNoName = 0x582c6c, kPizza = 0x5827a0, kMargherita = 0x582788, kS
 constexpr uint32_t kOrderSale = 0x14;           // the sale inside a guest's order
 // original code
 constexpr addr kUniqueName = 0x499f30, kPreference = 0x4d7640,
-               kExpectedPrice = 0x489070, kPriceLevel = 0x47fd90, kOpen = 0x402290, kSeek = 0x540000, kRead = 0x402750, kClose = 0x402990;
+               kExpectedPrice = 0x489070, kPriceLevel = 0x47fd90, kOpen = 0x402290, kRead = 0x402750, kClose = 0x402990;
 
 struct Ports final : sim::RecipePorts {
     static addr game() { return to_guest(&sim::game()); }
@@ -49,7 +50,7 @@ struct Ports final : sim::RecipePorts {
     uint32_t open_placements() override { return thiscall(kOpen, ref<addr>(kArchives), {kPlacementFile, 0}); }
     void read_placement(uint32_t file, int32_t index, int16_t& x, int16_t& y) override {
         int16_t* const at = &scratch<int16_t>();
-        thiscall(kSeek, ref<addr>(kArchives), {uint32_t(index) * 4, file, 0});
+        ref<sim::OpenFile>(file).seek(index * 4, sim::OpenFile::From::Begin);
         for (int i = 0; i < 2; ++i) thiscall(kRead, ref<addr>(kArchives), {to_guest(at + i), 2, file});
         x = at[0];
         y = at[1];

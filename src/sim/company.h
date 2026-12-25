@@ -24,6 +24,7 @@ enum class Trait : int32_t { Success, Strength, Health };               // what 
 struct Company : Object {
     static constexpr uint32_t kBytes = 0x1f0;
     static constexpr double kMostMoney = 999'999'999.0;
+    static constexpr int kMostHeadquartersLevel = 3;
     static constexpr int kMostLevel = 3;                                // of guards, thugs and gangsters
 
     char* name() { return &field<char>(0x08); }                         // 64 characters
@@ -46,19 +47,21 @@ struct Company : Object {
     uint8_t* protects() { return &field<uint8_t>(0xac); }
     int32_t* protection_income() { return &field<int32_t>(0xb4); }
     int32_t* protection_hours() { return &field<int32_t>(0xcc); }
+    int32_t& reputation() { return field<int32_t>(0xf0); }              // percent
     int32_t& missions_achieved() { return field<int32_t>(0xfc); }
     int32_t& missions_failed() { return field<int32_t>(0x100); }
     double& money() { return field<double>(0x108); }
     List& recipes() { return field<List>(0x110); }
     List& advertising() { return field<List>(0x12c); }
     List& restaurants() { return field<List>(0x148); }
-    List& accounts() { return field<List>(0x164); }
     List& warehouses() { return field<List>(0x180); }
+    List& accounts() { return field<List>(0x164); }
     List& scores() { return field<List>(0x19c); }
     List& staff() { return field<List>(0x1b8); }                        // of Henchman
     Ptr<Recipe>& contest_recipe() { return field<Ptr<Recipe>>(0x1d4); }
     Ptr<Building>& headquarters() { return field<Ptr<Building>>(0x1d8); }
     uint32_t& colour() { return field<uint32_t>(0x1dc); }
+    int32_t& logo() { return field<int32_t>(0x1e0); }
     int32_t& hours_in_debt() { return field<int32_t>(0x1e8); }
 
     static constexpr uint16_t kInventsRecipes = 0x10, kChoosesMenu = 0x20;
@@ -75,7 +78,7 @@ struct Company : Object {
     Player* leader();
     int32_t colour_index();                                             // 7: none of the usual ones
     int32_t level();                                                    // of the headquarters, 0: none
-    void lose_attraction();                                             // a fifth of it
+    void lose_official_favour();                                             // a fifth of it
 
     // --- Money: company_money.cpp
     // The account of a quarter, or nullptr.

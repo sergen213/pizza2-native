@@ -4,6 +4,7 @@
 #include "runtime/sync.h"
 #include "win32/host.h"
 
+namespace pc2::audio { class Mixer; }
 namespace pc2::win32 {
 using namespace pc2::guest;
 using log::Cat;
@@ -20,6 +21,7 @@ void register_user32();
 void register_misc();       // gdi32, advapi32, ole32, winmm, comctl32, comdlg32
 void register_ddraw();
 addr create_direct_sound(); // new IDirectSound object
+audio::Mixer& mixer();      // opens the sound device when it is first used
 void shutdown_audio();
 void flush_registry();
 

@@ -86,10 +86,9 @@ Company* Company::destroy_and_free(bool free) {
 void Company::start_campaign() {
     constexpr double kMoreThanEnough = 1'000'000;
     constexpr int32_t kFirstRecipes = 3;
-    CompanyPorts& ports = company_ports();
     const double before = money();
     money() = kMoreThanEnough;
-    ports.set_up_in(game().city(), this);
+    game().city().start_rival(*this);
     money() = before;
     for (int32_t i = 1; i <= kFirstRecipes; ++i) {
         auto* const r = static_cast<Recipe*>(host().allocate(Recipe::kBytes));
@@ -105,7 +104,7 @@ int32_t Company::colour_index() {
     return int32_t(std::find(std::begin(kColours), std::end(kColours), colour()) - std::begin(kColours));
 }
 int32_t Company::level() { return headquarters() ? game().city().headquarters_level()[number()] : 0; }
-void Company::lose_attraction() {
+void Company::lose_official_favour() {
     int32_t& a = game().city().official_favour()[number()];
     a = a * 8 / 10;
 }
@@ -120,16 +119,17 @@ void Company::go_bankrupt(bool for_good) {
     City& city = game().city();
     if (Building* const b = headquarters().get()) {
         game().lock(false);
-        ports.give_up_headquarters(city, b, for_good);
+        if (for_good) city.start_work(*b, Work::Demolition, -1, BuildingType::Ruin, -1);
+        else city.rebuild_as(*b, BuildingType::Residence);
         city.headquarters_level()[number()] = 0;
         headquarters() = nullptr;
         game().unlock();
     }
-    if (for_good && number() == game().user_company()) {
+    if (for_good && number() == game().own_player_company()) {
         Player::Tasks& tasks = *game().player(0)->tasks();
         for (int i = 0; i < Player::Tasks::kActive; ++i) if (tasks.kind(i) == Player::Tasks::kStayInBusiness) ports.lose_campaign();
     }
     ports.notify(Window::Main, Notice::CompanyChanged);
-    if (number() == game().user_company()) ports.notify(Window::Main, Notice::OwnCompanyChanged);
+    if (number() == game().own_player_company()) ports.notify(Window::Main, Notice::OwnCompanyChanged);
 }
 } // namespace pc2::sim

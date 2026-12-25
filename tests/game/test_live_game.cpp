@@ -1,5 +1,6 @@
 #include "live_game.h"
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <mutex>
@@ -150,4 +151,43 @@ int main(int argc, char** argv) {
     const int result = RUN_ALL_TESTS();
     std::fflush(nullptr);
     _exit(result); // guest threads are still running
+}
+
+// Films are decoded without the original library. The installation is the user's own, only without that file.
+TEST_F(LiveGame, OpeningFilmsPlayWithoutBinkw32) {
+    const fs::path original = std::getenv("PC2_GAME_DIR"), install = dir / "game";
+    fs::create_directories(install);
+    const auto library = resolve_nocase(original, "binkw32.dll");
+    for (const auto& e : fs::directory_iterator(original)) if (!library || e.path() != *library) fs::create_symlink(e.path(), install / e.path().filename());
+    ASSERT_FALSE(resolve_nocase(install, "binkw32.dll"));
+    fs::create_directories(dir / "saves");
+    game->opening_films = true;
+    ASSERT_TRUE(game->start(install, dir / "saves")) << game->error;
+
+    const auto window = [] { return ref<volatile uint32_t>(0x57df90); };
+    app::Picture p;
+    // How many different pictures there are, and how much of them is not black.
+    const auto watch = [&](std::chrono::milliseconds time) {
+        int pictures = 0;
+        size_t most = 0;
+        for (const auto end = clock::now() + time; clock::now() < end; game->pause(5)) {
+            if (!game->host.frames.take(p)) continue;
+            ++pictures;
+            most = std::max(most, size_t(std::ranges::count_if(p.pixels, [](uint16_t v) { return v != 0; })));
+        }
+        return std::pair{pictures, most};
+    };
+    ASSERT_TRUE(game->wait([&] { return window() != 0; }, 20'000));
+    const auto [pictures, lit] = watch(ms(5000));
+    EXPECT_GT(pictures, 100) << "30 new pictures in a second";
+    EXPECT_GT(lit, 100'000u) << "of 480,000";
+    game->key("Escape");
+    const auto from = clock::now();                             // the second film plays to its end: 251 pictures, 25 in a second
+    const auto [more, bright] = watch(ms(3000));
+    EXPECT_GT(more, 60);
+    EXPECT_GT(bright, 100'000u);
+    auto shown = clock::now();
+    ASSERT_TRUE(game->wait([&] { if (window()) shown = clock::now(); return clock::now() - shown > ms(500); }, 25'000));
+    EXPECT_NEAR(std::chrono::duration<double>(shown - from).count(), 10.0, 0.7);
+    EXPECT_TRUE(game->to_menu());
 }

@@ -54,14 +54,14 @@ bool Company::pay(Expense what, float amount, bool only_with_cover, int32_t quar
         money() -= amount;
         s->expenses()[size_t(what)] += amount;
     }
-    if (!game().loading() && game().user_company() == number()) company_ports().show_payment(amount + money(), amount);
+    if (!game().loading() && game().own_player_company() == number()) company_ports().show_payment(amount + money(), amount);
     return true;
 }
 void Company::earn(Income what, float amount, int32_t quarter, bool silent) {
     CompanyPorts& ports = company_ports();
     if (quarter == kAll) {
         quarter = game().quarter();
-        if (number() == game().user_company() && !silent) ports.count_income_for_missions(int32_t(int64_t(amount)));
+        if (number() == game().own_player_company() && !silent) ports.count_income_for_missions(int32_t(int64_t(amount)));
     }
     if (Account* const s = account(quarter)) {
         money() += amount;
@@ -70,7 +70,7 @@ void Company::earn(Income what, float amount, int32_t quarter, bool silent) {
         if (money() >= 0) forget_overdraft();
     }
     if (game().loading()) return;
-    if (game().user_company() == number()) ports.show_income(money() - amount, amount);
+    if (game().own_player_company() == number()) ports.show_income(money() - amount, amount);
     ports.notify(Window::Info, Notice::MoneyChanged);
 }
 void Company::forget_overdraft() { if (money() >= 0) hours_in_debt() = 0; }
@@ -125,7 +125,7 @@ void Company::close_quarter(bool year_ends) {
     CompanyPorts& ports = company_ports();
     const int32_t year = game().clock().year - year_ends, quarter = game().quarter() - 1;
     Account* const last = account(quarter);
-    if (number() == game().user_company()) ports.count_quarter_for_campaign();
+    if (number() == game().own_player_company()) ports.count_quarter_for_campaign();
 
     const int32_t stage = level();
     pay(Expense::Headquarters, float(double(stage * stage * 188) * game().city().price_level()), false, kAll);
@@ -183,7 +183,7 @@ void Company::work_hour(int32_t hour, int32_t, int32_t) {
         else if (hours_in_debt() == 36 && own) ports.message(Text::Overdrawn, Text::OverdrawnLastWarning);
         else if (hours_in_debt() == 24 && own) ports.message(Text::Overdrawn, Text::OverdrawnWarning);
     }
-    if (game().user_company() == number() && game().view() != Game::ResultsView) {
+    if (game().own_player_company() == number() && game().view() != Game::ResultsView) {
         if (automatic() & kInventsRecipes) ports.invent_missing_recipe(player());
         if (automatic() & kChoosesMenu) ports.choose_menu(player());
     }
@@ -195,7 +195,7 @@ void Company::work_hour(int32_t hour, int32_t, int32_t) {
         ++protection_hours()[payer];
         const int32_t money = int32_t(int64_t(amount));
         protection_income()[payer] += money;
-        if (number() == game().user_company()) ports.count_protection_for_campaign(money);
+        if (number() == game().own_player_company()) ports.count_protection_for_campaign(money);
     }
     advertise(hour);
     for (Restaurant* r : items<Restaurant>(restaurants())) {
@@ -232,7 +232,7 @@ void Company::advertise(int32_t hour) {
             break;
         case Advertising::Kind::Restaurant: {
             int32_t cost = a->daily_cost();
-            if (number() == game().user_company()) {
+            if (number() == game().own_player_company()) {
                 if (free > 0) { --free; cost = 0; }
                 else if (dear > 0) { --dear; cost = cost * 15 / 10; }
             }
@@ -251,12 +251,12 @@ void Company::advertise(int32_t hour) {
                 if (effect <= kEffectToCareAbout) continue;
                 const int32_t chance = (effect - kEffectToCareAbout) * 25 / 10;
                 for (int32_t i = 0; i < tries; ++i)
-                    if (int32_t(random().in_range(1, 100)) < chance) ports.make_favourite(game().city(), group, a->ingredient() - 1);
+                    if (int32_t(random().in_range(1, 100)) < chance) game().city().raise_favourite(group, a->ingredient() - 1);
             }
             break;
         }
         }
     }
-    if (bad && number() == game().user_company()) ports.warn_of_bad_advertising();
+    if (bad && number() == game().own_player_company()) ports.warn_of_bad_advertising();
 }
 } // namespace pc2::sim

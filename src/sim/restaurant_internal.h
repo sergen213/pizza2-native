@@ -10,7 +10,7 @@ namespace pc2::sim {
 inline RestaurantPorts& ports() { return restaurant_ports(); }
 inline Company& company_of(Restaurant& r) { return *game().company_or_none(r.company()); }
 inline Player& player_of(Company& c) { return *game().player(c.player()); }
-inline bool is_users(Restaurant& r) { return r.company() == game().user_company(); }
+inline bool is_users(Restaurant& r) { return r.company() == game().own_player_company(); }
 inline FurnitureKind kind_of(Furniture& f) { return FurnitureKind(f.kind()); }
 // The number of days that have a place in the chart.
 inline int charted_days() { return std::min<int>(game().clock().days, Restaurant::kChartDays); }

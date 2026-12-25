@@ -44,7 +44,7 @@ void Influence::set_size(int32_t size_class) { base() = size_class >= 0 && size_
 
 int32_t Influence::radius() {
     int32_t v = int32_t(int64_t(advertising())) + medals() + base();
-    if (company() == game().user_company()) {
+    if (company() == game().own_player_company()) {
         if (game().missions().larger_influence()) v = v * 15 / 10;
         else if (game().missions().small_influence()) v = 120;
     }
@@ -76,7 +76,7 @@ void Influence::count_medals() {
     medals() = 0;
     for (Medal* m : items<Medal>(game().company_or_none(company())->leader()->medals())) {
         const int32_t age = game().clock().year - m->year + 1;
-        if (age > 0 && age < 4 && m->kind >= 0 && m->kind < 3) medals() += kPoints[m->kind] / age;
+        if (age > 0 && age < 4 && int32_t(m->kind) >= 0 && int32_t(m->kind) < 3) medals() += kPoints[int32_t(m->kind)] / age;
     }
 }
 } // namespace pc2::sim

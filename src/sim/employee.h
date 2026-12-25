@@ -90,7 +90,6 @@ public:
     virtual void pay_wage(Restaurant&, Profession, float amount) = 0;
     virtual Shift* shift_of(Restaurant&, Employee&) = 0;                // nullptr: works elsewhere
     virtual void dismiss(Restaurant&, Shift&) = 0;
-    virtual void add_applicant(City&, Employee&) = 0;
     virtual bool is_free_game() = 0;
 protected:
     ~EmployeePorts() = default;

@@ -69,7 +69,7 @@ void Warehouse::age(int32_t hour) {
 }
 void Warehouse::restock() {
     City& c = *game().city(city());
-    Supplier* const from = g_ports->supplier(c, supplier());
+    Supplier* const from = c.supplier(supplier());
     if (!from) return;
     Company& owner = *game().company_or_none(company());
     const int32_t load = capacity() / (level() + 1);    // one of the people who bring it
@@ -86,7 +86,7 @@ void Warehouse::restock() {
 void Warehouse::order_if_empty() {
     if (fill_percent() > 33 || g_ports->is_delivery_on_its_way(*building()) || building()->hours_of_work() || supplier() == kNone) return;
     City& c = *game().city(city());
-    g_ports->send_suppliers(c, *this, g_ports->supplier(c, supplier())->place);
+    c.send_suppliers(*this, *c.building_at(c.supplier(supplier())->place));
 }
 void Warehouse::choose_supplier(int32_t index) {
     supplier() = index;

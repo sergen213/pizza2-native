@@ -199,7 +199,7 @@ void Restaurant::enlarge() {
     building()->influence()->set_size(size());
     game().unlock();
     create_stocks();
-    ports().start_building(*game().city(city()), *building(), company());
+    game().city(city())->start_work(*building(), Work::Restaurant, company(), BuildingType::Any, -1);
     check_menu();
     check_staff();
     check_stock();

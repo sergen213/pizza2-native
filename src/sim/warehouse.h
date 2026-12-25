@@ -81,11 +81,9 @@ class WarehousePorts {
 public:
     enum class Notice { Stock, Supplier };
     virtual void notify(Notice) = 0;                                // redraws a view that is open
-    virtual Supplier* supplier(City&, int32_t index) = 0;           // nullptr for kNone
     virtual double value_of(Stock&, Company&) = 0;                  // empties the pile
     virtual void pay(Restaurant&, Warehouse::Cost, float amount) = 0;
     virtual bool is_delivery_on_its_way(Building& to) = 0;
-    virtual void send_suppliers(City&, Warehouse&, int32_t from_place) = 0;
 protected:
     ~WarehousePorts() = default;
 };

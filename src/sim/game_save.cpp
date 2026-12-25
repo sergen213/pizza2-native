@@ -83,7 +83,7 @@ void Game::save(Writer& out) {
     directory.staff = ports.position(out);
     const int32_t towns = cities().count;
     out.put(towns);
-    for (int32_t i = 0; i < towns; ++i) ports.save(*cities().at<City>(i), out);
+    for (int32_t i = 0; i < towns; ++i) cities().at<City>(i)->save(out);
     directory.cities = ports.position(out);
     save_list<Person>(out, people(), [&](Person* p) { ports.save(*p, out); });
     directory.people = ports.position(out);

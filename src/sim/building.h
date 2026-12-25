@@ -107,7 +107,6 @@ private:
 class BuildingPorts {
 public:
     virtual void show_colour(Map&, int32_t place, int32_t colour) = 0; // 0: none
-    virtual void show_company_sign(City&, Building&, Company&, bool on) = 0;
     virtual void light(Map&, int32_t place, uint8_t lights) = 0;    // 1: nobody is inside, 2: somebody
     virtual void redraw(Map&, Cell&) = 0;
     virtual Rect cell_area(Map&, Cell&) = 0;                        // in the view

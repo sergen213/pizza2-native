@@ -1,4 +1,5 @@
 #include "sim/game.h"
+#include <algorithm>
 #include "sim/company.h"
 #include "sim/game_ports.h"
 #include "sim/ingredient.h"
@@ -17,17 +18,19 @@ GamePorts& game_ports() { return *g_ports; }
 void set_game_ports(GamePorts& p) { g_ports = &p; }
 Game& game() { return **g_slot; }
 void set_game_slot(const Ptr<Game>* slot) { g_slot = slot; }
+bool has_game() { return bool(*g_slot); }
 
-int32_t Game::user_company() {
+int32_t Game::own_player_company() {
     const Ptr<Player> p = player(user());
     return p ? p->company() : -1;
 }
 Missions& Game::missions() { return *player(0)->missions(); }
 
-int32_t Game::count_companies() {
-    int32_t n = 0;
-    for (int32_t i = 0; i < kCompanies; ++i) n += bool(company(i));
-    return n;
+int32_t Game::company_count() { return int32_t(std::count_if(&company(0), &company(0) + kCompanies, [](Ptr<Company> c) { return bool(c); })); }
+Player& Game::player_of(Company& c) { return *player(c.player()); }
+Restaurant* Game::restaurant(int32_t number, int32_t id) {
+    Company* const c = company_or_none(number);
+    return c ? c->restaurants().at<Restaurant>(id) : nullptr;
 }
 int32_t Game::number_of(const Company* c) {
     for (int32_t i = 0; i < kCompanies; ++i) if (company(i).get() == c) return i;
@@ -36,14 +39,14 @@ int32_t Game::number_of(const Company* c) {
 int32_t Game::next_company(int32_t after, bool also_users) {
     // Two mistakes of the original: a place without a company counts as one, and with also_users nothing else does. The places of
     // the last companies are not looked at when there is a gap before them.
-    for (int32_t i = after + 1; i < count_companies(); ++i)
-        if (Company* const c = company_or_none(i); !c || (!also_users && c->number() != user_company())) return i;
+    for (int32_t i = after + 1; i < company_count(); ++i)
+        if (Company* const c = company_or_none(i); !c || (!also_users && c->number() != own_player_company())) return i;
     return -1;
 }
 int32_t Game::previous_company(int32_t before, bool also_users) {
     for (int32_t i = before - 1; i != -1; --i) {
         if (i < -1) i = kCompanies - 1;
-        if (Company* const c = company_or_none(i); c && (also_users || c->number() != user_company())) return i;
+        if (Company* const c = company_or_none(i); c && (also_users || c->number() != own_player_company())) return i;
     }
     return -1;
 }

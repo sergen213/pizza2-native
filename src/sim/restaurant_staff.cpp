@@ -52,7 +52,7 @@ int Restaurant::hire(Shift* s, uint32_t job, int slot) {
     // Somewhere to live, as near as possible.
     Building* home = nullptr;
     for (int radius = 200; !home; radius += 100) {
-        List* const homes = ports().homes_near(c, *c.map()->node(Graph::Footpaths, building()->door()), radius);
+        List* const homes = c.buildings_near(*c.map(), BuildingType(0), *c.map()->node(Graph::Footpaths, building()->door()), radius, false);
         if (homes->count) home = homes->at<Building>(int(random().in_range(0, uint32_t(homes->count - 1))));
         delete_list(homes);
     }
@@ -225,7 +225,7 @@ void Restaurant::send_staff(int hour) {
         if (!e) continue;
         Person& p = *e->person();
         if (s.slot == -1) continue;
-        if (!p.off_duty() && p.hidden() && p.until_slot() == Person::kNoSlot) ports().set_off_duty(p, nullptr, true);
+        if (!p.off_duty() && p.waits_for_shift() && p.until_slot() == Person::kNoSlot) ports().set_off_duty(p, nullptr, true);
 
         const bool free = p.off_duty() && p.until_slot() == Person::kNoSlot;
         if (free && !p.inside() && is_on_shift(e, uint32_t((hour + 2) / 3) & 7)) { // sets out an hour or two early

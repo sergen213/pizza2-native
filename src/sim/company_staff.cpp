@@ -15,7 +15,7 @@ namespace pc2::sim {
 namespace {
 constexpr int32_t kLowestStage = 3, kStages = 4;        // of the headquarters that allow crime
 Person* person_of(const Henchman* e) { return game().person(e->person); }
-bool waits_outside(Person* p) { return p->job() == Job::None && p->building() && p->hidden(); }
+bool waits_outside(Person* p) { return p->job() == Job::None && p->building() && p->waits_for_shift(); }
 } // namespace
 
 int32_t Company::workers(uint32_t profession) {
@@ -90,7 +90,7 @@ int32_t Company::available_away(int32_t kind) {
     int32_t n = 0;
     for (Henchman* e : items<Henchman>(staff())) {
         Person* const p = person_of(e);
-        n += (kind == kAll || int32_t(p->role()) == kind) && p->hidden() == 1 && p->building() != headquarters() && !company_ports().is_gone(p);
+        n += (kind == kAll || int32_t(p->role()) == kind) && p->waits_for_shift() == 1 && p->building() != headquarters() && !company_ports().is_gone(p);
     }
     return n;
 }

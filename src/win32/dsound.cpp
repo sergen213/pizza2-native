@@ -240,7 +240,18 @@ uint32_t d_SetSpeakerConfig(ComObject*, uint32_t) { return DS_OK; }
 uint32_t d_Initialize(ComObject*, uint32_t) { return DS_OK; }
 } // namespace
 
+Mixer& mixer() {
+    static std::once_flag once;
+    std::call_once(once, [] {
+        std::string error;
+        g_mixer.set_volumes(g_options.master_volume, g_options.music_volume, g_options.effects_volume);
+        // Without a device the game keeps running silently; positions stop, which only stalls streams.
+        if (!g_mixer.open(g_options.audio_device, error)) log::error(Cat::Audio, "no audio output: {}", error);
+    });
+    return g_mixer;
+}
 addr create_direct_sound() {
+    mixer();
     std::call_once(g_open_once, [] {
 #define M(fn) stdcall_thunk<fn>(#fn)
         g_ds_vt = make_vtable(std::array{M(d_Query), M(add_ref), M(d_Release), M(d_CreateSoundBuffer), M(d_GetCaps), M(d_Duplicate), M(d_SetCooperativeLevel), M(d_Compact), M(d_GetSpeakerConfig), M(d_SetSpeakerConfig), M(d_Initialize)});
@@ -251,10 +262,6 @@ addr create_direct_sound() {
         g_listener_vt = make_vtable(std::array{M(d_Query), M(add_ref), M(l_Release), M(l_GetAll), M(l_GetDistanceFactor), M(l_GetDopplerFactor), M(l_GetOrientation), M(l_GetPosition), M(l_GetRolloffFactor), M(l_GetVelocity),
             M(l_SetAll), M(l_SetDistanceFactor), M(l_SetDopplerFactor), M(l_SetOrientation), M(l_SetPosition), M(l_SetRolloffFactor), M(l_SetVelocity), M(l_Commit)});
 #undef M
-        std::string error;
-        g_mixer.set_volumes(g_options.master_volume, g_options.music_volume, g_options.effects_volume);
-        // Without a device the game keeps running silently; positions stop, which only stalls streams.
-        if (!g_mixer.open(g_options.audio_device, error)) log::error(Cat::Audio, "no audio output: {}", error);
     });
     return make_com_object(g_ds_vt, nullptr);
 }

@@ -70,14 +70,11 @@ struct Ports final : sim::GamePorts {
     void move_people(int32_t phase) override { thiscall(0x40b900, game_at(), {uint32_t(phase)}); }
     void move_cars() override { thiscall(0x40bab0, game_at()); }
     void play_sounds_of(int32_t hour, int32_t minute) override { thiscall(0x548780, ref<addr>(kSound), {uint32_t(hour), uint32_t(minute)}); }
-    void pass_hour(sim::City& c, int32_t hour) override { thiscall(0x4d8d50, at(&c), {uint32_t(hour)}); }
     void pass_hour(sim::Player& p, int32_t hour, int32_t quarter, int32_t year) override { thiscall(0x50efe0, at(&p), {uint32_t(hour), uint32_t(quarter), uint32_t(year)}); }
-    void pass_day(sim::City& c, bool year_ends) override { thiscall(0x4da480, at(&c), {year_ends}); }
     void computer_players_hour() override { thiscall(0x4fc560, players()); }
     bool is_away(sim::Person& p) override { return thiscall(0x50dbd0, at(&p)); }
     bool is_finished(sim::Person& p) override { return thiscall(0x50abc0, at(&p)); }
     void strike_off(sim::City& c, sim::Person& p) override { thiscall(0x4dd050, at(&c), {at(&p)}); }
-    sim::Restaurant* best_restaurant(sim::City& c, int32_t group) override { return ptr<sim::Restaurant>(thiscall(0x4d8140, at(&c), {uint32_t(group)})); }
     void visit(sim::Person& p, sim::Building& b) override { thiscall(0x507e20, at(&p), {uint32_t(sim::Errand::Visit), at(&b)}); }
     void celebrity_visits_user(sim::Restaurant& r) override {
         constexpr uint32_t kAny = uint32_t(-1);
@@ -92,7 +89,6 @@ struct Ports final : sim::GamePorts {
     void show_city() override { thiscall(0x4850a0, game_at(), {sim::Game::CityView, 0}); }
     void close_info_window() override { thiscall(0x482880, game_at()); }
     void open_page() override { thiscall(0x523d60, ref<addr>(kWindows), {thiscall(0x484650, game_at(), {1})}); }
-    void redraw_house(sim::City& c, sim::Building& b) override { thiscall(0x4dc720, at(&c), {at(&b), uint32_t(-1)}); }
     void redraw_small_map() override { thiscall(0x48b600, game_at()); }
 
     int32_t& save_version() override { return ref<int32_t>(kSaveVersion); }
@@ -112,7 +108,6 @@ struct Ports final : sim::GamePorts {
     void save_news(sim::Writer& w) override { thiscall(0x54b1b0, game_at() + kNews, {stream_of(w)}); }
     void load_news(sim::Reader& r) override { thiscall(0x54b230, game_at() + kNews, {stream_of(r)}); }
     void clear_news() override { thiscall(0x54ad80, game_at() + kNews); }
-    void save(sim::City& c, sim::Writer& w) override { thiscall(0x4d7090, at(&c), {stream_of(w)}); }
     void save(sim::Person& p, sim::Writer& w) override { thiscall(0x5053d0, at(&p), {stream_of(w)}); }
     void save(sim::Player& p, sim::Writer& w) override { thiscall(0x50ea90, at(&p), {stream_of(w)}); }
     void save_computer_players(sim::Writer& w) override { thiscall(0x4f6e20, players(), {stream_of(w)}); }
@@ -205,8 +200,8 @@ void load_planes(Call& c) { FileReader in(c.args[0]); game(c).load_planes(in); }
 void ask_to_wait(Call& c) { ref<sim::Restaurant>(c.args[0]).request_change(sim::Restaurant::Hold); }
 
 constexpr Replacement kFunctions[] = {
-    native<&sim::Game::count_companies>(0x482720, "companies in the game", {0x33, 0xc0, 0x81, 0xc1, 0x00}, false),
-    native<&sim::Game::user_company>(0x482820, "company of the user", {0x8b, 0x81, 0xf0, 0x02, 0x00}, false),
+    native<&sim::Game::company_count>(0x482720, "companies in the game", {0x33, 0xc0, 0x81, 0xc1, 0x00}, false),
+    native<&sim::Game::own_player_company>(0x482820, "company of the user", {0x8b, 0x81, 0xf0, 0x02, 0x00}, false),
     native<&sim::Game::end_hour>(0x486590, "end of an hour", {0x83, 0xec, 0x0c, 0x53, 0x55}),
     native<&sim::Game::end_day>(0x4867e0, "end of a day", {0x51, 0x55, 0x8b, 0xe9, 0x56}),
     native<&sim::Game::count_people>(0x486910, "count people", {0x51, 0x55, 0x8b, 0x69, 0x50}),

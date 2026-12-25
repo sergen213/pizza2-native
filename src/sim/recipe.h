@@ -1,13 +1,13 @@
 #pragma once
 #include "sim/game.h"
 #include "sim/ingredient.h"
+#include "sim/person.h"
 #include "sim/stream.h"
 
 namespace pc2::sim {
 struct City;
 struct Restaurant;
 constexpr int32_t kAll = -1;                            // for days, restaurants, groups and the like
-constexpr int32_t kGuestGroups = 8;
 namespace guest_group { enum : int32_t { Kids, Teens, Students, Louts, Yuppies, BigShots, Gothics, Tourists, Celebrities }; }
 
 // One piece of an ingredient on a pizza.

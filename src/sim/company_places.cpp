@@ -89,7 +89,7 @@ double Company::ingredient_price(City& city, Supplier* supplier) {
         customers.clear();
         for (int32_t i = 0; i < kCompanies; ++i) if (Company* const c = game().company_or_none(i)) c->collect_warehouses(customers, index);
         price = float((double(customers.count) * supplier->rise_per_warehouse + 1.0f) * supplier->price);
-        if (number() == game().user_company()) {
+        if (number() == game().own_player_company()) {
             if (Missions::supplier_of(game().missions().cheap_supplier()) == index) price = float(price * 0.5);
             if (Missions::supplier_of(game().missions().dear_supplier()) == index) price = float(price * 1.5);
         }
@@ -116,13 +116,13 @@ void Company::stop_advertising(Advertising* a, bool remove) {
     if (a->running()) {
         City& city = game().city();
         if (a->kind() == Advertising::Kind::Poster) {
-            Building* const b = ports.building_at(city, a->place());
+            Building* const b = city.building_at(a->place());
             Influence* const i = b->influence().get();
             i->advertising() = 0;
             i->medals() = 0;
             i->base() = 0;
-            ports.redraw(city, b);
-            ports.paint_poster(city, false, b, this);
+            city.set_owner(*b, -1);
+            city.show_poster(false, *b, *this);
         }
         if (a->kind() == Advertising::Kind::Restaurant) City::call_flyer_boy_home(*game().shown_restaurant());
         ports.set_running(a, false, number());
@@ -132,11 +132,10 @@ void Company::stop_advertising(Advertising* a, bool remove) {
     ports.destroy(a);
 }
 void Company::show_posters() {
-    CompanyPorts& ports = company_ports();
     City& city = game().city();
     for (Advertising* a : items<Advertising>(advertising())) {
         if (!a->running() || a->kind() != Advertising::Kind::Poster) continue;
-        if (Building* const b = ports.building_at(city, a->place())) ports.paint_poster(city, true, b, this);
+        if (Building* const b = city.building_at(a->place())) city.show_poster(true, *b, *this);
     }
 }
 } // namespace pc2::sim

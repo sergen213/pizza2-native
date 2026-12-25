@@ -110,7 +110,7 @@ void Game::end_hour() {
     lock(false);
     ++hours_played();
     for (int32_t i = 0, n = staff().count; i < n; ++i) if (Employee* const e = staff().at<Employee>(i)) e->pass_hour();
-    for (int32_t i = 0, n = cities().count; i < n; ++i) if (City* const c = cities().at<City>(i)) ports.pass_hour(*c, hour);
+    for (int32_t i = 0, n = cities().count; i < n; ++i) if (City* const c = cities().at<City>(i)) c->work_hour(hour);
     for (int32_t i = 0; i < kCompanies; ++i) if (player(i)) ports.pass_hour(*player(i), hour, quarter, year);
     for (int32_t i = 0; i < kCompanies; ++i) if (company(i)) company(i)->work_hour(hour, quarter, year);
     for (int32_t i = people().count - 1; i >= 0; --i) {
@@ -142,7 +142,7 @@ void Game::end_day(bool year_ends) {
     const auto each_company = [&](auto work) { for (int32_t i = 0; i < kCompanies; ++i) if (company(i)) work(*company(i)); };
     each_company([](Company& c) { c.open_account(); });
     for (int32_t i = 0, n = staff().count; i < n; ++i) if (Employee* const e = staff().at<Employee>(i)) e->record_quarter();
-    for (int32_t i = 0, n = cities().count; i < n; ++i) if (City* const c = cities().at<City>(i)) ports.pass_day(*c, year_ends);
+    for (int32_t i = 0, n = cities().count; i < n; ++i) if (City* const c = cities().at<City>(i)) c->work_day(year_ends);
     each_company([&](Company& c) { c.close_quarter(year_ends); });
     each_company([](Company& c) { c.add_score(); });
     send_celebrities();
@@ -150,7 +150,6 @@ void Game::end_day(bool year_ends) {
 }
 void Game::send_celebrities() {
     GamePorts& ports = game_ports();
-    City& here = city();
     for (Person* p : items<Person>(people())) {
         switch (p->role()) {
         case Role::CelebrityGuest: {                                            // comes to the user when a mission asked for it
@@ -166,15 +165,15 @@ void Game::send_celebrities() {
         }
         case Role::Celebrity: {                                                 // every third one, with the taste of big shots
             if (random().in_range(0, 2) != 0 || p->inside()) break;
-            Restaurant* const r = ports.best_restaurant(here, guest_group::BigShots);
+            Restaurant* const r = best_restaurant(guest_group::BigShots);
             if (!r || !r->building()) break;
             ports.visit(*p, *r->building());
-            if (r->company() == user_company()) ports.celebrity_visits_user(*r);
+            if (r->company() == own_player_company()) ports.celebrity_visits_user(*r);
             break;
         }
         case Role::FatMan: {
             if (p->inside()) break;
-            Restaurant* const r = ports.best_restaurant(here, kAll);
+            Restaurant* const r = best_restaurant(kAll);
             if (r && r->building()) ports.visit(*p, *r->building());
             break;
         }

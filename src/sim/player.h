@@ -5,9 +5,10 @@
 
 namespace pc2::sim {
 enum class Talent : int32_t { Purchaser, Gangster, Expert, Politician, Salesperson, Guard };
+enum class MedalKind : int32_t { Contest, BestRestaurant, BestRoom };
 struct Medal {
     uint32_t vtable;
-    int32_t kind;                                                       // 0..2
+    MedalKind kind;
     uint16_t year;
 };
 struct Player : Object {                                                // the person who leads a company
@@ -17,6 +18,7 @@ struct Player : Object {                                                // the p
     char* name() { return &field<char>(0x0c); }
     int32_t* born_talents() { return &field<int32_t>(0x3c); }           // by Talent
     int32_t* learned_talents() { return &field<int32_t>(0x54); }
+    int32_t& is_human() { return field<int32_t>(0x88); }
     List& medals() { return field<List>(0x8c); }                        // of Medal
     Ptr<Missions>& missions() { return field<Ptr<Missions>>(0xa8); }
 

@@ -396,10 +396,7 @@ public:
     virtual double accepted_price(City&, int type) = 0;
     virtual int campaign_rating(Advertising&, int company, int type) = 0;
     virtual double empty_stock(Stock&, Company&) = 0;       // returns what the ingredients were worth
-    virtual int outside_temperature(City&) = 0;
-    virtual List* homes_near(City&, Node& node, int radius) = 0;     // to be deleted by the caller
     virtual List* find_rivals(City&, Building&) = 0;
-    virtual void show_company_sign(City&, Building&, Company&) = 0;
     virtual void name_changed(Building&) = 0;
 
     // Maps and furniture
@@ -420,7 +417,6 @@ public:
     // Beginning, end and saved games
     virtual const char* restaurant_name(int) = 0;               // 0..69
     virtual void building_is_free(Building&) = 0;
-    virtual void start_building(City&, Building&, int company) = 0;
 
     // People
     virtual bool covers(Sprite&, int x, int y) = 0;             // a point of its canvas

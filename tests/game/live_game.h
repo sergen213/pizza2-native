@@ -35,12 +35,13 @@ public:
     std::filesystem::path save_dir;
     std::string error;
     bool native_code = true;
+    bool opening_films = false;
 
     bool start(const std::filesystem::path& game_dir, const std::filesystem::path& saves) {
         setenv("SDL_AUDIO_DRIVER", "dummy", 1);
         app::SessionOptions o;
         settings.game_dir = game_dir;
-        settings.skip_intro = true;
+        settings.skip_intro = !opening_films;
         save_dir = o.save_dir = o.paths.config = saves;
         o.settings = settings;
         o.native_code = native_code;

@@ -27,7 +27,7 @@ double price_factor(Missions& m, Work w) {
     case Work::Restaurant: return choose(m.free_restaurant(), m.cheap_restaurant(), m.dear_restaurant());
     case Work::Warehouse: return choose(m.free_warehouse(), false, m.dear_warehouse());
     case Work::Headquarters: return choose(m.free_headquarters(), m.cheap_headquarters(), m.dear_headquarters());
-    case Work::PoliceStation: break;
+    case Work::PoliceStation: case Work::OtherBuilding: case Work::Change: case Work::Demolition: break;
     }
     return 1.0;
 }
@@ -35,7 +35,6 @@ double price_factor(Missions& m, Work w) {
 void set_city_ports(CityPorts& p) { g_ports = &p; }
 CityPorts& city_ports() { return *g_ports; }
 
-int32_t City::count(BuildingType t) { return g_ports->count_buildings(*this, t); }
 List* City::buildings_of(BuildingType t, Building* except, bool for_sale) {
     return select(*this, [&](Building& b) { return (b.type() == t || t == BuildingType::Any) && (!for_sale || b.can_be_bought()) && &b != except && b.facing() != -1; });
 }
@@ -74,12 +73,13 @@ City::Quote City::quote(Building& b, Work w, int32_t company) {
         else q.conversion = 4000;
         break;
     case Work::PoliceStation: q.conversion = 6000; break;
+    case Work::OtherBuilding: case Work::Change: case Work::Demolition: break;
     case Work::Headquarters: q.conversion = 3000; break;
     }
     const Neighbourhood n = neighbourhood(b);
     q.has_station = n.has_station;
     double location = location_factor(n);
-    const bool is_player = company == game().user_company();
+    const bool is_player = company == game().own_player_company();
     const int32_t favour = mayor_favour()[company];
     const auto dearer = [&](int32_t amount) { return amount + truncate(mayor_surcharge(amount, favour)); };
 
@@ -119,7 +119,7 @@ int32_t City::extension_cost(Work w, int32_t level) {
     case Work::Restaurant: return cost(level == 0 ? 2000 : level == 1 ? 3000 : 0);
     case Work::Warehouse: return cost(level == 0 ? 1000 : level == 1 ? 2000 : 0);
     case Work::Headquarters: return cost(level >= 1 && level <= 5 ? float(10'000 + level * 10'000) : 0);
-    case Work::PoliceStation: break;
+    case Work::PoliceStation: case Work::OtherBuilding: case Work::Change: case Work::Demolition: break;
     }
     return cost(0);
 }

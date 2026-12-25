@@ -76,7 +76,7 @@ inline void employ_people() {
         if (!houses.empty()) {
             p->inside() = dice(3) == 0;
             (p->inside() ? p->pizzeria() : p->building()) = houses[dice(houses.size())];
-            p->hidden() = dice(4) != 0;
+            p->waits_for_shift() = dice(4) != 0;
         }
         auto* const e = guest::ptr<sim::Henchman>(guest::alloc(sizeof(sim::Henchman)));
         *e = {id, kind};
@@ -151,7 +151,7 @@ inline void vary_companies(uint32_t seed) {
     }
     sim::Missions& m = sim::game().missions();
     for (int32_t* v : {&m.stronger_gangsters(), &m.weaker_gangsters(), &m.healthier_guards(), &m.sicklier_guards(), &m.stronger_guards(), &m.weaker_guards(), &m.dear_guard_training(),
-                       &m.larger_influence(), &m.small_influence(), &m.free_advertising(), &m.dear_advertising(), &m.is_mayor()}) *v = number(0, 2);
+                       &m.larger_influence(), &m.small_influence(), &m.free_advertising(), &m.dear_advertising(), &m.mayor_gifts()}) *v = number(0, 2);
     m.cheap_supplier() = number(0, 6) * 100'000;
     m.dear_supplier() = number(0, 6) * 100'000;
 }
@@ -167,7 +167,7 @@ protected:
         return all;
     }
     void on(const std::string& save, const std::function<void(FunctionTest&)>& work) {
-        const Installed native([] { port::install_recipes(); port::install_restaurant(); install_all(functions()); });
+        const Installed native([] { port::install_recipes(); port::install_restaurant(); port::install_city(); install_all(functions()); });
         ASSERT_NO_FATAL_FAILURE(load(save));
         on_guest([&] {
             FunctionTest test(native, functions());
@@ -185,6 +185,8 @@ inline Step does(guest::addr f, const void* self, std::vector<uint32_t> args = {
 inline std::function<void()> busy_companies(uint32_t seed) { return [seed] { employ_people(); vary_companies(seed); }; }
 // How often the locks of the lists and of the heap were taken: the original's rating of a menu makes more lists than the native one.
 inline const CompareOptions kRatesMenus{.ignore = {{0x579b04, 8}, {0x585798, 8}}};
+// Also what the original's comparison functions use while the city sorts its police stations.
+inline const CompareOptions kCityWorks{.ignore = {{0x579b04, 8}, {0x585798, 8}, {0x57df98, 20}, {0x57dfb8, 4}}};
 
 // From now on the other function is called instead.
 inline void put_in_place(guest::addr function, guest::addr other) {

@@ -1,4 +1,5 @@
 #include "company_objects.h"
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <span>
@@ -78,7 +79,7 @@ TEST_P(GameTest, EndOfAnHour) {
                 std::mt19937 engine(seed);
                 change_people(engine);
                 sim::host().random_state() = seed * 7919;
-            }, kRatesMenus);
+            }, kCityWorks);
         }
         test.expect_effect({does(0x486590, &game)});
     });
@@ -95,8 +96,8 @@ TEST_P(GameTest, EndOfADay) {
                 sim::host().random_state() = seed * 104729;
                 ++sim::game().clock().days;
             };
-            test.compare({does(0x4867e0, &game, {year_ends})}, prepare, kRatesMenus);
-            test.compare({does(0x486960, &game), does(0x486960, &game)}, prepare, kRatesMenus);
+            test.compare({does(0x4867e0, &game, {year_ends})}, prepare, kCityWorks);
+            test.compare({does(0x486960, &game), does(0x486960, &game)}, prepare, kCityWorks);
         }
         test.expect_effect({does(0x4867e0, &game, {0})});
         test.expect_effect({does(0x486960, &game)}, [] { std::mt19937 engine(1); change_people(engine); });
@@ -156,6 +157,19 @@ TEST_F(CompanyCompare, Lock) {
     });
 }
 
+namespace {
+// The window of a page has fields that nobody sets: they keep what lay on the stack. So both copies build it at the same place of a
+// stack full of zeros, and every byte of it can be compared. Only in a copy.
+void open_pages_on_clean_stack() {
+    static guest::addr open_page;
+    open_page = guest::hook(0x484650, "open page", [](guest::Call& c) {
+        const guest::addr bottom = guest::current()->stack_base, place = bottom + 0x40000;
+        const port::StackMemory here(0), fixed(here.at() - place);
+        std::memset(guest::ptr(bottom), 0, fixed.at() - bottom);
+        c.r.eax = guest::thiscall(open_page, c.r.ecx, {c.args[0]});
+    }, 4, 10);
+}
+} // namespace
 TEST_P(GameTest, HousesThatAreGivenUp) {
     on(GetParam(), [](FunctionTest& test) {
         sim::Game& game = sim::game();
@@ -166,15 +180,13 @@ TEST_P(GameTest, HousesThatAreGivenUp) {
                 const int32_t page = shown ? 0x15 : change ? 0x1a : 3;
                 const auto prepare = [=] {
                     sim::Game& g = sim::game();
+                    open_pages_on_clean_stack();
                     r->pending_change() = change;
                     g.view() = view;
                     g.shown_restaurant() = shown ? r : nullptr;
                     g.info_page() = page;
                 };
-                // A page about a restaurant is closed and another one opened, a window with fields that nobody sets.
-                const bool opens_page = page != 3 && view == 1;
-                const GameStandsStill between_both;                     // what is found has to be at the same place afterwards
-                test.compare(steps, prepare, opens_page ? test.without_unset_fields(steps, prepare, {{0x484650, 4, 10}, {0x531850, 0x10, 6}}) : CompareOptions{});
+                test.compare(steps, prepare);
             }
             for (Restaurant* r : all<Restaurant>(c->restaurants())) test.compare({does(0x486f20, nullptr, {at(r)})});
             for (sim::Warehouse* w : all<sim::Warehouse>(c->warehouses())) for (const int32_t shown : {0, 1})
@@ -286,28 +298,37 @@ TEST_P(GameTest, SavedGame) {
     });
 }
 
-// Real files. The time of saving is the only difference.
+// Real files. Both copies run at the same time, so each has file numbers of its own. The time of saving is the only difference.
 TEST_P(GameTest, SavedFile) {
     on(GetParam(), [saves = dir / "Save/Games"](FunctionTest& test) {
+        constexpr guest::addr kSaveTo = 0x487520;
         static std::filesystem::path directory;
+        static uint8_t original;
         directory = saves;
+        original = guest::ref<uint8_t>(kSaveTo);
+        static const auto number = [](bool automatic) { return (automatic ? 3u : 7u) + (guest::ref<uint8_t>(kSaveTo) != original ? 100u : 0u); };
+        static const auto file = [](bool automatic) { return directory / std::format("{}_{:03}.piz", automatic ? "auto" : "save", number(automatic)); };
+        static const guest::addr save = guest::make_thunk("save", [](guest::Call& c) { c.r.eax = guest::thiscall(kSaveTo, c.r.ecx, {c.args[0], number(!c.args[0])}); }, 4);
         static const guest::addr sum = guest::make_thunk("sum of the file", [](guest::Call& c) {
-            std::ifstream f(directory / (c.args[0] ? "auto_003.piz" : "save_007.piz"), std::ios::binary);
+            const bool automatic = c.args[0];
+            std::ifstream f(file(automatic), std::ios::binary);
             std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(f), {}};
             if (bytes.size() < 0x6cc) std::abort();     // nothing was saved
-            std::fill_n(&bytes[0xd8], 16, uint8_t(0));  // the time
+            std::fill_n(&bytes[0xd8], 16, uint8_t(0));  // the time, and in the title of an automatic save its digits
+            if (automatic) for (size_t i = 0; i < 64; ++i) if (std::isdigit(bytes[i])) bytes[i] = '0';
             clear_behind_names(bytes);
             uint32_t hash = 2166136261;
             for (const uint8_t b : bytes) hash = (hash ^ b) * 16777619;
             c.r.eax = hash;
-        }, 4);
+            std::filesystem::permissions(file(automatic), c.args[1] ? std::filesystem::perms::owner_read : std::filesystem::perms::owner_all);
+        }, 8);
         sim::Game& game = sim::game();
         const auto title = guest::alloc(64);
         std::strcpy(guest::ptr<char>(title), "A title");
-        const Step named = does(0x487520, &game, {title, 7}, Result::Whole), automatic = does(0x487520, &game, {0, 3}, Result::Whole);
-        for (const int32_t paused : {0, 1})
-            test.compare({named, {sum, 0, {0}, Result::Whole, "file"}, automatic, {sum, 0, {1}, Result::Whole, "automatic file"}}, [=] { sim::game().paused() = paused; }, kRatesMenus);
-        std::filesystem::permissions(directory / "save_007.piz", std::filesystem::perms::owner_read);
-        test.compare({named, {sum, 0, {0}, Result::Whole, "file"}});       // is written over all the same
+        const Step named{save, at(&game), {title}, Result::Whole, "save"}, automatic{save, at(&game), {0}, Result::Whole, "automatic save"};
+        const auto check = [](uint32_t is_automatic, uint32_t protect) { return Step{sum, 0, {is_automatic, protect}, Result::Whole, "file"}; };
+        for (const int32_t paused : {0, 1}) test.compare({named, check(0, 0), automatic, check(1, 0)}, [=] { sim::game().paused() = paused; }, kRatesMenus);
+        test.compare({named, check(0, 1), named, check(0, 0)}, {}, kRatesMenus);     // a protected file is written over all the same
+        for (const char* const name : {"save_007.piz", "save_107.piz", "auto_003.piz", "auto_103.piz"}) EXPECT_TRUE(std::filesystem::exists(directory / name)) << name;
     });
 }

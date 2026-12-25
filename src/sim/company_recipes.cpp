@@ -156,13 +156,13 @@ void Company::prepare_contest_recipe() {
     City& city = game().city();
     if (contest_recipe()) ports.destroy(contest_recipe().get());
     const auto allocate = [] { return static_cast<Recipe*>(host().allocate(Recipe::kBytes)); };
-    if (number() == game().user_company()) {
+    if (number() == game().own_player_company()) {
         Recipe* const r = allocate();
         r->create(false);
-        std::strcpy(r->name(), recipe_ports().group_name(city.contest()[0]));
+        std::strcpy(r->name(), recipe_ports().group_name(city.contest_group()));
         contest_recipe() = r;
     } else {
-        const int32_t group = city.contest()[0];
+        const int32_t group = city.contest_group();
         random().in_range(0, 2);                                        // drawn and not used
         Recipe* const r = allocate();
         r->invent(number(), group, 2, city.number(), Recipe::Unknown);

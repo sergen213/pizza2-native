@@ -68,17 +68,6 @@ struct Ports final : sim::CompanyPorts {
     void send_to_demand(sim::Person* p, Restaurant* r) override { on(0x50bf00, p, at(r)); }
     void send_everybody_out(sim::Building* b) override { on(0x48c220, &game(), at(b), 1, 0); }
 
-    sim::Building* building_at(sim::City& c, int32_t place) override { return ptr<sim::Building>(on(0x4d7600, &c, place)); }
-    int32_t mayor(sim::City& c) override { return int32_t(on(0x4d8090, &c)); }
-    void make_favourite(sim::City& c, int32_t group, int32_t ingredient) override { on(0x4da810, &c, group, ingredient); }
-    void redraw(sim::City& c, sim::Building* b) override { on(0x4dc720, &c, at(b), kAll); }
-    void paint_poster(sim::City& c, bool shown, sim::Building* b, Company* owner) override { on(0x4dc540, &c, shown, at(b), at(owner)); }
-    void set_up_in(sim::City& c, Company* company) override { on(0x4dc0f0, &c, at(company)); }
-    void give_up_headquarters(sim::City& c, sim::Building* b, bool for_good) override {
-        if (for_good) on(0x4d77b0, &c, at(b), 7, kAll, 0x23, kAll);
-        else on(0x4dc9a0, &c, at(b), 0);
-    }
-
     void move_reserve_to_cash(Company* c) override { thiscall(0x5003e0, computer_players(), {at(c)}); }
     void give_up(Company* c) override { thiscall(0x4fca30, computer_players(), {at(c)}); }
     void invent_missing_recipe(int32_t player) override { thiscall(0x4fc290, computer_players(), {uint32_t(player)}); }
@@ -319,7 +308,7 @@ constexpr Replacement kFunctions[] = {
     native<&sim::recall_collectors>(0x4e3df0, "recall collectors", {0x8b, 0x0d, 0x70, 0xc6, 0x57}),
     native<&Company::best_unused_for>(0x4e3e80, "best unused recipe", {0x83, 0xec, 0x08, 0x8b, 0x81}),
     native<&Company::average_rating>(0x4e3f00, "average rating", {0x53, 0x56, 0x57, 0x8b, 0xb9}),
-    native<&Company::lose_attraction>(0x4e3f50, "lose attraction", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
+    native<&Company::lose_official_favour>(0x4e3f50, "lose attraction", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
     native<&sim::FurnitureType::price>(0x4e4060, "price of furniture", {0x55, 0x8b, 0xec, 0x83, 0xe4}),
     native<&sim::FurnitureType::get_size>(0x4e4160, "size of furniture", {0x8b, 0x54, 0x24, 0x04, 0x8b}),
     native<&sim::FurnitureType::variants>(0x4e4180, "variants of furniture", {0x33, 0xc0, 0x83, 0xc1, 0x78}),

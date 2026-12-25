@@ -120,7 +120,7 @@ bool Restaurant::update_stars() {
     if (more && stars() == 5) return false;
     stars() += more ? 1 : -1;
     // Compares the number of the restaurant, not that of the company: only one of the user's restaurants gets the message.
-    if (number() == game().user_company()) ports().stars_changed(*this, more);
+    if (number() == game().own_player_company()) ports().stars_changed(*this, more);
     return more;
 }
 void Restaurant::add_victim() {
