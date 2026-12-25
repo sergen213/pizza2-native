@@ -12,7 +12,7 @@ namespace pc2::installer {
 namespace detail {
 namespace {
 // Files without which the game cannot start. Also the list to check when neither a manifest nor a known release applies.
-constexpr std::string_view kRequired[] = {kExeName, "binkw32.dll", "language.ldf", kMainArchive, "Resources/iso.pak", "Resources/movie.pak", "Resources/sound.pak", "Resources/update.pak"};
+constexpr std::string_view kRequired[] = {kExeName, "language.ldf", kMainArchive, "Resources/iso.pak", "Resources/movie.pak", "Resources/sound.pak", "Resources/update.pak"};
 
 // "Version=1.004" as shipped in FAST FOOD TYCOON II.VER.
 std::string shipped_version(const fs::path& dir) {

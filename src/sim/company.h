@@ -11,6 +11,7 @@ struct Company : Object {
     List& recipes() { return field<List>(0x110); }
     List& campaigns() { return field<List>(0x12c); }
     List& restaurants() { return field<List>(0x148); }
+    List& warehouses() { return field<List>(0x180); }
     List& accounts() { return field<List>(0x164); }
     int32_t& hours_in_debt() { return field<int32_t>(0x1e8); }
 };
