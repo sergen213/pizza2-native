@@ -6,16 +6,14 @@
 #include "port/films.h"
 #include "port/port.h"
 #include "port/program_content.h"
-#include "port/without_program.h"
+#include "port/startup.h"
 #include "runtime/guest.h"
 #include "sim/window.h"
 
 namespace fs = std::filesystem;
 namespace pc2::app {
-bool start_game(const SessionOptions& o, win32::Host& host, std::string& error) {
+bool open_system(const SessionOptions& o, win32::Host& host, std::string& error) {
     if (!guest::init_memory()) { error = "The memory below 4 GiB that the game needs is not available."; return false; }
-    const auto exe = resolve_nocase(o.settings.game_dir, "fastfood2.exe");
-    if (!exe && !o.without_program) { error = "fastfood2.exe was not found in " + o.settings.game_dir.string(); return false; }
     std::error_code ec;
     fs::create_directories(o.save_dir, ec);
     if (ec) { error = "cannot create " + o.save_dir.string() + ": " + ec.message(); return false; }
@@ -28,18 +26,20 @@ bool start_game(const SessionOptions& o, win32::Host& host, std::string& error) 
     w.master_volume = o.settings.master_volume; w.music_volume = o.settings.music_volume; w.effects_volume = o.settings.effects_volume;
     w.audio_device = o.settings.audio_device;
     win32::install(w, host);
-
     port::provide_films();
-    std::optional<guest::Module> game;
-    if (o.without_program) {
-        if (!port::begin_without_program(error)) return false;
-    } else if (!(game = guest::load_module(*exe, false, error))) return false;
+    return true;
+}
+bool connect_game(const SessionOptions& o, bool native_code, std::string& error) {
     static_assert(installer::kProgramTexts == sim::kPlaceholders);
     auto content = installer::program_content(o.paths, o.settings.game_dir);
-    if (!content) { error = "The part of the game's data that is in fastfood2.exe is missing or damaged: " + (exe ? *exe : o.paths.program_content()).string(); return false; }
+    if (!content) {
+        error = "A part of the game's data is only in its program, fastfood2.exe. It is not in " + o.settings.game_dir.string() +
+                ", and " + o.paths.program_content().string() + ", which is made of it once, is missing or damaged.\nImport the game again.";
+        return false;
+    }
     port::set_program_content(std::move(content->texts), content->archive, content->furniture);
     port::install_host();
-    if (o.native_code || o.without_program) port::install();
+    if (native_code) port::install();
     game::install_fixes();
     game::install_timing(o.settings);
     game::install_saves(o.settings);
@@ -57,7 +57,9 @@ bool start_game(const SessionOptions& o, win32::Host& host, std::string& error) 
         std::string why;
         if (!mirror::install(m, why)) log::error(log::Cat::Renderer, "restored art is not available: {}", why);
     }
-    constexpr uint32_t kStackBytes = 0x100000;
-    return game ? guest::start_main(*game, kStackBytes, error) : port::start_without_program(kStackBytes, error);
+    return true;
+}
+bool start_game(const SessionOptions& o, win32::Host& host, std::string& error) {
+    return open_system(o, host, error) && port::begin(error) && connect_game(o, true, error) && port::start(kStackBytes, error);
 }
 } // namespace pc2::app

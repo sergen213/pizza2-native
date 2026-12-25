@@ -11,8 +11,8 @@ constexpr uint32_t kView = 0x290, kNextView = 0x2dc;
 // Runs on the game's main thread between two passes of its main loop: no menu callback active, no lock held.
 void main_loop_pass();
 void main_menu_pass();
-// For the native loops, which the lists of callers in timing.cpp do not know. They wait for input, but not longer than a picture, and
-// tell what the passes above need to know. true: the program ends.
+// For the loops of the game. They wait for input, but not longer than a picture, and tell what the passes above need to know. true: the program
+// ends.
 bool wait_in_main_menu();
 bool wait_in_game();
 bool plays_opening();                      // the films at the start
@@ -25,7 +25,6 @@ void draw_window_picture(guest::addr picture, guest::addr surface, int x, int y)
 void draw_element_picture(guest::addr sprite, guest::addr surface, int x, int y);      // of a button, a bar, ...
 void draw_room_ground(guest::addr sprite, guest::addr surface, guest::addr changed_area, int x, int y, uint32_t light);
 int decoration_chance();                  // of 10,000: that an animated decoration of a map starts when it is drawn
-bool merges_only_moves();                 // the input queue keeps every click
 void install_input();                     // part of install_timing()
 
 // ---- measurements and test switches ----

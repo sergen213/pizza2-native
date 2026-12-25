@@ -84,11 +84,10 @@ int main(int argc, char** argv) {
         return fail("No installation of Pizza Connection 2 was found. Import the GOG installer with the launcher or --import-gog.", !cl.headless);
     }
     const auto version = installer::identify(settings.game_dir);
-    if (!version.supported && !cl.without_program) return fail("This version of the game is not supported: " + version.label + "\n" + settings.game_dir.string(), !cl.headless);
+    if (!version.supported) return fail("This version of the game is not supported: " + version.label + "\n" + settings.game_dir.string(), !cl.headless);
 
     app::SessionOptions o;
     o.settings = settings; o.paths = paths;
-    o.without_program = cl.without_program;
     o.save_dir = settings.save_dir.empty() ? paths.saves() : settings.save_dir;
     // Bundled art lives beside the program; a pack in the data directory wins.
     for (const fs::path& p : {paths.data / "art", sibling("../share/pizza2-native/art")}) if (fs::exists(p / "index.json")) { o.art_dir = p; break; }

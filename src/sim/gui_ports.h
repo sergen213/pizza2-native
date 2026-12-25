@@ -156,7 +156,6 @@ public:
     virtual void put_mouse(MenuSystem&, Point) = 0;
     virtual Point to_window(MenuSystem&, Point screen) = 0;
     virtual int32_t& has_focus() = 0;                       // the user works with the game and not with another program
-    virtual bool merges_only_moves() = 0;                   // of the mouse; the original lost presses of buttons
 
     // Memory that original code can read
     virtual Mouse& mouse() = 0;

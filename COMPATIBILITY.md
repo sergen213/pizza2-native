@@ -14,15 +14,13 @@ Values: **verified** (evidence in [TEST_RESULTS.md](TEST_RESULTS.md)), **expecte
 
 ## Systems
 
-| System | Kernel support | AppImage |
-|---|---|---|
-| CachyOS, kernel 7.4 | verified | verified: import, play, save, restart, load |
-| Ubuntu 24.04 | configuration checked | launcher starts in a clean root file system (on the host's kernel) |
-| Arch, SteamOS 3.10, Debian 13, Fedora | configuration checked | expected |
-| Ubuntu 22.04, Debian 12 | – | no, glibc is too old |
-| Kernel with `ia32_emulation=0` | verified with a prototype in a virtual machine | unverified |
-| Flatpak without `--allow=multiarch` | no, from its source code | – |
-| ARM, 32-bit x86 | no | no |
+| System | AppImage |
+|---|---|
+| CachyOS, kernel 7.4 | verified: import, play, save, restart, load |
+| Ubuntu 24.04 | launcher starts in a clean root file system (on the host's kernel) |
+| Arch, SteamOS 3.10, Debian 13, Fedora | expected |
+| Ubuntu 22.04, Debian 12 | no, glibc is too old |
+| ARM, 32-bit x86 | no |
 
 ## Graphics
 

@@ -115,7 +115,7 @@ TEST_F(LiveGame, NoClickIsLostOrMovedInABurst) {
     original = guest::hook(0x525fd0, "input", [](guest::Call& c) {
         if (c.args[0] == 0x201 || c.args[0] == 0x202) { std::lock_guard l(mutex); seen.emplace_back(c.args[0], c.args[2] & 0xffff); }
         c.r.eax = guest::thiscall(original, c.r.ecx, {c.args[0], c.args[1], c.args[2]});
-    }, 12, 5);
+    }, 12);
     std::vector<std::pair<uint32_t, uint32_t>> sent;
     for (int i = 0; i < 100; ++i) {
         const int x = 100 + i * 4;

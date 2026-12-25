@@ -13,7 +13,7 @@ protected:
         dir = std::filesystem::temp_directory_path() / ("pc2-port-" + std::to_string(getpid()));
         std::filesystem::create_directories(dir);
         game = new Game;                            // with native code, unless PC2_ORIGINAL is set
-        if (std::getenv("PC2_ORIGINAL")) game->native_code = false;
+        game->start_game = [](const auto& o, auto& host, auto& e) { return original_program::start_game(o, !std::getenv("PC2_ORIGINAL"), host, e); };
         game->settings.art = Art::Enhanced;
         ASSERT_TRUE(game->start(std::getenv("PC2_GAME_DIR"), dir)) << game->error;
         ASSERT_TRUE(game->to_menu());

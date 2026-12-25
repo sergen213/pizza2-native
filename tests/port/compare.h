@@ -5,6 +5,7 @@
 //    native one; then results and all memory of the game are compared.
 // One session per process; every test runs in its own.
 #include "live_game.h"
+#include "original.h"
 #include <cstring>
 #include <functional>
 #include <optional>

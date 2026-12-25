@@ -11,7 +11,6 @@ namespace pc2::guest {
 namespace {
 std::mutex g_mutex;
 bool g_ready = false;
-addr g_code_next = kCodeBase;
 
 // Page allocator: free ranges keyed by start, coalesced on release.
 std::map<addr, uint32_t>& g_free_pages = *new std::map<addr, uint32_t>; // never destroyed: guest threads may outlive main()
@@ -35,18 +34,7 @@ uint32_t class_size(int c) {
     return (1u << shift) + (uint32_t((c - 64) % 8) + 1) * (1u << (shift - 3));
 }
 
-addr take_pages(uint32_t bytes, addr wanted) {
-    if (wanted) {
-        auto it = g_free_pages.upper_bound(wanted);
-        if (it == g_free_pages.begin()) return 0;
-        --it;
-        const addr start = it->first; const uint32_t len = it->second;
-        if (uint64_t(wanted) + bytes > uint64_t(start) + len) return 0;
-        g_free_pages.erase(it);
-        if (wanted > start) g_free_pages[start] = wanted - start;
-        if (start + len > wanted + bytes) g_free_pages[wanted + bytes] = start + len - wanted - bytes;
-        return wanted;
-    }
+addr take_pages(uint32_t bytes) {
     for (auto it = g_free_pages.begin(); it != g_free_pages.end(); ++it) {
         if (it->second < bytes) continue;
         const addr start = it->first; const uint32_t len = it->second;
@@ -78,35 +66,25 @@ bool init_memory() {
         if (p != MAP_FAILED) munmap(p, n);
         return false;
     };
-    // Placeholder for the fixed-base executable: graphics drivers also like low addresses and must not take it first.
-    if (!map(kImageBase, kCodeBase - kImageBase, PROT_NONE)) return false;
-    if (!map(kCodeBase, kCodeSize, PROT_READ | PROT_WRITE | PROT_EXEC)) return false;
+    // The place of the original program and the numbers of thunks: graphics drivers also like low addresses and must not take it first.
+    if (!map(kImageBase, kArenaBase - kImageBase, PROT_NONE)) return false;
     if (!map(kArenaBase, kArenaEnd - kArenaBase, PROT_READ | PROT_WRITE)) return false;
     g_free_pages[kArenaBase] = kArenaEnd - kArenaBase;
     g_ready = true;
     return true;
 }
 
-addr alloc_code(size_t bytes) {
-    std::lock_guard lock(g_mutex);
-    const addr a = g_code_next;
-    g_code_next += addr((bytes + 15) & ~size_t(15));
-    return g_code_next <= kCodeBase + kCodeSize ? a : 0;
-}
-
-addr alloc_pages(size_t bytes, bool executable, addr wanted) {
+addr alloc_pages(size_t bytes) {
     if (!bytes || bytes > kArenaEnd - kArenaBase) return 0;
     const uint32_t n = round_pages(bytes);
     std::lock_guard lock(g_mutex);
-    const addr a = take_pages(n, wanted);
-    if (a && executable) mprotect(ptr(a), n, PROT_READ | PROT_WRITE | PROT_EXEC);
-    return a;
+    return take_pages(n);
 }
 void free_pages(addr a, size_t bytes) {
     if (!a) return;
     const uint32_t n = round_pages(bytes);
     std::lock_guard lock(g_mutex);
-    // Fresh zero pages for the next owner, and no stale execute permission.
+    // Fresh zero pages for the next owner.
     mmap(ptr(a), n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0);
     give_pages(a, n);
 }
@@ -128,7 +106,7 @@ addr alloc(size_t bytes, bool zero) {
         if ((a = g_free[c])) g_free[c] = header(a).next;
         else {
             if (g_bump + room + 16 > g_bump_end || !g_bump) {
-                const addr chunk = take_pages(kChunk, 0);
+                const addr chunk = take_pages(kChunk);
                 if (!chunk) return 0;
                 g_bump = chunk; g_bump_end = chunk + kChunk;
             }

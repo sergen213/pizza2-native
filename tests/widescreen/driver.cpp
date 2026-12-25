@@ -1,28 +1,30 @@
 // Runs the user's game without a window and obeys one command per line on stdin, answering each with one line. Used by
 // live.py. Guest memory is read directly, so checks see the same window and gadget lists the game uses.
-//   usage: widescreen_driver GAME_DIR EMPTY_SAVE_DIR WIDTH      (WIDTH 0 = 800 without the widescreen module; PC2_ORIGINAL=1: without native code;
-//   PC2_WITHOUT_PROGRAM=1: without fastfood2.exe)
+//   usage: widescreen_driver GAME_DIR EMPTY_SAVE_DIR WIDTH      (WIDTH 0 = 800 without the widescreen module)
+// original_driver is the same with the original program in memory; PC2_ORIGINAL=1: without native code.
 #include "app/frame_store.h"
 #include "app/keys.h"
 #include "app/script.h"
+#include "app/session.h"
 #include "core/log.h"
 #include "core/paths.h"
 #include "game/game.h"
 #include "installer/installer.h"
-#include "port/films.h"
 #include "port/port.h"
 #include "port/program_content.h"
-#include "port/without_program.h"
+#include "port/startup.h"
 #include "runtime/guest.h"
 #include "win32/host.h"
 #include <algorithm>
 #include <array>
 #include <cstdio>
 #include <iostream>
-#include <optional>
 #include <sstream>
 #include <thread>
 #include <unistd.h>
+#ifdef PC2_ORIGINAL_PROGRAM
+#include "original.h"
+#endif
 
 using namespace pc2;
 namespace {
@@ -55,23 +57,22 @@ void on_draw_game(guest::Call& c) {
 }
 
 bool start(const std::filesystem::path& game_dir, const std::filesystem::path& save_dir, int width, std::string& error) {
-    win32::Options o;
-    o.game_dir = game_dir; o.overlay_dir = save_dir; o.registry_file = save_dir / "registry.ini";
+    app::SessionOptions o;
+    o.settings.game_dir = game_dir;
+    o.save_dir = o.paths.config = save_dir;
     o.screen_width = width ? width : 800;
-    win32::install(o, host);
-    const auto exe = resolve_nocase(game_dir, "fastfood2.exe");
-    if (!exe) { error = "game files are missing"; return false; }
-    port::provide_films();
-    const bool without_program = getenv("PC2_WITHOUT_PROGRAM");
-    std::optional<guest::Module> game;
-    if (without_program ? !port::begin_without_program(error) : !(game = guest::load_module(*exe, false, error))) return false;
+#ifdef PC2_ORIGINAL_PROGRAM
+    if (!original_program::open(o, host, error)) return false;
+#else
+    if (!app::open_system(o, host, error) || !port::begin(error)) return false;
+#endif
     Paths paths;
     paths.data = save_dir;
     auto content = installer::program_content(paths, game_dir);
     if (!content) { error = "the content of the program is missing"; return false; }
     port::set_program_content(std::move(content->texts), content->archive, content->furniture);
     port::install_host();
-    if (!getenv("PC2_ORIGINAL")) port::install();
+    if (!getenv("PC2_ORIGINAL") || !guest::has_program()) port::install();
     Settings settings;
     game::install_timing(settings);
     game::install_saves(settings);
@@ -83,8 +84,12 @@ bool start(const std::filesystem::path& game_dir, const std::filesystem::path& s
         return art;
     };
     if (width) game::install_widescreen(width, getenv("PC2_NO_PAGES") ? game::SceneLoader{} : scene);
-    draw_game = guest::hook(0x526100, "test requests", on_draw_game, 0, 7);
-    return game ? guest::start_main(*game, 0x100000, error) : port::start_without_program(0x100000, error);
+    draw_game = guest::hook(0x526100, "test requests", on_draw_game, 0);
+#ifdef PC2_ORIGINAL_PROGRAM
+    return original_program::start(error);
+#else
+    return port::start(app::kStackBytes, error);
+#endif
 }
 bool readable(uint32_t a, uint32_t words) { // a probe that cannot fault: the kernel copies
     int p[2];

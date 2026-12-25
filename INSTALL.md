@@ -30,7 +30,7 @@ The same without the launcher:
 | Path | Content |
 |---|---|
 | `~/.local/share/pizza2-native/installations` | imported game |
-| `~/.local/share/pizza2-native/program-content.bin` | texts, pictures and tables read from your copy's program at the import; made again when it is missing |
+| `~/.local/share/pizza2-native/program-content.bin` | texts, pictures and tables read from your copy's program (`fastfood2.exe`) at the import; the game does not need that program again. When this file is missing, the next start makes it from the program |
 | `~/.local/share/pizza2-native/saves` | saved games |
 | `~/.config/pizza2-native/config.ini` | settings |
 | `~/.local/state/pizza2-native/logs` | logs |

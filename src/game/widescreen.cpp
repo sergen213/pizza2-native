@@ -54,16 +54,7 @@ addr g_create_picture_window, g_add_gadget, g_gadget_position, g_gadget_rect, g_
 int dx() { return g_width - 800; }
 int content_shift() { return dx() / 2; }
 bool wide_scene(int scene) { return scene >= 1 && scene <= 4; }
-template <size_t N> void patch_bytes(addr at, const uint8_t (&from)[N], const uint8_t (&to)[N]) { patch(at, from, to); }
 
-// Points a call instruction at a handler that replaces the callee for this one place.
-void redirect_call(addr at, addr callee, const char* name, Handler handler, uint32_t arg_bytes) {
-    std::array<uint8_t, 5> from{0xe8}, to{0xe8};
-    const uint32_t old_rel = callee - (at + 5), new_rel = make_thunk(name, handler, arg_bytes) - (at + 5);
-    std::memcpy(&from[1], &old_rel, 4);
-    std::memcpy(&to[1], &new_rel, 4);
-    patch(at, from, to);
-}
 class MenuLock {
 public:
     explicit MenuLock(addr menu) : locked_(ref<sim::Lock>(ref<addr>(menu + kMenuLock))) {}
@@ -113,12 +104,6 @@ void set_mode(addr game, int scene) {
     // Limits for tooltips, menus and message boxes, and the size of a screenshot (0x405d01).
     ref<int32_t>(menu + kMenuWidth) = width;
     ref<int32_t>(kScreenWidth) = width;
-    if (has_program()) {
-        ref<int32_t>(0x405d02) = width;
-        // Where the pointer shows an ingredient instead of the arrow in the pizza editor (0x4058d0). Native code asks extra_pizza_width().
-        ref<int32_t>(0x4062fa) = 0x244 + (page.art ? dx() : 0);
-        ref<int32_t>(0x4063cc) = ref<int32_t>(0x4063fa) = 0x253 + (page.art ? dx() : 0);
-    }
     g_page = page;
     // The minimap is the only window that lives through all scenes.
     if (const addr map = thiscall(0x528040, menu, {ref<uint32_t>(game + kGameMinimap), 0})) move_window(map, 635 + width - 800);
@@ -345,8 +330,7 @@ void gadget_rect(Call& c) { // int rect(int id, RECT*), 0x5314f0
 }
 void move_gadget(Call& c) { // int move(int id, int x, int y), 0x531400
     int x = int32_t(c.args[1]);
-    const addr from = guest::caller_address(); // a canvas (0x5211a0) hands its own position, already moved, to its frame
-    if (page_window(c.r.ecx) && !(from >= 0x5211a0 && from < 0x521260)) x += page_shift(c.r.ecx, x, int32_t(c.args[2]));
+    if (page_window(c.r.ecx)) x += page_shift(c.r.ecx, x, int32_t(c.args[2]));
     c.r.eax = thiscall(g_move_gadget, c.r.ecx, {c.args[0], uint32_t(x), c.args[2]});
 }
 // Recipes store the places of their ingredients on the 800x600 screen. The pointer is on the wide one.
@@ -505,37 +489,27 @@ void install_widescreen(int width, SceneLoader load_scene) {
     if (width <= 800) return;
     g_width = std::min(width, layout::kMaxWidth) & ~1;
     ref<int32_t>(kViewWidth) = ref<int32_t>(kBaseViewWidth) = g_width - 204;
-    g_flip = hook(0x539860, "flip", flip, 0, 5);
-    g_scene_change = hook(0x485bb0, "scene change", scene_change, 0, 5);
-    g_open_view = hook(0x4859c0, "open view", open_view, 4, 7);
-    g_create_window = hook(0x523bb0, "create window", create_window, 16, 7);
-    g_set_zoom = hook(0x485a80, "set zoom", set_zoom, 4, 5);
-    g_max_zoom = hook(0x485ac0, "max zoom", max_zoom, 0, 7);
-    g_map_limits = hook(0x4ed0a0, "map limits", map_limits, 0, 6);
-    g_can_place = hook(0x489180, "can place", can_place, 24, 5);
-    hook(0x4eda60, "left corner", corner<false>, 12, 5);
-    hook(0x4edaf0, "right corner", corner<true>, 12, 5);
-    // The places where original code draws the pictures that native code draws through the functions above.
-    redirect_call(0x52f400, kSpriteDraw, "window skin", [](Call& c) { draw_window_skin(c.r.ecx, c.args[0], int(c.args[1]), int(c.args[2])); }, 12);
-    redirect_call(0x52b3e5, kSpriteDraw, "gadget picture", [](Call& c) { draw_element_picture(c.r.ecx, c.args[0], int(c.args[1]), int(c.args[2])); }, 12);
-    redirect_call(0x4efc73, kIsoSpriteDraw, "room ground", [](Call& c) { draw_room_ground(c.r.ecx, c.args[0], c.args[1], int(c.args[2]), int(c.args[3]), c.args[4]); }, 20);
-    redirect_call(0x4851f9, kPictureDraw, "building site", [](Call& c) { draw_building_site(c.r.ecx, c.args[0], int(c.args[2])); }, 28);
+    g_flip = hook(0x539860, "flip", flip, 0);
+    g_scene_change = hook(0x485bb0, "scene change", scene_change, 0);
+    g_open_view = hook(0x4859c0, "open view", open_view, 4);
+    g_create_window = hook(0x523bb0, "create window", create_window, 16);
+    g_set_zoom = hook(0x485a80, "set zoom", set_zoom, 4);
+    g_max_zoom = hook(0x485ac0, "max zoom", max_zoom, 0);
+    g_map_limits = hook(0x4ed0a0, "map limits", map_limits, 0);
+    g_can_place = hook(0x489180, "can place", can_place, 24);
+    hook(0x4eda60, "left corner", corner<false>, 12);
+    hook(0x4edaf0, "right corner", corner<true>, 12);
     if (load_scene) {
-        const uint8_t minimap[] = {0x81, 0x3b, 0x44, 0x02, 0, 0}, arrow[] = {0x3d, 0x53, 0x02, 0, 0}; // rewritten by set_mode
-        patch_bytes(0x4062f8, minimap, minimap);
-        patch_bytes(0x4063cb, arrow, arrow);
-        patch_bytes(0x4063f9, arrow, arrow);
         g_load_scene = std::move(load_scene);
-        g_create_picture_window = hook(0x523c90, "create picture window", create_picture_window, 8, 7);
-        g_add_gadget = hook(0x530f80, "add gadget", add_gadget, 8, 5);
-        g_gadget_position = hook(0x5314a0, "gadget position", gadget_position, 12, 5);
-        g_gadget_rect = hook(0x5314f0, "gadget rect", gadget_rect, 8, 5);
-        g_move_gadget = hook(0x531400, "move gadget", move_gadget, 12, 9);
-        g_fits_dough = hook(0x53d720, "fits dough", fits_dough, 12, 6);
-        g_drop_new = hook(0x49da50, "drop ingredient", drop_new, 0, 6);
-        g_drop_editor = hook(0x499d20, "drop ingredient", drop_editor, 0, 6);
-        g_show_loading = hook(0x406910, "show loading", show_loading, 0, 7);
-        redirect_call(0x52f422, kPictureDraw, "window picture", [](Call& c) { draw_window_picture(c.r.ecx, c.args[0], int(c.args[1]), int(c.args[2])); }, 28);
+        g_create_picture_window = hook(0x523c90, "create picture window", create_picture_window, 8);
+        g_add_gadget = hook(0x530f80, "add gadget", add_gadget, 8);
+        g_gadget_position = hook(0x5314a0, "gadget position", gadget_position, 12);
+        g_gadget_rect = hook(0x5314f0, "gadget rect", gadget_rect, 8);
+        g_move_gadget = hook(0x531400, "move gadget", move_gadget, 12);
+        g_fits_dough = hook(0x53d720, "fits dough", fits_dough, 12);
+        g_drop_new = hook(0x49da50, "drop ingredient", drop_new, 0);
+        g_drop_editor = hook(0x499d20, "drop ingredient", drop_editor, 0);
+        g_show_loading = hook(0x406910, "show loading", show_loading, 0);
     }
     log::info(log::Cat::App, "wide view: {}x600", g_width);
 }

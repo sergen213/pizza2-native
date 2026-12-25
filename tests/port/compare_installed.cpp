@@ -31,6 +31,7 @@ TEST(Installed, ArgumentBytesAreThoseOfTheOriginal) {
     const auto dir = std::filesystem::temp_directory_path() / ("pc2-installed-" + std::to_string(getpid()));
     std::filesystem::create_directories(dir);
     auto* const game = new Game;
+    game->start_game = [](const auto& o, auto& host, auto& e) { return original_program::start_game(o, true, host, e); };
     ASSERT_TRUE(game->start(game_dir, dir)) << game->error;
     EXPECT_GT(port::installed().size(), 100u);
     for (const port::Installed& f : port::installed()) {

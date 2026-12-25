@@ -1,6 +1,6 @@
-// The game without fastfood2.exe: gives the places of the original's variables their first values, and native code to everything in the tables that
+// The start of the game: gives the places of the original's variables their first values, and native code to everything in the tables that
 // native code still looks up there. Decision 0 in docs/architecture-decisions.md.
-#include "port/without_program.h"
+#include "port/startup.h"
 #include "core/log.h"
 #include "port/port.h"
 #include "sim/changed_area.h"
@@ -77,7 +77,7 @@ constexpr Import kImports[] = {
     {0x55c088, "kernel32", "WaitForMultipleObjects"}, {0x55c08c, "kernel32", "Sleep"}, {0x55c090, "kernel32", "WaitForSingleObject"},
     {0x55c094, "kernel32", "SetEvent"}, {0x55c098, "kernel32", "CreateFileA"}, {0x55c09c, "kernel32", "CreateEventA"},
     {0x55c0a4, "kernel32", "SetFilePointer"}, {0x55c0a8, "kernel32", "CloseHandle"}, {0x55c0ac, "kernel32", "GetDateFormatA"},
-    {0x55c174, "kernel32", "InitializeCriticalSection"}, {0x55c1c0, "kernel32", "DeleteCriticalSection"}, {0x55c1e0, "user32", "DispatchMessageA"},
+    {0x55c174, "kernel32", "InitializeCriticalSection"}, {0x55c1c0, "kernel32", "DeleteCriticalSection"},
     {0x55c1fc, "user32", "SetCursorPos"}, {0x55c228, "user32", "ClientToScreen"}, {0x55c24c, "user32", "ScreenToClient"},
     {0x55c254, "user32", "SetClassLongA"}, {0x55c258, "user32", "GetAsyncKeyState"}, {0x55c25c, "user32", "MessageBeep"}, {0x55c264, "user32", "PostMessageA"},
     {0x55c278, "user32", "LoadCursorA"}, {0x55c294, "winmm", "timeGetTime"}, {0x55c29c, "binkw32", "_BinkOpenDirectSound@4"},
@@ -123,8 +123,8 @@ std::span<const ClassTable> class_tables() { return kClasses; }
 std::span<const Import> imports() { return kImports; }
 std::span<const StartValue> start_values() { return kValues; }
 
-bool begin_without_program(std::string& error) {
-    if (!guest::begin_without_program(error)) return false;
+bool begin(std::string& error) {
+    if (!guest::begin(error)) return false;
     std::memset(ptr(kProgramTables), 0xcc, kProgramTablesEnd - kProgramTables);     // calls through a table that is not here name this
     for (const ClassTable& t : kClasses) ref<addr>(t.table) = t.deletes;
     for (const Import& i : kImports) ref<addr>(i.slot) = find_export(i.library, i.name);
@@ -133,12 +133,12 @@ bool begin_without_program(std::string& error) {
     install_library();
     return true;
 }
-bool start_without_program(uint32_t stack_bytes, std::string& error) {
+bool start(uint32_t stack_bytes, std::string& error) {
     constexpr addr kStart = 0x403d90;
-    const addr first = make_thunk("start without the program", [](Call& c) {
+    const addr first = make_thunk("start", [](Call& c) {
         create_globals();
         c.r.eax = call(kStart, {0, 0, 0, 0});
     }, 0);
-    return guest::start_without_program(first, stack_bytes, error);
+    return guest::start(first, stack_bytes, error);
 }
 } // namespace pc2::port

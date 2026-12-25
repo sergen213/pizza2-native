@@ -8,12 +8,10 @@ versions.
 
 ## What to know
 
-- The original game program runs with your user rights, **without a sandbox**. Its 32-bit code shares the process with the
-  native program. Only executables with a known SHA-256 are started.
+- No code of the original game runs; data is read out of `fastfood2.exe`, when its SHA-256 is known.
 - The GOG installer is never executed. innoextract unpacks it as a separate process. Names that lead outside the
   destination are refused, and every file is checked before the import is completed.
-- Saved games are read by the original code from 2001. It was not written for hostile files: **open only saves that you
-  trust.**
+- Saved games are read in the way of 2001, with few checks. The format was not made for hostile files: **open only saves that you trust.**
 - The program does not use the network. `scripts/install-deps.sh` and the packaging scripts download pinned files and check
   their SHA-256.
 - `packaging/content_gate.py` and `packaging/check_repository.py` keep game files out of packages and the repository.

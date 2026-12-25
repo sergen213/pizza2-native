@@ -12,10 +12,8 @@
 
 ## Native port
 
-- The game normally still starts `fastfood2.exe` from your copy and runs the few functions that are not rewritten yet
-  ([port status](docs/port-status.md)). The import refuses a copy without it.
-- `--without-program` starts the game without that file. From the AppImage only the opening films, the main menu and the first seconds
-  of a free game were tried this way. A function that is still missing ends the game with a message that names it.
+- A copy of the game without `fastfood2.exe` cannot be imported: some texts, pictures and tables are only in there. After the import the
+  file is not needed any more.
 - Films and sound no longer use the original libraries. They were compared by their data, not by ear on a real sound device.
 - Some rewritten functions were read or run but not compared one by one; port status names them.
 
@@ -40,8 +38,8 @@
 
 ## Limits by design
 
-- x86-64 only; `modify_ldt` must be allowed. Flatpak needs `--allow=multiarch`.
-- Where original code still runs, `fsin`, `fpatan` and `fyl2x` come from the CPU, so the last bit may differ between AMD and Intel, as on Windows.
+- x86-64 only, and the first 2 GiB of the address space must be free for the game: its objects keep the pointers of 32 bits that saved games and
+  tables were made for.
 - Hotkeys cannot be changed. The launcher has no "Continue" button; use "Continue game" in the main menu.
 
 ## Packaging

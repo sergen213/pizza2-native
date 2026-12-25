@@ -178,13 +178,13 @@ void MenuSystem::receive(const InputMessage& m) {
         if (m.first == 1) changed_whole();
         break;
     case InputMessage::kKeyDown:
-        if (const int32_t key = number_of_key(m.first)) add_input(true, {m.message, uint32_t(key), 0});
+        if (const int32_t key = number_of_key(m.first)) add_input({m.message, uint32_t(key), 0});
         break;
     case InputMessage::kSystemKeyDown:                      // with Alt
-        if (m.first == 'X' || m.first == kF4) add_input(true, m);
+        if (m.first == 'X' || m.first == kF4) add_input(m);
         break;
-    case InputMessage::kMouseMove: case InputMessage::kLeftDown: case InputMessage::kRightDown: add_input(false, m); break;
-    case InputMessage::kCharacter: case InputMessage::kLeftUp: case InputMessage::kRightUp: case InputMessage::kWheel: add_input(true, m); break;
+    case InputMessage::kMouseMove: case InputMessage::kLeftDown: case InputMessage::kRightDown:
+    case InputMessage::kCharacter: case InputMessage::kLeftUp: case InputMessage::kRightUp: case InputMessage::kWheel: add_input(m); break;
     default: break;
     }
 }

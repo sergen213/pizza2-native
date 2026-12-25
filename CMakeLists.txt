@@ -1,13 +1,13 @@
 cmake_minimum_required(VERSION 3.30)
 project(pizza2_native VERSION 0.1.0
     DESCRIPTION "Native Linux host for Pizza Connection 2 (bring your own GOG installer)"
-    LANGUAGES C CXX ASM)
+    LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-# The guest image is mapped at its fixed base 0x400000, so the host must never live there.
+# The game's variables have fixed addresses below 4 GiB, so this program must never live there.
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 include(CheckPIESupported)
 check_pie_supported()

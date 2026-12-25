@@ -6,7 +6,7 @@ gtest_discover_tests(test_sim)
 # installation. Each part is a program of its own.
 add_library(pc2_compare STATIC compare.cpp)
 target_include_directories(pc2_compare PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/tests/game)
-target_link_libraries(pc2_compare PUBLIC pc2_app GTest::gtest)
+target_link_libraries(pc2_compare PUBLIC pc2_original GTest::gtest)
 file(GLOB compare_sources CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/compare_*.cpp)
 foreach(source ${compare_sources})
     get_filename_component(name ${source} NAME_WE)

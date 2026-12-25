@@ -85,7 +85,6 @@ TEST_F(ScreenCompare, MenuSystemFromBeginningToEnd) {
         CompareOptions o = statics();
         o.ignore.emplace_back(guest::to_guest(&menu().cursor_event), 4);        // the native code needs none
         o.ignore.emplace_back(guest::alloc(16), 0x200);                         // the native texts of the message box, which are made after this
-        o.ignore.emplace_back(addr(guest::current()->teb) + 0x34, 4);                 // Windows' last error of the thread: the original asks for an event that exists already
         o.unset.emplace();
         // Deletes the old one first, which has the pages of the main menu open.
         const Comparison again = native->compare([] {

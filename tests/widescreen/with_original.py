@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Plays the same clicks with and without fastfood2.exe and compares windows, pictures and saved games. Exit code 77 (skipped) without game data.
+"""Plays the same clicks in the game and with native code in the original program (original_driver), and compares windows, pictures and saved games. Exit code 77 (skipped) without game data.
 
-    without_program.py --driver build/.../widescreen_driver --game .local/extracted --saves DIR [--only NAME,...] [--shots DIR] [--jobs N]
+    with_original.py --drivers build/.../tests/widescreen --game .local/extracted --saves DIR [--only NAME,...] [--shots DIR] [--jobs N]
 
 First every page of the main menu ("menu" for --only). Then, for every saved game: load it, stop the clock and the computer players, open every page and press everything on it, save, end the game. People on the
 map and animations go on, at another moment in each run, so of the map only the share of different points is told. One page of the glossary has
@@ -70,12 +70,12 @@ def shot(g, name):
 class Play:
     """One run: a list of steps, each with what is visible after it."""
 
-    def __init__(self, options, file, without_program, clicks=None):
+    def __init__(self, options, file, driver, clicks=None):
         self.steps, self.clicks, self.replay, self.in_game = [], [], clicks, None
         self.random = 0
-        self.shots = os.path.join(options.shots, os.path.basename(file) or "menu", "without" if without_program else "with")
+        self.shots = os.path.join(options.shots, os.path.basename(file) or "menu", driver)
         os.makedirs(self.shots, exist_ok=True)
-        self.g = Game(options.driver, options.game, 0, log=os.path.join(self.shots, "log.txt"), without_program=without_program)
+        self.g = Game(os.path.join(options.drivers, driver), options.game, 0, log=os.path.join(self.shots, "log.txt"))
 
     def step(self, name, x, y, wait=0.5):
         g = self.g
@@ -173,8 +173,8 @@ def compare(options, file):
     name, problems = os.path.basename(file) or "main menu", []
     plays = []
     try:
-        for without in (False, True):
-            p = Play(options, file, without, plays[0].in_game if plays else None)
+        for driver in ("original_driver", "widescreen_driver"):
+            p = Play(options, file, driver, plays[0].in_game if plays else None)
             plays.append(p)
             try: p.run(file)
             finally: p.g.close()

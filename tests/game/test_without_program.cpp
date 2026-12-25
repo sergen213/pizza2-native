@@ -27,7 +27,6 @@ protected:
         for (const auto& e : fs::directory_iterator(original)) if (!program || e.path() != *program) fs::create_symlink(e.path(), dir / "game" / e.path().filename());
         ASSERT_FALSE(resolve_nocase(dir / "game", "fastfood2.exe"));
         game = new Game;
-        game->without_program = true;
         ASSERT_TRUE(game->start(dir / "game", dir)) << game->error;
         ASSERT_TRUE(game->new_game()) << guest::missing_function();
         game->pause(500);

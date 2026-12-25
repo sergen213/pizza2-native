@@ -8,7 +8,7 @@
 
 namespace pc2::app {
 struct CommandLine {
-    bool help = false, version = false, launcher = false, self_test = false, benchmark = false, safe_mode = false, headless = false, diagnostics = false, without_program = false;
+    bool help = false, version = false, launcher = false, self_test = false, benchmark = false, safe_mode = false, headless = false, diagnostics = false;
     std::filesystem::path self_test_json, export_diagnostics, script, output_dir;
     int benchmark_seconds = 20;
     std::vector<std::string> installer_args; // --import-gog and friends, passed on unchanged

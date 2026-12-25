@@ -8,7 +8,7 @@
 --ledger     states of all functions: finds native ones without an entry in a table
 --branch     another checkout whose native functions count as "native on a branch"
 --missing    print only the functions that are native nowhere, one line each
---program    look for values instead: what native code reads from the program although src/port/without_program.cpp has no first value for it
+--program    look for values instead: what native code reads from the program although src/port/startup.cpp has no first value for it
 
 An address counts as native when a table of replacements in src/port names it: an address, a name in quotes, the first bytes.
 """
@@ -70,9 +70,9 @@ def scan(root):
 def unlisted_values(program):
     """Addresses with a value in the program's file, and pointers to phrases, which only the original's own code needs."""
     file, listed, found = program.read_bytes(), set(), []
-    for m in re.finditer(r"\{0x([0-9a-f]{6}), ", code_of(ROOT / "src/port/without_program.cpp")):
+    for m in re.finditer(r"\{0x([0-9a-f]{6}), ", code_of(ROOT / "src/port/startup.cpp")):
         listed.add(int(m[1], 16))
-    for p in (p for part in PARTS for p in sorted((ROOT / part).glob("*")) if p.name not in ("without_program.cpp", "texts.cpp") and p.suffix in (".cpp", ".h")):
+    for p in (p for part in PARTS for p in sorted((ROOT / part).glob("*")) if p.name not in ("startup.cpp", "texts.cpp") and p.suffix in (".cpp", ".h")):
         for number, line in enumerate(code_of(p).split("\n"), 1):
             for address in (int(m[1], 16) for m in HEX.finditer(line)):
                 is_value = 0x55C000 <= address < 0x578000 and any(file[address - 0x400000:address - 0x400000 + 4]) and address not in listed
