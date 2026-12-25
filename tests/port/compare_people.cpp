@@ -77,6 +77,7 @@ protected:
     static Comparison both(const std::function<uint32_t()>& work, uint32_t seed) {
         g_now = uint32_t(game::game_time_ns() / 1'000'000); // figures catch up on lost time, so it goes on from here
         begin_coverage();
+        const GameStandsStill now;
         const Comparison c = people->compare([&] {
             constexpr uint8_t kJump = 0xe9;             // to a native function
             if (g_coverage && ref<uint8_t>(0x406e90) != kJump) watch_original_code();
