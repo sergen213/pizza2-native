@@ -8,6 +8,7 @@
 #include "game/internal.h"
 #include "port/guest_io.h"
 #include "port/port.h"
+#include "port/screen.h"
 #include "sim/gui_button.h"
 #include "sim/gui_canvas.h"
 #include "sim/gui_cursor.h"
@@ -36,7 +37,7 @@ addr at(const void* p) { return to_guest(p); }
 struct OriginalPorts final : Ports {
     static constexpr addr kListsLock = 0x584180, kEnd = 0x57c0d8, kHasFocus = 0x584504, kMouse = 0x5841f8, kGameClick = 0x584220, kWindowClick = 0x584228;
     static constexpr uint32_t kShared = 0x100, kPoint = 0xc0;       // places in the scratch memory
-    static constexpr addr kTimeGetTime = 0x55c294, kQueryPerformanceCounter = 0x55c054, kWaitForSingleObject = 0x55c090, kSetEvent = 0x55c094,
+    static constexpr addr kTimeGetTime = 0x55c294, kQueryPerformanceCounter = 0x55c054, kQueryPerformanceFrequency = 0x55c078, kSleep = 0x55c08c, kWaitForSingleObject = 0x55c090, kSetEvent = 0x55c094,
                           kSetCursorPos = 0x55c1fc, kClientToScreen = 0x55c228, kScreenToClient = 0x55c24c;
     static constexpr addr kProcess = 0x525fd0, kDrawIfChanged = 0x526100, kOpen = 0x523bb0;
 
@@ -46,7 +47,11 @@ struct OriginalPorts final : Ports {
         return kTables[kind];
     }
     uint32_t window_vtable() override { return 0x55c808; }
+    uint32_t menu_vtable() override { return 0x55c778; }
+    uint32_t tooltip_vtable() override { return 0x55c804; }
     sim::Lock& lists_lock() override { return ref<sim::Lock>(kListsLock); }
+    void create_lock(sim::Lock& l, const char* name) override { thiscall(0x401280, at(&l), {name ? share_text(name) : 0}); }
+    void destroy_lock(sim::Lock& l) override { thiscall(0x401300, at(&l)); }
 
     static uint32_t system(addr import, std::initializer_list<uint32_t> arguments = {}) { return guest::call(ref<addr>(import), arguments); }
     uint32_t milliseconds() override { return system(kTimeGetTime); }
@@ -55,6 +60,12 @@ struct OriginalPorts final : Ports {
         system(kQueryPerformanceCounter, {at(&count)});
         return count;
     }
+    int64_t counts_per_second() override {
+        int64_t& count = scratch<int64_t>();
+        system(kQueryPerformanceFrequency, {at(&count)});
+        return count;
+    }
+    void nap() override { system(kSleep, {1}); }
     void wait_for_input(uint32_t ms) override { game::wait_for_input(ms); }
     bool is_ending() override { return system(kWaitForSingleObject, {ref<uint32_t>(kEnd), 0}) == 0; }
     void end_program() override { system(kSetEvent, {ref<uint32_t>(kEnd)}); }
@@ -70,36 +81,19 @@ struct OriginalPorts final : Ports {
     void draw_bullet(Context& c, int32_t x, int32_t y, int32_t radius, Colour colour) override { thiscall(0x52d1c0, 0, {at(&c), u(x), u(y), u(radius), colour}); }
     void show_frame(PictureElement& p) override { thiscall(0x52bbc0, at(&p), {at(&original_drawing().screen()), p.film->film}); }
     bool erase_cursor(Cursor& c, Context& to, Rect& place) override { return thiscall(0x51eb50, at(&c), {at(&to), at(&place)}) != 0; }
+    bool draw_cursor(Cursor& c, Context& to, Point mouse, Rect& changed) override {
+        Rect& r = scratch<Rect>(kPoint);
+        const bool drawn = thiscall(0x51ebf0, at(&c), {at(&to), u(mouse.x), u(mouse.y), at(&r)}) != 0;
+        changed = r;
+        return drawn;
+    }
     void draw_cursor(Cursor& c, Context& to) override { thiscall(0x51ebf0, at(&c), {at(&to), u(Cursor::kKeep), u(Cursor::kKeep), 0}); }
     void process(MenuSystem& s, const InputMessage& m) override { thiscall(kProcess, at(&s), {u(m.message), m.first, m.second}); }
     void draw_if_changed(MenuSystem& s) override { thiscall(kDrawIfChanged, at(&s)); }
 
     void present(MenuSystem& s) override { thiscall(0x5243c0, at(&s)); }
     bool begin_picture(MenuSystem& s) override { return thiscall(0x523e20, at(&s)) != 0; }
-    void move_cursor_now(MenuSystem& s, Point p) override {
-        const sim::Locked all(*s.lock);
-        const addr context = at(s.context.get()), cursor = at(s.cursor.get());
-        Rect& r = scratch<Rect>(kPoint);
-        const auto draw = [&] { return thiscall(0x51ebf0, cursor, {context, u(p.x), u(p.y), at(&r)}) != 0; };
-        const auto show = [&](uint32_t surface) { thiscall(0x538da0, context, {u(r.left), u(r.top), u(r.right - r.left), u(r.bottom - r.top), 0, surface}); };
-        if (s.is_full_screen) {
-            thiscall(0x538f60, context);
-            const bool drew = draw();
-            thiscall(0x539220, context);
-            if (drew) show(0);
-        } else if (Image* const image = s.screen_image.get()) {
-            thiscall(0x5377d0, at(image), {context});
-            if (draw()) thiscall(0x539980, at(&original_drawing().screen()), {s.system_window, image->field<uint32_t>(0x18), u(r.left), u(r.top), u(r.right - r.left), u(r.bottom - r.top),
-                                                                             u(image->width()), u(image->height()), 0, uint32_t(-1), uint32_t(-1)});
-        } else {
-            int32_t& row_bytes = scratch<int32_t>();
-            const uint32_t pixels = thiscall(0x5390b0, context, {s.screen_surface, at(&row_bytes)});
-            thiscall(0x539280, context, {pixels, u(s.width), u(s.height), u(row_bytes)});
-            thiscall(0x539180, context, {s.screen_surface});
-            if (draw()) show(s.screen_surface);
-        }
-    }
-    void change_mode(MenuSystem& s) override { thiscall(0x526200, at(&s)); }
+    void receive_messages(MenuSystem* m) override { set_message_receiver(m); }
     void put_mouse(MenuSystem& s, Point p) override {
         Point& screen = scratch<Point>(kPoint) = p;
         system(kClientToScreen, {s.system_window, at(&screen)});
@@ -110,7 +104,7 @@ struct OriginalPorts final : Ports {
         system(kScreenToClient, {s.system_window, at(&window)});
         return window;
     }
-    bool has_focus() override { return ref<int32_t>(kHasFocus) != 0; }
+    int32_t& has_focus() override { return ref<int32_t>(kHasFocus); }
     bool merges_only_moves() override { return ref<uint8_t>(0x525e95) == 0x33; }     // changed by src/game/input.cpp
 
     Mouse& mouse() override { return ref<Mouse>(kMouse); }

@@ -23,7 +23,7 @@ void Surface::clip_nothing() {
     clip_bottom() = height();
 }
 void Surface::aim_at(uint16_t* new_pixels, uint16_t new_width, uint16_t new_height, int32_t row_bytes, bool is_display) {
-    if (locked() > 0) drawing_ports().unlock_display(*this);
+    locked() = 0;
     pixels() = new_pixels;
     width() = new_width;
     height() = new_height;
@@ -118,15 +118,9 @@ void Surface::destroy() {
         host().release(std::exchange(c, c->next.get()));
     }
     children() = nullptr;
-    release_display();
     if (parent()) parent()->remove_child(*this);
     host().release(display().get());
     display() = nullptr;
-}
-void Surface::release_display() {
-    if (!display()->direct_draw) return;
-    if (display_is_borrowed()) usable() = 0;
-    else drawing_ports().release_display(*this);
 }
 Surface* Surface::new_child() {
     auto* const child = static_cast<Surface*>(host().allocate(kBytes));

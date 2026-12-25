@@ -12,7 +12,7 @@ static int32_t next(int32_t place) { return (place + 1) & (MenuSystem::kQueue - 
 // ---- from the system ------------------------------------------------------------------------------------------------
 void MenuSystem::add_input(bool keeps_order, const InputMessage& m) {
     const bool is_move = m.message == InputMessage::kMouseMove;
-    if (is_move && is_active && ports().has_focus() && cursor->is_shown) ports().move_cursor_now(*this, {int32_t(m.second & 0xffff), int32_t(m.second >> 16)});
+    if (is_move && is_active && ports().has_focus() && cursor->is_shown) move_cursor({int32_t(m.second & 0xffff), int32_t(m.second >> 16)});
     if ((ports().merges_only_moves() ? is_move : !keeps_order) && input_first != input_end)
         for (int32_t i = next(input_first); i != input_end; i = next(i))
             if (input[i].message == m.message) {
@@ -47,7 +47,6 @@ void MenuSystem::drop_input(bool keys, bool mouse_too) {
     }
 }
 void MenuSystem::process(const InputMessage& m) {
-    constexpr uint32_t kF10 = 0x79;
     switch (m.message) {
     case InputMessage::kRemoveElement: pointer<Window>(m.first)->remove(int32_t(m.second)); break;
     case InputMessage::kKeyDown: case InputMessage::kCharacter: press_key(int32_t(m.first)); break;
@@ -55,7 +54,7 @@ void MenuSystem::process(const InputMessage& m) {
         if (m.first == 'X' || m.first == 's') {
             if (handler) post(handler, 0, address_of(this), Note::Shutdown, m.first);
             else ports().end_program();
-        } else if (m.first == kF10) ports().change_mode(*this);
+        }
         break;
     case InputMessage::kMouseMove: case InputMessage::kLeftDown: case InputMessage::kLeftUp: case InputMessage::kRightDown: case InputMessage::kRightUp:
         mouse(m.message, int32_t(m.second & 0xffff), int32_t(m.second >> 16), m.first);

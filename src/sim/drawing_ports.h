@@ -20,8 +20,6 @@ public:
     // The display
     virtual Surface& display_surface() = 0;         // the parent of all others
     virtual Size screen() = 0;
-    virtual void unlock_display(Surface&) = 0;
-    virtual void release_display(Surface&) = 0;
 
     virtual Lock& sprite_lock() = 0;                // loading of pixels
     virtual int32_t& daylight() = 0;                // 0 to 255; 248 in rooms

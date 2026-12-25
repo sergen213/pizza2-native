@@ -88,7 +88,7 @@ void Sleep(uint32_t ms) {
 }
 uint32_t DispatchMessageA(uint32_t message) {
     const uint32_t r = call(g_dispatch, {message});
-    if (input_pending()) if (const auto e = handles().as<EventObject>(g_input_event)) e->set();
+    input_arrived();
     return r;
 }
 
@@ -148,6 +148,7 @@ void set_speed(double multiplier) {
 }
 bool wait_game_time(uint32_t handle, uint32_t ms) { return game_wait({&handle, 1}, ms) != kWaitTimeout || has_exited(); }
 void wait_for_input(uint32_t ms) { wait_or_input({}, ms); }
+void input_arrived() { if (input_pending()) if (const auto e = handles().as<EventObject>(g_input_event)) e->set(); }
 void set_redraw_period(int ms) { g_period = std::clamp(ms, 1, 1000); }
 RedrawStats redraw_stats(bool reset) {
     if (reset) return {g_redraws.exchange(0), g_redraw_ns.exchange(0), g_redraw_max.exchange(0)};

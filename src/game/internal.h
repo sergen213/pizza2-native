@@ -20,4 +20,5 @@ void set_redraw_period(int ms);           // real milliseconds between city redr
 int64_t game_time_ns();                   // the clock that set_speed() scales
 bool wait_game_time(uint32_t handle, uint32_t ms); // waits on that clock; true: the object was signalled or the program ends
 void wait_for_input(uint32_t ms);         // real time, or until there is some
+void input_arrived();                     // after a message for the game's window, on its thread
 } // namespace pc2::game
