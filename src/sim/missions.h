@@ -148,6 +148,7 @@ struct Missions : Object {
     // Success, if that was all. value: an amount of money, or an item that must have been noted; -1: none. A mission of None fits every one;
     // at_once other than -1 is success without any question.
     void check(Mission, int32_t value = -1, int32_t at_once = -1);
+    void count_income(int32_t amount);              // for the missions to earn money
     void check_limit(Mission, int32_t most);        // failure when more has been counted
     void work_hour(int32_t hour);
     bool everybody_came();                          // true for all other missions

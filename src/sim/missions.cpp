@@ -375,6 +375,11 @@ void Missions::check(Mission m, int32_t value, int32_t at_once) {
     }
     succeed();
 }
+void Missions::count_income(int32_t amount) {
+    constexpr Mission kBoth[] = {Mission::EarnMoney, Mission::EarnMoreMoney};
+    for (const Mission m : kBoth) note(m);
+    for (const Mission m : kBoth) check(m, amount);
+}
 void Missions::check_limit(Mission m, int32_t most) {
     if (accepted() && m == mission() && counted().count > most) fail();
 }
