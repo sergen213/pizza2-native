@@ -11,7 +11,7 @@ template <class Visit> void each(List& list, Visit visit) {
 } // namespace
 
 int Restaurant::temperature() {
-    int degrees = ports().outside_temperature(*game().city(city()));
+    int degrees = game().city(city())->temperature();
     if (degrees < kWarmest) degrees += count_group(FurnitureType::Heater) * kHeat[size()];
     return std::clamp(degrees, kColdest, kWarmest);
 }

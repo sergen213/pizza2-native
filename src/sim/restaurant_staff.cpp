@@ -52,7 +52,7 @@ int Restaurant::hire(Shift* s, uint32_t job, int slot) {
     // Somewhere to live, as near as possible.
     Building* home = nullptr;
     for (int radius = 200; !home; radius += 100) {
-        List* const homes = ports().homes_near(c, *c.map()->node(Graph::Footpaths, building()->door()), radius);
+        List* const homes = c.buildings_near(*c.map(), BuildingType(0), *c.map()->node(Graph::Footpaths, building()->door()), radius, false);
         if (homes->count) home = homes->at<Building>(int(random().in_range(0, uint32_t(homes->count - 1))));
         delete_list(homes);
     }

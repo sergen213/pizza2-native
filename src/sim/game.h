@@ -31,6 +31,7 @@ struct Game : Object {
     Ptr<Player>& player(int32_t number) { return field<Ptr<Player>>(0x224 + size_t(number) * 4); }
     Lock& figures_lock() { return *field<Ptr<Lock>>(0x240); }
     Lock& drawing_lock() { return *field<Ptr<Lock>>(0x244); }
+    Lock& map_lock() { return *field<Ptr<Lock>>(0x248); }
     int32_t& loading() { return field<int32_t>(0x258); }                        // the views must not be touched
     int32_t& view() { return field<int32_t>(0x290); }
     int32_t& own_company() { return field<int32_t>(0x2ec); }                    // number
@@ -44,6 +45,11 @@ struct Game : Object {
     Company* company_or_none(int32_t number) { return number < 0 || number >= kCompanies ? nullptr : company(number).get(); }
     int32_t three_hours() { return clock().hour / 3; }                          // 0..7
     City* city(int32_t id) { return cities().at<City>(id); }
+    bool is_own(const Company* c) { return c == company(own_company()).get(); }
+    int32_t own_player_company();                                               // number, or -1
+    int32_t company_count();
+    Player& player_of(Company&);
+    Restaurant* restaurant(int32_t company, int32_t id);
 };
 Game& game();
 bool has_game();                        // false in the main menu

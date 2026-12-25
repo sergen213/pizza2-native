@@ -29,15 +29,15 @@ void City::create(char* file_name) {
     applicants().create(0);
     vtable() = host().vtable(Class::City);
     for (size_t n = std::strlen(file_name); n && file_name[n - 1] <= ' ';) file_name[--n] = 0;
-    void* const read = city_ports().read_city_file((std::string(file_name) + ".ini").c_str());
-    if (read) std::memcpy(file(), read, kFileBytes);
+    CityFile* const read = load_city_file(city_ports().archives(), (std::string(file_name) + ".ini").c_str());
+    if (read) file() = *read;
     host().release(read);
     people_killed() = gangsters_jailed() = unknown_10b4() = fire_bombs() = police_stations() = 0;
     hours_to_fashion() = draw(48, 192);
     hours_to_change() = draw(24, 96);
-    std::fill_n(contest(), 4, 0);
+    contest_group() = contest_hours() = contest_prize() = contest_duration() = 0;
     event() = kNone;
-    city_ports().plan_event(*this);
+    plan_event();
     warehouses_built() = unknown_10a4() = 0;
     for (int c = 0; c < kCompanies; ++c) {
         std::ranges::fill(official_consent()[c], 100);
@@ -47,15 +47,15 @@ void City::create(char* file_name) {
         mayor_donations()[c] = 0;
         for (auto& event : events()) event[c] = 0;
     }
-    std::fill_n(violations(), 12, 0);
-    std::fill_n(inspections(), 9, 0);
+    std::fill_n(violations(), kViolations, Violations{});
+    for (int o = 0; o < kOffices; ++o) inspections(Office(o)) = {};
     for (int i = 0; i < kSquads; ++i) {
         PoliceSquad& s = squads()[i];
         s.state = s.restaurant = s.officers = kNone;
         s.killed = s.returned = 0;
         s.unknown_14 = s.has_station = 0;
     }
-    for (int i = 0; i < kGuestGroups * kFavourites; ++i) favourites()[i] = draw(0, kIngredients - 1);
+    for (int g = 0; g < kGuestGroups; ++g) for (int i = 0; i < kFavourites; ++i) favourites()[g][i] = draw(0, kIngredients - 1);
     map() = city_ports().load_map((std::string(file_name) + ".iso").c_str());
     city_ports().load_names(("names_" + std::string(short_name()) + ".txt").c_str());
     city_ports().load_small_picture(*this);

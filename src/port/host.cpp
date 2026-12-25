@@ -50,6 +50,7 @@ struct GameHost final : sim::Host {
 void install_host() {
     sim::set_host(g_host);
     connect_restaurant();
+    connect_city();
     sim::set_game_slot(ptr<sim::Ptr<sim::Game>>(0x57c670));
 }
 void install() {
@@ -62,5 +63,6 @@ void install() {
     install_sound();
     install_films();
     install_screen_parts();
+    install_city();
 }
 } // namespace pc2::port
