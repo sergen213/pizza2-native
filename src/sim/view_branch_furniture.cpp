@@ -96,7 +96,7 @@ void show_details(gui::Window& w, int32_t button) {
     const int32_t style = button / kColumns, column = button % kColumns;
     const char* name = texts()[column == kFloor ? 5 : 6];
     double price;
-    if (state().shelf == kRoom && column != kPartition) price = column == kFloor ? branch_ports().flooring_price(style) : branch_ports().wall_price(style);
+    if (state().shelf == kRoom && column != kPartition) price = column == kFloor ? floor_price(style) : wall_price(style);
     else {
         FurnitureType* const t = find_furniture_type(game(), kind_on_shelf(), style, uint32_t(column), nullptr);
         if (!t) return;
@@ -155,7 +155,7 @@ void take_piece(gui::Window& w, int32_t button, bool down) {
     const int32_t style = button / kColumns, column = button % kColumns;
     if (state().shelf == kRoom && (column == kFloor || column == kWalls)) {
         char question[256];                                 // both name the price of the floor, although the other one is paid for the walls
-        std::snprintf(question, sizeof question, texts()[column == kFloor ? 7 : 8], truncate(branch_ports().flooring_price(style)));
+        std::snprintf(question, sizeof question, texts()[column == kFloor ? 7 : 8], truncate(floor_price(style)));
         ask(g, column == kFloor ? kLayFloor : kChangeRoomStyle, texts()[22], question, kNoAnswer, nullptr, -1, false);
         return;
     }
@@ -239,7 +239,7 @@ void on_branch_furnishing_event(gui::Window& w, int32_t id, gui::Note note, uint
             break;
         case kLayFloor: {
             const int32_t style = s.button / kColumns;
-            s.restaurant->spend(int(Expense::Furniture), float(branch_ports().flooring_price(style)), false, kAll);
+            s.restaurant->spend(int(Expense::Furniture), float(floor_price(style)), false, kAll);
             s.restaurant->show_flooring(style, s.colour);
             s.restaurant->wallpaper() = s.colour;
             s.restaurant->flooring() = style;
@@ -247,7 +247,7 @@ void on_branch_furnishing_event(gui::Window& w, int32_t id, gui::Note note, uint
         }
         case kChangeRoomStyle: {
             const int32_t style = s.button / kColumns;
-            s.restaurant->spend(int(Expense::Furniture), float(branch_ports().wall_price(style)), false, kAll);
+            s.restaurant->spend(int(Expense::Furniture), float(wall_price(style)), false, kAll);
             s.restaurant->expel_intruders();
             s.restaurant->show_style(style);
             break;
@@ -267,7 +267,7 @@ namespace {
 namespace decorator {
 enum { kLastColour = 1028, kNextColour, kMood = 1266, kColour = 1277, kSwatch = 1279, kLastStyle = 8004, kStyle, kNextStyle, kLastOvens, kOvens, kNextOvens,
        kArchitects, kBestArchitect = 8012, kFurnish = 8014, kPrice = 8016 };
-constexpr int32_t kOvenSizes = 3, kArchitectCount = 3;
+constexpr int32_t kOvenSizes = 3;
 
 auto& state() { return branch_views().decorator; }
 void show_price(gui::Window& w) {

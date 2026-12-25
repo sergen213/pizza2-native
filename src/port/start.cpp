@@ -45,7 +45,7 @@ using sim::gui::Window;
 namespace {
 constexpr addr kRunWindow = 0x4047b0, kElementSound = 0x405640, kGameEvent = 0x4058d0, kRunGame = 0x404af0, kShowLoading = 0x406910, kReadOptions = 0x406a90, kStepGame = 0x481190,
                kDrawGame = 0x485120, kDrawMap = 0x485140, kSmallMapEvent = 0x481840, kGameVtable = 0x55c44c;
-constexpr addr kEnd = 0x57c0d8, kWakesLoop = 0x57c5ac, kWindowOfLog = 0x57c1e0, kGame = 0x57c670;
+constexpr addr kEnd = 0x57c0d8, kWakesLoop = 0x57c5ac, kGame = 0x57c670;
 
 addr at(const void* p) { return to_guest(p); }
 uint32_t u(int32_t v) { return uint32_t(v); }
@@ -78,10 +78,7 @@ struct Program final : sim::ProgramPorts {
         ref<uint32_t>(kWakesLoop) = system(kCreateEvent, {0, 0, 0, 0});
         std::sprintf(ptr<char>(kDirectory), "%s\\", win32::kGuestDir);
     }
-    void end() override {
-        destroy_object(ptr<sim::Object>(ref<addr>(kWindowOfLog)));
-        system(0x55c0a8, {ref<uint32_t>(kEnd)});            // CloseHandle
-    }
+    void end() override { system(0x55c0a8, {ref<uint32_t>(kEnd)}); }            // CloseHandle
     void create_folders() override {
         for (const char* const name : {"Save", "Save\\Games", "Save\\Menu", "Save\\Piz"}) {
             std::error_code ignored;
@@ -104,7 +101,6 @@ struct Program final : sim::ProgramPorts {
     uint32_t open_window() override {
         const uint32_t window = win32::open_window(handle_window_message);
         sim::gui::ports().has_focus() = 1;
-        if (has_program()) ref<addr>(kWindowOfLog) = at(construct<sim::Object>(0x54a5f0, 0x28, window));  // original code still writes to it, and nothing comes of it
         return window;
     }
     bool handle_message() override { return win32::handle_message(100); }

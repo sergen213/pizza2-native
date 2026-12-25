@@ -117,7 +117,6 @@ public:
     virtual Portraits& portraits() = 0;
     virtual SpriteLibrary& pictures() = 0;                  // of the maps
     virtual void show_annoyances(gui::Window&) = 0;
-    virtual void on_right_click(gui::Window&, int32_t id, gui::Note, uint32_t value) = 0;
     virtual void on_employee_event(gui::Window&, int32_t id, gui::Note, uint32_t value) = 0;
     virtual void show_room(Restaurant&) = 0;
     virtual void show_use_of_capacity(gui::Window&, int32_t canvas, gui::Font&, Restaurant&, const int32_t* lines) = 0;

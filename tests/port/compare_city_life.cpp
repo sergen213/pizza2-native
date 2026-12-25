@@ -146,6 +146,21 @@ TEST_P(CityLifeCompare, Buildings) {
     });
 }
 
+// Not installed: the page of the stadium asks the native one.
+TEST_P(CityLifeCompare, InterestInEvents) {
+    on_guest([] {
+        const auto ask = [](bool is_native) {
+            Hash h;
+            for (int32_t event = 0; event < 8; ++event) for (uint32_t group = 0; group < 8; ++group) {
+                city().event() = event;
+                add(h, is_native ? uint32_t(city().event_interest(int32_t(group))) : at_city(0x4dd0f0, {group}));
+            }
+            return h.value();
+        };
+        const Comparison c = compare([&] { return ask(false); }, [&] { return ask(true); });
+        EXPECT_TRUE(c) << c;
+    });
+}
 TEST_P(CityLifeCompare, BuildingWork) {
     on_guest([] {
         const auto doors = with_door();

@@ -21,6 +21,7 @@ struct Comparison {
     size_t different_bytes = 0;
     size_t unset_fields = 0;                        // that were ignored because of CompareOptions::unset
     std::vector<Difference> differences;            // the first ones, by dword
+    std::string sounds;                             // the first one that was not the same
     std::string crash;                              // where a copy crashed, when it did
     explicit operator bool() const { return outcome == Outcome::Equal; }
 };
@@ -35,7 +36,7 @@ struct CompareOptions {
     std::optional<std::vector<InnerFunction>> unset{};
 };
 // Call it on a guest thread. The time does not move in the copies. The calling thread's stack is not compared.
-// Everything the functions do stays in the copies, except files.
+// Everything the functions do stays in the copies, except files. The sounds that they play are only written down, and compared: sound_recorder.h.
 Comparison compare(const std::function<uint32_t()>& original, const std::function<uint32_t()>& native, const CompareOptions& = {});
 
 // Making a slider writes C:\test.spr, a leftover of the authors that the native code does not have. This takes it out of the original.

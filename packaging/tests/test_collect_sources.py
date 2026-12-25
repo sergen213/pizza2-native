@@ -7,6 +7,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import collect_sources  # noqa: E402
@@ -50,6 +51,21 @@ class CollectSources(unittest.TestCase):
 
     def test_document_links_the_exact_source_package(self):
         self.assertIn("https://launchpad.net/ubuntu/+source/glib2.0/2.80-6>", collect_sources.document(INVENTORY))
+
+    def test_mirrors_are_tried_and_must_match_the_checksum(self):
+        answers = {"https://b/": b"something else", "https://c/": b"code"}
+
+        def download(url, attempts):
+            if url not in answers:
+                raise SystemExit(f"{url}: unreachable")
+            return answers[url]
+        digest = hashlib.sha256(b"code").hexdigest()
+        with mock.patch.object(collect_sources, "download", download):
+            self.assertEqual(collect_sources.fetch("https://a/", digest, ["https://b/", "https://c/"]), b"code")
+            with self.assertRaises(SystemExit) as failure:
+                collect_sources.fetch("https://a/", digest, ["https://b/"])
+        self.assertIn("https://a/: unreachable", str(failure.exception))
+        self.assertIn("checksum mismatch: https://b/", str(failure.exception))
 
 
 if __name__ == "__main__":

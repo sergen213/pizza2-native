@@ -17,7 +17,7 @@
 namespace pc2::sim {
 namespace {
 MissionPorts* g_ports;
-constexpr int kLevels = 4, kPerLevel = 3, kPerKind = kLevels * kPerLevel;
+constexpr int kPerLevel = 3;
 constexpr int32_t kFullHeadquarters = 6;
 constexpr int32_t kGood = 80, kNotBad = 50;                                     // percent of ratings
 

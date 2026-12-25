@@ -37,17 +37,18 @@ Run time:
 | Vulkan loader or OpenGL | renderer | system |
 | innoextract 1.9 | child process, only for import and repair | zlib |
 
-Build only: CMake 3.30, Ninja, a C++26 compiler, nlohmann-json 3.9+ (MIT, headers only: manifest, Heroic and Minigalaxy
+Build only: CMake 3.30, Ninja, pkg-config (finds FFmpeg), a C++26 compiler (GCC 14 or newer, or Clang), nlohmann-json 3.9+ (MIT, headers only: manifest, Heroic and Minigalaxy
 files), GoogleTest, Qt LinguistTools.
 
 `scripts/install-deps.sh` holds the package names for Arch/CachyOS, Debian/Ubuntu and Fedora and installs what is missing.
-Packages the import code needs:
+Packages that the import and the films need:
 
 | | Arch, CachyOS | Debian, Ubuntu | Fedora |
 |---|---|---|---|
 | SHA-256 | `openssl` | `libssl-dev` | `openssl-devel` |
 | JSON | `nlohmann-json` | `nlohmann-json3-dev` | `json-devel` |
 | extractor | `innoextract` | `innoextract` | `innoextract` |
+| films | `ffmpeg` | `libavformat-dev`, `libavcodec-dev`, `libavutil-dev` | `ffmpeg-free-devel` or `ffmpeg-devel` |
 
 innoextract is looked for beside the program, in `../libexec/pizza2-native` and `../lib/pizza2-native`, then in `PATH`. The
 AppImage carries the official static build.
@@ -56,7 +57,7 @@ AppImage carries the official static build.
 
 * **FFmpeg** instead of an own Bink decoder: its decoder gives exactly the planes of the original DLL. The conversion to the game's
   colours is ours, because the DLL rounds in its own way; every pixel is equal. The AppImage carries a small LGPL build with only the
-  Bink parts.
+  Bink parts: three shared libraries of together 1.7 MB, which can be replaced ([packaging.md](packaging.md)).
 * **innoextract as a program, not a library.** It has no library interface. As a process it can be killed at any time, and a
   crash on a damaged installer cannot take the launcher down.
 * **OpenSSL** instead of own hash code: uses the CPU's SHA instructions (450 MB in 0.27 s) and is present on every

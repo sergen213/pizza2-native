@@ -18,10 +18,8 @@ using namespace guest;
 namespace {
 using namespace sim;
 using sim::Ptr;
-constexpr addr kGame = 0x57c670, kMenu = 0x57c5e0, kPortraits = 0x57c5ec, kFileVersion = 0x57c668, kShareMode = 0x55cc38;
+constexpr addr kMenu = 0x57c5e0, kPortraits = 0x57c5ec, kFileVersion = 0x57c668, kShareMode = 0x55cc38;
 addr at(const void* p) { return to_guest(p); }
-addr game_at() { return ref<addr>(kGame); }
-double result(uint32_t) { return take_float(); }            // of a call
 template <class T> T& var(addr a) { return ref<T>(a); }
 
 RecipeOrder order(addr positions, addr first, addr marked) { return {var<Ptr<int32_t>>(positions), var<int32_t>(first), var<int32_t>(marked)}; }
@@ -92,8 +90,6 @@ struct Ports final : BranchPorts {
     }
     bool program_ends() override { return gui::ports().is_ending(); }
 
-    double flooring_price(int32_t style) override { return result(thiscall(0x48d020, game_at(), {uint32_t(style)})); }
-    double wall_price(int32_t style) override { return result(thiscall(0x48d070, game_at(), {uint32_t(style)})); }
     void sort_ingredients(int32_t* by_name, int32_t* unsorted) override { call(0x4a8030, {at(by_name), at(unsorted)}); }
 
     std::vector<std::string> files(SavedKind kind) override {

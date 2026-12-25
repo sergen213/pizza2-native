@@ -1,15 +1,16 @@
 # Port status
 
-**The original program still runs.** Its functions are replaced one subsystem at a time by native code in `src/sim`
-([decision 0](architecture-decisions.md)).
+**The game can be played without the original program** (`pizza2-native --without-program`, [how](architecture-decisions.md#the-game-without-fastfood2exe)):
+no code and no data of `fastfood2.exe` is in memory. This is not the normal way yet: started without the option, the original is still loaded and
+its functions are replaced by the native code in `src/sim` ([decision 0](architecture-decisions.md)).
 
 | | Functions | Code |
 |---|---|---|
 | Game and engine code in `fastfood2.exe` (below 0x54CB80) | 3,031 | 1,310,251 bytes |
-| Rewritten | 1,889 | 946,412 bytes (72 %) |
-| Of these, compared with the original by running both | 1,871 | 940,852 bytes |
-| Replaced by a library or another design, not rewritten one by one | 190 | 40,681 bytes |
-| Still original | 952 | 323,158 bytes |
+| Rewritten | 2,680 | 1,254,804 bytes (96 %) |
+| Of these, compared with the original by running both | 2,679 | 1,253,977 bytes |
+| Replaced by a library or another design, not rewritten one by one | 280 | 42,878 bytes |
+| Not needed: never reached by the native game, or made by the compiler | 71 | 12,569 bytes |
 
 The counts come from Ghidra's function list. They include small compiler-made functions, and a few functions it missed are absent. The other
 1,172 functions are mostly the C and C++ library and clean-up code of the compiler; they are not rewritten but become unnecessary.
@@ -21,9 +22,9 @@ Films and sound are native: `binkw32.dll` and the original's sound library are n
 |---|---|---|---|
 | Random numbers | 0x4034D0; also the library's `rand`, not counted above | `src/sim/random` | `RandomCompare`: 121,000 results equal, five seeds, twelve ranges, and the state of a new thread |
 | World clock: thread, calendar, reading and writing | 0x4DD300, 0x4DD4F0, 0x4DD590 | `src/sim/clock` | `ClockCompare.ClockOverTwoYears`: the state at 1,080 events over nine played days equal; `ClockCompare.SavedClock`: same bytes, both save versions |
-| World clock: small functions | 0x4DD270, 0x4DD4A0, 0x4DD4D0, 0x4DD4E0, 0x4DD650, 0x4DD670 | `src/sim/clock`, `src/port/clock.cpp` | read from the machine code and used by the live game tests; **not** compared one by one |
+| World clock: small functions | 0x4DD270, 0x4DD4A0, 0x4DD4D0, 0x4DD4E0, 0x4DD650, 0x4DD670 | `src/sim/clock`, `src/port/clock.cpp` | `ClockCompare.LifeOfAClock`: same memory after each of them; the thread itself is replaced by a recorder |
 | List of pointers with ids | 0x4013A0, 0x401440, 0x401480, 0x4014B0, 0x4015B0, 0x4016B0, 0x401790, 0x4017F0, 0x4018C0, 0x401900, 0x401930 | `src/sim/list` | `ListCompare`: about 4,500 random operations on lists of four sizes, same results and same memory. Not installed: too small and too often called; original code keeps using its own |
-| Lock | 0x401320, 0x401340 | `src/sim/lock` | used by the list test, not compared alone. Not installed, same reason |
+| Lock | 0x401320, 0x401340 | `src/sim/lock` | `SystemCompare.EnterAndLeaveLocks`: same memory after every step. Not installed, same reason |
 | Windows and panels: which elements they have, where, with which pictures, fonts and texts | 117 functions from 0x40BB00 to 0x476100, listed in `src/port/windows.cpp` | `src/sim/window.h`, `src/sim/windows_*.cpp` | `WindowCompare`: every window built both ways, same memory except for fields that the original demonstrably never sets. Five planted errors were found |
 | Maps of the town and the restaurants: cells, node graphs, path finding, rooms, furniture, files; figures, traffic, animations | 154 functions between 0x4E5D60 and 0x4F5CD0, 0x533310 and 0x534E20, 0x54B390 and 0x54B440 | `src/sim/map*`, `animation`, `furniture`, `sprite_library`, `changed_area`, `pointer_list` | `compare_map_*`: about 14,000 pairs of places on seven graphs give the same way; 458 figures walk with the same memory. One function of 36 bytes is only read. Drawing is not ported |
 | Recipes, menus' prices, ingredients, employees, buildings, warehouses, cars, a new town, applicants; archives of files, names, texts, callback timers | 228 functions between 0x401970 and 0x4039D0, 0x4D1B30 and 0x4D6CB0, 0x50FC20 and 0x5146A0 | `src/sim/recipe*`, `employee*`, `building*`, `warehouse*`, `city*`, `timers`, `archive*` | `compare_recipes`, `_employees`, `_buildings`, `_city`, `_system`: 22 tests. Creating the timers (0x4039D0) starts a thread and was only run natively |
@@ -37,13 +38,17 @@ Films and sound are native: `binkw32.dll` and the original's sound library are n
 | Campaign goals, creation of people, requests to maps | 33 functions between 0x4D87F0 and 0x504E90 | `src/sim/goals`, `person_creation`, `map_requests`, `city_places` | `compare_goals`: 15 tests; each of the 44 goals both reached and missed (one cannot be missed) |
 | Texts of every language, animation files, the start of the sprite library, stored choices of the player, boxes over the game, tabs, small map, clicks into a city, steps of all people and cars, locks, three more windows | 34 functions; 0x5146D0 alone has 40,832 bytes, 0x4E64C0 14,505 | `src/sim/texts`, `animation_file`, `sprite_library_start`, `preferences`, `boxes*`, `tabs`, `small_map`, `city_click`, `movement`, `lock` | `compare_texts` (six forms of the language file), `compare_animation_files` (328 files, and twelve made ones of versions that the game does not have), `compare_city_screen` (three saved games), `compare_tabs`, `compare_windows` (120 windows, two of them in ten towns) |
 | Missions and medals | 45 functions between 0x5019D0 and 0x504430 | `src/sim/missions*`, `medal` | `compare_missions`: 21 tests; all 36 missions, every reward and punishment |
-| Start of the program, settings, main menu, loading window, a game from its creation to its end, events of the game, small map, screen, messages of the window | 0x403D90 to 0x406D70, 0x481190 to 0x481D90, 0x488E20, 0x523100 to 0x526E80; DirectDraw and the window of Windows are replaced ([how](architecture-decisions.md#start-loops-input-and-pictures)) | `src/sim/program`, `game_start`, `game_events`, `gui_screen`, `screen` | `compare_start`, `compare_screen`. The program's start, its main menu loop and the frame of a game's loop are read from the machine code and run in every live test |
+| Start of the program, settings, main menu, loading window, a game from its creation to its end, events of the game, small map, screen, messages of the window | 0x403D90 to 0x406D70, 0x481190 to 0x481D90, 0x488E20, 0x523100 to 0x526E80; DirectDraw and the window of Windows are replaced ([how](architecture-decisions.md#start-loops-input-and-pictures)) | `src/sim/program`, `game_start`, `game_events`, `gui_screen`, `screen` | `compare_start`, `compare_screen`. `LoopCompare` runs the program's start, the loop of the main menu and that of a game: same steps in the same order. Only the thread that opens the window (0x4047B0) is read from the machine code and run in every live test |
 | Windows, foundation: opening, dialogs, pages, tutorial, questions | functions of the game object from 0x482820 to 0x484A90 and helpers | `src/sim/view_dialogs`, `view_pages`, `view_parts`, `game_queries` | `compare_views`: 11 tests |
 | Menu windows: main menu pages, free game, saved games, characters, results, missions, tabs | 92 functions from 0x4C5F00 to 0x4D10FF and four that Ghidra missed | `src/sim/view_menu`, `view_free_game`, `view_game_dialogs`, `view_results`, `view_saved_games`, `view_tabs` | `compare_views_menus`: 17 tests; only guards for impossible states were not reached |
+| Windows of restaurants, recipes and the contest | 166 functions from 0x48F800 to 0x4A03FF | `src/sim/view_branch*`, `view_recipe*` | `compare_views_branch`: 23 tests; six functions have a small part that is only read |
+| Windows of the town, headquarters, statistics, glossary, options and saved games | 159 functions from 0x4A0400 to 0x4B63FF | `src/sim/view_town*`, `view_headquarters`, `view_statistics*`, `view_glossary`, `view_saves` | `compare_views_town`: 194 tests; 66 functions ran only through their callers |
+| Windows of rivals, people, warehouses, furniture and other things that are clicked | 120 functions from 0x4B6400 to 0x4C5EFF | `src/sim/view_rival`, `view_crime`, `view_people`, `view_places`, `view_warehouse`, `view_furniture` | `compare_views_objects`: 39 tests; 33 functions ran only through their callers |
+| People: movement, work, guests, crime, fights, saving; players and advertising | most of 0x406E90 to 0x40B8FF and 0x504000 to 0x50FFFF; not yet in the counts above | `src/sim/movement*`, `duties*`, `fights`, `player*` and others | `compare_people`: 27 tests, `compare_players`: 16 tests |
 
-The bytes overstate the window layouts: they are 46 % of the rewritten code, but simple. Without them
-509,516 of 873,355 bytes (58 %) are rewritten. Still original: what the windows do when they are used
-(their handlers) and people. The 196 placeholder texts of the layouts are read
+The bytes overstate the window layouts: they are 35 % of the rewritten code, but simple. Without them
+817,908 of 873,355 bytes (94 %) are rewritten. Nothing that the running game reaches is
+missing. The 196 placeholder texts of the layouts are read
 from the user's program at the import, with an archive of pictures and the kinds of furniture, see [decision 0](architecture-decisions.md).
 
 Not compared: the clock's message once per real minute, which starts automatic saves, and its exact waiting times. The live test
@@ -51,11 +56,9 @@ Not compared: the clock's message once per real minute, which starts automatic s
 
 `compare_installed` reads from the original how many bytes of arguments each replaced function has to remove, which the other comparisons cannot see.
 
-## Order
+## What is left
 
-1. People, players, advertising: under way on a branch.
-2. What the windows do (0x482000 to 0x485FFF, 0x489000 to 0x4D0FFF), about 700 functions.
-3. `pizza2-native --without-program` ([how](architecture-decisions.md#the-game-without-fastfood2exe)) already shows the opening, the main menu and the
-   page of a free game. The first function that is missing for a running game ends it with a message. When the
-   branches with the last windows are merged, play in this way and complete what is missing.
-4. Make it the only way; then the program loader, the switch to 32-bit code and the unused parts of the Win32 layer leave the shipped program.
+1. Make the start without `fastfood2.exe` the normal and only one; the program loader, the switch to 32-bit code and the unused parts of the Win32
+   layer leave the shipped program. The comparisons keep them.
+2. Direct calls where native code still names native functions by their old address.
+3. Play a long game by hand, on a real sound device.

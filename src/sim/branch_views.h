@@ -151,8 +151,6 @@ public:
     virtual bool program_ends() = 0;
 
     // The game
-    virtual double flooring_price(int32_t style) = 0;
-    virtual double wall_price(int32_t style) = 0;
     virtual void sort_ingredients(int32_t* by_name, int32_t* unsorted) = 0;
 
     // Files of the user, below the directory of saved games

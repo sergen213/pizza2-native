@@ -32,7 +32,7 @@ namespace pc2::port {
 using namespace guest;
 namespace {
 using namespace sim;
-constexpr addr kGame = 0x57c670, kMenu = 0x57c5e0, kSound = 0x57ba0c, kArchives = 0x57c5d8, kTexts = 0x580ad0, kDisplay = 0x57c5c8, kUnknownRole = 0x568310, kRestaurantEnds = 0x48e670;
+constexpr addr kMenu = 0x57c5e0, kSound = 0x57ba0c, kArchives = 0x57c5d8, kDisplay = 0x57c5c8, kUnknownRole = 0x568310, kRestaurantEnds = 0x48e670;
 addr at(const void* p) { return to_guest(p); }
 Game& self(const Call& c) { return ref<Game>(c.r.ecx); }
 

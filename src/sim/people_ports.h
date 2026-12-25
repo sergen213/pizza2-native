@@ -29,8 +29,7 @@ enum class Blast : int32_t { Ruin = 1, Headquarters = 2, Warehouse = 3 };
 // Windows that show something about people and have to be told when it changes.
 enum class WindowNews { PersonGone, RestaurantRated, HeadquartersChanged, WarehouseGone };
 
-// What people need from parts of the game that are not native yet. The names say what the original functions do as far as that
-// matters here.
+// What people need from other parts of the game. The names say what those functions do as far as that matters here.
 class PeoplePorts {
 public:
     virtual uint32_t game_ms() = 0;

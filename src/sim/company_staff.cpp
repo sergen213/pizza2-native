@@ -36,6 +36,8 @@ int32_t Company::average_worker() {
 void Company::hire(int32_t id, Role kind) {
     Person* const p = game().person(id);
     if (!p) return;
+    // Who is gone stays in the list until the hour ends, but he cannot walk to the headquarters any more: the original crashes.
+    if (!p->inside() && !p->map()) return;
     p->hired_by() = number();
     if (kind != Role::Courier) p->take_weapon();
     if (p->inside()) p->move_home(int(BuildingType::Headquarters), headquarters().get());

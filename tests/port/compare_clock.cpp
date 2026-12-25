@@ -1,5 +1,7 @@
 #include "compare.h"
 #include <cstring>
+#include "installed.h"
+#include "port/port.h"
 #include "sim/clock.h"
 
 using namespace pc2;
@@ -76,6 +78,43 @@ TEST_F(ClockCompare, ClockOverTwoYears) {
     EXPECT_TRUE(same(*g_clock, native));
 }
 
+TEST_F(ClockCompare, LifeOfAClock) {
+    static Hash threads;
+    replace(0x54f167, [](guest::Call& c) { for (int i = 0; i < 3; ++i) threads.add(c.args[i]); c.r.eax = 1; }, 0);  // instead of a thread
+    on_guest([] {
+        constexpr guest::addr kStartYear = 0x57dfbc;
+        const Installed native(port::install_clock);
+        const guest::addr object = guest::alloc(kObject);
+        const auto run = [object] {
+            Hash h;
+            const auto state = [&] { h.add_bytes(guest::ptr(object), kObject); h.add(guest::ref<uint32_t>(kStartYear)); };
+            std::memset(guest::ptr(object), 0x5a, kObject);
+            h.add(guest::thiscall(0x4dd270, object, {0}));
+            h.add(threads.value());
+            state();
+            guest::thiscall(0x4dd4d0, object);
+            state();
+            guest::thiscall(0x4dd4e0, object);
+            state();
+            for (const uint32_t year : {2017u, 0x12345u, 1999u}) { guest::thiscall(0x4dd650, object, {year}); state(); }
+            std::memset(guest::ptr(object + kFields), 0x77, kObject - kFields);
+            guest::thiscall(0x4dd4a0, object);
+            state();
+            for (const uint32_t stopped : {1u, 0u}) {               // the second one waits four seconds for a thread that does not answer
+                std::memset(guest::ptr(object + kFields), 0x33, kObject - kFields);     // the table of the class stays: the original sets it again
+                guest::ref<uint32_t>(object + 0x24) = stopped;
+                guest::thiscall(0x4dd670, object);
+                state();
+            }
+            return h.value();
+        };
+        CompareOptions o;
+        o.timeout_ms = 200'000;
+        const Comparison c = native.compare(run, o);
+        EXPECT_TRUE(c) << c;
+        EXPECT_FALSE(native.compare_with_nothing(run, o));
+    });
+}
 TEST_F(ClockCompare, SavedClock) {
     constexpr guest::addr kStartYear = 0x57dfbc, kSaveVersion = 0x57c668;
     const guest::addr object = guest::alloc(kObject);

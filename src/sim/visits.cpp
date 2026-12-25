@@ -11,7 +11,7 @@ namespace {
 // Motions of figures that enter: a standing motion towards the room, or what they carry.
 constexpr int32_t kStandInDoor = 0x0c, kCookEnters = 0x14, kWaiterEnters = 0x34, kCarrierEnters = 0x1c;
 // Gaits: numbers of the first walking motion with something in the hands.
-constexpr int32_t kEmptyHands = 0, kWithBox = 0x10, kThugInHandcuffs = 0x28, kCourierInHandcuffs = 0x20, kPunkInHandcuffs = 0x10, kOnMoped = 0x30, kWithPizza = 0x20;
+constexpr int32_t kEmptyHands = 0, kWithBox = 0x10, kThugInHandcuffs = 0x28, kCourierInHandcuffs = 0x20, kPunkInHandcuffs = 0x10, kOnMoped = 0x30;
 
 constexpr int32_t kExploding = 0x12378d6;                       // in the place of a police station's number
 Profession profession_of(Person& p) { return p.is(Role::JobSeeker) ? game().staff().at<Employee>(p.employee())->profession() : Profession::Any; }

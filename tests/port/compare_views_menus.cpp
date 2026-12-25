@@ -3,6 +3,7 @@
 #include <fstream>
 #include <gtest/gtest-spi.h>
 #include <set>
+#include <span>
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/company.h"
@@ -29,6 +30,9 @@ namespace {
 constexpr addr kMainMenu = 0x476920, kMainMenuEvent = 0x4ceb80, kBriefing = 0x474df0, kBriefingEvent = 0x4cdcb0;
 constexpr int32_t kBriefingText = 1068;
 constexpr int32_t kGameEnds[] = {0, 1, 2, 3, 4, 5, 6, 7, 8};
+// The end of a free game enters the user in the records. The original never frees what it makes for that: names and all points.
+constexpr int32_t kEndsWithoutRecord[] = {0, 1, 2, 3, 6, 7, 8}, kEndsWithRecord[] = {4, 5};
+const CompareOptions kWithoutHeap{.ignore = {{guest::kArenaBase, guest::kArenaEnd - guest::kArenaBase}}};
 int32_t& game_end() { return ref<int32_t>(0x57c5c0); }
 int32_t& next_page() { return ref<int32_t>(0x56386c); }
 sim::MenuState& state() { return ref<sim::MenuState>(0x57dd00); }
@@ -69,6 +73,17 @@ protected:
         replace(0x406d70, record_arguments<2>, 0);          // a notice, which waits for the user
         replace(0x4ce9d0, [](guest::Call& c) { record(c.args[0]); for (const char* s = guest::ptr<char>(c.args[1]); *s; ++s) record(uint32_t(*s)); }, 0);      // a film
         write_records(1 << 30, 1 << 30, 1 << 30);           // the original crashes when the user becomes the second
+    }
+    static void press_end_buttons(Window kind, const std::function<void()>& open_it, int32_t first, std::span<const int32_t> ends) {
+        for (const int32_t end : ends) for (const int32_t button : {first, first + 1}) {
+            game_end() = end;
+            sim::game().goes_on() = 1;
+            next_page() = 0;
+            sim::game().next_view() = 0;
+            if (!find(kind)) open_it();
+            send(*find(kind), {button, Note::Button, 1});
+            record(uint32_t(sim::game().next_view()));
+        }
     }
     static addr record_name() { return text(std::format("{}.hi", sim::game().played_city().short_name()).c_str(), 0x1a00); }
     static void write_records(int32_t first, int32_t second, int32_t third) {
@@ -523,16 +538,9 @@ TEST_F(MenuCompare, ResultCurves) {
                 open_it();
             };
             send_all(handler_of(kind), play, {}, {}, true);
-            for (const int32_t end : kGameEnds) for (const int32_t button : {first, first + 1}) {
-                game_end() = end;
-                sim::game().goes_on() = 1;
-                next_page() = 0;
-                sim::game().next_view() = 0;
-                if (!find(kind)) open_it();
-                send(*find(kind), {button, Note::Button, 1});
-                record(uint32_t(sim::game().next_view()));
-            }
+            press_end_buttons(kind, open_it, first, kEndsWithoutRecord);
         });
+        script("end of a free game, curves", [&] { press_end_buttons(kind, open_it, first, kEndsWithRecord); }, kWithoutHeap);
         script(std::format("values {}", int(kind)), [&] {   // of every kind, in the last quarter; then nobody has done anything
             sim::Game& g = sim::game();
             const int32_t days = g.clock().days;
@@ -555,6 +563,7 @@ TEST_F(MenuCompare, ResultCurves) {
 TEST_F(MenuCompare, ResultPoints) {
     start("third-quarter.piz");
     const Window kind = Window::ResultPoints;
+    constexpr int32_t kFirstButton = 1443;
     const auto open_it = [=] {
         gui::Window& w = open(kind);
         MenuCompare::fill(0x4ca880, w);
@@ -563,16 +572,9 @@ TEST_F(MenuCompare, ResultPoints) {
     script("points", [&] {
         game_end() = 0;
         send_all(handler_of(kind), open_it, {}, {}, true);
-        for (const int32_t end : kGameEnds) for (const int32_t button : {1443, 1444}) {
-            game_end() = end;
-            sim::game().goes_on() = 1;
-            next_page() = 0;
-            sim::game().next_view() = 0;
-            if (!find(kind)) open_it();
-            send(*find(kind), {button, Note::Button, 1});
-            record(uint32_t(sim::game().next_view()));
-        }
+        press_end_buttons(kind, open_it, kFirstButton, kEndsWithoutRecord);
     });
+    script("end of a free game, points", [&] { press_end_buttons(kind, open_it, kFirstButton, kEndsWithRecord); }, kWithoutHeap);
     script("values", [&] {
         sim::Game& g = sim::game();
         for (const int32_t factor : {137, -1, 1, 0}) for (int32_t subject = -1; subject < 8; ++subject) {
@@ -725,8 +727,7 @@ TEST_F(MenuCompare, Records) {
             record(guest::call(0x4cb950, {text(name), r}));
         }
     });
-    // The names and points of the best, after the user was entered. The original never frees the scores that it makes for this.
-    const CompareOptions without_heap{.ignore = {{guest::kArenaBase, guest::kArenaEnd - guest::kArenaBase}}};
+    // The names and points of the best, after the user was entered.
     const auto enter = [](int32_t first, int32_t second, int32_t third) {
         const int32_t mine = points_of_user();
         write_records(mine + first, mine + second, mine + third);
@@ -743,7 +744,7 @@ TEST_F(MenuCompare, Records) {
         enter(3, 2, 0);                                     // not at all
         enter(3, 2, 1);
         enter(0, 0, 0);
-    }, without_heap);
+    }, kWithoutHeap);
     script("player is kept", [] {
         sim::Game& g = sim::game();
         for (uint32_t turn = 0; turn < 3; ++turn) {

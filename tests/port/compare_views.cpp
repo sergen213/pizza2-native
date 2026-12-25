@@ -1,4 +1,5 @@
 // The windows' shared code: dialogs, pages, and the questions about the game that they ask.
+#include "saved_files.h"
 #include "views.h"
 #include "runtime/internal.h"
 #include "sim/gui_text.h"
@@ -255,8 +256,10 @@ void ViewPages::every_page(guest::addr f, int32_t view, Window tabs, std::initia
     for (const int32_t page : pages) {
         g.page_number(view) = page;
         method(0x482b70, 5, words("Title"), words("Text"), 0);
+        // Without a page the original returns the address of the game, native code 0. The caller shows the window with that number: there is none.
         const uint32_t number = method(f);
-        if (number != to_guest(&g)) record(number);
+        const auto& windows = guest::ref<gui::MenuSystem>(menu);
+        record(windows.find(int32_t(number)) ? number : uint32_t(-1));
         record_state(g.page().get());
         method(0x482880);
         method(0x482890);
@@ -297,7 +300,10 @@ TEST_F(ViewPages, Statistics) {
 }
 TEST_F(ViewPages, Options) {
     start(kSaves[0]);
-    same("pages of the options", [] { every_page(0x484f60, 9, Window::OptionTabs, {1, 2, 3, 4, 5}); });
+    for (const int32_t files : {0, 5}) same(std::format("pages of the options, {} saved games", files), [=] {
+        serve_files(files);
+        every_page(0x484f60, 9, Window::OptionTabs, {1, 2, 3, 4, 5});
+    });
 }
 // Every kind of building, person and furniture that there is, clicked in every view that shows it.
 TEST_F(ViewPages, Buildings) {
@@ -839,10 +845,8 @@ protected:
         method(0x4894d0, to_guest(sim::game().main_window().get()), id, note, at);
         look();
     }
-    // The original counts how long its pictures take, and never tells anybody. What native code knows about a drag, and the time while it moves
-    // the figures, is in variables of its own; whether they are right is seen in the pictures.
     static CompareOptions drawing_options() {
-        return {.ignore = {{0x57c634, 1}, {0x57c654, 4}, {0x57c678, 4}, {0x57c620, 20}, {0x57c648, 12}, {0x57c690, 4}, {0x580a40, 8}, {0x580a5c, 4}}, .timeout_ms = 200'000};
+        return {.ignore = {}, .timeout_ms = 200'000};
     }
 };
 TEST_F(MapPicture, HeightsAndPeople) {

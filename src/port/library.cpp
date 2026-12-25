@@ -96,7 +96,7 @@ std::vector<std::unique_ptr<File>> g_files;
 uint32_t keep(std::unique_ptr<File> f) {
     if (!f) return 0;
     const std::lock_guard lock(g_mutex);
-    auto free = std::ranges::find(g_files, nullptr);
+    auto free = std::ranges::find_if(g_files, [](const auto& used) { return !used; });
     if (free == g_files.end()) free = g_files.emplace(g_files.end());
     *free = std::move(f);
     return uint32_t(free - g_files.begin()) + 1;

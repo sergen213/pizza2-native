@@ -50,7 +50,6 @@ public:
     // The game
     virtual int32_t count_guests(Game&) = 0;                                        // who live in the city at the moment
     virtual void count_scores(Game&, Ptr<struct Score> (&now)[kCompanies]) = 0;     // new objects
-    virtual void remember_player(Game&) = 0;                                        // for the next city of the campaign
     virtual void show_time(Game&, gui::Window*) = 0;                                // null: in the main window
     virtual void count_neighbours(Game&, Building&, int32_t radius, int32_t (&counts)[kGuestGroups]) = 0;
     virtual void show_neighbours(gui::Window&, int32_t id, const int32_t (&counts)[kGuestGroups]) = 0;
@@ -63,7 +62,6 @@ public:
     virtual int32_t zoom_steps(Game&) = 0;
     virtual void limit_view(Map&) = 0;
     virtual void refresh_small_map(Game&) = 0;
-    virtual void click_right(Game&, gui::Window&, int32_t id, int32_t note, uint32_t value) = 0;
     // Windows
     virtual bool position(gui::Window&, int32_t id, int32_t& x, int32_t& y) = 0;    // on a page of 800 x 600, also when the screen is wider
     virtual uint32_t open_statistics_page(Game&) = 0;                               // both: of the current view; return the number of the window

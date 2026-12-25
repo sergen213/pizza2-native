@@ -30,7 +30,7 @@ constexpr addr kSurfaceVtable = 0x55c818, kSpriteVtable = 0x55c82c, kImageVtable
 // Original code
 constexpr addr kColourOf = 0x4e2250, kLeftCorner = 0x4eda60, kRightCorner = 0x4edaf0;
 constexpr addr kOpen = 0x54dfe0, kClose = 0x54dee4, kWriteBlock = 0x54fb27;
-constexpr addr kNew = 0x54e221, kLoadingWindow = 0x57c5f4, kWindows = 0x57c5e0, kSetProgressRange = 0x52fd00, kSetProgress = 0x52fd70, kHandleMessages = 0x525a10;
+constexpr addr kLoadingWindow = 0x57c5f4, kWindows = 0x57c5e0, kSetProgressRange = 0x52fd00, kSetProgress = 0x52fd70, kHandleMessages = 0x525a10;
 constexpr uint32_t kNoFont = 801, kNoPicture = 501, kNoAnimations = 402;
 
 template <class T> T& self(const Call& c) { return ref<T>(c.r.ecx); }

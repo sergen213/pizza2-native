@@ -6,6 +6,8 @@
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/employee.h"
+#include "sim/game_end.h"
+#include "sim/map_picture.h"
 #include "sim/messages.h"
 #include "sim/new_list.h"
 #include "sim/person.h"
@@ -84,7 +86,7 @@ static void leave_city(Game& g) {
     state.after_game = kNextCity;
     std::snprintf(state.city_name, sizeof state.city_name, "%s", state.campaign_cities.at<const char>(state.campaign_city));
     state.file_to_load[0] = 0;
-    town_view_ports().remember_player(g);
+    keep_player(g);
     if (state.campaign_city == kLastCity) state.protection_money = truncate(own_company(g).income(int32_t(Income::ProtectionMoney), kAll, kAll));
     change_view(g, kNextCityView, 0);
 }
@@ -218,7 +220,7 @@ void on_town_screen_event(gui::Window& w, int32_t id, gui::Note note, uint32_t v
         }
         [[fallthrough]];
     case gui::Note::GraphicLeftRelease: case gui::Note::GraphicMove: case gui::Note::GraphicRightPress: case gui::Note::GraphicRightRelease:
-        town_view_ports().click_right(g, w, id, int32_t(note), value);
+        drag_map(g, id, note, *gui::pointer<MouseMove>(value));
         break;
     case gui::Note::Answer: on_answer(g, w, id, value); break;
     default: break;
