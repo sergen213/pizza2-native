@@ -36,8 +36,10 @@ void connect_toolkit();     // called by install_host()
 void install_toolkit();
 void install_screen();
 void install_start();
+void connect_sound();       // called by install_host()
 void install_sound();
 void install_films();
+void connect_screen_parts(); // called by install_host()
 void install_screen_parts();
 void connect_city();        // called by install_host()
 void install_city();

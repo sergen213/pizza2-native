@@ -8,6 +8,8 @@
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/rivals.h"
+#include "sim/messages.h"
+#include "sim/texts.h"
 
 namespace pc2::port {
 using namespace guest;
@@ -37,20 +39,20 @@ struct Ports final : sim::RestaurantPorts {
         show(ref<int64_t>(display + 0x1b0) + change, 1);
     }
     void raise(Alarm a, sim::Building& b) override {
-        struct Text { uint32_t kind, importance, lines, seconds; int32_t title, text; };
+        struct Text { int32_t statement; sim::MessageKind kind; int32_t view, page; int32_t title, text; };
         const auto text = [a]() -> Text {
             switch (a) {
-            case Alarm::Victims: return {kEverything, 5, 4, 10, 1697, 1689};
-            case Alarm::Vermin: return {kEverything, 5, 4, 10, 1696, 1688};
-            case Alarm::NoGuard: return {kEverything, 5, 4, 10, 1698, 1690};
-            case Alarm::Fright: return {3, 4, 4, 1, 116, 1692};
+            case Alarm::Victims: return {-1, sim::MessageKind::Warning, 4, 10, 1697, 1689};
+            case Alarm::Vermin: return {-1, sim::MessageKind::Warning, 4, 10, 1696, 1688};
+            case Alarm::NoGuard: return {-1, sim::MessageKind::Warning, 4, 10, 1698, 1690};
+            case Alarm::Fright: return {3, sim::MessageKind::Attack, 4, 1, 116, 1692};
             }
             return {};
         }();
-        const uint32_t number = uint32_t(a);
-        if (a == Alarm::Fright ? thiscall(0x48c020, at(&sim::game()), {number, at(&b)}) : thiscall(0x48c000, at(&sim::game()), {number})) return;
-        const uint32_t shown = call(0x48bf90, {at(&sim::game()), text.kind, text.importance, text.lines, text.seconds, at(&b), phrase(text.title), phrase(text.text)});
-        thiscall(0x48c040, at(&sim::game()), {shown, number});
+        const auto number = int32_t(a);                     // one message of each kind; about fright one for each building
+        sim::Messages& all = sim::game().messages();
+        if (a == Alarm::Fright ? all.with_tag(number, &b) : all.with_tag(number)) return;
+        all.set_tag(all.tell(text.statement, text.kind, text.view, text.page, &b, false, sim::texts()[text.title], sim::texts()[text.text]), number);
     }
     void stars_changed(sim::Restaurant& r, bool more) override {
         const addr text = phrase(more ? 64 : 62);
@@ -99,7 +101,6 @@ struct Ports final : sim::RestaurantPorts {
         return thiscall(0x53a3f0, sprite, {ref<uint32_t>(sprite + 0x2c), uint32_t(x), uint32_t(y), 0}) != 0;
     }
     sim::Hit& picked() override { return ref<sim::Hit>(0x57c618); }
-    void delete_person(sim::Person& p) override { thiscall(0x48c860, at(&sim::game()), {at(&p)}); }
 
     void plan_while_closed(sim::Restaurant& r) override { players().work_hour(r); }
     void stop_planning() override { players().stop_thinking(); }

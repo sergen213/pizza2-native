@@ -8,7 +8,7 @@ struct Building;
 struct Messages;
 struct Sound;
 // What the game tells the user: a small letter at the lower edge of the city, which opens when he clicks it.
-enum class MessageKind : int32_t { General, Mission, Branch, Town, Attack, Warning };
+enum class MessageKind : int32_t { General, Mission, Branch, Town, Attack, Warning, Victory };
 struct Message {
     static constexpr int32_t kNoElement = -1, kNoBuilding = -1;
     static constexpr size_t kTitle = 64;
@@ -61,6 +61,7 @@ struct Messages : Object {
 
     // Returns the id, or -1 when there is no room on the screen.
     int32_t add(int32_t statement, MessageKind, int32_t value, int32_t value_2, Building*, bool stays, const char* title, const char* text);
+    int32_t tell(int32_t statement, MessageKind, int32_t value, int32_t value_2, Building*, bool stays, const char* title, const char* text); // the same with its sounds
     bool remove(int32_t number, bool even_if_it_stays);
     void mark_as_read(int32_t number);
     void set_tag(int32_t number, int32_t tag);

@@ -64,7 +64,7 @@ struct UserOptions {
     int32_t autosave_files, next_autosave;          // they take turns
     float brightness;                               // of the nights
     int32_t small_map_is_plain;                        // see Game::small_map_is_plain()
-    int32_t unknown_160;
+    int32_t drags_backwards;                        // the map: it moves with the mouse, as if the user held the paper and not the view
 
     void set_defaults();                            // for the first time
 };

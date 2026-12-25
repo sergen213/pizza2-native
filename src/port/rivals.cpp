@@ -1,4 +1,5 @@
 #include "port/rivals.h"
+#include <cstdio>
 #include <cstring>
 #include "port/guest_io.h"
 #include "port/port.h"
@@ -9,10 +10,13 @@
 #include "sim/furnishing.h"
 #include "sim/game.h"
 #include "sim/influence.h"
+#include "sim/messages.h"
+#include "sim/person.h"
 #include "sim/recipe.h"
 #include "sim/rival_ports.h"
 #include "sim/rivals.h"
 #include "sim/warehouse.h"
+#include "sim/texts.h"
 
 namespace pc2::port {
 using namespace guest;
@@ -34,8 +38,12 @@ template <class T, class... A> T* object(addr fn, const void* self, A... args) {
 bool low(uint32_t eax) { return uint8_t(eax); }     // the original's bool
 
 struct Ports final : RivalPorts {
-    template <class... A> uint32_t message(int32_t kind, int32_t a, int32_t b, int32_t c, const Building* where, int32_t title, int32_t text, A... args) {
-        return call(0x48bf90, {word(&game()), word(kind), word(a), word(b), word(c), word(where), phrase(title), phrase(text), word(args)...});
+    template <class... A> int32_t message(int32_t statement, MessageKind kind, int32_t view, int32_t page, Building* where, int32_t title, int32_t text, A... args) {
+        char words[1024];
+        const char* const format = texts()[text];
+        if constexpr (sizeof...(args) == 0) std::snprintf(words, sizeof words, "%s", format);
+        else std::snprintf(words, sizeof words, format, args...);
+        return game().messages().tell(statement, kind, view, page, where, false, texts()[title], words);
     }
     void notify(addr window, int32_t what, uint32_t argument) {
         if (const addr w = game().field<addr>(window)) thiscall(0x5301c0, w, {uint32_t(what), 0x23, argument});
@@ -50,22 +58,23 @@ struct Ports final : RivalPorts {
     void unlock_game() override { on(0x486e00, &game()); }
 
     void hint_warehouse() override {
-        constexpr uint32_t kThisHint = 6;
-        if (on(0x48c000, &game(), kThisHint)) return;
-        on(0x48c040, &game(), message(-1, 5, 1, 0xb, nullptr, 1699, 1691), kThisHint);
+        constexpr int32_t kThisHint = 6;
+        Messages& all = game().messages();
+        if (all.with_tag(kThisHint)) return;
+        all.set_tag(message(-1, MessageKind::Warning, 1, 11, nullptr, 1699, 1691), kThisHint);
     }
-    void cannot_furnish(Restaurant& r) override { message(0x29, 5, 4, 7, r.building().get(), 32, 142, r.name()); }
+    void cannot_furnish(Restaurant& r) override { message(0x29, MessageKind::Warning, 4, 7, r.building().get(), 32, 142, r.name()); }
     void company_lost(Company& c, bool own) override {
-        if (own) message(0x2b, 5, -1, -1, nullptr, 147, 141, c.name());
-        else message(0x31, 3, -1, -1, nullptr, 147, 141, c.name());
+        if (own) message(0x2b, MessageKind::Warning, -1, -1, nullptr, 147, 141, c.name());
+        else message(0x31, MessageKind::Town, -1, -1, nullptr, 147, 141, c.name());
     }
     void protection_news(News news, Company& other) override {
         const int32_t text = news == News::ProtectionStarts ? 137 : news == News::ProtectionEnds ? 135 : 134;
-        message(-1, 4, -1, -1, nullptr, news == News::ProtectionStarts ? 136 : 133, text, other.name());
+        message(-1, MessageKind::Attack, -1, -1, nullptr, news == News::ProtectionStarts ? 136 : 133, text, other.name());
     }
-    void protection_demanded(Company& by, int32_t price) override { message(-1, 4, -1, -1, nullptr, 1710, 1711, by.name(), price); }
+    void protection_demanded(Company& by, int32_t price) override { message(-1, MessageKind::Attack, -1, -1, nullptr, 1710, 1711, by.name(), price); }
     void employee_killed(Restaurant& r, Person& p) override {
-        message(-1, 4, 4, 2, r.building().get(), 116, 138, &p.field<char>(4), r.name());
+        message(-1, MessageKind::Attack, 4, 2, r.building().get(), 116, 138, p.name(), r.name());
     }
     void buildings_changed(bool city_map) override { notify(city_map ? kCityMap : kOtherWindow, int32_t(0xfffe7977), 1); }
     bool city_map_is_open() override { return game().field<addr>(kCityMap); }

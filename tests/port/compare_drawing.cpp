@@ -279,6 +279,10 @@ TEST_F(DrawingCompare, Palettes) {
                 if (i < 2) thiscall(0x535e20, p, {1});
                 thiscall(0x535e50, p, {~i & 1});
                 ref<addr>(list + 4 * i) = p;
+                if (i < 2) for (uint32_t variant = 0; variant < 8; ++variant) for (const uint32_t six_bits : {0u, 1u}) {
+                    thiscall(0x48ce70, 0, {p, six_bits, variant});
+                    result(hash(p, 0x20c));
+                }
             }
             for (uint32_t i = 0; i < 5; ++i) result(thiscall(0x535d50, set, {i - 1}) != 0);
             for (uint32_t i = 0; i < 2; ++i) result(thiscall(0x535cb0, set, {ref<addr>(list + 4 * i)}));

@@ -183,8 +183,7 @@ struct Ports final : TownViewPorts {
 private:
     static constexpr addr kUnlink = 0x54f613;
     static uint32_t open_file(const char* path) {
-        constexpr addr kReadBinary = 0x563184;              // "rb"
-        return call(0x54dfe0, {Text(path).at(), kReadBinary});
+        return call(0x54dfe0, {Text(path).at(), Text("rb").at()});
     }
     Save save_;
 } g_ports;
