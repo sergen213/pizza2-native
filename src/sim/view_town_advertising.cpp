@@ -74,13 +74,13 @@ void list_ingredients(Game& g) {
     List* const lines = new_list();
     lines->add(new_entry(texts()[kNoIngredient], 0));
     for (int32_t i = 1; i <= kIngredients; ++i) lines->add(new_entry(ingredient(advertised_ingredient(i)), 0));
-    choose_from_list(g, kIngredientChosen, texts()[kTitle], texts()[211], lines, 0, nullptr);
+    choose_from_list(g, kAdvertisedIngredientChosen, texts()[kTitle], texts()[211], lines, 0, nullptr);
 }
 void list_rivals(Game& g) {
     List* const lines = new_list();
     lines->add(new_entry(texts()[kNoRival], 0));
     for (int32_t i = 1; i < kCompanies; ++i) if (Company* const c = g.company_or_none(i)) lines->add(new_entry(c->name(), 0));
-    choose_from_list(g, kRivalChosen, texts()[kTitle], texts()[212], lines, campaign().against() == -1 ? 0 : campaign().against(), nullptr);
+    choose_from_list(g, kComparedRivalChosen, texts()[kTitle], texts()[212], lines, campaign().against() == -1 ? 0 : campaign().against(), nullptr);
 }
 } // namespace
 
@@ -151,10 +151,10 @@ void on_town_advertising_event(gui::Window& w, int32_t id, gui::Note note, uint3
         if (id == kSloganChosen) {
             c.slogan() = g.dialog_position();
             w.set_button_text(kSlogan, slogan(c.slogan()));
-        } else if (id == kIngredientChosen) {
+        } else if (id == kAdvertisedIngredientChosen) {
             choose_ingredient(w, g.dialog_position());
             return show_ratings(g, w);
-        } else if (id == kRivalChosen) set_rival(g, w, g.dialog_position() ? g.dialog_position() : -1);
+        } else if (id == kComparedRivalChosen) set_rival(g, w, g.dialog_position() ? g.dialog_position() : -1);
         else return;
         break;
     default: return;

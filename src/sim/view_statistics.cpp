@@ -24,7 +24,7 @@ void show_chosen(Game& g, gui::Window& w, bool tells_page) {
     show_restaurant(g, r);
     state.restaurant = r.number();
     w.set_text(kName, r.name());
-    if (tells_page) g.page()->notify(kRestaurantShown, gui::Note::Answer, uint32_t(r.number()));
+    if (tells_page) g.page()->notify(kOtherRestaurant, gui::Note::Answer, uint32_t(r.number()));
 }
 } // namespace
 void open_statistics_screen(gui::Window& w) {
@@ -76,16 +76,16 @@ void on_statistics_screen_event(gui::Window& w, int32_t id, gui::Note note, uint
         if (id == kBefore || id == kAfter) {
             state.restaurant = id == kBefore ? restaurant_before(g, state.restaurant, true) : restaurant_after(g, state.restaurant, true);
             show_chosen(g, w, true);
-        } else if (id == kNameArea) choose_town(g, kRestaurantChosen, texts()[30], texts()[kBlank], list_of_restaurants(*state.company), 0, &w);
+        } else if (id == kNameArea) choose_town(g, kRestaurantWasChosen, texts()[30], texts()[kBlank], list_of_restaurants(*state.company), 0, &w);
     } else if (note == gui::Note::Answer) switch (id) {
     case kOtherStatistics:
         close_page(g);
         window_ports().menu().show(int32_t(town_view_ports().open_statistics_page(g)));
         break;
-    case kRestaurantChosen: case kRestaurantShown:
-        if (Restaurant* const r = state.company->restaurants().at<Restaurant>(id == kRestaurantChosen ? g.dialog_value() : int32_t(value))) {
+    case kRestaurantWasChosen: case kOtherRestaurant:
+        if (Restaurant* const r = state.company->restaurants().at<Restaurant>(id == kRestaurantWasChosen ? g.dialog_value() : int32_t(value))) {
             state.restaurant = r->number();
-            show_chosen(g, w, id == kRestaurantChosen);
+            show_chosen(g, w, id == kRestaurantWasChosen);
         }
         break;
     case kEnterRestaurant:
@@ -348,7 +348,7 @@ static void choose_branch(Game& g, gui::Window& w, int32_t row) {
     if (state().restaurant == position) return;
     state().restaurant = position;
     if (Restaurant* const r = own_company(g).restaurants().at<Restaurant>(position)) {
-        tell_main_window(g, kRestaurantShown, uint32_t(r->number()));
+        tell_main_window(g, kOtherRestaurant, uint32_t(r->number()));
         show_books(g, w);
     }
 }
@@ -440,11 +440,11 @@ void on_balance_statistics_event(gui::Window& w, int32_t id, gui::Note note, uin
         show_branches(g, w, s.shown);
         break;
     case gui::Note::Answer: switch (id) {
-        case kRestaurantIsGone: case kDayPassed:
+        case kRestaurantIsGone: case kDayHasPassed:
             if (s.period != kChosenFreely) choose_period(g, w, 0);
             [[fallthrough]];
-        case kHourPassed: show_books(g, w); break;
-        case kRestaurantShown:
+        case kHourHasPassed: show_books(g, w); break;
+        case kOtherRestaurant:
             if (int32_t(value) == kAll) break;
             if (Restaurant* const r = own_company(g).restaurants().at<Restaurant>(int32_t(value))) {
                 s.restaurant = r->number();
@@ -460,7 +460,7 @@ void on_balance_statistics_event(gui::Window& w, int32_t id, gui::Note note, uin
             s.period = g.dialog_value();
             choose_period(g, w, 0);
             break;
-        case kMoneyMoved: if (is_present(g)) show_books(g, w); break;
+        case kMoneyHasChanged: if (is_present(g)) show_books(g, w); break;
         default: break;
         }
         break;

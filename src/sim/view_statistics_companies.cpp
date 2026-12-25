@@ -97,7 +97,7 @@ void on_company_statistics_event(gui::Window& w, int32_t id, gui::Note note, uin
         return;
     }
     if (note == gui::Note::Answer) {
-        if (id != kDayPassed) return;
+        if (id != kDayHasPassed) return;
         show_scores(g, w);
         return draw_graph(g, w);
     }

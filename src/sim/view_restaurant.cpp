@@ -169,12 +169,12 @@ void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
         forget_person(g);
         if (g.view() == kRestaurantView) show_other_page(kInformationPage);
         break;
-    case kManagerHasChanged:
+    case kStaffHasChanged:
         if (page(g) != kManagerPage) {
             if (g.view() == kRestaurantView) mark_tabs(g);
         } else if (!g.shown_restaurant()->count_staff(1)) show_other_page(kInformationPage);
         break;
-    case kRestaurantWasRenamed: w.set_text(kName, g.shown_restaurant()->name()); break;
+    case kNameHasChanged: w.set_text(kName, g.shown_restaurant()->name()); break;
     case kRestaurantWasChosen:
         if (auto* const r = g_company->restaurants().at<Restaurant>(g.dialog_value())) {
             g_number = r->number();

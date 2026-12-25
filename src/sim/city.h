@@ -209,6 +209,7 @@ struct City : Object {
     void plan_event();
     void start_event();
     const char* event_name();
+    int32_t event_interest(int32_t group);                                  // of a group of guests: percent who will come
     void headquarters_finished(int32_t company);
     Person* add_people(int32_t count, Role, int32_t look);                  // returns the last one
     void add_applicant(Employee*);

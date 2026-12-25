@@ -145,7 +145,7 @@ static void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
         b.show();
         break;
     }
-    case kDayPassed: g.money_display()->set(int64_t(own_company(g).money()), false); break;
+    case kDayHasPassed: g.money_display()->set(int64_t(own_company(g).money()), false); break;
     case kBuildingChosen: look_at(g, from_address<Building>(uint32_t(g.dialog_value()))); break;
     case kBuildingRented: look_at(g, from_address<Building>(value)); break;
     case kRecruitCriminals: visit(g, *g.played_city().random_building(BuildingType::Jail, nullptr, false), true); break;
@@ -353,7 +353,7 @@ void fill_town_balance(gui::Window& w) {
 void on_town_balance_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     if (note == gui::Note::Button) {
         if (id == kHelp) help(game(), "st_bilanz.txt", 278);
-    } else if (note == gui::Note::Answer && (id == kMoneyMoved || id == kDayPassed || id == kHourPassed)) fill_town_balance(w);
+    } else if (note == gui::Note::Answer && (id == kMoneyHasChanged || id == kDayHasPassed || id == kHourHasPassed)) fill_town_balance(w);
 }
 
 // ---- the user himself -------------------------------------------------------------------------------------------------------------------
@@ -431,7 +431,7 @@ void fill_town_character(gui::Window& w) {
 void on_town_character_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     if (note == gui::Note::Button) {
         if (id == kHelp) help(game(), "st_charakter.txt", 373);
-    } else if (note == gui::Note::Answer && id == kHourPassed) fill_town_character(w);
+    } else if (note == gui::Note::Answer && id == kHourHasPassed) fill_town_character(w);
 }
 
 // ---- who lives here ----------------------------------------------------------------------------------------------------------------------
@@ -524,7 +524,7 @@ void on_town_aims_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
         else if (id == aims::kFinish) question(g, kLeaveCity, kAttention, texts()[393]);
     } else if (note == gui::Note::Answer) {
         if (id == kLeaveCity) tell_main_window(g, kCityLeft);
-        else if (id == kHourPassed) fill_town_aims(w, false);
+        else if (id == kHourHasPassed) fill_town_aims(w, false);
     }
 }
 

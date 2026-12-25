@@ -26,6 +26,8 @@ void connect_branch_views();    // called by install_host()
 void install_branch_views();
 void connect_town_views();  // called by install_host()
 void install_town_views();
+void connect_object_views();
+void install_object_views();
 void connect_menu_views();  // called by install_host()
 void install_menu_views();
 void install_company();

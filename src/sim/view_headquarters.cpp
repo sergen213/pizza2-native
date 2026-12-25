@@ -264,7 +264,7 @@ static int32_t payer_in(Game& g, int32_t row) {             // the company in th
 }
 static void show_facts(Game& g, gui::Window& w) {
     Company& own = own_company(g);
-    const struct { int32_t id, value; } kFacts[] = {{9186, own.annoyances()}, {9187, own.bombs_set() + own.attacks()}, {9194, own.fights()}, {9195, own.reported_criminals()},
+    const struct { int32_t id, value; } kFacts[] = {{9186, own.annoyances()}, {9187, own.bombs_set() + own.attacks()}, {9194, own.fights()}, {9195, own.police_calls()},
         {9198, own.gangsters_lost()}, {9199, own.gangsters_arrested()}, {9081, own.restaurants().live}, {9206, own.warehouses().live}};
     for (const auto& f : kFacts) show_number(w, f.id, f.value);
     show_amount(w, 9082, own.income(kAll, kAll, kAll));

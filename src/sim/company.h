@@ -44,7 +44,7 @@ struct Company : Object {
     int32_t& annoyances() { return field<int32_t>(0x70); }              // crimes; own ones unless it says otherwise
     int32_t& attacks() { return field<int32_t>(0x74); }
     int32_t& fights() { return field<int32_t>(0x78); }                  // this and the next ones count since the start of the game
-    int32_t& reported_criminals() { return field<int32_t>(0x7c); }
+    int32_t& police_calls() { return field<int32_t>(0x7c); }            // against criminals
     int32_t& gangsters_lost() { return field<int32_t>(0x80); }
     int32_t& gangsters_arrested() { return field<int32_t>(0x84); }
     int32_t& bombs_set() { return field<int32_t>(0x88); }

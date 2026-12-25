@@ -180,7 +180,7 @@ void on_load_game_event(gui::Window& w, int32_t id, gui::Note note, uint32_t val
                 show_message(g, kLoadFailed, texts()[223], town_view_ports().load_error().get(), nullptr);
                 break;
             }
-            tell_main_window(g, kRestaurantsChanged, 1);
+            tell_main_window(g, kRestaurantsHaveChanged, 1);
             g.messages().show(address_of(g.main_window().get()), 7000);
         }
         break;

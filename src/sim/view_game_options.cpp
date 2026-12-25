@@ -181,6 +181,6 @@ void on_options_screen_event(gui::Window& w, int32_t id, gui::Note note, uint32_
         return;
     }
     on_screen_event(g, w, id, note, value, kOptionsButton);
-    if (note == gui::Note::Answer && id == kRestaurantsChanged) ports.show_time(g, nullptr);
+    if (note == gui::Note::Answer && id == kRestaurantsHaveChanged) ports.show_time(g, nullptr);
 }
 } // namespace pc2::sim

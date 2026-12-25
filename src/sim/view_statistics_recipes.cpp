@@ -196,7 +196,7 @@ void on_recipe_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint
     case gui::Note::Slider: if (id == kScrollBar) s.first = int32_t(value) / kSliderStep; break;
     case gui::Note::SliderChanged: if (id == kScrollBar) show_recipes(g, w, int32_t(value) / kSliderStep); break;
     case gui::Note::Answer:
-        if (id == kRestaurantShown) {
+        if (id == kOtherRestaurant) {
             int32_t chosen = int32_t(value);
             if (chosen != kEverywhere) if (Restaurant* const r = branches.at<Restaurant>(chosen)) chosen = r->number();
             if (chosen == s.restaurant) break;
@@ -208,8 +208,8 @@ void on_recipe_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint
             if (chosen == s.restaurant) break;
             s.restaurant = chosen;
             fill_recipe_statistics(w, false);
-            if (s.restaurant != kEverywhere) tell_main_window(g, kRestaurantShown, uint32_t(branches.at<Restaurant>(s.restaurant)->number()));
-        } else if (id == kDayPassed) fill_recipe_statistics(w, false);
+            if (s.restaurant != kEverywhere) tell_main_window(g, kOtherRestaurant, uint32_t(branches.at<Restaurant>(s.restaurant)->number()));
+        } else if (id == kDayHasPassed) fill_recipe_statistics(w, false);
         break;
     default: break;
     }

@@ -104,7 +104,7 @@ bool on_screen_event(Game& g, gui::Window& w, int32_t id, gui::Note note, uint32
         close_tutorial(g);
         return true;
     case gui::Note::Answer:
-        if (id == kRestaurantsChanged) w.show(kRestaurantButton, own_company(g).restaurants_in(g.current_city()) != 0);
+        if (id == kRestaurantsHaveChanged) w.show(kRestaurantButton, own_company(g).restaurants_in(g.current_city()) != 0);
         else if (id == kLeaveProgram) change_view(g, kProgram, 0);
         else return false;
         return true;

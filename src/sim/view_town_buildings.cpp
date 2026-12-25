@@ -306,7 +306,7 @@ void on_rent_building_event(gui::Window& w, int32_t id, gui::Note note, uint32_t
         else if (id == kPeopleMoved) show_neighbours(w, kNeighbours);
         else if (id == kPageLeft) {
             if (g.main_window()) tell_main_window(g, kPageLeft);
-        } else if (id == kRestaurantsChanged) {             // is there still a house to rent?
+        } else if (id == kRestaurantsHaveChanged) {             // is there still a house to rent?
             City& town = g.played_city();
             if (!count_and_delete(town.empty_restaurants()) && !count_and_delete(town.empty_warehouses())) tell_main_window(g, kPageLeft);
         }

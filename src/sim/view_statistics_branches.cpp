@@ -264,7 +264,7 @@ void choose_branch(Game& g, gui::Window& w, int32_t row) {
     const int32_t position = state().first + row;
     if (state().restaurant == position) return;
     state().restaurant = position;
-    tell_main_window(g, kRestaurantShown, uint32_t(own_company(g).restaurants().at<Restaurant>(position)->number()));
+    tell_main_window(g, kOtherRestaurant, uint32_t(own_company(g).restaurants().at<Restaurant>(position)->number()));
     show_figures_again(g, w);
     show_graph(g, w);
 }
@@ -345,15 +345,15 @@ void on_branch_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint
         show_branches(own_company(g), w, s.shown);
         break;
     case gui::Note::Answer:
-        if (id == kRestaurantShown) {
+        if (id == kOtherRestaurant) {
             if (int32_t(value) == kEverywhere) break;
             if (Restaurant* const r = own_company(g).restaurants().at<Restaurant>(int32_t(value))) {
                 s.restaurant = r->number();
                 fill_branches(w, false);
             }
-        } else if (id == kDayPassed || id == kHourPassed) {
+        } else if (id == kDayHasPassed || id == kHourHasPassed) {
             show_figures_again(g, w);
-            if (id == kDayPassed) show_graph(g, w);
+            if (id == kDayHasPassed) show_graph(g, w);
         }
         break;
     default: break;

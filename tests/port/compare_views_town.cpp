@@ -197,7 +197,7 @@ protected:
     // What elements send that some page listens to.
     static inline const std::set<gui::Note> kNotes{gui::Note::Button, gui::Note::GraphicLeftPress, gui::Note::GraphicLeftRelease, gui::Note::GraphicMove, gui::Note::GraphicRightPress, gui::Note::GraphicRightRelease,
                                                    gui::Note::Hover, gui::Note::HoverLeave, gui::Note::RightButtonDown, gui::Note::Slider, gui::Note::SliderChanged, gui::Note::SliderStart, gui::Note::Static, gui::Note::Edit};
-    static inline const Steps kUsual{{sim::kHourPassed}, {sim::kDayPassed}, {sim::kPeopleMoved}, {sim::kRestaurantsChanged}, {sim::kRewarded}, {sim::kPunished}, {sim::kMoneyMoved}, {sim::kHelpWasRead}};
+    static inline const Steps kUsual{{sim::kHourHasPassed}, {sim::kDayHasPassed}, {sim::kPeopleMoved}, {sim::kRestaurantsHaveChanged}, {sim::kRewarded}, {sim::kPunished}, {sim::kMoneyHasChanged}, {sim::kHelpWasRead}};
     static Steps with_usual(Steps more) {
         more.insert(more.end(), kUsual.begin(), kUsual.end());
         return more;
@@ -232,8 +232,8 @@ TEST_P(TownViews, Advertising) {
     begin();
     Steps more;
     for (const int32_t p : {0, 5, 12}) more.push_back({sim::kSloganChosen, gui::Note::Answer, 0, 0, p});
-    for (const int32_t p : {0, 1, 40, 86}) more.push_back({sim::kIngredientChosen, gui::Note::Answer, 0, 0, p});
-    for (const int32_t p : {0, 1, 2}) more.push_back({sim::kRivalChosen, gui::Note::Answer, 0, 0, p, [p] { if (!sim::game().company_or_none(p)) sim::game().dialog_position() = 0; }});
+    for (const int32_t p : {0, 1, 40, 86}) more.push_back({sim::kAdvertisedIngredientChosen, gui::Note::Answer, 0, 0, p});
+    for (const int32_t p : {0, 1, 2}) more.push_back({sim::kComparedRivalChosen, gui::Note::Answer, 0, 0, p, [p] { if (!sim::game().company_or_none(p)) sim::game().dialog_position() = 0; }});
     all_events("advertising", Window::TownAdvertising, [] { open_page(kTownPage, kTown, 6); }, with_usual(more));
 }
 TEST_P(TownViews, Administration) {
@@ -244,7 +244,7 @@ TEST_P(TownViews, Administration) {
 // ---- the statistics ----------------------------------------------------------------------------------------------------
 TEST_P(TownViews, BalanceStatistics) {
     begin();
-    Steps more{{sim::kRestaurantIsGone}, {sim::kRestaurantShown, gui::Note::Answer, uint32_t(-1)}, {sim::kRestaurantShown, gui::Note::Answer, 0}, {sim::kRestaurantShown, gui::Note::Answer, 99}};
+    Steps more{{sim::kRestaurantIsGone}, {sim::kOtherRestaurant, gui::Note::Answer, uint32_t(-1)}, {sim::kOtherRestaurant, gui::Note::Answer, 0}, {sim::kOtherRestaurant, gui::Note::Answer, 99}};
     for (int32_t p = 0; p < 6; ++p) more.push_back({sim::kPeriodChosen, gui::Note::Answer, 0, p, p});
     for (int32_t back = 0; back < 9; ++back) more.push_back({sim::kQuarterChosen, gui::Note::Answer, 0, 0, 0, [back] { sim::game().dialog_value() = std::max(sim::game().clock().year - back / 5, guest::ref<int32_t>(0x57dfbc)) * 8 + back % 5; }});
     all_events("balance", Window::StatisticsBalance, [] { open_page(kStatisticsPage, kStatistics, 4); }, with_usual(more));
@@ -252,21 +252,21 @@ TEST_P(TownViews, BalanceStatistics) {
 TEST_P(TownViews, BranchStatistics) {
     begin();
     all_events("branches", Window::StatisticsBranches, [] { open_page(kStatisticsPage, kStatistics, 1); },
-               with_usual({{sim::kRestaurantShown, gui::Note::Answer, uint32_t(-1)}, {sim::kRestaurantShown, gui::Note::Answer, 0}, {sim::kRestaurantShown, gui::Note::Answer, 99}}));
+               with_usual({{sim::kOtherRestaurant, gui::Note::Answer, uint32_t(-1)}, {sim::kOtherRestaurant, gui::Note::Answer, 0}, {sim::kOtherRestaurant, gui::Note::Answer, 99}}));
 }
 TEST_P(TownViews, StaffStatistics) {
     begin();
-    Steps more{{sim::kRestaurantChosen, gui::Note::Answer, 0, -1}, {sim::kRestaurantChosen, gui::Note::Answer, 0, 99}, {sim::kRestaurantShown, gui::Note::Answer, uint32_t(-1)}, {sim::kRestaurantShown, gui::Note::Answer, 99}};
+    Steps more{{sim::kRestaurantWasChosen, gui::Note::Answer, 0, -1}, {sim::kRestaurantWasChosen, gui::Note::Answer, 0, 99}, {sim::kOtherRestaurant, gui::Note::Answer, uint32_t(-1)}, {sim::kOtherRestaurant, gui::Note::Answer, 99}};
     const sim::List& branches = own().restaurants();
     if (branches.count && branches.at<sim::Restaurant>(0)->staff().count > 2)   // without people no page asks this
-        for (const Step& s : Steps{{sim::kRestaurantChosen, gui::Note::Answer, 0, 0}, {sim::kTrainSkill}, {sim::kTrainSpeed}, {sim::kCure}, {sim::kTrainSkill, gui::Note::Answer, 0, 0, 0, [] { own().money() = 0; }},
-                                   {sim::kRestaurantShown, gui::Note::Answer, 0}, {sim::kDismiss}, {sim::kDismiss}}) more.push_back(s);
+        for (const Step& s : Steps{{sim::kRestaurantWasChosen, gui::Note::Answer, 0, 0}, {sim::kSkillCourse}, {sim::kSpeedCourse}, {sim::kTreatment}, {sim::kSkillCourse, gui::Note::Answer, 0, 0, 0, [] { own().money() = 0; }},
+                                   {sim::kOtherRestaurant, gui::Note::Answer, 0}, {sim::kDismissEmployee}, {sim::kDismissEmployee}}) more.push_back(s);
     all_events("staff", Window::StatisticsStaff, [] { open_page(kStatisticsPage, kStatistics, 2); }, with_usual(more));
 }
 TEST_P(TownViews, RecipeStatistics) {
     begin();
     all_events("recipes", Window::StatisticsRecipes, [] { open_page(kStatisticsPage, kStatistics, 3); },
-               with_usual({{sim::kRestaurantShown, gui::Note::Answer, 0}, {sim::kRestaurantShown, gui::Note::Answer, uint32_t(-1)}, {sim::kRecipesOfChosen, gui::Note::Answer, 0, 0}, {sim::kRecipesOfChosen, gui::Note::Answer, 0, -1}}));
+               with_usual({{sim::kOtherRestaurant, gui::Note::Answer, 0}, {sim::kOtherRestaurant, gui::Note::Answer, uint32_t(-1)}, {sim::kRecipesOfChosen, gui::Note::Answer, 0, 0}, {sim::kRecipesOfChosen, gui::Note::Answer, 0, -1}}));
 }
 TEST_P(TownViews, CompanyStatistics) {
     begin();
@@ -446,7 +446,7 @@ TEST_P(TownViews, TownScreen) {
     Steps more{{sim::kPosterPutUp, gui::Note::Answer, 0, 0, 0, show(sim::BuildingType::Poster)}, {sim::kPosterChosen, gui::Note::Answer, 0, 0, 0, show(sim::BuildingType::Poster)},
                {sim::kPublicBuildingShown, gui::Note::Answer, 0, 0, 0, show(sim::BuildingType::School)}, {sim::kBuildHere, gui::Note::Answer, 0, 0, 0, show(sim::BuildingType::Residence)},
                {sim::kPageLeft}, {sim::kPageClosed}, {sim::kWorkBegan, gui::Note::Answer, 0, 0, 0, work},
-               {sim::kTownChosen}, {sim::kDayPassed}, {sim::kBuildingChosen}, {sim::kBuildingCancelled, gui::Note::Answer, 0, 0, 0, show(sim::BuildingType::Residence)}, {sim::kTabsChanged}, {sim::kLeaveProgram}, {sim::kRestaurantsChanged}, {sim::kRecruitCriminals}, {sim::kExtensionBegan, gui::Note::Answer, 0, 0, 0, extend}};
+               {sim::kTownChosen}, {sim::kDayHasPassed}, {sim::kBuildingChosen}, {sim::kBuildingCancelled, gui::Note::Answer, 0, 0, 0, show(sim::BuildingType::Residence)}, {sim::kTabsChanged}, {sim::kLeaveProgram}, {sim::kRestaurantsHaveChanged}, {sim::kRecruitCriminals}, {sim::kExtensionBegan, gui::Note::Answer, 0, 0, 0, extend}};
     all_events("town screen", Window::TownScreen, [] {
         sim::game().view() = 1;
         gui::Window& w = build(Window::TownScreen);
@@ -490,8 +490,8 @@ TEST_P(TownViews, TownScreen) {
 }
 TEST_P(TownViews, StatisticsScreen) {
     begin();
-    Steps more{{sim::kOtherStatistics}, {sim::kRestaurantChosen, gui::Note::Answer, 0, 0}, {sim::kRestaurantChosen, gui::Note::Answer, 0, 99}, {sim::kRestaurantShown, gui::Note::Answer, 0}, {sim::kRestaurantShown, gui::Note::Answer, 99},
-               {sim::kStatisticsPageChanges}, {sim::kTabsChanged}, {sim::kLeaveProgram}, {sim::kRestaurantsChanged}};
+    Steps more{{sim::kOtherStatistics}, {sim::kRestaurantWasChosen, gui::Note::Answer, 0, 0}, {sim::kRestaurantWasChosen, gui::Note::Answer, 0, 99}, {sim::kOtherRestaurant, gui::Note::Answer, 0}, {sim::kOtherRestaurant, gui::Note::Answer, 99},
+               {sim::kStatisticsPageChanges}, {sim::kTabsChanged}, {sim::kLeaveProgram}, {sim::kRestaurantsHaveChanged}};
     gui::Window& w = screen_for_both(Window::StatisticsScreen);
     for (const int32_t page : {4, 5}) all_events(std::format("statistics screen {}", page), Window::StatisticsScreen, [page, &w] {
         open_page(kStatisticsPage, kStatistics, page);
@@ -509,7 +509,7 @@ TEST_P(TownViews, OptionsScreen) {
         call(0x523d60, {guest::ref<uint32_t>(room)});
         sim::game().view() = kOptions;
         guest::call(0x4a24a0, {w});
-    }, {{sim::kLeaveProgram}, {sim::kRestaurantsChanged}, {sim::kTabsChanged}, {sim::kOtherStatistics}, {sim::kHourPassed}}, {}, false);
+    }, {{sim::kLeaveProgram}, {sim::kRestaurantsHaveChanged}, {sim::kTabsChanged}, {sim::kOtherStatistics}, {sim::kHourHasPassed}}, {}, false);
 }
 
 // ---- saved games -----------------------------------------------------------------------------------------------------------------

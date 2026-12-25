@@ -121,13 +121,13 @@ void turn_restaurants(Game& g, gui::Window& w, int32_t (*next)(Game&, int32_t, b
     show_restaurant(g, r);
     w.set_button_text(kRestaurantName, r.name());
     fill_staff_statistics(w);
-    tell_main_window(g, kRestaurantShown, uint32_t(r.number()));
+    tell_main_window(g, kOtherRestaurant, uint32_t(r.number()));
 }
 void list_restaurants(Game& g) {
     const List& all = state().company->restaurants();
     if (all.live < 1) return;
     List* const lines = list_of_restaurants(*state().company);
-    choose_from_list(g, kRestaurantChosen, texts()[30], texts()[kBlank], lines, all.position_of(address_of(shown_restaurant())), nullptr);
+    choose_from_list(g, kRestaurantWasChosen, texts()[30], texts()[kBlank], lines, all.position_of(address_of(shown_restaurant())), nullptr);
 }
 void ask_for_measure(Game& g, int32_t answer, int32_t phrase, Employee::Measure m, const PriceRule& rule) {
     char text[256];
@@ -165,12 +165,12 @@ void on_button(Game& g, gui::Window& w, int32_t id) {
     case kDismissButton: {
         char text[256];
         std::snprintf(text, sizeof text, texts()[308], shown_employee().person()->name());
-        question(g, kDismiss, kStaffTitle, text);
+        question(g, kDismissEmployee, kStaffTitle, text);
         break;
     }
-    case kTrainSkillButton: if (shown_employee().skill() < 100) ask_for_measure(g, kTrainSkill, 332, Employee::Measure::TrainSkill, course_price(g)); break;
-    case kTrainSpeedButton: if (shown_employee().speed() < 100) ask_for_measure(g, kTrainSpeed, 332, Employee::Measure::TrainSpeed, course_price(g)); break;
-    case kCureButton: if (shown_employee().health() < 100) ask_for_measure(g, kCure, 333, Employee::Measure::Treatment, treatment_price(g)); break;
+    case kTrainSkillButton: if (shown_employee().skill() < 100) ask_for_measure(g, kSkillCourse, 332, Employee::Measure::TrainSkill, course_price(g)); break;
+    case kTrainSpeedButton: if (shown_employee().speed() < 100) ask_for_measure(g, kSpeedCourse, 332, Employee::Measure::TrainSpeed, course_price(g)); break;
+    case kCureButton: if (shown_employee().health() < 100) ask_for_measure(g, kTreatment, 333, Employee::Measure::Treatment, treatment_price(g)); break;
     case kBonusButton: give_bonus(g, w); break;
     case kHelp: help(g, "sk_personal.txt", kStaffTitle); break;
     case kRestaurantBefore: turn_restaurants(g, w, restaurant_before); break;
@@ -363,16 +363,16 @@ void on_staff_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint3
         break;
     }
     case gui::Note::Answer: switch (id) {
-        case kTrainSkill: pay_for(g, w, Employee::Measure::TrainSkill, course_price(g)); break;
-        case kTrainSpeed: pay_for(g, w, Employee::Measure::TrainSpeed, course_price(g)); break;
-        case kCure:
+        case kSkillCourse: pay_for(g, w, Employee::Measure::TrainSkill, course_price(g)); break;
+        case kSpeedCourse: pay_for(g, w, Employee::Measure::TrainSpeed, course_price(g)); break;
+        case kTreatment:
             if (pay_for(g, w, Employee::Measure::Treatment, treatment_price(g))) {
                 char price[32];
                 std::snprintf(price, sizeof price, texts()[kPrice], treatment_price(g).applied_to(kTreatmentPrice));
                 w.set_button_text(kCureButton, price);
             }
             break;
-        case kRestaurantChosen: {
+        case kRestaurantWasChosen: {
             if (g.dialog_value() == -1) break;
             Restaurant* const r = s.company->restaurants().at<Restaurant>(g.dialog_value());
             if (!r) {
@@ -382,10 +382,10 @@ void on_staff_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint3
             show_restaurant(g, *r);
             s.restaurant = r->number();
             fill_staff_statistics(w);
-            tell_main_window(g, kRestaurantShown, uint32_t(r->number()));
+            tell_main_window(g, kOtherRestaurant, uint32_t(r->number()));
             break;
         }
-        case kRestaurantShown: {
+        case kOtherRestaurant: {
             if (int32_t(value) == -1) break;
             Restaurant* const r = s.company->restaurants().at<Restaurant>(int32_t(value));
             if (!r) {
@@ -396,14 +396,14 @@ void on_staff_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint3
             fill_staff_statistics(w);
             break;
         }
-        case kDismiss: {
+        case kDismissEmployee: {
             Restaurant& r = *shown_restaurant();
             r.dismiss(shift(r, s.employee), 0);
             if (--s.employee == -1) s.employee = r.count_staff(kAll) - 1;
             fill_staff_statistics(w);
             break;
         }
-        case kDayPassed: case kHourPassed: fill_staff_statistics(w); break;
+        case kDayHasPassed: case kHourHasPassed: fill_staff_statistics(w); break;
         default: break;
         }
         break;
