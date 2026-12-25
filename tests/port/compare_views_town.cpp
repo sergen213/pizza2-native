@@ -58,6 +58,13 @@ protected:
         g.windows_act() = g.rivals_act() = g.figures_act() = g.rivals_wait() = g.windows_wait() = g.figures_wait() = 0;
         g.rivals()->is_thinking() = 0;
         guest::call(guest::ref<guest::addr>(0x55c174), {to_guest(g.rivals_lock().section)});
+        // Pictures get their names from the stack, with whatever lies there behind the name. For those of the neighbours it is always nothing.
+        static guest::addr show_neighbours;
+        show_neighbours = guest::hook(0x48b1b0, "show neighbours", [](guest::Call& c) {
+            constexpr uint32_t kBelow = 0x2000;
+            std::memset(guest::ptr<uint8_t>(c.r.esp - kBelow), 0, kBelow);
+            c.r.eax = guest::thiscall(show_neighbours, c.r.ecx, {c.args[0], c.args[1], c.args[2]});
+        }, 12, 6);
         gui::Window& w = build(Window::Message);
         w.handler = recorder;
         sim::game().main_window() = &w;
@@ -67,6 +74,14 @@ protected:
         static gui::Window* w;
         on_guest([kind] { w = &build(kind); });
         return *w;
+    }
+    // The names of pictures have room for 64 characters. The original copies all of them from its stack, with whatever is there behind the name.
+    static void clear_behind_names() {
+        auto& m = guest::ref<gui::MenuSystem>(menu);
+        for (int32_t i = 0; i < m.count; ++i) if (gui::Window* const w = m.windows[i].get())
+            for (int32_t k = 0; k < w->count; ++k) if (w->in_order[k].element->kind == gui::Kind::Picture)
+                if (auto* const p = guest::ptr<gui::PictureRef>(w->tell(w->in_order[k].id, gui::Kind::Picture, gui::Message::GetPicture)))
+                    std::fill(p->name + std::strlen(p->name), std::end(p->name), '\0');
     }
     static void open_page(guest::addr opener, int32_t view, int32_t page) {
         sim::Game& g = sim::game();
@@ -160,8 +175,10 @@ protected:
                 }
                 if (const gui::Element* const e = w->find(s.id); e && !e->visible) continue; // nobody can press it
                 send(*w, s);
+                clear_behind_names();                       // also of those that the next step takes away
                 record_content(find(kind));
             }
+            clear_behind_names();
             method(0x482880);
         }, kLeftBehind);
         if (HasFailure()) tell_where();
@@ -228,9 +245,12 @@ TEST_P(TownViews, BranchStatistics) {
 }
 TEST_P(TownViews, StaffStatistics) {
     begin();
-    all_events("staff", Window::StatisticsStaff, [] { open_page(kStatisticsPage, kStatistics, 2); },
-               with_usual({{sim::kTrainSkill}, {sim::kTrainSpeed}, {sim::kCure}, {sim::kRestaurantChosen, gui::Note::Answer, 0, -1}, {sim::kRestaurantChosen, gui::Note::Answer, 0, 0}, {sim::kRestaurantChosen, gui::Note::Answer, 0, 99},
-                           {sim::kRestaurantShown, gui::Note::Answer, uint32_t(-1)}, {sim::kRestaurantShown, gui::Note::Answer, 0}, {sim::kRestaurantShown, gui::Note::Answer, 99}, {sim::kDismiss}, {sim::kDismiss}}));
+    Steps more{{sim::kRestaurantChosen, gui::Note::Answer, 0, -1}, {sim::kRestaurantChosen, gui::Note::Answer, 0, 99}, {sim::kRestaurantShown, gui::Note::Answer, uint32_t(-1)}, {sim::kRestaurantShown, gui::Note::Answer, 99}};
+    const sim::List& branches = own().restaurants();
+    if (branches.count && branches.at<sim::Restaurant>(0)->staff().count > 2)   // without people no page asks this
+        for (const Step& s : Steps{{sim::kRestaurantChosen, gui::Note::Answer, 0, 0}, {sim::kTrainSkill}, {sim::kTrainSpeed}, {sim::kCure}, {sim::kTrainSkill, gui::Note::Answer, 0, 0, 0, [] { own().money() = 0; }},
+                                   {sim::kRestaurantShown, gui::Note::Answer, 0}, {sim::kDismiss}, {sim::kDismiss}}) more.push_back(s);
+    all_events("staff", Window::StatisticsStaff, [] { open_page(kStatisticsPage, kStatistics, 2); }, with_usual(more));
 }
 TEST_P(TownViews, RecipeStatistics) {
     begin();
