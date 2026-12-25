@@ -6,6 +6,7 @@
 #include "game/internal.h"
 #include "port/internal.h"
 #include "port/port.h"
+#include "sim/archives.h"
 #include "sim/furniture.h"
 #include "sim/map.h"
 #include "sim/picture.h"
@@ -25,7 +26,7 @@ constexpr addr kCities = 0x04, kPeople = 0x3c, kFurnitureTypes = 0x74, kChosenFu
 constexpr int32_t kFurniturePage = 11, kPanelWithBar = 2;
 // Original code
 constexpr addr kNew = 0x54e221, kSprintf = 0x54dd83, kFind = 0x4017f0, kCompany = 0x488be0, kAdvertising = 0x4e34e0, kStartPlane = 0x4dc760, kCarStartsAgain = 0x4d3680;
-constexpr addr kOpenFile = 0x402290, kSeek = 0x540000, kReadFile = 0x402750, kCloseFile = 0x402990, kRead = 0x54cbc1, kWrite = 0x54cc2b;
+constexpr addr kOpenFile = 0x402290, kReadFile = 0x402750, kCloseFile = 0x402990, kRead = 0x54cbc1, kWrite = 0x54cc2b;
 constexpr addr kRefreshWindow = 0x5301c0, kChairBreaks = 0x480d80, kClearMarks = 0x4f5db0, kLoadSprite = 0x53c7f0, kLoadPicture = 0x535fc0, kUnknownSprite = 0x4eb8e0;
 constexpr addr kSetViewLimits = 0x4ed0a0, kBakeGround = 0x4f4400;
 constexpr addr kGameDirectory = 0x57c278, kShareMode = 0x55cc38, kOpenStream = 0x54cc99;
@@ -112,7 +113,7 @@ void MapPorts::clear_marks(sim::Cell& c) { call(kClearMarks, {to_guest(&c)}); }
 bool MapPorts::read_file(uint32_t container, const char* name, uint32_t offset, void* to, uint32_t bytes) {
     const addr file = thiscall(kOpenFile, container, {to_guest(name), 0});
     if (!file) return false;
-    call(kSeek, {offset, file, 0});
+    ref<sim::OpenFile>(file).seek(int32_t(offset), sim::OpenFile::From::Begin);
     thiscall(kReadFile, container, {to_guest(to), bytes, file});
     thiscall(kCloseFile, container, {file});
     return true;

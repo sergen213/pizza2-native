@@ -35,5 +35,6 @@ TEST(Installed, ArgumentBytesAreThoseOfTheOriginal) {
         EXPECT_EQ(guest::ref<uint8_t>(f.function), 0xe9) << std::hex << f.function << " " << f.name << " was not installed: other bytes than expected";
     }
     std::cout << port::installed().size() << " functions checked\n";
-    std::filesystem::remove_all(dir);
+    std::error_code ignored;                        // the game still runs and may write there
+    std::filesystem::remove_all(dir, ignored);
 }

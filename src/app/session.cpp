@@ -2,6 +2,7 @@
 #include "core/log.h"
 #include "game/game.h"
 #include "mirror/mirror.h"
+#include "port/films.h"
 #include "port/port.h"
 #include "runtime/guest.h"
 
@@ -24,11 +25,7 @@ bool start_game(const SessionOptions& o, win32::Host& host, std::string& error) 
     w.audio_device = o.settings.audio_device;
     win32::install(w, host);
 
-    // The movie decoder is the user's own binkw32.dll, run the same way as the game.
-    if (const auto bink = resolve_nocase(o.settings.game_dir, "binkw32.dll"); !bink || !guest::load_module(*bink, true, error)) {
-        if (error.empty()) error = "binkw32.dll is missing";
-        return false;
-    }
+    port::provide_films();
     const auto game = guest::load_module(*exe, false, error);
     if (!game) return false;
     port::install_host();

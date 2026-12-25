@@ -26,7 +26,6 @@ struct BuildingAdapter final : sim::BuildingPorts {
     void delete_advertising(sim::Advertising& a) override { thiscall(ref<addr>(ref<addr>(at(a))), at(a), {1}); }
     int32_t colour_of(sim::Company& c) override { return int32_t(thiscall(0x4e2250, at(c))); }
     void show_colour(sim::Map& m, int32_t place, int32_t colour) override { thiscall(0x4f5770, at(m), {uint32_t(place), uint32_t(colour)}); }
-    void show_company_sign(sim::City& city, sim::Building& b, sim::Company& c, bool on) override { thiscall(0x4dc420, at(city), {on, at(b), at(c)}); }
     void light(sim::Map& m, int32_t place, uint8_t lights) override { thiscall(0x4f57a0, at(m), {uint32_t(place), lights}); }
     void redraw(sim::Map& m, sim::Cell& c) override { thiscall(0x4ee370, at(m), {at(c), 1}); }
     sim::Rect cell_area(sim::Map& m, sim::Cell& c) override { sim::Rect& r = scratch<sim::Rect>(); thiscall(0x4f5990, at(m), {at(c), at(r)}); return r; }
@@ -53,17 +52,12 @@ struct WarehouseAdapter final : sim::WarehousePorts {
         send(0xfffe79e4);
         if (n == Notice::Supplier) send(0xfffe79a7);
     }
-    sim::Supplier* supplier(sim::City& c, int32_t index) override { return ptr<sim::Supplier>(thiscall(0x4da630, at(c), {uint32_t(index)})); }
     float stock_price(sim::Company& c, sim::City& city, sim::Supplier& s) override { thiscall(0x4e2410, at(c), {at(city), at(s)}); return float(take_float()); }
     double value_of(sim::Stock& s, sim::Company& c) override { thiscall(0x48c060, game_at(), {at(s), at(c)}); return take_float(); }
     void pay(sim::Restaurant& r, sim::Warehouse::Cost kind, float amount) override { thiscall(0x477e40, at(r), {uint32_t(kind), bits(amount), 0, kAll}); }
     void pay(sim::Company& c, sim::Warehouse::Cost kind, float amount) override { thiscall(0x4e0b60, at(c), {uint32_t(kind), bits(amount), 0, kAll}); }
     void earn_from_stock(sim::Company& c, float amount) override { thiscall(0x4e0b60, at(c), {12, bits(amount), 0, kAll}); }
     bool is_delivery_on_its_way(sim::Building& to) override { return int32_t(thiscall(0x48a130, game_at(), {uint32_t(sim::Job::DeliverStock), uint32_t(sim::Role::Supplier), at(to), kAll})) > 0; }
-    void send_suppliers(sim::City& c, sim::Warehouse& w, int32_t from_place) override {
-        const addr from = thiscall(0x4d7600, at(c), {uint32_t(from_place)});
-        thiscall(0x4dc1a0, at(c), {at(w), from});
-    }
 } g_warehouses;
 
 sim::Building& building(const Call& c) { return ref<sim::Building>(c.r.ecx); }

@@ -19,6 +19,16 @@
       }
     ]
   },
+  "ffmpeg": {
+    "version": "8.1.4",
+    "files": [
+      {
+        "file": "ffmpeg-8.1.4.tar.xz",
+        "url": "https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz",
+        "sha256": "8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac"
+      }
+    ]
+  },
   "appimage-runtime": {
     "version": "20251108",
     "licence": "MIT, with libfuse (LGPL-2.1-only) linked in",
