@@ -9,8 +9,9 @@ class Writer;
 // An animation that belongs to a sprite of the maps.
 struct SpriteAnimation {
     uint8_t runs_always;                            // both 1: it starts with the map
-    uint8_t runs_from_start;
-    uint8_t reserved_02;
+    uint8_t runs_from_start;                        // kSometimes: it starts by chance
+    static constexpr uint8_t kSometimes = 2;
+    enum Place : uint8_t { OnTop = 1, Instead = 2 } place; // of the sprite
     uint8_t detail;                                 // it only runs when the player wants at least this much
     char name[15];
     char file[50];
@@ -28,26 +29,52 @@ struct LibrarySprite {
 static_assert(sizeof(LibrarySprite) == 0x48);
 
 // All sprites of the maps, and the maps that use them.
+struct Surface;
 struct SpriteLibrary : Object {
     static constexpr int32_t kRoom = 2500;
+    void load();                                    // from the index file: names now, pixels when they are first drawn
+    void destroy();
+
     Ptr<Sprite>& nothing() { return field<Ptr<Sprite>>(0x04); }     // drawn for kNoSprite
     Ptr<Sprite>& taken() { return field<Ptr<Sprite>>(0x08); }       // drawn for other negative numbers
     Ptr<Sprite>& city_nothing() { return field<Ptr<Sprite>>(0x0c); }
     Ptr<Sprite>& room_nothing() { return field<Ptr<Sprite>>(0x10); }
     Ptr<Sprite>& city_taken() { return field<Ptr<Sprite>>(0x14); }
     Ptr<Sprite>& room_taken() { return field<Ptr<Sprite>>(0x18); }
+    Ptr<PaletteSet>& palettes() { return field<Ptr<PaletteSet>>(0x1c); } // no file shares any
     int32_t& sprite_count() { return field<int32_t>(0x20); }
     LibrarySprite* sprites() { return &field<LibrarySprite>(0x24); }
     uint32_t& container() { return field<uint32_t>(0x2bf44); }      // the archives with the files
     uint8_t& detail() { return field<uint8_t>(0x2bf48); }           // the player's setting
     Ptr<AnimationSet>& people(int32_t kind, int32_t look) { return (&field<Ptr<AnimationSet>>(0x2bf4c))[kind * kLooks + look]; }
     Ptr<AnimationSet>& special_people(int32_t kind, int32_t look) { return (&field<Ptr<AnimationSet>>(0x2c234))[kind * kLooks + look]; }
+    Ptr<AnimationSet>& angel() { return field<Ptr<AnimationSet>>(0x2c3bc); }
+    Ptr<AnimationSet>& explosion() { return field<Ptr<AnimationSet>>(0x2c3cc); }
+    Ptr<AnimationSet>& signs() { return field<Ptr<AnimationSet>>(0x2c3b4); }        // above heads and buildings, a frame for each
+    int32_t& building_signs() { return field<int32_t>(0x2c418); }                   // the animation in signs() for all buildings
+    Ptr<AnimationSet>& dirt() { return field<Ptr<AnimationSet>>(0x2c3b8); }
+    int32_t& dirt_animation() { return field<int32_t>(0x2c414); }
+    // The two parts of the advertising on a plane, by the side it is seen from; and their animations, by company and side.
+    Ptr<AnimationSet>& plane_label(int32_t side) { return (&field<Ptr<AnimationSet>>(0x2c3d8))[side]; }
+    Ptr<AnimationSet>& plane_shield(int32_t side) { return (&field<Ptr<AnimationSet>>(0x2c3e8))[side]; }
+    int32_t& plane_label_animation(int32_t company, int32_t side) { return (&field<int32_t>(0x2c434))[4 * company + side]; }
+    int32_t& plane_shield_animation(int32_t company, int32_t side) { return (&field<int32_t>(0x2c494))[4 * company + side]; }
     Ptr<AnimationSet>& planes() { return field<Ptr<AnimationSet>>(0x2c3d4); }
+    Ptr<AnimationSet>* sets() { return &field<Ptr<AnimationSet>>(0x2c3b4); } // nine: the ones above, from signs() to planes()
+    static constexpr int32_t kSides = 4, kCompanyCount = 6;
     AnimationSet* figure_set(int32_t group, int32_t kind, int32_t look) {
         return group == 0 ? people(kind, look).get() : group == 1 ? special_people(kind, look).get() : nullptr;
     }
     int32_t* company_planes() { return &field<int32_t>(0x2c41c); }  // animations in planes()
     List& maps() { return field<List>(0x2c3f8); }
+    // The view of a map: colours and lights in one buffer, which compose() writes to the target.
+    Ptr<Surface>& view() { return field<Ptr<Surface>>(0x2f87c); }
+    Ptr<Surface>& target() { return field<Ptr<Surface>>(0x2f880); }
+    Ptr<Sprite>& view_buffer() { return field<Ptr<Sprite>>(0x2f884); }
+    int32_t& target_x() { return field<int32_t>(0x2f888); }
+    int32_t& target_y() { return field<int32_t>(0x2f88c); }
+    void create_view(Surface& parent, int32_t width, int32_t height, Surface* target, int32_t x, int32_t y); // null: the same as before
+    void compose();
     uint16_t* renumbered() { return &field<uint16_t>(0x2e4f4); }    // [kRoom]: index in a saved game -> index now
 
     static constexpr int32_t kLooks = 48;

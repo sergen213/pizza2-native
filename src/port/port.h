@@ -11,6 +11,7 @@ void connect_restaurant();  // called by install_host()
 void install_restaurant();
 void install_windows();
 void install_map();
+void install_drawing();
 void install_recipes();
 void connect_toolkit();     // called by install_host()
 void install_toolkit();

@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include "sim/host.h"
 #include "sim/map_ports.h"
+#include "sim/picture.h"
 
 namespace pc2::sim {
 namespace {
@@ -103,7 +104,7 @@ Point Map::place_in_view(const Cell& c, Sprite& sprite) {
     return p;
 }
 Point Map::place_in_view(const Cell& c, AnimationSet& set) {
-    const int32_t width = set.picture_width(), height = set.picture_height();
+    const int32_t width = set.canvas_width(), height = set.canvas_height();
     Point p{c.x + (cell_width() >> 1) - (width >> 1) - view_x(), c.y - view_y()};
     if (width > cell_width()) p.y -= (height >> 1) + cell_height();
     return p;
@@ -158,7 +159,7 @@ void Map::choose_empty_sprites() {
     }
 }
 Size Map::picture_size() {
-    if (picture()) return {picture()->field<int32_t>(0x04) + 512, picture()->field<int32_t>(0x08) + 256};
+    if (picture()) return {picture()->width() + 512, picture()->height() + 256};
     const Size size = ground()->picture();
     const Point position = ground()->position();
     return {size.width + position.x, size.height + position.y};

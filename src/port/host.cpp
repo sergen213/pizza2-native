@@ -41,6 +41,10 @@ struct GameHost final : sim::Host {
         case sim::Class::Archives: return 0x55c2f0;
         case sim::Class::Timers: return 0x55c308;
         case sim::Class::ListEntry: return 0x55c2f8;
+        case sim::Class::Surface: return 0x55c818;
+        case sim::Class::Sprite: return 0x55c82c;
+        case sim::Class::Picture: return 0x55c814;
+        case sim::Class::ChangedArea: return 0x55c810;
         }
         return 0;
     }
@@ -62,6 +66,7 @@ void install() {
     install_restaurant();
     install_windows();
     install_map();
+    install_drawing();
     install_recipes();
     install_toolkit();
     install_sound();

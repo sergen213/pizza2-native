@@ -1,6 +1,7 @@
 #include "sim/animation.h"
 #include <algorithm>
 #include <cstring>
+#include "sim/drawing_ports.h"
 #include "sim/host.h"
 #include "sim/map_ports.h"
 
@@ -258,6 +259,50 @@ void AnimationSet::preview(int32_t index, uint32_t now, Position& reached, bool&
     advance(index, now, a.x, a.y, &arrived);
     reached = {a.x, a.y};
     a = before;
+}
+
+// ---- drawing ---------------------------------------------------------------------------------------------------
+Point AnimationSet::show_frame(int32_t index, double x, double y) {
+    if (!loaded()) load_frames();
+    const Animation& a = animations()[index];
+    row_bytes() = frame_widths()[a.frame];
+    rows() = frame_heights()[a.frame];
+    left() = int16_t(frame_lefts()[a.frame]);
+    top() = int16_t(frame_tops()[a.frame]);
+    const Sequence& s = sequences()[a.sequence];
+    return {whole(x + s.offset_x), whole(y + s.offset_y)};
+}
+void AnimationSet::draw(Surface& s, int32_t index, double x, double y) {
+    if (index < 0 || index >= capacity()) return;
+    const Locked lock(map_ports().animation_lock());
+    const Animation& a = animations()[index];
+    if (a.sequence == Animation::kFree || a.frame < 0 || a.frame >= frame_count()) return;
+    const Point at = show_frame(index, x, y);
+    drawing_ports().draw(*this, s, frames()[a.frame].get(), colours().get(), at.x, at.y, row_bytes(), rows());
+}
+void AnimationSet::draw_in_view(Surface& s, ChangedArea& changed, int32_t index, double x, double y, Figure way, uint32_t outline) {
+    if (index < 0 || index >= capacity()) return;
+    const Locked lock(map_ports().animation_lock());
+    if (animations()[index].sequence == Animation::kFree) return;
+    const Point at = show_frame(index, x, y);
+    const uint8_t* const data = frames()[animations()[index].frame].get();
+    if (!data) return;
+    if (flags() & kCoverage || way == Figure::Shadow || bits_per_pixel() != 8)
+        drawing_ports().draw_in_view(*this, s, changed, data, colours().get(), at.x, at.y, uint8_t(drawing_ports().daylight()));
+    else if (way < Figure::Mark) drawing_ports().draw_figure(*this, s, data, colours().get(), at.x, at.y, Figure::Plain, 0);
+    else drawing_ports().draw_figure(*this, s, data, colours().get(), at.x, at.y, way, outline);
+}
+void AnimationSet::light_up(Surface& s, ChangedArea& changed, int32_t index, double x, double y) {
+    if (index < 0 || index >= capacity()) return;
+    const Locked lock(map_ports().animation_lock());
+    if (animations()[index].sequence == Animation::kFree) return;
+    const Point at = show_frame(index, x, y);
+    light_up(s, changed, frames()[animations()[index].frame].get(), at.x, at.y);
+}
+bool AnimationSet::covers(int32_t index, int32_t x, int32_t y) {
+    if (!valid(index)) return false;
+    const Point at = show_frame(index, animations()[index].x, animations()[index].y);
+    return pixel(frames()[animations()[index].frame].get(), x - at.x, y - at.y, nullptr);
 }
 
 void convert_sequence(const OldSequence& from, Sequence& to) {
