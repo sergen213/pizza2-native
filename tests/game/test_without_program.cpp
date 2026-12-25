@@ -8,6 +8,7 @@
 #include "installer/installer.h"
 #include "sim/clock.h"
 #include "sim/map.h"
+#include "sim/restaurant.h"
 
 using namespace pc2;
 using namespace pc2::live;
@@ -107,6 +108,62 @@ TEST_F(WithoutProgram, LeavingTheTownBeforeItsNewHeightIsShown) {
             EXPECT_LE(m.view_y(), m.view_max_y() + m.view_margin_bottom());
         });
     }
+    quit();
+}
+// Found by long_play: a picture of the room from the height of the town crashed.
+TEST_F(WithoutProgram, EnteringRestaurantsFromAbove) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    constexpr uint32_t kFar = 2;
+    MainThread::install();
+    game::set_redraw_period(1);                                 // so that one comes in the worst moment
+    User user(1);
+    for (int i = 0; i < 100 && !guest::has_exited(); ++i) {
+        MainThread::run([] { guest::thiscall(0x485a80, sim::address_of(running_game()), {kFar}); });
+        game->pause(30);
+        const auto [company, restaurant] = MainThread::get([&] {
+            std::vector<std::pair<int32_t, int32_t>> all;
+            for (int32_t c = 0; c < sim::kCompanies; ++c) if (Company* const owner = running_game()->company(c).get()) for (int32_t r = 0; r < owner->restaurants().count; ++r) all.emplace_back(c, r);
+            return all[size_t(i) % std::min(all.size(), size_t(3))];
+        });
+        ASSERT_TRUE(user.enter(company, restaurant));
+        MainThread::run([] {                                    // the user looks into the last corner, where the view is also next time
+            constexpr uint32_t kCorner = 100'000;
+            guest::thiscall(0x48b8a0, sim::address_of(running_game()), {sim::address_of(running_game()->shown_map().get()), kCorner, kCorner});
+        });
+        game->pause(20);
+        ASSERT_TRUE(user.go(sim::Game::CityView));
+    }
+    ASSERT_FALSE(guest::has_exited());
+    quit();
+}
+// Found by long_play: the page about him was filled with the plan of a restaurant that the user does not have.
+TEST_F(WithoutProgram, DismissingSomebodyAfterAVisitToARival) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    MainThread::install();
+    User user(1);
+    enum { kDismiss = 1151 };
+    Restaurant* const own = MainThread::get([] { return running_game()->company(0)->restaurants().at<Restaurant>(0); });
+    const auto workers = [&] { return MainThread::get([&] { return own->staff().count; }); };
+    const int before = workers();
+    ASSERT_GT(before, 0);
+    MainThread::run([&] {
+        sim::Game& g = *running_game();
+        Restaurant* const rival = g.company(1)->restaurants().at<Restaurant>(0);
+        ASSERT_TRUE(rival);
+        while (g.company(0)->restaurants().find(rival->number())) ++rival->number();     // one that the user has no restaurant for
+        g.shown_restaurant() = rival;
+        Person& p = *own->staff().at<sim::Shift>(0)->employee->person();
+        g.shown_person() = nullptr;
+        guest::thiscall(0x483fd0, sim::address_of(&g), {0, sim::address_of(&p), 0, 1});  // a click on him in the street
+    });
+    ASSERT_TRUE(user.press_in_page(kDismiss));
+    user.answer(true);
+    ASSERT_FALSE(guest::has_exited());
+    EXPECT_EQ(workers(), before - 1);
     quit();
 }
 TEST_F(WithoutProgram, ANewGameUntilTheNextDay) {

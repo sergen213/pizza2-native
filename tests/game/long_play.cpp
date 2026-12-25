@@ -478,7 +478,7 @@ void show_threads() {
                      sim::address_of(g->shown_map().get()), g->shows_room(), g->view_height(), ref<int32_t>(0x580a50), int(g->drag()), g->clock_object() ? g->clock().total_hours : -1);
         if (sim::Map* const m = g->shown_map().get()) std::fprintf(stderr, "map: view %d %d, wanted %d %d, limits %d %d %d %d, columns %d\n", m->view_x(), m->view_y(), m->wanted_view_x(), m->wanted_view_y(), m->view_min_x(), m->view_min_y(), m->view_max_x(), m->view_max_y(), m->columns());
     }
-    const std::string command = std::format("gdb -p {} -batch -ex 'set print frame-arguments scalars' -ex 'thread apply all backtrace 24' 2>/dev/null | grep -E '^(#|Thread)' >&2", getpid());
+    const std::string command = std::format("gdb -p {} -batch -ex 'set print frame-arguments scalars' -ex 'thread apply all backtrace -full 24' 2>&1 >&2 | grep -v 'debug info' >&2", getpid());
     if (std::system(command.c_str())) std::fprintf(stderr, "no debugger\n");
 }
 
@@ -622,6 +622,7 @@ class Run {
     void leave_results() {
         enum { kSecondOfPoints = 1444, kSecondOfCurves = 1432, kStart = 1076 };
         for (int i = 0; i < 40; ++i) {
+            for (constexpr uint32_t kFilmWindow = 0x57df90; ref<volatile uint32_t>(kFilmWindow); game_.pause(200)) game_.key("Escape");  // the end of the campaign
             const auto [is_there, view] = MainThread::get([] { sim::Game* const g = running_game(); return std::pair(g != nullptr, g ? g->view() : 0); });
             if (!is_there || view < kResults) { event("left results"); return; }
             const bool pressed = view == kPoints || view == kResults ? user_.press(kSecondOfPoints) : view == kCurves ? user_.press(kSecondOfCurves) : view == kBriefing ? user_.press(kStart) : false;

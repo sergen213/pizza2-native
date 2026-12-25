@@ -1,6 +1,6 @@
 #pragma once
 // Plays like a user: looks at the windows that are open and presses what is in them, with the mouse and the keys. It reads the game's
-// memory but changes it only where a function says so. Works with native code and with the original's, whose objects are the same.
+// memory but changes it only where a function says so. For native code only; MainThread also works with the original's.
 #include <algorithm>
 #include <condition_variable>
 #include <cstdio>
@@ -124,6 +124,10 @@ public:
             std::vector<Thing> all;
             const gui::MenuSystem& m = menus();
             std::vector<const gui::Window*> in_front;
+            const auto covers = [](const gui::Window* w, const sim::Point& p) { // the edges of many windows can be seen through
+                bool is_solid = false;
+                return w->contains(p) && (w->element_at(p, is_solid) || is_solid);
+            };
             for (int32_t i = m.count - 1; i >= 0; --i) {
                 const gui::Window* const w = m.windows[i].get();
                 if (!w || !w->shown || (m.modal && m.modal.get() != w)) continue;
@@ -133,7 +137,7 @@ public:
                     const sim::Rect a{e->area.left + w->inside.left, e->area.top + w->inside.top, e->area.right + w->inside.left, e->area.bottom + w->inside.top};
                     const sim::Point middle{(a.left + a.right) / 2, (a.top + a.bottom) / 2};
                     if (middle.x < 0 || middle.y < 0 || middle.x >= 800 || middle.y >= 600) continue;
-                    if (std::ranges::any_of(in_front, [&](const gui::Window* f) { return f->contains(middle); })) continue;
+                    if (std::ranges::any_of(in_front, [&](const gui::Window* f) { return covers(f, middle); })) continue;
                     all.push_back({sim::address_of(w), w->number, e->id, e->kind, a});
                 }
                 in_front.push_back(w);
@@ -195,6 +199,16 @@ public:
             return true;
         }
         ++refused;
+        if (talks) {
+            say("cannot press element %d of window %x", id, window);
+            MainThread::run([&] {
+                for (int32_t i = menus().count - 1; i >= 0; --i) if (const gui::Window* const w = menus().windows[i].get()) {
+                    say("  window %d (%x) shown %d at %d %d %d %d", w->number, sim::address_of(w), w->shown, w->area.left, w->area.top, w->area.right, w->area.bottom);
+                    if (sim::address_of(w) == window) for (int32_t n = 0; n < w->count; ++n) { const auto& e = *w->in_order[n].element; if (e.id == id) say("    visible %d, locked %d, feels %d", e.visible, e.locked, e.feels_mouse); }
+                }
+            });
+            for (const Thing& t : things()) say("  there is %d in %d (%x) at %d %d", t.id, t.number, t.window, (t.area.left + t.area.right) / 2, (t.area.top + t.area.bottom) / 2);
+        }
         return false;
     }
     bool press_in_page(int32_t id) { const uint32_t p = page(); return p && press(id, p); }
@@ -232,6 +246,8 @@ public:
         return wait([&] { sim::Game* const g = running_game(); return g && g->view() == to && !g->next_view(); }, 200);
     }
     bool open_tab(int32_t id) {
+        constexpr int32_t kBuildPage = 3, kCancelBuilding = 1079;                                       // this page has no tabs beside it
+        if (MainThread::get([] { sim::Game* const g = running_game(); return g && g->view() == sim::Game::CityView && g->page_number(sim::Game::CityView) == kBuildPage; })) press_in_page(kCancelBuilding);
         const uint32_t t = tabs();
         const bool is_open = t && MainThread::get([&] { gui::Window& w = ref<gui::Window>(t); return w.count > 0 && is_down(w, id); });
         return is_open || (t && press(id, t));

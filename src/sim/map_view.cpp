@@ -74,6 +74,8 @@ void show_inside(Game& g, Restaurant& r) {
         r.building()->show();
         draw_small_map(g);
     }
+    // The original lets a picture come between these two. It is one of the room from the height of the town, for which it looks beside the map and crashes.
+    const Locked figures(g.figures_lock());
     show_map(g, *r.map(), true);
     window_ports().set_height(0);
 }
