@@ -28,6 +28,7 @@ struct Company : Object {
     List& restaurants() { return field<List>(0x148); }
     List& accounts() { return field<List>(0x164); }
     List& warehouses() { return field<List>(0x180); }
+    List& scores() { return field<List>(0x19c); }                   // of Score, one for each quarter
     List& staff() { return field<List>(0x1b8); }                    // of Henchman: hired for crimes, and guards
     Ptr<Recipe>& contest_recipe() { return field<Ptr<Recipe>>(0x1d4); }
     Ptr<Building>& headquarters() { return field<Ptr<Building>>(0x1d8); }

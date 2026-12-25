@@ -15,6 +15,8 @@ void install_drawing();
 void install_recipes();
 void connect_views();       // called by install_host()
 void install_views();
+void connect_menu_views();  // called by install_host()
+void install_menu_views();
 void connect_toolkit();     // called by install_host()
 void install_toolkit();
 void install_sound();
