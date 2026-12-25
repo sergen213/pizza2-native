@@ -13,8 +13,8 @@ constexpr addr kSaveVersion = 0x57c668, kArchives = 0x57c5d8, kIsoEngine = 0x57c
 constexpr addr kNoName = 0x582c6c, kPizza = 0x5827a0, kMargherita = 0x582788, kSalami = 0x5828ec, kHam = 0x58207c, kGroupNames = 0x5834d4; // char*
 constexpr uint32_t kOrderSale = 0x14;           // the sale inside a guest's order
 // original code
-constexpr addr kUniqueName = 0x499f30, kIngredientsOfKind = 0x488b30, kPreference = 0x4d7640,
-               kExpectedPrice = 0x489070, kPriceLevel = 0x47fd90, kPlayerCompany = 0x482820, kOpen = 0x402290, kSeek = 0x540000, kRead = 0x402750, kClose = 0x402990;
+constexpr addr kUniqueName = 0x499f30, kPreference = 0x4d7640,
+               kExpectedPrice = 0x489070, kPriceLevel = 0x47fd90, kOpen = 0x402290, kSeek = 0x540000, kRead = 0x402750, kClose = 0x402990;
 
 struct Ports final : sim::RecipePorts {
     static addr game() { return to_guest(&sim::game()); }
@@ -34,7 +34,6 @@ struct Ports final : sim::RecipePorts {
         std::strcpy(text, wish);
         call(kUniqueName, {uint32_t(company), to_guest(&r), to_guest(text)});
     }
-    sim::List* ingredients_of(uint8_t kind) override { return ptr<sim::List>(thiscall(kIngredientsOfKind, game(), {kind})); }
     int32_t preference(sim::City& city, bool with_price, int32_t group, sim::Ingredient& i, int32_t& popularity, int32_t& favourite) override {
         int32_t* const out = &scratch<int32_t>();
         const auto liked = int32_t(thiscall(kPreference, to_guest(&city), {with_price, uint32_t(group), to_guest(&i), to_guest(out), to_guest(out + 1)}));
@@ -47,7 +46,6 @@ struct Ports final : sim::RecipePorts {
         return float(take_float());
     }
     double price_level(sim::Restaurant& r) override { thiscall(kPriceLevel, to_guest(&r)); return take_float(); }
-    int32_t player_company() override { return int32_t(thiscall(kPlayerCompany, game())); }
     uint32_t open_placements() override { return thiscall(kOpen, ref<addr>(kArchives), {kPlacementFile, 0}); }
     void read_placement(uint32_t file, int32_t index, int16_t& x, int16_t& y) override {
         int16_t* const at = &scratch<int16_t>();

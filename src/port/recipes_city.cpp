@@ -21,7 +21,6 @@ uint32_t text_at(const char* text) { return at(std::strcpy(&scratch<char>(), tex
 struct CityAdapter final : sim::CityPorts {
     int32_t count_buildings(sim::City& c, sim::BuildingType t) override { return int32_t(thiscall(0x4d8780, at(c), {uint32_t(t)})); }
     int32_t visits_planned(sim::Building& b) override { return int32_t(thiscall(0x48cdd0, game_at(), {at(b), at(scratch<int32_t[8][8]>())})); }
-    int32_t player_company() override { return int32_t(thiscall(0x482820, game_at())); }
     void load_small_picture(sim::City& c) override { thiscall(0x4d4880, at(c)); }
     void* read_city_file(const char* name) override { return ptr(call(0x4db430, {ref<addr>(kArchives), text_at(name)})); }
     sim::Map* load_map(const char* name) override {

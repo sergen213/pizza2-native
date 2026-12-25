@@ -112,8 +112,6 @@ struct Ports final : sim::CompanyPorts {
     const std::byte* furniture_records() override { return ptr<std::byte>(kFurnitureRecords); }
     sim::Ptr<sim::FurnitureType>* furniture_by_sprite() override { return ptr<sim::Ptr<sim::FurnitureType>>(kFurnitureBySprite); }
 
-    void lock_game() override { on(0x486be0, &game(), 0); }
-    void unlock_game() override { on(0x486e00, &game()); }
     static addr text_at(sim::Text t) {
         switch (t) {
         case sim::Text::Blank: return ref<addr>(0x582e4c);
@@ -348,6 +346,12 @@ constexpr Replacement kFunctions[] = {
 } // namespace
 
 std::span<const Replacement> company_functions() { return kFunctions; }
-void install_company_ports() { sim::set_company_ports(g_ports); }
-void install_company() { install(company_functions()); }
+void install_company_ports() {
+    sim::set_company_ports(g_ports);
+    install_game_ports();
+}
+void install_company() {
+    install(company_functions());
+    install(game_functions());
+}
 } // namespace pc2::port

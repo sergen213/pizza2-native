@@ -42,7 +42,7 @@ int32_t draw_place() { return int32_t(random().in_range(1, kPlaces)); }
 // The ingredients of a kind, the most liked first. The last one keeps its place.
 List* favourites(City& city, int32_t group, uint8_t kind) {
     struct Candidate { Ingredient* ingredient; int32_t liked; } candidates[kIngredients + 1];
-    const WorkList all(recipe_ports().ingredients_of(kind));
+    const WorkList all(game().ingredients_of(kind));
     List* const result = new_list();
     const int32_t count = all->count;
     for (int32_t i = 0; i < count; ++i) {

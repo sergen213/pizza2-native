@@ -78,8 +78,6 @@ public:
     virtual Ptr<FurnitureType>* furniture_by_sprite() = 0;
 
     // Around the game
-    virtual void lock_game() = 0;
-    virtual void unlock_game() = 0;
     virtual const char* text(Text) = 0;
     virtual const char* task_name(Job) = 0;                                    // nullptr: has none
     virtual void message(Text title, Text) = 0;

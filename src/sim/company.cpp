@@ -119,11 +119,11 @@ void Company::go_bankrupt(bool for_good) {
 
     City& city = game().city();
     if (Building* const b = headquarters().get()) {
-        ports.lock_game();
+        game().lock(false);
         ports.give_up_headquarters(city, b, for_good);
         city.headquarters_level()[number()] = 0;
         headquarters() = nullptr;
-        ports.unlock_game();
+        game().unlock();
     }
     if (for_good && number() == game().user_company()) {
         Player::Tasks& tasks = *game().player(0)->tasks();

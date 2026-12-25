@@ -1,8 +1,20 @@
 #include "sim/game.h"
+#include "sim/company.h"
+#include "sim/game_ports.h"
+#include "sim/ingredient.h"
+#include "sim/items.h"
+#include "sim/new_list.h"
+#include "sim/person.h"
 #include "sim/player.h"
+#include "sim/recipe.h"
 
 namespace pc2::sim {
-namespace { const Ptr<Game>* g_slot = nullptr; }
+namespace {
+const Ptr<Game>* g_slot = nullptr;
+GamePorts* g_ports = nullptr;
+}
+GamePorts& game_ports() { return *g_ports; }
+void set_game_ports(GamePorts& p) { g_ports = &p; }
 Game& game() { return **g_slot; }
 void set_game_slot(const Ptr<Game>* slot) { g_slot = slot; }
 
@@ -11,4 +23,47 @@ int32_t Game::user_company() {
     return p ? p->company() : -1;
 }
 Missions& Game::missions() { return *player(0)->missions(); }
+
+int32_t Game::count_companies() {
+    int32_t n = 0;
+    for (int32_t i = 0; i < kCompanies; ++i) n += bool(company(i));
+    return n;
+}
+int32_t Game::number_of(const Company* c) {
+    for (int32_t i = 0; i < kCompanies; ++i) if (company(i).get() == c) return i;
+    return -1;
+}
+int32_t Game::next_company(int32_t after, bool also_users) {
+    // Two mistakes of the original: a place without a company counts as one, and with also_users nothing else does. The places of
+    // the last companies are not looked at when there is a gap before them.
+    for (int32_t i = after + 1; i < count_companies(); ++i)
+        if (Company* const c = company_or_none(i); !c || (!also_users && c->number() != user_company())) return i;
+    return -1;
+}
+int32_t Game::previous_company(int32_t before, bool also_users) {
+    for (int32_t i = before - 1; i != -1; --i) {
+        if (i < -1) i = kCompanies - 1;
+        if (Company* const c = company_or_none(i); c && (also_users || c->number() != user_company())) return i;
+    }
+    return -1;
+}
+int32_t Game::count_people(int32_t role) {
+    int32_t n = 0;
+    for (int32_t i = 0, all = people().count; i < all; ++i) n += role == kAll || int32_t(people().at<Person>(i)->role()) == role;
+    return n;
+}
+int32_t Game::count_people_present(int32_t role, bool only_unemployed) {
+    int32_t n = 0;
+    for (int32_t i = 0, all = people().count; i < all; ++i) {
+        Person* const p = people().at<Person>(i);
+        n += !game_ports().is_away(*p) && int32_t(p->role()) == role && (!only_unemployed || p->hired_by() == -1);
+    }
+    return n;
+}
+int32_t Game::restaurants_in(int32_t in_city, int32_t of) { return (of == kAll ? company(own_company()).get() : company_or_none(of))->restaurants_in(in_city); }
+List* Game::ingredients_of(uint8_t kind) {
+    List* const found = new_list();
+    for (int32_t i = 0; i < kIngredients; ++i) if (ingredient(i)->kind() == kind) found->add(ingredient(i).get());
+    return found;
+}
 } // namespace pc2::sim

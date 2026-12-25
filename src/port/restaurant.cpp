@@ -120,8 +120,6 @@ struct Ports final : sim::RestaurantPorts {
         std::strncpy(ptr<char>(name.at()), file, 63)[63] = 0;
         thiscall(0x4858d0, at(&sim::game()), {name.at()});
     }
-    void lock_views() override { thiscall(0x486be0, at(&sim::game()), {0}); }
-    void unlock_views() override { thiscall(0x486e00, at(&sim::game())); }
 
     const char* restaurant_name(int i) override { return ptr<char>(ref<addr>(0x583078 + uint32_t(i) * 4)); }
     void building_is_free(sim::Building& b) override { thiscall(0x4d28b0, at(&b)); }

@@ -416,8 +416,6 @@ public:
     virtual void load_floor(Map&, const char* file) = 0;
     virtual void show_map(Map*) = 0;                            // nullptr: none
     virtual void show_background(const char* file) = 0;
-    virtual void lock_views() = 0;
-    virtual void unlock_views() = 0;
 
     // Beginning, end and saved games
     virtual const char* restaurant_name(int) = 0;               // 0..69

@@ -1,172 +1,10 @@
-#include "compare_functions.h"
 #include "port/company.h"
 #include "port/port.h"
-#include <random>
-#include "sim/advertising.h"
-#include "sim/building.h"
-#include "sim/city.h"
-#include "sim/company.h"
-#include "sim/employee.h"
-#include "sim/furniture.h"
-#include "sim/game.h"
-#include "sim/host.h"
-#include "sim/influence.h"
-#include "sim/ingredient.h"
-#include "sim/items.h"
-#include "sim/person.h"
-#include "sim/player.h"
-#include "sim/recipe.h"
-#include "sim/restaurant.h"
-#include "sim/warehouse.h"
+#include "company_objects.h"
 
 using namespace pc2;
 using namespace pc2::live;
-using sim::Company;
-using sim::Restaurant;
 namespace {
-constexpr uint32_t kAny = uint32_t(-1);
-guest::addr at(const void* p) { return guest::to_guest(p); }
-std::vector<Company*> companies() {
-    std::vector<Company*> out;
-    for (int i = 0; i < sim::kCompanies; ++i) if (Company* c = sim::game().company_or_none(i)) out.push_back(c);
-    return out;
-}
-template <class T> std::vector<T*> all(const sim::List& l) {
-    std::vector<T*> out;
-    for (T* o : sim::items<T>(l)) out.push_back(o);
-    return out;
-}
-std::vector<guest::addr> restaurants_and_none(Company* c) {
-    std::vector<guest::addr> out{0};
-    for (Restaurant* r : sim::items<Restaurant>(c->restaurants())) out.push_back(at(r));
-    return out;
-}
-
-// People from the street work for the companies: every kind, inside and outside, with every task.
-void employ_people() {
-    using sim::Role; using sim::Job;
-    constexpr Role kKinds[] = {Role::Guard, Role::Thug, Role::Gangster, Role::Courier};
-    constexpr Job kTasks[] = {Job::None, Job::Harass, Job::SprayGraffiti, Job::ReleaseRats, Job::BlowUpHeadquarters, Job::Fight, Job::ReleaseCockroaches, Job::ReleaseWoodworms, Job::PlantStinkBomb,
-                               Job::Abduct, Job::SmashFurniture, Job::FrightenGuests, Job::PlantFireBomb, Job::Protect, Job::DemandProtectionMoney, Job::CollectProtectionMoney, Job::BlowUpWarehouse};
-    std::mt19937 engine(5);
-    const auto dice = [&](size_t n) { return size_t(engine()) % n; };
-    const auto everybody = companies();
-    std::vector<sim::Building*> houses;
-    for (Company* c : everybody) {
-        for (Restaurant* r : sim::items<Restaurant>(c->restaurants())) houses.push_back(r->building().get());
-        if (c->headquarters()) houses.push_back(c->headquarters().get());
-    }
-    sim::Game& game = sim::game();
-    for (int32_t i = 0; i < game.people().count; ++i) {
-        int32_t id = 0;
-        auto* const p = sim::from_address<sim::Person>(game.people().find(i, &id));
-        if (dice(3) == 0) continue;
-        Company* const c = everybody[dice(everybody.size())];
-        p->hired_by() = c->number();
-        p->job() = kTasks[dice(std::size(kTasks))];
-        p->health() = int32_t(dice(101));
-        if (dice(5) == 0) { p->role() = Role::Punk; if (!houses.empty()) p->building() = houses[dice(houses.size())]; continue; }
-        const Role kind = kKinds[dice(4)];
-        p->role() = kind;
-        if (dice(2)) p->job() = kind == Role::Guard ? Job::Protect : Job::None;
-        const auto rs = all<Restaurant>(c->restaurants());
-        p->partner() = rs.empty() || dice(4) == 0 ? -1 : rs[dice(rs.size())]->number();
-        if (!houses.empty()) {
-            p->inside() = dice(3) == 0;
-            (p->inside() ? p->pizzeria() : p->building()) = houses[dice(houses.size())];
-            p->hidden() = dice(4) != 0;
-        }
-        auto* const e = guest::ptr<sim::Henchman>(guest::alloc(sizeof(sim::Henchman)));
-        *e = {id, kind};
-        c->staff().add(at(e));
-    }
-}
-// The saved games are young: guests, sales, headquarters and posters are invented here.
-void invent_past(std::mt19937& engine) {
-    sim::City& city = sim::game().city();
-    const auto number = [&](int32_t low, int32_t high) { return low + int32_t(engine() % uint32_t(high - low + 1)); };
-    const auto fill = [&](Restaurant* r, uint32_t from, uint32_t to, bool money) {
-        for (uint32_t a = from; a < to; a += 4) money ? void(r->field<float>(a) = float(number(0, 90'000)) / 7) : void(r->field<int32_t>(a) = number(0, 900));
-    };
-    std::vector<sim::Building*> walls;
-    for (sim::Building* b : sim::items<sim::Building>(city.buildings())) if (b->type() == sim::BuildingType::Poster && b->influence()) walls.push_back(b);
-    const auto fill_accounts = [&](const sim::List& l) {
-        for (sim::Account* s : sim::items<sim::Account>(l)) {
-            for (int i = 0; i < sim::kIncomes; ++i) s->income()[i] = float(number(0, 90'000)) / 7;
-            for (int i = 0; i < sim::kExpenses; ++i) s->expenses()[i] = float(number(0, 90'000)) / 7;
-        }
-    };
-    const int32_t quarter = sim::game().quarter();
-    for (Company* c : companies()) {
-        fill_accounts(c->accounts());
-        for (Restaurant* r : sim::items<Restaurant>(c->restaurants())) {
-            r->is_built() = uint8_t(number(0, 1));
-            fill_accounts(r->accounts());
-            fill(r, 0x44, 0x2cc, false);                // guests by group and time, today and yesterday
-            fill(r, 0x2cc, 0x554, true);                // sales
-            fill(r, 0x554, 0x14a8, false);              // guests by day, lost guests, use of capacity
-        }
-        for (sim::Recipe* r : sim::items<sim::Recipe>(c->recipes())) {
-            for (int32_t kind = 1; kind < sim::kIngredientKinds; ++kind) r->share(kind) = number(0, 60);
-            for (int32_t n = number(0, 12); n > 0; --n)
-                r->add_sale({number(1, 300), float(number(-900, 9000)) / 7, float(number(1, 90'000)) / 7, number(0, 40), std::max(0, quarter - number(0, 2)), number(0, 3), number(0, 7)});
-        }
-        if (number(0, 3)) c->headquarters() = city.buildings().at<sim::Building>(number(0, city.buildings().count - 1));
-        for (sim::Building* wall : walls) {
-            if (number(0, 5) || !c->restaurants().count) continue;
-            auto* const a = guest::ptr<sim::Advertising>(guest::alloc(sim::Advertising::kBytes));
-            a->vtable() = 0x55c688;
-            a->running() = number(0, 1);
-            a->kind() = sim::Advertising::Kind::Poster;
-            a->restaurant() = c->restaurants().at<Restaurant>(0)->number();
-            a->daily_cost() = number(0, 900);
-            a->place() = wall->place();
-            c->advertising().add(a);
-        }
-    }
-}
-// Numbers that differ from company to company and test the rules at their limits.
-void vary_companies(uint32_t seed) {
-    std::mt19937 engine(seed);
-    invent_past(engine);
-    const auto number = [&](int low, int high) { return low + int32_t(engine() % uint32_t(high - low + 1)); };
-    sim::City& city = sim::game().city();
-    for (Company* c : companies()) {
-        for (int32_t* v : {&c->contests_won(), &c->contests_started(), &c->annoyances(), &c->attacks(), &c->bombs_set(), &c->shots(), &c->bombs_suffered(), &c->missions_achieved(), &c->missions_failed()})
-            *v = number(0, 5);
-        c->headquarters_level_since() = number(0, 3);
-        city.headquarters_level()[c->number()] = number(0, 6);
-        city.police_donations()[c->number()] = number(0, 5000);
-        city.mayor_donations()[c->number()] = number(0, 5000);
-        city.official_favour()[c->number()] = number(-250, 250);
-        c->guard_level() = number(1, 3); c->thug_level() = number(1, 3); c->gangster_level() = number(1, 3);
-        c->leader()->learned_talents()[number(0, 5)] = number(0, 3);
-        c->hours_in_debt() = number(0, 60);
-        for (int i = 0; i < sim::kCompanies; ++i) {
-            c->protects()[i] = sim::game().company_or_none(i) && i != c->number() && number(0, 1);
-            c->protection_price()[i] = number(0, 9000);
-        }
-    }
-    sim::Missions& m = sim::game().missions();
-    for (int32_t* v : {&m.stronger_gangsters(), &m.weaker_gangsters(), &m.healthier_guards(), &m.sicklier_guards(), &m.stronger_guards(), &m.weaker_guards(), &m.dear_guard_training(),
-                       &m.larger_influence(), &m.small_influence(), &m.free_advertising(), &m.dear_advertising(), &m.is_mayor()}) *v = number(0, 2);
-    m.cheap_supplier() = number(0, 6) * 100'000;
-    m.dear_supplier() = number(0, 6) * 100'000;
-}
-
-class CompanyCompare : public Compare {
-protected:
-    void on(const std::string& save, const std::function<void(FunctionTest&)>& work) {
-        const Installed native([] { port::install_recipes(); port::install_restaurant(); install_all(port::company_functions()); });
-        ASSERT_NO_FATAL_FAILURE(load(save));
-        on_guest([&] {
-            FunctionTest test(native, port::company_functions());
-            test.against_itself = std::getenv("PC2_AGAINST_ITSELF");
-            work(test);
-        });
-    }
-};
-
 // Everything that only answers a question about companies.
 std::vector<Step> questions() {
     std::vector<Step> s;
@@ -241,8 +79,6 @@ std::vector<Step> questions() {
 }
 // Totals of the flavours, a variable of the original that nothing else reads.
 const CompareOptions kIgnoreFlavourTotals{.ignore = {{0x57dfc0, 28}}};
-// How often the locks of the lists and of the heap were taken: the original's rating of a menu makes more lists than the native one.
-const CompareOptions kRatesMenus{.ignore = {{0x579b04, 8}, {0x585798, 8}}};
 } // namespace
 
 struct SaveTest : CompanyCompare, testing::WithParamInterface<const char*> {};
@@ -258,12 +94,6 @@ TEST_P(SaveTest, Questions) {
 }
 
 namespace {
-// Every step alone, each from the same state, and none of them may look right when nothing happens.
-void compare_each(FunctionTest& test, const std::vector<Step>& steps, const std::function<void()>& prepare = {}, CompareOptions options = {}) {
-    for (const Step& s : steps) { SCOPED_TRACE(test.describe(s)); test.compare({s}, prepare, options); }
-}
-Step does(guest::addr f, const void* self, std::vector<uint32_t> args = {}, Result r = Result::Nothing) { return {f, at(self), std::move(args), r}; }
-std::function<void()> busy_companies(uint32_t seed) { return [seed] { employ_people(); vary_companies(seed); }; }
 } // namespace
 
 TEST_F(CompanyCompare, Money) {
@@ -360,7 +190,6 @@ TEST_P(SaveTest, Actions) {
             for (int32_t i = 0; i < 40 && i < game.people().count; ++i) {
                 int32_t id = 0;
                 game.people().find(i, &id);
-                if (c->headquarters()) for (const uint32_t kind : {0x17u, 0x1fu}) steps.push_back(does(0x4e2080, c, {uint32_t(id), kind}));  // where they go
                 steps.push_back(does(0x4e2110, c, {uint32_t(id)}));
                 steps.push_back(does(0x4e21d0, c, {uint32_t(id)}));
                 steps.push_back(does(0x4e2dc0, c, {at(persons[size_t(i)])}));
@@ -389,6 +218,15 @@ TEST_P(SaveTest, Actions) {
             for (sim::Advertising* a : all<sim::Advertising>(c->advertising())) for (const uint32_t remove : {0u, 1u}) steps.push_back(does(0x4e3ab0, c, {at(a), remove}));
         }
         compare_each(test, steps, prepare);
+        // New staff goes to the headquarters.
+        for (Company* c : companies()) for (int32_t i = 0; i < game.people().count; i += 7) {
+            int32_t id = 0;
+            sim::Person* const p = sim::from_address<sim::Person>(game.people().find(i, &id));
+            if (!p || is_needed(p->role())) continue;
+            const auto with_headquarters = [=] { vary_companies(6); c->headquarters() = sim::game().city().buildings().at<sim::Building>(5); };
+            for (const uint32_t kind : {0x17u, 0x1du, 0x1eu, 0x1fu}) test.compare({does(0x4e2080, c, {uint32_t(id), kind})}, with_headquarters);
+            if (i == 0) test.expect_effect({does(0x4e2080, c, {uint32_t(id), 0x17})}, with_headquarters);
+        }
         const auto list = guest::alloc(sizeof(sim::List));
         // sub esp, 64; call 0x4e2a20; add esp, 64; ret. Entering original code leaves an address right below its stack pointer.
         const auto deeper = guest::alloc_pages(16, true);
@@ -416,35 +254,6 @@ TEST_P(SaveTest, Actions) {
     });
 }
 
-namespace {
-// One of the original's streams whose data stays in memory. Both copies of the game have their own. Other streams are real files.
-struct MemoryFile {
-    static constexpr uint32_t kBytes = 8 << 20;
-    static inline guest::addr stream = 0, data, used, read_at, real_read;
-    MemoryFile() {
-        if (stream) return;
-        stream = guest::alloc(0x100);                   // looks like a stream: a table with the place of its state
-        data = guest::alloc_pages(kBytes); used = guest::alloc(4); read_at = guest::alloc(4);
-        guest::ref<guest::addr>(stream) = guest::alloc(16);
-        guest::ref<uint32_t>(guest::ref<guest::addr>(stream) + 4) = 0x10;
-        const guest::addr write = guest::make_thunk("write to memory", [](guest::Call& c) {
-            EXPECT_EQ(c.r.ecx, stream);                 // nobody else writes files during these tests
-            std::memcpy(guest::ptr(data + guest::ref<uint32_t>(used)), guest::ptr(c.args[0]), c.args[1]);
-            guest::ref<uint32_t>(used) += c.args[1];
-            c.r.eax = c.r.ecx;
-        }, 8);
-        const uint32_t distance = write - (0x54cc2b + 5);
-        guest::ref<uint8_t>(0x54cc2b) = 0xe9;
-        std::memcpy(guest::ptr<uint8_t>(0x54cc2b + 1), &distance, 4);
-        real_read = guest::hook(0x54cbc1, "read from memory", [](guest::Call& c) {
-            if (c.r.ecx != stream) { c.r.eax = guest::thiscall(real_read, c.r.ecx, {c.args[0], c.args[1]}); return; }
-            std::memcpy(guest::ptr(c.args[0]), guest::ptr(data + guest::ref<uint32_t>(read_at)), c.args[1]);
-            guest::ref<uint32_t>(read_at) += c.args[1];
-            c.r.eax = c.r.ecx;
-        }, 8, 5);
-    }
-};
-} // namespace
 
 // Written, read into a new object, written again and deleted. All bytes of the file are compared too.
 TEST_P(SaveTest, SavedCompany) {
@@ -468,6 +277,12 @@ TEST_P(SaveTest, SavedCompany) {
             const auto* const o = guest::ptr(fresh);
             test.compare({does(0x4e1540, c, {file.stream}), does(0x4ddab0, o, {file.stream}, Result::Whole), does(0x4e1540, o, {file.stream}), does(0x4dd8d0, o, {1}, Result::Whole)}, prepare);
         }
+        // Into an object that exists already.
+        const auto* const existing = guest::ptr(fresh);
+        for (Company* c : companies()) test.compare({does(0x4e1540, c, {file.stream}), does(0x4dd6b0, existing, {0}, Result::Whole), does(0x4e0f90, existing, {file.stream}), does(0x4e1540, existing, {file.stream})}, [] {
+            guest::ref<int32_t>(0x57c668) = 46;
+            for (int i = 0; i < 2500; ++i) guest::ref<int16_t>(guest::ref<guest::addr>(0x57c5cc) + 0x2e4f4 + uint32_t(i) * 2) = int16_t(i);
+        });
         test.expect_effect({does(0x4e1540, sim::game().company_or_none(0), {file.stream})});
         // Files that end early or have nonsense where the number of recipes is.
         Company* const c = sim::game().company_or_none(0);
@@ -500,7 +315,8 @@ TEST_P(SaveTest, OpeningAndClosingRestaurants) {
         for (Company* c : companies()) for (Restaurant* r : all<Restaurant>(c->restaurants())) {
             SCOPED_TRACE(std::format("company {}, restaurant {}", c->number(), r->number()));
             test.compare({does(0x4ddb80, c, {at(r)}, Result::Whole), does(0x4ddb80, c, {at(r)}, Result::Whole)});
-            for (uint32_t seed = 1; seed <= 2; ++seed) test.compare({does(0x4ddc10, c, {at(r)})}, busy_companies(seed));
+            // Not with people who were put into other houses: they are sent away and find no way from where their figure is.
+            for (uint32_t seed = 1; seed <= 2; ++seed) test.compare({does(0x4ddc10, c, {at(r)})}, [seed] { vary_companies(seed); });
             test.expect_effect({does(0x4ddb80, c, {at(r)})});
             test.expect_effect({does(0x4ddc10, c, {at(r)})});
         }

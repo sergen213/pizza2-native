@@ -187,7 +187,7 @@ void Restaurant::enlarge() {
     forget_reports();
     Map* const larger = load_empty_room(*this, size() + 1);
     maps().add(larger);
-    ports().lock_views();
+    game().lock(false);
     ++size();
     maps().remove_item(address_of(map().get()));
     ports().destroy(map().get());
@@ -197,7 +197,7 @@ void Restaurant::enlarge() {
     show_flooring(kBare, wallpaper());
     show_style(kBare);
     building()->influence()->set_size(size());
-    ports().unlock_views();
+    game().unlock();
     create_stocks();
     ports().start_building(*game().city(city()), *building(), company());
     check_menu();

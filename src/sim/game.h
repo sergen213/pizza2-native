@@ -3,6 +3,7 @@
 #include "sim/list.h"
 
 namespace pc2::sim {
+struct Building;
 struct City;
 struct Company;
 struct Furniture;
@@ -13,6 +14,9 @@ struct Missions;
 struct Person;
 struct Player;
 struct Restaurant;
+struct Warehouse;
+class Reader;
+class Writer;
 constexpr int32_t kCompanies = 6, kIngredients = 86;
 
 // The running game.
@@ -26,24 +30,42 @@ struct Game : Object {
     List& cars() { return field<List>(0x58); }
     List& furniture_types() { return field<List>(0x74); }
     Ptr<Object>& computer_players() { return field<Ptr<Object>>(0x90); }
+    Ptr<Object>& clock_object() { return field<Ptr<Object>>(0x94); }
     Clock& clock() { return *reinterpret_cast<Clock*>(field<Ptr<std::byte>>(0x94).get() + 4); } // behind a vtable
     Ptr<Restaurant>& shown_restaurant() { return field<Ptr<Restaurant>>(0x9c); }
     Object& pizza_view() { return *field<Ptr<Object>>(0xa0); }
     Ptr<Ingredient>& ingredient(int32_t number) { return field<Ptr<Ingredient>>(0xa8 + size_t(number) * 4); }
     Ptr<Company>& company(int32_t number) { return field<Ptr<Company>>(0x200 + size_t(number) * 4); }   // nullptr: nobody
+    Ptr<Building>& shown_building() { return field<Ptr<Building>>(0x218); }
     Ptr<Person>& shown_person() { return field<Ptr<Person>>(0x21c); }
     Ptr<Furniture>& shown_furniture() { return field<Ptr<Furniture>>(0x220); }
     Ptr<Player>& player(int32_t number) { return field<Ptr<Player>>(0x224 + size_t(number) * 4); }
+    Lock& work_lock() { return *field<Ptr<Lock>>(0x23c); }                      // see lock()
     Lock& figures_lock() { return *field<Ptr<Lock>>(0x240); }
     Lock& drawing_lock() { return *field<Ptr<Lock>>(0x244); }
+    // Who is at work at the moment, and who wants to begin (0x2d10): see lock().
+    int32_t& window_work() { return field<int32_t>(0x24c); }
+    int32_t& computer_player_work() { return field<int32_t>(0x250); }
+    int32_t& figure_work() { return field<int32_t>(0x254); }
     int32_t& loading() { return field<int32_t>(0x258); }                        // the views must not be touched
     int32_t& view() { return field<int32_t>(0x290); }
+    int32_t& page(int32_t in_view) { return field<int32_t>(0x298 + size_t(in_view) * 4); }
+    int32_t& last_page(int32_t in_view) { return field<int32_t>(0x2b8 + size_t(in_view) * 4); }
+    int32_t& info_page() { return field<int32_t>(0x2d8); }
     int32_t& own_company() { return field<int32_t>(0x2ec); }                    // number
     int32_t& user() { return field<int32_t>(0x2f0); }                           // number of the player at this computer
     int32_t& current_city() { return field<int32_t>(0x2f4); }                   // id
     Ptr<Map>& shown_map() { return field<Ptr<Map>>(0x2fc); }
+    Ptr<Object>& background() { return field<Ptr<Object>>(0x300); }              // picture around a room
+    Object& news() { return field<Object>(0x304); }
     int32_t& ticks_of_slot() { return field<int32_t>(0x340); }                  // of the running three hours
+    int32_t* plane_origins() { return &field<int32_t>(0x36c); }                 // by company, see PlaneOrigin
     int32_t& ring_half(int32_t ring) { return field<int32_t>(0x388 + size_t(ring) * 0x140); } // places on half a ring of a pizza
+
+    int32_t& paused() { return field<int32_t>(0x1508); }
+    int32_t& computer_players_wait() { return field<int32_t>(0x2d10); }
+    int32_t& windows_wait() { return field<int32_t>(0x2d14); }
+    int32_t& figures_wait() { return field<int32_t>(0x2d18); }
 
     Company* company_or_none(int32_t number) { return number < 0 || number >= kCompanies ? nullptr : company(number).get(); }
     int32_t three_hours() { return clock().hour / 3; }                          // 0..7
@@ -55,6 +77,42 @@ struct Game : Object {
     Missions& missions();                                                       // of the first player
     int32_t& computer_player_state(int32_t player) { return computer_players()->field<int32_t>(0x12c + size_t(player) * 0x168); }
     int32_t quarter() { return clock().days; }                                  // since the start: a played day is a quarter
+    int32_t& hours_played() { return reinterpret_cast<int32_t&>(clock().reserved); }
+
+    int32_t count_companies();
+    int32_t number_of(const Company*);                                          // -1: none of ours
+    int32_t next_company(int32_t after, bool also_users);                       // -1: no more
+    int32_t previous_company(int32_t before, bool also_users);
+    int32_t count_people(int32_t role);                                         // kAll: everybody
+    int32_t count_people_present(int32_t role, bool only_unemployed);           // without those who are in prison and the like
+    int32_t restaurants_in(int32_t city, int32_t company);                      // kAll: the user's company
+    List* ingredients_of(uint8_t kind);                                         // the caller deletes the list
+
+    // --- The passing of time: game_time.cpp
+    void step(int32_t& phase);                                                  // moves a fifth of the people: phase 0..4
+    void end_hour();
+    void end_day(bool year_ends);                                               // a played day is a quarter of the calendar
+    void send_celebrities();                                                    // to the best restaurants, after a day
+    void pause();
+    void resume();
+    // Three threads change the game: the windows, the computer players and the steps of the figures. lock() waits until the others
+    // have finished their work. also_planning: until the computer players have finished their whole round as well.
+    void lock(bool also_planning);
+    void unlock();
+
+    // --- Houses that are given up: game_places.cpp
+    void remove_restaurant(Restaurant&);
+    void remove_warehouse(Warehouse&);
+
+    // --- Saved games: game_save.cpp
+    enum class LoadStage { Begin, Version, Data, Staff, Cities, People, Cars, Players, Companies, ComputerPlayers, FileSize };
+    void save(Writer&);
+    bool load(Reader&, LoadStage& reached);                                     // false: the file is damaged
+    bool save_to(const char* title, int32_t number);                            // without a title: one of the automatic saves
+    void clear();                                                               // deletes everything
+    void save_planes(Writer&);
+    void load_planes(Reader&);
+    void stop_planes();
 };
 Game& game();
 void set_game_slot(const Ptr<Game>*);   // where the pointer to the running game is
