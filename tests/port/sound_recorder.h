@@ -7,9 +7,10 @@
 #include "sim/sound.h"
 
 // A sound output that only writes down what it is asked for, in the shape of the port and in that of the original.
+// compare() puts it into both copies of the game, and compares what was written down.
 namespace pc2::live {
-namespace {
 using guest::addr, guest::Call, guest::ptr, guest::ref;
+namespace sounds {
 // Both sides write down here what they ask the sound output for. Answers depend only on the number they are asked about.
 struct Recorder {
     Hash hash;
@@ -26,7 +27,8 @@ struct Recorder {
     uint32_t stream(const char* file) { add("stream", 0, 0, file); return next++; }
     bool plays(uint32_t v) const { return mixed(v) % 2; }
     uint32_t position(uint32_t v) const { return mixed(v) % 5'000'000; }
-} g_record;
+};
+inline Recorder g_record;
 
 struct Output final : sim::SoundOutput {
     bool open() override { g_record.add("open"); return true; }
@@ -59,7 +61,8 @@ struct Ports final : sim::SoundPorts {
     sim::SoundOptions& options() override { return port::sound_ports().options(); }
     const char* language() override { return port::sound_ports().language(); }
     uint32_t time_ms() override { return port::sound_ports().time_ms(); }
-} g_ports;
+};
+inline Ports g_ports;
 
 // The same as an object with the original's interface for its sound library.
 template <size_t N> void method(Call& c) { // (this, number, value)
@@ -69,7 +72,7 @@ template <size_t N> void method(Call& c) { // (this, number, value)
     if (c.args[1] && (!adds || c.args[2])) g_record.add(kNames[N], c.args[1], has_value ? c.args[2] : 0);
     c.r.eax = 0;
 }
-addr original_engine() {
+inline addr original_engine() {
     static const addr object = [] {
         const auto nothing = [](uint32_t arguments) { return guest::make_thunk("nothing", [](Call& c) { c.r.eax = 0; }, arguments * 4); };
         std::vector<addr> table(0x120 / 4, nothing(2));
@@ -93,5 +96,6 @@ addr original_engine() {
     return object;
 }
 
-} // namespace
+} // namespace sounds
+using sounds::g_ports, sounds::g_record, sounds::original_engine;
 } // namespace pc2::live

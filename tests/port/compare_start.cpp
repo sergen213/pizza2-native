@@ -37,7 +37,7 @@ protected:
     static inline uint32_t can_place;
     // Static variables of functions: the native ones are elsewhere, or were only written.
     static constexpr std::pair<addr, uint32_t> kStatics[] = {{0x574314, 4}, {0x584178, 4}, {0x573ddc, 4}, {0x5841f4, 4}, {0x5841d8, 8}, {0x5841e8, 8}, {0x584508, 4},
-                                                               {0x57c5fc, 4}, {0x57df98, 0x14}};
+                                                               {0x57c5fc, 4}, {0x57df98, 0x14}, {0x580ac8, 8}};   // the last one: eight places of a day plan while it is made
     static inline const std::vector<InnerFunction> kWindowMakers{{0x531850, 0x10, 6}, {0x531910, 8, 7}};  // leave fields as they are
     static sim::Point& point(int32_t x, int32_t y) { return ref<sim::Point>(buffer) = {x, y}; }
 

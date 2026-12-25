@@ -839,10 +839,8 @@ protected:
         method(0x4894d0, to_guest(sim::game().main_window().get()), id, note, at);
         look();
     }
-    // The original counts how long its pictures take, and never tells anybody. What native code knows about a drag, and the time while it moves
-    // the figures, is in variables of its own; whether they are right is seen in the pictures.
     static CompareOptions drawing_options() {
-        return {.ignore = {{0x57c634, 1}, {0x57c654, 4}, {0x57c678, 4}, {0x57c620, 20}, {0x57c648, 12}, {0x57c690, 4}, {0x580a40, 8}, {0x580a5c, 4}}, .timeout_ms = 200'000};
+        return {.ignore = {}, .timeout_ms = 200'000};
     }
 };
 TEST_F(MapPicture, HeightsAndPeople) {

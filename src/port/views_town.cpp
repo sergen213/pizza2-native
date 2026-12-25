@@ -77,7 +77,6 @@ struct Ports final : TownViewPorts {
         return count;
     }
     void count_scores(Game& g, sim::Ptr<Score> (&now)[kCompanies]) override { thiscall(0x48d530, at(&g), {at(now)}); }
-    void remember_player(Game& g) override { thiscall(0x48e0b0, at(&g)); }
     void show_time(Game& g, gui::Window* w) override { thiscall(0x488a10, at(&g), {at(w)}); }
     void count_neighbours(Game& g, Building& b, int32_t radius, int32_t (&counts)[kGuestGroups]) override {
         const StackMemory result(sizeof counts);
@@ -97,7 +96,6 @@ struct Ports final : TownViewPorts {
     int32_t zoom_steps(Game& g) override { return int32_t(thiscall(0x485ac0, at(&g))); }
     void limit_view(Map& m) override { thiscall(0x4ed0a0, at(&m)); }
     void refresh_small_map(Game& g) override { thiscall(0x48b600, at(&g)); }
-    void click_right(Game& g, gui::Window& w, int32_t id, int32_t note, uint32_t value) override { thiscall(0x4894d0, at(&g), {at(&w), u(id), u(note), value}); }
     // Windows
     bool position(gui::Window& w, int32_t id, int32_t& x, int32_t& y) override {
         const StackMemory result(8);
