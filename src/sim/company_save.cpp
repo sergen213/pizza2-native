@@ -45,14 +45,13 @@ template <class Read> void read_list_with_ids(Reader& in, List& l, int32_t count
 } // namespace
 
 void Company::save(Writer& out) {
-    CompanyPorts& ports = company_ports();
     for (const Part p : kHead) out.write(&field<uint8_t>(p.offset), p.bytes);
     out.put(uint8_t(0));
     for (const Part p : kBody) out.write(&field<uint8_t>(p.offset), p.bytes);
     out.put(missions_achieved());
     out.put(missions_failed());
     out.put(game().played_city().buildings().position_of(address_of(headquarters().get())));
-    save_list<AdCampaign>(out, campaigns(), false, [&](AdCampaign* a) { ports.save(a, out); });
+    save_list<AdCampaign>(out, campaigns(), false, [&](AdCampaign* a) { a->save(out); });
     save_list<Recipe>(out, recipes(), true, [&](Recipe* r) { r->save(out, true); });
     out.put(int32_t(bool(contest_recipe())));
     if (contest_recipe()) contest_recipe()->save(out, true);
@@ -76,7 +75,7 @@ void Company::read(Reader& in) {
     const int32_t house = in.get<int32_t>();
     headquarters() = house == -1 ? nullptr : game().played_city().buildings().at<Building>(house);
 
-    read_list(in, campaigns(), [&] { auto* const a = allocate<AdCampaign>(AdCampaign::kBytes); ports.load(a, in); return a; });
+    read_list(in, campaigns(), [&] { auto* const a = allocate<AdCampaign>(AdCampaign::kBytes); a->load(in); return a; });
     const auto recipe = [&] {
         auto* const r = allocate<Recipe>(Recipe::kBytes);
         r->toppings().create(0);

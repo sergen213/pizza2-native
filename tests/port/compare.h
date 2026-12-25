@@ -21,6 +21,7 @@ struct Comparison {
     size_t different_bytes = 0;
     size_t unset_fields = 0;                        // that were ignored because of CompareOptions::unset
     std::vector<Difference> differences;            // the first ones, by dword
+    std::string crash;                              // where a copy crashed, when it did
     explicit operator bool() const { return outcome == Outcome::Equal; }
 };
 std::ostream& operator<<(std::ostream&, const Comparison&);

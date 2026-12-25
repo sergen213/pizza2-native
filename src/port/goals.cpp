@@ -35,15 +35,6 @@ struct GoalAdapter final : GoalPorts {
     }
 } g_goals;
 
-struct PersonAdapter final : PersonCreationPorts {
-    void set_bubble(Person& p, Bubble b) override { thiscall(0x507550, at(p), {uint32_t(b)}); }
-    void make_plan(Person& p) override { thiscall(0x506330, at(p), {kEverything}); }
-    void place_at(Person& p, Node* n) override { thiscall(0x505e60, at(p), {0, to_guest(n)}); }
-    void set_gait(Person& p, int32_t gait) override { thiscall(0x50e4c0, at(p), {uint32_t(gait)}); }
-    void load(Person& p, Reader& r) override { thiscall(0x505910, at(p), {static_cast<FileReader&>(r).stream()}); }
-    void remove_figure(Person& p) override { thiscall(0x505260, at(p)); }
-} g_people;
-
 struct RivalsAdapter final : RivalsLifePorts {
     static constexpr addr kThread = 0x4f6da0;
     Object* open_drawing() override { return ptr<Object>(thiscall(0x539ea0, ref<addr>(0x57c5c8))); }
@@ -113,7 +104,6 @@ constexpr Replacement kFunctions[] = {
 
 void connect_goals() {
     set_goal_ports(g_goals);
-    set_person_creation_ports(g_people);
     set_rivals_life_ports(g_rivals);
 }
 void install_goals() { install(kFunctions); }

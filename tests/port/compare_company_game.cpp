@@ -25,7 +25,7 @@ void change_people(std::mt19937& engine) {
         constexpr Role kRoles[] = {Role::CelebrityGuest, Role::Celebrity, Role::FatMan};
         if (is_needed(p->role())) continue;
         if (engine() % 8 == 0 && p->map() && p->figure()) p->role() = kRoles[engine() % 3];
-        if (engine() % 3 == 0 && p->hired_by() == -1) p->state() = engine() % 2 ? sim::State::Vanishing : sim::State::Outside2;
+        if (engine() % 3 == 0 && p->hired_by() == -1) p->state() = engine() % 2 ? sim::State::DeadVermin : sim::State::Gone;
     }
     // Percent here: the original collects the companies in an array on its stack, more often the lower this is, and does not check its end.
     for (Company* c : companies()) sim::game().played_city().official_favour()[c->number()] = int32_t(engine() % 101);
@@ -273,6 +273,7 @@ TEST_P(GameTest, SavedGame) {
         const auto compare_loading = [&](const std::vector<Step>& steps, const std::function<void()>& prepare) {
             CompareOptions options = kRatesMenus;
             options.unset.emplace();
+            options.ignore.emplace_back(stage, 4);      // the name of the damaged part: ours are other words at another place
             test.compare(steps, prepare, options);
         };
         compare_loading({save, names, load}, replace_progress);

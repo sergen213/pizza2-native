@@ -49,20 +49,20 @@ protected:
         thiscall(0x4ef9e0, to_guest(&m), {0, 0, 0, rect});
         result(hash(target_pixels, size_t(width) * size_t(height) * 2));
     }
-    static void show_all(sim::Map& m) { for (sim::Figure* f = m.figures().get(); f; f = f->next().get()) f->field_10() &= ~1; } // see below
+    static void show_all(sim::Map& m) { for (sim::Figure* f = m.figures().get(); f; f = f->next().get()) f->flags() &= ~1; } // see below
     // Moves people and cars, as the running game does. Some are hidden in complete pictures only: for the place where such a figure was, the
     // original adds the leftovers of another one on its stack to the changed area.
     static void move(sim::Map& m, std::minstd_rand& random, bool complete) {
         if (complete) m.changed() = 1;
         for (sim::Figure* f = m.figures().get(); f; f = f->next().get()) {
             sim::AnimationSet& set = *f->animations();
-            f->field_10() = uint8_t((f->field_10() & ~1) | (complete && random() % 4 == 0));
+            f->flags() = uint8_t((f->flags() & ~1) | (complete && random() % 4 == 0));
             if (f->animation() < 0 || f->animation() >= set.capacity()) continue;
             sim::Animation& a = set.animations()[f->animation()];
             if (a.sequence == sim::Animation::kFree || random() % 3) continue;
             a.x += int32_t(random() % 41) - 20;
             a.y += int32_t(random() % 21) - 10;
-            if (random() % 4 == 0) f->field_08() = uint16_t(random() % 12);
+            if (random() % 4 == 0) f->bubble() = uint16_t(random() % 12);
         }
     }
 };

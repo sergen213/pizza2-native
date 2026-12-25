@@ -63,6 +63,7 @@ enum class Punishment : int32_t {
 
 // The missions that are offered to the user in letters, one at a time, and what they left behind.
 struct Missions : Object {
+    static constexpr uint32_t kBytes = 0x250;
     static constexpr int kGivers = 13, kEffects = 57;
     enum class Kind : int32_t { None = -1, Underworld, Business, Quality, UnderworldOrBusiness, BusinessOrQuality, QualityOrUnderworld, Any };
 
@@ -95,7 +96,8 @@ struct Missions : Object {
     int32_t& mayor_gifts() { return field<int32_t>(0xf8); }                     // while there are any the mayor prefers the player to every sponsor
     int32_t& half_rent() { return field<int32_t>(0xfc); }
     int32_t& no_rent() { return field<int32_t>(0x10c); }
-    int32_t& cheap_supplier() { return field<int32_t>(0x114); }                 // these two: see supplier_of()
+    int32_t& cheap_supplier() { return field<int32_t>(0x114); }                 // see supplier_of()
+    int32_t& cheap_extension() { return field<int32_t>(0x11c); }
     int32_t& cheap_restaurant() { return field<int32_t>(0x120); }
     int32_t& cheap_headquarters() { return field<int32_t>(0x14c); }
     int32_t& free_headquarters() { return field<int32_t>(0x15c); }
@@ -114,6 +116,7 @@ struct Missions : Object {
     int32_t& dear_advertising() { return field<int32_t>(0x1d0); }
     int32_t& dear_rent() { return field<int32_t>(0x1e0); }
     int32_t& dear_supplier() { return field<int32_t>(0x1f8); }
+    int32_t& dear_extension() { return field<int32_t>(0x200); }
     int32_t& dear_headquarters() { return field<int32_t>(0x230); }
     int32_t& sicklier_guards() { return field<int32_t>(0x248); }
     int32_t& weaker_guards() { return field<int32_t>(0x24c); }

@@ -85,7 +85,7 @@ struct Hearing { int32_t x, y, distance; float volume; };
 constexpr Hearing kHearing[] = {{425, 335, 1000, 1.0f}, {750, 630, 1200, 0.7f}, {1400, 1000, 1300, 0.5f}};
 constexpr int32_t kPlaneMiddle = 256;
 
-// Everybody who can speak. Numbers up to Role::LastGuest are the groups of guests.
+// Everybody who can speak. Numbers up to Role::Tourist are the groups of guests.
 enum Group : int32_t { Anybody = 0, Staff = 1, Armed = 2, Townspeople = 3 };
 struct Voice {
     Role speaker;
@@ -445,7 +445,7 @@ void Sound::adapt_ambience(Restaurant* r) {
 void Sound::change_ambience(Restaurant* r) {
     constexpr uint32_t kMany = 40;
     if (!volume(Volume::Effects) || game().shown_restaurant().get() != r) return;
-    const uint32_t share = std::min(uint32_t(r->count_armed()) * kFullVolume / kMany, kFullVolume);
+    const uint32_t share = std::min(uint32_t(r->count_guests()) * kFullVolume / kMany, kFullVolume);
     output().set_volume(effect(Effect::RestaurantAmbience), share * volume(Volume::Effects) / kFullVolume);
 }
 void Sound::enter_restaurant(Restaurant* r) {

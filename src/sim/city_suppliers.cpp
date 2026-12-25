@@ -46,13 +46,13 @@ void City::send_suppliers(Warehouse& w, Building& from) {
         Person& p = new_person(Role::Supplier, number());
         std::strcat(std::strcpy(p.name(), "Sup "), w.name());
         ports.add(p);
-        ports.appear_at(p, from);
+        p.appear_at(from, true);
         p.home() = &from;
         p.counter() = int32_t(random().in_range(4, 7)) * i + 1; // one after the other
-        ports.set_state(p, State::Unloading);
+        p.set_state(State::Unloading);
         p.assignment() = warehouse;
-        ports.carry_goods(p);
-        ports.set_job(p, Job::DeliverStock);
+        p.set_gait(Person::kLoadedGait);
+        p.set_job(Job::DeliverStock);
     }
 }
 bool uses_supplier(int32_t supplier, int32_t company) {

@@ -8,6 +8,7 @@ class Writer;
 
 // What the player has to reach in a mission or a free game, up to three things at a time, and how far he is.
 struct Goals : Object {
+    static constexpr uint32_t kBytes = 0xd8;
     static constexpr int kActive = 3, kKinds = 44;
     static constexpr int32_t kUnused = -1;
     // Shares are percent of the visits that all companies had. Those of a day are only looked at when it is over.
@@ -61,6 +62,7 @@ struct Goals : Object {
 private:
     bool is_reached(int32_t of_kind, Company& own, bool day_is_over, int32_t& count);
 };
+Goals& users_goals();
 void lose_campaign();                                           // leaves the running game
 
 class GoalPorts {

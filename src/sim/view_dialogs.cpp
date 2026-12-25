@@ -59,6 +59,14 @@ void close_dialog(Game& g) {
 }
 gui::Window* dialog_owner(Game& g) { return g.dialog_owner() ? g.dialog_owner().get() : g.page().get(); }
 void set_dialog_position(Game& g, int32_t position) { g.dialog_position() = position; }
+void keep_chosen_line(Game& g) { g.dialog_value() = int32_t(g.dialog_list()->at<ListEntry>(g.dialog_position())->value); }
+void show_player_status(Game& g) {
+    uint32_t number;
+    gui::Window* const w = open(g, Window::ComputerPlayerStatus, number);
+    if (!w) return;
+    window_ports().fill(Window::ComputerPlayerStatus, *w);
+    show(number);
+}
 
 // ---- a message, a question -------------------------------------------------------------------------------------------
 void show_message(Game& g, int32_t reply, const char* title, const char* text, gui::Window* owner) {
@@ -121,6 +129,30 @@ void open_letter(Game& g, int32_t kind, int32_t button) {
         letters.remove(position, false);
         sound.play(kLetterGoes);
     }
+}
+
+static gui::Window& open_failure(const char* text, const char* title, uint32_t& number) {
+    enum { kTitle = 1001, kOk = 1016, kText };
+    gui::Window& w = *window_ports().open(Window::MissionNotFulfilled, number);
+    w.set_text(kTitle, title);
+    w.set_text(kText, text);
+    w.add_hotkey(kOk, kEnter);
+    window_ports().menu().modal = &w;
+    return w;
+}
+void show_failure(Game& g, const char* text, const char* title) {
+    constexpr int32_t kMissionFailed = 0x24;                // statement of the adviser
+    if (g.dialog()) return;
+    g.pause();
+    uint32_t number;
+    g.dialog() = &open_failure(text, title, number);
+    show(number);
+    window_ports().sound().play_statement(kMissionFailed);
+}
+void show_failure_in_menu(const char* text, const char* title) {
+    uint32_t number;
+    open_failure(text, title, number).handler = window_ports().menu_failure_handler();
+    show(number);
 }
 
 // ---- help --------------------------------------------------------------------------------------------------------------------
@@ -287,6 +319,7 @@ void show_offer(Game& g, int32_t letter) {
     w->add_hotkey(kYes, kEnter);
     w->add_hotkey(kNo, kEscape);
 }
+void tutorial_to_front(Game& g) { if (g.tutorial()) window_ports().menu().put_to_front(g.tutorial()->number); }
 void close_tutorial(Game& g) { if (g.tutorial()) close(g.tutorial()); }
 void show_or_hide_tutorial(Game& g, int32_t shown) {
     const gui::Window* const w = g.tutorial().get();

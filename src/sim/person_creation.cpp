@@ -13,25 +13,18 @@
 
 namespace pc2::sim {
 namespace {
-PersonCreationPorts* g_ports = nullptr;
-constexpr State kOnTheWay = State(2);
-constexpr Bubble kMayorsBadge = Bubble(4);
-constexpr int32_t kTraysGait = 0x10;            // of waiters
 
-// Figures that are not somebody's usual one.
-constexpr int32_t kAngel = 0x29, kDevil = 0x2a, kGraffiti = 0x2b, kGraffiti2 = 0x2c, kStinkBomb = 0x2d, kBomb = 0x2f;
-constexpr int32_t kApplicants = 0x25;           // the first of four figures, by profession
 
 AnimationSet* figure_of(Role shown_as, bool in_restaurant, int32_t look) {
     SpriteLibrary& l = map_ports().library();
-    switch (int32_t(shown_as)) {
-    case kAngel: return l.angel().get();
-    case kDevil: return l.devil().get();
-    case kGraffiti: case kGraffiti2: return l.graffiti().get();
-    case kStinkBomb: return l.stink_bomb().get();
-    case int32_t(Role::Explosion): return l.explosion().get();
-    case kBomb: return l.bomb().get();
-    case int32_t(Role::Resident): return l.figure_set(in_restaurant, 0, 0);
+    switch (shown_as) {
+    case Role::Angel: return l.angel().get();
+    case Role::Devil: return l.devil().get();
+    case Role::Graffiti: case Role::Graffiti2: return l.graffiti().get();
+    case Role::StinkBomb: return l.stink_bomb().get();
+    case Role::Explosion: return l.explosion().get();
+    case Role::Bomb: return l.bomb().get();
+    case Role::Resident: return l.figure_set(in_restaurant, 0, 0);
     default: return l.figure_set(in_restaurant, look, int32_t(shown_as));
     }
 }
@@ -45,7 +38,6 @@ BuildingType quarters(Role r) {
     }
 }
 } // namespace
-void set_person_creation_ports(PersonCreationPorts& p) { g_ports = &p; }
 
 void Person::create(Role r, int32_t city_id, int32_t new_look, Restaurant* in, Profession of_applicant) {
     orders().create(0);
@@ -56,29 +48,31 @@ void Person::create(Role r, int32_t city_id, int32_t new_look, Restaurant* in, P
     city() = city_id;
     look() = new_look;
     off_duty() = 1;
-    sent_away() = waits_for_shift() = 0;
-    employee() = hired_by() = id() = squad() = partner() = pause() = verdict() = time_zone() = condition() = -1;
+    sent_away() = hidden() = 0;
+    employee() = hired_by() = id() = squad() = partner() = pause() = verdict() = time_zone() = -1;
+    condition() = Condition::None;
     until_slot() = kNoSlot;
-    facing() = goal() = target() = errand() = has_plan() = inside() = searching() = found() = counter() = 0;
+    facing() = goal() = target() = has_plan() = inside() = searching() = found() = counter() = 0;
+    errand() = Errand::None;
     next_role() = Role(0);
     job() = Job::None;
     health() = 100;
     building() = assignment() = listed_in() = nullptr;
     expected_rating() = int32_t(random().in_range(30, 50));
-    state() = kOnTheWay;
+    state() = State::Travelling;
     map() = in ? in->map() : c.map();
     guest_group() = int32_t(Role::Lout);
     create_figure(in != nullptr, r, in ? Profession::Any : of_applicant);
-    g_ports->set_bubble(*this, Bubble::None);
+    set_bubble(Bubble::None);
     if (is_guest()) guest_group() = int32_t(r);
     if (is_special_guest()) guest_group() = int32_t(Role::BigShot);
-    if (r == Role::Mayor) g_ports->set_bubble(*this, kMayorsBadge);
+    if (r == Role::Mayor) set_bubble(Bubble::Mayor);
     if (is_guest() || is_special_guest()) has_plan() = 1;
 
     home() = aim() = c.random_building(BuildingType::Residence, nullptr, false);
     pizzeria() = nullptr;
     destination() = nullptr;
-    g_ports->make_plan(*this);
+    make_plan();
     time_zone() = -1;
     start_countdown(Countdown::UntilHungry);
     bubble() = Bubble::None;                    // the mayor's badge stays visible
@@ -87,9 +81,9 @@ void Person::create(Role r, int32_t city_id, int32_t new_look, Restaurant* in, P
     if (in) {
         building() = pizzeria() = in->building();
         inside() = 1;
-        waits_for_shift() = 1;
+        hidden() = 1;
     } else {
-        g_ports->place_at(*this, map()->node(Graph::Footpaths, home()->door()));
+        place_at(map()->node(Graph::Footpaths, home()->door()));
         building() = home();
     }
     if (r == Role::Explosion) home() = building() = nullptr;
@@ -99,11 +93,11 @@ void Person::create(Reader& from) {
     seen().create(0);
     vtable() = host().vtable(Class::Person);
     listed_in() = nullptr;
-    g_ports->load(*this, from);
+    load(from);
 }
 void Person::destroy() {
     vtable() = host().vtable(Class::Person);
-    g_ports->remove_figure(*this);
+    remove_figure();
     seen().destroy();
     orders().destroy();
 }
@@ -115,12 +109,12 @@ void Person::create_figure(bool in_restaurant, Role shown_as, Profession of_appl
     if (shown_as == Role::ErrandBoy) look() = 0;                // there are no girls
     if (!map()) return;
     const bool is_guard = shown_as == Role::Policeman || shown_as == Role::Guard, is_gang = shown_as == Role::Gangster || shown_as == Role::Thug;
-    if ((is_guard || is_gang) && is_outside()) {
+    if ((is_guard || is_gang) && is_dead()) {
         if (!inside()) return;
-        shown_as = Role(is_guard ? kAngel : kDevil);
+        shown_as = is_guard ? Role::Angel : Role::Devil;
     }
-    const bool has_own_figure = shown_as == Role::Resident || (int32_t(shown_as) >= kAngel && int32_t(shown_as) <= kBomb);
-    if (role() == Role::JobSeeker && !has_own_figure) shown_as = Role(kApplicants + int8_t(of_applicant));
+    const bool has_own_figure = shown_as == Role::Resident || (shown_as >= Role::Angel && shown_as <= Role::Bomb);
+    if (role() == Role::JobSeeker && !has_own_figure) shown_as = Role(int32_t(Role::Applicant) + int8_t(of_applicant));
     AnimationSet* const set = figure_of(shown_as, in_restaurant, look());
     f.animations() = set;
     {
@@ -129,15 +123,15 @@ void Person::create_figure(bool in_restaurant, Role shown_as, Profession of_appl
         f.animation() = set->add(-1);
         f.person() = map_ports().library().signs()->add(-1);
     }
-    f.field_08() = f.field_0a() = 0xffff;
+    f.bubble() = f.second_bubble() = 0xffff;
     f.next_on_cell() = f.next() = nullptr;
     f.path_position() = Figure::kNoPath;
     f.sequence() = -1;
-    f.field_10() = 0;
+    f.flags() = 0;
     f.node() = f.previous_node() = nullptr;
     for (int32_t* const none : {&f.cell(), &f.next_cell(), &f.awaited_cell(), &f.awaited_next_cell(), &f.waiting_side(), &f.claimed_cell(), &f.claimed_next_cell(),
                                 &f.blocked_cell(), &f.blocked_next_cell(), &f.times_waited()}) *none = -1;
-    g_ports->set_gait(*this, role() == Role::Waiter && in_restaurant ? kTraysGait : 0);
+    set_gait(role() == Role::Waiter && in_restaurant ? kLoadedGait : 0);
     map()->add_figure(f);
     if (in_restaurant) set->set_position(f.animation(), -1, -1);
     f.drawn() = {0xffff, 0xffff, -1, -1};

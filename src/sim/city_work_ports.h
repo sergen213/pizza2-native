@@ -14,7 +14,6 @@ public:
     virtual void leave_page_of(Building&) = 0;                              // if the player looks at the page of this building site
     virtual void refresh_small_map() = 0;
     // Advertising
-    virtual int32_t attraction(AdCampaign&, int32_t company, int32_t group) = 0;
     // Restaurants, warehouses and companies
     virtual int32_t open_restaurant(City&, Building&, Company&) = 0;        // returns its position
     virtual int32_t open_warehouse(City&, Building&, Company&) = 0;
@@ -27,15 +26,7 @@ public:
     // People
     virtual void add(Person&) = 0;                                          // to the game
     virtual int32_t unemployed(Role) = 0;
-    virtual void visit(Person&, Restaurant&, int32_t purpose) = 0;          // an Office, or kMayor
     static constexpr int32_t kMayor = 0x0c;
-    virtual void appear_at(Person&, Building&) = 0;
-    virtual void set_state(Person&, State) = 0;
-    virtual void set_job(Person&, Job) = 0;
-    virtual void carry_goods(Person&) = 0;
-    virtual void take_weapon(Person&) = 0;
-    virtual void go_to_event(Person&) = 0;
-    virtual void end_event(Person&) = 0;
     virtual List* free_guests() = 0;                                        // the caller deletes the list
     virtual void send_travelling(int32_t guests) = 0;
     // Texts, messages, windows and sound

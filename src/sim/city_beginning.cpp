@@ -159,8 +159,8 @@ Person* City::start_explosion(int32_t kind, Building& b) {
     arrive(p, "Bang!!");
     Map& shown = *game().city(game().current_city())->map();
     const Point at = b.middle(shown);
-    city_ports().put_at(p, at.x, at.y);
-    city_ports().set_state(p, State::Arrived);
+    p.place_at(at);
+    p.set_state(State::Arrived);
     p.home() = &b;
     p.counter() = 6;
     p.target() = kind;
@@ -170,8 +170,8 @@ bool City::send_exterminator(int32_t kind, Restaurant& r) {
     constexpr int32_t kCheap = 1;
     Person& p = new_person(Role::Exterminator, number());
     arrive(p, city_ports().text(CityText::Exterminator));
-    city_ports().go_to(p, Errand::Visit, r.building().get());
-    city_ports().set_job(p, kind);
+    p.go_to(*r.building(), Errand::Visit);
+    p.set_job(Job(kind));
     if (kind != kCheap) return city_ports().pay_exterminator(r, 10'000, true);
     city_ports().pay_exterminator(r, 1'000, false);
     return true;
@@ -181,29 +181,29 @@ void City::send_cleaner(Restaurant& r) {
     Person& p = new_person(Role::Cleaner, number(), 0, &r);
     arrive(p, (std::string(city_ports().text(CityText::Cleaner)) + ' ' + r.name()).c_str());
     r.building()->enter(p);
-    city_ports().put_at(p, *r.map()->random_entrance());
-    city_ports().set_state(p, State::Deciding);
-    city_ports().set_motion(p, kStanding);
-    city_ports().stop_motion(p);
+    p.place_at(r.map()->random_entrance());
+    p.set_state(State::Deciding);
+    p.start_motion(kStanding);
+    p.stop_motion();
 }
 void City::send_flyer_boy(Restaurant& r) {
     Person& p = new_person(Role::FlyerBoy, number());
     arrive(p, city_ports().text(CityText::FlyerBoy));
-    city_ports().appear_at(p, *r.building());
+    p.appear_at(*r.building(), false);
     p.home() = r.building();
-    city_ports().set_state(p, State::GoingToWork);
-    city_ports().walk_about(p);
+    p.set_state(State::GoingToWork);
+    p.walk_about();
 }
 void City::call_flyer_boy_home(Restaurant& r) {
     const Locked figures(game().figures_lock());
     List& people = game().people();
     for (int32_t i = 0; i < people.count; ++i) {
         Person& p = *people.at<Person>(i);
-        if (p.role() != Role::FlyerBoy || p.condition() == Person::kLeaving || p.home() != r.building()) continue;
-        if (!city_ports().is_walking(p)) city_ports().stop_motion(p);
-        city_ports().go_to(p, Errand::GoHome, p.home().get());
-        city_ports().set_state(p, State::AtBuilding);
-        p.condition() = Person::kLeaving;
+        if (p.role() != Role::FlyerBoy || p.condition() == Condition::Dismissed || p.home() != r.building()) continue;
+        if (!p.is_walking()) p.stop_motion();
+        p.go_to(*p.home(), Errand::GoHome);
+        p.set_state(State::AtBuilding);
+        p.condition() = Condition::Dismissed;
         return;
     }
 }

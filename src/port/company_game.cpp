@@ -1,4 +1,6 @@
 // The game object: what happens every hour, saved games, and houses that are given up.
+#include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include "port/bind.h"
@@ -66,11 +68,6 @@ struct Ports final : sim::GamePorts {
     void restart_figures() override { thiscall(0x4ead50, ref<addr>(kIsoEngine)); }
 
     void play_sounds_of(int32_t hour, int32_t minute) override { thiscall(0x548780, ref<addr>(kSound), {uint32_t(hour), uint32_t(minute)}); }
-    void pass_hour(sim::Player& p, int32_t hour, int32_t quarter, int32_t year) override { thiscall(0x50efe0, at(&p), {uint32_t(hour), uint32_t(quarter), uint32_t(year)}); }
-    bool is_away(sim::Person& p) override { return thiscall(0x50dbd0, at(&p)); }
-    bool is_finished(sim::Person& p) override { return thiscall(0x50abc0, at(&p)); }
-    void strike_off(sim::City& c, sim::Person& p) override { c.strike_off(p); }
-    void visit(sim::Person& p, sim::Building& b) override { thiscall(0x507e20, at(&p), {uint32_t(sim::Errand::Visit), at(&b)}); }
     void celebrity_visits_user(sim::Restaurant& r) override {
         constexpr uint32_t kAny = uint32_t(-1);
         const StackMemory text(256);
@@ -102,12 +99,8 @@ struct Ports final : sim::GamePorts {
     void save_news(sim::Writer& w) override { thiscall(0x54b1b0, game_at() + kNews, {stream_of(w)}); }
     void load_news(sim::Reader& r) override { thiscall(0x54b230, game_at() + kNews, {stream_of(r)}); }
     void clear_news() override { thiscall(0x54ad80, game_at() + kNews); }
-    void save(sim::Person& p, sim::Writer& w) override { thiscall(0x5053d0, at(&p), {stream_of(w)}); }
-    void save(sim::Player& p, sim::Writer& w) override { thiscall(0x50ea90, at(&p), {stream_of(w)}); }
     template <class T> T* construct(addr constructor, uint32_t bytes, sim::Reader& r) { return ptr<T>(thiscall(constructor, at(sim::host().allocate(bytes)), {stream_of(r)})); }
     sim::City* load_city(sim::Reader& r) override { return construct<sim::City>(0x4d4800, 0x1158, r); }
-    sim::Player* load_player(sim::Reader& r) override { return construct<sim::Player>(0x50e8e0, 0xb0, r); }
-    void finish_visitors(sim::City& c) override { c.list_visitors(); }
     void show_labels() override { thiscall(0x48cb30, game_at()); }
     bool clear_labels() override {
         constexpr uint32_t kMap = 99'999;                                       // number of the element that shows the map; all others are labels
@@ -173,18 +166,18 @@ struct Ports final : sim::GamePorts {
     }
 } g_ports;
 
+// What the player is told when a saved game is damaged, by LoadStage, in memory that original code can read. The original names some in German.
+constexpr const char* kStages[] = {"begin", "version conflict", "gamedata", "character", "city", "person", "car", "player", "company", "computer players", "wrong file size"};
+std::array<addr, std::size(kStages)> g_stages;
+
 sim::Game& game(const Call& c) { return ref<sim::Game>(c.r.ecx); }
 void step(Call& c) { game(c).step(ref<int32_t>(0x57c68c)); }
 void save(Call& c) { FileWriter out(c.args[0]); game(c).save(out); }
 void load(Call& c) {
-    // What the player is told when it goes wrong, by LoadStage. The original names some of them in German.
-    constexpr const char* kStages[] = {"begin", "version conflict", "gamedata", "character", "city", "person", "car", "player", "company", "computer players", "wrong file size"};
     FileReader in(c.args[0]);
     sim::Game::LoadStage reached{};
     c.r.eax = game(c).load(in, reached);
-    static const addr message = alloc(32);
-    std::strcpy(ptr<char>(message), kStages[int(reached)]);
-    ref<addr>(c.args[1]) = message;
+    ref<addr>(c.args[1]) = g_stages[size_t(reached)];
 }
 void save_planes(Call& c) { FileWriter out(c.args[0]); game(c).save_planes(out); }
 void load_planes(Call& c) { FileReader in(c.args[0]); game(c).load_planes(in); }
@@ -224,5 +217,8 @@ constexpr Replacement kFunctions[] = {
 } // namespace
 
 std::span<const Replacement> game_functions() { return kFunctions; }
-void install_game_ports() { sim::set_game_ports(g_ports); }
+void install_game_ports() {
+    std::ranges::transform(kStages, g_stages.begin(), [](const char* s) { return guest::strdup(s); });
+    sim::set_game_ports(g_ports);
+}
 } // namespace pc2::port

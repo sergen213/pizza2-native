@@ -30,7 +30,7 @@ constexpr int32_t kHours[kMissions] = {                                         
 uint32_t between(int32_t low, int32_t high) { return random().in_range(low, uint32_t(high)); }
 Company& user() { return *game().company(game().own_company()); }
 Player& leader() { return *game().player(game().user()); }
-int32_t crimes(Company& c) { return c.annoyances() + c.attacks() + c.other_crimes(); }
+int32_t crimes(Company& c) { return c.annoyances() + c.attacks() + c.fights(); }
 int32_t headquarters_level() { return game().played_city().headquarters_level()[game().own_player_company()]; }
 
 // 3, 2 or 1 above the limit for it, else 0

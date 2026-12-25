@@ -99,7 +99,8 @@ protected:
     static CompareOptions options() {
         CompareOptions o;
         o.ignore = {{0x574314, 4}, {0x584178, 4}, {0x573ddc, 4}, {0x5841f4, 4},  // static variables of functions; the native ones have their own
-                    {0x5841d8, 8}, {0x5841e8, 8}, {0x584508, 4}};                // written, but never read
+                    {0x5841d8, 8}, {0x5841e8, 8}, {0x584508, 4},                 // written, but never read
+                    {0x585798, 8}};                                              // how often the lock of the lists was taken; native code needs fewer lists
         return o;
     }
 };

@@ -16,8 +16,9 @@ struct Ports final : sim::MissionPorts {
     static addr game_at() { return ref<addr>(kGame); }
     static addr letters() { return game_at() + 0x304; }
     static void tell(uint32_t picture, int32_t title, int32_t text, const char* effect) {
-        static const addr kTwoLines = guest::strdup("%s \n %s");
-        call(0x54a980, {letters(), picture, 0, uint32_t(-1), uint32_t(-1), 0, phrase(title), kTwoLines, phrase(text), to_guest(effect)});
+        constexpr char kTwoLines[] = "%s \n %s";
+        const addr format = to_guest(std::strcpy(&scratch<char>(kScratchBytes - sizeof kTwoLines), kTwoLines));
+        call(0x54a980, {letters(), picture, 0, uint32_t(-1), uint32_t(-1), 0, phrase(title), format, phrase(text), to_guest(effect)});
     }
 
     void change_opinion(int32_t company, int32_t percent, int32_t group) override { thiscall(0x48c2c0, game_at(), {uint32_t(company), uint32_t(percent), uint32_t(group)}); }

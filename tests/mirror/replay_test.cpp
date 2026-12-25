@@ -204,7 +204,7 @@ TEST_F(Replay, IsoViewHidesPeopleBehindLaterObjectsAndAppliesLight) {
     b.cmds = {person, wall, again};
     b.color.assign(W * H, 0);
     for (int y = 2; y < 4; ++y) for (int x = 2; x < 8; ++x) b.color[size_t(y * W + x)] = x >= 4 && x < 7 ? kGreen : kRed;
-    b.light.assign(W * H, 0);
+    b.light.assign(W * H, 4);           // dark; with less, the pattern in the light goes below 0, which counts as bright
     std::fill_n(b.light.begin() + 2 * W, W, uint8_t(0xff)); // only row 2 is lit
     const Stats before = recorder_stats();
     submit(std::move(b));

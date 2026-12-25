@@ -351,7 +351,7 @@ void change_state(int turn) {                               // one that the tabs
     constexpr BuildingType kTypes[] = {BuildingType::Warehouse, BuildingType::Headquarters, BuildingType::Administration, BuildingType::Residence, BuildingType::Warehouse};
     g.shown_building() = turn % 6 == 5 ? nullptr : first_of(kTypes[turn % 6], turn % 6 == 0);
     if (sim::Building* const b = g.shown_building().get()) b->hours_of_work() = turn % 5 == 4 ? 7 : 0;
-    g.selected_page() = turn % 3 ? 0 : 20;
+    g.subject() = turn % 3 ? 0 : 20;
     g.played_city().police_stations() = turn % 2;
 }
 } // namespace
@@ -427,7 +427,7 @@ TEST_F(MenuCompare, TabEvents) {
             record(uint32_t(g.shown_restaurant()->company()));
             const BuildingType about = t.view == 1 ? BuildingType::Warehouse : t.view == 2 ? BuildingType::Headquarters : BuildingType::Administration;
             const auto before = [&] {
-                g.selected_page() = 0;
+                g.subject() = 0;
                 g.played_city().police_stations() = 1;
                 if (!g.played_city().applicants().count) g.played_city().add_new_applicant(sim::Profession::Any);
                 g.shown_building() = first_of(about, about != BuildingType::Administration);
@@ -445,7 +445,7 @@ TEST_F(MenuCompare, TabEvents) {
                 }
                 if (cannot_be_reached(w, e)) continue;
                 send(w, e);
-                for (const int32_t v : {g.page_number(t.view), g.last_page_number(t.view), int32_t(to_guest(g.shown_building().get())), g.selected_page(), int32_t(bool(g.shown_person())), int32_t(bool(g.shown_furniture()))}) record(uint32_t(v));
+                for (const int32_t v : {g.page_number(t.view), g.last_page_number(t.view), int32_t(to_guest(g.shown_building().get())), g.subject(), int32_t(bool(g.shown_person())), int32_t(bool(g.shown_furniture()))}) record(uint32_t(v));
             }
             for (const int32_t answer : {int32_t(sim::kTabsHaveChanged), int32_t(sim::kRestaurantTabsHaveChanged), 5}) send(w, {answer, Note::Answer, 0});
             if (t.view == 1) for (int32_t is_over = 0; is_over < 2; ++is_over) {    // the tutorial wants the page with the aims

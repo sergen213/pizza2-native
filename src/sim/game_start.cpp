@@ -27,6 +27,11 @@
 
 namespace pc2::sim {
 namespace {
+Player& new_player() {
+    Player* const p = static_cast<Player*>(host().allocate(Player::kBytes));
+    p->create();
+    return *p;
+}
 GameStartPorts* g_ports = nullptr;
 constexpr int32_t kDrawingPeriod = 83, kStepPeriod = 200;       // ms
 constexpr int32_t kNoTimer = -1;
@@ -98,7 +103,7 @@ void create_game(Game& g) {
     g.person_was_chosen() = 0;
     clear({0x150c, 0x384});
     unset({0x2d90});
-    g.small_map_shows() = program().options.small_map_shows;
+    g.small_map_is_plain() = program().options.small_map_is_plain;
     g.field<Ptr<Lock>>(0x23c) = new_lock("Game");
     g.field<Ptr<Lock>>(0x240) = new_lock("IsoRedraw");
     g.field<Ptr<Lock>>(0x244) = new_lock("PersonAnim");
@@ -108,7 +113,7 @@ void create_game(Game& g) {
     g_ports->drag_distance() = {0, 0};
     choose_pages(g);
     g.field<Ptr<Picture>>(0xa0) = load_picture("MASK.PCX");     // where the dough is
-    g.map_signs() = gui::drawing().load_animation("MINSYM.ani", reinterpret_cast<gui::Context&>(*program().display), *program().files);
+    g.building_symbols() = gui::drawing().load_animation("MINSYM.ani", reinterpret_cast<gui::Context&>(*program().display), *program().files);
     find_pizza_places(g);
 
     g.view() = g.next_view() = Game::CityView;
@@ -148,7 +153,7 @@ void destroy_game(Game& g) {
     destroy(g.clock_object());
     destroy(drawing_ports().changed_area());
     menu().close(menu().find(g.small_map_number()));
-    g_ports->destroy(g.map_signs().get());
+    g_ports->destroy(g.building_symbols().get());
     g_ports->destroy(&g.pizza_view());
     if (NumberDisplay* const d = g.money_display().get()) {
         d->destroy();
@@ -208,20 +213,20 @@ void create_company(Game& g, const CompanyChoice& choice, int32_t number, int32_
     c.logo() = choice.logo;
     c.money() = money;
 
-    Player& p = *g_ports->create_player();
+    Player& p = new_player();
     g.player(number) = &p;
-    g_ports->lead(p, number);
+    p.company() = number;
     std::strcpy(p.name(), choice.player_name);
     std::ranges::copy(choice.talents, p.born_talents());
-    if (number == 0) g_ports->create_missions(p);
+    if (number == 0) p.create_missions();
     else {
-        g_ports->become_computer_player(p);
+        p.become_computer();
         change_talents(p, choice.more_talent);
     }
     Employee& file = *g_ports->create_manager();
     file.look() = choice.look;
     for (int part = 0; part < 4; ++part) file.portrait(part) = choice.portrait[part];
-    p.file() = &file;
+    p.record() = &file;
 }
 // Some cities have rivals with a character of their own.
 void set_characters(Rivals& r, const CityFile& f) {
@@ -270,7 +275,7 @@ void fill_new_game(Game& g, GameSettings& s) {
     }
     if (s.mission > 0 && !s.free_game) {
         constexpr int32_t kLastMission = 9, kLeastMoney = 40'000;
-        g_ports->take_choice(*g.player(0));
+        g.player(0)->take_choice();
         if (s.mission == kLastMission) {
             int32_t& money = g_ports->campaign_money();
             money = std::max(money, kLeastMoney);

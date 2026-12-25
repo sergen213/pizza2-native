@@ -63,7 +63,7 @@ struct UserOptions {
     int32_t autosave_minutes, minutes_since_save;
     int32_t autosave_files, next_autosave;          // they take turns
     float brightness;                               // of the nights
-    int32_t small_map_shows;                        // which signs, see Game::small_map_shows()
+    int32_t small_map_is_plain;                        // see Game::small_map_is_plain()
     int32_t unknown_160;
 
     void set_defaults();                            // for the first time

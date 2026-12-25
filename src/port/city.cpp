@@ -48,7 +48,6 @@ struct Ports final : CityWorkPorts {
     }
     void refresh_small_map() override { thiscall(0x48b600, game_at()); }
     // Advertising
-    int32_t attraction(AdCampaign& a, int32_t company, int32_t group) override { return int32_t(thiscall(0x50f870, at(a), {uint32_t(company), uint32_t(group)})); }
     // Restaurants, warehouses and companies
     int32_t open_restaurant(City& city, Building& b, Company& c) override {
         return int32_t(thiscall(0x4f7420, computer_players(), {uint32_t(city.number()), at(b), uint32_t(c.player()), 0, 1}));
@@ -70,14 +69,6 @@ struct Ports final : CityWorkPorts {
     // People
     void add(Person& p) override { thiscall(0x482790, game_at(), {at(p)}); }
     int32_t unemployed(Role role) override { return int32_t(thiscall(0x48a200, game_at(), {uint32_t(role)})); }
-    void visit(Person& p, Restaurant& r, int32_t purpose) override { thiscall(0x50b5e0, at(p), {at(r), uint32_t(purpose), uint32_t(-1), 0}); }
-    void appear_at(Person& p, Building& b) override { thiscall(0x50e730, at(p), {at(b), 1}); }
-    void set_state(Person& p, State s) override { thiscall(0x50e890, at(p), {uint32_t(s)}); }
-    void set_job(Person& p, Job j) override { thiscall(0x50e850, at(p), {uint32_t(j)}); }
-    void carry_goods(Person& p) override { thiscall(0x50e4c0, at(p), {0x10}); }
-    void take_weapon(Person& p) override { thiscall(0x50b6d0, at(p), {thiscall(0x50e810, at(p))}); }
-    void go_to_event(Person& p) override { thiscall(0x50e4e0, at(p)); }
-    void end_event(Person& p) override { thiscall(0x50e520, at(p)); }
     List* free_guests() override { return ptr<List>(thiscall(0x48c340, game_at())); }
     void send_travelling(int32_t guests) override { thiscall(0x48c400, game_at(), {uint32_t(guests), uint32_t(-1), 0}); }
     // Texts, messages, windows and sound

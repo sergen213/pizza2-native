@@ -1,4 +1,4 @@
-// The functions of the C library that native code still calls by their address, for the game without fastfood2.exe. With the program its own run:
+// The functions of the C library and other small helpers that native code still calls by their address, for the game without fastfood2.exe. With the program its own run:
 // both sides share their memory and open files.
 #include <algorithm>
 #include <cstdarg>
@@ -11,6 +11,7 @@
 #include "port/without_program.h"
 #include "sim/host.h"
 #include "sim/random.h"
+#include "win32/internal.h"
 
 namespace pc2::port {
 using namespace guest;
@@ -183,6 +184,18 @@ constexpr Replacement kFunctions[] = {
     {0x54dd78, "delete", kNothing, [](Call& c) { guest::free(c.args[0]); }, 0, true},
     {0x552398, "data of the thread", kNothing, [](Call& c) { c.r.eax = thread_data(); }, 0, true},
     {0x54f167, "start thread", kNothing, [](Call& c) { c.r.eax = create_thread(c.args[0], c.args[2], c.args[1], false, nullptr); }, 0, true},
+    // The game's class for a key of the registry. There is only one key: the settings.
+    {0x4031b0, "open settings", kNothing, [](Call& c) { c.r.eax = 1; }, 8, true},
+    {0x4032e0, "close settings", kNothing, [](Call&) {}, 0, true},
+    {0x403200, "read setting", kNothing, [](Call& c) {      // (name, where to put the size): the caller deletes the value
+        constexpr uint32_t kLargest = 0x1000;
+        const addr value = alloc(kLargest);
+        const uint32_t bytes = win32::read_setting(ptr<char>(c.args[0]), ptr(value), kLargest);
+        if (!bytes) guest::free(value);
+        ref<uint32_t>(c.args[1]) = bytes;
+        c.r.eax = bytes ? value : 0;
+    }, 8, true},
+    {0x4032a0, "write setting", kNothing, [](Call& c) { win32::write_setting(ptr<char>(c.args[0]), ptr(c.args[1]), c.args[2]); }, 12, true},
     {0x48e0a0, "nothing", kNothing, [](Call&) {}, 0, true},     // the compiler made one of all empty functions; the window "please wait" has it for its events
     {0x54de25, "call at the end", kNothing, [](Call& c) { c.r.eax = 0; }, 0, true},     // nothing outlives the process
     {0x54dd83, "sprintf", kNothing, [](Call& c) { print(c.args[0], c.args[1], c.args + 2); }, 0, true},

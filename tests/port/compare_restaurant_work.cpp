@@ -1,5 +1,6 @@
 // The restaurant at work: staff, ingredients, orders, furniture that changes, people, and the passing of time.
 #include "compare_restaurant.h"
+#include "game/internal.h"
 
 using namespace pc2;
 using namespace pc2::live;
@@ -70,7 +71,7 @@ TEST_P(RestaurantWork, HireAndDismiss) {
                         auto* const shift = r->staff().at<sim::Shift>(dice(0, r->staff().count - 1));
                         if (dice(0, 1)) shift->employee->profession() = sim::Profession(dice(0, 3));
                         if (!dice(0, 2)) shift->employee->person()->job() = sim::Job::FillStock;
-                        if (!dice(0, 3)) shift->employee->person()->condition() = 1;
+                        if (!dice(0, 3)) shift->employee->person()->condition() = sim::Condition::Abducted;
                         if (!dice(0, 2)) r->manager() = shift->employee;
                         call(0x47a9d0, r, {at(shift), uint32_t(dice(0, 1))});
                         note(uint32_t(r->staff().count), "staff after dismissal {}", i);
@@ -166,7 +167,7 @@ TEST_P(RestaurantWork, Orders) {
                             person->guest_group() = dice(0, 7);
                             person->expected_rating() = dice(0, 100);
                             person->role() = dice(0, 2) ? sim::Role(person->guest_group()) : sim::Role::FatMan;
-                            person->state() = dice(0, 2) ? sim::State(0x0b) : sim::State::Complaining;
+                            person->state() = dice(0, 2) ? sim::State(0x0b) : sim::State::WaitingForCourier;
                             const guest::addr memory = guest::call(0x54e221, {sizeof(sim::Order)});
                             auto& order = guest::ref<sim::Order>(memory);
                             order = {};
@@ -337,8 +338,8 @@ TEST_P(RestaurantWork, PeopleQueries) {
                         p.role() = sim::Role(kRoles[dice(0, 11)]);
                         p.job() = sim::Job(kJobs[dice(0, 4)]);
                         p.state() = sim::State(kActivities[dice(0, 6)]);
-                        p.condition() = dice(0, 4) ? 0 : 6;
-                        p.weapon() = dice(0, 1);
+                        p.condition() = dice(0, 4) ? sim::Condition{} : sim::Condition::Arrested;
+                        p.has_plan() = dice(0, 1);
                         p.target() = r->furniture().at<sim::Furniture>(dice(0, r->furniture().count - 1))->tile();
                     }
                     note(call(0x477360, r), "cleaner now");
@@ -383,7 +384,7 @@ TEST_P(RestaurantWork, PeopleLeave) {
                         invite(*r, game_object(), {0x1b, 0x1a, 0x1b, 0x1c});
                         for (int i = 0; i < 4; ++i) { // people of the city who came as guests
                             sim::Person* p = nullptr;
-                            for (int tries = 0; tries < 200 && !(p && p->role() >= sim::Role(0) && p->role() <= sim::Role::LastGuest && !p->inside()); ++tries)
+                            for (int tries = 0; tries < 200 && !(p && p->role() >= sim::Role(0) && p->role() <= sim::Role::Tourist && !p->inside()); ++tries)
                                 p = game_object().people().at<sim::Person>(dice(0, game_object().people().count - 1));
                             if (!p || p->inside()) continue;
                             guest::thiscall(0x50e720, at(p), {at(r->building().get())});
@@ -409,7 +410,7 @@ TEST_P(RestaurantWork, PeopleLeave) {
             prepared("intruders expelled", 5, [](Restaurant& r, Dice&) { call(0x47f5f0, &r); });
             prepared("killers expelled", 5, [](Restaurant& r, Dice& dice) {
                 sim::Person& killer = *r.person(0);
-                killer.role() = dice(0, 1) ? sim::Role::Killer2 : sim::Role::Killer1;
+                killer.role() = dice(0, 1) ? sim::Role::Graffiti2 : sim::Role::Graffiti;
                 killer.partner() = r.person(r.building()->visitors().count - 1)->id();
                 r.person(r.building()->visitors().count - 1)->pizzeria() = r.building();
                 note(call(0x47f670, &r), "expelled"); note(call(0x47f670, &r), "nobody left to expel");
@@ -634,7 +635,7 @@ TEST_P(RestaurantWork, Life) {
                 for (Restaurant* r : all) {
                     sim::Company& c = *game_object().company_or_none(r->company());
                     shake(*r, game_object(), dice);
-                    for (const uint32_t id : {5u, 9u}) { r->orders().add(id); r->meals().add(id + 1); r->replacements().add(id + 2); }
+                    for (const uint32_t id : {5u, 9u}) { r->orders().add(id); r->meals().add(id + 1); r->deliveries().add(id + 2); }
                     if (dice(0, 1)) r->own_pizza().value = c.recipes().find(0);
                     const guest::addr order = guest::call(0x54e221, {sizeof(sim::Order)});
                     guest::ref<sim::Order>(order) = {.recipe = {}, .price = 3, .guest_group = 1, .rating = 2, .guest = 3, .sale = {.count = 4, .profit = 5, .revenue = 6, .wanted = 7, .day = 8, .restaurant = 9, .group = 10}};
@@ -721,6 +722,7 @@ TEST_P(RestaurantWork, ThreeDaysOfTheGame) {
             for (int i = 0; i < 72; ++i) {
                 for (int step = 0; step < kSteps; ++step) {
                     g_milliseconds += kMilliseconds;
+                    game::stop_game_time(int64_t(g_milliseconds) * 1'000'000); // for native people
                     clock.step = step / (kSteps / 12);
                     clock.shown_step = uint8_t(clock.step);
                     guest::thiscall(0x4ead00, guest::ref<guest::addr>(0x57c5cc)); // everybody walks

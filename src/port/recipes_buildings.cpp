@@ -23,9 +23,6 @@ struct BuildingAdapter final : sim::BuildingPorts {
         const sim::Point corner = m.corner_of_view({x, y});
         thiscall(0x48b8a0, game_at(), {at(m), uint32_t(corner.x), uint32_t(corner.y)});
     }
-    bool is_gone(sim::Person* p) override { return thiscall(0x50dbd0, at(p)); }
-    void set_bubble(sim::Person& p, sim::Bubble b) override { thiscall(0x507550, at(p), {uint32_t(b)}); }
-    void follow_plan(sim::Person& p, sim::Building* b) override { thiscall(0x507e20, at(p), {6, at(b)}); }
     void replace_in_plans(sim::Building& b) override { thiscall(0x48b420, game_at(), {at(b)}); }
     void send_visitors_away(sim::Building& b) override { thiscall(0x48b500, game_at(), {at(b)}); }
 } g_buildings;

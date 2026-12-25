@@ -68,12 +68,7 @@ public:
     virtual void add_city(Game&, City&, int32_t population, int32_t companies) = 0;
     virtual int32_t start_money(Game&) = 0;                     // by GameSettings::difficulty
     virtual Company* create_company(int32_t number) = 0;
-    virtual Player* create_player() = 0;
-    virtual void lead(Player&, int32_t company) = 0;
-    virtual void create_missions(Player&) = 0;
-    virtual void become_computer_player(Player&) = 0;
     virtual Employee* create_manager() = 0;                     // the player himself, in the pictures
-    virtual void take_choice(Player&) = 0;                      // of the campaign
     virtual void set_year(Object& clock, int32_t year) = 0;
     virtual int32_t campaign_year() = 0;
     virtual int32_t& campaign_money() = 0;                      // that is left from the last mission

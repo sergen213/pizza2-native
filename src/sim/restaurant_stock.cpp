@@ -157,7 +157,7 @@ int Restaurant::bake(Order* o, int /*always 1*/) {
     const double paid = purchase_factor() * cost, haggled = paid - cost;
     if (const int difference = truncate(haggled); difference > 0) spend(int(Expense::Purchasing), float(difference), false, kAll);
     else earn(int(Income::Other), float(-difference), kAll);
-    spend(int(guest.state() == State::Complaining ? Expense::FreeMeals : Expense::Ingredients), float(paid - haggled), false, kAll);
+    spend(int(guest.state() == State::WaitingForCourier ? Expense::FreeMeals : Expense::Ingredients), float(paid - haggled), false, kAll);
 
     const double revenue = double(count) * o->price * (tip + 100.0) * 0.01;
     o->sale = {.count = count, .profit = float(revenue - paid + 0.5), .revenue = float(revenue + 0.5), .wanted = wanted,

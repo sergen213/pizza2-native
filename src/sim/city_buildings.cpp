@@ -103,7 +103,7 @@ List* City::advertised_restaurants(int32_t group, int32_t x, int32_t y) {
             AdCampaign* poster = nullptr;
             for (AdCampaign* a : items<AdCampaign>(c.campaigns()))
                 if (a->kind() == AdCampaign::Kind::Poster && a->place() == b->place()) { poster = a; break; }
-            if (!poster->running() || city_work_ports().attraction(*poster, c.number(), group) <= 50) continue;
+            if (!poster->running() || poster->rating_for(c.number(), group) <= 50) continue;
             b = c.restaurants().at<Restaurant>(poster->restaurant())->building().get();
         }
         if (found->id_of(address_of(b)) == -1) found->add(b);

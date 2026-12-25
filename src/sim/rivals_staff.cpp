@@ -2,11 +2,14 @@
 #include <iterator>
 #include "sim/building.h"
 #include "sim/company.h"
+#include "sim/fights.h"
 #include "sim/game.h"
 #include "sim/local_list.h"
+#include "sim/person.h"
 #include "sim/rival_ports.h"
 #include "sim/rivals.h"
 #include "sim/rounding.h"
+#include "sim/visits.h"
 
 namespace pc2::sim {
 namespace {
@@ -33,7 +36,7 @@ void Rivals::find_applicants(Restaurant& r, Candidate (&best)[kCandidates], int3
         Employee* const e = from_address<Applicant>(city->applicants().find(i, &id))->employee.get();
         if (!e || number(e->profession()) != profession) continue;
         Person& p = *e->person();
-        if (p.condition() == Person::kAbductedOrHurt || p.inside()) continue;
+        if (p.condition() == Condition::Unavailable || p.inside()) continue;
         const int32_t ability = e->ability();
         // From the end: an equal one stands behind those who came first. Nobody replaces the first place's better one.
         int at = kCandidates;
@@ -140,7 +143,7 @@ int32_t missing_staff(Restaurant& r, const SlotReport* reports, Profession profe
         const SlotReport& s = reports[i];
         switch (profession) {
         case Profession::Cook: sum += (s.closed >> 2) - idle(s); break;
-        case Profession::Waiter: sum += (s.unknown16 >> 2) - idle(s); break;
+        case Profession::Waiter: sum += (s.waited_too_long >> 2) - idle(s); break;
         case Profession::ErrandBoy: {           // two for each waiter, and at least two. Only the last slot counts
             const int32_t errand_boys = r.count_staff(uint32_t(number(Profession::ErrandBoy)));
             sum = r.count_staff(uint32_t(number(Profession::Waiter))) * 2 - errand_boys - idle(s);
@@ -324,13 +327,12 @@ Outcome Rivals::check_guards(int32_t player) {
     return Outcome::Done;
 }
 bool Rivals::place_guard(Company& c, Restaurant& r) {
-    RivalPorts& ports = rival_ports();
     Building& home = *c.headquarters();
     for (int32_t i = 0, count = home.visitors().count; i < count; ++i) {
         Person& p = *home.visitor(i);
         if (p.role() != Role::Guard) continue;
-        ports.set_job(p, Job::Protect);
-        ports.go_to(p, Errand::Visit, *r.building());
+        p.set_job(Job::Protect);
+        p.go_to(*r.building(), Errand::Visit);
         p.partner() = r.number();
         return true;
     }
@@ -344,9 +346,9 @@ bool Rivals::withdraw_guard(Company& c, Restaurant& r) {
     if (!guard) return false;
     Person& p = *game().person(guard->person);
     if (p.inside()) p.sent_away() = 1;
-    else if (c.headquarters()) ports.settle_in(p, *c.headquarters());
+    else if (c.headquarters()) p.settle_in(*c.headquarters());
     else ports.dismiss(c, guard->person);
-    ports.set_job(p, Job::None);
+    p.set_job(Job::None);
     p.partner() = -1;
     return true;
 }
