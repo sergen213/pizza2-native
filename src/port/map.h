@@ -12,6 +12,7 @@ public:
     sim::Lock& map_lock() override;
     sim::Lock& view_lock() override;
     sim::ChangedArea& changed_area() override;
+    bool has_changed_area() override;
     int32_t view_width() override;
     int32_t view_height() override;
     bool has_bottom_bar() override;
