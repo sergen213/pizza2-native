@@ -301,7 +301,7 @@ int32_t nearest_restaurant_sign(Game& g, gui::Window& w, Point mouse) {
         if (id == kMapElement) continue;
         const uint32_t animation = gui::ports().share(int32_t{0});
         w.tell(id, gui::Kind::Picture, gui::Message::GetContent, 0, animation);
-        if (reinterpret_cast<AnimationSet&>(*g.map_signs()).frame(*from_address<int32_t>(animation)) > kLastOfRestaurants) continue;
+        if (g.building_symbols()->frame(*from_address<int32_t>(animation)) > kLastOfRestaurants) continue;
         const int32_t dx = mouse.x - e->x, dy = mouse.y - e->y, distance = dx * dx + dy * dy;
         if (distance >= smallest) continue;
         nearest = e->id;

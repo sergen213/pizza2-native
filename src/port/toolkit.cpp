@@ -172,7 +172,7 @@ void set_button_colours(Window& w, int32_t id, Colour normal, Colour hover, Colo
 }
 void set_range(Window& w, int32_t id, int32_t first, int32_t last, int32_t reversed) { w.set_range(id, first, last, reversed != 0); }
 uint32_t sprite_of(Window& w, int32_t id) {
-    const auto* const p = pointer<PictureRef>(w.tell(id, Kind::Picture, Message::GetPicture));
+    const PictureRef* const p = w.picture(id);
     return p ? p->sprite.value : 0;
 }
 int32_t kind_of(Window& w, int32_t id) {
