@@ -108,6 +108,20 @@ TEST_P(RivalsSave, Questions) {
         });
     });
 }
+// The worst of many restaurants is never given up, however many there are: the original compares the wrong number.
+TEST_P(RivalsSave, ManyRestaurants) {
+    on(GetParam(), [](FunctionTest& test) {
+        Cases c;
+        c.for_players({0x4f7920});
+        each(test, c, 3, [] {
+            for (const uint32_t p : players()) {
+                List& own = rivals().rival(int32_t(p)).company()->restaurants();
+                const std::vector<Restaurant*> once = all<Restaurant>(own);
+                while (!once.empty() && own.count < 25) for (Restaurant* r : once) own.add(r);
+            }
+        }, {0x4f7920});
+    });
+}
 TEST_P(RivalsSave, ChoicesOfPlans) {
     on(GetParam(), [](FunctionTest& test) {
         Cases c;

@@ -240,6 +240,35 @@ TEST_F(MapFiguresCompare, CallsFromTheGame) {
             }
             return h.value;
         });
+        // Real roads end in few directions. Here the way goes on in every one, and a car claims its first two cells there.
+        const auto claims = [&](auto claim) {
+            Hash h;
+            const std::vector<sim::Figure*> figures = figures_of(city);
+            sim::Figure& car = **std::ranges::find_if(figures, [](sim::Figure* f) { return f->is_car(); });
+            int tried = 0;
+            for (int32_t i = 0; i < city.road_count() && tried < 6; ++i) {
+                sim::Node& start = city.roads()[i];
+                const int32_t column = start.cell % city.columns(), row = start.cell / city.columns();
+                if (start.link_count() != 1 || column < 2 || row < 2 || column > city.columns() - 3 || row > city.rows() - 3) continue;
+                ++tried;
+                sim::Node& next = city.roads()[*std::ranges::find_if(start.links, [](int16_t l) { return l != -1; })];
+                for (int32_t dy = -1; dy <= 1; ++dy) for (int32_t dx = -1; dx <= 1; ++dx) for (const int busy : {0, 1}) {
+                    if (!dx && !dy) continue;
+                    next.x = start.x + dx * 40;
+                    next.y = start.y + dy * 20;
+                    for (int32_t c = 0; c < city.cell_count(); ++c) if (sim::CellState* const s = city.cell(c)->state.get()) s->claimed = 0;
+                    if (busy) city.cell(car.claimed_next_cell())->state->claimed = 1;       // the one that was found before: it is refused
+                    else car.claimed_cell() = car.claimed_next_cell() = -1;
+                    claim(start, car);
+                    h << uint32_t(car.claimed_cell()) << uint32_t(car.claimed_next_cell()) << uint32_t(car.blocked_cell());
+                }
+            }
+            h << uint32_t(tried);
+            return h.value;
+        };
+        expect_same("first cells of cars", [&] { return claims([&](sim::Node& n, sim::Figure& f) { thiscall(0x4f5d40, at(&city), {at(&n), at(&f)}); }); },
+                    [&] { return claims([&](sim::Node& n, sim::Figure& f) { city.claim_start(n, f); }); });
+        expect_effect("first cells of cars", [&] { return claims([&](sim::Node& n, sim::Figure& f) { city.claim_start(n, f); }); });
         int ends = 0;
         for (int32_t i = 0; i < city.road_count(); ++i) ends += city.car_can_start(city.roads()[i]);
         EXPECT_GT(ends, 0);

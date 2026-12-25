@@ -107,6 +107,25 @@ TEST_F(ScreenCompare, MenuSystemFromBeginningToEnd) {
         EXPECT_TRUE(end) << end;
     });
 }
+TEST_F(ScreenCompare, PointerOfTheMouse) {
+    on_guest([] {
+        prepare();
+        const auto run = [] {
+            constexpr uint32_t kSetCursor = 0x55c230, kWindowThread = 0x57ba14, kHourglass = 0x7f02;
+            ref<uint32_t>(kWindowThread) = sim::host().thread_id();     // from others the original asks the window's thread with a message
+            Hash h;
+            for (const uint32_t before : {0u, kHourglass}) for (const uint32_t shown : {1u, 0u, 1u}) {
+                call(ref<addr>(kSetCursor), {before});
+                thiscall(0x527d10, ref<addr>(kMenu), {shown});
+                h.add(call(ref<addr>(kSetCursor), {before}));           // the one until now
+            }
+            return h.value();
+        };
+        const Comparison c = native->compare(run, statics());
+        EXPECT_TRUE(c) << c;
+        EXPECT_FALSE(native->compare_with_nothing(run, statics()));
+    });
+}
 TEST_F(ScreenCompare, Pictures) {
     on_guest([] {
         prepare();

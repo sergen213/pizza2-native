@@ -18,6 +18,7 @@
 #include "sim/gui_cursor.h"
 #include "sim/gui_menu.h"
 #include "sim/gui_window.h"
+#include "sim/names.h"
 #include "sim/program.h"
 #include "sim/restaurant.h"
 #include "win32/internal.h"
@@ -162,6 +163,225 @@ TEST_F(StartCompare, LoadingWindow) {
         expect_same(native, "closed", [] { ref<addr>(0x57c5f0) = 0; call(0x4052a0); ref<addr>(0x57c5f0) = ref<sim::gui::MenuSystem>(ref<addr>(kMenu)).windows[0].value; call(0x4052a0); });
     });
 }
+// ---- the loops -------------------------------------------------------------------------------------------------------------
+// One message of the window is taken in every pass of a loop, so the functions behind a queue of messages can lead a loop.
+class LoopCompare : public StartCompare {
+protected:
+    static inline void (*in_pass)(uint32_t pass);
+    static inline addr scratch_text;
+    static void queue_message() {
+        auto& m = ref<sim::gui::MenuSystem>(ref<addr>(kMenu));
+        m.input_first = 0;
+        m.input_end = 1;
+    }
+    static void prepare_loop(void (*what)(uint32_t pass)) {
+        prepare();
+        in_pass = what;
+        replace(0x525fd0, [](Call&) {
+            static uint32_t pass;
+            queue_message();
+            in_pass(pass++);
+        }, 12);
+    }
+    // Writes down that a function is called, and calls it.
+    template <addr F, int N, uint32_t arg_bytes, uint32_t prologue_bytes> static void watch() {
+        static addr original;
+        original = guest::hook(F, "watched", [](Call& c) {
+            g_record.add("step", F, N > 0 ? c.args[0] : 0);
+            if constexpr (N == 0) c.r.eax = thiscall(original, c.r.ecx);
+            else c.r.eax = thiscall(original, c.r.ecx, {c.args[0]});
+        }, arg_bytes, prologue_bytes);
+    }
+    static void end_program() { call(ref<addr>(0x55c094), {ref<uint32_t>(0x57c0d8)}); }     // SetEvent
+    // An object of which the test needs no more than that it is deleted.
+    static addr stand_in(uint32_t name) {
+        static const addr deletes = guest::make_thunk("delete", [](Call& c) { g_record.add("delete", ref<uint32_t>(c.r.ecx + 4), c.args[0]); c.r.eax = c.r.ecx; }, 4);
+        const addr object = guest::alloc(12);
+        ref<addr>(object) = object + 8;
+        ref<uint32_t>(object + 4) = name;
+        ref<addr>(object + 8) = deletes;
+        return object;
+    }
+    template <addr F> static void open_plain_page(Call& c) {
+        g_record.add("open", F);
+        const addr menu = ref<addr>(kMenu);
+        ref<uint32_t>(c.args[0]) = thiscall(0x523ad0, menu, {10, 10, 300, 300, 0});
+        c.r.eax = thiscall(0x528040, menu, {ref<uint32_t>(c.args[0]), 0});
+    }
+};
+TEST_F(LoopCompare, MainMenu) {
+    using enum sim::MenuPage;
+    struct Wish { sim::MenuPage page; const char* saved_game = ""; bool closes_upper = false; };
+    static constexpr Wish kWishes[] = {{Main}, {Campaigns}, {Same}, {FreeGame}, {Character}, {LoadGame}, {Options}, {Main}, {Options, "", true}, {LoadGame}, {Play}, {Character}, {PlaySavedGame}, {FreeGame},
+                                       {LoadGame}, {PlaySavedGame, "a file"}, {Nothing}, {Campaigns}, {sim::MenuPage(99)}, {Nothing}, {Play}, {Main}, {Main}, {LoadGame}};
+    static addr stand_ins[5];
+    on_guest([&] {
+        prepare_loop([](uint32_t pass) {
+            sim::ProgramState& s = sim::program();
+            const auto& menu = ref<sim::gui::MenuSystem>(ref<addr>(kMenu));
+            g_record.add("pass", u(menu.count), u(int32_t(s.page)));
+            g_record.add("upper page", s.upper_page.value, u(int32_t(s.next_page)));
+            if (pass == std::size(kWishes)) {                       // what is deleted has a test of its own; here is the order
+                constexpr addr kOwned[] = {kMenu, 0x57c5ec, 0x57c5c8, 0x57ba10, 0x57c5cc};  // the menu, portraits, screen, names, sprites
+                for (size_t i = 0; i < std::size(kOwned); ++i) ref<addr>(kOwned[i]) = stand_ins[i];
+                ref<addr>(kSound) = 0;
+                return end_program();
+            }
+            const Wish& w = kWishes[pass];
+            if (w.closes_upper) call(0x4052a0);
+            std::strcpy(s.settings.saved_game, w.saved_game);
+            s.game_is_left = 5;
+            s.next_page = w.page;
+        });
+        replace(0x476920, open_plain_page<0x476920>, 0); replace(0x474df0, open_plain_page<0x474df0>, 0); replace(0x472da0, open_plain_page<0x472da0>, 0);
+        replace(0x4750b0, open_plain_page<0x4750b0>, 0); replace(0x46e960, open_plain_page<0x46e960>, 0); replace(0x46dbd0, open_plain_page<0x46dbd0>, 0);
+        silence<0x4cdac0, 1, false>(); silence<0x4cbcd0, 1, false>(); silence<0x4cded0, 1, false>(); silence<0x4c7d80, 1, false>(); silence<0x4c7110, 1, false>();
+        replace(0x404af0, [](Call&) { g_record.add("game", u(sim::program().game_is_left), 0, sim::program().settings.saved_game); }, 0);
+        for (uint32_t i = 0; i < std::size(stand_ins); ++i) stand_ins[i] = stand_in(i);
+        const Installed native(install);
+        const auto run = [] {
+            seed(11);
+            queue_message();
+            call(0x4052c0);
+            const sim::ProgramState& s = sim::program();
+            g_record.add("cities", u(s.campaign_cities.count));
+            for (int32_t i = 0; i < s.campaign_cities.count; ++i) g_record.add("city", 0, 0, s.campaign_cities.at<char>(i));
+            g_record.add("left", s.library.value, s.names.value == stand_ins[3]);
+        };
+        CompareOptions o;
+        o.unset = kWindowMakers;
+        expect_same(native, "main menu", run, o);
+        EXPECT_GT(lines, 100u);
+    });
+}
+// From the settings to the game's end, with some passes of the loop. No thread of the game runs. The pages in between have tests of their own and
+// use the heap in another order, so this one compares which steps are taken, in which order, and the state of the game in every pass.
+// The whole program, which here has a window already: from the first line to the main menu, whose first pass ends it. Compared are the steps
+// and what they have made; what is loaded has tests of its own.
+TEST_F(LoopCompare, Program) {
+    static addr stand_ins[7];
+    static bool is_in_menu;
+    on_guest([&] {
+        prepare_loop([](uint32_t) {
+            const sim::ProgramState& s = sim::program();
+            g_record.add("pass", u(s.menu->count), u(s.is_busy));
+            if (!is_in_menu) return;
+            g_record.add("sprites", u(s.library->sprite_count()), s.library->detail());
+            g_record.add("directory", 0, 0, ptr<char>(0x57c278));
+            g_record.add("cities", u(s.campaign_cities.count), sim::host().random_state());
+            for (const auto* const archives : {s.files.get(), s.map_files.get()}) g_record.add("archives", u(archives->count));
+            const addr text = scratch_text;
+            for (uint32_t look = 0; look < 20; ++look) { s.names->full_name(int32_t(look), ptr<char>(text), " "); g_record.add("name", look, 0, ptr<char>(text)); }
+            constexpr addr kOwned[] = {kMenu, 0x57c5ec, 0x57c5c8, 0x57ba10, 0x57c5cc, 0x57c5d8, 0x57c5dc};  // the last two: both archives
+            for (size_t i = 0; i < std::size(kOwned); ++i) ref<addr>(kOwned[i]) = stand_ins[i];
+            ref<addr>(kSound) = 0;
+            end_program();
+        });
+        scratch_text = guest::alloc(260);
+        replace(0x54f167, [](Call& c) { g_record.add("thread", c.args[0]); ref<int32_t>(0x57c5d4) = 1; c.r.eax = 1; }, 0);     // of the window, which is ready
+        replace(0x4ce9d0, [](Call& c) { g_record.add("film", c.args[0], 0, ptr<char>(c.args[1])); }, 0);
+        replace(0x476920, [](Call& c) { is_in_menu = true; open_plain_page<0x476920>(c); }, 0);
+        watch<0x406910, 1, 0, 7>();                                 // the loading window
+        const addr log = stand_in(0);                               // a window of the authors that is never opened; the native code has none
+        ref<uint32_t>(log + 4) = 0;
+        ref<addr>(log + 8) = guest::make_thunk("nothing", [](Call&) {}, 4);
+        ref<addr>(0x57c1e0) = log;
+        ref<uint32_t>(0x57c5d4) = 0;
+        for (uint32_t i = 0; i < std::size(stand_ins); ++i) stand_ins[i] = stand_in(i);
+        const addr command = guest::strdup("\"one word\" two");
+        const Installed native(install);
+        CompareOptions o;
+        o.ignore = {{0x400000, 0x7fffffff}, {0x80000000, 0x7fffffff}};
+        o.timeout_ms = 200'000;
+        expect_same(native, "program", [command] {
+            queue_message();
+            sim::program().next_page = sim::MenuPage::Main;         // as when the program starts
+            g_record.add("result", thiscall(0x403d90, 0, {0x400000, 0, command, 1}));
+            const sim::ProgramState& s = sim::program();
+            g_record.add("left", u(s.window_ends), u(s.is_busy));
+            g_record.add("options", u(s.options.version), u(s.options.autosave_minutes));
+        }, o);
+        EXPECT_GT(lines, 30u);
+    });
+}
+static void end_threads(sim::Game& g) {                             // those that were never started
+    g.timers().stopped = 1;
+    ref<int32_t>(g.clock_object().value + 0x24) = 1;
+    ref<int32_t>(ref<addr>(to_guest(&g) + 0x90) + 0x04) = 1;        // of the computer players
+}
+TEST_F(LoopCompare, Game) {
+    static bool ends_program, is_damaged;
+    std::filesystem::create_directories(dir / "Save/Games");
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    const std::filesystem::path save = (saves ? std::filesystem::path(saves) : std::filesystem::path(std::getenv("PC2_GAME_DIR") ? std::getenv("PC2_GAME_DIR") : ".").parent_path() / "saves-reference") / "third-quarter.piz";
+    if (!std::filesystem::exists(save)) GTEST_SKIP() << save << " is missing";
+    std::filesystem::copy_file(save, dir / "Save/Games/save_998.piz", std::filesystem::copy_options::overwrite_existing);
+    on_guest([&] {
+        prepare();
+        static addr change_scene;                                   // both loops call it first in every pass
+        change_scene = guest::hook(0x485bb0, "change scene", [](Call& c) {
+            constexpr uint32_t kPasses = 6;
+            static uint32_t passes;
+            thiscall(change_scene, c.r.ecx);
+            const auto& menu = ref<sim::gui::MenuSystem>(ref<addr>(kMenu));
+            g_record.add("pass", u(menu.count), ref<uint32_t>(0x56b40c));
+            sim::Game& g = ref<sim::Game>(c.r.ecx);
+            g_record.add("game", u(g.view()), u(g.clock().running));
+            g_record.add("acts", u(g.windows_act()), g.goes_on());
+            g_record.add("clock", g.clock().total_hours, g.clock().year);
+            g_record.add("people", u(g.people().count), u(g.company_count()));
+            for (int32_t i = 0; i < sim::kCompanies; ++i) if (auto* const company = g.company(i).get()) g_record.add("money", u(i), u(int32_t(company->money())));
+            if (++passes < kPasses) return;
+            end_threads(g);
+            if (ends_program) end_program();
+            else g.goes_on() = 0;
+        }, 0, 5);
+        silence<0x54f167, 0, false>();
+        watch<0x406910, 1, 0, 7>();                                 // the loading window
+        watch<0x4dd650, 1, 4, 8>();                                 // the year of a campaign
+        watch<0x48d0c0, 0, 0, 9>();                                 // the timers stop
+        watch<0x483c40, 1, 4, 7>();                                 // the page is closed
+        replace(0x526870, [](Call& c) { g_record.add("message", 0, 0, ptr<char>(c.args[2])); }, 0);
+        static const addr part = guest::strdup("a part");
+        static addr load;
+        load = guest::hook(0x488110, "load", [](Call& c) {
+            g_record.add("load", is_damaged);
+            if (!is_damaged) { c.r.eax = thiscall(load, c.r.ecx, {c.args[0], c.args[1]}); return; }
+            sim::Game& g = ref<sim::Game>(c.r.ecx);
+            g.load_destroyed_it() = ends_program;                   // then there is no pass at all
+            end_threads(g);
+            ref<addr>(c.args[1]) = part;
+            c.r.eax = 0;
+        }, 8, 6);
+        const Installed native(install);
+        struct Way { const char* name; const char* saved_game; int32_t mission; bool ends_program, is_damaged; };
+        for (const Way& w : {Way{"new game", "", 0, false, false}, {"campaign, then the end", "", 3, true, false}, {"saved game", "Save\\Games\\save_998.piz", 0, false, false},
+                             {"damaged game", "Save\\Games\\save_998.piz", 0, false, true}, {"damaged game that ends the program", "Save\\Games\\save_998.piz", 0, true, true}}) {
+            ends_program = w.ends_program;
+            is_damaged = w.is_damaged;
+            const auto run = [&w] {
+                seed(4711);
+                call(0x4050e0);
+                auto& s = ref<sim::GameSettings>(kSettings);
+                s.free_game = !w.mission; s.mission = w.mission; s.population = 250; s.difficulty = 5; s.play_time = 11; s.most_headquarters = 6;
+                std::strcpy(s.city, "ber");
+                std::strcpy(s.saved_game, w.saved_game);
+                ref<int32_t>(0x57c24c) = 2003;                      // the last year of the mission before
+                ref<int32_t>(0x57c254) = 1'000;
+                if (ref<uint8_t>(0x4058d0) == 0xe9) sim::run_game();    // called directly: the program has a hook of its own there, which refuses files that are missing
+                else call(0x404af0);
+                g_record.add("left", ref<addr>(kGame), ref<uint32_t>(0x56b40c));
+                g_record.add("windows", u(ref<sim::gui::MenuSystem>(ref<addr>(kMenu)).count));
+                g_record.add("saved game", 0, 0, s.saved_game);
+            };
+            CompareOptions o;
+            o.ignore = {{0x400000, 0x7fffffff}, {0x80000000, 0x7fffffff}};
+            o.timeout_ms = 100'000;
+            expect_same(native, w.name, run, o);
+        }
+        EXPECT_GT(lines, 100u);
+    });
+}
 // A whole game: the object, the city, companies and players. Then the end of the program is signalled, so that run_game() goes from
 // the first step to the last one without a single picture.
 class NewGameCompare : public StartCompare {
@@ -303,6 +523,20 @@ TEST_F(RunningCompare, News) {
                     }
                 });
         EXPECT_GT(lines, 500u);
+    });
+}
+TEST_F(RunningCompare, StepOfTheGame) {
+    if (IsSkipped() || HasFatalFailure()) return;
+    on_guest([&] {
+        prepare();
+        silence<0x488c00, 0>();
+        const Installed native(install);
+        expect_same(native, "step", [] {
+            g_record.add("answer", call(0x481190));
+            ref<addr>(kGame) = 0;
+            g_record.add("in the main menu", call(0x481190));
+        });
+        EXPECT_EQ(lines, 3u);
     });
 }
 TEST_F(RunningCompare, Furniture) {

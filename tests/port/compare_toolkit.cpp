@@ -130,6 +130,35 @@ TEST_F(ToolkitCompare, Elements) {
         }
     });
 }
+// The class that all elements come from. No window has one of it, but the table of the class has the function.
+TEST_F(ToolkitCompare, PlainElement) {
+    on_guest([&] {
+        prepare();
+        const Installed native(install_native);
+        const auto run = [] {
+            Hash h;
+            begin(h);
+            const addr number = call(0x523ad0, {10, 10, 300, 300, 0}), window = call(0x528040, {number, 0});
+            for (const uint32_t frees : {0u, 1u}) {
+                const addr e = guest::call(0x54e221, {sizeof(gui::Element)});
+                std::memset(guest::ptr(e), 0, sizeof(gui::Element));
+                ref<gui::Element>(e).create(7, 3, 4, ref<gui::Window>(window), Kind::Text);
+                for (auto* const words : {&ref<gui::Element>(e).hint, &ref<gui::Element>(e).help}) {
+                    const addr copy = guest::call(0x54e221, {20});
+                    std::strcpy(guest::ptr<char>(copy), "a hint");
+                    words->value = copy;
+                }
+                h.add(thiscall(0x520af0, e, {frees}));
+                if (!frees) h.add_bytes(guest::ptr(e), sizeof(gui::Element));
+            }
+            log = nullptr;
+            return h.value();
+        };
+        const Comparison c = native.compare(run, options());
+        EXPECT_TRUE(c) << c;
+        EXPECT_FALSE(native.compare_with_nothing(run, options()));
+    });
+}
 TEST_F(ToolkitCompare, Mouse) {
     every_window([](const Built& b) {
         show(b);
