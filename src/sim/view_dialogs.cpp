@@ -131,6 +131,30 @@ void open_letter(Game& g, int32_t kind, int32_t button) {
     }
 }
 
+static gui::Window& open_failure(const char* text, const char* title, uint32_t& number) {
+    enum { kTitle = 1001, kOk = 1016, kText };
+    gui::Window& w = *window_ports().open(Window::MissionNotFulfilled, number);
+    w.set_text(kTitle, title);
+    w.set_text(kText, text);
+    w.add_hotkey(kOk, kEnter);
+    window_ports().menu().modal = &w;
+    return w;
+}
+void show_failure(Game& g, const char* text, const char* title) {
+    constexpr int32_t kMissionFailed = 0x24;                // statement of the adviser
+    if (g.dialog()) return;
+    g.pause();
+    uint32_t number;
+    g.dialog() = &open_failure(text, title, number);
+    show(number);
+    window_ports().sound().play_statement(kMissionFailed);
+}
+void show_failure_in_menu(const char* text, const char* title) {
+    uint32_t number;
+    open_failure(text, title, number).handler = window_ports().menu_failure_handler();
+    show(number);
+}
+
 // ---- help --------------------------------------------------------------------------------------------------------------------
 void show_help(Game& g, int32_t reply, const char* file, const char* title, gui::Window* owner) {
     enum { kTitle = 1067, kText, kOk = 1070, kScrollBar = 8002 };

@@ -10,6 +10,9 @@ using WindowEvent = void (*)(gui::Window&, int32_t id, gui::Note, uint32_t value
 constexpr int32_t answer(int32_t number) { return -100'000 + number; }
 enum Answer : int32_t {
     kNothingToLoad = answer(24),
+    kPlaceWasChosen = answer(116),
+    kNameWasTyped = answer(134),
+    kPersonWasChosen = answer(135),
     // To the window of a restaurant
     kRestaurantIsGone = answer(2),
     kShowFirstPage = answer(9), kShowFirstPage2 = answer(119), kShowFirstPage3 = answer(143),

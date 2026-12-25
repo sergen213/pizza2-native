@@ -151,6 +151,10 @@ double empty_stock(Game& g, Stock& stock, Company& company) {
     stock.delivered = stock.grams = 0;
     return worth;
 }
+int32_t start_money(int32_t difficulty) {
+    constexpr int32_t kMoney[] = {1'000'000, 500'000, 200'000, 100'000, 75'000, 50'000, 40'000, 30'000, 25'000, 22'000, 20'000};
+    return kMoney[std::min<uint32_t>(uint32_t(difficulty), std::size(kMoney) - 1)];
+}
 int32_t share_of_sales(Game& g, int32_t company) {
     float sales[kCompanies] = {};
     for (int32_t c = 0; c < kCompanies; ++c) if (Company* const other = g.company_or_none(c)) sales[c] = float(other->income(-1, -1, -1));

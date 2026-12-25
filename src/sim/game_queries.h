@@ -10,6 +10,7 @@ struct Company;
 struct Game;
 struct List;
 struct Restaurant;
+struct Score;
 struct Stock;
 struct Warehouse;
 struct FurnitureType;
@@ -36,6 +37,8 @@ double accepted_price(City&, int32_t kind);             // by guests with the in
 double empty_stock(Game&, Stock&, Company&);            // returns what it was worth, with the ingredients of the menu
 int32_t share_of_sales(Game&, int32_t company);         // percent
 bool has_rival_in_contest(Game&);
+void count_best_scores(Game&, Ptr<Score> (&best)[6]);   // company_best.cpp. New objects, for every company that there is
+int32_t start_money(int32_t difficulty);
 // Where the user has criminals: they can attack. The buildings of a company are numbered: restaurants, from 20 its warehouses, 40 the headquarters.
 int32_t count_attack_targets(Game&, int32_t& first_place, int32_t& first_company);
 bool is_attack_target(Game&, int32_t place, int32_t company);

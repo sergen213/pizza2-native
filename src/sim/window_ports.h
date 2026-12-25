@@ -33,6 +33,8 @@ public:
     virtual int32_t& asked_letter() = 0;                                    // the letter that the open question is about, or -1
     virtual uint32_t restaurant_end_function() = 0;                         // leave_restaurant_window(), as gui::Window::end_function wants it
     virtual void show_inside(Restaurant&) = 0;
+    virtual uint32_t menu_failure_handler() = 0;                            // of the window without a game
+    virtual void follow(Person&) = 0;                                       // with the view
     virtual void visit(Building&, bool) = 0;                                // shows it on the map
     virtual void drag_map(gui::Window&, int32_t id, gui::Note, int32_t* mouse) = 0;
     enum class FurnitureTool : int32_t { Move, Sell, Look };

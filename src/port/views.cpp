@@ -8,6 +8,8 @@
 #include "sim/company.h"
 #include "sim/game.h"
 #include "sim/city.h"
+#include "sim/city_work_ports.h"
+#include "sim/clock.h"
 #include "sim/game_people.h"
 #include "sim/game_queries.h"
 #include "sim/game_windows.h"
@@ -15,6 +17,7 @@
 #include "sim/map.h"
 #include "sim/messages.h"
 #include "sim/restaurant.h"
+#include "sim/settings.h"
 #include "sim/sound.h"
 #include "sim/texts.h"
 #include "sim/window_ports.h"
@@ -132,6 +135,8 @@ struct Ports final : WindowPorts {
     int32_t& asked_letter() override { return ref<int32_t>(0x567da0); }
     uint32_t restaurant_end_function() override { return kRestaurantEnds; }
     void show_inside(Restaurant& r) override { thiscall(0x488de0, at(&game()), {at(&r)}); }
+    uint32_t menu_failure_handler() override { return 0x4c63f0; }
+    void follow(Person& p) override { thiscall(0x508070, at(&p)); }
     void visit(Building& b, bool v) override { call(0x4a9320, {at(&b), v}); }
     void drag_map(gui::Window& w, int32_t id, gui::Note n, int32_t* mouse) override { thiscall(0x4894d0, at(&game()), {at(&w), uint32_t(id), uint32_t(n), at(mouse)}); }
     FurnitureTool furniture_tool() override { return FurnitureTool(ref<int32_t>(0x56adec)); }
@@ -169,6 +174,15 @@ const std::vector<Replacement>& functions() {
         method<choose_town>(0x4835c0, "choose town", {0x51, 0x56, 0x8b, 0xf1, 0x8b}),
         method<open_letter>(0x48b9b0, "open letter", {0x8b, 0x44, 0x24, 0x04, 0x53}),
         method<show_or_hide_tutorial>(0x48cae0, "show or hide tutorial", {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
+        method<show_failure>(0x48d420, "show failure", {0x51, 0x56, 0x8b, 0xf1, 0x8b}),
+        {0x48d4c0, "show failure in the menu", {0x51, 0x8d, 0x44, 0x24, 0x00}, [](Call& c) { show_failure_in_menu(ptr<char>(c.args[0]), ptr<char>(c.args[1])); }, 8, true},
+        // Looking for a name
+        method<ask_for_person>(0x48bae0, "ask for a person", {0x83, 0xec, 0x40, 0x8b, 0xd1}),
+        method<search_person>(0x48bb70, "search person", {0x6a, 0xff, 0x68, 0xd6, 0x83}),
+        method<show_chosen_person>(0x48bda0, "show chosen person", {0x56, 0x8b, 0xf1, 0x6a, 0x00}),
+        method<show_person_or_his_place>(0x48bdd0, "show person or his place", {0x56, 0x57, 0x8b, 0x7c, 0x24}),
+        method<choose_place>(0x48a4c0, "choose place", {0x6a, 0xff, 0x68, 0xab, 0x83}),
+        method<become_company>(0x48c160, "become another company", {0x56, 0x57, 0x8b, 0x7c, 0x24}),
         // Pages
         method<close_page>(0x482880, "close page", {0x8d, 0x81, 0x64, 0x02, 0x00}),
         method<open_restaurant_page>(0x484270, "open page of restaurant", {0x51, 0x56, 0x57, 0x8b, 0xf9}),
@@ -245,6 +259,17 @@ const std::vector<Replacement>& functions() {
             c.r.eax = uint32_t(count_planned_visits(self(c), ref<Building>(c.args[0]), ref<int32_t[Person::kTimeZones][sim::kGuestGroups]>(c.args[1])));
         }, 8, true},
         method<share_of_visits>(0x48c920, "share of visits", {0x83, 0xec, 0x1c, 0x53, 0x8b}),
+        {0x48d530, "best scores", {0x51, 0x53, 0x55, 0x56, 0x8b}, [](Call& c) { count_best_scores(self(c), ref<sim::Ptr<Score>[kCompanies]>(c.args[0])); }, 4, true},
+        {0x48d3a0, "money at the start", {0xa1, 0x24, 0xbb, 0x57, 0x00}, [](Call& c) { c.r.eax = uint32_t(start_money(city_work_ports().settings().difficulty)); }, 0, true},
+        {0x489b10, "hours of the game", {0x8b, 0x81, 0x94, 0x00, 0x00}, [](Call& c) { c.r.eax = self(c).clock().total_hours; }, 0, true},
+        {0x48b3c0, "time of the day", {0x8b, 0x81, 0x94, 0x00, 0x00}, [](Call& c) {
+            ref<uint32_t>(c.args[0]) = self(c).clock().hour;
+            ref<uint32_t>(c.args[1]) = self(c).clock().shown_step * 5u;
+        }, 8, true},
+        {0x48b3f0, "quarter and year", {0x8b, 0x81, 0x94, 0x00, 0x00}, [](Call& c) {
+            ref<uint32_t>(c.args[0]) = self(c).clock().shown_quarter;
+            ref<uint32_t>(c.args[1]) = self(c).clock().year;
+        }, 8, true},
         // Messages
         {0x48c000, "message with tag", {0x8b, 0x44, 0x24, 0x04, 0x81}, [](Call& c) { c.r.eax = at(self(c).messages().with_tag(int32_t(c.args[0]))); }, 4, true},
         {0x48c020, "message with tag about building", {0x8b, 0x44, 0x24, 0x08, 0x8b}, [](Call& c) { c.r.eax = at(self(c).messages().with_tag(int32_t(c.args[0]), ptr<Building>(c.args[1]))); }, 8, true},

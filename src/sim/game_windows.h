@@ -37,6 +37,17 @@ void close_tutorial(Game&);
 void tutorial_to_front(Game&);
 void show_or_hide_tutorial(Game&, int32_t shown);
 
+void show_failure(Game&, const char* text, const char* title);   // of a mission; the game pauses
+void show_failure_in_menu(const char* text, const char* title);
+
+// ---- looking for a name (view_search.cpp)
+void ask_for_person(Game&);
+void search_person(Game&, char* part_of_name);          // turns it into capital letters
+void show_chosen_person(Game&);                         // from the list of those who were found
+void show_person_or_his_place(Game&, Person&);          // the jail for free criminals, the building of a supplier, or why there is no page
+void choose_place(Game&);
+void become_company(Game&, int32_t company);            // -1: the one that was chosen in the dialog. A tool of the authors
+
 // ---- pages (view_pages.cpp)
 enum View : int32_t { kTownView = 1, kHeadquartersView, kAdministrationView, kRestaurantView, kRecipeView, kStatisticsView, kOptionView };
 constexpr int32_t kSubjectPage = 10;                    // in the views of the town and of a restaurant: about what was clicked

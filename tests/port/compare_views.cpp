@@ -14,6 +14,7 @@
 #include "sim/player.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
+#include "sim/score.h"
 #include "sim/warehouse.h"
 #include "sim/texts.h"
 #include "sim/window_events.h"
@@ -494,6 +495,98 @@ TEST_F(RestaurantWindow, Mouse) {
         for (const gui::Note n : {gui::Note::GraphicLeftPress, gui::Note::GraphicLeftRelease, gui::Note::GraphicMove, gui::Note::GraphicRightPress, gui::Note::GraphicRightRelease}) tell(45, n, mouse);
         for (const gui::Note n : {gui::Note::WindowShow, gui::Note::WindowHide}) tell(-1, n, 0);
         for (int32_t id = 7000; id < 7012; ++id) if (id < 7000 + g.messages().all().count) for (const gui::Note n : {gui::Note::Button, gui::Note::RightButtonUp, gui::Note::EndRightClick}) tell(id, n, 0);
+    });
+}
+
+TEST_F(ViewPages, Search) {
+    start(kSaves[0]);
+    on_guest([] {
+        replace(0x4a9320, record_arguments<2>, 0);
+        replace(0x508070, [](guest::Call& c) { record(c.r.ecx); }, 0);  // moves the view of the map
+    });
+    same("names", [] {
+        sim::Game& g = sim::game();
+        method(0x48bae0);
+        record_state(g.dialog().get());
+        method(0x482890);
+        for (const char* name : {"a", "Mill", "xyzzy", "berg", ""}) {
+            const guest::addr typed = words(name);
+            method(0x48bb70, typed);
+            record(uint32_t(g.dialog_list() ? g.dialog_list()->count : -1));
+            for (int32_t i = 0; g.dialog_list() && i < g.dialog_list()->count; ++i) record(g.dialog_list()->at<sim::ListEntry>(i)->value);
+            record_state(g.dialog().get());
+            method(0x482890);
+        }
+        method(0x48bb70, words(g.person(40)->name()));          // perhaps the only one
+        record(to_guest(g.shown_person().get()));
+        method(0x482890);
+    });
+    same("people and places", [] {
+        sim::Game& g = sim::game();
+        std::set<sim::Role> seen;
+        for (int32_t i = 0; i < g.people().count; ++i) {
+            sim::Person& p = *g.person(i);
+            if (p.is_outside() || !seen.insert(p.role()).second) continue;
+            for (const int32_t condition : {0, 1}) {
+                p.condition() = condition;
+                g.view() = 1;
+                g.dialog_value() = i;
+                method(0x48bda0);
+                record(uint32_t(g.subject()));
+                record(to_guest(g.shown_person().get()));
+                record_state(g.page().get());
+                method(0x482890);
+            }
+        }
+        record(uint32_t(seen.size()));
+        for (const int32_t view : {4, 1}) {
+            g.view() = view;
+            method(0x48a4c0);
+            for (int32_t i = 0; g.dialog_list() && i < g.dialog_list()->count; ++i) record(g.dialog_list()->at<sim::ListEntry>(i)->place);
+            record_state(g.dialog().get());
+            method(0x482890);
+        }
+        g.dialog_value() = 1;
+        for (const int32_t company : {0, -1, 1, 5}) {
+            method(0x48c160, company);
+            record(uint32_t(g.own_company()));
+            record(uint32_t(g.user()));
+            record(uint32_t(g.next_view()));
+        }
+    });
+    same("failures", [] {
+        sim::Game& g = sim::game();
+        for (int turn = 0; turn < 2; ++turn) method(0x48d420, words("What happened"), words("Title"));
+        record_state(g.dialog().get());
+        method(0x482890);
+        method(0x48d4c0, words("What happened"), words("Title"));
+        record(uint32_t(guest::ref<gui::MenuSystem>(menu).count));
+    });
+}
+TEST_F(ViewCompare, BestScores) {
+    start(kSaves[0]);
+    same("scores", [] {
+        sim::Game& g = sim::game();
+        const guest::addr best = guest::alloc(32);
+        std::mt19937 random(11);
+        for (int turn = 0; turn < 12; ++turn) {
+            for (uint32_t c = 0; c < 6; ++c) guest::ref<guest::addr>(best + 4 * c) = 0;
+            method(0x48d530, best);
+            for (uint32_t c = 0; c < 6; ++c) if (const guest::addr s = guest::ref<guest::addr>(best + 4 * c)) for (uint32_t i = 0; i < 0x1a0; i += 4) record(guest::ref<uint32_t>(s + i));
+            for (int32_t c = 0; c < sim::kCompanies; ++c) if (sim::Company* const company = g.company_or_none(c)) for (int32_t i = 0; i < company->scores().count; ++i)
+                for (uint32_t k = 0; k < 0x1a0; k += 4) guest::ref<int32_t>(to_guest(company->scores().at<void>(i)) + k) = int32_t(random() % 40'000) - (turn % 3 ? 0 : 20'000);
+        }
+        record(guest::call(0x48d3a0));
+        for (int32_t d = 0; d < 12; ++d) {
+            guest::ref<int32_t>(0x57bb24) = d;
+            record(guest::call(0x48d3a0));
+        }
+        record(method(0x489b10));
+        for (const guest::addr f : {0x48b3c0u, 0x48b3f0u}) {
+            method(f, best, best + 4);
+            record(guest::ref<uint32_t>(best));
+            record(guest::ref<uint32_t>(best + 4));
+        }
     });
 }
 
