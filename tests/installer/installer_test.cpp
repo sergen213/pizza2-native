@@ -148,7 +148,7 @@ TEST(InstallerOutput, ParsesProgress) {
 }
 
 // ---- inspection ----------------------------------------------------------------------------------------------
-// What is only in the program: read from it as long as it is there, and then from our copy.
+// What is only in the program: read from it once, and then from our copy.
 TEST_F(Installer, ContentOfTheProgramOutlivesIt) {
     const fs::path game = dir / "game", old = paths.data / "program-texts.ldf";
     std::string program(0x180000, '\0');
@@ -173,6 +173,9 @@ TEST_F(Installer, ContentOfTheProgramOutlivesIt) {
     EXPECT_TRUE(same());                                // and repairs the copy
     fs::remove(game / "FastFood2.EXE");
     EXPECT_TRUE(same());
+    put(game / "fastfood2.exe", "another program");
+    EXPECT_TRUE(same());                                // nobody looks at it any more
+    fs::remove(game / "fastfood2.exe");
     const std::string copy = get(paths.program_content());
     put(paths.program_content(), copy.substr(0, copy.size() - 1));
     EXPECT_FALSE(program_content(paths, game));         // cut off
