@@ -20,8 +20,8 @@ void change_places(Person& p) {
     Game& g = game();
     int group;
     do group = int(random().in_range(int(Role::Kid), uint32_t(Role::Tourist)));
-    while (group == p.group());
-    const bool followed = g.followed_person().get() == &p;
+    while (group == p.guest_group());
+    const bool followed = g.shown_person().get() == &p;
     p.hidden() = true;
     p.set_state(State::Gone);
     Building& station = *ports.random_building(g.own_city(), BuildingType::TrainStation);
@@ -29,7 +29,7 @@ void change_places(Person& p) {
     Person& next = ports.create_guest(city, group, int(random().in_range(0, 1)));
     next.appear_at(station, true);
     if (!followed) return;
-    g.followed_person() = &next;
+    g.shown_person() = &next;
     g.person_window_outdated() = true;
 }
 } // namespace
@@ -128,7 +128,7 @@ void step_outside(Person& p) {
     if (p.is(Role::Explosion)) return explosion(p);
     if (moving) {
         if (!p.is(Role::FlyerBoy)) return;
-        if (p.is(State::GoingToWork)) p.place() = p.motion();
+        if (p.is(State::GoingToWork)) p.goal() = p.motion();
         else if (p.is(State::Pausing) && counts_to_zero(p)) {
             p.stop_motion();
             p.walk_about();
@@ -155,7 +155,7 @@ void step_outside(Person& p) {
         if (!p.is(State::GoingToWork)) break;
         p.counter() = 3;
         p.set_state(State::Pausing);
-        return p.start_motion(p.place() + 0x10);
+        return p.start_motion(p.goal() + 0x10);
     default: break;
     }
     if (changes) return change_role(p);

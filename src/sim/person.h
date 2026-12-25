@@ -27,7 +27,7 @@ enum class State : int32_t {
     Walking = 3, AtBuilding = 4,
     Deciding = 5, GoingToExit = 6, AtExit = 7, GoingToWork = 8, LeavingTable = 9,
     Working = 0x0a,
-    WaitingForPizza = 0x0b, GoingToGuest = 0x0c, WaitingForWaiter = 0x0d, Cooking = 0x0e, Serving = 0x0f, PuttingDown = 0x10, Eating = 0x11,
+    WaitingForPizza = 0x0b, GoingToGuest = 0x0c, WaitingForWaiter = 0x0d, Baking = 0x0e, Serving = 0x0f, PuttingDown = 0x10, Eating = 0x11,
     Harassing = 0x12, AfraidOfGangsters = 0x13, FoundNothing = 0x14, ClosingSoon = 0x15, PlacingBomb = 0x16, Sabotaging = 0x17,
     Arrived = 0x18, Gnawing = 0x19, WaitingForCourier = 0x1a, EatingFurniture = 0x1b, Inspecting = 0x1c, LeavingBuilding = 0x1d,
     AwardingStar = 0x1e, DeadVermin = 0x1f, Spraying = 0x20, LookingForVermin = 0x21, DoneSpraying = 0x22, Sprayed = 0x23, Fleeing = 0x24,
@@ -40,7 +40,7 @@ enum class State : int32_t {
 
 // Why somebody visits a place.
 enum class Job : int32_t {
-    None = -1, Harass = 1, PlantBomb = 2, HuntVermin = 2, ReleaseRats = 3, FetchStock = 4, BlowUpHeadquarters = 5, Fight = 6, ReleaseCockroaches = 7,
+    None = -1, Harass = 1, PlantBomb = 2, HuntVermin = 2, ReleaseRats = 3, FillStock = 4, BlowUpHeadquarters = 5, Fight = 6, ReleaseCockroaches = 7,
     DeliverPizza = 8, ReleaseWoodworms = 9, EatFurniture = 0x0a, Wander = 0x0b, Inspect = 0x0c, PlantStinkBomb = 0x0d, Abduct = 0x0e,
     SmashFurniture = 0x0f, FrightenGuests = 0x10, PlantFireBomb = 0x11, Protect = 0x12, LeaveCity = 0x13, RaidGangsters = 0x16, RaidAll = 0x17,
     DeliverStock = 0x18, RaidStockroom = 0x1b, WaitForGang = 0x19, WaitForAnybody = 0x1a, BeatUp = 0x1c, BlowUpWarehouse = 0x1d,
@@ -82,9 +82,9 @@ struct Person : Object {
     char* name() { return &field<char>(0x04); }
     int32_t& look() { return field<int32_t>(0x24); }            // the lowest bit is the sex
     int32_t& city() { return field<int32_t>(0x28); }
-    int32_t& demands() { return field<int32_t>(0x2c); }         // least attraction of a pizzeria, percent
+    int32_t& expected_rating() { return field<int32_t>(0x2c); }         // least attraction of a pizzeria, percent
     Role& role() { return field<Role>(0x30); }
-    int32_t& group() { return field<int32_t>(0x34); }           // whose taste he has
+    int32_t& guest_group() { return field<int32_t>(0x34); }           // whose taste he has
     State& state() { return field<State>(0x38); }
     int32_t& time_zone() { return field<int32_t>(0x3c); }       // of the plan, -1 = none yet
     Bubble& bubble() { return field<Bubble>(0x40); }
@@ -98,11 +98,13 @@ struct Person : Object {
     int32_t& inside() { return field<int32_t>(0x74); }          // a restaurant
     Role& next_role() { return field<Role>(0x78); }       // 0 = stays
     static constexpr Role kSameRole{};
+    int32_t& until_slot() { return field<int32_t>(0x7c); }      // staff: when the shift ends or the way home begins, or kNoSlot
+    static constexpr int32_t kNoSlot = 0xff;
     uint8_t& off_duty() { return field<uint8_t>(0x80); }
     uint8_t& sent_away() { return field<uint8_t>(0x81); }
     int32_t& facing() { return field<int32_t>(0x84); }          // guests: direction of the chair
     int32_t& alarm() { return field<int32_t>(0x84); }           // guards and policemen: importance of the target, -1 = none
-    int32_t& place() { return field<int32_t>(0x88); }           // tile, direction or place in the store room, as the job needs
+    int32_t& goal() { return field<int32_t>(0x88); }           // tile, direction or place in the store room, as the job needs
     int32_t& target() { return field<int32_t>(0x8c); }          // piece of furniture, person or company
     Errand& errand() { return field<Errand>(0x90); }
     int32_t& pause() { return field<int32_t>(0x94); }           // steps, -1 = none
@@ -125,7 +127,7 @@ struct Person : Object {
     uint8_t& hidden() { return field<uint8_t>(0x104); }         // in a building
     Condition& condition() { return field<Condition>(0x108); }
     int32_t& partner() { return field<int32_t>(0x10c); }        // id of the other person. Officials: office. Policemen: weapon
-    int32_t& company() { return field<int32_t>(0x110); }        // gangsters, -1 = none
+    int32_t& hired_by() { return field<int32_t>(0x110); }        // gangsters, -1 = none
     List& orders() { return field<List>(0x114); }               // ids of guests
     List& seen() { return field<List>(0x130); }                 // pizzerias passed since the search began
     int32_t& visits(int company) { return field<int32_t>(0x14c + size_t(company) * 4); }
@@ -139,6 +141,7 @@ struct Person : Object {
     bool is_vermin() { return is(Role::Rat) || is(Role::Cockroach) || is(Role::Woodworm); }
     bool is_fighter() { return is(Role::Policeman) || is(Role::Guard) || is(Role::Gangster) || is(Role::Thug); }
     bool is_dead() { return is(State::Dying) || is(State::Gone); }
+    bool is_man() { return !look(); }
     bool fears_gangsters();
 
     void set_state(State);                                      // Gone and DeadVermin also remove the figure

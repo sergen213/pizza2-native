@@ -73,6 +73,8 @@ uint32_t test_time() { return g_now; }
 // Known to differ and without meaning.
 constexpr addr kNeverRead = 0x57c610;     // the original counts strokes in fights here; nothing reads it
 constexpr addr kMovementScratch = 0x580a58; // time of the last movement; only the moving function itself reads it
+// How often these locks were taken: to rate a menu the original asks for every price twice, and makes and deletes lists each time.
+constexpr addr kListLockCount = 0x579b04, kHeapLockCount = 0x585798;
 constexpr addr kPlanScratch = 0x580ac8;   // the eight places of a day plan while it is made
 
 // What is heard depends on how far the last sounds have been played, and that on the real time. In the copies the sound functions
@@ -97,7 +99,7 @@ void mute_all() {
 }
 CompareOptions options() {
     CompareOptions o;
-    o.ignore = {{kNeverRead, 4}, {kPlanScratch, 8}, {kMovementScratch, 8}};
+    o.ignore = {{kNeverRead, 4}, {kPlanScratch, 8}, {kMovementScratch, 8}, {kListLockCount, 8}, {kHeapLockCount, 8}};
     o.timeout_ms = number("LIMIT", 60'000);
     return o;
 }
@@ -110,7 +112,7 @@ protected:
         if (IsSkipped() || HasFatalFailure()) return;
         read_blocks();
         // People use the native maps, buildings, employees and recipes, so these belong to the native copy.
-        people = new Installed([] { port::install_map(); port::install_recipes(); port::install_people(); });
+        people = new Installed([] { port::install_map(); port::install_recipes(); port::install_restaurant(); port::install_people(); });
     }
     void TearDown() override {
         write_coverage();
@@ -325,12 +327,12 @@ private:
         case 0: thiscall(0x4d4120, at(e), {uint32_t(roll(0, 40))}); break;
         case 1: thiscall(0x4d4150, at(e), {uint32_t(roll(1, 40))}); break;
         case 2: p.sent_away() = true; break;
-        default: r.kitchen_stopped() = roll(0, 1); break;
+        default: r.sold_out_told() = roll(0, 1); break;
         }
     }
     void store(Restaurant& r) {
-        for (int i = 0; i < r.store().count; ++i) if (Stock* const s = r.stock(i); s && roll(0, 1)) s->grams = 0;
-        if (!roll(0, 3)) r.closed() = !r.closed();
+        for (int i = 0; i < r.stocks().count; ++i) if (Stock* const s = r.stock(i); s && roll(0, 1)) s->grams = 0;
+        if (!roll(0, 3)) r.pending_change() = !r.pending_change();
     }
     void fighters() {
         for (int i = 0; i < g_.people().count; ++i)

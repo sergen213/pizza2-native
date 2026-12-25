@@ -52,19 +52,19 @@ bool start_work_somewhere(Person& p, bool staff_areas = false) {
 }
 
 // ---- guests ------------------------------------------------------------------------------------------------------------
-// Reserves a chair. place() becomes its tile, target() the one in front of it, where one sits down and gets up.
+// Reserves a chair. goal() becomes its tile, target() the one in front of it, where one sits down and gets up.
 Node* find_chair(Person& p) {
     auto& ports = people_ports();
     Restaurant* const r = game().restaurant_in(*p.pizzeria());
     if (!r) return nullptr;
     int32_t free_chairs;
-    Furniture* const chair = ports.reserve_chair(*r, p, free_chairs);
+    Furniture* const chair = r->find_free_chair(&p, true, &free_chairs);
     if (!chair) return nullptr;
     Map& map = *p.map();
     const int x = chair->column(), y = chair->row();
     Cell* t = map.cell(x, y);
     p.facing() = ports.chair_direction(t->state->object.sprite, *chair);
-    p.place() = t->state->number;
+    p.goal() = t->state->number;
     switch (p.facing()) {
     case 0: t = map.cell(x + 3, y); break;
     case 1: t = map.cell(x, y - 3); break;
@@ -79,26 +79,26 @@ void give_back_chair(Person& p) {
     Restaurant* const r = game().restaurant_in(*p.pizzeria());
     if (!r) return;
     const int width = p.map()->columns();
-    Furniture* const chair = people_ports().furniture_on(*r, p.place() % width, p.place() / width);
+    Furniture* const chair = r->furniture_at(p.goal() % width, p.goal() / width);
     if (chair && chair->taken_by() == p.id()) chair->taken_by() = 0;
 }
 void enter_as_guest(Person& p, Restaurant& r) {
     auto& ports = people_ports();
-    ports.count_arrival(r, p.group());
+    r.guest_came(p.guest_group());
     if (p.fears_gangsters() && ports.count_people(Job::Harass, Role::Punk, r.building().get(), -1)) return look_around(p, AfraidOfGangsters);
-    if (!ports.is_open_in(r, 60)) {
+    if (!r.is_open(60)) {
         look_around(p, State::ClosingSoon);
-        ++r.turned_away();
+        ++r.report().closed;
         return;
     }
-    if (!ports.is_warm_enough_for(r, p.group())) {
+    if (!r.is_warm_enough(p.guest_group())) {
         look_around(p, State::TooCold);
-        ++r.turned_away();
+        ++r.report().closed;
         return;
     }
     Node* const n = find_chair(p);
     if (!n) {
-        ++r.no_chair();
+        ++r.report().no_seat;
         return look_around(p, FoundNothing);
     }
     if (!p.start_work_at(n)) return;
@@ -124,14 +124,14 @@ void guest(Person& p, Restaurant& r) {
     case GoingToWork: { // sits down
         if (p.leave_if_told()) return;
         const int32_t sit = p.facing() + 0x10;
-        p.place_at(map.middle(*map.cell(p.place())));
+        p.place_at(map.middle(*map.cell(p.goal())));
         p.start_motion(sit);
         p.set_bubble(Bubble::WantsWaiter);
         ports.start_countdown(p, Countdown::ForWaiter);
         return p.set_state(WaitingForWaiter);
     }
     case LeavingTable: {
-        ports.forget_sale(r, p);
+        r.remove_served(p);
         constexpr int32_t kAway[4] = {2, 3, 0, 1};
         const int32_t stand = kAway[p.facing()] + 8;
         p.place_at(map.middle(*map.cell(p.target())));
@@ -150,7 +150,7 @@ void guest(Person& p, Restaurant& r) {
 // ---- cook ---------------------------------------------------------------------------------------------------------------
 double working_speed(Person& p, Restaurant& r) {
     const double speed = file_of(p).speed();
-    return people_ports().staff_factor(r) * speed;
+    return r.speed_factor() * speed;
 }
 bool go_to_work_place(Person& p, Restaurant& r) {
     const int32_t tile = *p.map()->random_kitchen_cell(r);
@@ -162,38 +162,37 @@ bool go_to_work_place(Person& p, Restaurant& r) {
     p.set_speed(working_speed(p, r));
     if (p.is(Role::Waiter)) p.counter() = (file_of(p).ability() >> 4) + 1; // orders at a time
     if (!p.start_work_at(n)) return false;
-    p.place() = tile;
+    p.goal() = tile;
     return true;
 }
 void cook_next(Person& p, Restaurant& r) {
     auto& ports = people_ports();
-    if (r.to_cook().count < 1) {
-        ++r.idle_cooks();
+    if (r.orders().count < 1) {
+        ++r.report().idle[int(Profession::Cook)];
         return;
     }
-    Person* const guest = person(int32_t(r.to_cook().find(0)));
+    Person* const guest = person(int32_t(r.orders().find(0)));
     if (guest && ((guest->map() == r.map() && guest->is(WaitingForPizza)) || guest->is(WaitingForCourier))) {
-        if (r.kitchen_stopped()) return;
+        if (r.sold_out_told()) return;
         const int amount = order_pizza(*guest, *r.building());
         if (!amount) {
             p.set_bubble(Bubble::NoIngredients);
             ports.start_countdown(p, Countdown::ShowComplaint);
-            r.kitchen_stopped() = true;
+            r.sold_out_told() = true;
             return;
         }
-        p.pause_for(ports.cooking_time(r, file_of(p), amount));
-        p.set_state(State::Cooking);
+        p.pause_for(r.baking_time(&file_of(p), amount));
+        p.set_state(State::Baking);
         ports.play(r, Sound::Cooking);
         p.partner() = guest->id();
         p.start_motion(0x0a);
         p.set_bubble(Bubble::None);
     }
-    r.to_cook().remove(0);
+    r.orders().remove(0);
 }
 constexpr int32_t kCookWaits = 0x12;
 void cook(Person& p, Restaurant& r) {
-    auto& ports = people_ports();
-    ++r.cook_time();
+    ++r.report().present[int(Profession::Cook)];
     if (!p.is_moving()) switch (p.state()) {
     case Deciding: go_to_work_place(p, r); return;
     case GoingToExit: return go_to_exit(p);
@@ -211,12 +210,12 @@ void cook(Person& p, Restaurant& r) {
     case Working:
         if (!p.leave_if_told()) cook_next(p, r);
         return;
-    case State::Cooking: {
+    case State::Baking: {
         if (!p.pause_over()) return;
         p.end_pause();
         Person& guest = *person(p.partner());
-        if (guest.is(WaitingForPizza)) ports.order_to_serve(r, guest);
-        else if (guest.is(WaitingForCourier)) ports.order_to_deliver(r, guest);
+        if (guest.is(WaitingForPizza)) r.add_meal(guest);
+        else if (guest.is(WaitingForCourier)) r.add_delivery(guest);
         p.start_motion(kCookWaits);
         return p.set_state(Working);
     }
@@ -236,7 +235,7 @@ void attend(Person& waiter, Person& guest) {
     waiter.partner() = guest.id();
 }
 bool take_order(Person& p, Restaurant& r) {
-    Person* const guest = people_ports().waiting_guest(r, p);
+    Person* const guest = r.nearest_waiting_guest(p);
     if (!guest || !(guest->map() == p.map())) return false;
     guest->set_state(WaitingForPizza);
     p.set_state(GoingToGuest);
@@ -266,7 +265,7 @@ void take_order_or_wait(Person& p, Restaurant& r) {
     const int32_t tile = *p.map()->random_kitchen_cell(r);
     Node* const n = footpath_at(*p.map(), tile);
     if (!n) return;
-    p.place() = tile;
+    p.goal() = tile;
     p.set_state(GoingToWork);
     p.walk_to(n);
 }
@@ -277,7 +276,7 @@ void serve_or_wait(Person& p, Restaurant& r) {
 }
 void hand_over_plate(Person& p, Restaurant& r) {
     auto& ports = people_ports();
-    if (Order* const sale = ports.sale_to(r, p.partner())) ports.take_money(r, sale->booking(), sale->paid());
+    if (Order* const o = r.order_of(p.partner())) r.earn(o->sale.group, o->sale.revenue, kAll);
     Person& guest = *person(p.partner());
     guest.set_bubble(Bubble::None);
     guest.set_state(Eating);
@@ -298,7 +297,7 @@ void hand_over_plate(Person& p, Restaurant& r) {
 }
 void waiter(Person& p, Restaurant& r) {
     auto& ports = people_ports();
-    ++r.waiter_time();
+    ++r.report().present[int(Profession::Waiter)];
     if (!p.is_moving()) switch (p.state()) {
     case Deciding: go_to_work_place(p, r); return;
     case GoingToExit: return go_to_exit(p);
@@ -334,11 +333,11 @@ void waiter(Person& p, Restaurant& r) {
     case GoingToWork: p.leave_if_told(); return;
     case Working: {
         if (p.leave_if_told()) return;
-        for (int n = std::min(r.to_serve().count, p.counter()); n > 0; --n) {
-            if (Person* const guest = person(int32_t(r.to_serve().find(0)))) p.orders().add(uint32_t(guest->id()));
-            r.to_serve().remove(0);
+        for (int n = std::min(r.meals().count, p.counter()); n > 0; --n) {
+            if (Person* const guest = person(int32_t(r.meals().find(0)))) p.orders().add(uint32_t(guest->id()));
+            r.meals().remove(0);
         }
-        if (!serve_next(p, r) && !take_order(p, r)) ++r.idle_waiters();
+        if (!serve_next(p, r) && !take_order(p, r)) ++r.report().idle[int(Profession::Waiter)];
         return;
     }
     case GoingToGuest: {
@@ -368,7 +367,6 @@ void waiter(Person& p, Restaurant& r) {
 // ---- errand boy -----------------------------------------------------------------------------------------------------------
 // Somebody at home on the phone for whom the food of this restaurant is good enough.
 Person* nearest_caller(Person& p, Restaurant& r) {
-    auto& ports = people_ports();
     Map& city = *game().own_city().map();
     Node& here = *footpath(city, p.building()->door());
     List& buildings = *game().cities().at<City>(p.city())->phoning_buildings();
@@ -380,7 +378,7 @@ Person* nearest_caller(Person& p, Restaurant& r) {
         Node& there = *footpath(city, b->door());
         for (int k = 0; k < b->visitors().count; ++k) {
             Person* const v = visitor(*b, k);
-            if (!v || !v->is(WaitingForCourier) || ports.food(r, v->group()) < v->demands()) continue;
+            if (!v || !v->is(WaitingForCourier) || r.menu_rating(v->guest_group()) < v->expected_rating()) continue;
             if (const int d = city.step_cost(here, there); d < shortest) { shortest = d; nearest = v; }
         }
     }
@@ -391,9 +389,9 @@ constexpr int32_t kErrandBoyWaits = 0x0a;
 void find_place_for_errand_boy(Person& p, Restaurant& r) {
     auto& ports = people_ports();
     Map& map = *p.map();
-    if (p.job() == Job::FetchStock) {
-        if (Stock* const s = r.stock(p.place()); s && s->grams > 0) {
-            Node* const n = ports.node_before(r, *s);
+    if (p.job() == Job::FillStock) {
+        if (Stock* const s = r.stock(p.goal()); s && s->grams > 0) {
+            Node* const n = r.beside_stock(s);
             if (!n) return;
             p.set_speed(working_speed(p, r));
             p.start_work_at(n);
@@ -408,7 +406,7 @@ void find_place_for_errand_boy(Person& p, Restaurant& r) {
 }
 void put_down_stock(Person& p, Restaurant& r) {
     auto& ports = people_ports();
-    const int32_t place = p.place();
+    const int32_t place = p.goal();
     Stock* const s = r.stock(place);
     p.set_gait(0);
     const bool full = s && s->grams > 0;
@@ -416,19 +414,18 @@ void put_down_stock(Person& p, Restaurant& r) {
     p.set_state(Working);
     p.pause_for(15);
     if (full) {
-        ports.unpack(r, place);
+        r.deliver(place);
         ports.play(r, Sound::StockDelivered);
     }
     p.set_job(Job::None);
 }
 void wait_for_errand(Person& p, Restaurant& r) {
-    auto& ports = people_ports();
     const Duty duty = file_of(p).duty();
     if (duty == Duty::AnswerPhone) {
-        if (r.to_deliver().count > 0) {
+        if (r.deliveries().count > 0) {
             p.orders().clear();
-            Person* const guest = person(int32_t(r.to_deliver().find(0)));
-            r.to_deliver().remove(0);
+            Person* const guest = person(int32_t(r.deliveries().find(0)));
+            r.deliveries().remove(0);
             if (guest && guest->is(WaitingForCourier)) {
                 p.set_state(GoingToExit);
                 p.set_job(Job::DeliverPizza);
@@ -448,17 +445,16 @@ void wait_for_errand(Person& p, Restaurant& r) {
                 }
     }
     if (duty == Duty::FetchStock)
-        if (const int place = ports.empty_stock_place(r); place != -1) {
-            p.place() = place;
-            p.set_job(Job::FetchStock);
+        if (const int place = r.choose_empty_stock(); place != -1) {
+            p.goal() = place;
+            p.set_job(Job::FillStock);
             return finish(p, GoingToExit);
         }
-    ++r.idle_errand_boys();
+    ++r.report().idle[int(Profession::ErrandBoy)];
     if (p.pause_over()) finish(p, Deciding);
 }
 void errand_boy(Person& p, Restaurant& r) {
-    auto& ports = people_ports();
-    ++r.errand_boy_time();
+    ++r.report().present[int(Profession::ErrandBoy)];
     if (!p.is_moving()) switch (p.state()) {
     case Deciding: return find_place_for_errand_boy(p, r);
     case GoingToExit:
@@ -466,7 +462,7 @@ void errand_boy(Person& p, Restaurant& r) {
         return p.set_state(AtExit);
     case AtExit: return p.leave_restaurant();
     case GoingToWork:
-        if (p.job() == Job::FetchStock) return put_down_stock(p, r);
+        if (p.job() == Job::FillStock) return put_down_stock(p, r);
         p.start_motion(kErrandBoyWaits);
         p.set_state(Working);
         return p.pause_for(15);
@@ -475,13 +471,13 @@ void errand_boy(Person& p, Restaurant& r) {
         p.start_motion(kErrandBoyWaits);
         p.set_state(Working);
         for (int i = 0; i < p.orders().count; ++i)
-            if (Person& guest = *person(int32_t(p.orders().find(i))); guest.is(WaitingForCourier)) ports.order_to_cook(r, guest);
+            if (Person& guest = *person(int32_t(p.orders().find(i))); guest.is(WaitingForCourier)) r.add_order(guest);
         return;
     default: return p.halt_and_leave();
     }
     switch (p.state()) {
     case GoingToWork: // only a fight makes him turn round
-        if (ports.count_attackers(r) > 0) p.leave_if_told();
+        if (r.count_attackers() > 0) p.leave_if_told();
         return;
     case Working:
         if (!p.leave_if_told()) wait_for_errand(p, r);
@@ -497,12 +493,13 @@ void errand_boy(Person& p, Restaurant& r) {
 // ---- cleaner, manager, officials, mayor ----------------------------------------------------------------------------------------
 void cleaner(Person& p, Restaurant& r) {
     auto& ports = people_ports();
-    const auto wipe = [&] { if (Object* const dirt = ports.dirt_on(r, p.target())) ports.remove_dirt(r, *dirt); };
+    const auto wipe = [&] { if (Furniture* const dirt = r.litter_on(p.target())) r.remove_litter(dirt); };
     if (!p.is_moving()) switch (p.state()) {
     case Deciding: {
-        int32_t tile = 0, direction = 0;
-        while (Node* const n = ports.next_dirt(r, p.node(), tile, direction)) {
-            p.place() = direction + 0x10;
+        int32_t tile = 0;
+        uint32_t direction = 0;
+        while (Node* const n = r.nearest_litter(*p.node(), &tile, &direction)) {
+            p.goal() = int32_t(direction) + 0x10;
             p.target() = tile;
             if (p.start_work_at(n)) {
                 p.sent_away() = false;
@@ -525,7 +522,7 @@ void cleaner(Person& p, Restaurant& r) {
         game().people_left() = true;
         return;
     case GoingToWork: {
-        const int32_t motion = p.place();
+        const int32_t motion = p.goal();
         p.set_state(State::Cleaning);
         p.pause_for(6);
         p.start_motion(motion);
@@ -552,14 +549,14 @@ void visitor_of_rank(Person& p, Restaurant& r) {
         p.set_job(Job::None);
         if (official) {
             p.condition() = Condition::None;
-            r.official_expected(p.partner()) = false;
+            r.official_expected()[p.partner()] = false;
         }
         p.leave_restaurant();
         ++game().own_city().events()[0][r.company()];
         if (manager) p.end_shift(&r);
         return;
     case GoingToWork: {
-        const int32_t look = p.place() + 0x10;
+        const int32_t look = p.goal() + 0x10;
         if (official) ports.hold_inspection(*game().cities().at<City>(p.city()), p.partner(), r, p.condition(), p.target());
         return mayor ? do_for(p, 5, 9, Inspecting) : do_for(p, 12, look, Inspecting);
     }
@@ -572,14 +569,14 @@ void visitor_of_rank(Person& p, Restaurant& r) {
     switch (p.state()) {
     case Deciding: p.leave_if_told(); return;
     case GoingToWork:
-        if (!p.leave_if_told()) p.place() = p.motion();
+        if (!p.leave_if_told()) p.goal() = p.motion();
         return;
     case Inspecting:
         if (p.leave_if_told() || !p.pause_over()) return;
         p.end_pause();
         p.stop_motion();
         if (!mayor) return p.set_state(--p.counter() == 0 && official ? GoingToExit : Deciding);
-        if (ports.award_star(r)) {
+        if (r.update_stars()) {
             p.set_state(AwardingStar);
             p.start_motion(0x19);
         } else p.set_state(GoingToExit);
@@ -606,7 +603,7 @@ void be_led_away(Person& p, int32_t gait) {
     p.set_state(GoingToExit);
 }
 void raise_hands(Person& p, int32_t motions) {
-    p.start_motion(p.place() + motions);
+    p.start_motion(p.goal() + motions);
     p.pause_for(1);
     p.set_state(BeingSearched);
 }
@@ -626,7 +623,7 @@ void punk(Person& p, Restaurant& r) {
     }
     case GoingToExit: return go_to_exit(p);
     case AtExit:
-        p.company() = -1;
+        p.hired_by() = -1;
         p.set_job(Job::None);
         return p.leave_restaurant();
     case GoingToWork:
@@ -648,7 +645,7 @@ void punk(Person& p, Restaurant& r) {
         return p.halt_and_leave();
     case FoundNothing: return p.set_state(GoingToExit);
     case Caught: return raise_hands(p, kHandsUp);
-    case Surrendered: return p.start_motion(p.place() + kHandsUp);
+    case Surrendered: return p.start_motion(p.goal() + kHandsUp);
     default: return p.halt_and_leave();
     }
     switch (p.state()) {
@@ -671,7 +668,7 @@ void open_parcel(Person& p, Restaurant& r) {
     p.set_gait(0);
     p.set_state(GoingToExit);
     p.set_bubble(Bubble::None);
-    const bool own_courier = p.company() == g.own_company();
+    const bool own_courier = p.hired_by() == g.own_company();
     const auto leave_here = [&](Role what) { return &ports.create_object(g.own_city(), what, r); };
     Person* thing = nullptr;
     switch (p.job()) {
@@ -692,7 +689,7 @@ void open_parcel(Person& p, Restaurant& r) {
     case Job::PlantStinkBomb: thing = leave_here(Role::SmellBomb); break;
     case Job::PlantFireBomb:
         thing = leave_here(Role::FireBomb);
-        ++g.company_or_none(p.company())->attacks();
+        ++g.company_or_none(p.hired_by())->attacks();
         if (own_courier) {
             constexpr int kPlantFireBombs = 18;
             ports.goal_progress(kPlantFireBombs);
@@ -728,7 +725,7 @@ void courier(Person& p, Restaurant& r) {
         return p.pause_for(2);
     case FoundNothing: return p.set_state(GoingToExit);
     case Caught: return raise_hands(p, kHandsUp);
-    case Surrendered: return p.start_motion(p.place() + kHandsUp);
+    case Surrendered: return p.start_motion(p.goal() + kHandsUp);
     default: return p.halt_and_leave();
     }
     switch (p.state()) {
@@ -765,10 +762,10 @@ void bomb(Person& p, Restaurant& r) {
         if (stink_bomb) return;
         p.counter() = game().hours_played();
         constexpr int kFire = 7;
-        if (p.is(Role::FireBomb)) ports.send_all_out(r, kFire);
+        if (p.is(Role::FireBomb)) r.request_change(kFire);
     } else if (p.is(Exploding) && stink_bomb) {
         if (Person* const punk = person(p.partner())) {
-            ports.stink_bomb_went_off(r);
+            r.add_victim();
             punk->stop_motion();
             punk->set_state(GoingToExit);
             punk->set_job(Job::None);
@@ -848,7 +845,7 @@ void rat_or_cockroach(Person& p, Restaurant& r) {
     if (!moving) switch (p.state()) {
     case GoingToWork: {
         const bool rat = p.is(Role::Rat);
-        const int32_t gnaw = p.place() + (rat ? 0x10 : 8);
+        const int32_t gnaw = p.goal() + (rat ? 0x10 : 8);
         ports.play(r, rat ? Sound::Rat : Sound::Cockroach);
         p.set_state(Gnawing);
         p.pause_for(10);
@@ -860,7 +857,7 @@ void rat_or_cockroach(Person& p, Restaurant& r) {
     default: return;
     }
     switch (p.state()) {
-    case GoingToWork: p.place() = p.motion(); return;
+    case GoingToWork: p.goal() = p.motion(); return;
     case Gnawing:
         if (p.pause_over()) finish(p, Arrived);
         return;
@@ -875,14 +872,14 @@ constexpr int kBite = 5; // percent of the furniture's condition
 // False: there is nothing to eat.
 bool bite(Person& p, Restaurant& r, bool last) {
     auto& ports = people_ports();
-    Furniture* const f = ports.furniture_on(r, p.target());
+    Furniture* const f = r.furniture_on(p.target());
     if (!f || (!last && f->condition() <= 0)) return false;
     if (f->condition() > kBite) {
         f->set_condition(uint8_t(f->condition() - kBite));
         return true;
     }
     f->set_condition(0);
-    ports.chase_guests_from(r, *f);
+    r.lose_chair(*f);
     if (last) ports.play(r, (f->kind() == FurnitureType::kChair) ? Sound::SeatBreaks : Sound::ThingBreaks);
     f->break_down(r);
     return true;
@@ -897,11 +894,11 @@ void woodworm(Person& p, Restaurant& r) {
         if (p.job() != Job::EatFurniture) return;
         p.set_state(EatingFurniture);
         p.pause_for(20);
-        p.start_motion(p.place());
+        p.start_motion(p.goal());
         return ports.play(r, Sound::Gnawing);
     case Arrived:
         if (const auto s = ports.random_furniture_to_destroy(*p.map(), p, r); s.node) {
-            p.place() = kTurnTo[s.direction] + kStrikeThing;
+            p.goal() = kTurnTo[s.direction] + kStrikeThing;
             p.target() = s.tile;
             p.walk_to(s.node);
             p.set_state(GoingToWork);
@@ -925,7 +922,7 @@ void woodworm(Person& p, Restaurant& r) {
     }
 }
 void hunt(Person& p, Restaurant& r, bool begins) {
-    Person* const prey = people_ports().nearest_vermin(r, p);
+    Person* const prey = r.nearest_vermin(p);
     if (!prey) return begins ? p.set_state(GoingToExit) : void();
     p.target() = prey->id();
     int32_t direction = 0;
@@ -939,7 +936,7 @@ void exterminator(Person& p, Restaurant& r) {
     if (!p.is_moving()) switch (p.state()) {
     case Deciding:
         if (p.job() == Job::HuntVermin) {
-            if (ports.count_vermin(r) > 0) hunt(p, r, true);
+            if (r.count_vermin() > 0) hunt(p, r, true);
             else p.set_state(GoingToExit);
         } else if (!start_work_somewhere(p)) p.set_state(GoingToExit);
         return;
@@ -948,11 +945,11 @@ void exterminator(Person& p, Restaurant& r) {
         p.set_job(Job::None);
         return p.leave_restaurant();
     case GoingToWork:
-        p.start_motion(p.place() + 8);
+        p.start_motion(p.goal() + 8);
         p.set_state(LookingForVermin);
         return p.pause_for(1);
     case Spraying:
-        p.start_motion(p.place() + kSpray);
+        p.start_motion(p.goal() + kSpray);
         ports.play(r, Sound::Spraying);
         return spray_all_near(p);
     case DoneSpraying: return p.set_state(Deciding);
@@ -962,7 +959,7 @@ void exterminator(Person& p, Restaurant& r) {
     switch (p.state()) {
     case GoingToWork:
         if (p.leave_if_told()) return;
-        if (!ports.count_vermin(r)) {
+        if (!r.count_vermin()) {
             p.stop_motion();
             p.set_state(GoingToExit);
             if (&r == game().shown_restaurant().get()) {
@@ -971,9 +968,9 @@ void exterminator(Person& p, Restaurant& r) {
             }
             return;
         }
-        p.place() = p.motion();
+        p.goal() = p.motion();
         if (vermin_near(p, direction)) {
-            p.place() = direction;
+            p.goal() = direction;
             p.stop_walking();
             p.set_state(Spraying);
         } else if (p.job() == Job::HuntVermin) hunt(p, r, false);
@@ -981,15 +978,15 @@ void exterminator(Person& p, Restaurant& r) {
     case Spraying:
         if (!vermin_near(p, direction)) {
             p.set_state(DoneSpraying);
-            p.start_last_part(p.place() + kSpray);
-        } else if (p.place() != direction) {
-            p.place() = direction;
+            p.start_last_part(p.goal() + kSpray);
+        } else if (p.goal() != direction) {
+            p.goal() = direction;
             p.start_motion(direction + kSpray);
         }
         return;
     case LookingForVermin:
         if (vermin_near(p, direction)) {
-            p.place() = direction;
+            p.goal() = direction;
             finish(p, Spraying);
         } else if (p.pause_over()) finish(p, Deciding);
         return;
@@ -1008,9 +1005,9 @@ void nothing_to_do_here(Person& p) {
 }
 void search_store_room(Person& p, Restaurant& r) {
     auto& ports = people_ports();
-    if (!ports.count_suspects(r, p.job())) {
-        p.target() = ports.random_full_stock(r);
-        Node* const n = ports.node_before(r, *r.stock(p.target()));
+    if (!r.count_suspects(p.job())) {
+        p.target() = r.choose_full_stock();
+        Node* const n = r.beside_stock(r.stock(p.target()));
         if (!n) return nothing_to_do_here(p);
         if (!p.walk_to(n)) return p.set_state(GoingToExit);
     } else {
@@ -1045,7 +1042,7 @@ void choose_place(Person& p, Restaurant& r) {
         if (!s.node) return nothing_to_do_here(p);
         if (!p.start_work_at(s.node)) return;
         p.target() = s.tile;
-        p.place() = kTurnTo[s.direction] + kStrikeThing;
+        p.goal() = kTurnTo[s.direction] + kStrikeThing;
         return;
     }
     case Job::WaitForAnybody: // the first place that is chosen does not count
@@ -1059,7 +1056,7 @@ void choose_place(Person& p, Restaurant& r) {
         return work_at(any_place());
     case Job::RaidGangsters: case Job::RaidAll: case Job::RaidStockroom: {
         const bool stockroom = p.job() == Job::RaidStockroom;
-        if (!ports.count_suspects(r, p.job()) && (!stockroom || !ports.stock_level(r))) {
+        if (!r.count_suspects(p.job()) && (!stockroom || !r.stock_level())) {
             look_around(p, NothingFound);
             return lead_away_prisoners(p);
         }
@@ -1072,14 +1069,13 @@ void choose_place(Person& p, Restaurant& r) {
         Node* const n = victim_here(p, r) ? place_beside(p, p.victim(), direction) : nullptr;
         if (!n) return nothing_to_do_here(p);
         p.walk_to(n);
-        if (p.start_work_at(n)) p.place() = kTurnTo[direction] + kStrikeThing;
+        if (p.start_work_at(n)) p.goal() = kTurnTo[direction] + kStrikeThing;
         return;
     }
     default: return p.halt_and_leave();
     }
 }
 void begin_work(Person& p, Restaurant& r) {
-    auto& ports = people_ports();
     constexpr int32_t kStandArmed = 0x18;
     const auto stand = [&](State s, int seconds) {
         p.start_motion(p.gait() + kStandArmed);
@@ -1088,25 +1084,25 @@ void begin_work(Person& p, Restaurant& r) {
     };
     switch (p.job()) {
     case Job::None: case Job::Protect:
-        p.start_motion(p.place() + kStandArmed);
+        p.start_motion(p.goal() + kStandArmed);
         p.set_state(OnGuard);
         return p.pause_for(1);
     case Job::Abduct: return abduct(p, r) ? p.set_state(GoingToExit) : stand(Working, 10);
     case Job::SmashFurniture: {
-        Furniture* const f = ports.furniture_on(r, p.target());
+        Furniture* const f = r.furniture_on(p.target());
         if (!f || f->condition() < 1) return p.set_state(Deciding);
-        p.start_motion(p.place());
+        p.start_motion(p.goal());
         return p.set_state(Smashing);
     }
     case Job::FrightenGuests: {
-        if (ports.count_guards(r)) return p.set_state(Deciding);
+        if (r.count_guards()) return p.set_state(Deciding);
         const int32_t threaten = int32_t(random().in_range(0x30, 0x37)) + p.gait();
         p.set_state(Threatening);
         return p.start_motion(threaten);
     }
     case Job::WaitForGang: case Job::WaitForAnybody: return stand(InWait, 1);
     case Job::RaidStockroom:
-        if (!ports.count_suspects(r, p.job()) && p.target() != -1) ports.confiscate(r, p.target());
+        if (!r.count_suspects(p.job()) && p.target() != -1) r.throw_away(p.target());
         return stand(OnGuard, 1);
     case Job::RaidGangsters: case Job::RaidAll: return stand(OnGuard, 1);
     case Job::BeatUp: {
@@ -1128,18 +1124,18 @@ void begin_work(Person& p, Restaurant& r) {
 void smash(Person& p, Restaurant& r) {
     auto& ports = people_ports();
     if (p.leave_if_told()) return;
-    ports.frighten_guests(r, Bubble::Frightened);
+    r.frighten_guests(Bubble::Frightened);
     constexpr int kSmashing = 0;
-    const int force = ports.weapon_value(*game().company_or_none(p.company()), Role::Thug, kSmashing);
-    if (Furniture* const f = ports.furniture_on(r, p.target())) {
+    const int force = ports.weapon_value(*game().company_or_none(p.hired_by()), Role::Thug, kSmashing);
+    if (Furniture* const f = r.furniture_on(p.target())) {
         if (f->condition() > force) {
             f->set_condition(uint8_t(f->condition() - force));
-            p.start_motion(p.place());
+            p.start_motion(p.goal());
             return ports.play(r, Sound::Smashing);
         }
         const bool seat = (f->kind() == FurnitureType::kChair);
         f->set_condition(0);
-        ports.chase_guests_from(r, *f);
+        r.lose_chair(*f);
         f->break_down(r);
         ports.play(r, seat ? Sound::SeatBreaks : Sound::ThingBreaks);
     }
@@ -1149,7 +1145,7 @@ void decide_after_raid(Person& p, Restaurant& r) {
     auto& ports = people_ports();
     const Job j = p.job();
     if (j != Job::RaidGangsters && j != Job::RaidAll && j != Job::RaidStockroom) return p.halt_and_leave();
-    if (!ports.count_suspects(r, j) && (j != Job::RaidStockroom || !ports.stock_level(r))) {
+    if (!r.count_suspects(j) && (j != Job::RaidStockroom || !r.stock_level())) {
         p.set_state(GoingToExit);
         return lead_away_prisoners(p);
     }
@@ -1167,12 +1163,12 @@ void armed_person_stands(Person& p, Restaurant& r) {
     case Deciding: return choose_place(p, r);
     case GoingToExit: return go_to_exit(p);
     case AtExit:
-        if (p.company() == game().own_company()) ports.task_event(TaskEvent::GangsterBack, p.id());
+        if (p.hired_by() == game().own_company()) ports.task_event(TaskEvent::GangsterBack, p.id());
         p.leave_restaurant();
         return p.set_job(Job::None);
     case GoingToWork: return begin_work(p, r);
     case Threatening:
-        ports.frighten_guests(r, Bubble::Frightened);
+        r.frighten_guests(Bubble::Frightened);
         return nothing_to_do_here(p);
     case Smashing: return smash(p, r);
     case Pursuing:
@@ -1187,7 +1183,7 @@ void armed_person_stands(Person& p, Restaurant& r) {
     case FightOver: return p.set_state(p.is(Role::Policeman) ? PoliceDeciding : Deciding);
     case NothingFound: return p.set_state(GoingToExit);
     case PoliceDeciding: return decide_after_raid(p, r);
-    case Surrendered: return p.start_motion(p.place() + 0x20);
+    case Surrendered: return p.start_motion(p.goal() + 0x20);
     case Beating:
         if (p.leave_if_told()) return;
         p.give_up_job();
@@ -1201,7 +1197,7 @@ void follow_victim(Person& p, Restaurant& r) {
         if (is_in_reach(p, p.victim())) return p.stop_walking();
         int32_t direction = 0;
         if (Node* const n = place_beside(p, p.victim(), direction)) {
-            p.place() = kTurnTo[direction] + kStrikeThing;
+            p.goal() = kTurnTo[direction] + kStrikeThing;
             p.walk_to(n);
             return;
         }
@@ -1212,19 +1208,19 @@ void on_the_way_to_work(Person& p, Restaurant& r) {
     if (p.leave_if_told()) return;
     switch (p.role()) {
     case Role::Policeman: case Role::Guard:
-        p.place() = p.motion();
+        p.goal() = p.motion();
         watch(p, r);
         return;
     case Role::Gangster:
         if (p.job() == Job::WaitForAnybody) return;
         if (p.job() == Job::Abduct) {
-            p.place() = p.motion();
+            p.goal() = p.motion();
             if (!abduct(p, r)) return;
             p.stop_walking();
             return p.set_state(GoingToExit);
         }
         if (p.job() == Job::WaitForGang) {
-            p.place() = p.motion();
+            p.goal() = p.motion();
             watch(p, r);
         } else meet_guards(p, r);
         return;

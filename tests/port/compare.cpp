@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include <sys/uio.h>
 #include <sys/wait.h>
+#include "game/internal.h"
 #include "runtime/internal.h"
 #include "runtime/sync.h"
 
@@ -18,7 +19,8 @@ namespace {
 constexpr guest::addr kData = 0x563000, kDataEnd = 0x587000, kPage = 0x1000;
 constexpr size_t kKept = 65536, kShown = 24;
 constexpr guest::addr kTimeGetTime = 0x55c294;
-uint32_t frozen_time() { return 100'000'000; }
+constexpr uint32_t kFrozenMs = 100'000'000;
+uint32_t frozen_time() { return kFrozenMs; }
 
 struct Shared { // between this process and the copies
     std::atomic<int> state[2];
@@ -81,6 +83,7 @@ pid_t start_copy(Shared& s, int which, const std::function<uint32_t()>& run) {
     if (pid) return pid;
     own_files();
     guest::ref<guest::addr>(kTimeGetTime) = guest::stdcall_thunk<frozen_time>("timeGetTime");
+    game::stop_game_time(int64_t(kFrozenMs) * 1'000'000); // the same for native code
     s.result[which] = run();
     s.state[which] = 1;
     for (;;) pause();

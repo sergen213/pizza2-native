@@ -1,11 +1,16 @@
 #pragma once
 #include "sim/game.h"
 #include "sim/person.h"
+#include "sim/building.h"
+#include "sim/city.h"
+#include "sim/company.h"
 #include "sim/furniture.h"
 #include "sim/lock.h"
 #include "sim/ingredient.h"
 #include "sim/new_list.h"
+#include "sim/player.h"
 #include "sim/recipe.h"
+#include "sim/restaurant.h"
 #include "sim/warehouse.h"
 
 namespace pc2::sim {
@@ -63,60 +68,9 @@ public:
     virtual void hold_inspection(City&, int office, Restaurant&, Condition, int bribed_by) = 0;
 
     // Restaurants
-    virtual bool is_open_in(Restaurant&, int minutes) = 0;
-    virtual bool is_ruined(Restaurant&) = 0;
-    virtual bool is_warm_enough_for(Restaurant&, int group) = 0;
-    virtual void count_arrival(Restaurant&, int group) = 0;
-    virtual void count_order(Restaurant&, int group, int sex) = 0;
-    virtual int attraction(Restaurant&, int group) = 0;
-    virtual int service(Restaurant&, int group) = 0;                        // these four 0..100
-    virtual int ambience(Restaurant&, int group) = 0;
-    virtual int food(Restaurant&, int group) = 0;
-    virtual int adjustment(Restaurant&, int group) = 0;
-    virtual void rate_music(Restaurant&, int group, bool only_music) = 0;   // result in a field of the restaurant
-    virtual bool is_cold(Restaurant&) = 0;
-    virtual double staff_factor(Restaurant&) = 0;
-    virtual int cooking_time(Restaurant&, Employee&, int amount) = 0;       // seconds
-    virtual void take_money(Restaurant&, int booking, float amount) = 0;
-    virtual Furniture* reserve_chair(Restaurant&, Person&, int32_t& found) = 0;
-    virtual Furniture* furniture_on(Restaurant&, int32_t x, int32_t y) = 0;
-    virtual Furniture* furniture_on(Restaurant&, int32_t tile) = 0;
     virtual int chair_direction(int32_t object, Furniture&) = 0;            // -1 when unknown
-    virtual void chase_guests_from(Restaurant&, Furniture&) = 0;
-    virtual Person* waiting_guest(Restaurant&, Person& waiter) = 0;
-    virtual void order_to_cook(Restaurant&, Person&) = 0;
-    virtual void order_to_serve(Restaurant&, Person&) = 0;
-    virtual void order_to_deliver(Restaurant&, Person&) = 0;
-    virtual Order* sale_to(Restaurant&, int32_t person) = 0;
-    virtual void forget_sale(Restaurant&, Person&) = 0;
-    virtual void add_sale(Restaurant&, Order&) = 0;
-    virtual int sell(Restaurant&, Order&) = 0;                              // takes the ingredients; percent of a pizza, 0 = nothing left
-    virtual int empty_stock_place(Restaurant&) = 0;                         // -1 = none
-    virtual int random_full_stock(Restaurant&) = 0;                         // -1 = none
-    virtual Node* node_before(Restaurant&, Stock&) = 0;
-    virtual void unpack(Restaurant&, int32_t place) = 0;
-    virtual void confiscate(Restaurant&, int32_t place) = 0;
-    virtual int stock_level(Restaurant&) = 0;                               // percent
-    virtual Node* next_dirt(Restaurant&, Node* from, int32_t& tile, int32_t& direction) = 0;
-    virtual Object* dirt_on(Restaurant&, int32_t tile) = 0;
-    virtual void remove_dirt(Restaurant&, Object&) = 0;
-    virtual int count_vermin(Restaurant&) = 0;
-    virtual Person* nearest_vermin(Restaurant&, Person&) = 0;
-    virtual void exterminator_came(Restaurant&) = 0;
-    virtual void exterminator_left(Restaurant&) = 0;
-    virtual void send_all_out(Restaurant&, int reason) = 0;
-    virtual void frighten_guests(Restaurant&, Bubble) = 0;
-    virtual void stink_bomb_went_off(Restaurant&) = 0;
-    virtual bool award_star(Restaurant&) = 0;                               // true: the mayor adds one
-    virtual int count_suspects(Restaurant&, Job) = 0;
-    virtual int count_guards(Restaurant&) = 0;
-    virtual int count_waiting_gangsters(Restaurant&) = 0;
-    virtual int count_policemen(Restaurant&) = 0;
-    virtual int count_attackers(Restaurant&) = 0;
-    virtual int leaving_costs(Restaurant&, Role) = 0;                       // motivation an employee loses
 
     // Pizzas
-    virtual int recipe_quality(Recipe&, Restaurant&, int group) = 0;
     virtual int recipes_offered(Company&) = 0;
     virtual Recipe* offered_recipe(Company&, int number) = 0;
     struct Liking { int32_t trend, taste; };

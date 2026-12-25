@@ -16,7 +16,6 @@ constexpr addr kIso = 0x57c5cc, kSound = 0x57ba0c, kNames = 0x57ba10, kScreen = 
 
 addr at(const void* p) { return to_guest(p); }
 template <class T> T* object(uint32_t a) { return ptr<T>(a); }
-uint32_t bits(float f) { return std::bit_cast<uint32_t>(f); }
 // Functions that return a floating point number leave it in the x87's first register, which the way back does not touch.
 double x87_result() {
     double d;
@@ -42,7 +41,7 @@ struct Ports final : PeoplePorts {
     addr g() { return ref<addr>(game::kGame); }
     addr rivals() { return ref<addr>(g() + 0x90); }
     addr tasks() { return ref<addr>(at(sim::game().player(0).get()) + 0xa8); }
-    addr goals() { return at(sim::game().player(0)->goals().get()); }
+    addr goals() { return at(sim::game().player(0)->tasks().get()); }
 
     void create_sprite(Person& p, bool inside, Profession job) override { thiscall(0x504e90, at(&p), {inside, ~0u, job == Profession::Any ? ~0u : uint32_t(job)}); }
     AnimationSet& bubbles() override { return ref<AnimationSet>(ref<addr>(ref<addr>(kIso) + 0x2c3b4)); }
@@ -75,70 +74,8 @@ struct Ports final : PeoplePorts {
         thiscall(0x4d9a10, at(&c), {uint32_t(office), at(&r), uint32_t(condition), uint32_t(bribed_by)});
     }
 
-    bool is_open_in(Restaurant& r, int minutes) override { return thiscall(0x47e470, at(&r), {uint32_t(minutes)}); }
-    bool is_ruined(Restaurant& r) override { return thiscall(0x480880, at(&r)); }
-    bool is_warm_enough_for(Restaurant& r, int group) override { return thiscall(0x480b40, at(&r), {uint32_t(group)}); }
-    void count_arrival(Restaurant& r, int group) override { thiscall(0x47fd50, at(&r), {uint32_t(group)}); }
-    void count_order(Restaurant& r, int group, int sex) override { thiscall(0x47db10, at(&r), {uint32_t(group), uint32_t(sex)}); }
-    int attraction(Restaurant& r, int group) override { return int(thiscall(0x47a3b0, at(&r), {uint32_t(group), 0})); }
-    int service(Restaurant& r, int group) override { return int(thiscall(0x4787f0, at(&r), {uint32_t(group)})); }
-    int ambience(Restaurant& r, int group) override { return int(thiscall(0x478be0, at(&r), {uint32_t(group)})); }
-    int food(Restaurant& r, int group) override { return int(thiscall(0x478320, at(&r), {uint32_t(group)})); }
-    int adjustment(Restaurant& r, int group) override { return int(thiscall(0x47a000, at(&r), {uint32_t(group)})); }
-    void rate_music(Restaurant& r, int group, bool only_music) override { thiscall(0x479ef0, at(&r), {uint32_t(group), only_music}); }
-    bool is_cold(Restaurant& r) override { return thiscall(0x479c20, at(&r)); }
-    double staff_factor(Restaurant& r) override { thiscall(0x47ac10, at(&r)); return x87_result(); }
-    int cooking_time(Restaurant& r, Employee& e, int amount) override { return int(thiscall(0x47d340, at(&r), {at(&e), uint32_t(amount)})); }
-    void take_money(Restaurant& r, int booking, float amount) override { thiscall(0x477c80, at(&r), {uint32_t(booking), bits(amount), ~0u}); }
-    Furniture* reserve_chair(Restaurant& r, Person& p, int32_t& found) override {
-        const Out<int32_t> out;
-        Furniture* const f = object<Furniture>(thiscall(0x47d080, at(&r), {at(&p), 1, out[0]}));
-        found = out.value();
-        return f;
-    }
-    Furniture* furniture_on(Restaurant& r, int32_t x, int32_t y) override { return object<Furniture>(thiscall(0x47cd30, at(&r), {uint32_t(x), uint32_t(y)})); }
-    Furniture* furniture_on(Restaurant& r, int32_t tile) override { return object<Furniture>(thiscall(0x47e180, at(&r), {uint32_t(tile)})); }
     int chair_direction(int32_t thing, Furniture& f) override { return int(thiscall(0x489b20, g(), {uint32_t(thing), uint32_t(f.type()), uint32_t(f.variant())})); }
-    void chase_guests_from(Restaurant& r, Furniture& f) override { thiscall(0x480d80, at(&r), {at(&f)}); }
-    Person* waiting_guest(Restaurant& r, Person& waiter) override { return object<Person>(thiscall(0x47d150, at(&r), {at(&waiter)})); }
-    void order_to_cook(Restaurant& r, Person& p) override { thiscall(0x47d210, at(&r), {at(&p)}); }
-    void order_to_serve(Restaurant& r, Person& p) override { thiscall(0x47d230, at(&r), {at(&p)}); }
-    void order_to_deliver(Restaurant& r, Person& p) override { thiscall(0x47d250, at(&r), {at(&p)}); }
-    Order* sale_to(Restaurant& r, int32_t id) override { return object<Order>(thiscall(0x47ebc0, at(&r), {uint32_t(id)})); }
-    void forget_sale(Restaurant& r, Person& p) override { thiscall(0x47ec00, at(&r), {at(&p)}); }
-    void add_sale(Restaurant& r, Order& o) override { thiscall(0x47eba0, at(&r), {at(&o)}); }
-    int sell(Restaurant& r, Order& o) override { return int(thiscall(0x47d4a0, at(&r), {at(&o), 1})); }
-    int empty_stock_place(Restaurant& r) override { return int(thiscall(0x47e750, at(&r))); }
-    int random_full_stock(Restaurant& r) override { return int(thiscall(0x480c40, at(&r))); }
-    Node* node_before(Restaurant& r, Stock& s) override { return object<Node>(thiscall(0x47e860, at(&r), {at(&s)})); }
-    void unpack(Restaurant& r, int32_t place) override { thiscall(0x47e930, at(&r), {uint32_t(place)}); }
-    void confiscate(Restaurant& r, int32_t place) override { thiscall(0x47eb30, at(&r), {uint32_t(place)}); }
-    int stock_level(Restaurant& r) override { return int(thiscall(0x4781e0, at(&r))); }
-    Node* next_dirt(Restaurant& r, Node* from, int32_t& tile, int32_t& direction) override {
-        const Out<int32_t, 2> out;
-        out.value(0) = tile; out.value(1) = direction;
-        Node* const n = object<Node>(thiscall(0x480460, at(&r), {at(from), out[0], out[1]}));
-        tile = out.value(0); direction = out.value(1);
-        return n;
-    }
-    Object* dirt_on(Restaurant& r, int32_t tile) override { return object<Object>(thiscall(0x47e1d0, at(&r), {uint32_t(tile)})); }
-    void remove_dirt(Restaurant& r, Object& dirt) override { thiscall(0x4803c0, at(&r), {at(&dirt)}); }
-    int count_vermin(Restaurant& r) override { return int(thiscall(0x47fed0, at(&r))); }
-    Person* nearest_vermin(Restaurant& r, Person& p) override { return object<Person>(thiscall(0x480e80, at(&r), {at(&p)})); }
-    void exterminator_came(Restaurant& r) override { thiscall(0x47fe10, at(&r), {1}); }
-    void exterminator_left(Restaurant& r) override { thiscall(0x47fe70, at(&r), {1}); }
-    void send_all_out(Restaurant& r, int reason) override { thiscall(0x47f420, at(&r), {uint32_t(reason)}); }
-    void frighten_guests(Restaurant& r, Bubble b) override { thiscall(0x480200, at(&r), {uint32_t(b)}); }
-    void stink_bomb_went_off(Restaurant& r) override { thiscall(0x480fb0, at(&r)); }
-    bool award_star(Restaurant& r) override { return uint8_t(thiscall(0x47fbd0, at(&r))); }
-    int count_suspects(Restaurant& r, Job j) override { return int(thiscall(0x480130, at(&r), {uint32_t(j)})); }
-    int count_guards(Restaurant& r) override { return int(thiscall(0x480060, at(&r))); }
-    int count_waiting_gangsters(Restaurant& r) override { return int(thiscall(0x480070, at(&r))); }
-    int count_policemen(Restaurant& r) override { return int(thiscall(0x4800c0, at(&r))); }
-    int count_attackers(Restaurant& r) override { return int(thiscall(0x4800d0, at(&r))); }
-    int leaving_costs(Restaurant& r, Role role) override { return int(thiscall(0x480760, at(&r), {uint32_t(role)})); }
 
-    int recipe_quality(Recipe& recipe, Restaurant& r, int group) override { return int(thiscall(0x47d910, at(&r), {at(&recipe), uint32_t(group)})); }
     int recipes_offered(Company& c) override { return int(thiscall(0x4ddde0, at(&c))); }
     Recipe* offered_recipe(Company& c, int number) override { return object<Recipe>(thiscall(0x4dde30, at(&c), {uint32_t(number)})); }
     Liking ingredient_liking(City& c, int group, Ingredient& i) override {
@@ -285,8 +222,8 @@ const Entry kPeople[] = {
 };
 } // namespace
 
+void connect_people() { sim::set_people_ports(g_ports); }
 void install_people() {
-    set_people_ports(g_ports);
     for (const Entry& e : kPeople) replace(e.function, e.name, e.begins, e.handler, e.arg_bytes);
 }
 } // namespace pc2::port

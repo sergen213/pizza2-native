@@ -7,8 +7,11 @@ void install();         // every part below, before the program starts
 
 void install_random();
 void install_clock();
+void connect_restaurant();  // called by install_host()
+void install_restaurant();
 void install_windows();
 void install_map();
 void install_recipes();
+void connect_people();      // called by install_host()
 void install_people();
 } // namespace pc2::port

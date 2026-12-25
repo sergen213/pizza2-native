@@ -6,6 +6,8 @@ namespace pc2::sim {
 struct Missions : Object {
     int32_t& free_warehouse() { return field<int32_t>(0xbc); }                  // the next one
     int32_t& free_restaurant() { return field<int32_t>(0xc0); }
+    int32_t& fast_ovens() { return field<int32_t>(0xc8); }                      // the smallest so many of the eight sizes
+    int32_t& better_layout() { return field<int32_t>(0xe4); }
     int32_t& better_recipes() { return field<int32_t>(0xe8); }
     int32_t& half_rent() { return field<int32_t>(0xfc); }
     int32_t& no_rent() { return field<int32_t>(0x10c); }
@@ -14,6 +16,8 @@ struct Missions : Object {
     int32_t& free_headquarters() { return field<int32_t>(0x15c); }
     int32_t& dear_warehouse() { return field<int32_t>(0x1a0); }
     int32_t& dear_restaurant() { return field<int32_t>(0x1a4); }
+    int32_t& slow_ovens() { return field<int32_t>(0x1a8); }                     // like fast_ovens()
+    int32_t& worse_layout() { return field<int32_t>(0x1c8); }
     int32_t& worse_recipes() { return field<int32_t>(0x1cc); }
     int32_t& dear_rent() { return field<int32_t>(0x1e0); }
     int32_t& dear_headquarters() { return field<int32_t>(0x230); }

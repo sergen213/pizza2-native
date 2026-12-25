@@ -215,7 +215,7 @@ void Person::wait_or_leave() {
     const auto dice = [&] {
         if (aim() && (aim()->type() == BuildingType::Pavilion || aim()->type() == BuildingType::Playground)) return State::LeavingBuilding;
         constexpr int kStays[kTimeZones] = {90, 90, 60, 20, 40, 20, 60, 70}; // percent
-        const int percent = kStays[game().time_zone()];
+        const int percent = kStays[game().three_hours()];
         return int(random().in_range(1, 100)) <= percent ? State::AtBuilding : State::LeavingBuilding;
     };
     switch (role()) {
@@ -234,12 +234,12 @@ void Person::wait_or_leave() {
 
 // ---- hungry people in the street ---------------------------------------------------------------------------------------
 namespace {
-bool likes(Person& p, Restaurant& r) { return !r.closed() && people_ports().attraction(r, p.group()) >= p.demands(); }
+bool likes(Person& p, Restaurant& r) { return !r.pending_change() && r.rating(p.guest_group(), false) >= p.expected_rating(); }
 } // namespace
 void Person::look_for_pizzeria() {
     auto& ports = people_ports();
     const Point p = position();
-    List& near = *ports.pizzerias_near(*game().cities().at<City>(city()), group(), {p.x + kFeet.x, p.y + kFeet.y});
+    List& near = *ports.pizzerias_near(*game().cities().at<City>(city()), guest_group(), {p.x + kFeet.x, p.y + kFeet.y});
     const int n = near.count;
     for (int i = 0; i < n; ++i) {
         const uint32_t b = near.find(i);
