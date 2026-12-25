@@ -59,6 +59,14 @@ void close_dialog(Game& g) {
 }
 gui::Window* dialog_owner(Game& g) { return g.dialog_owner() ? g.dialog_owner().get() : g.page().get(); }
 void set_dialog_position(Game& g, int32_t position) { g.dialog_position() = position; }
+void keep_chosen_line(Game& g) { g.dialog_value() = int32_t(g.dialog_list()->at<ListEntry>(g.dialog_position())->value); }
+void show_player_status(Game& g) {
+    uint32_t number;
+    gui::Window* const w = open(g, Window::ComputerPlayerStatus, number);
+    if (!w) return;
+    window_ports().fill(Window::ComputerPlayerStatus, *w);
+    show(number);
+}
 
 // ---- a message, a question -------------------------------------------------------------------------------------------
 void show_message(Game& g, int32_t reply, const char* title, const char* text, gui::Window* owner) {
@@ -287,6 +295,7 @@ void show_offer(Game& g, int32_t letter) {
     w->add_hotkey(kYes, kEnter);
     w->add_hotkey(kNo, kEscape);
 }
+void tutorial_to_front(Game& g) { if (g.tutorial()) window_ports().menu().put_to_front(g.tutorial()->number); }
 void close_tutorial(Game& g) { if (g.tutorial()) close(g.tutorial()); }
 void show_or_hide_tutorial(Game& g, int32_t shown) {
     const gui::Window* const w = g.tutorial().get();

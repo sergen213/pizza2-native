@@ -63,14 +63,16 @@ struct Game : Object {
     Ptr<List>& dialog_list() { return field<Ptr<List>>(0x27c); }                // of ListEntry; belongs to the dialog
     int32_t& dialog_position() { return field<int32_t>(0x280); }                // of the list: first line, at the end the chosen one
     int32_t& dialog_subject() { return field<int32_t>(0x284); }                 // what it is about: a letter, a town
+    int32_t& dialog_value() { return field<int32_t>(0x288); }                   // of the chosen line
     int32_t& dialog_marked() { return field<int32_t>(0x28c); }                  // line of the list
     int32_t& view() { return field<int32_t>(0x290); }
     int32_t& page_number(int32_t view) { return field<int32_t>(0x298 + size_t(view) * 4); } // the page that a view shows
     int32_t& last_page_number(int32_t view) { return field<int32_t>(0x2b8 + size_t(view) * 4); }
     int32_t& page_state() { return field<int32_t>(0x2d8); }
     int32_t& next_view() { return field<int32_t>(0x2dc); }                      // the main loop changes to it
-    int32_t& selected_page() { return field<int32_t>(0x2e4); }                  // what kind of thing was clicked
     int32_t& next_view_option() { return field<int32_t>(0x2e0); }
+    int32_t& subject() { return field<int32_t>(0x2e4); }                        // sim::Subject that was clicked
+    int32_t& glossary_topic() { return field<int32_t>(0x2e8); }
     int32_t& own_company() { return field<int32_t>(0x2ec); }                    // number
     int32_t& user() { return field<int32_t>(0x2f0); }                           // number of the player at this computer
     int32_t& current_city() { return field<int32_t>(0x2f4); }                   // id

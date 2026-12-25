@@ -22,7 +22,6 @@ namespace {
 using namespace sim;
 constexpr addr kGame = 0x57c670, kMenu = 0x57c5e0, kSound = 0x57ba0c, kArchives = 0x57c5d8, kTexts = 0x580ad0;
 addr at(const void* p) { return to_guest(p); }
-addr game_at() { return ref<addr>(kGame); }
 
 struct Ports final : WindowPorts {
     gui::MenuSystem& menu() override { return ref<gui::MenuSystem>(ref<addr>(kMenu)); }
@@ -54,20 +53,82 @@ struct Ports final : WindowPorts {
         case Window::TownAdvertising: call(0x4a81f0, {to}); break;
         case Window::WarehouseDeliveries: call(0x4c2000, {to}); break;
         case Window::WarehouseExpansion: call(0x4c16e0, {to}); break;
-        default: break;                                     // no other page is opened this way
+        case Window::RivalInformation: call(0x4b83f0, {to, 0}); break;
+        case Window::RivalStaff: call(0x4b8da0, {to}); break;
+        case Window::RivalFurnishing: call(0x4b81e0, {to}); break;
+        case Window::RivalMenu: call(0x4b9a40, {to}); break;
+        case Window::RivalContest: call(0x4b9c90, {to}); break;
+        case Window::RivalAnnoyances: call(0x4b63f0, {to}); break;
+        case Window::RivalAttacks: call(0x4b7a00, {to}); break;
+        case Window::RivalManager: call(0x4b8870, {to}); break;
+        case Window::Syndicate: call(0x4a36d0, {to}); break;
+        case Window::HeadquartersGuards: call(0x4a48b0, {to}); break;
+        case Window::HeadquartersExpansion: call(0x4a2a10, {to}); break;
+        case Window::HeadquartersInformation: call(0x4a3f70, {to}); break;
+        case Window::TownPolice: call(0x4aa690, {to}); break;
+        case Window::TownAdministration: call(0x4aa340, {to}); break;
+        case Window::RecipeBook: call(0x4983f0, {to}); break;
+        case Window::CreateRecipe: call(0x4999f0, {to, 1}); break;
+        case Window::ContestIngredients: call(0x49e940, {to}); break;
+        case Window::MenuCard: call(0x49bd90, {to, 1}); break;
+        case Window::AutomaticRecipes: call(0x49af20, {to}); break;
+        case Window::ContestTask: call(0x49cf90, {to}); break;
+        case Window::CreateContestRecipe: call(0x49d770, {to}); break;
+        case Window::RecipeIngredients: call(0x49e270, {to}); break;
+        case Window::StatisticsBranches: call(0x4ad9a0, {to, 1}); break;
+        case Window::StatisticsStaff: call(0x4b2240, {to}); break;
+        case Window::StatisticsRecipes: call(0x4b3fb0, {to, 1}); break;
+        case Window::StatisticsBalance: call(0x4ab970, {to}); break;
+        case Window::StatisticsCompanies: call(0x4b0090, {to}); break;
+        case Window::GlossaryPersons: call(0x4afd10, {to}); break;
+        case Window::GlossaryHouses: call(0x4aef90, {to}); break;
+        case Window::GlossaryBuildings: call(0x4aeac0, {to}); break;
+        case Window::GlossaryIcons: call(0x4af370, {to}); break;
+        case Window::LoadGame: call(0x4a0a70, {to}); break;
+        case Window::SaveGame: call(0x4a1b00, {to}); break;
+        case Window::SoundOptions: call(0x4a1170, {to}); break;
+        case Window::SelectedCriminal: call(0x4bb760, {to}); break;
+        case Window::WarehouseInformation: call(0x4c0ff0, {to}); break;
+        case Window::SelectedRivalWarehouse: call(0x4be490, {to}); break;
+        case Window::SelectedRivalHeadquarters: call(0x4bd750, {to}); break;
+        case Window::Mayor: call(0x4bb120, {to, 1}); break;
+        case Window::HireCriminals: call(0x4bf980, {to}); break;
+        case Window::PosterAdvertising: call(0x4c3a40, {to}); break;
+        case Window::Stadium: call(0x4c51b0, {to}); break;
+        case Window::WarehouseSupplier: call(0x4c2950, {to}); break;
+        case Window::SelectedFurniture: call(0x4c3070, {to}); break;
+        case Window::SelectedJobSeekingGuard: call(0x4bd340, {to}); break;
+        case Window::SelectedRivalGuard: call(0x4be820, {to, 1}); break;
+        case Window::SelectedGuest: call(0x4c5a60, {to}); break;
+        case Window::CivilServant: call(0x4bade0, {to, 1}); break;
+        case Window::SelectedOwnCriminal: call(0x4befd0, {to}); break;
+        case Window::SelectedPublicBuilding: call(0x4bf4d0, {to}); break;
+        case Window::SelectedOwnGuard: call(0x4c54d0, {to}); break;
+        case Window::SelectedRivalBranch: call(0x4bb650, {to}); break;
+        case Window::WarehouseStock: call(0x4c0b30, {to}); break;
+        case Window::SelectedRivalEmployee: call(0x4bc530, {to, 1}); break;
+        case Window::Pests: call(0x4c5280, {to}); break;
+        case Window::RivalPosterAdvertising: call(0x4c47d0, {to}); break;
+        case Window::SelectedBranch: call(0x4bbfd0, {to}); break;
+        case Window::PoliceStation: call(0x4c4e30, {to}); break;
+        case Window::SelectedEmployee: call(0x493110, {to, 1, 1}); break;
+        case Window::ComputerPlayerStatus: call(0x4c5fc0, {to}); break;
+        case Window::SelectedOven: call(0x4c3610, {to}); break;
+        default: break;                                     // nothing to fill, as in the options of the pictures and of the game
         }
     }
     void mark_tab(int32_t view, gui::Window* tabs) override { call(view == 1 ? 0x4cec60 : view == 2 ? 0x4cefe0 : 0x4cf380, {at(tabs)}); }
-    uint32_t open_selected(int32_t what) override { return thiscall(0x483740, game_at(), {uint32_t(what)}); }
-    void show_person(Person& p) override { thiscall(0x483fd0, game_at(), {0, at(&p), 0, 1}); }
+    void fill_subject(Window w, gui::Window& window) override {
+        if (w == Window::HireStaff) call(0x4951f0, {at(&window), 1});
+        else fill(w, window);
+    }
     void take_away_placed_furniture(Map& m) override { thiscall(0x4f58e0, at(&m)); }
     int32_t furniture_button() override { return ref<int32_t>(0x568404); }
 
-    int32_t colour_number(Company& c) override { return int32_t(thiscall(0x4e2250, at(&c))); }
-    int32_t headquarters_level(Company& c) override { return int32_t(thiscall(0x4e2280, at(&c))); }
     int32_t& asked_letter() override { return ref<int32_t>(0x567da0); }
     void leave_program() override { ref<int32_t>(0x57c5c0) = 1; }
     void save_options() override { call(0x406cd0); }
+    bool has_saved_game() override { return call(0x4a1450); }
 } g_ports;
 
 
@@ -81,6 +142,9 @@ const std::vector<Replacement>& functions() {
         method<ask>(0x482c40, "ask", {0x51, 0x56, 0x8b, 0xf1, 0x8b}),
         method<show_help>(0x482d70, "show help", {0xb8, 0x04, 0x20, 0x00, 0x00}),
         method<show_tutorial>(0x482f40, "show tutorial", {0x81, 0xec, 0x04, 0x01, 0x00}),
+        method<show_player_status>(0x482b30, "show status of the computer players", {0x51, 0x56, 0x8b, 0xf1, 0x8b}),
+        method<tutorial_to_front>(0x482f10, "tutorial to the front", {0x8b, 0x81, 0x6c, 0x02, 0x00}),
+        method<keep_chosen_line>(0x483120, "keep chosen line", {0x56, 0x8b, 0xf1, 0x6a, 0x00}),
         method<close_tutorial>(0x4830e0, "close tutorial", {0x8b, 0x81, 0x6c, 0x02, 0x00}),
         method<set_dialog_position>(0x483110, "set position of dialog", {0x8b, 0x44, 0x24, 0x04, 0x89}),
         method<show_lines>(0x483150, "show lines of a list", {0x51, 0x56, 0x8b, 0xf1, 0xc7}),
@@ -98,11 +162,22 @@ const std::vector<Replacement>& functions() {
         method<show_person>(0x48bef0, "show person", {0x56, 0x57, 0x8b, 0x7c, 0x24}),
         method<show_own_restaurant>(0x48cbb0, "show own restaurant", {0x56, 0x8b, 0xf1, 0x57, 0x8b}),
         method<stop_placing>(0x48cfa0, "stop placing furniture", {0x56, 0x8b, 0xf1, 0x57, 0x8b}),
+        method<open_subject>(0x483740, "open page about something", {0x51, 0x56, 0x57, 0x8b, 0xf9}),
+        method<close_all_windows>(0x483c40, "close all windows of a view", {0x8b, 0x44, 0x24, 0x04, 0x56}),
+        method<show_subject>(0x483fd0, "show something", {0x55, 0x56, 0x57, 0x8b, 0x7c}),
+        method<open_rival_page>(0x4844c0, "open page of a rival", {0x51, 0x56, 0x57, 0x8b, 0xf9}),
+        method<open_headquarters_page>(0x4848b0, "open page of the headquarters", {0x51, 0x56, 0x57, 0x8b, 0xf9}),
+        method<open_administration_page>(0x484a90, "open page of the administration", {0x51, 0x56, 0x57, 0x8b, 0xf9}),
+        method<open_recipe_page>(0x484c50, "open page of the recipes", {0x51, 0x56, 0x57, 0x8b, 0xf9}),
+        method<open_statistics_page>(0x484de0, "open page of the statistics", {0x51, 0x56, 0x57, 0x8b, 0xf9}),
+        method<open_options_page>(0x484f60, "open page of the options", {0x51, 0x56, 0x8b, 0xf1, 0x57}),
         // Parts
         plain<show_stars>(0x48e6d0, "show stars", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
         plain<show_logo>(0x4a66d0, "show logo", {0x8b, 0x4c, 0x24, 0x0c, 0x81}),
         plain<show_mood>(0x4a80e0, "show mood", {0x81, 0xec, 0x00, 0x01, 0x00}),
         // Questions about the game
+        method<company_of_player>(0x482840, "company of a player", {0x8b, 0x44, 0x24, 0x04, 0x8b}),
+        method<find_person>(0x483c90, "find person", {0x83, 0xec, 0x08, 0x53, 0x55}),
         method<find_furniture_type>(0x489750, "find type of furniture", {0x53, 0x55, 0x8b, 0xe9, 0x56}),
         method<restaurant_of>(0x489820, "restaurant of a company", {0x8b, 0x44, 0x24, 0x04, 0x50}),
         method<count_at_work>(0x48a090, "count people at work", {0x83, 0xec, 0x08, 0x8b, 0x51}),

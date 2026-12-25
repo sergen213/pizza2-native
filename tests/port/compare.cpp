@@ -140,6 +140,15 @@ uint32_t run_over(uint32_t pattern, const std::function<uint32_t()>& original, c
     return p ? guest::call(nested, {p, p, p}) : guest::call(nested, {p, p, p, p, p, p, p, p, p});
 }
 
+// Our own replacement of the film library keeps a 64-bit pointer in the object that it gives to the game. The two copies use the host's heap in
+// different ways, and the 32-bit program can do nothing with it.
+bool is_host_pointer(const uint8_t* page, uint32_t at) {
+    uint64_t v;
+    if (at % 8 || at + 8 > kPage) return false;
+    std::memcpy(&v, page + at, 8);
+    return v >> 40 == 0x7f;
+}
+
 using Places = std::vector<std::pair<guest::addr, uint32_t>>;
 // Runs both, each in a copy, and lists the differences.
 void run_both(Shared& s, const std::function<uint32_t()>& first, const std::function<uint32_t()>& second, const Places& ignore, int timeout_ms) {
@@ -161,6 +170,7 @@ void run_both(Shared& s, const std::function<uint32_t()>& first, const std::func
                 uint32_t x, y;
                 std::memcpy(&x, pa + i, 4); std::memcpy(&y, pb + i, 4);
                 if (x == y || std::ranges::any_of(ignore, [&](auto r) { return page + i + 3 >= r.first && page + i < r.first + r.second; })) continue;
+                if (is_host_pointer(pa, i) && is_host_pointer(pb, i)) continue;
                 for (int k = 0; k < 4; ++k) s.different_bytes += pa[i + uint32_t(k)] != pb[i + uint32_t(k)];
                 if (s.shown == kKept) continue;
                 auto& d = s.list[s.shown++];

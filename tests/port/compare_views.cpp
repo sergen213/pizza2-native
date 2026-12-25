@@ -2,6 +2,7 @@
 #include "views.h"
 #include <set>
 #include "sim/building.h"
+#include "sim/city.h"
 #include "sim/company.h"
 #include "sim/furniture.h"
 #include "sim/map.h"
@@ -10,6 +11,7 @@
 #include "sim/new_list.h"
 #include "sim/person.h"
 #include "sim/player.h"
+#include "sim/recipe.h"
 #include "sim/restaurant.h"
 #include "sim/texts.h"
 #include "sim/window_events.h"
@@ -32,6 +34,32 @@ uint32_t lines(int count) {
     }
     return to_guest(list);
 }
+class ViewPages : public ViewCompare {
+protected:
+    // The user of the save has none, but the pages about guards and criminals need them.
+    static void give_headquarters() {
+        sim::Game& g = sim::game();
+        sim::List& buildings = g.played_city().buildings();
+        sim::Building* b = buildings.at<sim::Building>(0);
+        for (int32_t i = 0; i < buildings.count; ++i) if (buildings.at<sim::Building>(i)->type() == sim::BuildingType::Headquarters) b = buildings.at<sim::Building>(i);
+        b->company() = g.own_player_company();
+        g.company(g.own_company())->headquarters() = b;
+    }
+    static void every_page(guest::addr f, int32_t view, Window tabs, std::initializer_list<int32_t> pages);
+    static bool can_be_clicked(sim::Person& p) {                // a criminal without an employer is not on the map
+        return p.hired_by() != -1 || (p.role() != sim::Role::Gangster && p.role() != sim::Role::Thug && p.role() != sim::Role::Courier);
+    }
+    static void click(int32_t view, uint32_t building, uint32_t person, uint32_t furniture) {
+        sim::Game& g = sim::game();
+        g.view() = view;
+        for (const uint32_t again : {0u, 1u}) {
+            record(method(0x483fd0, building, person, furniture, again));
+            record(uint32_t(g.subject()));
+            record(uint32_t(g.view()));
+            record_state(g.page().get());
+        }
+    }
+};
 } // namespace
 
 // ---- windows ---------------------------------------------------------------------------------------------------------
@@ -192,9 +220,130 @@ TEST_F(ViewCompare, TownPages) {
         record(uint32_t(seen.size()));
     });
 }
-TEST_F(ViewCompare, ChangesOfTheView) {
+// Opens every page that a view has. The numbers are those of the game's tabs.
+void ViewPages::every_page(guest::addr f, int32_t view, Window tabs, std::initializer_list<int32_t> pages) {
+    sim::Game& g = sim::game();
+    g.view() = view;
+    method(0x48cbb0);
+    g.tabs() = guest::ptr<gui::Window>(guest::call(port::window_functions()[size_t(tabs)].builder, {words("")}));
+    for (const int32_t page : pages) {
+        g.page_number(view) = page;
+        method(0x482b70, 5, words("Title"), words("Text"), 0);
+        const uint32_t number = method(f);
+        if (number != to_guest(&g)) record(number);
+        record_state(g.page().get());
+        method(0x482880);
+        method(0x482890);
+    }
+}
+TEST_F(ViewPages, Rival) {
     start(kSaves[0]);
-    on_guest([] { replace(0x483fd0, record_arguments<4>, 16); });   // the page itself
+    same("pages of a rival", [] {
+        sim::Game& g = sim::game();
+        give_headquarters();
+        g.shown_restaurant() = g.company(1)->restaurants().at<sim::Restaurant>(0);
+        every_page(0x4844c0, 4, Window::RivalTabs, {1, 2, 3, 4, 5, 6, 7, 8});
+    });
+}
+TEST_F(ViewPages, Headquarters) {
+    start(kSaves[0]);
+    same("pages of the headquarters", [] { give_headquarters(); every_page(0x4848b0, 5, Window::HeadquartersTabs, {1, 2, 4, 5, 6, 7, 8, 9, 10}); });
+}
+TEST_F(ViewPages, Administration) {
+    start(kSaves[0]);
+    same("pages of the administration", [] { every_page(0x484a90, 6, Window::AdministrationTabs, {1, 2, 4, 5, 6, 8, 9, 12}); });
+}
+TEST_F(ViewPages, Recipes) {
+    start(kSaves[0]);
+    same("pages of the recipes", [] {
+        sim::Company& own = *sim::game().company(sim::game().own_company());
+        guest::ref<guest::addr>(0x57cda0) = guest::ref<guest::addr>(to_guest(&own) + 0x1d4) = to_guest(own.recipes().at<sim::Recipe>(0)); // for a contest; the one that is edited
+        every_page(0x484c50, 7, Window::RecipeTabs, {1, 2, 3, 4, 5, 8, 10});
+    });
+}
+TEST_F(ViewPages, Statistics) {
+    start(kSaves[0]);
+    for (const int32_t page : {1, 2, 3, 4, 5}) same(std::format("page {} of the statistics", page), [=] { every_page(0x484de0, 8, Window::StatisticsTabs, {page}); });
+    for (int32_t topic = 0; topic < 4; ++topic) same(std::format("topic {} of the glossary", topic), [=] {
+        sim::game().glossary_topic() = topic;
+        every_page(0x484de0, 8, Window::StatisticsTabs, {6});
+    });
+}
+TEST_F(ViewPages, Options) {
+    start(kSaves[0]);
+    same("pages of the options", [] { every_page(0x484f60, 9, Window::OptionTabs, {1, 2, 3, 4, 5}); });
+}
+// Every kind of building, person and furniture that there is, clicked in every view that shows it.
+TEST_F(ViewPages, Buildings) {
+    start(kSaves[0]);
+    same("clicked buildings", [] {
+        sim::Game& g = sim::game();
+        give_headquarters();
+        std::set<std::pair<sim::BuildingType, int>> seen;
+        for (int32_t i = 0; i < g.played_city().buildings().count; ++i) {
+            auto& b = *g.played_city().buildings().at<sim::Building>(i);
+            if (!seen.insert({b.type(), b.company() == g.own_player_company() ? 0 : b.company() == -1 ? 1 : 2}).second) continue;
+            for (const int32_t view : {1, 2, 3}) click(view, to_guest(&b), 0, 0);
+            if (b.type() != sim::BuildingType::Restaurant && b.type() != sim::BuildingType::Warehouse) continue;
+            b.next_type() = b.type();
+            b.next_sprite() = b.sprite_from(b.type() == sim::BuildingType::Restaurant ? sim::building_sprite::kRestaurant : sim::building_sprite::kWarehouse);
+            b.hours_of_work() = 5;
+            click(1, to_guest(&b), 0, 0);
+            b.hours_of_work() = 0;
+        }
+        record(uint32_t(seen.size()));
+    });
+}
+TEST_F(ViewPages, People) {
+    start(kSaves[0]);
+    same("clicked people", [] {
+        sim::Game& g = sim::game();
+        std::set<std::pair<sim::Role, int>> seen;
+        for (int32_t i = 0; i < g.people().count; ++i) {
+            sim::Person& p = *g.person(i);
+            if (p.is_outside() || !can_be_clicked(p) || !seen.insert({p.role(), p.hired_by() == g.own_player_company() ? 0 : p.hired_by() == -1 ? 1 : 2}).second) continue;
+            for (const int32_t view : {1, 3}) click(view, 0, to_guest(&p), 0);
+            record(method(0x483c90, uint32_t(p.role()), 0));
+            record(method(0x483c90, uint32_t(p.role()), 1));
+        }
+        record(uint32_t(seen.size()));
+        for (int32_t i = 0; i < 6; ++i) record(method(0x482840, i));
+    });
+}
+TEST_F(ViewPages, FurnitureOfTheRestaurant) {
+    start(kSaves[0]);
+    same("clicked furniture", [] {
+        sim::Game& g = sim::game();
+        method(0x48cbb0);
+        std::set<int32_t> seen;
+        for (int32_t i = 0; i < g.shown_restaurant()->furniture().count; ++i) {
+            auto& f = *g.shown_restaurant()->furniture().at<sim::Furniture>(i);
+            if (seen.insert(f.kind()).second) click(4, 0, 0, to_guest(&f));
+        }
+        record(uint32_t(seen.size()));
+    });
+}
+TEST_F(ViewPages, RestaurantThatIsExtended) {
+    start(kSaves[0]);
+    same("extended restaurant", [] {
+        sim::Game& g = sim::game();
+        method(0x48cbb0);
+        sim::Building& b = *g.shown_restaurant()->building();
+        g.shown_restaurant()->closed() = 1;
+        b.next_type() = b.type();                               // as the city sets it when the work begins
+        b.next_sprite() = b.sprite_from(sim::building_sprite::of_size(sim::building_sprite::kRestaurant, 1));
+        b.hours_of_work() = 5;
+        g.view() = 4;
+        g.page_number(4) = 9;
+        record(method(0x484270));
+        record_state(g.page().get());
+        for (const uint32_t before : {4u, 1u}) method(0x483c40, before);
+        record(uint32_t(bool(g.page())) + bool(g.main_window()) * 2u);
+    });
+}
+
+TEST_F(ViewPages, ChangesOfTheView) {
+    start(kSaves[0]);
     same("views", [] {
         sim::Game& g = sim::game();
         method(0x48cbb0);
@@ -204,6 +353,7 @@ TEST_F(ViewCompare, ChangesOfTheView) {
             record(uint32_t(g.next_view_option()));
         }
         for (int32_t i = 0; i < g.people().count; i += 17) for (const int32_t view : {4, 1, 6}) {
+            if (!can_be_clicked(*g.person(i))) continue;
             g.view() = view;
             method(0x48bef0, to_guest(g.person(i)));
             record_state(g.page().get());

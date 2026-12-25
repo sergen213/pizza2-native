@@ -27,7 +27,7 @@ void show_logo(gui::Window& w, int32_t id, Company* c) {
         return;
     }
     char file[64];
-    std::snprintf(file, sizeof file, "PLAYLOG_%d_0%d_02.spr", c->logo() + 1, window_ports().colour_number(*c) + 1);
+    std::snprintf(file, sizeof file, "PLAYLOG_%d_0%d_02.spr", c->logo() + 1, c->colour_index() + 1);
     w.show(id, true);
     w.set_picture(id, file);
 }

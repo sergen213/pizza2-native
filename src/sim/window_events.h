@@ -9,6 +9,7 @@ using WindowEvent = void (*)(gui::Window&, int32_t id, gui::Note, uint32_t value
 // The ids of Note::Answer: what the game's own windows tell each other.
 constexpr int32_t answer(int32_t number) { return -100'000 + number; }
 enum Answer : int32_t {
+    kNothingToLoad = answer(24),
     kLeaveProgram = answer(27),                 // the question of the options was answered with yes
     kHelpWasRead = answer(79),
     kFurnishingEnds = answer(156),              // to the page of a restaurant

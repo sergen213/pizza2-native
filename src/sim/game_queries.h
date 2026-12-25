@@ -15,6 +15,8 @@ Restaurant* restaurant_of(Game&, int32_t company, int32_t id);
 constexpr int32_t kAnyCompany = -1;
 int32_t count_at_work(Game&, Job, Role, Building*, int32_t employer);       // inside a building; null: in any
 int32_t count_on_the_way(Game&, Job, Role, Building* to, int32_t employer);
+Person* find_person(Game&, Role, bool only_free);        // free: unemployed, on the map and not in a building
+int32_t company_of_player(Game&, int32_t player);        // number, or -1
 int32_t count_unemployed(Game&, Role);
 Person* find_unemployed(Game&, Role);
 int32_t satisfaction(Game&, int32_t guest_group, int32_t quality);     // with a recipe or with fresh goods, percent

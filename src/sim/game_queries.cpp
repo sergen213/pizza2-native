@@ -6,6 +6,7 @@
 #include "sim/furniture.h"
 #include "sim/game.h"
 #include "sim/map.h"
+#include "sim/player.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
 
@@ -42,6 +43,15 @@ int32_t count_unemployed(Game& g, Role role) { return count_people(g, [&](Person
 Person* find_unemployed(Game& g, Role role) {
     for (int32_t i = 0; i < g.people().count; ++i) if (Person* const p = g.person(i); is_unemployed(*p, role)) return p;
     return nullptr;
+}
+Person* find_person(Game& g, Role role, bool only_free) {
+    for (int32_t i = 0; i < g.people().count; ++i)
+        if (Person* const p = g.person(i); p->role() == role && (!only_free || (p->hired_by() == -1 && !p->is_outside() && !p->inside()))) return p;
+    return nullptr;
+}
+int32_t company_of_player(Game& g, int32_t player) {
+    Player* const p = g.player(player).get();
+    return p ? p->company() : -1;
 }
 int32_t satisfaction(Game& g, int32_t guest_group, int32_t quality) {
     constexpr int32_t kWanted[kGuestGroups] = {20, 30, 40, 50, 90, 95, 80, 70};

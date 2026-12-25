@@ -3,7 +3,9 @@
 #include <cstdint>
 
 namespace pc2::sim {
+struct Building;
 struct Company;
+struct Furniture;
 struct Game;
 struct List;
 struct Person;
@@ -23,18 +25,38 @@ void show_lines(Game&, int32_t first);                  // of that list
 void choose_town(Game&, int32_t answer, const char* title, const char* text, List* towns, int32_t marked, gui::Window* owner);
 void show_towns(Game&, int32_t first);
 void set_dialog_position(Game&, int32_t);
+void keep_chosen_line(Game&);                           // its value stays in Game::dialog_value() when the list goes
+void show_player_status(Game&);                         // of the computer players, a tool of the authors
 // A line of text. characters: gui::Input::Allowed; 0: it can only be read.
 void ask_for_text(Game&, bool first_field, int32_t yes, const char* title, const char* text, const char* value, int32_t no, gui::Window* owner, int32_t characters);
 void open_letter(Game&, int32_t kind, int32_t button);  // the user clicked it
 void show_offer(Game&, int32_t letter);                 // of a mission, in a letter
 void show_tutorial(Game&, bool opens);                  // the current step
 void close_tutorial(Game&);
+void tutorial_to_front(Game&);
 void show_or_hide_tutorial(Game&, int32_t shown);
 
 // ---- pages (view_pages.cpp)
 void close_page(Game&);
-uint32_t open_restaurant_page(Game&);                   // the one of the current view; both return the number of the window
+void close_tabs(Game&);
+void close_all_windows(Game&, int32_t before_view);     // nothing when this is the current view
+// The page of the current view that its page_number() says. All return the number of the window, which is not shown yet.
+uint32_t open_restaurant_page(Game&);
 uint32_t open_town_page(Game&, bool marks_tab);
+uint32_t open_rival_page(Game&);
+uint32_t open_headquarters_page(Game&);
+uint32_t open_administration_page(Game&);
+uint32_t open_recipe_page(Game&);
+uint32_t open_statistics_page(Game&);
+uint32_t open_options_page(Game&);
+// What the user can click on the map or in a restaurant. Each has a page of its own.
+enum class Subject : int32_t {
+    Crime = 1, Criminal, Warehouse, RivalWarehouse, RivalHeadquarters, Mayor, Jail, FreePoster, Stadium, Supplier, Furniture, UnemployedGuard, RivalGuard,
+    Applicant, Guest, Official, OwnCriminal, PublicBuilding, Guard, BuildingSite, RivalRestaurant, Stock, RivalEmployee, Vermin, RentedPoster, Restaurant,
+    PoliceStation = 28, Employee, WarehouseDeliveries, WarehouseExpansion, Oven
+};
+uint32_t open_subject(Game&, Subject);
+int32_t show_subject(Game&, Building*, Person*, Furniture*, bool again); // changes to the page about one of them. again: also when it is shown already
 void change_view(Game&, int32_t view, int32_t option);  // later, by the main loop
 void show_person(Game&, Person&);                       // where he is, with the page about him
 void show_own_restaurant(Game&);                        // the first one, unless one of them is shown already
