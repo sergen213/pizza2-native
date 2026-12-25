@@ -166,7 +166,7 @@ bool is_host_pointer(const uint8_t* page, uint32_t at) {
     uint64_t v;
     if (at % 8 || at + 8 > kPage) return false;
     std::memcpy(&v, page + at, 8);
-    return v >> 40 == 0x7f;
+    return v >> 40 == 0x7f || v >> 40 == 0x7e;              // the kernel places memory anywhere in the last TiB below the stack: now and then it begins with 0x7e
 }
 
 using Places = std::vector<std::pair<guest::addr, uint32_t>>;
