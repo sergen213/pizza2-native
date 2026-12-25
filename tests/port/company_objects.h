@@ -44,6 +44,8 @@ inline std::vector<guest::addr> restaurants_and_none(Company* c) {
 
 // The city looks for these people and has to find somebody.
 inline bool is_needed(sim::Role r) { return r == sim::Role::Mayor || r == sim::Role::Official || r == sim::Role::Policeman; }
+// Who is gone stays in the list until the hour ends, but has no place on a map any more. The original crashes when it sends him somewhere.
+inline bool can_walk(sim::Person* p) { return p && p->map(); }
 // People from the street work for the companies: every kind, inside and outside, with every task.
 inline void employ_people() {
     using sim::Role; using sim::Job;
@@ -62,7 +64,7 @@ inline void employ_people() {
     for (int32_t i = 0; i < game.people().count; ++i) {
         int32_t id = 0;
         auto* const p = sim::from_address<sim::Person>(game.people().find(i, &id));
-        if (dice(3) == 0 || is_needed(p->role())) continue;
+        if (dice(3) == 0 || is_needed(p->role()) || !can_walk(p)) continue;
         Company* const c = everybody[dice(everybody.size())];
         p->hired_by() = c->number();
         p->job() = kTasks[dice(std::size(kTasks))];
