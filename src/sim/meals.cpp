@@ -2,6 +2,8 @@
 #include "sim/meals.h"
 #include <algorithm>
 #include <vector>
+#include "sim/company.h"
+#include "sim/goals.h"
 #include "sim/host.h"
 #include "sim/people_ports.h"
 
@@ -99,7 +101,7 @@ void judge_meal(Person& p, Building& b, Restaurant& r, Order& o) {
     const int sum = r.room_rating(group) + r.staff_rating(group) + r.menu_rating(group) + o.rating;
     const int rating = sum / 4 + r.people_bonus(group);
     constexpr int kPleaseTourists = 6;
-    if (is_own(r) && rating > 79 && p.is(Role::Tourist)) ports.goal_progress(kPleaseTourists);
+    if (is_own(r) && rating > 79 && p.is(Role::Tourist)) users_goals().add_progress(kPleaseTourists);
     if (!p.is_special_guest()) {
         ++p.visits(r.company());
         remember_rating(p, r, rating);
@@ -121,15 +123,14 @@ void judge_meal(Person& p, Building& b, Restaurant& r, Order& o) {
 } // namespace
 
 int order_pizza(Person& p, Building& b) {
-    auto& ports = people_ports();
     Company& company = *game().company_or_none(b.company());
     Restaurant& r = *game().restaurant_in(b);
 
     struct Choice { Order* order; int rating; };
     std::vector<Choice> menu;
-    for (int i = 0; i <= ports.recipes_offered(company); ++i) {
-        const bool last = i == ports.recipes_offered(company);
-        Recipe* const recipe = last ? r.own_pizza().get() : ports.offered_recipe(company, i);
+    for (int i = 0; i <= company.recipes_on_menu(); ++i) {
+        const bool last = i == company.recipes_on_menu();
+        Recipe* const recipe = last ? r.own_pizza().get() : company.recipe_on_menu(i);
         if (last && !recipe) break;
         Order& o = *static_cast<Order*>(host().allocate(sizeof(Order)));
         o.recipe = recipe;
@@ -191,7 +192,7 @@ void lose_patience(Person& p, Restaurant& r, Bubble complaint) {
     auto& ports = people_ports();
     p.set_bubble(complaint);
     ++r.report().waited_too_long;
-    ports.start_countdown(p, Countdown::ShowComplaint);
+    p.start_countdown(Countdown::ShowComplaint);
     leave_table(p);
     constexpr int kNeglected = 20;
     rate_restaurant(p, r, kNeglected);
@@ -208,7 +209,6 @@ void wait_at_table(Person& p, Restaurant& r, Bubble complaint, int last_picture,
     p.set_bubble(Bubble::None);
 }
 void eat(Person& p) {
-    auto& ports = people_ports();
     Cell* table;
     if (p.countdown()) {
         const int eaten = std::min(9 - steps_left(p, kNinth), 8);
@@ -218,18 +218,18 @@ void eat(Person& p) {
         table = clear_plate(p);
         // A fat man orders again and again. He was meant to stop after a day, but the hours are taken from a field of the clock
         // that is always 0.
-        if (p.is(Role::FatMan) && game().hours_played() - p.counter() < 24) {
+        if (p.is(Role::FatMan) && int32_t(game().clock().total_hours) - p.counter() < 24) {
             p.set_state(State::WaitingForWaiter);
             p.stop_motion();
             p.set_bubble(Bubble::WantsWaiter);
-            ports.start_countdown(p, Countdown::ForWaiter);
+            p.start_countdown(Countdown::ForWaiter);
             return p.start_motion(p.facing() + 0x10);
         }
         leave_table(p);
         p.set_bubble(Bubble::Verdict);
-        ports.start_countdown(p, Countdown::ShowVerdict);
+        p.start_countdown(Countdown::ShowVerdict);
     }
-    if (table) ports.redraw_table(*p.map(), *table);
+    if (table) p.map()->redraw_table(*table);
 }
 } // namespace
 void guest_waits(Person& p, int phase) {
@@ -249,17 +249,17 @@ void guest_waits(Person& p, int phase) {
 void disgust_guests(Person& by, Restaurant& r) {
     if (!by.figure()) return;
     auto& ports = people_ports();
-    const bool smell = by.is(Role::SmellBomb);
+    const bool smell = by.is(Role::StinkBomb);
     Building& b = *by.pizzeria();
     bool any = false;
     for (int i = 0; i < b.visitors().count; ++i) {
         Person& p = *visitor(b, i);
         if (!p.is_guest() || !p.is_near(by, smell ? 240 : 70)) continue;
         if (p.bubble() == Bubble::Empty)
-            if (Cell* const table = clear_plate(p)) ports.redraw_table(*by.map(), *table);
+            if (Cell* const table = clear_plate(p)) by.map()->redraw_table(*table);
         p.sent_away() = true;
         p.set_bubble(Bubble::Disgusted);
-        ports.start_countdown(p, Countdown::ShowComplaint);
+        p.start_countdown(Countdown::ShowComplaint);
         rate_restaurant(p, r, 0);
         any = true;
         remember_rating(by, r, 0); // the original notes it down for the animal, not for the guest
@@ -280,20 +280,19 @@ void hand_back_orders(Person& waiter, Restaurant& r) {
 namespace {
 void begin_search(Person& p) {
     p.set_bubble(Bubble::Hungry);
-    people_ports().start_countdown(p, Countdown::Search);
+    p.start_countdown(Countdown::Search);
     p.searching() = true;
     p.set_state(State::Strolling);
     p.seen().clear();
 }
 void get_hungry(Person& p) {
-    auto& ports = people_ports();
     if (p.is(State::AtBuilding)) {
         Building* const b = p.building().get();
         if (b && (b->type() == BuildingType::Residence || b->type() == BuildingType::OtherResidence) && random().in_range(1, 100) > 50) {
             b->show_signs(*p.map(), Building::kPhone);
             p.set_state(State::WaitingForCourier);
             p.set_bubble(Bubble::OnThePhone);
-            return ports.start_countdown(p, Countdown::OnThePhone);
+            return p.start_countdown(Countdown::OnThePhone);
         }
         p.come_out_of(b);
     }
@@ -301,7 +300,6 @@ void get_hungry(Person& p) {
 }
 } // namespace
 void guest_outside(Person& p, int time_zone) {
-    auto& ports = people_ports();
     if (p.countdown() > 0) --p.countdown();
     if (p.is_special_guest()) return;
     const bool over = p.countdown() == 0;
@@ -313,7 +311,7 @@ void guest_outside(Person& p, int time_zone) {
     switch (p.bubble()) {
     case Bubble::Hungry:
         if (!over) return show_clock(p, 0x28);
-        ports.start_countdown(p, Countdown::GiveUp);
+        p.start_countdown(Countdown::GiveUp);
         p.set_bubble(Bubble::GaveUp);
         forget_pizzerias();
         if (!p.check_plan(time_zone)) p.follow_plan();
@@ -321,10 +319,10 @@ void guest_outside(Person& p, int time_zone) {
     case Bubble::GaveUp:
         if (!over) return;
         p.set_bubble(Bubble::None);
-        return ports.start_countdown(p, Countdown::UntilHungry);
+        return p.start_countdown(Countdown::UntilHungry);
     case Bubble::OnThePhone:
         if (over) {
-            ports.start_countdown(p, Countdown::PizzaIsComing);
+            p.start_countdown(Countdown::PizzaIsComing);
             p.set_bubble(Bubble::PizzaIsComing);
             forget_pizzerias();
         }
@@ -335,7 +333,7 @@ void guest_outside(Person& p, int time_zone) {
         if (!over) return;
         p.set_bubble(Bubble::None);
         p.set_state(State::AtBuilding);
-        ports.start_countdown(p, Countdown::UntilHungry);
+        p.start_countdown(Countdown::UntilHungry);
         if (p.building()) p.building()->hide_signs(*p.map(), Building::kPhone);
         return;
     case Bubble::None:
@@ -348,7 +346,6 @@ void guest_outside(Person& p, int time_zone) {
 // ---- who has to leave the restaurant ------------------------------------------------------------------------------------------
 bool Person::leave_if_told() {
     if (!off_duty() && !sent_away()) return false;
-    auto& ports = people_ports();
     const auto head_for_exit = [&] {
         halt();
         set_state(State::GoingToExit);
@@ -356,16 +353,16 @@ bool Person::leave_if_told() {
     const auto say_goodbye = [&] {
         if (!off_duty()) return;
         set_bubble(Bubble::OffDuty);
-        ports.start_countdown(*this, Countdown::ShowComplaint);
+        this->start_countdown(Countdown::ShowComplaint);
     };
     if (is_guest() || is_special_guest()) {
         if (!sent_away()) return false;
         if (is(State::WaitingForPizza) || is(State::WaitingForWaiter) || is(State::Eating)) {
             if (bubble() == Bubble::Empty)
-                if (Cell* const table = clear_plate(*this)) ports.redraw_table(*map(), *table);
+                if (Cell* const table = clear_plate(*this)) map()->redraw_table(*table);
             if (bubble() != Bubble::Fading) {
                 set_bubble(Bubble::None);
-                ports.start_countdown(*this, Countdown::UntilHungry);
+                this->start_countdown(Countdown::UntilHungry);
                 searching() = false;
                 found() = false;
             }

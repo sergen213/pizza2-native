@@ -1,4 +1,4 @@
-#include "sim/campaign.h"
+#include "sim/ad_campaign.h"
 #include <algorithm>
 #include "sim/company.h"
 #include "sim/game.h"
@@ -10,16 +10,16 @@
 namespace pc2::sim {
 namespace {
 constexpr int32_t kUsual = 40;                      // rating of advertising that says nothing
-// How much more or less than usual a style pleases a group of guests, in steps of 5.
-constexpr int8_t kStyleLiking[][kGuestGroups] = {{6, 1, -2, -4, 2, -2, -6, -2}, {5, 0, 3, 5, -5, -6, 6, -4}, {4, 2, 0, 1, -2, -5, 0, 2}, {-6, -2, 6, -6, 6, 2, 2, -3},
+// How much more or less than usual a slogan pleases a group of guests, in steps of 5.
+constexpr int8_t kSlogans[][kGuestGroups] = {{6, 1, -2, -4, 2, -2, -6, -2}, {5, 0, 3, 5, -5, -6, 6, -4}, {4, 2, 0, 1, -2, -5, 0, 2}, {-6, -2, 6, -6, 6, 2, 2, -3},
                                             {2, 4, -6, -3, 5, 1, -5, 0},   {3, 5, -4, -2, 0, -3, -4, 5}, {0, -4, 5, 2, -3, 4, 4, -6}, {-3, -5, -5, 4, -6, 6, 5, 3},
-                                            {1, 3, 2, 0, 4, 0, -2, -5},    {-2, -3, 1, 3, 1, 3, 3, 1},  {-5, -6, 4, -5, 3, 5, 1, 6}};
+                                            {1, 3, 2, 0, 4, 0, -2, -5},    {-2, -3, 1, 3, 1, 3, 3, 1},  {-5, -6, 4, -5, 3, 5, 1, 6}, {-4, 6, -3, 6, -4, -4, -3, 4}};
 int32_t aspect(Restaurant& r, int32_t group, int32_t praise) {
     switch (praise) {
-    case Campaign::Prices: return r.price_rating(group);
-    case Campaign::Menu: return r.menu_rating(group);
-    case Campaign::Room: return r.room_rating(group);
-    case Campaign::Staff: return r.staff_rating(group);
+    case AdCampaign::Prices: return r.price_rating(group);
+    case AdCampaign::Menu: return r.menu_rating(group);
+    case AdCampaign::Room: return r.room_rating(group);
+    case AdCampaign::Staff: return r.staff_rating(group);
     default: return 0;
     }
 }
@@ -31,54 +31,54 @@ int32_t mean_aspect(Company& c, int32_t group, int32_t praise) {
 }
 // The fields in the order of the file.
 template <class C, class Visit> void visit_saved(C& c, Visit visit) {
-    for (int32_t* const f : {&c.running(), reinterpret_cast<int32_t*>(&c.kind()), &c.style(), &c.praises(), &c.ingredient(), &c.rival(), &c.daily_cost(), &c.place(),
+    for (int32_t* const f : {&c.running(), reinterpret_cast<int32_t*>(&c.kind()), &c.slogan(), &c.praises(), &c.ingredient(), &c.against(), &c.daily_cost(), &c.place(),
                              &c.restaurant(), &c.unknown_24(), &c.effect()}) visit(*f);
 }
 } // namespace
 
-void Campaign::create() {
-    vtable() = host().vtable(Class::Campaign);
-    running() = style() = praises() = ingredient() = daily_cost() = unknown_24() = effect() = 0;
+void AdCampaign::create() {
+    vtable() = host().vtable(Class::AdCampaign);
+    running() = slogan() = praises() = ingredient() = daily_cost() = unknown_24() = effect() = 0;
     kind() = Kind::Restaurant;
-    rival() = place() = restaurant() = kNone;
+    against() = place() = restaurant() = kNone;
 }
-void Campaign::load(Reader& in) {
-    vtable() = host().vtable(Class::Campaign);
+void AdCampaign::load(Reader& in) {
+    vtable() = host().vtable(Class::AdCampaign);
     visit_saved(*this, [&in](int32_t& f) { in.get(f); });
 }
-void Campaign::save(Writer& out) { visit_saved(*this, [&out](int32_t& f) { out.put(f); }); }
-void* Campaign::destroy_and_release(int32_t release) {
-    vtable() = host().vtable(Class::Campaign);
+void AdCampaign::save(Writer& out) { visit_saved(*this, [&out](int32_t& f) { out.put(f); }); }
+void* AdCampaign::destroy_and_release(int32_t release) {
+    vtable() = host().vtable(Class::AdCampaign);
     if (release & 1) host().release(this);
     return this;
 }
-void Campaign::set_kind(Kind k) {
+void AdCampaign::set_kind(Kind k) {
     kind() = k;
     if (k == Kind::Company) daily_cost() = 10'000;
     else if (k == Kind::Restaurant) daily_cost() = 5'000;
     else if (k == Kind::Poster) daily_cost() = 3'500;
 }
-void Campaign::start(int32_t on, int32_t company) {
+void AdCampaign::start(int32_t on, int32_t company) {
     if (on) effect() = expected_effect(company);
     running() = on;
 }
-int32_t Campaign::strength(int32_t cost) {
+int32_t AdCampaign::strength(int32_t cost) {
     if (cost == kNone) cost = daily_cost();
     if (kind() == Kind::Company) return cost * 100 / 10'000;
     if (kind() == Kind::Restaurant) return cost * 100 / 5'000;
     return 100;
 }
-int32_t Campaign::rating(int32_t company) {
+int32_t AdCampaign::rating(int32_t company) {
     int32_t sum = 0;
     for (int32_t group = 0; group < kGuestGroups; ++group) sum += rating_for(company, group);
     return sum >> 3;
 }
 // What is praised should be better than at the rival, or than usual.
-int32_t Campaign::rating_for(int32_t company, int32_t group) {
+int32_t AdCampaign::rating_for(int32_t company, int32_t group) {
     Company& own = *game().company(company);
     if (!own.restaurants().count) return 0;
-    int32_t value = style() ? (kStyleLiking[style() - 1][group] + 8) * 5 : kUsual;
-    Company* const other = rival() > 0 ? game().company(rival()).get() : nullptr;
+    int32_t value = slogan() ? (kSlogans[slogan() - 1][group] + 8) * 5 : kUsual;
+    Company* const other = against() > 0 ? game().company(against()).get() : nullptr;
     for (const int32_t praise : {Prices, Menu, Room, Staff}) {
         if (!(praises() & praise)) continue;
         int32_t low = 45, high = 55;
@@ -95,7 +95,7 @@ int32_t Campaign::rating_for(int32_t company, int32_t group) {
     const int32_t percent = 100 - 3 * game().player_of(own).talent(Talent::Salesperson);   // a good salesperson makes it worse, as in the original
     return std::clamp(percent * shown / 100, 0, 100);
 }
-int32_t Campaign::expected_effect(int32_t company) {
+int32_t AdCampaign::expected_effect(int32_t company) {
     const int32_t r = rating(company);
     return r < kUsual ? kUsual - r : whole((r - kUsual) * 1.8);
 }

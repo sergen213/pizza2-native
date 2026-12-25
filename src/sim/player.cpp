@@ -3,6 +3,7 @@
 #include "sim/animation.h"
 #include "sim/employee.h"
 #include "sim/game.h"
+#include "sim/goals.h"
 #include "sim/host.h"
 #include "sim/player_ports.h"
 #include "sim/random.h"
@@ -24,11 +25,19 @@ void Player::create() {
     unknown_84(*this) = is_human() = 1;
     company() = -1;
     for (int t = 0; t < kTalents; ++t) born_talents()[t] = learned_talents()[t] = levels()[t] = 0;
-    for (const size_t unknown : {0x2c, 0x30, 0x34}) field<int32_t>(unknown) = 0;
+    for (const size_t unknown : {0x2c, 0x34}) field<int32_t>(unknown) = 0;
+    campaigns_won() = 0;
     crimes() = 0;
     missions() = nullptr;
     tasks() = nullptr;
 }
+namespace {
+Goals* load_goals(Reader& in) {
+    Goals* const g = static_cast<Goals*>(host().allocate(Goals::kBytes));
+    g->create(in);
+    return g;
+}
+} // namespace
 void Player::create(Reader& in) {
     medals().create(0);
     vtable() = host().vtable(Class::Player);
@@ -36,29 +45,29 @@ void Player::create(Reader& in) {
     Employee* const e = static_cast<Employee*>(host().allocate(Employee::kBytes));
     e->vtable() = host().vtable(Class::Employee);
     e->load(in);
-    file() = e;
+    record() = e;
     const int32_t count = in.get<int32_t>();
     if (count < 0 || count > kMostSavedEntries) return in.fail();
     for (int32_t i = 0; i < count; ++i) medals().add(g_ports->load_medal(in));
     missions() = in.get<int32_t>() ? g_ports->new_missions(&in) : nullptr;
-    tasks() = in.get<int32_t>() ? g_ports->new_tasks(&in) : nullptr;
+    tasks() = in.get<int32_t>() ? load_goals(in) : nullptr;
 }
 void Player::save(Writer& out) {
     for (const Part& p : kParts) out.write(&field<uint8_t>(p.offset), p.bytes);
-    file()->save(out);
+    record()->save(out);
     out.put(medals().count);
     for (int32_t i = 0; i < medals().count; ++i) g_ports->save_medal(*medals().at<Medal>(i), out);
     out.put(missions() ? 1 : 0);
     if (missions()) g_ports->save_missions(*missions(), out);
     out.put(tasks() ? 1 : 0);
-    if (tasks()) g_ports->save_tasks(*tasks(), out);
+    if (tasks()) tasks()->save(out);
 }
 void* Player::destroy_and_release(int32_t release) {
     vtable() = host().vtable(Class::Player);
     for (int32_t i = 0, count = medals().count; i < count; ++i) if (Object* const m = medals().at<Object>(i)) g_ports->destroy(m);
     if (missions()) g_ports->destroy(missions().get());
     if (tasks()) g_ports->destroy(tasks().get());
-    if (file()) g_ports->destroy(file().get());
+    if (record()) g_ports->destroy(record().get());
     medals().destroy();
     if (release & 1) host().release(this);
     return this;
@@ -69,7 +78,9 @@ void Player::become_computer() {
 }
 void Player::create_missions() {
     missions() = g_ports->new_missions(nullptr);
-    tasks() = g_ports->new_tasks(nullptr);
+    Goals* const goals = static_cast<Goals*>(host().allocate(Goals::kBytes));
+    goals->create();
+    tasks() = goals;
 }
 void Player::take_choice() {
     const PlayerChoice& c = g_ports->choice();
@@ -79,37 +90,37 @@ void Player::take_choice() {
         levels()[t] = c.levels[t];
     }
     field<int32_t>(0x2c) = c.field_2c;
-    field<int32_t>(0x30) = c.field_30;
-    file()->field_40() = c.portrait;
+    campaigns_won() = c.campaigns_won;
+    record()->hours() = c.hours;
 }
 int32_t Player::violence() {
     Company& c = *game().company(company());
-    return c.attacks() + c.fights() + c.field<int32_t>(0x74);
+    return c.bombs_set() + c.fights() + c.attacks();
 }
 
 namespace {
 void run_missions(Player& p) {
     Missions& m = *p.missions();
     if (!m.is_running()) {
-        constexpr int32_t kFirstMissionAfter = 9;       // hours
+        constexpr int32_t kTutorialIsOver = 9;
         Player::Tasks& t = *p.tasks();
-        if (t.without_missions() || !g_ports->has_missions() || (!t.is_over() && t.hours() <= kFirstMissionAfter)) return;
+        if (t.is_won() || !g_ports->has_missions() || (!t.is_over() && t.tutorial_step() <= kTutorialIsOver)) return;
         if (m.hours_to_next()) {
             if (--m.hours_to_next() < 0) m.hours_to_next() = 0;
             return;
         }
         g_ports->choose_mission(m);
-        m.message() = g_ports->announce_mission();
+        m.offer_letter() = g_ports->announce_mission();
         m.is_running() = true;
         return;
     }
-    if (--m.hours_left()) return;
+    if (--m.offered_hours()) return;
     constexpr int32_t kSurvive = 0x23;                  // the end of the time is what it asks for
-    if (m.kind() == kSurvive) return g_ports->survived(*game().player(0)->missions(), m);
-    g_ports->remove_message(m.message());
+    if (m.offered_reward() == kSurvive) return g_ports->survived(*game().player(0)->missions(), m);
+    g_ports->remove_message(m.offer_letter());
     m.is_running() = false;
     g_ports->close_mission_window();
-    if (m.punishes()) g_ports->punish(m);
+    if (m.must_be_accepted()) g_ports->punish(m);
     g_ports->forget_mission(m);
     m.hours_to_next() = int32_t(random().in_range(19, 29));
 }
@@ -129,7 +140,7 @@ void learn(Player& p, Company& c, Talent talent, const int32_t (&goals)[Player::
 } // namespace
 
 void Player::pass_hour(int32_t hour) {
-    if (tasks()) g_ports->pass_hour(*tasks(), hour);
+    if (tasks()) tasks()->pass_hour(hour);
     if (missions()) {
         g_ports->pass_hour(*missions(), hour);
         run_missions(*this);

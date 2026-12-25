@@ -60,7 +60,7 @@ void Restaurant::earn(int kind, float amount, int day) {
         a->income()[kind] = float(double(amount) + a->income()[kind]);
         Company& c = company_of(*this);
         c.money() = std::min(c.money() + amount, Company::kMostMoney);
-        if (c.money() >= 0) ports().left_debt(c);
+        if (c.money() >= 0) c.forget_overdraft();
     }
     if (kind < 9) {
         float& sales = sales_today()[kind][game().three_hours()];

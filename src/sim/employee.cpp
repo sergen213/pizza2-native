@@ -25,7 +25,7 @@ template <class Visit> void visit_saved(Employee& e, Visit visit) {
     visit(&e.age(), 4); visit(&e.wage(), 4);
     visit(&e.history(Employee::Ability, 0), Employee::kHistories * Employee::kQuarters * 4);
     visit(&e.person_id(), 4); visit(&e.city(), 4); visit(&e.company(), 4); visit(&e.restaurant(), 4);
-    visit(&e.profession(), 1); visit(&e.field_40(), 4); visit(&e.duty(), 1);
+    visit(&e.profession(), 1); visit(&e.hours(), 4); visit(&e.duty(), 1);
     visit(&e.pending(Employee::Skill), 16);
 }
 } // namespace
@@ -33,7 +33,7 @@ void set_employee_ports(EmployeePorts& p) { g_ports = &p; }
 EmployeePorts& employee_ports() { return *g_ports; }
 Person& new_person(Role role, int32_t city, int32_t sex, Restaurant* at, Profession job) {
     Person& p = *static_cast<Person*>(host().allocate(Person::kBytes));
-    g_ports->create_person(p, role, city, sex, at, job);
+    p.create(role, city, sex, at, job);
     return p;
 }
 
@@ -47,7 +47,7 @@ void Employee::create(int32_t city_id, Profession p) {
     age() = draw(18, 60);
     profession() = p;
     duty() = Duty::FetchStock;
-    field_40() = 0;
+    hours() = 0;
     for (const Value v : {Skill, Speed, Motivation, Health}) pending(v) = 0;
     std::fill_n(&history(Ability, 0), kHistories * kQuarters, 0);
     history(Ability, 0) = ability();

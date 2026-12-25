@@ -31,7 +31,7 @@ struct Employee : Object {
     int32_t& portrait(int part) { return field<int32_t>(0x28 + size_t(part) * 4); } // number of the picture
     int32_t& age() { return field<int32_t>(0x38); }
     int32_t& wage() { return field<int32_t>(0x3c); }
-    int32_t& field_40() { return field<int32_t>(0x40); }
+    int32_t& hours() { return field<int32_t>(0x40); }
     int32_t& history(History h, int32_t quarter) { return field<int32_t>(0x44 + size_t(h * kQuarters + quarter) * 4); }
     int32_t& person_id() { return field<int32_t>(0x814); }
     int32_t& city() { return field<int32_t>(0x818); }
@@ -76,7 +76,6 @@ struct Employee : Object {
 
 class EmployeePorts {
 public:
-    virtual void create_person(Person&, Role, int32_t city, int32_t sex, Restaurant*, Profession) = 0;
     virtual int32_t add_person(Person&) = 0;                            // returns the id
     virtual const NameTable& names() = 0;
     virtual const char* space() = 0;                                    // between first name and family name

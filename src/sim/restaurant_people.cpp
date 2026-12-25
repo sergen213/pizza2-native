@@ -22,17 +22,17 @@ Person* Restaurant::cleaner() {
 }
 int Restaurant::count_guards() { return building()->count_visitors(Role::Guard); }
 int Restaurant::count_police() { return building()->count_visitors(Role::Policeman); }
-int Restaurant::count_waiting_gangsters() { return count(*this, [](Person& p) { return p.role() == Role::Gangster && p.job() == Job::WaitForGang; }); }
+int Restaurant::count_waiting_gangsters() { return count(*this, [](Person& p) { return p.role() == Role::Gangster && p.job() == Job::DemandProtectionMoney; }); }
 int Restaurant::count_attackers() {
     return count(*this, [](Person& p) {
-        return p.role() == Role::Thug || (p.role() == Role::Gangster && p.job() != Job::Abduct && p.job() != Job::WaitForGang && p.job() != Job::WaitForAnybody);
+        return p.role() == Role::Thug || (p.role() == Role::Gangster && p.job() != Job::Abduct && p.job() != Job::DemandProtectionMoney && p.job() != Job::CollectProtectionMoney);
     });
 }
 int Restaurant::count_suspects(Job raid) {
     return count(*this, [raid](Person& p) {
         const bool fighter = p.is(Role::Gangster) || p.is(Role::Thug);
         const bool suspect = raid == Job::RaidGangsters ? fighter : (raid == Job::RaidAll || raid == Job::RaidStockroom) && (fighter || p.is(Role::Courier) || p.is(Role::Punk));
-        return suspect && !p.is(State::Surrendered) && !p.is(State::LedAway) && p.condition() != Condition::Arrested && p.job() != Job::WaitForGang && p.job() != Job::WaitForAnybody;
+        return suspect && !p.is(State::Surrendered) && !p.is(State::LedAway) && p.condition() != Condition::Arrested && p.job() != Job::DemandProtectionMoney && p.job() != Job::CollectProtectionMoney;
     });
 }
 int Restaurant::count_vermin() {
@@ -94,7 +94,7 @@ void Restaurant::expel_intruders() {
     for (int i = 0; i < building()->visitors().count;) {
         Person* const p = person(i);
         switch (p->role()) {
-        case Role::Rat: case Role::Cockroach: case Role::Woodworm: case Role::StinkBomb: case Role::StinkBomb2: case Role::SmellBomb: case Role::FireBomb:
+        case Role::Rat: case Role::Cockroach: case Role::Woodworm: case Role::Graffiti: case Role::Graffiti2: case Role::StinkBomb: case Role::Bomb:
             expel(p);
             i = 0;
             break;
@@ -103,14 +103,14 @@ void Restaurant::expel_intruders() {
     }
 }
 // A punk who still waits for the bang goes.
-bool Restaurant::remove_stink_bombs() {
+bool Restaurant::remove_graffiti() {
     bool any = false;
     {
         const Locked lock(game().figures_lock());
         if (!building()) return false;
         for (int i = building()->visitors().count - 1; i >= 0; --i) {
             Person* const p = person(i);
-            if (p->role() != Role::StinkBomb && p->role() != Role::StinkBomb2) continue;
+            if (p->role() != Role::Graffiti && p->role() != Role::Graffiti2) continue;
             if (Person* const victim = game().people().at<Person>(p->partner()); victim && victim->inside() && victim->pizzeria() == building()) {
                 if (victim->is_walking()) victim->stop_walking();
                 else victim->stop_motion();
@@ -152,7 +152,7 @@ void Restaurant::switch_on(int yes) {
 
 namespace {
 void leave_table(Restaurant& r, Person& p) {
-    if (p.bubble() == Bubble::Empty) if (Cell* const t = clear_plate(p)) ports().redraw_table(*r.map(), *t);
+    if (p.bubble() == Bubble::Empty) if (Cell* const t = clear_plate(p)) r.map()->redraw_table(*t);
 }
 } // namespace
 // Everybody runs away who is a guest or works here.
@@ -165,7 +165,7 @@ void Restaurant::frighten_guests(Bubble bubble) {
         if (p.is_dead() || !p.inside() || p.sent_away()) continue;
         switch (p.role()) {
         case Role::Gangster: case Role::Thug: case Role::Courier: case Role::Guard: case Role::Punk: case Role::Policeman:
-        case Role::StinkBomb: case Role::StinkBomb2: case Role::SmellBomb: case Role::FireBomb: case Role::Rat: case Role::Cockroach: case Role::Woodworm: continue;
+        case Role::Graffiti: case Role::Graffiti2: case Role::StinkBomb: case Role::Bomb: case Role::Rat: case Role::Cockroach: case Role::Woodworm: continue;
         default: break;
         }
         p.sent_away() = 1;
@@ -188,7 +188,7 @@ void Restaurant::lose_chair(Furniture& chair) {
         leave_table(*this, p);
         p.sent_away() = 1;
         p.set_bubble(Bubble::Disgusted);
-        people_ports().start_countdown(p, Countdown(7));
+        p.start_countdown(Countdown(7));
         rate_restaurant(p, *this, 0);
         p.last_rating(company()) = 20;
     }
@@ -226,7 +226,7 @@ int Restaurant::wait_for_empty_room() {
     for (; i >= 0; --i) {
         Person& p = *person(i);
         if (!p.inside()) building()->leave(p, false); // left over by mistake
-        else if (!((p.role() >= Role::StinkBomb && p.role() <= Role::FireBomb) || p.is_vermin())) break;
+        else if (!((p.role() >= Role::Graffiti && p.role() <= Role::Bomb) || p.is_vermin())) break;
     }
     if (i >= 0) {
         for (int k = 0; k < count; ++k) person(k)->sent_away() = 1;

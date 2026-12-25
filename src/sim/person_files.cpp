@@ -47,7 +47,7 @@ void Person::load(Reader& in) {
     for (const Part& p : kParts) in.read(&field<uint8_t>(p.offset), p.bytes);
     map() = maps().at<Map>(in.get<int32_t>());
     const Profession job = is(Role::JobSeeker) ? game().staff().at<Employee>(employee())->profession() : Profession::Any;
-    people_ports().create_sprite(*this, inside(), job);
+    this->create_figure(inside(), this->role(), job);
     if (in.get<int32_t>() == 1) map()->load_figure(in, *figure());
     else figure() = nullptr;                                    // the new one is lost, as in the original
     City& c = *game().city(city());

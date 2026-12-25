@@ -36,6 +36,7 @@ struct Sale {
 static_assert(sizeof(Sale) == 0x1c);
 
 struct Recipe : Object {
+    static constexpr uint32_t kBytes = 0x330;
     static constexpr int32_t kSectors = 24, kMostNameBytes = 64;
     char* name() { return &field<char>(0x04); }
     float& cost() { return field<float>(0x44); }                                // of the ingredients
@@ -43,7 +44,7 @@ struct Recipe : Object {
     int32_t& amount(int32_t ingredient) { return field<int32_t>(0x64 + size_t(ingredient) * 4); }   // grams
     int32_t& share(int32_t kind) { return field<int32_t>(0x1bc + size_t(kind) * 4); }               // percent of the weight
     int32_t& weight() { return field<int32_t>(0x1d8); }
-    uint8_t& flag_1dc() { return field<uint8_t>(0x1dc); }
+    uint8_t& on_menu() { return field<uint8_t>(0x1dc); }
     uint8_t& flag_1dd() { return field<uint8_t>(0x1dd); }
     int32_t& coverage(int32_t sector) { return field<int32_t>(0x1e0 + size_t(sector) * 4); }        // covered pixels
     int32_t& is_original() { return field<int32_t>(0x240); }                    // no company has a similar recipe
@@ -62,7 +63,7 @@ struct Recipe : Object {
     int32_t& price_effect(int32_t group) { return field<int32_t>(0x2e4 + size_t(group) * 4); }
     Ptr<List>& sales() { return field<Ptr<List>>(0x304); }                      // of Sale; none before the first
     int32_t& target_group() { return field<int32_t>(0x308); }
-    int32_t& field_30c() { return field<int32_t>(0x30c); }
+    int32_t& recently_sold() { return field<int32_t>(0x30c); }
     uint32_t& placement_file() { return field<uint32_t>(0x310); }
     float& planned(int32_t kind) { return field<float>(0x314 + size_t(kind) * 4); } // grams still to place while a recipe is invented
 
@@ -136,14 +137,10 @@ public:
     virtual const char* text(RecipeText) = 0;
     virtual const char* group_name(int32_t group) = 0;
     virtual void set_unique_name(Recipe&, int32_t company, const char* wish) = 0;   // adds a number when the name is taken
-    virtual int32_t best_cut(Ingredient&) = 0;
-    virtual int32_t random_cut(Ingredient&) = 0;
-    virtual List* ingredients_of(uint8_t kind) = 0;                                 // a new list
     // How much a group of guests in this city likes an ingredient. popularity and favourite are parts of the result.
     virtual int32_t preference(City&, bool with_price, int32_t group, Ingredient&, int32_t& popularity, int32_t& favourite) = 0;
     virtual float expected_price(City&, int32_t group) = 0;
     virtual double price_level(Restaurant& restaurant) = 0;                             // of the ingredients it buys
-    virtual int32_t player_company() = 0;
     virtual uint32_t open_placements() = 0;                                         // daten/ingredients.tab
     virtual void read_placement(uint32_t file, int32_t index, int16_t& x, int16_t& y) = 0;
     virtual void close_placements(uint32_t file) = 0;

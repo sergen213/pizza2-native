@@ -17,7 +17,7 @@ namespace pc2::sim {
 // Noises in the restaurant that the player looks at.
 enum class Sound : int32_t {
     FireBomb = 0x1c, SeatBreaks = 0x1d, ThingBreaks = 0x1e, Death = 0x1f, HitMedium = 0x20, Gnawing = 0x21, Cockroach = 0x22, HitHeavy = 0x23, Smashing = 0x24,
-    Scream26 = 0x26, Scream27 = 0x27, HitByThug = 0x28, HitLight = 0x29, Harassing = 0x2a, StinkBomb = 0x2b, Rat = 0x2c, SmellBomb = 0x2d,
+    Scream26 = 0x26, Scream27 = 0x27, HitByThug = 0x28, HitLight = 0x29, Harassing = 0x2a, Graffiti = 0x2b, Rat = 0x2c, StinkBomb = 0x2d,
     GangsterDies = 0x2e, Cleaning = 0x2f, StockDelivered = 0x30, PlateOnTable = 0x31, Cooking = 0x32, Spraying = 0x33,
 };
 enum class CitySound : int32_t { Explosion = 0x1b, HitMedium = 0x20, HitHeavy = 0x23, HitByThug = 0x28, HitLight = 0x29 };
@@ -41,44 +41,17 @@ public:
     virtual uint32_t game_ms() = 0;
 
     // Figures and maps
-    virtual void create_sprite(Person&, bool inside, Profession) = 0;
     virtual AnimationSet& bubbles() = 0;
     virtual void redraw(const Rect&) = 0;                           // on the screen
-    virtual void redraw_table(Map&, Cell&) = 0;
     virtual bool is_reachable(Map&, Node* from, Node* to) = 0;
-    virtual Node* random_tile(Map&, bool staff_areas) = 0;                  // where one can walk; without staff areas in the dining room only
-    virtual Node* random_store_tile(Map&) = 0;
-    struct Stand { Node* node; int32_t tile; int32_t direction; };
-    virtual Stand random_furniture_to_destroy(Map&, Person&, Restaurant&) = 0;
-
-    // Buildings and cities
 
     // Restaurants
     virtual int chair_direction(int32_t object, Furniture&) = 0;            // -1 when unknown
 
-    // Pizzas
-    virtual int recipes_offered(Company&) = 0;
-    virtual Recipe* offered_recipe(Company&, int number) = 0;
-
     // Staff, companies, gangsters
-    virtual int gangster_limit(Company&, Role) = 0;
-    virtual int count_gangsters(Company&, Role) = 0;
-    virtual void enlist(Company&, int32_t person, Role) = 0;
-    virtual void dismiss(Company&, int32_t person) = 0;
-    virtual void strike_off(Company&, int32_t person) = 0;                  // he is dead
-    virtual int weapon_value(Company&, Role, int what) = 0;                 // 0 smashing, 1 damage, 2 protection
-    virtual void clear_grudge(Company&, int against, int own) = 0;
-    virtual int count_people(Job, Role, Building*, int company) = 0;        // of a kind on their way to or in a building
     virtual void call_off_attacks(Building&, bool all, Person& except) = 0;
     virtual void add_person(Person&) = 0;
     virtual Person& create_gangster(Role, int32_t city) = 0;                // with a name, but not in the lists
-    virtual void change_wariness(int company, int amount) = 0;              // of a computer player
-    virtual void change_wariness_of_player(int player, int amount) = 0;
-    virtual void abducted(Restaurant&, Person&) = 0;
-    virtual void destroy_warehouse(Warehouse&) = 0;
-    virtual void destroy_headquarters(Company&) = 0;
-    virtual Warehouse* warehouse_in(Company&, Building&) = 0;
-    virtual Warehouse* supplier_of(Company&, Restaurant&) = 0;
     virtual float stock_price(Company*, City&) = 0;
 
     // What the player hears and reads
@@ -89,13 +62,9 @@ public:
     virtual void say(Restaurant*, Role, int sentence) = 0;                  // only when the restaurant is shown
     virtual void report_ambush(Building&) = 0;                              // once for each fight
     virtual void report_explosion(Building&) = 0;
-    virtual void start_countdown(Person&, Countdown) = 0;
     virtual void task_event(TaskEvent, int a = -1, int b = -1) = 0;
     virtual void task_note(TaskEvent, int value) = 0;
     virtual void task_failed_below(TaskEvent, int value) = 0;
-    virtual void goal_progress(int goal) = 0;
-    virtual void set_goal(int goal, int value) = 0;
-    virtual void mission_finished() = 0;
     virtual bool notify(WindowNews) = 0;                                    // false: the window is not open
 protected:
     ~PeoplePorts() = default;

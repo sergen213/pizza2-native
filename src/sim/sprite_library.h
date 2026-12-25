@@ -49,7 +49,11 @@ struct SpriteLibrary : Object {
     Ptr<AnimationSet>& people(int32_t kind, int32_t look) { return (&field<Ptr<AnimationSet>>(0x2bf4c))[kind * kLooks + look]; }
     Ptr<AnimationSet>& special_people(int32_t kind, int32_t look) { return (&field<Ptr<AnimationSet>>(0x2c234))[kind * kLooks + look]; }
     Ptr<AnimationSet>& angel() { return field<Ptr<AnimationSet>>(0x2c3bc); }
+    Ptr<AnimationSet>& devil() { return field<Ptr<AnimationSet>>(0x2c3c0); }
+    Ptr<AnimationSet>& stink_bomb() { return field<Ptr<AnimationSet>>(0x2c3c4); }
+    Ptr<AnimationSet>& graffiti() { return field<Ptr<AnimationSet>>(0x2c3c8); }
     Ptr<AnimationSet>& explosion() { return field<Ptr<AnimationSet>>(0x2c3cc); }
+    Ptr<AnimationSet>& bomb() { return field<Ptr<AnimationSet>>(0x2c3d0); }
     Ptr<AnimationSet>& signs() { return field<Ptr<AnimationSet>>(0x2c3b4); }        // above heads and buildings, a frame for each
     int32_t& building_signs() { return field<int32_t>(0x2c418); }                   // the animation in signs() for all buildings
     Ptr<AnimationSet>& dirt() { return field<Ptr<AnimationSet>>(0x2c3b8); }

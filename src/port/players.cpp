@@ -3,7 +3,7 @@
 #include "port/guest_io.h"
 #include "port/internal.h"
 #include "port/port.h"
-#include "sim/campaign.h"
+#include "sim/ad_campaign.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/person.h"
@@ -13,7 +13,6 @@ namespace pc2::port {
 using namespace guest;
 namespace {
 using namespace sim;
-constexpr addr kNews = 0x304;                               // messages, in the game object
 constexpr uint32_t kNobody = ~0u;
 
 addr at(const void* p) { return to_guest(p); }
@@ -24,18 +23,15 @@ template <class T> T* construct(addr constructor, uint32_t bytes, Reader* from) 
 }
 
 struct Ports final : PlayerPorts {
-    addr news() { return at(&game()) + kNews; }
+    addr news() { return at(&game().messages()); }
     const PlayerChoice& choice() override { return ref<PlayerChoice>(0x57c1f8); }
     void destroy(Object* o) override { thiscall(ref<addr>(o->vtable()), at(o), {1}); }
     Medal* load_medal(Reader& in) override { return construct<Medal>(0x5019d0, sizeof(Medal), &in); }
     void save_medal(Medal& m, Writer& out) override { thiscall(0x501a40, at(&m), {stream_of(out)}); }
     Missions* new_missions(Reader* in) override { return construct<Missions>(0x501aa0, Missions::kBytes, in); }
     void save_missions(Missions& m, Writer& out) override { thiscall(0x501cb0, at(&m), {stream_of(out)}); }
-    Player::Tasks* new_tasks(Reader* in) override { return construct<Player::Tasks>(0x4f5df0, Player::Tasks::kBytes, in); }
-    void save_tasks(Player::Tasks& t, Writer& out) override { thiscall(0x4f5ee0, at(&t), {stream_of(out)}); }
 
     void pass_hour(Missions& m, int32_t hour) override { thiscall(0x504430, at(&m), {uint32_t(hour)}); }
-    void pass_hour(Player::Tasks& t, int32_t hour) override { thiscall(0x4f6b80, at(&t), {uint32_t(hour)}); }
     bool has_missions() override { return ref<uint8_t>(0x57bb3e) == 1; }
     void choose_mission(Missions& m) override { thiscall(0x502ce0, at(&m), {kNobody, kNobody, kNobody, kNobody, kNobody, kNobody, kNobody}); }
     int32_t announce_mission() override { return int32_t(call(0x54aa10, {news(), 0x21, 1, kNobody, kNobody, 0, ref<addr>(0x580d60), ref<addr>(0x582e4c)})); }
@@ -52,7 +48,7 @@ struct Ports final : PlayerPorts {
     }
     void punish(Missions& m) override {
         thiscall(0x503b20, at(&m));
-        call(0x54a980, {news(), 0x24, 0, kNobody, kNobody, 0, ref<addr>(0x581c14), kTwoLines, ref<addr>(0x582968), ref<addr>(0x583ef0 + uint32_t(m.punishment()) * 4)});
+        call(0x54a980, {news(), 0x24, 0, kNobody, kNobody, 0, ref<addr>(0x581c14), kTwoLines, ref<addr>(0x582968), ref<addr>(0x583ef0 + uint32_t(m.punishment_text()) * 4)});
     }
     void forget_mission(Missions& m) override { thiscall(0x503280, at(&m)); }
     double turnover(Company& c, int32_t day) override {
@@ -75,16 +71,6 @@ private:
 template <class T> T& self(const Call& c) { return ref<T>(c.r.ecx); }
 struct Entry { addr function; const char* name; std::array<uint8_t, 5> begins; uint32_t arg_bytes; Handler handler; };
 const Entry kEntries[] = {
-    {0x5049a0, "create saved person", {0x6a, 0xff, 0x68, 0x4c, 0xa2}, 4, [](Call& c) {
-        Person& p = self<Person>(c);
-        p.orders().create(0);
-        p.seen().create(0);
-        p.vtable() = host().vtable(Class::Person);
-        p.listed_in() = nullptr;
-        FileReader in(c.args[0]);
-        p.load(in);
-        c.r.eax = c.r.ecx;
-    }},
     {0x5053d0, "save person", {0x83, 0xec, 0x0c, 0x53, 0x55}, 4, [](Call& c) { FileWriter out(c.args[0]); self<Person>(c).save(out); }},
     {0x505910, "load person", {0x83, 0xec, 0x10, 0x53, 0x55}, 4, [](Call& c) { FileReader in(c.args[0]); self<Person>(c).load(in); }},
     {0x50e8e0, "create player", {0x6a, 0xff, 0x68, 0x5e, 0xa3}, 4, [](Call& c) {
@@ -99,16 +85,16 @@ const Entry kEntries[] = {
     {0x50efe0, "hour of player", {0x81, 0xec, 0x04, 0x02, 0x00}, 12, [](Call& c) { self<Player>(c).pass_hour(int32_t(c.args[0])); }},
     {0x50f4c0, "create missions", {0x6a, 0xff, 0x68, 0xe6, 0xa3}, 0, [](Call& c) { self<Player>(c).create_missions(); }},
     {0x50f590, "take choice", {0xa1, 0xf8, 0xc1, 0x57, 0x00}, 0, [](Call& c) { self<Player>(c).take_choice(); }},
-    {0x50f630, "create campaign", {0x8b, 0xc1, 0x83, 0xca, 0xff}, 0, [](Call& c) { self<Campaign>(c).create(); c.r.eax = c.r.ecx; }},
-    {0x50f670, "delete campaign", {0x56, 0x8b, 0xf1, 0xe8, 0xb8}, 4, [](Call& c) { c.r.eax = at(self<Campaign>(c).destroy_and_release(int32_t(c.args[0]))); }},
-    {0x50f690, "create saved campaign", {0x8b, 0x44, 0x24, 0x04, 0x56}, 4, [](Call& c) { FileReader in(c.args[0]); self<Campaign>(c).load(in); c.r.eax = c.r.ecx; }},
-    {0x50f6b0, "save campaign", {0x56, 0x8b, 0xf1, 0x57, 0x8b}, 4, [](Call& c) { FileWriter out(c.args[0]); self<Campaign>(c).save(out); }},
-    {0x50f7f0, "strength of campaign", {0x8b, 0x44, 0x24, 0x04, 0x83}, 4, [](Call& c) { c.r.eax = uint32_t(self<Campaign>(c).strength(int32_t(c.args[0]))); }},
-    {0x50f840, "rating of campaign", {0x53, 0x55, 0x8b, 0x6c, 0x24}, 4, [](Call& c) { c.r.eax = uint32_t(self<Campaign>(c).rating(int32_t(c.args[0]))); }},
-    {0x50f870, "rating of campaign by group", {0x83, 0xec, 0x14, 0x8b, 0x44}, 8, [](Call& c) { c.r.eax = uint32_t(self<Campaign>(c).rating_for(int32_t(c.args[0]), int32_t(c.args[1]))); }},
-    {0x50fb40, "set kind of campaign", {0x8b, 0x44, 0x24, 0x04, 0x89}, 4, [](Call& c) { self<Campaign>(c).set_kind(Campaign::Kind(int32_t(c.args[0]))); }},
-    {0x50fb70, "start campaign", {0x56, 0x57, 0x8b, 0x7c, 0x24}, 8, [](Call& c) { self<Campaign>(c).start(int32_t(c.args[0]), int32_t(c.args[1])); }},
-    {0x50fba0, "expected effect of campaign", {0x8b, 0x44, 0x24, 0x04, 0x50}, 4, [](Call& c) { c.r.eax = uint32_t(self<Campaign>(c).expected_effect(int32_t(c.args[0]))); }},
+    {0x50f630, "create campaign", {0x8b, 0xc1, 0x83, 0xca, 0xff}, 0, [](Call& c) { self<AdCampaign>(c).create(); c.r.eax = c.r.ecx; }},
+    {0x50f670, "delete campaign", {0x56, 0x8b, 0xf1, 0xe8, 0xb8}, 4, [](Call& c) { c.r.eax = at(self<AdCampaign>(c).destroy_and_release(int32_t(c.args[0]))); }},
+    {0x50f690, "create saved campaign", {0x8b, 0x44, 0x24, 0x04, 0x56}, 4, [](Call& c) { FileReader in(c.args[0]); self<AdCampaign>(c).load(in); c.r.eax = c.r.ecx; }},
+    {0x50f6b0, "save campaign", {0x56, 0x8b, 0xf1, 0x57, 0x8b}, 4, [](Call& c) { FileWriter out(c.args[0]); self<AdCampaign>(c).save(out); }},
+    {0x50f7f0, "strength of campaign", {0x8b, 0x44, 0x24, 0x04, 0x83}, 4, [](Call& c) { c.r.eax = uint32_t(self<AdCampaign>(c).strength(int32_t(c.args[0]))); }},
+    {0x50f840, "rating of campaign", {0x53, 0x55, 0x8b, 0x6c, 0x24}, 4, [](Call& c) { c.r.eax = uint32_t(self<AdCampaign>(c).rating(int32_t(c.args[0]))); }},
+    {0x50f870, "rating of campaign by group", {0x83, 0xec, 0x14, 0x8b, 0x44}, 8, [](Call& c) { c.r.eax = uint32_t(self<AdCampaign>(c).rating_for(int32_t(c.args[0]), int32_t(c.args[1]))); }},
+    {0x50fb40, "set kind of campaign", {0x8b, 0x44, 0x24, 0x04, 0x89}, 4, [](Call& c) { self<AdCampaign>(c).set_kind(AdCampaign::Kind(int32_t(c.args[0]))); }},
+    {0x50fb70, "start campaign", {0x56, 0x57, 0x8b, 0x7c, 0x24}, 8, [](Call& c) { self<AdCampaign>(c).start(int32_t(c.args[0]), int32_t(c.args[1])); }},
+    {0x50fba0, "expected effect of campaign", {0x8b, 0x44, 0x24, 0x04, 0x50}, 4, [](Call& c) { c.r.eax = uint32_t(self<AdCampaign>(c).expected_effect(int32_t(c.args[0]))); }},
     {0x50fbe0, "length of bar", {0x8b, 0x44, 0x24, 0x04, 0x83}, 4, [](Call& c) { c.r.eax = uint32_t(bar_length(int32_t(c.args[0]))); }},
 };
 } // namespace

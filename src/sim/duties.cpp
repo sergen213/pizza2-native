@@ -1,11 +1,16 @@
 // What everybody does in a restaurant. A role's function has two halves: the first decides what comes next when the figure stands
 // still, the second looks after it while a motion or a walk goes on.
 #include "sim/duties.h"
+#include "sim/company.h"
 #include "sim/fights.h"
+#include "sim/game_queries.h"
+#include "sim/goals.h"
 #include "sim/host.h"
 #include "sim/local_list.h"
+#include "sim/map.h"
 #include "sim/meals.h"
 #include "sim/people_ports.h"
+#include "sim/rivals.h"
 
 namespace pc2::sim {
 namespace {
@@ -22,13 +27,19 @@ void go_to_exit(Person& p) {
     p.walk_to(n);
     p.set_state(AtExit);
 }
+struct Stand { Node* node; int32_t tile, direction; };
+Stand furniture_to_destroy(Map& map, Person& p, Restaurant& r) {
+    Stand s{};
+    s.node = map.beside_nearest_furniture(p, r, s.tile, s.direction);
+    return s;
+}
 void look_around(Person& p, State reason) {
     p.walk_to(p.way_out_of_queue());
     p.set_state(reason);
 }
 void complain_and_go(Person& p, Bubble b) {
     p.set_bubble(b);
-    people_ports().start_countdown(p, Countdown::ShowComplaint);
+    p.start_countdown(Countdown::ShowComplaint);
     p.set_state(GoingToExit);
 }
 void finish(Person& p, State next) { // of a motion that has lasted long enough
@@ -46,7 +57,7 @@ void go_away_with_kidnapper(Person& p) {
     p.set_bubble(Bubble::Abducted);
 }
 bool start_work_somewhere(Person& p, bool staff_areas = false) {
-    Node* const n = people_ports().random_tile(*p.map(), staff_areas);
+    Node* const n = p.map()->random_floor(false, staff_areas, staff_areas);
     if (n) p.start_work_at(n);
     return n;
 }
@@ -85,7 +96,7 @@ void give_back_chair(Person& p) {
 void enter_as_guest(Person& p, Restaurant& r) {
     auto& ports = people_ports();
     r.guest_came(p.guest_group());
-    if (p.fears_gangsters() && ports.count_people(Job::Harass, Role::Punk, r.building().get(), -1)) return look_around(p, AfraidOfGangsters);
+    if (p.fears_gangsters() && count_at_work(game(), Job::Harass, Role::Punk, r.building().get(), -1)) return look_around(p, AfraidOfGangsters);
     if (!r.is_open(60)) {
         look_around(p, State::ClosingSoon);
         ++r.report().closed;
@@ -103,10 +114,9 @@ void enter_as_guest(Person& p, Restaurant& r) {
     }
     if (!p.start_work_at(n)) return;
     ports.play_doorbell(&r);
-    if (p.is(Role::FatMan)) p.counter() = game().hours_played();
+    if (p.is(Role::FatMan)) p.counter() = int32_t(game().clock().total_hours);
 }
 void guest(Person& p, Restaurant& r) {
-    auto& ports = people_ports();
     if (p.is_moving()) {
         p.leave_if_told();
         return;
@@ -127,7 +137,7 @@ void guest(Person& p, Restaurant& r) {
         p.place_at(map.middle(*map.cell(p.goal())));
         p.start_motion(sit);
         p.set_bubble(Bubble::WantsWaiter);
-        ports.start_countdown(p, Countdown::ForWaiter);
+        p.start_countdown(Countdown::ForWaiter);
         return p.set_state(WaitingForWaiter);
     }
     case LeavingTable: {
@@ -177,7 +187,7 @@ void cook_next(Person& p, Restaurant& r) {
         const int amount = order_pizza(*guest, *r.building());
         if (!amount) {
             p.set_bubble(Bubble::NoIngredients);
-            ports.start_countdown(p, Countdown::ShowComplaint);
+            p.start_countdown(Countdown::ShowComplaint);
             r.sold_out_told() = true;
             return;
         }
@@ -282,7 +292,7 @@ void hand_over_plate(Person& p, Restaurant& r) {
     guest.set_state(Eating);
     guest.start_motion(guest.facing() + 0x14);
     guest.set_bubble(Bubble::Empty);
-    ports.start_countdown(guest, Countdown::Eat);
+    guest.start_countdown(Countdown::Eat);
     if (is_own(r)) {
         if (guest.is(Role::Celebrity)) {
             ports.task_event(TaskEvent::CelebrityServed);
@@ -348,7 +358,7 @@ void waiter(Person& p, Restaurant& r) {
         }
         if (!p.pause_over()) return;
         guest.set_bubble(Bubble::WantsPizza);
-        ports.start_countdown(guest, Countdown::ForPizza);
+        guest.start_countdown(Countdown::ForPizza);
         p.end_pause();
         p.orders().add(uint32_t(guest.id()));
         return take_order_or_wait(p, r);
@@ -367,7 +377,7 @@ void waiter(Person& p, Restaurant& r) {
 // ---- errand boy -----------------------------------------------------------------------------------------------------------
 // Somebody at home on the phone for whom the food of this restaurant is good enough.
 Person* nearest_caller(Person& p, Restaurant& r) {
-    Map& city = *game().own_city().map();
+    Map& city = *game().played_city().map();
     Node& here = *footpath(city, p.building()->door());
     List& buildings = *game().cities().at<City>(p.city())->phoning_buildings();
     Person* nearest = nullptr;
@@ -387,7 +397,6 @@ Person* nearest_caller(Person& p, Restaurant& r) {
 }
 constexpr int32_t kErrandBoyWaits = 0x0a;
 void find_place_for_errand_boy(Person& p, Restaurant& r) {
-    auto& ports = people_ports();
     Map& map = *p.map();
     if (p.job() == Job::FillStock) {
         if (Stock* const s = r.stock(p.goal()); s && s->grams > 0) {
@@ -401,7 +410,7 @@ void find_place_for_errand_boy(Person& p, Restaurant& r) {
         if (Node* const n = footpath_at(map, *map.random_kitchen_cell(r))) p.start_work_at(n);
         return;
     }
-    if (Node* const n = ports.random_store_tile(map)) p.start_work_at(n);
+    if (Node* const n = map.random_store_floor()) p.start_work_at(n);
     else p.set_state(GoingToExit);
 }
 void put_down_stock(Person& p, Restaurant& r) {
@@ -552,7 +561,7 @@ void visitor_of_rank(Person& p, Restaurant& r) {
             r.official_expected()[p.partner()] = false;
         }
         p.leave_restaurant();
-        ++game().own_city().events()[0][r.company()];
+        ++game().played_city().events()[0][r.company()];
         if (manager) p.end_shift(&r);
         return;
     case GoingToWork: {
@@ -636,7 +645,7 @@ void punk(Person& p, Restaurant& r) {
         if (p.job() == Job::PlantBomb) {
             p.start_motion(0x31);
             p.set_state(PlacingBomb);
-            Person& bomb = *game().own_city().send_to(r, Role(random().in_range(int(Role::StinkBomb), uint32_t(Role::StinkBomb2))));
+            Person& bomb = *game().played_city().send_to(r, Role(random().in_range(int(Role::Graffiti), uint32_t(Role::Graffiti2))));
             bomb.place_at(p.node());
             bomb.set_state(Arrived);
             bomb.partner() = p.id();
@@ -669,13 +678,13 @@ void open_parcel(Person& p, Restaurant& r) {
     p.set_state(GoingToExit);
     p.set_bubble(Bubble::None);
     const bool own_courier = p.hired_by() == g.own_player_company();
-    const auto leave_here = [&](Role what) { return g.own_city().send_to(r, what); };
+    const auto leave_here = [&](Role what) { return g.played_city().send_to(r, what); };
     Person* thing = nullptr;
     switch (p.job()) {
     case Job::ReleaseRats: {
         thing = leave_here(Role::Rat);
         constexpr int kReleaseRats = 1;
-        if (own_courier) ports.set_goal(kReleaseRats, 1);
+        if (own_courier) users_goals().set_progress(kReleaseRats, 1);
         break;
     }
     case Job::ReleaseCockroaches:
@@ -686,16 +695,16 @@ void open_parcel(Person& p, Restaurant& r) {
         thing = leave_here(Role::Woodworm);
         ports.task_event(TaskEvent::CourierDone, p.id());
         break;
-    case Job::PlantStinkBomb: thing = leave_here(Role::SmellBomb); break;
+    case Job::PlantStinkBomb: thing = leave_here(Role::StinkBomb); break;
     case Job::PlantFireBomb:
-        thing = leave_here(Role::FireBomb);
-        ++g.company_or_none(p.hired_by())->attacks();
+        thing = leave_here(Role::Bomb);
+        ++g.company_or_none(p.hired_by())->bombs_set();
         if (own_courier) {
             constexpr int kPlantFireBombs = 18;
-            ports.goal_progress(kPlantFireBombs);
+            users_goals().add_progress(kPlantFireBombs);
             ports.task_event(TaskEvent::FireBombPlaced, p.id());
         }
-        ++g.own_city().fire_bombs();
+        ++g.played_city().fire_bombs();
         ports.call_off_attacks(*p.building(), true, p);
         break;
     default: return;
@@ -705,13 +714,12 @@ void open_parcel(Person& p, Restaurant& r) {
     p.set_job(Job::None);
 }
 void courier(Person& p, Restaurant& r) {
-    auto& ports = people_ports();
     constexpr int32_t kHandsUp = 0x40, kInHandcuffs = 0x20;
     if (!p.is_moving()) switch (p.state()) {
     case Deciding:
         if (p.job() == Job::None) return p.set_state(GoingToExit);
         if (!leaves_something_here(p.job())) return p.halt_and_leave();
-        ports.change_wariness(r.company(), 5);
+        game().rivals()->change_anger_of(r.company(), 5);
         if (!start_work_somewhere(p)) look_around(p, FoundNothing);
         return;
     case GoingToExit: return go_to_exit(p);
@@ -746,23 +754,23 @@ void bomb(Person& p, Restaurant& r) {
     const bool moving = p.is_moving();
     if (p.is(DeadVermin)) return;
     if (moving) {
-        if (!p.is(Exploding) || !p.is(Role::SmellBomb)) return;
+        if (!p.is(Exploding) || !p.is(Role::StinkBomb)) return;
         constexpr int kHoursOfSmell = 5;
-        if (game().hours_played() - p.counter() <= kHoursOfSmell) return disgust_guests(p, r);
+        if (int32_t(game().clock().total_hours) - p.counter() <= kHoursOfSmell) return disgust_guests(p, r);
         p.stop_motion();
         p.end_pause();
         p.redraw();
         return p.set_state(DeadVermin);
     }
-    const bool stink_bomb = p.is(Role::StinkBomb) || p.is(Role::StinkBomb2);
+    const bool stink_bomb = p.is(Role::Graffiti) || p.is(Role::Graffiti2);
     if (p.is(Arrived)) {
-        p.start_motion(p.is(Role::StinkBomb2) ? 1 : 0);
-        ports.play(r, stink_bomb ? Sound::StinkBomb : p.is(Role::SmellBomb) ? Sound::SmellBomb : Sound::FireBomb);
+        p.start_motion(p.is(Role::Graffiti2) ? 1 : 0);
+        ports.play(r, stink_bomb ? Sound::Graffiti : p.is(Role::StinkBomb) ? Sound::StinkBomb : Sound::FireBomb);
         p.set_state(Exploding);
         if (stink_bomb) return;
-        p.counter() = game().hours_played();
+        p.counter() = int32_t(game().clock().total_hours);
         constexpr int kFire = 7;
-        if (p.is(Role::FireBomb)) r.request_change(kFire);
+        if (p.is(Role::Bomb)) r.request_change(kFire);
     } else if (p.is(Exploding) && stink_bomb) {
         if (Person* const punk = person(p.partner())) {
             r.add_victim();
@@ -771,7 +779,7 @@ void bomb(Person& p, Restaurant& r) {
             punk->set_job(Job::None);
         }
         p.set_state(Exploded);
-        p.start_motion(p.is(Role::StinkBomb) ? 2 : 3);
+        p.start_motion(p.is(Role::Graffiti) ? 2 : 3);
     }
 }
 
@@ -826,13 +834,13 @@ void flee(Person& p) {
     if (!p.is_walking()) p.stop_motion();
     if (dies_of_poison(p)) return;
     p.double_speed();
-    Node* const n = people_ports().random_tile(*p.map(), false);
+    Node* const n = p.map()->random_floor(false, false, false);
     if (!n) return;
     p.walk_to(n);
     p.set_state(Fleeing);
 }
 bool run_somewhere(Person& p) {
-    Node* const n = people_ports().random_tile(*p.map(), false);
+    Node* const n = p.map()->random_floor(false, false, false);
     if (!n) return false;
     p.walk_to(n);
     p.set_state(GoingToWork);
@@ -897,7 +905,7 @@ void woodworm(Person& p, Restaurant& r) {
         p.start_motion(p.goal());
         return ports.play(r, Sound::Gnawing);
     case Arrived:
-        if (const auto s = ports.random_furniture_to_destroy(*p.map(), p, r); s.node) {
+        if (const auto s = furniture_to_destroy(*p.map(), p, r); s.node) {
             p.goal() = kTurnTo[s.direction] + kStrikeThing;
             p.target() = s.tile;
             p.walk_to(s.node);
@@ -1004,14 +1012,13 @@ void nothing_to_do_here(Person& p) {
     p.set_state(GoingToExit);
 }
 void search_store_room(Person& p, Restaurant& r) {
-    auto& ports = people_ports();
     if (!r.count_suspects(p.job())) {
         p.target() = r.choose_full_stock();
         Node* const n = r.beside_stock(r.stock(p.target()));
         if (!n) return nothing_to_do_here(p);
         if (!p.walk_to(n)) return p.set_state(GoingToExit);
     } else {
-        Node* const n = ports.random_tile(*p.map(), false);
+        Node* const n = p.map()->random_floor(false, false, false);
         if (!n) return nothing_to_do_here(p);
         p.walk_to(n);
     }
@@ -1022,9 +1029,8 @@ Person* victim_here(Person& p, Restaurant& r) {
     return v && v->inside() && v->pizzeria() == r.building() ? v : nullptr;
 }
 void choose_place(Person& p, Restaurant& r) {
-    auto& ports = people_ports();
     Map& map = *p.map();
-    const auto any_place = [&] { return random().in_range(1, 100) < 5 ? map.random_place(Map::Place::Outside) : ports.random_tile(map, false); };
+    const auto any_place = [&] { return random().in_range(1, 100) < 5 ? map.random_place(Map::Place::Outside) : map.random_floor(false, false, false); };
     const auto work_at = [&](Node* n) { n ? void(p.start_work_at(n)) : nothing_to_do_here(p); };
     switch (p.job()) {
     case Job::None:
@@ -1038,19 +1044,19 @@ void choose_place(Person& p, Restaurant& r) {
         return;
     case Job::SmashFurniture: {
         if (p.leave_if_told()) return;
-        const auto s = ports.random_furniture_to_destroy(map, p, r);
+        const auto s = furniture_to_destroy(map, p, r);
         if (!s.node) return nothing_to_do_here(p);
         if (!p.start_work_at(s.node)) return;
         p.target() = s.tile;
         p.goal() = kTurnTo[s.direction] + kStrikeThing;
         return;
     }
-    case Job::WaitForAnybody: // the first place that is chosen does not count
+    case Job::CollectProtectionMoney: // the first place that is chosen does not count
         any_place();
-        return work_at(ports.random_tile(map, false));
-    case Job::FrightenGuests: case Job::WaitForGang:
-        ports.random_tile(map, false);
-        return work_at(ports.random_tile(map, false));
+        return work_at(map.random_floor(false, false, false));
+    case Job::FrightenGuests: case Job::DemandProtectionMoney:
+        map.random_floor(false, false, false);
+        return work_at(map.random_floor(false, false, false));
     case Job::Protect:
         start_over(p);
         return work_at(any_place());
@@ -1061,7 +1067,7 @@ void choose_place(Person& p, Restaurant& r) {
             return lead_away_prisoners(p);
         }
         start_over(p);
-        return stockroom ? search_store_room(p, r) : work_at(ports.random_tile(map, false));
+        return stockroom ? search_store_room(p, r) : work_at(map.random_floor(false, false, false));
     }
     case Job::BeatUp: {
         if (p.leave_if_told()) return;
@@ -1100,7 +1106,7 @@ void begin_work(Person& p, Restaurant& r) {
         p.set_state(Threatening);
         return p.start_motion(threaten);
     }
-    case Job::WaitForGang: case Job::WaitForAnybody: return stand(InWait, 1);
+    case Job::DemandProtectionMoney: case Job::CollectProtectionMoney: return stand(InWait, 1);
     case Job::RaidStockroom:
         if (!r.count_suspects(p.job()) && p.target() != -1) r.throw_away(p.target());
         return stand(OnGuard, 1);
@@ -1125,8 +1131,7 @@ void smash(Person& p, Restaurant& r) {
     auto& ports = people_ports();
     if (p.leave_if_told()) return;
     r.frighten_guests(Bubble::Frightened);
-    constexpr int kSmashing = 0;
-    const int force = ports.weapon_value(*game().company_or_none(p.hired_by()), Role::Thug, kSmashing);
+    const int force = game().company_or_none(p.hired_by())->trait(Role::Thug, Trait::Success);
     if (Furniture* const f = r.furniture_on(p.target())) {
         if (f->condition() > force) {
             f->set_condition(uint8_t(f->condition() - force));
@@ -1142,7 +1147,6 @@ void smash(Person& p, Restaurant& r) {
     p.set_state(Deciding);
 }
 void decide_after_raid(Person& p, Restaurant& r) {
-    auto& ports = people_ports();
     const Job j = p.job();
     if (j != Job::RaidGangsters && j != Job::RaidAll && j != Job::RaidStockroom) return p.halt_and_leave();
     if (!r.count_suspects(j) && (j != Job::RaidStockroom || !r.stock_level())) {
@@ -1151,7 +1155,7 @@ void decide_after_raid(Person& p, Restaurant& r) {
     }
     start_over(p);
     if (j == Job::RaidStockroom) return search_store_room(p, r);
-    Node* const n = ports.random_tile(*p.map(), false);
+    Node* const n = p.map()->random_floor(false, false, false);
     if (!n) return nothing_to_do_here(p);
     p.walk_to(n);
     p.set_state(GoingToWork);
@@ -1212,14 +1216,14 @@ void on_the_way_to_work(Person& p, Restaurant& r) {
         watch(p, r);
         return;
     case Role::Gangster:
-        if (p.job() == Job::WaitForAnybody) return;
+        if (p.job() == Job::CollectProtectionMoney) return;
         if (p.job() == Job::Abduct) {
             p.goal() = p.motion();
             if (!abduct(p, r)) return;
             p.stop_walking();
             return p.set_state(GoingToExit);
         }
-        if (p.job() == Job::WaitForGang) {
+        if (p.job() == Job::DemandProtectionMoney) {
             p.goal() = p.motion();
             watch(p, r);
         } else meet_guards(p, r);
@@ -1257,8 +1261,8 @@ void armed_person_moves(Person& p, Restaurant& r) {
         return;
     case InWait:
         if (p.leave_if_told()) return;
-        if (p.job() == Job::WaitForGang) keep_watch(p, r, Deciding);
-        else if (p.job() == Job::WaitForAnybody && p.pause_over()) finish(p, Deciding);
+        if (p.job() == Job::DemandProtectionMoney) keep_watch(p, r, Deciding);
+        else if (p.job() == Job::CollectProtectionMoney && p.pause_over()) finish(p, Deciding);
         return;
     case BeingSearched: return searched_by_guard(p);
     case Fighting:
@@ -1273,7 +1277,7 @@ void armed_person_moves(Person& p, Restaurant& r) {
 }
 void armed_person(Person& p, Restaurant& r) {
     const bool moving = p.is_moving();
-    if ((p.is(Role::Gangster) && p.job() == Job::FrightenGuests) || p.is(Role::Thug)) game().own_city().raid_for_gangsters(r);
+    if ((p.is(Role::Gangster) && p.job() == Job::FrightenGuests) || p.is(Role::Thug)) game().played_city().raid_for_gangsters(r);
     if (p.is(Dying)) {
         // The souls of guards and policemen rise until they are out of sight.
         constexpr int kOutOfSight = 350;
@@ -1303,7 +1307,7 @@ void step_inside(Person& p) {
     case Role::Woodworm: return woodworm(p, *r);
     case Role::Courier: return courier(p, *r);
     case Role::Exterminator: return exterminator(p, *r);
-    case Role::StinkBomb: case Role::StinkBomb2: case Role::SmellBomb: case Role::FireBomb: return bomb(p, *r);
+    case Role::Graffiti: case Role::Graffiti2: case Role::StinkBomb: case Role::Bomb: return bomb(p, *r);
     default: return guest(p, *r);
     }
 }

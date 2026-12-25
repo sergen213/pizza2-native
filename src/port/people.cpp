@@ -39,40 +39,17 @@ private:
 struct Ports final : PeoplePorts {
     uint32_t game_ms() override { return uint32_t(game::game_time_ns() / 1'000'000); }
     addr g() { return ref<addr>(game::kGame); }
-    addr rivals() { return ref<addr>(g() + 0x90); }
     addr tasks() { return ref<addr>(at(sim::game().player(0).get()) + 0xa8); }
-    addr goals() { return at(sim::game().player(0)->tasks().get()); }
 
-    void create_sprite(Person& p, bool inside, Profession job) override { thiscall(0x504e90, at(&p), {inside, ~0u, job == Profession::Any ? ~0u : uint32_t(job)}); }
     AnimationSet& bubbles() override { return ref<AnimationSet>(ref<addr>(ref<addr>(kIso) + 0x2c3b4)); }
     void redraw(const Rect& r) override { thiscall(0x534e20, ref<addr>(kScreen), {at(&r)}); }
-    void redraw_table(Map& m, Cell& t) override { thiscall(0x4f5bb0, at(&m), {at(&t)}); }
     bool is_reachable(Map& m, Node* from, Node* to) override {
         const Out<uint8_t, 0x310> way;
         return thiscall(0x4f14a0, at(&m), {at(from), at(to), way[0]});
     }
-    Node* random_tile(Map& m, bool staff_areas) override { return object<Node>(thiscall(0x4f50d0, at(&m), {0, staff_areas, staff_areas})); }
-    Node* random_store_tile(Map& m) override { return object<Node>(thiscall(0x4f5260, at(&m))); }
-    Stand random_furniture_to_destroy(Map& m, Person& p, Restaurant& r) override {
-        const Out<int32_t, 2> out;
-        Node* const n = object<Node>(thiscall(0x4f5310, at(&m), {at(&p), at(&r), out[0], out[1]}));
-        return {n, out.value(0), out.value(1)};
-    }
-
 
     int chair_direction(int32_t thing, Furniture& f) override { return int(thiscall(0x489b20, g(), {uint32_t(thing), uint32_t(f.type()), uint32_t(f.variant())})); }
 
-    int recipes_offered(Company& c) override { return int(thiscall(0x4ddde0, at(&c))); }
-    Recipe* offered_recipe(Company& c, int number) override { return object<Recipe>(thiscall(0x4dde30, at(&c), {uint32_t(number)})); }
-
-    int gangster_limit(Company& c, Role r) override { return int(thiscall(0x4e3730, at(&c), {uint32_t(r)})); }
-    int count_gangsters(Company& c, Role r) override { return int(thiscall(0x4e1d40, at(&c), {uint32_t(r)})); }
-    void enlist(Company& c, int32_t id, Role r) override { thiscall(0x4e2080, at(&c), {uint32_t(id), uint32_t(r)}); }
-    void dismiss(Company& c, int32_t id) override { thiscall(0x4e2110, at(&c), {uint32_t(id)}); }
-    void strike_off(Company& c, int32_t id) override { thiscall(0x4e21d0, at(&c), {uint32_t(id)}); }
-    int weapon_value(Company& c, Role r, int what) override { return int(thiscall(0x4e25b0, at(&c), {uint32_t(r), uint32_t(what)})); }
-    void clear_grudge(Company& c, int against, int own) override { thiscall(0x4e3d80, at(&c), {uint32_t(against), uint32_t(own), 0}); }
-    int count_people(Job j, Role r, Building* b, int company) override { return int(thiscall(0x48a090, g(), {uint32_t(j), uint32_t(r), at(b), uint32_t(company)})); }
     void call_off_attacks(Building& b, bool all, Person& except) override { thiscall(0x48c220, g(), {at(&b), all, at(&except)}); }
     void add_person(Person& p) override { thiscall(0x482790, g(), {at(&p)}); }
     Person& create_gangster(Role r, int32_t city) override {
@@ -82,13 +59,6 @@ struct Ports final : PeoplePorts {
         thiscall(0x4030f0, ref<addr>(kNames), {0, p + 4, ref<addr>(title)});
         return ref<Person>(p);
     }
-    void change_wariness(int company, int amount) override { thiscall(0x4ffeb0, rivals(), {uint32_t(company), uint32_t(amount)}); }
-    void change_wariness_of_player(int player, int amount) override { thiscall(0x4fcc30, rivals(), {uint32_t(player), uint32_t(amount)}); }
-    void abducted(Restaurant& r, Person& p) override { thiscall(0x4ffef0, rivals(), {at(&r), at(&p)}); }
-    void destroy_warehouse(Warehouse& w) override { thiscall(0x4871a0, g(), {at(&w)}); }
-    void destroy_headquarters(Company& c) override { thiscall(0x4e3900, at(&c), {1}); }
-    Warehouse* warehouse_in(Company& c, Building& b) override { return object<Warehouse>(thiscall(0x4e2330, at(&c), {at(&b)})); }
-    Warehouse* supplier_of(Company& c, Restaurant& r) override { return object<Warehouse>(thiscall(0x4e23b0, at(&c), {at(&r)})); }
     float stock_price(Company* c, City& city) override { thiscall(0x4e2410, at(c), {at(&city), 0}); return float(x87_result()); }
 
     void play(Restaurant& r, Sound s) override { thiscall(0x548210, ref<addr>(kSound), {at(&r), uint32_t(s)}); }
@@ -104,13 +74,9 @@ struct Ports final : PeoplePorts {
     }
     void report_ambush(Building& b) override { report_attack(b, 4, 2, 10); }
     void report_explosion(Building& b) override { report_attack(b, 5, ~0u, ~0u); }
-    void start_countdown(Person& p, Countdown c) override { thiscall(0x504a90, at(&p), {uint32_t(c)}); }
     void task_event(TaskEvent e, int a, int b) override { thiscall(0x502f10, tasks(), {uint32_t(e), uint32_t(a), uint32_t(b)}); }
     void task_note(TaskEvent e, int v) override { thiscall(0x503250, tasks(), {uint32_t(e), uint32_t(v)}); }
     void task_failed_below(TaskEvent e, int v) override { thiscall(0x503180, tasks(), {uint32_t(e), uint32_t(v)}); }
-    void goal_progress(int goal) override { thiscall(0x4f5fa0, goals(), {uint32_t(goal)}); }
-    void set_goal(int goal, int v) override { thiscall(0x4f5f70, goals(), {uint32_t(goal), uint32_t(v)}); }
-    void mission_finished() override { thiscall(0x4f6b50, goals()); }
     bool notify(WindowNews n) override {
         constexpr uint32_t kRestaurantWindow = 0x25c, kCityWindow = 0x264;
         const auto send = [&](uint32_t window, uint32_t message) {
@@ -188,7 +154,7 @@ const Entry kPeople[] = {
         self(c).victim() = int32_t(c.args[2]);
     }},
     {0x50bed0, "send armed", {0x56, 0x8b, 0xf1, 0x6a, 0xff}, 8, [](Call& c) { send_armed(self(c), arg<Restaurant>(c, 0), Job(int(c.args[1]))); }},
-    {0x50bf00, "send to lie in wait", {0x56, 0x8b, 0xf1, 0x6a, 0xff}, 4, [](Call& c) { send_armed(self(c), arg<Restaurant>(c, 0), Job::WaitForAnybody); }},
+    {0x50bf00, "send to lie in wait", {0x56, 0x8b, 0xf1, 0x6a, 0xff}, 4, [](Call& c) { send_armed(self(c), arg<Restaurant>(c, 0), Job::CollectProtectionMoney); }},
     {0x50e200, "planned stays", {0x56, 0x8b, 0x74, 0x24, 0x08}, 4, [](Call& c) { c.r.eax = uint32_t(self(c).planned_stays(arg<Building>(c, 0))); }},
     {0x50e2a0, "end shift", {0x8a, 0x44, 0x24, 0x08, 0x56}, 8, [](Call& c) { self(c).end_shift(object<Restaurant>(c.args[0]), uint8_t(c.args[1])); }},
     {0x50e4e0, "invite to stadium", {0x56, 0x8b, 0xf1, 0x8b, 0x46}, 0, [](Call& c) { invite_to_stadium(self(c)); }},

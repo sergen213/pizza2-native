@@ -410,7 +410,7 @@ TEST_P(RestaurantWork, PeopleLeave) {
             prepared("intruders expelled", 5, [](Restaurant& r, Dice&) { call(0x47f5f0, &r); });
             prepared("killers expelled", 5, [](Restaurant& r, Dice& dice) {
                 sim::Person& killer = *r.person(0);
-                killer.role() = dice(0, 1) ? sim::Role::StinkBomb2 : sim::Role::StinkBomb;
+                killer.role() = dice(0, 1) ? sim::Role::Graffiti2 : sim::Role::Graffiti;
                 killer.partner() = r.person(r.building()->visitors().count - 1)->id();
                 r.person(r.building()->visitors().count - 1)->pizzeria() = r.building();
                 note(call(0x47f670, &r), "expelled"); note(call(0x47f670, &r), "nobody left to expel");

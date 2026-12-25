@@ -1,6 +1,8 @@
 // What people do outside restaurants, once a second.
 #include "sim/duties.h"
+#include "sim/company.h"
 #include "sim/fights.h"
+#include "sim/game.h"
 #include "sim/host.h"
 #include "sim/meals.h"
 #include "sim/people_ports.h"
@@ -23,13 +25,13 @@ void change_places(Person& p) {
     const bool followed = g.shown_person().get() == &p;
     p.hidden() = true;
     p.set_state(State::Gone);
-    Building& station = *g.own_city().random_building(BuildingType::TrainStation, nullptr, false);
-    City& city = g.own_city();
+    Building& station = *g.played_city().random_building(BuildingType::TrainStation, nullptr, false);
+    City& city = g.played_city();
     Person& next = *city.add_people(1, Role(group), int(random().in_range(0, 1)));
     next.appear_at(station, true);
     if (!followed) return;
     g.shown_person() = &next;
-    g.person_window_outdated() = true;
+    g.person_was_chosen() = true;
 }
 } // namespace
 
@@ -90,18 +92,18 @@ void explosion(Person& p) {
     if (p.counter() == kMiddle) {
         Building& b = *p.home();
         const auto ruin = [&] {
-            g.own_city().start_work(b, Work::Demolition, -1, BuildingType::Ruin, -1);
+            g.played_city().start_work(b, Work::Demolition, -1, BuildingType::Ruin, -1);
             b.for_sale() = true;
             b.for_rent() = false;
         };
         switch (Blast(p.target())) {
         case Blast::Ruin: ruin(); break;
         case Blast::Headquarters:
-            ports.destroy_headquarters(*g.company_or_none(b.company()));
+            g.company_or_none(b.company())->go_bankrupt(true);
             ports.notify(WindowNews::HeadquartersChanged);
             break;
         case Blast::Warehouse:
-            if (Warehouse* const w = g.warehouse(b.company(), b.premises())) ports.destroy_warehouse(*w);
+            if (Warehouse* const w = g.warehouse(b.company(), b.premises())) game().remove_warehouse(*w);
             ruin();
             ports.notify(WindowNews::WarehouseGone);
             break;

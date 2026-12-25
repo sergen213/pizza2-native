@@ -13,7 +13,10 @@ struct Texts {
 
     int32_t index_of(const char* text) const;           // the same pointer; 0: unknown
     void copy_from(const char* first, Ptr<const char>* to, int32_t many) const; // this one and those that follow it
+    const char* operator[](int32_t number) const { return all[number].get(); }
 };
+Texts& texts();                                         // texts()[22]: phrase 22 of the language file. The layouts call it phrase(22)
+void set_texts(Texts&);
 
 // An entry of a list on the screen, with two more texts.
 struct ListEntry {
@@ -21,8 +24,8 @@ struct ListEntry {
     char text[64];
     Ptr<char> second, third;                            // of its own
     uint32_t value;
-    uint32_t reserved;
-    uint32_t extra;
+    uint32_t place;                                     // in a sorted list
+    uint32_t extra;                                     // colour of the line
 
     void create(const char* text, uint32_t value, uint32_t extra);
     void destroy();

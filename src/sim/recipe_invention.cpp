@@ -42,7 +42,7 @@ int32_t draw_place() { return int32_t(random().in_range(1, kPlaces)); }
 // The ingredients of a kind, the most liked first. The last one keeps its place.
 List* favourites(City& city, int32_t group, uint8_t kind) {
     struct Candidate { Ingredient* ingredient; int32_t liked; } candidates[kIngredients + 1];
-    const WorkList all(recipe_ports().ingredients_of(kind));
+    const WorkList all(game().ingredients_of(kind));
     List* const result = new_list();
     const int32_t count = all->count;
     for (int32_t i = 0; i < count; ++i) {
@@ -76,7 +76,7 @@ void Recipe::invent(int32_t company, int32_t group, int32_t precision, int32_t c
     toppings().create(0);
     vtable() = host().vtable(Class::Recipe);
     sales() = nullptr;
-    flag_1dc() = flag_1dd() = 0;
+    on_menu() = flag_1dd() = 0;
     target_group() = group;
     RecipePorts& ports = recipe_ports();
     switch (famous) {
@@ -127,7 +127,7 @@ void Recipe::invent(int32_t company, int32_t group, int32_t precision, int32_t c
     // Tomatoes first, spread over all rings.
     Ingredient& tomatoes = *game().ingredient(kTomatoes);
     float& left = planned(tomatoes.kind());
-    int32_t cut = ports.best_cut(tomatoes), pieces = truncate(left) / tomatoes.weight(cut);
+    int32_t cut = tomatoes.best_cut(), pieces = truncate(left) / tomatoes.weight(cut);
     if (pieces < 24) {
         const int32_t all = truncate(left);
         cut = kCuts - 1;
@@ -180,7 +180,7 @@ void Recipe::place_kind(City& city, int32_t group, int32_t precision, uint32_t m
     for (int32_t i = 0; i < count; ++i) {
         Ingredient& ingredient = *chosen[i];
         float grams = float(left * double(0.01f) * parts[i]);
-        int32_t cut = looks_closely(group) ? recipe_ports().best_cut(ingredient) : recipe_ports().random_cut(ingredient);
+        int32_t cut = looks_closely(group) ? ingredient.best_cut() : ingredient.any_cut();
         while (cut < kCuts) {
             const int32_t weight = ingredient.weight(cut), pieces = truncate(double(grams) / weight);
             if (pieces == 0) { ++cut; continue; }           // too heavy: cut it smaller

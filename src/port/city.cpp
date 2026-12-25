@@ -1,4 +1,4 @@
-#include "sim/advertising.h"
+#include "sim/ad_campaign.h"
 #include "sim/archives.h"
 #include "sim/city.h"
 #include "sim/city_work_ports.h"
@@ -49,8 +49,6 @@ struct Ports final : CityWorkPorts {
     }
     void refresh_small_map() override { thiscall(0x48b600, game_at()); }
     // Advertising
-    int32_t radius(Advertising& a) override { return int32_t(thiscall(0x4e4490, at(a))); }
-    int32_t attraction(Advertising& a, int32_t company, int32_t group) override { return int32_t(thiscall(0x50f870, at(a), {uint32_t(company), uint32_t(group)})); }
     // Restaurants, warehouses and companies
     int32_t open_restaurant(City& city, Building& b, Company& c) override {
         return int32_t(thiscall(0x4f7420, computer_players(), {uint32_t(city.number()), at(b), uint32_t(c.player()), 0, 1}));
@@ -62,20 +60,6 @@ struct Ports final : CityWorkPorts {
         thiscall(0x489070, game_at(), {at(city), uint32_t(group)});
         return take_float();
     }
-    void favourite_ingredients(Company& c, int32_t& first, int32_t& second) override {
-        const StackMemory out(8);
-        thiscall(0x4e2a90, at(c), {out.at(), out.at(4)});
-        first = ref<int32_t>(out.at());
-        second = ref<int32_t>(out.at(4));
-    }
-    int32_t favourite_kind(Company& c) override { return int32_t(thiscall(0x4e2b70, at(c))); }
-    static bool pay(Company& c, uint32_t what, float amount) { return uint8_t(thiscall(0x4e0b60, at(c), {what, bits(amount), 1, uint32_t(-1)})); }
-    bool pay_police(Company& c, float amount) override { return pay(c, 0x15, amount); }
-    bool pay_mayor(Company& c, float amount) override { return pay(c, 0x14, amount); }
-    void earn_prize(Company& c, float amount) override { thiscall(0x4e0c40, at(c), {0x18, bits(amount), uint32_t(-1), 0}); }
-    void lose_official_favour(Company& c) override { thiscall(0x4e3f50, at(c)); }
-    int32_t staff_in(Company& c, Role role) override { return int32_t(thiscall(0x4e1d40, at(c), {uint32_t(role)})); }
-    int32_t colour_index(Company& c) override { return int32_t(thiscall(0x4e2250, at(c))); }
     // Computer players
     void was_inspected(int32_t company) override { thiscall(0x4fcc00, computer_players(), {uint32_t(company)}); }
     void extension_done(Restaurant& r) override { thiscall(0x4fc7d0, computer_players(), {at(r), 0}); }
@@ -86,19 +70,14 @@ struct Ports final : CityWorkPorts {
     // People
     void add(Person& p) override { thiscall(0x482790, game_at(), {at(p)}); }
     int32_t unemployed(Role role) override { return int32_t(thiscall(0x48a200, game_at(), {uint32_t(role)})); }
-    void visit(Person& p, Restaurant& r, int32_t purpose) override { thiscall(0x50b5e0, at(p), {at(r), uint32_t(purpose), uint32_t(-1), 0}); }
-    void appear_at(Person& p, Building& b) override { thiscall(0x50e730, at(p), {at(b), 1}); }
-    void set_state(Person& p, State s) override { thiscall(0x50e890, at(p), {uint32_t(s)}); }
-    void set_job(Person& p, Job j) override { thiscall(0x50e850, at(p), {uint32_t(j)}); }
-    void carry_goods(Person& p) override { thiscall(0x50e4c0, at(p), {0x10}); }
-    void take_weapon(Person& p) override { thiscall(0x50b6d0, at(p), {thiscall(0x50e810, at(p))}); }
-    void go_to_event(Person& p) override { thiscall(0x50e4e0, at(p)); }
-    void end_event(Person& p) override { thiscall(0x50e520, at(p)); }
     List* free_guests() override { return ptr<List>(thiscall(0x48c340, game_at())); }
     void send_travelling(int32_t guests) override { thiscall(0x48c400, game_at(), {uint32_t(guests), uint32_t(-1), 0}); }
     // Texts, messages, windows and sound
     const char* supplier_name(int32_t index) override { return ptr<char>(ref<addr>(0x58325c + uint32_t(index) * 4)); }
     const char* event_name(int32_t event) override { return ptr<char>(ref<addr>(0x582fd8 + uint32_t(event) * 4)); }
+    const char* name_of(BuildingType t) override { return ptr<char>(ref<addr>(0x5840d4 + uint32_t(t) * 4)); }
+    const char* word_for_store() override { return ptr<char>(ref<addr>(0x582158)); }
+    const char* word_for_site() override { return ptr<char>(ref<addr>(0x5821b0)); }
     GameSettings& settings() override { return ref<GameSettings>(kSettings); }
     Medal* new_medal() override { return ptr<Medal>(thiscall(0x5019d0, call(kNew, {sizeof(Medal)}), {0})); }
     void announce_medal(MedalKind kind, Restaurant& r) override {
@@ -160,6 +139,7 @@ void install_city() {
     bind<&City::add_applicant>(0x4d8610, "add applicant", {0x56, 0x8b, 0xf1, 0x6a, 0x08});
     bind<&City::create_suppliers>(0x4d8650, "create suppliers", {0x83, 0xec, 0x0c, 0x53, 0x55});
     bind<&City::count>(0x4d8780, "count buildings", {0x51, 0x53, 0x8b, 0xd9, 0x56});
+    bind<&City::list_places>(0x4d87f0, "list places", {0x6a, 0xff, 0x68, 0x74, 0x91});
     bind<&City::nearest_department_store>(0x4d8be0, "nearest department store", {0x51, 0x8b, 0x44, 0x24, 0x08});
     bind<&City::add_people>(0x4d8c80, "add people", {0x64, 0xa1, 0x00, 0x00, 0x00});
     bind<&City::station_built>(0x4d8d30, "station built", {0x8b, 0x44, 0x24, 0x04, 0x8d});

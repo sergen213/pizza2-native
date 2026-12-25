@@ -26,7 +26,7 @@ struct Shared { // between this process and the copies
     std::atomic<int> state[2];
     uint32_t result[2];
     Comparison::Outcome outcome;
-    size_t different_bytes, shown;
+    size_t different_bytes, shown, unset_fields;
     struct { guest::addr at; uint32_t original, native; char where[64]; } list[kKept];
 };
 
@@ -95,14 +95,53 @@ bool finished(const std::atomic<int>& state, pid_t pid, int timeout_ms) {
     }
     return state;
 }
-// Runs in a copy that has only one thread, so the state cannot change between the two forks.
-void judge(Shared& s, const std::function<uint32_t()>& original, const std::function<uint32_t()>& native, const CompareOptions& o) {
-    const guest::Thread* t = guest::current();
-    auto ignore = o.ignore;
-    ignore.emplace_back(t->stack_base, t->stack_size);
-    const pid_t a = start_copy(s, 0, original), b = start_copy(s, 1, native);
-    s.outcome = !finished(s.state[0], a, o.timeout_ms) ? Comparison::Outcome::OriginalFailed :
-                !finished(s.state[1], b, o.timeout_ms) ? Comparison::Outcome::NativeFailed : Comparison::Outcome::Equal;
+// Leaves a pattern on the guest's stack below the caller.
+void dirty_stack(uint32_t p) {
+    static const guest::addr nothing = guest::make_thunk("nothing", [](guest::Call&) {}, 0);
+    guest::call(nothing, {p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p,
+                          p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p});
+}
+uint32_t g_pattern;
+constexpr size_t kInner = 4;
+guest::addr g_inner[kInner];
+uint32_t g_inner_arguments[kInner];
+template <size_t I> void inner_call(guest::Call& c) {
+    dirty_stack(g_pattern);
+    // The arguments are at the caller's place; the original reads as many as it needs.
+    std::array<uint32_t, 8> a{};
+    std::copy_n(c.args, g_inner_arguments[I], a.begin());
+    switch (g_inner_arguments[I]) {
+    case 2: c.r.eax = guest::thiscall(g_inner[I], c.r.ecx, {a[0], a[1]}); break;
+    case 4: c.r.eax = guest::thiscall(g_inner[I], c.r.ecx, {a[0], a[1], a[2], a[3]}); break;
+    case 5: c.r.eax = guest::thiscall(g_inner[I], c.r.ecx, {a[0], a[1], a[2], a[3], a[4]}); break;
+    case 6: c.r.eax = guest::thiscall(g_inner[I], c.r.ecx, {a[0], a[1], a[2], a[3], a[4], a[5]}); break;
+    default: std::abort(); // add the case when a test needs it
+    }
+}
+constexpr guest::Handler kInnerCalls[kInner] = {inner_call<0>, inner_call<1>, inner_call<2>, inner_call<3>};
+// The original once more, over other leftovers on the stack than before. The hooks exist only in the copy that runs it.
+uint32_t run_over(uint32_t pattern, const std::function<uint32_t()>& original, const std::vector<InnerFunction>& inner) {
+    static const std::function<uint32_t()>* run;
+    run = &original;
+    const guest::addr nested = guest::make_thunk("nested", [](guest::Call& c) { c.r.eax = (*run)(); }, 0);
+    const uint32_t p = g_pattern = pattern;
+    for (size_t i = 0; i < std::min(inner.size(), kInner); ++i) {
+        g_inner_arguments[i] = inner[i].arg_bytes / 4;
+        g_inner[i] = guest::hook(inner[i].at, "inner", kInnerCalls[i], inner[i].arg_bytes, inner[i].prologue_bytes);
+    }
+    dirty_stack(p);
+    return p ? guest::call(nested, {p, p, p}) : guest::call(nested, {p, p, p, p, p, p, p, p, p});
+}
+
+using Places = std::vector<std::pair<guest::addr, uint32_t>>;
+// Runs both, each in a copy, and lists the differences.
+void run_both(Shared& s, const std::function<uint32_t()>& first, const std::function<uint32_t()>& second, const Places& ignore, int timeout_ms) {
+    const size_t unset_fields = s.unset_fields;
+    std::memset(static_cast<void*>(&s), 0, sizeof s);
+    s.unset_fields = unset_fields;
+    const pid_t a = start_copy(s, 0, first), b = start_copy(s, 1, second);
+    s.outcome = !finished(s.state[0], a, timeout_ms) ? Comparison::Outcome::OriginalFailed :
+                !finished(s.state[1], b, timeout_ms) ? Comparison::Outcome::NativeFailed : Comparison::Outcome::Equal;
     if (s.outcome == Comparison::Outcome::Equal) { // both have finished; now the results count
         std::vector<guest::addr> pages = present_pages(a), more = present_pages(b), all;
         std::ranges::set_union(pages, more, std::back_inserter(all));
@@ -126,6 +165,23 @@ void judge(Shared& s, const std::function<uint32_t()>& original, const std::func
         else if (s.different_bytes || s.result[0] != s.result[1]) s.outcome = Comparison::Outcome::Different;
     }
     for (const pid_t p : {a, b}) { kill(p, SIGKILL); waitpid(p, nullptr, 0); }
+}
+// Runs in a copy that has only one thread, so everything here starts from the same state: the search for unset fields as well, whose
+// places would be somewhere else a moment later.
+void judge(Shared& s, const std::function<uint32_t()>& original, const std::function<uint32_t()>& native, const CompareOptions& o) {
+    const guest::Thread* t = guest::current();
+    Places ignore = o.ignore, unset;
+    ignore.emplace_back(t->stack_base, t->stack_size);
+    if (o.unset) for (const uint32_t pattern : {0x5a5a5a5au, 0u}) {
+        run_both(s, original, [&] { return run_over(pattern, original, *o.unset); }, ignore, o.timeout_ms);
+        if (s.outcome != Comparison::Outcome::Equal && s.outcome != Comparison::Outcome::Different) return;
+        for (size_t i = 0; i < s.shown; ++i) unset.emplace_back(s.list[i].at, 4);
+    }
+    std::ranges::sort(unset);
+    unset.erase(std::ranges::unique(unset).begin(), unset.end());
+    s.unset_fields = unset.size();
+    ignore.insert(ignore.end(), unset.begin(), unset.end());
+    run_both(s, original, native, ignore, o.timeout_ms);
 }
 std::function<void()> g_work;
 } // namespace
@@ -152,57 +208,10 @@ Comparison compare(const std::function<uint32_t()>& original, const std::functio
         c.outcome = s->outcome;
         if (c.outcome == Comparison::Outcome::Equal || c.outcome == Comparison::Outcome::Different) break;
     }
-    c.original_result = s->result[0]; c.native_result = s->result[1]; c.different_bytes = s->different_bytes;
+    c.original_result = s->result[0]; c.native_result = s->result[1]; c.different_bytes = s->different_bytes; c.unset_fields = s->unset_fields;
     for (size_t i = 0; i < s->shown; ++i) c.differences.push_back({s->list[i].at, s->list[i].original, s->list[i].native, s->list[i].where});
     munmap(s, sizeof *s);
     return c;
-}
-
-namespace {
-// Leaves a pattern on the guest's stack below the caller.
-void dirty_stack(uint32_t p) {
-    static const guest::addr nothing = guest::make_thunk("nothing", [](guest::Call&) {}, 0);
-    guest::call(nothing, {p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p,
-                          p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p});
-}
-uint32_t g_pattern;
-constexpr size_t kInner = 4;
-guest::addr g_inner[kInner];
-uint32_t g_inner_arguments[kInner];
-template <size_t I> void inner_call(guest::Call& c) {
-    dirty_stack(g_pattern);
-    // The arguments are at the caller's place; the original reads as many as it needs.
-    std::array<uint32_t, 8> a{};
-    std::copy_n(c.args, g_inner_arguments[I], a.begin());
-    switch (g_inner_arguments[I]) {
-    case 2: c.r.eax = guest::thiscall(g_inner[I], c.r.ecx, {a[0], a[1]}); break;
-    case 4: c.r.eax = guest::thiscall(g_inner[I], c.r.ecx, {a[0], a[1], a[2], a[3]}); break;
-    case 5: c.r.eax = guest::thiscall(g_inner[I], c.r.ecx, {a[0], a[1], a[2], a[3], a[4]}); break;
-    case 6: c.r.eax = guest::thiscall(g_inner[I], c.r.ecx, {a[0], a[1], a[2], a[3], a[4], a[5]}); break;
-    default: std::abort(); // add the case when a test needs it
-    }
-}
-constexpr guest::Handler kInnerCalls[kInner] = {inner_call<0>, inner_call<1>, inner_call<2>, inner_call<3>};
-} // namespace
-
-std::vector<std::pair<guest::addr, uint32_t>> unset_fields(const std::function<uint32_t()>& original, const std::vector<InnerFunction>& inner) {
-    static const std::function<uint32_t()>* run;
-    run = &original;
-    static const guest::addr nested = guest::make_thunk("nested", [](guest::Call& c) { c.r.eax = (*run)(); }, 0);
-    std::vector<std::pair<guest::addr, uint32_t>> out;
-    for (const uint32_t pattern : {0x5a5a5a5au, 0u}) {
-        const Comparison c = compare(original, [&] { // the hooks exist only in this copy
-            const uint32_t p = g_pattern = pattern;
-            for (size_t i = 0; i < std::min(inner.size(), kInner); ++i) {
-                g_inner_arguments[i] = inner[i].arg_bytes / 4;
-                g_inner[i] = guest::hook(inner[i].at, "inner", kInnerCalls[i], inner[i].arg_bytes, inner[i].prologue_bytes);
-            }
-            dirty_stack(p);
-            return p ? guest::call(nested, {p, p, p}) : guest::call(nested, {p, p, p, p, p, p, p, p, p});
-        });
-        for (const Difference& d : c.differences) out.emplace_back(d.at, 4);
-    }
-    return out;
 }
 
 void Compare::SetUp() {

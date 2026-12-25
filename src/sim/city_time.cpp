@@ -10,7 +10,10 @@
 #include "sim/lock.h"
 #include "sim/map_ports.h"
 #include "sim/names.h"
+#include "sim/person.h"
+#include "sim/player.h"
 #include "sim/restaurant.h"
+#include "sim/visits.h"
 
 namespace pc2::sim {
 namespace {
@@ -55,7 +58,7 @@ void City::start_event() {
     for (int i = 0; i < kGuestGroups; ++i) percent[i] = file().event_goers[i] * kStadiumEvents[event()].interest[i] / 100;
     for (Person* p : items<Person>(game().people()))
         if (!p->is_dead() && p->is_guest() && p->state() != State::WaitingForCourier && int32_t(random().in_range(1, 100)) <= percent[int(p->role())])
-            city_work_ports().go_to_event(*p);
+            invite_to_stadium(*p);
 }
 
 // --- People
@@ -189,7 +192,7 @@ void City::work_hour(int32_t hour) {
         }
     } else if (++hours_to_event() == 0) {
         plan_event();
-        for (Person* p : items<Person>(game().people())) if (!p->is_dead() && p->condition() == Condition::OnHoliday) ports.end_event(*p);
+        for (Person* p : items<Person>(game().people())) if (!p->is_dead() && p->condition() == Condition::OnHoliday) end_of_match(*p);
     }
     for (Building* b : items<Building>(buildings())) if (b->hours_of_work() > 0 && --b->hours_of_work() == 0) finish_work(*b);
     send_mayor();

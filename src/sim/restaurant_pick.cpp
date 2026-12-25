@@ -9,7 +9,7 @@ bool can_be_picked(Person& p) {
     if (p.is(kUnused29) || p.is(kUnused2a)) return false;
     switch (p.role()) {
     case Role::Policeman: case Role::Cleaner: case Role::Exterminator:
-    case Role::StinkBomb: case Role::StinkBomb2: case Role::SmellBomb: case Role::Explosion: case Role::FireBomb: return false;
+    case Role::Graffiti: case Role::Graffiti2: case Role::StinkBomb: case Role::Explosion: case Role::Bomb: return false;
     case Role::Cook: case Role::Manager: case Role::Waiter: case Role::ErrandBoy: return game().staff().at<Employee>(p.employee())->company() != -1;
     case Role::Guard: case Role::Gangster: case Role::Thug: case Role::Courier: return p.hired_by() != -1;
     default: return true;

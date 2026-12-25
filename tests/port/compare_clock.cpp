@@ -80,7 +80,7 @@ TEST_F(ClockCompare, SavedClock) {
     constexpr guest::addr kStartYear = 0x57dfbc, kSaveVersion = 0x57c668;
     const guest::addr object = guest::alloc(kObject);
     auto& original = guest::ref<sim::Clock>(object + kFields);
-    original = {.year = 2017, .shown_step = 8, .hour = 23, .shown_quarter = 3, .days = 0x1234, .reserved = 0x89abcdef, .step = 11, .step_ms = 999, .quarter = 1, .slot = 94};
+    original = {.year = 2017, .shown_step = 8, .hour = 23, .shown_quarter = 3, .days = 0x1234, .total_hours = 0x89abcdef, .step = 11, .step_ms = 999, .quarter = 1, .slot = 94};
     guest::ref<uint32_t>(kStartYear) = 2005;
     replace(0x54cc2b, stream_write, 8);
     replace(0x54cbc1, stream_read, 8);

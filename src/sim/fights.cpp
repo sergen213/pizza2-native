@@ -1,14 +1,16 @@
 // Gangsters, guards and policemen.
 #include "sim/fights.h"
 #include <cstdlib>
+#include "sim/company.h"
+#include "sim/goals.h"
 #include "sim/host.h"
 #include "sim/local_list.h"
 #include "sim/people_ports.h"
+#include "sim/rivals.h"
 
 namespace pc2::sim {
 namespace {
 constexpr int kArmsLength = 60;
-enum { kSmashing = 0, kDamage = 1, kProtection = 2 };           // columns of the table of weapons
 
 Company* company_of(Person& p) { return game().company_or_none(p.hired_by()); }
 void count_crime(Person& boss_of) {
@@ -20,13 +22,13 @@ void stand_still(Person& p) {
 }
 // Weapons::Light when the company has none.
 Weapon weapon_of(Person& p) {
-    return p.is(Role::Policeman) ? p.weapon() : p.is(Role::Guard) ? company_of(p)->guard_weapon() : company_of(p)->gangster_weapon();
+    return p.is(Role::Policeman) ? p.weapon() : p.is(Role::Guard) ? Weapon(company_of(p)->guard_level()) : Weapon(company_of(p)->gangster_level());
 }
-int value_of_weapon(Person& p, int what) {
-    if (!p.is(Role::Policeman)) return people_ports().weapon_value(*company_of(p), p.role(), what);
+int value_of_weapon(Person& p, Trait what) {
+    if (!p.is(Role::Policeman)) return company_of(p)->trait(p.role(), what);
     // The original reads one row too far in the table of guards: heavily armed policemen strike like nobody else and never fall.
     constexpr int kPolice[3][3] = {{0, 30, 200}, {0, 40, 300}, {0, 20'000, 50'000}};
-    return kPolice[int(p.weapon()) - 1][what];
+    return kPolice[int(p.weapon()) - 1][int(what)];
 }
 bool has_side(Person& p) { return p.is(Role::Policeman) || company_of(p); }
 
@@ -54,16 +56,16 @@ Weapon Person::weapon() {
 void Person::take_weapon() {
     Company* const c = game().company_or_none(hired_by());
     if (!is(Role::Policeman) && (hired_by() == -1 || !(is(Role::Guard) || is(Role::Gangster)))) return;
-    const Weapon w = is(Role::Policeman) ? weapon() : is(Role::Guard) ? c->guard_weapon() : c->gangster_weapon();
+    const Weapon w = is(Role::Policeman) ? weapon() : is(Role::Guard) ? Weapon(c->guard_level()) : Weapon(c->gangster_level());
     if (w == Weapon::Light) set_gait(0);
     else if (w == Weapon::Medium) set_gait(0x10);
     else if (w == Weapon::Heavy) set_gait(8);
 }
 void Person::give_up_job() {
     const bool policeman = is(Role::Policeman);
-    if ((job() == Job::WaitForGang || job() == Job::WaitForAnybody) && pizzeria()) {
+    if ((job() == Job::DemandProtectionMoney || job() == Job::CollectProtectionMoney) && pizzeria()) {
         Company* const own = game().company_or_none(hired_by());
-        if (Company* const other = game().company_or_none(pizzeria()->company()); own && other) people_ports().clear_grudge(*own, other->number(), own->number());
+        if (Company* const other = game().company_or_none(pizzeria()->company()); own && other) own->end_protection(other->number(), own->number(), false);
     }
     if (!policeman && hired_by() == -1) return;
     Building* const headquarters = policeman ? nullptr : game().company_or_none(hired_by())->headquarters().get();
@@ -85,7 +87,7 @@ void Person::give_up_job() {
         victim() = -1;
         report_back();
         break;
-    case Job::Fight: case Job::FrightenGuests: case Job::Protect: case Job::WaitForGang: case Job::WaitForAnybody: case Job::BlowUpWarehouse:
+    case Job::Fight: case Job::FrightenGuests: case Job::Protect: case Job::DemandProtectionMoney: case Job::CollectProtectionMoney: case Job::BlowUpWarehouse:
         report_back();
         break;
     case Job::RaidGangsters: case Job::RaidAll: case Job::RaidStockroom:
@@ -122,7 +124,7 @@ namespace {
 constexpr int kNobody = -1, kHarmless = 1, kBomber = 2, kCourier = 3, kThug = 4, kAbductor = 5, kGangster = 6;
 
 int importance(Person& watchman, Person& v) {
-    const bool waits = v.job() == Job::WaitForGang || v.job() == Job::WaitForAnybody;
+    const bool waits = v.job() == Job::DemandProtectionMoney || v.job() == Job::CollectProtectionMoney;
     const bool raid_on_gangsters = watchman.is(Role::Policeman) && watchman.job() == Job::RaidGangsters;
     if (v.is_dead() || &v == &watchman || (waits && (!watchman.is(Role::Policeman) || v.is(Role::Gangster)))) return kNobody;
     if (v.job() == Job::None && (watchman.is(Role::Policeman) || !v.is(Role::Gangster))) return kNobody;
@@ -146,7 +148,7 @@ bool catch_suspect(Person& p, int32_t id) {
     if (!v->is_near(p, kArmsLength) || v->job() == Job::None) return false;
     if (v->hired_by() != -1 && v->is(Role::Courier)) {
         Company& c = *company_of(*v);
-        if (v->job() == Job::PlantFireBomb) ++c.attacks_foiled();
+        if (v->job() == Job::PlantFireBomb) ++c.bombs_foiled();
         if (police) ++c.gangsters_arrested();
     }
     if (!police && v->is(Role::Courier)) count_crime(p);
@@ -323,7 +325,7 @@ bool hits(Person& p, Person& victim, bool outside) {
     if (!has_side(p)) return false;
     int chance; // percent
     if (p.is(Role::Thug)) {
-        const int level = company_of(p)->thug_weapon();
+        const int level = company_of(p)->thug_level();
         chance = level == 1 ? 40 : level == 2 ? 50 : level == 3 ? 60 : 100;
     } else {
         constexpr int kMoving[] = {30, 25, 50}, kStanding[] = {50, 85, 70};
@@ -339,15 +341,15 @@ void strike(Person& p, Person& victim) {
 }
 void step_aside(Person& p) {
     if (!p.figure()) return;
-    p.walk_to(people_ports().random_tile(*p.map(), false));
+    p.walk_to(p.map()->random_floor(false, false, false));
     if (Node* const n = p.figure()->path().at(int32_t(random().in_range(5, 12)))) p.walk_to(n); // not the whole way
     p.condition() = Condition::Dodging;
 }
 void hurt(Person& p, Person& by, bool outside) {
     if (!has_side(p)) return;
-    const int protection = value_of_weapon(p, kProtection);
+    const int protection = value_of_weapon(p, Trait::Health);
     if (!has_side(by)) return;
-    const int damage = value_of_weapon(by, kDamage);
+    const int damage = value_of_weapon(by, Trait::Strength);
     const int loss = protection ? int(100.0 / protection * damage) : 100;
     if (p.health() <= loss) {
         p.health() = 0;
@@ -361,13 +363,13 @@ void die(Person& p, Person* killer, bool outside) {
     if (killer && killer->is(Role::Guard))
         if (Company* const c = company_of(*killer)) {
             ++game().player_of(*c).crimes();
-            ports.change_wariness_of_player(c->player(), -5);
+            game().rivals()->change_anger(c->player(), -5);
         }
     if (p.hired_by() != -1 && (p.is(Role::Gangster) || p.is(Role::Thug))) {
         if (Company* const c = company_of(p)) ++c->gangsters_lost();
         if (Company* const c = company_of(*killer)) ++c->kills();
     }
-    City& city = game().own_city();
+    City& city = game().played_city();
     ++city.people_killed();
     Node* at = nullptr;
     int direction = 0;
@@ -377,12 +379,12 @@ void die(Person& p, Person* killer, bool outside) {
         at = p.node();
         direction = p.direction_to(*killer);
     }
-    if (!p.is(Role::Policeman)) ports.strike_off(*company_of(p), p.id());
+    if (!p.is(Role::Policeman)) company_of(p)->lose(p.id());
     if (!outside) {
         Restaurant* const r = game().restaurant_in(*p.pizzeria());
         p.remove_figure();
         p.set_state(State::Dying);
-        ports.create_sprite(p, true, Profession::Any); // for the dead there is another picture
+        p.create_figure(true, p.role(), Profession::Any); // for the dead there is another picture
         constexpr int kLastWords = 9;
         ports.say(r, p.role(), kLastWords);
         ports.play(*r, p.is(Role::Gangster) || p.is(Role::Thug) ? Sound::GangsterDies : Sound::Death);
@@ -404,7 +406,7 @@ void die(Person& p, Person* killer, bool outside) {
     }
     if (game().shown_person().get() == &p && ports.notify(WindowNews::PersonGone)) {
         game().shown_person() = nullptr;
-        game().person_window_outdated() = true;
+        game().person_was_chosen() = true;
     }
 }
 
@@ -434,7 +436,7 @@ void end_fight_outside(Person& p) {
         if (!v.is(Role::Courier)) continue;
         v.set_state(State::Gone);
         game().people_left() = true;
-        ports.strike_off(*company_of(v), v.id());
+        company_of(v)->lose(v.id());
         p.building()->leave(v, false);
     }
     if (Company* const c = company_of(p)) {
@@ -552,7 +554,7 @@ bool abduct(Person& p, Restaurant& r) {
         if (p.hired_by() == game().own_player_company()) ports.task_event(TaskEvent::EmployeeAbducted, v.id());
         v.set_state(State::Abducted);
         v.condition() = Condition::Abducted;
-        ports.abducted(r, v);
+        game().rivals()->replace_victim(r, v);
         v.partner() = p.id();
         return true;
     }

@@ -9,7 +9,8 @@ struct Restaurant;
 struct Figure;
 class Reader;
 class Writer;
-enum class Weapon : int32_t;
+enum class Weapon : int32_t { Light = 1, Medium = 2, Heavy = 3 };     // of a gangster, guard or policeman
+enum class Profession : uint8_t;
 
 // What somebody is, named as in the game's texts.
 enum class Role : int32_t {
@@ -19,7 +20,9 @@ enum class Role : int32_t {
     Courier = 0x1f,                                                         // brings vermin and bombs to competitors
     Exterminator, CelebrityGuest, FlyerBoy,
     Resident = 0x23,                                                        // no name in the game; stays in his building
-    StinkBomb = 0x2b, StinkBomb2, SmellBomb, Explosion, FireBomb,           // not people, but objects with a figure
+    Applicant = 0x25,                                                       // the first of four figures of job seekers, by profession
+    Angel = 0x29, Devil,                                                    // figures of guards and gangsters who are dead
+    Graffiti = 0x2b, Graffiti2, StinkBomb, Explosion, Bomb,                 // not people, but objects with a figure
 };
 
 constexpr int kGuestGroups = 8;
@@ -47,7 +50,7 @@ enum class Job : int32_t {
     None = -1, Harass = 1, PlantBomb = 2, HuntVermin = 2, ReleaseRats = 3, FillStock = 4, BlowUpHeadquarters = 5, Fight = 6, ReleaseCockroaches = 7,
     DeliverPizza = 8, ReleaseWoodworms = 9, EatFurniture = 0x0a, Wander = 0x0b, Inspect = 0x0c, PlantStinkBomb = 0x0d, Abduct = 0x0e,
     SmashFurniture = 0x0f, FrightenGuests = 0x10, PlantFireBomb = 0x11, Protect = 0x12, LeaveCity = 0x13, RaidGangsters = 0x16, RaidAll = 0x17,
-    DeliverStock = 0x18, RaidStockroom = 0x1b, WaitForGang = 0x19, WaitForAnybody = 0x1a, BeatUp = 0x1c, BlowUpWarehouse = 0x1d,
+    DeliverStock = 0x18, RaidStockroom = 0x1b, DemandProtectionMoney = 0x19, CollectProtectionMoney = 0x1a, BeatUp = 0x1c, BlowUpWarehouse = 0x1d,
 };
 
 // What somebody does when he arrives at a building outside.
@@ -75,6 +78,7 @@ enum class Countdown : int32_t {
 enum class Condition : int32_t {
     None = -1, Abducted = 1, Bribed = 2, Striking = 3, WasHit = 4, Dodging = 5, Arrested = 6, OnHoliday = 10,
     Dismissed = 11,                                                         // the work of a flyer boy is done
+    Unavailable = 12,                                                       // computer players look for it; nothing known sets it
 };
 
 constexpr Point kFeet{0xa0, 0xd0};                              // from a figure's position to the place where it stands
@@ -104,7 +108,7 @@ struct Person : Object {
     Role& next_role() { return field<Role>(0x78); }       // 0 = stays
     static constexpr Role kSameRole{};
     int32_t& until_slot() { return field<int32_t>(0x7c); }      // staff: when the shift ends or the way home begins, or kNoSlot
-    static constexpr int32_t kNoSlot = 0xff;
+    static constexpr int32_t kNoSlot = 0xff, kLoadedGait = 0x10;        // with a tray or goods
     uint8_t& off_duty() { return field<uint8_t>(0x80); }
     uint8_t& sent_away() { return field<uint8_t>(0x81); }
     int32_t& facing() { return field<int32_t>(0x84); }          // guests: direction of the chair
@@ -138,6 +142,14 @@ struct Person : Object {
     int32_t& visits(int company) { return field<int32_t>(0x14c + size_t(company) * 4); }
     int32_t& id() { return field<int32_t>(0x164); }
     Ptr<Building>& listed_in() { return field<Ptr<Building>>(0x168); }
+
+    // --- Beginning and end: person_creation.cpp
+    void create(Role, int32_t city, int32_t look, Restaurant* in, Profession of_applicant); // Any: no applicant
+    void create(Reader&);
+    void destroy();
+    void create_figure(bool in_restaurant, Role shown_as, Profession of_applicant);
+    void start_countdown(Countdown);
+    Building* whereabouts() { return (inside() ? pizzeria() : building()).get(); }
 
     void save(Writer&);                                         // person_files.cpp
     void load(Reader&);                                         // the lists exist and are empty

@@ -3,10 +3,8 @@
 #include "sim/stream.h"
 
 namespace pc2::sim {
-struct Restaurant;
-
-// Advertising of a company, for itself, for one of its restaurants or on a poster.
-struct Campaign : Object {
+// What a company advertises: itself, one of its restaurants or on a poster. What it does to the people around a house is its Influence.
+struct AdCampaign : Object {
     static constexpr uint32_t kBytes = 0x30;
     static constexpr int32_t kNone = -1;
     enum class Kind : int32_t { Company = 1, Restaurant = 2, Poster = 3 };
@@ -15,10 +13,10 @@ struct Campaign : Object {
     int32_t& running() { return field<int32_t>(0x04); }
     Kind& kind() { return field<Kind>(0x08); }
     int32_t& restaurant() { return field<int32_t>(0x0c); }              // id or kNone
-    int32_t& style() { return field<int32_t>(0x10); }                   // from 1, every group of guests likes others; 0: none
+    int32_t& slogan() { return field<int32_t>(0x10); }                  // 1..12, every group of guests likes others; 0: none
     int32_t& praises() { return field<int32_t>(0x14); }
     int32_t& ingredient() { return field<int32_t>(0x18); }              // that guests shall like, plus 1; 0: none
-    int32_t& rival() { return field<int32_t>(0x1c); }                   // company to compare with. The company with number 0 does not count
+    int32_t& against() { return field<int32_t>(0x1c); }                 // number of a company or kNone. The one with number 0 does not count
     int32_t& daily_cost() { return field<int32_t>(0x20); }              // a day is a quarter
     int32_t& unknown_24() { return field<int32_t>(0x24); }
     int32_t& effect() { return field<int32_t>(0x28); }                  // when it began

@@ -3,7 +3,7 @@
 #include <random>
 #include "game/internal.h"
 #include "port/port.h"
-#include "sim/campaign.h"
+#include "sim/ad_campaign.h"
 #include "sim/host.h"
 #include "sim/people_ports.h"
 #include "sim/player_ports.h"
@@ -63,7 +63,8 @@ protected:
     static Comparison both(uint32_t seed, const std::function<uint32_t()>& work) {
         CompareOptions o;
         o.timeout_ms = 60'000;
-        o.ignore = {{0x579b04, 8}, {0x585798, 8}}; // how often the locks of lists and heap were taken: rating a menu, see compare_restaurant.h
+        o.ignore = {{0x57dfc0, 28}, // totals of the flavours, never read again
+                    {0x579b04, 8}, {0x585798, 8}}; // how often the locks of lists and heap were taken: rating a menu, see compare_restaurant.h
         begin_coverage();
         const Comparison c = parts->compare([&] {
             constexpr uint8_t kJump = 0xe9;             // to a native function
@@ -91,7 +92,7 @@ TEST_P(PlayersCompare, PeopleInFiles) {
                 Person& p = *g.people().at<Person>(i);
                 if (!p.map()) continue;
                 p.orders().add(uint32_t(i));
-                p.seen().add(g.own_city().buildings().find(i % g.own_city().buildings().count));
+                p.seen().add(g.played_city().buildings().find(i % g.played_city().buildings().count));
                 if (i % 3 == 0) p.destination() = p.node();
                 position = 0;
                 thiscall(0x5053d0, at(&p), {kStream});
@@ -168,20 +169,20 @@ TEST_P(PlayersCompare, Hours) {
                     Player* const p = g.player(i).get();
                     if (!p || !g.company_or_none(p->company())) continue;
                     g.own_company() = roll(0, 1) ? p->company() : g.own_company();
-                    if (p->tasks()) p->tasks()->hours() = roll(8, 12);
+                    if (p->tasks()) p->tasks()->tutorial_step() = roll(8, 12);
                     if (p->missions()) {
                         Missions& m = *p->missions();
                         if (m.is_running()) {
-                            if (!roll(0, 2)) m.hours_left() = 1;
-                            if (!roll(0, 5)) m.kind() = 0x23;
-                            m.punishes() = uint8_t(roll(0, 1));
+                            if (!roll(0, 2)) m.offered_hours() = 1;
+                            if (!roll(0, 5)) m.offered_reward() = 0x23;
+                            m.must_be_accepted() = uint8_t(roll(0, 1));
                         } else if (!roll(0, 2)) m.hours_to_next() = roll(-1, 1);
                     }
                     p->crimes() += roll(0, 3);
                     g.company(p->company())->attacks() += roll(0, 6);
                     if (!roll(0, 9)) p->levels()[roll(0, 5)] = roll(0, 4);
                     thiscall(0x50efe0, at(p), {uint32_t(hour % 24), 1, 2000});
-                    if (Missions* const m = p->missions().get()) a << uint32_t(m->hours_to_next()) << uint32_t(m->hours_left()) << uint32_t(m->message()) << m->is_running();
+                    if (Missions* const m = p->missions().get()) a << uint32_t(m->hours_to_next()) << uint32_t(m->offered_hours()) << uint32_t(m->offer_letter()) << m->is_running();
                 }
                 return (a << host().random_state()).value;
             });
@@ -204,14 +205,14 @@ TEST_P(PlayersCompare, Campaigns) {
                 Company* const own = sim::game().company_or_none(i);
                 if (!own || !sim::game().player(own->player())) continue;
                 for (int n = 0; n < 60; ++n) {
-                    const addr made = guest::call(0x54e221, {Campaign::kBytes});
+                    const addr made = guest::call(0x54e221, {AdCampaign::kBytes});
                     a << thiscall(0x50f630, made);
-                    Campaign& ad = ref<Campaign>(made);
+                    AdCampaign& ad = ref<AdCampaign>(made);
                     thiscall(0x50fb40, made, {uint32_t(roll(1, 3))});
                     if (own->restaurants().count) ad.restaurant() = roll(0, own->restaurants().count - 1);
-                    ad.style() = roll(0, 8);
+                    ad.slogan() = roll(0, 12);
                     ad.praises() = roll(0, 15);
-                    if (const int other = roll(0, kCompanies - 1); sim::game().company_or_none(other)) ad.rival() = other;
+                    if (const int other = roll(0, kCompanies - 1); sim::game().company_or_none(other)) ad.against() = other;
                     if (roll(0, 1)) ad.daily_cost() = roll(0, 20'000);
                     for (int group = 0; group < kGuestGroups; ++group) a << thiscall(0x50f870, made, {uint32_t(i), uint32_t(group)});
                     a << thiscall(0x50f840, made, {uint32_t(i)}) << thiscall(0x50f7f0, made, {uint32_t(roll(0, 1) ? -1 : roll(0, 9000))}) << thiscall(0x50fba0, made, {uint32_t(i)});
@@ -220,7 +221,7 @@ TEST_P(PlayersCompare, Campaigns) {
                     thiscall(0x50f6b0, made, {kStream});
                     a << written();
                     position = 0;
-                    const addr loaded = thiscall(0x50f690, guest::call(0x54e221, {Campaign::kBytes}), {kStream});
+                    const addr loaded = thiscall(0x50f690, guest::call(0x54e221, {AdCampaign::kBytes}), {kStream});
                     a << position;
                     if (n % 2) thiscall(0x50f670, loaded, {1});
                 }

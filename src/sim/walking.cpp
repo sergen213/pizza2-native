@@ -118,7 +118,7 @@ bool Person::loses_exit(List& tiles) {
 void Person::walk_to_aim() { move(node(), aim()->any_door()); }
 // A few nodes away from the home, never straight back.
 void Person::walk_about() {
-    Map& city = *game().own_city().map();
+    Map& city = *game().played_city().map();
     const Locked lock(game().figures_lock());
     LocalList choices;
     Node* at = footpath(city, home()->door());
@@ -172,7 +172,7 @@ void Person::go_to(Building& to, Errand e) {
 }
 void Person::appear_at(Building& b, bool list_him) {
     if (building()) building()->leave(*this, false);
-    Map& city = *game().own_city().map();
+    Map& city = *game().played_city().map();
     building() = &b;
     if (list_him) b.enter(*this);
     place_at(footpath(city, b.door()));
@@ -183,7 +183,7 @@ void Person::settle_in(Building& b) {
     go_to(b, Errand::Report);
 }
 void Person::move_home(int building_type, Building* b) {
-    if (!b) b = game().own_city().random_building(BuildingType(building_type), nullptr, false);
+    if (!b) b = game().played_city().random_building(BuildingType(building_type), nullptr, false);
     home() = b;
     for (int zone = 0; zone < kTimeZones; ++zone) plan(zone) = b;
 }

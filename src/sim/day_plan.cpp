@@ -46,7 +46,7 @@ void Person::make_plan(int kind) {
     if (kind == kOldLout) kind = int(Role::Lout);
     if (kind >= 0 && kind < kGroups) {
         const DayPlan& p = kPlans[kind];
-        const auto places = places_in(game().own_city(), p);
+        const auto places = places_in(game().played_city(), p);
         for (int i = 1; i <= kTimeZones; ++i) {
             const int zone = i % kTimeZones;
             int dice = int(random().in_range(0, 99)), k = 0;

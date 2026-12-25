@@ -127,12 +127,12 @@ public:
         case 0: case 1: case 2: case 3: return gang(r);
         case 4: case 5: return parcel(r);
         case 6: return send(0x50be60, near(create(Role::Punk), r), {at(r), uint32_t(roll(0, 1) ? Job::Harass : Job::PlantBomb)});
-        case 7: case 8: return void(thiscall(0x4da000, at(g_.own_city()), {at(r)})); // the police come for the gangsters
-        case 9: return void(thiscall(0x4d9ef0, at(g_.own_city()), {at(r)}));       // ... or for everybody
+        case 7: case 8: return void(thiscall(0x4da000, at(g_.played_city()), {at(r)})); // the police come for the gangsters
+        case 9: return void(thiscall(0x4d9ef0, at(g_.played_city()), {at(r)}));       // ... or for everybody
         case 10: case 11: return vermin(r);
-        case 12: return void(thiscall(0x4d5250, at(g_.own_city()), {uint32_t(roll(1, 2)), at(r)})); // exterminator
+        case 12: return void(thiscall(0x4d5250, at(g_.played_city()), {uint32_t(roll(1, 2)), at(r)})); // exterminator
         case 13: return official(r);
-        case 14: return void(thiscall(0x4d54a0, at(g_.own_city()), {at(r)}));      // flyer boy
+        case 14: return void(thiscall(0x4d54a0, at(g_.played_city()), {at(r)}));      // flyer boy
         case 15: return explosion();
         case 16: return guests();
         case 17: return staff(r);
@@ -152,7 +152,7 @@ private:
 
     static uint32_t at(const Object& o) { return guest::to_guest(&o); }
     int roll(int low, int high) { return low + int(dice_() % uint32_t(high - low + 1)); }
-    Building* any_building() { return guest::ptr<Building>(thiscall(0x4d74c0, at(g_.own_city()), {0, 0, 0})); }
+    Building* any_building() { return guest::ptr<Building>(thiscall(0x4d74c0, at(g_.played_city()), {0, 0, 0})); }
     Building& headquarters(Company& c) { // a new one after an explosion
         if (!c.headquarters()) {
             c.headquarters() = any_building();
@@ -185,11 +185,11 @@ private:
     }
     void gang(Restaurant& r) {
         Company& c = rival(r);
-        c.guard_weapon() = Weapon(roll(1, 3)); c.gangster_weapon() = Weapon(roll(1, 3)); c.thug_weapon() = roll(1, 3);
+        c.guard_level() = roll(1, 3); c.gangster_level() = roll(1, 3); c.thug_level() = roll(1, 3);
         for (int n = roll(1, 3); n; --n) switch (roll(0, 8)) {
         case 0: case 1: send(0x50bed0, near(member(c, Role::Thug), r), {at(r), uint32_t(roll(0, 1) ? Job::SmashFurniture : Job::FrightenGuests)}); break;
         case 2: case 3: send(0x50be90, near(member(c, Role::Thug), r), {at(r), uint32_t(Job::BeatUp), uint32_t(employee_in(r))}); break;
-        case 4: send(0x50bed0, near(member(c, Role::Gangster), r), {at(r), uint32_t(roll(0, 1) ? Job::WaitForGang : Job::FrightenGuests)}); break;
+        case 4: send(0x50bed0, near(member(c, Role::Gangster), r), {at(r), uint32_t(roll(0, 1) ? Job::DemandProtectionMoney : Job::FrightenGuests)}); break;
         case 5: send(0x50bf00, near(member(c, Role::Gangster), r), {at(r)}); break;
         case 6: {
             Person& p = near(member(c, Role::Gangster), r);
@@ -241,7 +241,7 @@ private:
     void vermin(Restaurant& r) {
         const addr node = thiscall(0x4f50d0, at(*r.map()), {0, 0, 0});
         if (!node) return;
-        const addr p = thiscall(0x4d50a0, at(g_.own_city()), {uint32_t(roll(int(Role::Rat), int(Role::Woodworm))), at(r)});
+        const addr p = thiscall(0x4d50a0, at(g_.played_city()), {uint32_t(roll(int(Role::Rat), int(Role::Woodworm))), at(r)});
         thiscall(0x505e60, p, {0, node});
         thiscall(0x50e890, p, {uint32_t(State::Arrived)});
     }
@@ -290,7 +290,7 @@ private:
         Building* b = any_building();
         if (kind == 1 && c->warehouses().count) b = c->warehouses().at<Warehouse>(roll(0, c->warehouses().count - 1))->building().get();
         else if (b->company() != -1 || g_.restaurant_in(*b)) return;
-        thiscall(0x4d5160, at(g_.own_city()), {kind == 1 && b->company() != -1 ? 3u : 1u, uint32_t(Role::Explosion), at(*b)});
+        thiscall(0x4d5160, at(g_.played_city()), {kind == 1 && b->company() != -1 ? 3u : 1u, uint32_t(Role::Explosion), at(*b)});
     }
     void guests() {
         const Role special[] = {Role::FatMan, Role::Celebrity, Role::CelebrityGuest};
