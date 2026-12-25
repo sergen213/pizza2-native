@@ -41,8 +41,9 @@ protected:
         for (uint32_t i = 0; i < std::min(a.count, b.count); ++i)
             if (a.entries[i].value != b.entries[i].value || a.entries[i].line != b.entries[i].line)
                 return std::format("\n  answer {} of {} and {}: original {:#x} in line {}, native {:#x} in line {}", i, a.count, b.count, a.entries[i].value, a.entries[i].line, b.entries[i].value, b.entries[i].line);
-        const auto last = [](const Records& r) { return r.count ? r.entries[r.count - 1] : Records::Entry{}; };
-        return std::format("\n  {} and {} answers, the last ones {:#x} in line {} and {:#x} in line {}", a.count, b.count, last(a).value, last(a).line, last(b).value, last(b).line);
+        std::string all = std::format("\n  {} and {} answers, the last ones of the original:", a.count, b.count);
+        for (uint32_t i = a.count - std::min(a.count, 12u); i < a.count; ++i) all += std::format(" {}: {}", a.entries[i].line, int32_t(a.entries[i].value));
+        return all;
     }
     template <int N> static void record_arguments(guest::Call& c) { for (int i = 0; i < N; ++i) record(c.args[i]); c.r.eax = 0; }
     template <int N> static guest::addr recorder_of() { return guest::make_thunk("recorder", record_arguments<N>, 0); } // for functions with N arguments
@@ -62,13 +63,12 @@ protected:
         guest::thiscall(0x539280, context, {guest::thiscall(0x53d480, picture), kWidth, kHeight, kWidth * 2});
         guest::thiscall(0x539660, context, {0, 0, kWidth, kHeight});
         replace(0x5243c0, [](guest::Call& c) { guest::thiscall(0x523fe0, c.r.ecx, {context}); }, 0); // showing the screen
+        replace(0x523e20, [](guest::Call& c) { c.r.eax = 1; }, 0);  // locking its surface, for which the copies have no thread
         // The program has hooks here that belong to the native game around it.
         constexpr uint8_t kProcess[] = {0x8b, 0x44, 0x24, 0x04, 0x56}, kSetMouse[] = {0x83, 0xec, 0x08, 0x8b, 0x44, 0x24, 0x0c};
         std::memcpy(guest::ptr(0x525fd0), kProcess, sizeof kProcess);
         std::memcpy(guest::ptr(0x527e20), kSetMouse, sizeof kSetMouse);
-        // Making a slider writes C:\test.spr: a leftover of the authors that the native code does not have.
-        constexpr uint8_t kNoFile[] = {0x89, 0x44, 0x24, 0x64, 0x8b, 0x4c, 0x24, 0x14, 0xeb, 0x2e};
-        std::memcpy(guest::ptr(0x52a71c), kNoFile, sizeof kNoFile);
+        skip_test_sprite();
     }
     // For Installed: everything in the table, also behind the hooks that prepare() has taken away.
     static void install_native() {
@@ -90,6 +90,7 @@ protected:
         m.handler = m.sound_function = recorder;
         m.input_first = m.input_end = 0;
         m.event_first = m.event_end = 0;
+        for (int32_t i = 0; i < m.count; ++i) if (m.windows[i]) m.windows[i]->shown = 0;  // the main menu of the game: its buttons do real things
         step();                                                     // the first step begins the clock
     }
     static uint32_t step(uint32_t ms = 20) { now += ms; return call(0x525a10, {0}); }

@@ -495,6 +495,7 @@ TEST_F(ToolkitScripts, Films) {
         record_call(0x531bb0, w, {3, 10, 300, text("missing.bik"), 0});
         step();
         const auto tell = [&](Message m, int v = 0) { for (const int id : {1, 2, 3}) record(thiscall(ref<addr>(ref<addr>(element(w, id)) + 0xc), element(w, id), {u(int(m)), u(v), 0})); };
+        tell(Message::FilmSummary);
         thiscall(0x531c40, w, {1, 1});
         thiscall(0x531c40, w, {2, 0});
         for (int i = 0; i < 12; ++i) { step(40); tell(Message::IsPressed); }
@@ -502,4 +503,184 @@ TEST_F(ToolkitScripts, Films) {
         for (const int id : {1, 3, 2}) record_call(0x5311a0, w, {u(id)});
         step();
     }, 60, FilmLibrary::own_memory);
+}
+
+// Two windows with everything in them, one over the other, and a player without a plan. The same numbers for both copies.
+struct Play {
+    uint32_t state;
+    int32_t next(int32_t below) { state = state * 1664525 + 1013904223; return int32_t((state >> 8) % uint32_t(below)); }
+    template <size_t N> int32_t of(const int32_t (&choices)[N]) { return choices[next(int32_t(N))]; }
+};
+class ToolkitPlay : public ToolkitScripts, public testing::WithParamInterface<uint32_t> {
+protected:
+    static inline uint32_t seed;
+    static addr full_window(int x, int y) {
+        const addr w = window(x, y, 420, 380), font = text(kFont, 0x300);
+        const auto file = [](const char* name) { return text(name); };
+        for (int i = 0; i < 6; ++i) thiscall(0x52f5b0, w, {u(1 + i), u(10 + i * 45), 10, file("R_INFO__00.spr"), u(i % 2), u(i == 2)});
+        for (int i = 0; i < 4; ++i) thiscall(0x52f690, w, {u(11 + i), u(10 + i * 95), 50, font, text(i % 2 ? "Yes" : "A longer one", 0x500), u(i / 2), file("TEXTPB01__00.spr")});
+        for (int i = 0; i < 3; ++i) thiscall(0x52f850, w, {u(21 + i), u(10 + i * 130), 80, font, text(i ? "Some text to read" : "17", 0x500)});
+        for (int i = 0; i < 3; ++i) thiscall(0x52fa40, w, {u(31 + i), u(10 + i * 130), 110, font, text(i ? "edit" : "", 0x500), u(60 + i * 30)});
+        for (int i = 0; i < 4; ++i) thiscall(0x52fc00, w, {u(41 + i), u(10 + i * 100), u(i == 3 ? 150 : 150 + i * 30), 90, file(i == 3 ? "SL01_00.spr" : i == 2 ? "SC_00.spr" : "SL02_00.spr"), u(i == 2), u(i == 3)});
+        thiscall(0x531850, w, {51, 10, 250, file("R_MANAGER__00.spr")});
+        thiscall(0x531a50, w, {52, 60, 250, file("KAKANIM.ani")});
+        thiscall(0x531c60, w, {61, 150, 250, 100, 80, 16});
+        thiscall(0x52fdb0, w, {41, 21, text("%d")});
+        for (int i = 0; i < 6; ++i) thiscall(0x531fb0, w, {u(1 + i), 1, text("help")});
+        for (const int id : {1, 11, 41, 51}) thiscall(0x531f50, w, {u(id), text("A hint")});
+        guest::call(0x532330, {w, 0, 3, 1, 2, 3}); guest::call(0x532330, {w, 1, 2, 13, 14}); guest::call(0x532330, {w, 3, 3, 31, 32, 33});
+        for (const auto& [id, key] : {std::pair{4, 'a'}, {11, 13}, {31, 'b'}}) thiscall(0x532a30, w, {u(id), u(key)});
+        // A sprite that belongs to the element
+        const addr sprite = guest::call(0x54e221, {0x50});
+        thiscall(0x53c710, sprite, {30, 30, 0, 16, 0});
+        thiscall(0x53d6c0, sprite, {0x1234});
+        thiscall(0x5317b0, w, {53, 260, 250, sprite, 1});
+        return w;
+    }
+    static void play() {
+        fill_buffer();
+        Play p{seed};
+        std::array<addr, 2> windows{full_window(40, 40), full_window(250, 150)};
+        constexpr int32_t kIds[] = {1, 2, 3, 4, 5, 6, 11, 12, 13, 14, 21, 22, 23, 31, 32, 33, 41, 42, 43, 44, 51, 52, 53, 61};
+        sim::Point at{100, 100};
+        for (int i = 0; i < 2500; ++i) {
+            const addr w = windows[size_t(p.next(2))];
+            const int32_t id = p.of(kIds);
+            const addr e = element(w, id);
+            const int32_t action = p.next(20);
+            record(u(i * 10000 + action * 100 + id));
+            switch (action) {
+            case 0: case 1: case 2: case 3: case 4:
+                if (const auto& a = ref<gui::Element>(e).area; p.next(4)) at = {ref<gui::Window>(w).inside.left + a.left + p.next(std::max(a.right - a.left, 1)), ref<gui::Window>(w).inside.top + a.top + p.next(std::max(a.bottom - a.top, 1))};
+                else at = {p.next(800), p.next(600)};
+                mouse(InputMessage::kMouseMove, at);
+                break;
+            case 5: case 6: case 7: mouse(p.next(5) ? InputMessage::kLeftDown : InputMessage::kRightDown, at); break;
+            case 8: case 9: case 10: mouse(p.next(5) ? InputMessage::kLeftUp : InputMessage::kRightUp, at); break;
+            case 11: case 12: input(p.next(2) ? InputMessage::kCharacter : InputMessage::kKeyDown, u(p.next(3) ? 300 + p.next(13) : p.of({8, 9, 13, 27, 32, 'a', 'b', '1', '7', 'Z', '-', 0xfc}))); break;
+            case 13: input(InputMessage::kWheel, u(p.next(2) ? 120 : -120) << 16, u(at.x) | u(at.y) << 16); break;
+            case 14: record_call(0x531620, w, {u(id), u(p.next(3) == 0)}); break;
+            case 15: record_call(0x5316f0, w, {u(id), u(p.next(4) != 0)}); break;
+            case 16: record_call(0x531400, w, {u(id), u(ref<gui::Element>(e).x + p.next(9) - 4), u(ref<gui::Element>(e).y + p.next(9) - 4)}); break;
+            case 17: call(0x524fd0, {w, u(p.of({31, 32, 33, 1, 11}))}); break;
+            case 18: message(p, e); break;
+            default: step(uint32_t(p.of({1, 20, 60, 600, 3000}))); break;
+            }
+            if (i % 5 == 0) step();
+            if (i % 400 == 399) { call(0x527ee0, {guest::call(0x5260e0, {w})}); call(0x523f10, {guest::call(0x5260e0, {windows[0]})}); step(); call(0x523d60, {guest::call(0x5260e0, {windows[0]})}); }
+        }
+        for (const addr w : windows) {
+            for (const int32_t id : {1, 31, 41, 53}) {              // under the mouse, held or with the keyboard
+                const auto& a = ref<gui::Element>(element(w, id)).area;
+                at = {ref<gui::Window>(w).inside.left + a.left + 4, ref<gui::Window>(w).inside.top + a.top + 4};
+                mouse(InputMessage::kMouseMove, at); mouse(InputMessage::kLeftDown, at); step(1000);
+                record_call(0x5311a0, w, {u(id)});
+                step(100);
+            }
+            const auto& a = ref<gui::Element>(element(w, 4)).area;
+            mouse(InputMessage::kMouseMove, {ref<gui::Window>(w).inside.left + a.left + 4, ref<gui::Window>(w).inside.top + a.top + 4}); step(3000); step();
+            call(0x526700, {w});
+            step();
+        }
+    }
+    static void fill_buffer() {
+        ref<std::array<uint32_t, 3>>(buffer + 0x20) = {0x2040ff, 0xff000000, 0x40ff20};
+        for (int i = 0; i < 6; ++i) ref<gui::Format>(buffer + 0x40 + u(i) * 0x10) = {int16_t(i * 25), int16_t(i % 2 * 30), 0, int16_t(i % 3 ? -100 : i), i % 3, i / 2};
+        text("12", 0x600); text("A few words more than before", 0x620);
+    }
+    // Any message to any element, except the ones whose data only the game can make.
+    static void message(Play& p, addr e) {
+        using enum Message;
+        const int32_t number = p.next(4) ? p.next(67) : p.next(5) ? 200 + p.next(24) : 300 + p.next(2);
+        const auto m = Message(number);
+        const Kind kind = ref<gui::Element>(e).kind;
+        uint32_t data = buffer + 0xe0;
+        int32_t value = p.next(3) ? p.next(3) : p.next(120);
+        switch (m) {
+        case MouseMove: case MouseLeave: case LeftPress: case LeftRelease: case RightPress: case RightRelease: ref<sim::Point>(data) = {p.next(700), p.next(560)}; break;
+        case SetText: data = buffer + (p.next(2) ? 0x600 : 0x620); break;
+        case SetColours: data = buffer + 0x20; break;
+        case SetFormat: data = buffer + 0x40 + u(p.next(6)) * 0x10; break;
+        case SetValue: case GetValue: data = u(p.next(2)); break;
+        case SetState: case SetExactState: value &= 1; break;
+        case SetMode: value = p.next(4); break;
+        case SetFirst: case SetLast: value = p.next(2) ? 0 : 1 + p.next(99); if (kind == Kind::Slider && value == ref<gui::Slider>(e).last + ref<gui::Slider>(e).first - (m == SetFirst ? ref<gui::Slider>(e).first : ref<gui::Slider>(e).last)) return; break; // both ends the same: a division by 0
+        case SetThumbs: case SetPicture: case AttachText: case GetPictures: case SetFirstLine: return;
+        case StartAnimation: value = 0; break;
+        case Repeat: if (kind == Kind::Slider && !ref<gui::Slider>(e).held_thumb) return; break;        // it never comes back; only sent while the mouse holds it
+        default: break;
+        }
+        record(u(number * 1000 + value));
+        record(thiscall(ref<addr>(ref<addr>(e) + 0xc), e, {u(number), u(value), data}));
+    }
+};
+TEST_P(ToolkitPlay, EverythingAtOnce) {
+    seed = GetParam();
+    script(play, 200);
+}
+INSTANTIATE_TEST_SUITE_P(Seeds, ToolkitPlay, testing::Range(1u, 9u));
+
+TEST_F(ToolkitScripts, Rest) {
+    script([] {
+        const addr w = window(), font = text(kFont, 0x300);
+        auto& m = ref<gui::MenuSystem>(menu);
+        // A window that wants to be told regularly
+        auto& timer = ref<gui::Window>(w);
+        timer.has_timer = 1; timer.timer_ms = 70; timer.timer_left = 30;
+        for (int i = 0; i < 12; ++i) step(25);
+        timer.has_timer = 0;
+        step(20'000);
+        // How long a pass takes
+        ref<addr>(0x55c054) = guest::stdcall_thunk<+[](int64_t* c) { static int64_t passed; *c = passed += 5'000'000; return 1u; }>("counter");
+        record(call(0x525a10, {1})); record(call(0x525a10, {1}));
+        m.counts_per_second = 0; record(call(0x525a10, {1})); m.counts_per_second = 3'000'000'000; record(call(0x525a10, {1}));
+        // The surface of a message box, also with one colour
+        const auto key = [](uint32_t k) { call(0x525cf0, {1, 0x102, k, 0}); };
+        const auto move = [](int x, int y) { for (const uint32_t what : {0x200u, 0x201u, 0x202u, 0x204u, 0x205u}) call(0x525cf0, {1, what, 0, u(x) | u(y) << 16}); };
+        const auto colours = std::to_array(m.box.background);
+        for (int round = 0; round < 3; ++round) {
+            if (round == 1) for (auto& c : m.box.background) c = 0x4080c0;
+            if (round == 2) for (int i = 1; i < 4; ++i) m.box.background[i] = 0xff000000;
+            for (int x = 280; x < 520; x += 17) move(x, 262 + (x - 280) / 3);
+            key(13);
+            record(guest::call(0x5268c0, {menu, text("A question for the mouse to walk over"), 2, text("Yes", 0x500), text("No", 0x520)}));
+        }
+        std::ranges::copy(colours, m.box.background);
+        // Drawing with a background when everything has changed
+        const addr image = guest::call(0x54e221, {0x11c});
+        thiscall(0x537230, image, {800, 600, 2});
+        thiscall(0x537390, image, {context, 0, 0});
+        call(0x523900, {image});
+        m.changed_all = 1; step(); step();
+        call(0x5238c0, {});
+        // The cursor between two pictures
+        ref<uint32_t>(0x584504) = 1;
+        call(0x527950, {text("zutaten\\ZA01A_00.spr")});
+        call(0x527a10, {1, 0, 0}); step();
+        for (int i = 0; i < 5; ++i) { call(0x525cf0, {0, 0x200, 0, u(100 + i * 30) | u(200) << 16}); record(u(m.cursor->x)); record(u(m.cursor->y)); }
+        step(); step();
+        call(0x527a50, {});
+        ref<uint32_t>(0x584504) = 0;
+        // A picture of the screen
+        const addr copy = guest::call(0x54e221, {0x11c});
+        thiscall(0x537230, copy, {800, 600, 2});
+        thiscall(0x539280, m.context.value, {guest::to_guest(pixels().data()), kWidth, kHeight, kWidth * 2});
+        call(0x523de0, {copy});
+        for (uint32_t i = 0; i < 100; ++i) record(ref<uint32_t>(ref<addr>(copy + 0x18) + i * 9600));
+        thiscall(0x52f850, w, {1, 10, 10, font, text("still here")});
+        // What is missing
+        const uint32_t empty = call(0x523c90, {text("MISSING.tga"), recorder});
+        call(0x523d60, {empty}); step(); call(0x526700, {call(0x528040, {empty, 0})}); step();
+        const auto box_font = m.box.font;
+        m.box.font = guest::ptr<char>(text("MISSING.fnt", 0x300));
+        record(guest::call(0x5268c0, {menu, text("no font"), 1, text("Yes", 0x500)}));
+        m.box.font = box_font;
+        record_call(0x51e9d0, buffer + 0x700, {menu}); results(0x700, 10);
+        const addr numbers = guest::call(0x54e221, {0x14});
+        ref<std::array<uint32_t, 5>>(numbers) = {0x55c774, 0, 0, 0, 0};
+        for (uint32_t i = 0; i < 45; ++i) record_call(0x522f40, numbers, {i * 3});
+        record_call(0x522ed0, numbers, {1});
+        call(0x526700, {w}); step();
+        call(0x527250, {});
+    }, 200);
 }

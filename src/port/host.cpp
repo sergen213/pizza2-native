@@ -1,4 +1,5 @@
 #include "sim/host.h"
+#include "port/map.h"
 #include "port/port.h"
 #include "runtime/guest.h"
 #include "sim/game.h"
@@ -50,6 +51,7 @@ struct GameHost final : sim::Host {
 void install_host() {
     sim::set_host(g_host);
     connect_restaurant();
+    sim::set_map_ports(map_ports());
     connect_toolkit();
     sim::set_game_slot(ptr<sim::Ptr<sim::Game>>(0x57c670));
 }

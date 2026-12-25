@@ -1,13 +1,11 @@
 #include "port/windows.h"
-#include <algorithm>
 #include <array>
-#include <map>
-#include <string>
-#include <string_view>
 #include <utility>
 #include "game/internal.h"
 #include "port/internal.h"
 #include "port/port.h"
+#include "sim/gui_menu.h"
+#include "sim/gui_window.h"
 
 namespace pc2::port {
 using namespace guest;
@@ -134,12 +132,6 @@ constexpr WindowFunction kFunctions[] = {
 };
 static_assert(std::size(kFunctions) == sim::kWindows);
 
-// Methods of the menu system and of a window in the original.
-constexpr addr kOpen = 0x523bb0, kOpenWholeScreen = 0x523c90, kFind = 0x528040;
-constexpr addr kPicture = 0x531850, kText = 0x52f850, kTextColour = 0x52f910, kTextFormat = 0x52f9d0, kButton = 0x52f5b0, kSlider = 0x52fc00,
-               kSliderColours = 0x52fcc0, kTextButton = 0x52f690, kTextButtonColours = 0x52f750, kTextButtonFormat = 0x52f7a0, kCanvas = 0x531c60,
-               kFilm = 0x531a50, kInput = 0x52fa40;
-constexpr addr kInputColours[] = {0x52fb40, 0x52fb60, 0x52fb80, 0x52fba0};
 constexpr addr kPhrases = 0x580ad4;
 // The texts of the placeholders, in the user's program.
 constexpr addr kPlaceholders[] = {
@@ -164,92 +156,64 @@ static_assert(std::size(kPlaceholders) == sim::kPlaceholders);
 constexpr const char* kFonts[] = {"VERDANA7.fnt", "VERDANA8.fnt", "VERDANA10.fnt", "VEDANA11.fnt", "VEDANA12.fnt", "VERDANA14.fnt", "VERDANA16.fnt",
                                   "TIMES14.fnt", "TIMESFONT.fnt"};
 
-// Original code can only read game memory, so prepare_windows() copies every text and colour range used by a layout there, once. Read-only afterwards.
-std::map<std::string, addr, std::less<>>& g_texts = *new std::map<std::string, addr, std::less<>>; // guest threads outlive main()
-std::map<std::array<sim::Colour, 3>, addr>& g_colours = *new std::map<std::array<sim::Colour, 3>, addr>;
-addr shared(std::string_view text) { return g_texts.find(text)->second; }
-addr shared(const sim::Words& w) {
+const char* words(const sim::Words& w) {
     switch (w.kind) {
     case sim::Words::Kind::Fixed: break;
-    case sim::Words::Kind::Phrase: return ref<addr>(ref<addr>(kPhrases) + uint32_t(w.number) * 4);
-    case sim::Words::Kind::Placeholder: return kPlaceholders[w.number];
+    case sim::Words::Kind::Phrase: return ptr<const char>(ref<addr>(ref<addr>(kPhrases) + uint32_t(w.number) * 4));
+    case sim::Words::Kind::Placeholder: return ptr<const char>(kPlaceholders[w.number]);
     }
-    return shared(std::string_view(w.fixed));
+    return w.fixed;
 }
-addr font(sim::Font f) { return shared(std::string_view(kFonts[size_t(f)])); }
+const char* font(sim::Font f) { return kFonts[size_t(f)]; }
 uint32_t u(int v) { return uint32_t(v); }
 
 struct Toolkit final : sim::WindowToolkit {
-    addr window = 0;
+    sim::gui::Window* window = nullptr;
+    static sim::gui::MenuSystem& menu() { return ref<sim::gui::MenuSystem>(ref<addr>(game::kMenu)); }
     uint32_t open(Window w, const sim::Layout& l) override {
-        const addr menu = ref<addr>(game::kMenu), handler = kFunctions[size_t(w)].handler, background = shared(std::string_view(l.background));
-        return l.x == sim::kWholeScreen ? thiscall(kOpenWholeScreen, menu, {background, handler}) : thiscall(kOpen, menu, {u(l.x), u(l.y), background, handler});
+        const addr handler = kFunctions[size_t(w)].handler, background = sim::gui::ports().share_text(l.background);
+        // By address: the wide screen moves windows when they are created. See src/game/widescreen.cpp.
+        constexpr addr kOpen = 0x523bb0, kOpenWholeScreen = 0x523c90;
+        return l.x == sim::kWholeScreen ? thiscall(kOpenWholeScreen, to_guest(&menu()), {background, handler}) : thiscall(kOpen, to_guest(&menu()), {u(l.x), u(l.y), background, handler});
     }
-    bool select(uint32_t number) override { return (window = thiscall(kFind, ref<addr>(game::kMenu), {number, 0})) != 0; }
-    void add(const sim::Picture& p) override { thiscall(kPicture, window, {u(p.id), u(p.x), u(p.y), shared(std::string_view(p.file))}); }
-    bool add(const sim::Text& t) override { return thiscall(kText, window, {u(t.id), u(t.x), u(t.y), font(t.font), shared(t.words)}); }
+    bool select(uint32_t number) override { return (window = menu().find(int32_t(number))) != nullptr; }
+    void add(const sim::Picture& p) override { window->add_picture(p.id, p.x, p.y, p.file); }
+    bool add(const sim::Text& t) override { return window->add_text(t.id, t.x, t.y, font(t.font), words(t.words)); }
     void format(const sim::Text& t) override {
-        thiscall(kTextColour, window, {u(t.id), t.colour});
-        thiscall(kTextFormat, window, {u(t.id), uint32_t(t.align), u(t.width), u(t.height), u(t.overflow)});
+        window->tell(t.id, Kind::Text, Message::SetColour, int32_t(t.colour));
+        set_format(t.id, Kind::Text, {int16_t(t.width), int16_t(t.height), 0, 0, int32_t(t.align), int32_t(t.overflow)});
     }
-    void add(const sim::Button& b) override { thiscall(kButton, window, {u(b.id), u(b.x), u(b.y), shared(std::string_view(b.file)), b.has_fourth_picture, 0}); }
-    bool add(const sim::TextButton& b) override {
-        return thiscall(kTextButton, window, {u(b.id), u(b.x), u(b.y), font(b.font), shared(b.words), 0, shared(std::string_view(b.file))});
-    }
+    void add(const sim::Button& b) override { window->add_button(b.id, b.x, b.y, b.file, b.has_fourth_picture, false); }
+    bool add(const sim::TextButton& b) override { return window->add_text_button(b.id, b.x, b.y, font(b.font), words(b.words), false, b.file); }
     void format(const sim::TextButton& b) override {
-        thiscall(kTextButtonColours, window, {u(b.id), b.colour, 0, 0});
-        thiscall(kTextButtonFormat, window, {u(b.id), uint32_t(b.align), u(b.width), 0, 0, u(b.text_y)});
+        window->tell(b.id, Kind::TextButton, Message::SetColour, int32_t(b.colour));
+        window->tell(b.id, Kind::TextButton, Message::SetHoverColour, 0);
+        window->tell(b.id, Kind::TextButton, Message::SetActiveColour, 0);
+        set_format(b.id, Kind::TextButton, {int16_t(b.width), 0, 0, int16_t(b.text_y), int32_t(b.align), 0});
     }
-    bool add(const sim::Slider& s) override {
-        return thiscall(kSlider, window, {u(s.id), u(s.x), u(s.y), u(s.length), shared(std::string_view(s.file)), u(s.style), s.vertical});
+    bool add(const sim::Slider& s) override { return window->add_slider(s.id, s.x, s.y, s.length, s.file, s.style, s.vertical); }
+    void format(const sim::Slider& s) override { window->tell(s.id, Kind::Slider, Message::SetColours, 0, sim::gui::ports().share(s.colours)); }
+    void add(const sim::Canvas& c) override { window->add_canvas(c.id, c.x, c.y, c.width, c.height); }
+    void add(const sim::Film& f) override { window->add_animation(f.id, f.x, f.y, f.file); }
+    bool add(const sim::Input& i) override { return window->add_input(i.id, i.x, i.y, font(i.font), words(i.words), i.width); }
+    void format(const sim::Input& i) override {
+        constexpr Message kColours[] = {Message::SetColour, Message::SetActiveColour, Message::SetHoverColour, Message::SetCursorColour};
+        for (size_t n = 0; n < 4; ++n) window->tell(i.id, Kind::Input, kColours[n], int32_t(i.colours[n]));
     }
-    void format(const sim::Slider& s) override {
-        thiscall(kSliderColours, window, {u(s.id), g_colours.find(s.colours)->second});
-    }
-    void add(const sim::Canvas& c) override { thiscall(kCanvas, window, {u(c.id), u(c.x), u(c.y), u(c.width), u(c.height), 16}); }
-    void add(const sim::Film& f) override { thiscall(kFilm, window, {u(f.id), u(f.x), u(f.y), shared(std::string_view(f.file))}); }
-    bool add(const sim::Input& i) override { return thiscall(kInput, window, {u(i.id), u(i.x), u(i.y), font(i.font), shared(i.words), u(i.width)}); }
-    void format(const sim::Input& i) override { for (size_t n = 0; n < 4; ++n) thiscall(kInputColours[n], window, {u(i.id), i.colours[n]}); }
-};
-// Runs through a layout only to learn its texts.
-struct TextCollector final : sim::WindowToolkit {
-    static void take(const char* text) { if (text && !g_texts.contains(std::string_view(text))) g_texts.emplace(text, guest::strdup(text)); }
-    uint32_t open(Window, const sim::Layout& l) override { take(l.background); return 0; }
-    bool select(uint32_t) override { return true; }
-    void add(const sim::Picture& p) override { take(p.file); }
-    bool add(const sim::Text& t) override { take(t.words.fixed); return false; }
-    void format(const sim::Text&) override {}
-    void add(const sim::Button& b) override { take(b.file); }
-    bool add(const sim::TextButton& b) override { take(b.words.fixed); take(b.file); return false; }
-    void format(const sim::TextButton&) override {}
-    bool add(const sim::Slider& s) override {
-        take(s.file);
-        if (!g_colours.contains(s.colours)) std::ranges::copy(s.colours, ptr<sim::Colour>(g_colours[s.colours] = alloc(sizeof s.colours)));
-        return false;
-    }
-    void format(const sim::Slider&) override {}
-    void add(const sim::Canvas&) override {}
-    void add(const sim::Film& f) override { take(f.file); }
-    bool add(const sim::Input& i) override { take(i.words.fixed); return false; }
-    void format(const sim::Input&) override {}
+private:
+    using Kind = sim::gui::Kind;
+    using Message = sim::gui::Message;
+    void set_format(int id, Kind k, const sim::gui::Format& f) { window->tell(id, k, Message::SetFormat, 0, sim::gui::ports().share(f)); }
 };
 template <size_t I> void build(Call& c) { c.r.eax = build_window(kFunctions[I].window, ref<uint32_t>(c.args[0])); }
 } // namespace
 
 std::span<const WindowFunction> window_functions() { return kFunctions; }
-void prepare_windows() {
-    if (!g_texts.empty()) return;
-    for (const char* f : kFonts) TextCollector::take(f);
-    TextCollector collector;
-    uint32_t number;
-    for (const WindowFunction& f : kFunctions) sim::build(f.window, collector, number);
-}
 addr build_window(Window w, uint32_t& number) {
     Toolkit toolkit;
-    return sim::build(w, toolkit, number) ? toolkit.window : 0;
+    return sim::build(w, toolkit, number) ? to_guest(toolkit.window) : 0;
 }
 void install_windows() {
-    prepare_windows();
     // The compiler scheduled the first two instructions either way: make room on the stack, load the menu system.
     constexpr std::array<uint8_t, 5> kRoomFirst{0x83, 0xec, 0x10, 0x8b, 0x0d}, kMenuFirst{0x8b, 0x0d, 0xe0, 0xc5, 0x57};
     const auto install = [&](addr builder, Handler handler) { replace(builder, "build window", ref<uint8_t>(builder) == kRoomFirst[0] ? kRoomFirst : kMenuFirst, handler, 0); };
