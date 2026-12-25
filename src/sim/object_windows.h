@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <initializer_list>
 #include "sim/game_windows.h"
+#include "sim/gui_ports.h"
 #include "sim/gui_window.h"
 #include "sim/missions.h"
 #include "sim/person.h"
@@ -175,6 +176,8 @@ void show_warehouse(gui::Window&);
 void show_warehouse_expansion(gui::Window&);
 void show_deliveries(gui::Window&);
 void show_supplier(gui::Window&);
+void load_chosen_supplier(Reader&);                            // of the page about a supplier
+void save_chosen_supplier(Writer&);
 void show_furniture(gui::Window&);
 void show_oven(gui::Window&);
 void show_poster_advertising(gui::Window&);
@@ -199,10 +202,11 @@ void show_building_picture(gui::Window&, int32_t sprite, BuildingPicture, int32_
 void take_up_furniture(Furniture&);                         // the user moves it
 void sell_shown_furniture(Furniture&);
 
+// Of a text or of a button with a text.
 template <class... A> void print(gui::Window& w, int32_t id, const char* format, A... a) {
     char text[0x400];
     std::snprintf(text, sizeof text, format, a...);
-    w.set_text(id, text);
+    w.tell(id, gui::Kind{}, gui::Message::SetText, 0, gui::ports().share_text(text));
 }
 inline void show_number(gui::Window& w, int32_t id, int32_t n) { print(w, id, "%d", n); }
 inline void show_money(gui::Window& w, int32_t id, int32_t n) { print(w, id, "%d $", n); }

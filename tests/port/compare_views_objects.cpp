@@ -1,5 +1,6 @@
 // The pages about competitors and about what the user clicks: people, buildings, furniture.
 #include "views.h"
+#include "sim/animation.h"
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/company.h"
@@ -26,11 +27,56 @@ protected:
                                                 Rich | Criminals | Headquarters | HalfPrice, Rich | Criminals | Headquarters | Punishments, Rich | Criminals | Headquarters | HalfPrice | Punishments,
                                                 Rich | Headquarters, Rich | Headquarters | Rewards, Rich | Headquarters | Punishments};
 
+    // Nobody else is changing the game while a script runs. In a copy those threads do not go on, and the original would wait for them.
+    static void rest() {
+        g().windows_act() = g().rivals_act() = g().figures_act() = 0;
+        guest::ref<int32_t>(to_guest(g().rivals().get()) + 0x38) = 0;
+    }
+
     static sim::Game& g() { return sim::game(); }
     static sim::Company& own() { return *g().company(g().own_company()); }
+    static addr idle(sim::Company& c, Role role) { return guest::thiscall(0x4e1e40, to_guest(&c), {uint32_t(role)}); }
     static sim::Company* rival(int nth = 0) {
         for (int32_t i = 0; i < sim::kCompanies; ++i) if (sim::Company* const c = g().company_or_none(i); c && c->number() != own().number() && !nth--) return c;
         return nullptr;
+    }
+    static void give_headquarters(sim::Company& c = own()) {
+        const sim::List& all = g().played_city().buildings();
+        if (!c.headquarters()) for (int32_t i = 0; i < all.count && !c.headquarters(); ++i) if (auto* const b = all.at<sim::Building>(i); b->type() == sim::BuildingType::Office) {
+            c.headquarters() = b;
+            b->type() = sim::BuildingType::Headquarters;
+            b->company() = c.number();
+        }
+    }
+    static void hire(sim::Company& c, sim::Person& p, Role role) {
+        give_headquarters(c);
+        guest::thiscall(0x4e2080, to_guest(&c), {uint32_t(p.id()), uint32_t(role)});
+        p.job() = sim::Job::None;                           // he has come home and waits in front of the house
+        p.building() = c.headquarters();
+        c.headquarters()->visitors().add(guest::ptr<void>(uint32_t(p.id())));
+        p.inside() = 0;
+        p.waits_for_shift() = 1;
+    }
+    // The user takes over the warehouses of the others.
+    static void give_warehouses() {
+        for (int n = 0; sim::Company* const c = rival(n); ++n) while (c->warehouses().count) {
+            auto* const house = c->warehouses().at<sim::Warehouse>(0);
+            c->warehouses().remove_item(to_guest(house));
+            house->company() = house->building()->company() = own().number();
+            house->building()->premises() = own().warehouses().count;
+            own().warehouses().add(house);
+        }
+    }
+    // The user takes over restaurants of the others.
+    static void give_restaurants(int32_t enough = 3) {
+        if (own().restaurants().count >= enough) return;
+        for (int n = 0; sim::Company* const c = rival(n); ++n) while (sim::Restaurant* const r = c->restaurants().count ? restaurant(c, c->restaurants().count - 1) : nullptr) {
+            c->restaurants().remove_item(to_guest(r));
+            r->company() = r->building()->company() = own().number();
+            r->number() = r->building()->premises() = own().restaurants().count;
+            own().restaurants().add(r);
+            if (own().restaurants().count >= enough) return;
+        }
     }
     static void set_state(uint32_t s) {
         const int32_t me = g().own_player_company();
@@ -46,20 +92,22 @@ protected:
             other->protects()[me] = 0;
             own().protects()[c] = c != me && s & Protected ? 1 : 0;
         }
+        sim::City& city = g().played_city();
+        if (s & (Headquarters | Criminals)) give_headquarters();   // where they live
         if (s & Headquarters) {
-            sim::City& city = g().played_city();
-            if (!own().headquarters()) for (int32_t i = 0; i < city.buildings().count; ++i) if (auto* const b = city.buildings().at<sim::Building>(i); b->type() == sim::BuildingType::Office) own().headquarters() = b;
             city.headquarters_level()[own().number()] = 6;
             city.police_stations() = 2;
         }
         if (s & Criminals) for (const Role role : {Role::Gangster, Role::Thug, Role::Courier, Role::Guard}) for (int i = 0; i < 6; ++i)
-            if (auto* const p = guest::ptr<sim::Person>(method(0x483c90, uint32_t(role), 1))) guest::thiscall(0x4e2080, to_guest(&own()), {uint32_t(p->id()), uint32_t(role)});
+            if (auto* const p = guest::ptr<sim::Person>(method(0x483c90, uint32_t(role), 1))) hire(own(), *p, role);
     }
 
-    // How often the lock of the heap was taken: native code makes no texts of its own there.
+    // How often the lock of the heap was taken: native code makes no texts of its own there. The others are used by the original while it
+    // sorts buildings; native code does without.
+    static inline const CompareOptions kNotCompared{.ignore = {{0x585798, 8}, {0x57df98, 20}, {0x57dfb8, 4}}};
     static void same(const std::string& what, const std::function<void()>& script, CompareOptions o = {}) {
-        o.ignore.push_back({0x585798, 8});
-        ViewCompare::same(what, script, o);
+        o.ignore.insert(o.ignore.end(), kNotCompared.ignore.begin(), kNotCompared.ignore.end());
+        ViewCompare::same(what, [&] { rest(); script(); }, o);
     }
 
     // Opens a window as the page of the view and fills it.
@@ -75,6 +123,11 @@ protected:
         args.insert(args.end(), more);
         args.resize(4);
         guest::call(fill, {args[0], args[1], args[2], args[3]});
+        if (kind == Window::SelectedCriminal) {             // the original makes an entry of a list for a punk and deletes it: its leftovers
+            const addr entry = guest::call(0x54e221, {8});
+            std::memset(guest::ptr<void>(entry), 0, 8);
+            guest::call(0x54dd78, {entry});
+        }
         call(0x523d60, {guest::ref<uint32_t>(number)});
     }
     static void record_texts(gui::Window* w) {
@@ -151,11 +204,12 @@ protected:
             if (!subject()) return;
             click_all(kind, [&] { subject(); open_page(kind, fill, more); }, events);
         });
+        on_guest([] { EXPECT_GT(records[0]->count, 100u) << "there is nobody whom the page could show"; });
     }
-    void rival_page(Window kind, addr fill, std::initializer_list<uint32_t> more, const std::vector<Event>& events) {
-        crimes(kind, fill, more, [] { g().view() = 4; g().shown_restaurant() = staffed_rival(); return bool(g().shown_restaurant()); }, events);
+    void rival_page(Window kind, addr fill, std::initializer_list<uint32_t> more, const std::vector<Event>& events, bool needs_headquarters = false) {
+        crimes(kind, fill, more, [=] { if (needs_headquarters) give_headquarters(); g().view() = 4; g().shown_restaurant() = staffed_rival(); return bool(g().shown_restaurant()); }, events);
     }
-    static void same_events(Window kind, const std::function<void()>& open, const std::vector<Event>& more = {}) { ViewCompare::same_events(kind, open, more, {.ignore = {{0x585798, 8}}}); }
+    static void same_events(Window kind, const std::function<void()>& open, const std::vector<Event>& more = {}) { ViewCompare::same_events(kind, open, more, kNotCompared); }
     void every_note(Window kind, addr fill, std::initializer_list<uint32_t> more, const std::function<void()>& subject, const std::vector<Event>& events = {}) {
         same_events(kind, [&] { subject(); open_page(kind, fill, more); }, events);
     }
@@ -165,7 +219,13 @@ protected:
 constexpr const char* kMain = "third-quarter.piz";
 
 // ---- competitors ----------------------------------------------------------------------------------------------------------------------------------
-TEST_F(ObjectViews, RivalAnnoyances) { start(kMain); rival_page(Window::RivalAnnoyances, 0x4b63f0, {}, answers({sim::kOtherRestaurant, sim::kHourHasPassed, sim::kPeopleHaveMoved})); }
+TEST_F(ObjectViews, RivalAnnoyances) { start(kMain); rival_page(Window::RivalAnnoyances, 0x4b63f0, {}, answers({sim::kOtherRestaurant, sim::kHourHasPassed, sim::kPeopleHaveMoved}), true);
+    for (const int32_t consent : {0, 100}) same(std::format("officials, consent {}", consent), [=] {
+        set_state(Rich | Headquarters);
+        for (int32_t& c : g().played_city().official_consent()[own().number()]) c = consent;
+        click_all(Window::RivalAnnoyances, [] { show_rival_restaurant(); open_page(Window::RivalAnnoyances, 0x4b63f0); });
+    });
+}
 TEST_F(ObjectViews, RivalAttacks) {
     start(kMain);
     auto more = answers({sim::kOtherRestaurant, sim::kPeopleHaveMoved});
@@ -183,11 +243,11 @@ TEST_F(ObjectViews, RivalStaff) {
         show_rival_restaurant();
         const auto open = [] { open_page(Window::RivalStaff, 0x4b8da0); };
         open();
-        for (int i = 0; i < 9; ++i) send(Window::RivalStaff, open, {sim::kBeatUp, gui::Note::Answer, 1});
+        for (int i = 0; i < 9 && idle(own(), Role::Thug); ++i) send(Window::RivalStaff, open, {sim::kBeatUp, gui::Note::Answer, 1});
         for (int i = 0; i < 4; ++i) send(Window::RivalStaff, open, {1290, gui::Note::Button, 1});
         g().view() = 1;
         send(Window::RivalStaff, open, {9011, gui::Note::Static, 1});
-        g().shown_restaurant()->staff().count = 0;
+        g().shown_restaurant()->staff().clear();
         click_all(Window::RivalStaff, open, answers({sim::kPeopleHaveMoved}));
     });
 }
@@ -204,6 +264,12 @@ TEST_F(ObjectViews, RivalPages) {
                 record_texts(find(p.kind));
             }
         }
+    });
+    same("no advertising", [] {
+        show_rival_restaurant();
+        for (int n = 0; sim::Company* const c = rival(n); ++n) c->campaigns().clear();
+        open_page(Window::RivalInformation, 0x4b83f0);
+        record_texts(find(Window::RivalInformation));
     });
     same("advertising", [] {
         show_rival_restaurant();
@@ -297,13 +363,64 @@ TEST_F(ObjectViews, RivalScreen) {
         for (int32_t c = 0; c < sim::kCompanies; ++c) if (c != own().number() && g().company_or_none(c) && c != g().shown_restaurant()->company()) g().company(c) = nullptr;
         for (const int32_t id : {1013, 1014}) for (int i = 0; i < 6; ++i) send(Window::RivalScreen, open, {id, gui::Note::Button, 1});
     });
+    same("leaving", [&] {
+        open();
+        g().page_number(4) = 1;
+        send(Window::RivalScreen, open, {sim::kStaffHasChanged, gui::Note::Answer, 1});
+        const gui::Window& w = *g().main_window();
+        record(w.end_function);
+        guest::call(w.end_function, {to_guest(&w), w.end_argument});
+        send(Window::RivalScreen, open, {0, gui::Note::WindowHide, 0});
+    });
+    same("a competitor with two restaurants", [&] {
+        sim::Restaurant& other = *restaurant(&own());
+        other.company() = rival()->number();
+        rival()->restaurants().add(&other);
+        open();
+        for (const int32_t id : {1013, 1014, 1014, 1014, 1013, 1013, 1013}) {
+            send(Window::RivalScreen, open, {id, gui::Note::Button, 1});
+            record(to_guest(g().shown_restaurant().get()));
+        }
+    });
+    same("other clicks in the picture", [&] {
+        open();
+        const addr at = guest::alloc(8);
+        guest::ref<uint32_t>(at) = guest::ref<uint32_t>(at + 4) = 300;
+        for (const int32_t id : {45, 46}) for (const gui::Note note : {gui::Note::GraphicLeftPress, gui::Note::GraphicLeftRelease, gui::Note::GraphicMove, gui::Note::GraphicRightPress, gui::Note::GraphicRightRelease})
+            send(Window::RivalScreen, open, {id, note, at});
+    });
+    same("no manager", [&] {
+        open();
+        g().shown_restaurant()->staff().clear();
+        for (const int32_t page : {1, 2, 3, 4, 5, 6, 7, 8}) {
+            g().page_number(4) = page;
+            for (const int32_t id : {sim::kOtherRestaurant, sim::kStaffHasChanged}) {
+                g().dialog_value() = int32_t(to_guest(g().shown_restaurant().get()));
+                send(Window::RivalScreen, open, {id, gui::Note::Answer, 1});
+            }
+        }
+    });
     same("people in the picture", [&] {
         open();
         const addr at = guest::alloc(8);
-        for (uint32_t x = 200; x < 800; x += 40) for (uint32_t y = 100; y < 560; y += 40) {
+        for (uint32_t x = 200; x < 800; x += 20) for (uint32_t y = 100; y < 560; y += 14) {
             guest::ref<uint32_t>(at) = x;
             guest::ref<uint32_t>(at + 4) = y;
             guest::call(find(Window::RivalScreen)->handler, {to_guest(find(Window::RivalScreen)), 46, uint32_t(gui::Note::GraphicLeftPress), at});
+            record(to_guest(g().shown_person().get()));
+        }
+        sim::Restaurant& r = *g().shown_restaurant();
+        sim::List& there = r.building()->visitors();
+        for (int32_t i = 0; i < there.count; ++i) if (sim::Person& p = *r.building()->visitor(i); p.figure()) {
+            sim::AnimationSet& set = *p.figure()->animations();
+            const int number = p.figure()->animation();
+            int x = 0, y = 0, dx, dy;
+            set.any_position(number, x, y);
+            set.frame_corner(number, dx, dy);
+            const auto frame = set.frame_box(number);
+            guest::ref<uint32_t>(at) = uint32_t(x + dx - r.map()->view_x() + frame.width / 2);
+            guest::ref<uint32_t>(at + 4) = uint32_t(y + dy - r.map()->view_y() + frame.height / 2);
+            if (gui::Window* const w = find(Window::RivalScreen)) guest::call(w->handler, {to_guest(w), 46, uint32_t(gui::Note::GraphicLeftPress), at});
             record(to_guest(g().shown_person().get()));
         }
     });
@@ -361,7 +478,8 @@ TEST_F(ObjectViews, RivalEmployee) {
         for (int n = 0; n < 4; ++n) if (sim::Person* const p = person(cook, n)) {
             const auto open = [&] { show(p); g().shown_restaurant() = staffed_rival(); open_page(Window::SelectedRivalEmployee, 0x4bc530, {0}); };
             open();
-            for (const Event& e : {Event{sim::kBeatUp, gui::Note::Answer, 1}, Event{9008, gui::Note::Button, 1}, Event{9008, gui::Note::Button, 1}}) send(Window::SelectedRivalEmployee, open, e);
+            if (idle(own(), Role::Thug)) send(Window::SelectedRivalEmployee, open, {sim::kBeatUp, gui::Note::Answer, 1});   // the question comes only then
+            for (const Event& e : {Event{9008, gui::Note::Button, 1}, Event{9008, gui::Note::Button, 1}}) send(Window::SelectedRivalEmployee, open, e);
         }
     });
 }
@@ -395,20 +513,23 @@ TEST_F(ObjectViews, Criminals) {
         set_state(Rich | Criminals | Headquarters);
         g().shown_restaurant() = staffed_rival();
         sim::Company& boss = page.is_own ? own() : *rival();
+        give_headquarters(boss);                            // the hired live there
         for (const Role role : {Role::Punk, Role::Gangster, Role::Thug, Role::Courier}) {
             if (page.is_own && role == Role::Punk) continue;
             sim::Person* p = nullptr;
             if (role == Role::Punk) p = person([](sim::Person& p) { return p.role() == Role::Punk; });
             else if (page.is_own) {
-                const addr h = guest::thiscall(0x4e1e40, to_guest(&boss), {uint32_t(role)});
+                const addr h = idle(boss, role);
                 if (h) p = g().people().at<sim::Person>(guest::ref<int32_t>(h));
             } else if (auto* const free = guest::ptr<sim::Person>(method(0x483c90, uint32_t(role), 1))) {
-                guest::thiscall(0x4e2080, to_guest(&boss), {uint32_t(free->id()), uint32_t(role)});
+                hire(boss, *free, role);
                 p = free;
             }
             record(p != nullptr);
             if (!p) continue;
             for (const int32_t job : {-1, 1, 2, 3, 5, 6, 0xf, 0x10, 0x11, 0x19, 0x1c, 0x1d}) for (const int32_t inside : {0, 1}) for (sim::Building* const b : {g().shown_restaurant()->building().get(), own().headquarters().get()}) {
+                // Nobody has such an order at a headquarters, and the original needs a restaurant for its text.
+                if (b == own().headquarters().get() && job != -1 && role != Role::Gangster && !(role == Role::Courier && (job == 5 || job == 0x1d))) continue;
                 p->job() = sim::Job(job);
                 p->inside() = inside;
                 p->building() = b;
@@ -435,6 +556,7 @@ TEST_F(ObjectViews, Police) {
             click_all(Window::PoliceStation, [] { open_page(Window::PoliceStation, 0x4c4e30); }, answers({sim::kHourHasPassed}));
         }
         show_rival_restaurant();
+        give_headquarters();
         for (int i = 0; i < 6; ++i) send(Window::RivalAnnoyances, [] { show_rival_restaurant(); open_page(Window::RivalAnnoyances, 0x4b63f0); }, {8025, gui::Note::Button, 1});
     });
     every_note(Window::PoliceStation, 0x4c4e30, {}, [] {}, answers({sim::kHourHasPassed}));
@@ -445,7 +567,7 @@ TEST_F(ObjectViews, OwnCriminal) {
         set_state(Rich | Criminals | Headquarters);
         sim::Restaurant* const target = staffed_rival();
         for (const Role role : {Role::Gangster, Role::Thug, Role::Courier}) for (const int32_t inside : {0, 1}) {
-            const addr h = guest::thiscall(0x4e1e40, to_guest(&own()), {uint32_t(role)});
+            const addr h = idle(own(), role);
             record(h != 0);
             if (!h) continue;
             sim::Person* const p = g().people().at<sim::Person>(guest::ref<int32_t>(h));
@@ -485,12 +607,13 @@ TEST_F(ObjectViews, Guards) {
     });
     same("guards at work", [=] {
         set_state(Rich | Criminals | Headquarters);
-        for (sim::Company* const c : {&own(), rival()}) {
+        for (int n = 0; n < 5; ++n) if (sim::Company* const c = n ? rival(n - 1) : &own()) {
+            give_headquarters(*c);
             const Window kind = c == &own() ? Window::SelectedOwnGuard : Window::SelectedRivalGuard;
             const addr fill = c == &own() ? 0x4c54d0 : 0x4be820;
             for (int i = 0; i < 4; ++i) {
                 sim::Person* p = person([&](sim::Person& p) { return p.role() == Role::Guard && p.hired_by() == c->number(); });
-                if (!p && (p = free_guard())) guest::thiscall(0x4e2080, to_guest(c), {uint32_t(p->id()), uint32_t(Role::Guard)});
+                if (!p && (p = free_guard())) hire(*c, *p, Role::Guard);
                 record(p != nullptr);
                 if (!p) break;
                 for (const int32_t job : {-1, 0x12}) {
@@ -512,10 +635,13 @@ TEST_F(ObjectViews, Guards) {
 TEST_F(ObjectViews, RivalHeadquarters) {
     start(kMain);
     crimes(Window::SelectedRivalHeadquarters, 0x4bd750, {}, [] {
-        sim::Building* b = nullptr;
-        for (int n = 0; sim::Company* const c = rival(n); ++n) if (c->headquarters()) b = c->headquarters().get();
-        g().shown_building() = b;
-        return b != nullptr;
+        give_headquarters(*rival());
+        sim::Building& house = *rival()->headquarters();
+        g().shown_building() = &house;
+        if (house.visitors().count < 3) for (const Role role : {Role::Guard, Role::Thug, Role::Gangster}) if (auto* const p = guest::ptr<sim::Person>(method(0x483c90, uint32_t(role), 1))) {
+            hire(*rival(), *p, role);
+        }
+        return true;
     }, answers({sim::kPeopleHaveMoved, sim::kObjectIsGone}));
 }
 
@@ -525,6 +651,9 @@ TEST_F(ObjectViews, Branches) {
     every_note(Window::SelectedBranch, 0x4bbfd0, {}, show_own_restaurant, answers({sim::kPeopleHaveMoved, sim::kChooseBranch}));
     every_note(Window::SelectedRivalBranch, 0x4bb650, {}, [] { g().shown_building() = staffed_rival()->building(); }, answers({sim::kPeopleHaveMoved}));
     same("every restaurant", [] {
+        give_restaurants();
+        give_warehouses();
+        own().supply_from(restaurant(&own(), 1), own().warehouses().at<sim::Warehouse>(0));
         for (int32_t i = 0; i < own().restaurants().count; ++i) {
             g().dialog_value() = i;
             g().shown_building() = restaurant(&own(), i)->building();
@@ -541,6 +670,17 @@ TEST_F(ObjectViews, PublicBuildings) {
             open_page(Window::SelectedPublicBuilding, 0x4bf4d0);
             record_texts(find(Window::SelectedPublicBuilding));
         }
+    });
+}
+TEST_F(ObjectViews, PicturesOfBuildings) {
+    start(kMain);
+    same("pictures in a canvas", [] {
+        show_rival_restaurant();
+        open_page(Window::RivalInformation, 0x4b83f0);
+        gui::Window& w = *find(Window::RivalInformation);
+        for (int32_t i = 0; i < w.count; ++i) if (const gui::Element& e = *w.in_order[i].element; e.kind == gui::Kind::Canvas)
+            for (int32_t t = 0; t < 36; ++t) if (sim::Building* const b = building(sim::BuildingType(t))) for (const uint32_t size : {0u, 1u}) for (const uint32_t colour : {uint32_t(-1), 1u})
+                record(guest::call(0x4bf120, {to_guest(&w), uint32_t(b->sprite()), size, uint32_t(e.id), colour, to_guest(b)}) * 0);
     });
 }
 TEST_F(ObjectViews, BuildingSites) {
@@ -586,7 +726,13 @@ TEST_F(ObjectViews, Stadium) {
 // ---- warehouses -----------------------------------------------------------------------------------------------------------------------------------------
 TEST_F(ObjectViews, Warehouses) {
     start(kMain);
-    const auto show_own = [] { g().shown_building() = own().warehouses().count ? own().warehouses().at<sim::Warehouse>(0)->building().get() : nullptr; return bool(g().shown_building()); };
+    const auto show_own = [] {
+        give_warehouses();
+        give_restaurants(20);
+        own().supply_from(restaurant(&own(), 1), own().warehouses().at<sim::Warehouse>(0));
+        g().shown_building() = own().warehouses().count ? own().warehouses().at<sim::Warehouse>(0)->building().get() : nullptr;
+        return bool(g().shown_building());
+    };
     struct { Window kind; addr fill; } constexpr kPages[] = {{Window::WarehouseInformation, 0x4c0ff0}, {Window::WarehouseExpansion, 0x4c16e0}, {Window::WarehouseDeliveries, 0x4c2000}};
     for (const auto& p : kPages) {
         same(std::format("window {}", int(p.kind)), [&] {
@@ -627,6 +773,10 @@ TEST_F(ObjectViews, WarehouseStock) {
         for (int32_t i = 0; i < own().restaurants().count; ++i) for (int32_t supplier = -1; supplier < 5; ++supplier) {
             show_own_restaurant();
             g().shown_restaurant() = restaurant(&own(), i);
+            if (supplier == 0) {
+                give_warehouses();
+                own().supply_from(g().shown_restaurant().get(), own().warehouses().at<sim::Warehouse>(0));
+            }
             if (own().warehouses().count) own().warehouses().at<sim::Warehouse>(0)->supplier() = supplier;
             open_page(Window::WarehouseStock, 0x4c0b30);
             record_texts(find(Window::WarehouseStock));
@@ -643,6 +793,21 @@ TEST_F(ObjectViews, Suppliers) {
         const auto open = [] { open_page(Window::WarehouseSupplier, 0x4c2950); };
         open();
         for (int i = 0; i < 7; ++i) send(Window::WarehouseSupplier, open, {9140, gui::Note::Button, 1});
+    });
+}
+TEST_F(ObjectViews, SavedSupplier) {
+    start(kMain);
+    same("chosen supplier", [] {
+        Stream::bytes.clear();
+        Stream::read_at = 0;
+        replace(Stream::kWrite, Stream::write, 8);
+        replace(Stream::kRead, Stream::read, 8);
+        guest::ref<int32_t>(0x57d714) = 3;
+        guest::call(0x4c0d60, {1});
+        for (const uint8_t b : Stream::bytes) record(b);
+        Stream::bytes[0] = 4;
+        guest::call(0x4c0d40, {1});
+        record(guest::ref<uint32_t>(0x57d714));
     });
 }
 TEST_F(ObjectViews, RivalWarehouse) {
@@ -692,13 +857,24 @@ TEST_F(ObjectViews, Furniture) {
 }
 TEST_F(ObjectViews, Ovens) {
     start(kMain);
-    const auto open = [] { show_own_restaurant(); g().shown_furniture() = piece(*g().shown_restaurant(), 5); if (g().shown_furniture()) open_page(Window::SelectedOven, 0x4c3610); };
+    const auto open = [] {
+        show_own_restaurant();
+        sim::Restaurant& r = *g().shown_restaurant();
+        sim::Furniture& oven = *piece(r, 5);
+        while (!piece(r, 5, 4)) {                           // enough to be sold: without one there is no such page
+            void* const another = guest::ptr<void>(guest::call(0x54e221, {sim::Furniture::kBytes}));
+            std::memcpy(another, &oven, sim::Furniture::kBytes);
+            r.furniture().add(another);
+        }
+        g().shown_furniture() = &oven;
+        open_page(Window::SelectedOven, 0x4c3610);
+    };
     same_events(Window::SelectedOven, open, answers({sim::kStockHasChanged, sim::kPeopleHaveMoved}));
     same("old ovens", [&] {
         open();
         sim::Restaurant& r = *g().shown_restaurant();
         for (int i = 0; sim::Furniture* const f = piece(r, 5, i); ++i) f->condition() = 30 * i;
-        for (const int32_t id : {1028, 1028, 1029, 1427, 1480, 1426, 1426, 1426, 1426}) if (find(Window::SelectedOven) && g().shown_furniture()) send(Window::SelectedOven, open, {id, gui::Note::Button, 1});
+        for (const int32_t id : {1028, 1028, 1029, 1427, 1480, 1426, 1426, 1426, 1426, 1426}) if (piece(r, 5)) send(Window::SelectedOven, open, {id, gui::Note::Button, 1});
     });
 }
 TEST_F(ObjectViews, Pests) {
@@ -714,7 +890,7 @@ TEST_F(ObjectViews, Pests) {
 // ---- posters ----------------------------------------------------------------------------------------------------------------------------------------------
 TEST_F(ObjectViews, Posters) {
     start(kMain);
-    const auto show_poster = [] { g().shown_building() = building(sim::BuildingType::Poster); };
+    const auto show_poster = [] { g().dialog_value() = 0; g().shown_building() = building(sim::BuildingType::Poster); };
     every_note(Window::PosterAdvertising, 0x4c3a40, {}, show_poster, answers({sim::kChoosePosterStyle, sim::kChoosePosterIngredient, sim::kChooseCompetitor, sim::kChooseAdvertised}));
     same("choices", [&] {
         show_poster();
@@ -748,7 +924,40 @@ TEST_F(ObjectViews, Posters) {
             open_page(Window::RivalPosterAdvertising, 0x4c47d0);
             record_texts(find(Window::RivalPosterAdvertising));
         }
-        click_all(Window::RivalPosterAdvertising, [] { open_page(Window::RivalPosterAdvertising, 0x4c47d0); });
+        for (const int32_t id : {8000, 1047}) send(Window::RivalPosterAdvertising, [] {}, {id, gui::Note::Button, 1});
     });
 }
+
+// ---- other games -------------------------------------------------------------------------------------------------------------------------------------------
+// Every page that has something to show there, as it is and with everything that can be clicked.
+class OtherGames : public ObjectViews {
+protected:
+    void tour(const char* save) {
+        start(save);
+        const auto somebody = [](Role role) { return [=] { show(person([=](sim::Person& p) { return p.role() == role; })); return bool(g().shown_person()); }; };
+        const auto at = [](sim::BuildingType t) { return [=] { g().shown_building() = building(t); return bool(g().shown_building()); }; };
+        const auto rivals = [] { show_rival_restaurant(); return bool(g().shown_restaurant()); };
+        const auto ours = [] { if (!restaurant(&own())) return false; show_own_restaurant(); return true; };
+        struct Page { Window kind; addr fill; std::function<bool()> subject; uint32_t more = 0; };
+        const std::vector<Page> pages{
+            {Window::RivalFurnishing, 0x4b81e0, rivals}, {Window::RivalInformation, 0x4b83f0, rivals}, {Window::RivalManager, 0x4b8870, rivals}, {Window::RivalMenu, 0x4b9a40, rivals},
+            {Window::RivalContest, 0x4b9c90, rivals}, {Window::RivalAttacks, 0x4b7a00, rivals}, {Window::RivalStaff, 0x4b8da0, rivals},
+            {Window::CivilServant, 0x4bade0, somebody(Role::Official), 1}, {Window::Mayor, 0x4bb120, somebody(Role::Mayor), 1}, {Window::SelectedCriminal, 0x4bb760, [=] { return rivals() && somebody(Role::Punk)(); }},
+            {Window::SelectedJobSeekingGuard, 0x4bd340, somebody(Role::Guard)}, {Window::SelectedGuest, 0x4c5a60, somebody(Role::Student)}, {Window::SelectedGuest, 0x4c5a60, somebody(Role::Celebrity)},
+            {Window::SelectedPublicBuilding, 0x4bf4d0, at(sim::BuildingType::School)}, {Window::SelectedPublicBuilding, 0x4bf4d0, at(sim::BuildingType::SpecialBuilding)},
+            {Window::WarehouseSupplier, 0x4c2950, at(sim::BuildingType::Supplier)}, {Window::PoliceStation, 0x4c4e30, [] { return true; }}, {Window::Stadium, 0x4c51b0, at(sim::BuildingType::Stadium)},
+            {Window::PosterAdvertising, 0x4c3a40, [=] { return ours() && at(sim::BuildingType::Poster)(); }}, {Window::SelectedBranch, 0x4bbfd0, ours}, {Window::Pests, 0x4c5280, ours}, {Window::WarehouseStock, 0x4c0b30, ours},
+        };
+        for (const Page& p : pages) same(std::format("{}: window {}", save, int(p.kind)), [&] {
+            record(1);
+            if (p.subject()) click_all(p.kind, [&] { p.subject(); open_page(p.kind, p.fill, {p.more}); }, answers({sim::kPeopleHaveMoved, sim::kHourHasPassed}));
+        });
+    }
+};
+TEST_F(OtherGames, London) { tour("campaign-london.piz"); }
+TEST_F(OtherGames, FirstMorning) { tour("fresh-berlin.piz"); }
+TEST_F(OtherGames, FirstNoon) { tour("day-one-noon.piz"); }
+TEST_F(OtherGames, OneRestaurant) { tour("one-restaurant.piz"); }
+TEST_F(OtherGames, OwnRecipe) { tour("own-recipe.piz"); }
+TEST_F(OtherGames, StaffAndChair) { tour("staff-and-chair.piz"); }
 } // namespace pc2::live

@@ -474,6 +474,8 @@ static void show_supplier_customers(gui::Window& w) {
     }
 }
 namespace { enum { kSupplierBefore = 9138, kSupplierName, kSupplierAfter }; }
+void load_chosen_supplier(Reader& in) { in.get(object_windows().chosen_supplier); }
+void save_chosen_supplier(Writer& out) { out.put(object_windows().chosen_supplier); }
 static void show_supplier_now(gui::Window& w) {
     enum { kFreshness = 1353, kQuality = 1355, kDiscount = 1357, kPrice = 1359, kFaces = 9135 };
     City& city = played_city();

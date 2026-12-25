@@ -23,6 +23,7 @@ struct FurnitureType : Object {
     int32_t& style() { return field<int32_t>(0x10); }
     uint8_t& grade() { return field<uint8_t>(0x14); }
     char* name() { return &field<char>(0x18); }
+    char* picture() { return &field<char>(0x40); }          // name of the file, without extension
     int32_t& width() { return field<int32_t>(0x68); }       // in cells
     int32_t& depth() { return field<int32_t>(0x6c); }
     double& oven_size() { return field<double>(0x70); }     // the price of all furniture grows with it, too

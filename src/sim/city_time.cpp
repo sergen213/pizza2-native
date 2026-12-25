@@ -50,9 +50,10 @@ void City::plan_event() {
     if (hours > 48) hours -= 24;
 }
 const char* City::event_name() { return city_work_ports().event_name(event()); }
+int32_t City::event_interest(int32_t group) { return file().event_goers[group] * kStadiumEvents[event()].interest[group] / 100; }
 void City::start_event() {
     int32_t percent[kGuestGroups];
-    for (int i = 0; i < kGuestGroups; ++i) percent[i] = file().event_goers[i] * kStadiumEvents[event()].interest[i] / 100;
+    for (int i = 0; i < kGuestGroups; ++i) percent[i] = event_interest(i);
     for (Person* p : items<Person>(game().people()))
         if (!p->is_outside() && p->is_guest() && p->state() != State::Complaining && int32_t(random().in_range(1, 100)) <= percent[int(p->role())])
             city_work_ports().go_to_event(*p);

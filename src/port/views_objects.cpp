@@ -73,6 +73,12 @@ private:
     }
 } g_ports;
 
+template <void (*Fn)(Reader&)> Replacement loads(addr function, const char* name, std::array<uint8_t, 5> expected) {
+    return {function, name, expected, [](Call& c) { FileReader r(c.args[0]); Fn(r); }, 0, true};
+}
+template <void (*Fn)(Writer&)> Replacement saves(addr function, const char* name, std::array<uint8_t, 5> expected) {
+    return {function, name, expected, [](Call& c) { FileWriter w(c.args[0]); Fn(w); }, 0, true};
+}
 const std::vector<Replacement>& functions() {
     static const std::vector<Replacement> all{
         // What fills them, and what is called when they end
@@ -122,6 +128,8 @@ const std::vector<Replacement>& functions() {
         plain<show_building_picture>(0x4bf120, "show picture of a building", {0x8b, 0x4c, 0x24, 0x18, 0x81}),
         plain<take_up_furniture>(0x4c2ed0, "take up furniture", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
         plain<sell_shown_furniture>(0x4c3000, "sell shown furniture", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
+        loads<load_chosen_supplier>(0x4c0d40, "load chosen supplier", {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
+        saves<save_chosen_supplier>(0x4c0d60, "save chosen supplier", {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
         // What happens in them
         events<on_rival_annoyances_event>(Window::RivalAnnoyances, "events: rival annoyances", {0x8b, 0x44, 0x24, 0x0c, 0x53}),
         events<on_rival_attacks_event>(Window::RivalAttacks, "events: rival attacks", {0x8b, 0x44, 0x24, 0x0c, 0x55}),

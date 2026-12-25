@@ -40,6 +40,7 @@ struct Company : Object {
     int32_t& gangster_level() { return field<int32_t>(0x6c); }
     int32_t& annoyances() { return field<int32_t>(0x70); }              // crimes; own ones unless it says otherwise
     int32_t& attacks() { return field<int32_t>(0x74); }
+    int32_t& police_calls() { return field<int32_t>(0x7c); }            // against criminals
     int32_t& bombs_set() { return field<int32_t>(0x88); }
     int32_t& shots() { return field<int32_t>(0x8c); }
     int32_t& bombs_suffered() { return field<int32_t>(0x90); }
