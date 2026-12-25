@@ -2,6 +2,7 @@
 #include "sim/branch_views.h"
 #include "sim/font.h"
 #include "sim/game.h"
+#include "sim/game_windows.h"
 #include "sim/gui_canvas.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
@@ -55,6 +56,6 @@ void show_guests(gui::Window& w, int32_t id, int32_t company, Restaurant* r) {
         guests[group][company] = r->guests_by_sex()[group][0] + r->guests_by_sex()[group][1];
         for (int32_t c = 0; c < kCompanies; ++c) if (c != company) guests[group][c] = r->guests_lost_to()[group][c];
     }
-    branch_ports().show_guests(w, id, company, guests);
+    show_visits(w, id, company, guests);
 }
 } // namespace pc2::sim

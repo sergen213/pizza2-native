@@ -322,10 +322,10 @@ void Map::save_figure(Writer& w, Figure& f) {
     const AnimationSet::Position target = set.target(f.animation());
     w.put(whole(target.x));
     w.put(whole(target.y));
-    w.put(f.field_08());
-    w.put(f.field_0a());
+    w.put(f.bubble());
+    w.put(f.second_bubble());
     w.put(f.sequence());
-    w.put(f.field_10());
+    w.put(f.flags());
     w.put(int32_t(f.path_position()));
     for (int32_t* const v : {&f.first_sequence(), &f.cell(), &f.next_cell(), &f.awaited_cell(), &f.awaited_next_cell(), &f.waiting_side(), &f.claimed_cell(),
                              &f.claimed_next_cell(), &f.times_waited(), &f.blocked_cell(), &f.blocked_next_cell()}) w.put(*v);
@@ -343,10 +343,10 @@ void Map::load_figure(Reader& r, Figure& f) {
     set.set_position(f.animation(), x, y);
     const int32_t target_x = r.get<int32_t>(), target_y = r.get<int32_t>();
     set.set_target(f.animation(), target_x, target_y);
-    r.get(f.field_08());
-    r.get(f.field_0a());
+    r.get(f.bubble());
+    r.get(f.second_bubble());
     r.get(f.sequence());
-    r.get(f.field_10());
+    r.get(f.flags());
     f.path_position() = int16_t(r.get<int32_t>());
     for (int32_t* const v : {&f.first_sequence(), &f.cell(), &f.next_cell(), &f.awaited_cell(), &f.awaited_next_cell(), &f.waiting_side()}) r.get(*v);
     const bool two_claims = map_ports().save_version() >= kFirstVersionWithTwoClaims;

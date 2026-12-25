@@ -1,11 +1,17 @@
 #include "port/windows.h"
+#include <algorithm>
 #include <array>
+#include <string>
 #include <utility>
+#include <vector>
 #include "game/internal.h"
 #include "port/internal.h"
 #include "port/port.h"
+#include "sim/city.h"
+#include "sim/game.h"
 #include "sim/gui_menu.h"
 #include "sim/gui_window.h"
+#include "sim/texts.h"
 
 namespace pc2::port {
 using namespace guest;
@@ -129,38 +135,21 @@ constexpr WindowFunction kFunctions[] = {
     {Window::LoadGameScreen, 0x4756e0, 0x4ce610},
     {Window::MissionFailed, 0x475f90, 0x4ce770},
     {Window::MissionGoals, 0x476100, 0x4ce810},
+    {Window::HeadquartersScreen, 0x4275a0, 0x4a2670},
+    {Window::MissionBriefing, 0x474df0, 0x4cdcb0},
+    {Window::StartScreen, 0x476920, 0x4ceb80},
 };
 static_assert(std::size(kFunctions) == sim::kWindows);
 
-constexpr addr kPhrases = 0x580ad4;
-// The texts of the placeholders, in the user's program.
-constexpr addr kPlaceholders[] = {
-    0x563e7c, 0x564150, 0x5640e4, 0x5640d8, 0x5641c4, 0x5641a8, 0x564294, 0x564284, 0x564468, 0x564460, 0x564454, 0x56452c,
-    0x5644d4, 0x564640, 0x564624, 0x5646b0, 0x564698, 0x56479c, 0x564900, 0x564a04, 0x5649f4, 0x5649ec, 0x5649e4, 0x564ad8,
-    0x564ac4, 0x564ab8, 0x564be4, 0x564bdc, 0x564d38, 0x564d60, 0x56507c, 0x565068, 0x565034, 0x56510c, 0x565138, 0x565244,
-    0x5651c4, 0x565290, 0x5654e4, 0x5655bc, 0x5655a4, 0x565574, 0x56554c, 0x565534, 0x565798, 0x565890, 0x565880, 0x565870,
-    0x565a98, 0x565a88, 0x565a7c, 0x565cec, 0x565cd0, 0x565cb4, 0x565c98, 0x565c8c, 0x565c7c, 0x565c68, 0x565c58, 0x565c48,
-    0x565c34, 0x565c24, 0x565c0c, 0x565bf4, 0x565bdc, 0x565bc4, 0x565bac, 0x565b94, 0x565b84, 0x565b64, 0x565e34, 0x565e28,
-    0x565e20, 0x565e18, 0x565e04, 0x565df8, 0x565df0, 0x565de4, 0x565dd0, 0x565dc8, 0x565dbc, 0x565db4, 0x565dac, 0x565da4,
-    0x565e84, 0x5660d4, 0x5660cc, 0x5660c4, 0x5660b8, 0x5660b0, 0x5660a4, 0x56609c, 0x566090, 0x566084, 0x566070, 0x566060,
-    0x566054, 0x56604c, 0x566040, 0x566030, 0x5660f4, 0x5661f0, 0x5661d0, 0x5661c4, 0x5661b8, 0x566258, 0x566238, 0x56636c,
-    0x566364, 0x56635c, 0x566340, 0x5663fc, 0x56644c, 0x56643c, 0x566428, 0x5664b8, 0x56650c, 0x5664fc, 0x566538, 0x5665e0,
-    0x5665c8, 0x56661c, 0x566600, 0x566640, 0x5666ac, 0x5666d8, 0x566728, 0x56670c, 0x56674c, 0x566814, 0x5667f0, 0x566844,
-    0x566880, 0x566868, 0x5668f8, 0x566958, 0x566940, 0x5669a4, 0x566a10, 0x566a00, 0x5669f0, 0x566aa4, 0x566a90, 0x566a78,
-    0x566a64, 0x566a5c, 0x566a48, 0x566a34, 0x566b1c, 0x566af0, 0x566b74, 0x566b44, 0x566bf8, 0x566d10, 0x566d08, 0x566cfc,
-    0x566cf0, 0x566ce0, 0x566cd8, 0x566ccc, 0x566cbc, 0x566cac, 0x566ca4, 0x566c98, 0x566d70, 0x566da8, 0x566d94, 0x566e24,
-    0x566df8, 0x566e48, 0x566ea8, 0x566ea0, 0x566e88, 0x566fe4, 0x566f64, 0x566ef8, 0x566edc, 0x567104, 0x56712c, 0x567220,
-    0x567178, 0x5672b8, 0x567364, 0x567358, 0x567350, 0x567344, 0x567334, 0x567328, 0x56731c, 0x5673e8, 0x5673d8, 0x5673c8,
-    0x56744c, 0x567544};
-static_assert(std::size(kPlaceholders) == sim::kPlaceholders);
+std::vector<std::string> g_placeholders;
 constexpr const char* kFonts[] = {"VERDANA7.fnt", "VERDANA8.fnt", "VERDANA10.fnt", "VEDANA11.fnt", "VEDANA12.fnt", "VERDANA14.fnt", "VERDANA16.fnt",
                                   "TIMES14.fnt", "TIMESFONT.fnt"};
 
 const char* words(const sim::Words& w) {
     switch (w.kind) {
     case sim::Words::Kind::Fixed: break;
-    case sim::Words::Kind::Phrase: return ptr<const char>(ref<addr>(ref<addr>(kPhrases) + uint32_t(w.number) * 4));
-    case sim::Words::Kind::Placeholder: return ptr<const char>(kPlaceholders[w.number]);
+    case sim::Words::Kind::Phrase: return sim::texts()[w.number];
+    case sim::Words::Kind::Placeholder: return g_placeholders.at(size_t(w.number)).c_str();
     }
     return w.fixed;
 }
@@ -188,7 +177,7 @@ struct Toolkit final : sim::WindowToolkit {
     void format(const sim::TextButton& b) override {
         window->tell(b.id, Kind::TextButton, Message::SetColour, int32_t(b.colour));
         window->tell(b.id, Kind::TextButton, Message::SetHoverColour, 0);
-        window->tell(b.id, Kind::TextButton, Message::SetActiveColour, 0);
+        window->tell(b.id, Kind::TextButton, Message::SetActiveColour, int32_t(b.active_colour));
         set_format(b.id, Kind::TextButton, {int16_t(b.width), 0, 0, int16_t(b.text_y), int32_t(b.align), 0});
     }
     bool add(const sim::Slider& s) override { return window->add_slider(s.id, s.x, s.y, s.length, s.file, s.style, s.vertical); }
@@ -205,18 +194,30 @@ private:
     using Message = sim::gui::Message;
     void set_format(int id, Kind k, const sim::gui::Format& f) { window->tell(id, k, Message::SetFormat, 0, sim::gui::ports().share(f)); }
 };
+// The town whose pictures a window shows.
+const char* town_of(Window w) {
+    if (w == Window::HeadquartersScreen) return sim::game().played_city().short_name();
+    if (w != Window::MissionBriefing) return "";
+    constexpr addr kTowns = 0x57c590, kMission = 0x57bb40;      // of the missions of a campaign
+    const char* const town = ref<sim::List>(kTowns).at<char>(ref<int32_t>(kMission));
+    return town ? town : "LON";
+}
 template <size_t I> void build(Call& c) { c.r.eax = build_window(kFunctions[I].window, ref<uint32_t>(c.args[0])); }
 } // namespace
 
 std::span<const WindowFunction> window_functions() { return kFunctions; }
 addr build_window(Window w, uint32_t& number) {
     Toolkit toolkit;
-    return sim::build(w, toolkit, number) ? to_guest(toolkit.window) : 0;
+    return sim::build(w, toolkit, number, town_of(w)) ? to_guest(toolkit.window) : 0;
 }
+void set_placeholders(std::vector<std::string> texts) { g_placeholders = std::move(texts); }
 void install_windows() {
-    // The compiler scheduled the first two instructions either way: make room on the stack, load the menu system.
-    constexpr std::array<uint8_t, 5> kRoomFirst{0x83, 0xec, 0x10, 0x8b, 0x0d}, kMenuFirst{0x8b, 0x0d, 0xe0, 0xc5, 0x57};
-    const auto install = [&](addr builder, Handler handler) { replace(builder, "build window", ref<uint8_t>(builder) == kRoomFirst[0] ? kRoomFirst : kMenuFirst, handler, 0); };
+    // The compiler scheduled the first instructions in three ways: make room on the stack, load the menu system, load the number of the mission.
+    constexpr std::array<uint8_t, 5> kBeginnings[] = {{0x83, 0xec, 0x10, 0x8b, 0x0d}, {0x8b, 0x0d, 0xe0, 0xc5, 0x57}, {0xa1, 0x40, 0xbb, 0x57, 0x00}};
+    const auto install = [&](addr builder, Handler handler) {
+        const auto* const b = std::ranges::find(kBeginnings, ref<uint8_t>(builder), [](const auto& bytes) { return bytes[0]; });
+        replace(builder, "build window", b == std::end(kBeginnings) ? kBeginnings[0] : *b, handler, 0);
+    };
     [&]<size_t... I>(std::index_sequence<I...>) { (install(kFunctions[I].builder, build<I>), ...); }(std::make_index_sequence<std::size(kFunctions)>{});
 }
 } // namespace pc2::port

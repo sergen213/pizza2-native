@@ -29,11 +29,10 @@ void show_rival(gui::Window& w, Game& g) {
 }
 void show_cost(gui::Window& w) { print(w, kCost, "%d $", state().campaign->daily_cost()); }
 void show_advertising_moods(gui::Window& w, Game& g) {
-    BranchPorts& ports = branch_ports();
-    show_moods(w, kMood, texts()[1672], [&](int32_t group) { return ports.bar_length(ports.rating(*state().campaign, g.own_player_company(), group)); });
+    show_moods(w, kMood, texts()[1672], [&](int32_t group) { return bar_length(state().campaign->rating_for(g.own_player_company(), group)); });
 }
 void show_effect(gui::Window& w, Game& g) {
-    print(w, kEffect, "%d", branch_ports().expected_effect(*state().campaign, g.own_player_company()));
+    print(w, kEffect, "%d", state().campaign->expected_effect(g.own_player_company()));
     show_advertising_moods(w, g);
 }
 void step(int32_t& value, int32_t by, int32_t count) {
@@ -49,27 +48,25 @@ void step_ingredient(gui::Window& w, int32_t by) {
 }
 void check_missions(Game& g) {
     constexpr int32_t kGood = 70;
-    BranchPorts& ports = branch_ports();
     for (int32_t group = 0; group < kGuestGroups - 1; ++group) { // the last one is forgotten
-        if (ports.rating(*state().campaign, own_company(g).number(), group) <= kGood) continue;
-        ports.note(g.missions(), BranchPorts::Task::GoodAdvertising);
-        ports.check(g.missions(), BranchPorts::Task::GoodAdvertising);
+        if (state().campaign->rating_for(own_company(g).number(), group) <= kGood) continue;
+        g.missions().note(Mission::GoodAdvertising);
+        g.missions().check(Mission::GoodAdvertising);
         return;
     }
 }
 void start(gui::Window& w, Game& g) {
     constexpr int32_t kStrong = 45;
     auto& s = state();
-    BranchPorts& ports = branch_ports();
     s.is_off = 0;
     w.set_button_text(kStart, texts()[328]);
-    const int32_t strength = ports.strength(*s.campaign);
+    const int32_t strength = s.campaign->strength(AdCampaign::kNone);
     g.played_city().send_flyer_boy(*g.shown_restaurant());
-    ports.start(*s.campaign, g.own_player_company());
+    s.campaign->start(true, g.own_player_company());
     check_missions(g);
     if (strength < kStrong) return;
-    ports.note(g.missions(), BranchPorts::Task::Advertise);
-    ports.check(g.missions(), BranchPorts::Task::Advertise);
+    g.missions().note(Mission::Advertise);
+    g.missions().check(Mission::Advertise);
 }
 void stop(gui::Window& w, Game& g) {
     auto& s = state();
@@ -83,8 +80,8 @@ void press(gui::Window& w, Game& g, int32_t id, bool down) {
     AdCampaign& campaign = *s.campaign;
     switch (id) {
     case kMeans: case kMeans + 1: case kMeans + 2: case kLastMeans:
-        if (down) campaign.means() |= means_of(id);
-        else campaign.means() &= kAllMeans & ~means_of(id);
+        if (down) campaign.praises() |= means_of(id);
+        else campaign.praises() &= kAllMeans & ~means_of(id);
         break;
     case kPreviousSlogan: step(campaign.slogan(), -1, kSlogans); show_slogan(w); break;
     case kNextSlogan: step(campaign.slogan(), 1, kSlogans); show_slogan(w); break;
@@ -129,7 +126,7 @@ void fill_branch_advertising(gui::Window& w) {
     s.is_off = !campaign.running();
     w.set_button_text(kStart, texts()[s.is_off ? 327 : 328]);
     show_slogan(w);
-    for (int32_t id = kMeans; id <= kLastMeans; ++id) w.press(id, campaign.means() & means_of(id));
+    for (int32_t id = kMeans; id <= kLastMeans; ++id) w.press(id, campaign.praises() & means_of(id));
     if (campaign.ingredient()) s.ingredient = ingredient_at(campaign.ingredient()); // looks wrong: the arrows go on from somewhere else
     show_ingredient(w);
     show_rival(w, g);
@@ -162,7 +159,7 @@ void on_branch_advertising_event(gui::Window& w, int32_t id, gui::Note note, uin
     case gui::Note::Slider:                                 // was let go. This also starts the campaign, although the button does not say so
         if (id != kCostBar) break;
         s.campaign->daily_cost() = int32_t(value);
-        branch_ports().start(*s.campaign, g.own_player_company());
+        s.campaign->start(true, g.own_player_company());
         show_advertising_moods(w, g);
         break;
     case gui::Note::Answer:
@@ -183,7 +180,7 @@ void on_branch_advertising_event(gui::Window& w, int32_t id, gui::Note note, uin
             show_rival(w, g);
             show_effect(w, g);
             break;
-        case kRestaurantChosen: if (chosen_restaurant(g, value)) fill_branch_advertising(w); break;
+        case kOtherRestaurant: if (chosen_restaurant(g, value)) fill_branch_advertising(w); break;
         default: break;
         }
         break;

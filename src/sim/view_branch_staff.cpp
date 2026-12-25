@@ -11,6 +11,7 @@
 #include "sim/sound.h"
 #include "sim/texts.h"
 #include "sim/view_tools.h"
+#include "sim/visits.h"
 #include "sim/window_events.h"
 #include "sim/window_ports.h"
 
@@ -117,7 +118,7 @@ void fill_branch_staff(gui::Window& w, bool of_chosen_person, bool speaks) {
     using namespace staff;
     Game& g = game();
     auto& s = staff::state();
-    if (Person* const p = g.shown_person().get(); p && speaks) window_ports().sound().say(int32_t(p->role()), branch_ports().staff_problem(*p), p->is_man());
+    if (Person* const p = g.shown_person().get(); p && speaks) window_ports().sound().say(int32_t(p->role()), int32_t(staff_problem(*p)), p->is_man());
     s.company = &own_company(g);
     w.set_text(kActiveName, texts()[306]);
     for (int32_t i = 0; i < kShiftSliders; ++i) w.follow_slider(kShifts + i, true);
@@ -227,7 +228,7 @@ void on_branch_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t 
         case kSpeedCourse: pay_measure(w, g, Measure::TrainSpeed); break;
         case kTreatment: pay_measure(w, g, Measure::Treatment); break;
         case kStaffHasChanged: if (g.shown_restaurant()) fill_again(w, g); break;
-        case kRestaurantChosen:
+        case kOtherRestaurant:
             if (int32_t(value) == -1) break;
             if (Restaurant* const r = s.company->restaurants().at<Restaurant>(int32_t(value))) {
                 s.restaurant = r->number();
@@ -310,7 +311,7 @@ void show_guard(gui::Window& w, Game& g) {
 void show(gui::Window& w) {
     Game& g = game();
     auto& s = state();
-    if (window_ports().headquarters_level(own_company(g)) < kLevelForGuards) w.hide_now(kGuardTab);
+    if (own_company(g).level() < kLevelForGuards) w.hide_now(kGuardTab);
     if (s.profession >= kGuards) {
         show_guard(w, g);
         return;
@@ -377,7 +378,7 @@ void turn_over(gui::Window& w, Game& g, int32_t button) {
         if (s.position < 0) s.position = all->count - 1;
         else if (s.position >= all->count) s.position = 0;
     } else {                                                // the same order for both arrows
-        Person* const next = branch_ports().next_unemployed(*s.guard);
+        Person* const next = applicant_after(g, *s.guard);
         if (!next) {
             refuse_guards(w, g, button);
             return;
@@ -414,7 +415,7 @@ void hire_guard(gui::Window& w, Game& g) {
     auto& s = state();
     if (!s.guard) return;
     if (s.guard->hired_by() != -1) return tell(g, 22, 50);
-    Person* const next = branch_ports().next_unemployed(*s.guard);
+    Person* const next = applicant_after(g, *s.guard);
     own_company(g).hire(s.guard->id(), Role::Guard);
     s.guard = next;
     if (count_unemployed(g, Role::Guard) >= 1) return show(w);
@@ -448,7 +449,7 @@ void fill_hire_staff(gui::Window& w, bool speaks) {
         show_restaurant_name(w, *g.shown_restaurant());
         w.hide_now(kBack);
     }
-    if (window_ports().headquarters_level(own_company(g)) < kLevelForGuards && s.profession == kGuards) s.profession = 0;
+    if (own_company(g).level() < kLevelForGuards && s.profession == kGuards) s.profession = 0;
     find_applicants(g);
     if (chosen) {
         const auto* const e = g.staff().at<Employee>(chosen->employee());
@@ -494,7 +495,7 @@ void on_hire_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t va
                 auto& r = *restaurants.at<Restaurant>(i);
                 add_choice(choices, r.name(), uint32_t(r.number()));
             }
-            choose_from_list(g, kHiringRestaurantChosen, texts()[377], texts()[30], &choices, 0, &w);
+            choose_from_list(g, kRestaurantWasChosen, texts()[377], texts()[30], &choices, 0, &w);
             break;
         }
         case kTrades: case kTrades + 1: case kTrades + 2: case kTrades + 3:
@@ -525,8 +526,8 @@ void on_hire_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t va
     case gui::Note::Slider: s.slot = int32_t(value); break;
     case gui::Note::SliderChanged: place_shift(w, kLeftEnd[size_t(s.applicant->employee->profession())], int32_t(value)); break;
     case gui::Note::Answer:
-        if (id == kRestaurantChosen && chosen_restaurant(g, value)) fill_hire_staff(w, false);
-        else if (id == kHiringRestaurantChosen) if (Restaurant* const r = restaurants.at<Restaurant>(g.dialog_value())) change_restaurant(w, g, r);
+        if (id == kOtherRestaurant && chosen_restaurant(g, value)) fill_hire_staff(w, false);
+        else if (id == kRestaurantWasChosen) if (Restaurant* const r = restaurants.at<Restaurant>(g.dialog_value())) change_restaurant(w, g, r);
         break;
     default: break;
     }

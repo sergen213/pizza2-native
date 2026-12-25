@@ -9,8 +9,36 @@ using WindowEvent = void (*)(gui::Window&, int32_t id, gui::Note, uint32_t value
 // The ids of Note::Answer: what the game's own windows tell each other.
 constexpr int32_t answer(int32_t number) { return -100'000 + number; }
 enum Answer : int32_t {
+    kNothingToLoad = answer(24),
+    kPlaceWasChosen = answer(116),
+    kNameWasTyped = answer(134),
+    kPersonWasChosen = answer(135),
+    // To the window of a restaurant
+    kRestaurantIsGone = answer(2),
+    kShowFirstPage = answer(9), kShowFirstPage2 = answer(119), kShowFirstPage3 = answer(143),
+    kManagerHasChanged = answer(13),
+    kRestaurantWasRenamed = answer(54),
+    kRestaurantWasChosen = answer(81),          // from the list
+    kRecipeChosen = answer(102),                // the value is the recipe
+    kShowBuilding = answer(120), kShowBuilding2 = answer(121),      // the value is the building
+    kPersonIsGone = answer(124),                // the one that a page is about
+    kVisitBuilding = answer(130),
+    kRestaurantHasChanged = answer(137),
+    kStarsHaveChanged = answer(140),
+    kExtensionBegins = answer(154),
+    // To its pages
+    kOtherRestaurant = answer(82),              // the value is its number
+
     kLeaveProgram = answer(27),                 // the question of the options was answered with yes
+    kShowRecipe = answer(47),                   // to the window of the recipes; value: which one, -1: none
+    kDoYouTakeKey = answer(73),                 // as a note: id is a key; value: where to write 1 for yes
     kHelpWasRead = answer(79),
+    kStatisticsPageChanges = answer(89),
+    kCityChosen = answer(111),                  // to the page of a free game, from its list
+    kFirstGoalChosen = answer(112),             // and the next two
+    kTabsHaveChanged = answer(127),             // something that decides which tabs there are
+    kRestaurantTabsHaveChanged = answer(149),
+    kDeleteGame = answer(155),                  // as a note: a question of the main menu was answered with id
     kFurnishingEnds = answer(156),              // to the page of a restaurant
     // To the pages of restaurants and recipes: view_branch*.cpp, view_recipe*.cpp. From dialogs, with the chosen entry in Game::dialog_...
     kMusicChosen = answer(3),
@@ -32,7 +60,7 @@ enum Answer : int32_t {
     kRecipeLoaded = answer(34),
     kRecipeNamed = answer(35),                  // value: the name
     kInventRecipe = answer(36),
-    kRecipeChosen = answer(38),
+    kRecipeForMenuChosen = answer(38),
     kMenuFileChosen = answer(39),
     kLoadMenu = answer(40),
     kSaveMenu = answer(41),
@@ -41,14 +69,12 @@ enum Answer : int32_t {
     kDeleteUsedRecipe = answer(44),
     kKeepUsedRecipe = answer(45),
     kEditedRecipeChosen = answer(46),
-    kHiringRestaurantChosen = answer(81),
     kDismissEmployee = answer(90),
     kLayFloor = answer(145),
     kChangeRoomStyle = answer(146),
     // News that windows and the game tell them
     kStaffHasChanged = answer(13),
     kRestaurantsHaveChanged = answer(23),
-    kShowRecipe = answer(47),                   // value: its position among those of the company, below 0: the one that is shown already
     kShowContestRecipe = answer(48),            // value: the recipe
     kCutFiner = answer(49),                     // the ingredient on the mouse; so do the next three
     kCutCoarser = answer(50),
@@ -60,15 +86,12 @@ enum Answer : int32_t {
     kRepeatTopping = answer(56),
     kPricesHaveChanged = answer(71),
     kMenuHasChanged = answer(72),
-    kRestaurantChosen = answer(82),             // value: its id
     kMoneyHasChanged = answer(88),
     kDayHasPassed = answer(100),
     kHourHasPassed = answer(101),
-    kSelectRecipe = answer(102),                // value: the recipe
     kGuestsHaveChanged = answer(103),
-    kTabsHaveChanged = answer(137),
+    kRecipeTabsHaveChanged = answer(137),
     kContestIsOver = answer(147),
-    kRestaurantCloses = answer(154),            // for rebuilding
     // Commands of the tutorial and of keys: a click on something of the recipe windows
     kClickCity = answer(57),
     kClickRestaurant = answer(58),
@@ -87,6 +110,8 @@ enum Answer : int32_t {
 // view_dialogs.cpp
 void on_help_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
 void on_message_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
+// view_restaurant.cpp
+void on_restaurant_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
 // view_options.cpp
 void on_sound_options_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
 // view_branch.cpp

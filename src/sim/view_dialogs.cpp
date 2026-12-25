@@ -59,6 +59,14 @@ void close_dialog(Game& g) {
 }
 gui::Window* dialog_owner(Game& g) { return g.dialog_owner() ? g.dialog_owner().get() : g.page().get(); }
 void set_dialog_position(Game& g, int32_t position) { g.dialog_position() = position; }
+void keep_chosen_line(Game& g) { g.dialog_value() = int32_t(g.dialog_list()->at<ListEntry>(g.dialog_position())->value); }
+void show_player_status(Game& g) {
+    uint32_t number;
+    gui::Window* const w = open(g, Window::ComputerPlayerStatus, number);
+    if (!w) return;
+    window_ports().fill(Window::ComputerPlayerStatus, *w);
+    show(number);
+}
 
 // ---- a message, a question -------------------------------------------------------------------------------------------
 void show_message(Game& g, int32_t reply, const char* title, const char* text, gui::Window* owner) {
@@ -121,6 +129,30 @@ void open_letter(Game& g, int32_t kind, int32_t button) {
         letters.remove(position, false);
         sound.play(kLetterGoes);
     }
+}
+
+static gui::Window& open_failure(const char* text, const char* title, uint32_t& number) {
+    enum { kTitle = 1001, kOk = 1016, kText };
+    gui::Window& w = *window_ports().open(Window::MissionNotFulfilled, number);
+    w.set_text(kTitle, title);
+    w.set_text(kText, text);
+    w.add_hotkey(kOk, kEnter);
+    window_ports().menu().modal = &w;
+    return w;
+}
+void show_failure(Game& g, const char* text, const char* title) {
+    constexpr int32_t kMissionFailed = 0x24;                // statement of the adviser
+    if (g.dialog()) return;
+    g.pause();
+    uint32_t number;
+    g.dialog() = &open_failure(text, title, number);
+    show(number);
+    window_ports().sound().play_statement(kMissionFailed);
+}
+void show_failure_in_menu(const char* text, const char* title) {
+    uint32_t number;
+    open_failure(text, title, number).handler = window_ports().menu_failure_handler();
+    show(number);
 }
 
 // ---- help --------------------------------------------------------------------------------------------------------------------
@@ -255,18 +287,18 @@ void ask_for_text(Game& g, bool first_field, int32_t yes, const char* title, con
 
 // ---- missions, and the tutorial --------------------------------------------------------------------------------------------------
 void show_offer(Game& g, int32_t letter) {
-    enum { kTitle = 1069, kTask = 1071, kNo, kYes, kNoPicture = 1077, kReward, kPunishment, kUntil = 1081 };
-    constexpr int kTasks = 773, kLevels = 4, kRewards = 825, kPunishments = 861;    // phrases
+    enum { kTitle = 1069, kGreeting = 1071, kNo, kYes, kNoPicture = 1077, kMission, kReward, kUntil = 1081 };
+    constexpr int kGreetings = 773, kLevels = 4, kMissions = 825, kRewards = 861;   // phrases: a greeting for every giver and level
     if (g.dialog()) return;
     Missions& m = *g.player(0)->missions();
     uint32_t number;
     gui::Window* const w = open(g, Window::MissionOffer, number);
     w->set_text(kTitle, texts()[49]);
-    w->set_text(kTask, texts()[kTasks + m.offered_task() * kLevels + m.offered_level()]);
-    w->set_text(kReward, texts()[kRewards + m.offered_reward()]);
-    w->set_text(kPunishment, texts()[kPunishments + m.offered_punishment() - 1]);
+    w->set_text(kGreeting, texts()[kGreetings + m.giver() * kLevels + m.level()]);
+    w->set_text(kMission, texts()[kMissions + int32_t(m.mission())]);
+    w->set_text(kReward, texts()[kRewards + int32_t(m.reward()) - 1]);
     const Clock& now = g.clock();
-    int32_t hour = now.hour + m.offered_hours(), quarter = now.shown_quarter, year = now.year;
+    int32_t hour = now.hour + m.hours_left(), quarter = now.shown_quarter, year = now.year;
     if (hour > 24) for (int32_t days = (hour - 1) / 24; days; --days) {
         hour -= 24;
         if (++quarter > 3) {
@@ -277,9 +309,9 @@ void show_offer(Game& g, int32_t letter) {
     char until[512];
     std::snprintf(until, sizeof until, "%d. %s %d %02d.00 %s", quarter + 1, texts()[289], year, hour, texts()[57]);
     w->set_text(kUntil, until);
-    m.offer_letter() = letter;
+    m.letter() = letter;
     expect(g, letter, kOffer, nullptr);
-    if (m.must_be_accepted()) {
+    if (m.accepted()) {
         w->hide_now(kNo);
         w->hide_now(kNoPicture);
     }
@@ -287,6 +319,7 @@ void show_offer(Game& g, int32_t letter) {
     w->add_hotkey(kYes, kEnter);
     w->add_hotkey(kNo, kEscape);
 }
+void tutorial_to_front(Game& g) { if (g.tutorial()) window_ports().menu().put_to_front(g.tutorial()->number); }
 void close_tutorial(Game& g) { if (g.tutorial()) close(g.tutorial()); }
 void show_or_hide_tutorial(Game& g, int32_t shown) {
     const gui::Window* const w = g.tutorial().get();

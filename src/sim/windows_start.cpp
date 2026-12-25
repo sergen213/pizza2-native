@@ -619,7 +619,28 @@ constexpr Element kMissionGoalsElements[] = {
     Text{3017, 615, 443, Font::Verdana8, placeholder(29), kBlack, Align::Left, 150},
     Text{3018, 615, 464, Font::Verdana8, placeholder(29), kBlack, Align::Left, 150},
 };
+constexpr Element kMissionBriefingElements[] = {
+    Text{1058, 608, 5, Font::Times, phrase(2354), kBlack, Align::Centre, 180},
+    Text{1065, 224, 510, Font::Verdana8, placeholder(181), kBlack, Align::Left, 345, 80},
+    Text{1068, 611, 203, Font::Verdana8, placeholder(195), kBlack, Align::Left, 155, 292},
+    Text{1069, 608, 33, Font::Times, placeholder(44), kBlack, Align::Centre, 180},
+    Slider{1070, 780, 212, 285, "SL01_00.spr", {0x000000, 0x000000, 0x000000}, 0, true},
+    TextButton{1075, 595, 509, Font::Times, phrase(2271), "TEXTPBTRANSPGELB_00.spr", kBlack, Align::Centre, 204, 0, 0x330000},
+    TextButton{1076, 595, 550, Font::Times, phrase(2355), "TEXTPBTRANSPGRUEN_00.spr", kBlack, Align::Centre, 204},
+    Canvas{1077, 633, 62, 128, 127},
+    Picture{1078, 626, 54, "LOGOFENSTER.spr"},
+};
+constexpr Element kStartScreenElements[] = {
+    TextButton{1006, 595, 6, Font::Times, phrase(2077), "TEXTPBTRANSPGELB_00.spr", kBlack, Align::Centre, 204},
+    TextButton{1007, 595, 48, Font::Times, phrase(1890), "TEXTPBTRANSPGELB_00.spr", kBlack, Align::Centre, 204},
+    TextButton{1008, 595, 91, Font::Times, phrase(2166), "TEXTPBTRANSPGELB_00.spr", kBlack, Align::Centre, 204},
+    TextButton{1009, 595, 133, Font::Times, phrase(1851), "TEXTPBTRANSPGELB_00.spr", kBlack, Align::Centre, 204},
+    TextButton{1014, 595, 560, Font::Times, phrase(1800), "TEXTPBTRANSPGELB_00.spr", kBlack, Align::Centre, 204},
+    TextButton{1015, 595, 175, Font::Times, phrase(1828), "TEXTPBTRANSPGELB_00.spr", kBlack, Align::Centre, 204},
+};
 } // namespace
+constinit const Layout kMissionBriefing{kWholeScreen, 0, "PE_MISSIONSBRIEFING_*.tga", kMissionBriefingElements};
+constinit const Layout kStartScreen{kWholeScreen, 0, "Pe_Startscreen.TGA", kStartScreenElements};
 constinit const Layout kCharacterSelection{kWholeScreen, 0, "Pe_Charakterauswahl.tga", kCharacterSelectionElements};
 constinit const Layout kStartOptions{0, 0, "PE_SUB_STARTSCREEN.spr", kStartOptionsElements};
 constinit const Layout kResultCurves{kWholeScreen, 0, "Pe_Endergebnis_Grafik.TGA", kResultCurvesElements};

@@ -27,6 +27,8 @@ double g_speed = 1;
 constexpr addr kWaitForMultipleObjects = 0x55c088, kSleep = 0x55c08c, kWaitForSingleObject = 0x55c090, kDispatchMessageA = 0x55c1e0, kTimeGetTime = 0x55c294;
 addr g_sleep, g_dispatch;
 uint32_t g_input_event;
+bool g_plays_opening = true;
+constexpr addr kProgramEnds = 0x57c0d8, kWakesLoop = 0x57c5ac;         // events of the program
 
 bool input_pending() {
     const addr menu = ref<addr>(kMenu);
@@ -88,7 +90,7 @@ void Sleep(uint32_t ms) {
 }
 uint32_t DispatchMessageA(uint32_t message) {
     const uint32_t r = call(g_dispatch, {message});
-    if (input_pending()) if (const auto e = handles().as<EventObject>(g_input_event)) e->set();
+    input_arrived();
     return r;
 }
 
@@ -133,6 +135,7 @@ template <size_t N> void patch_bytes(addr at, const uint8_t (&from)[N], const ui
 } // namespace
 
 int64_t game_time_ns() { std::lock_guard l(g_clock_mutex); return g_base + int64_t(double(real_ns() - g_since) * g_speed); }
+void stop_game_time(int64_t ns) { std::lock_guard l(g_clock_mutex); g_base = ns; g_speed = 0; }
 double speed() { std::lock_guard l(g_clock_mutex); return g_speed; }
 void set_speed(double multiplier) {
     multiplier = std::clamp(multiplier, 0.25, 8.0);
@@ -148,6 +151,17 @@ void set_speed(double multiplier) {
 }
 bool wait_game_time(uint32_t handle, uint32_t ms) { return game_wait({&handle, 1}, ms) != kWaitTimeout || has_exited(); }
 void wait_for_input(uint32_t ms) { wait_or_input({}, ms); }
+void input_arrived() { if (input_pending()) if (const auto e = handles().as<EventObject>(g_input_event)) e->set(); }
+bool wait_in_main_menu() {
+    main_menu_pass();
+    return wait_or_input({&ref<uint32_t>(kProgramEnds), 1}, 10) == 0;
+}
+bool wait_in_game() {
+    main_loop_pass();
+    const uint32_t events[] = {ref<uint32_t>(kProgramEnds), ref<uint32_t>(kWakesLoop)};
+    return wait_or_input(events, 20) == 0;
+}
+bool plays_opening() { return g_plays_opening; }
 void set_redraw_period(int ms) { g_period = std::clamp(ms, 1, 1000); }
 RedrawStats redraw_stats(bool reset) {
     if (reset) return {g_redraws.exchange(0), g_redraw_ns.exchange(0), g_redraw_max.exchange(0)};
@@ -164,6 +178,7 @@ void install_timing(const Settings& s) {
     g_dispatch = replace_import(kDispatchMessageA, stdcall_thunk<DispatchMessageA>("DispatchMessageA"));
     install_input();
     g_redraw = hook(0x485120, "redraw", redraw, 0, 10);
+    g_plays_opening = !s.skip_intro;
     if (s.skip_intro) { // the two film calls in WinMain; the caller cleans the stack
         patch_bytes(0x404196, {0xe8, 0x35, 0xa8, 0x0c, 0x00}, {0x90, 0x90, 0x90, 0x90, 0x90});
         patch_bytes(0x4041b1, {0xe8, 0x1a, 0xa8, 0x0c, 0x00}, {0x90, 0x90, 0x90, 0x90, 0x90});

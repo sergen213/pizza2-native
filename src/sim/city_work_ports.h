@@ -14,7 +14,6 @@ public:
     virtual void leave_page_of(Building&) = 0;                              // if the player looks at the page of this building site
     virtual void refresh_small_map() = 0;
     // Advertising
-    virtual int32_t attraction(AdCampaign&, int32_t company, int32_t group) = 0;
     // Restaurants, warehouses and companies
     virtual int32_t open_restaurant(City&, Building&, Company&) = 0;        // returns its position
     virtual int32_t open_warehouse(City&, Building&, Company&) = 0;
@@ -27,15 +26,7 @@ public:
     // People
     virtual void add(Person&) = 0;                                          // to the game
     virtual int32_t unemployed(Role) = 0;
-    virtual void visit(Person&, Restaurant&, int32_t purpose) = 0;          // an Office, or kMayor
     static constexpr int32_t kMayor = 0x0c;
-    virtual void appear_at(Person&, Building&) = 0;
-    virtual void set_state(Person&, State) = 0;
-    virtual void set_job(Person&, Job) = 0;
-    virtual void carry_goods(Person&) = 0;
-    virtual void take_weapon(Person&) = 0;
-    virtual void go_to_event(Person&) = 0;
-    virtual void end_event(Person&) = 0;
     virtual List* free_guests() = 0;                                        // the caller deletes the list
     virtual void send_travelling(int32_t guests) = 0;
     // Texts, messages, windows and sound
@@ -45,15 +36,8 @@ public:
     virtual const char* name_of(BuildingType) = 0;
     virtual const char* word_for_store() = 0;                               // before the name of a warehouse
     virtual const char* word_for_site() = 0;                                // where something is being built
-    virtual Medal* new_medal() = 0;                                         // of this year
     virtual void announce_medal(MedalKind, Restaurant&) = 0;
     virtual void announce_contest_winner(Company&) = 0;
-    enum class Mission : int32_t {
-        PoliceStationBuilt = 0, HeadquartersExtended = 1, HeadquartersBuilt = 2, RestaurantChanged = 0x0c, WarehouseExtended = 0x0d,
-        WarehouseBuilt = 0x0e, LargestRestaurant = 0x10, RestaurantBuilt = 0x11, MedalWon = 0x13,
-    };
-    virtual void count_mission(Mission) = 0;                                // of the player at this computer
-    virtual void start_mission(Mission) = 0;
     enum class Page { Donations, Headquarters, Contest };
     virtual void refresh(Page) = 0;
     enum class Comment { BuildingDone, NothingFound, ViolationFound };

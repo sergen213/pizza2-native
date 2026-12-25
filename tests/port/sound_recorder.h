@@ -59,8 +59,6 @@ struct Ports final : sim::SoundPorts {
     sim::SoundOptions& options() override { return port::sound_ports().options(); }
     const char* language() override { return port::sound_ports().language(); }
     uint32_t time_ms() override { return port::sound_ports().time_ms(); }
-    void create_lock(sim::Lock& l) override { port::sound_ports().create_lock(l); }
-    void destroy_lock(sim::Lock& l) override { port::sound_ports().destroy_lock(l); }
 } g_ports;
 
 // The same as an object with the original's interface for its sound library.

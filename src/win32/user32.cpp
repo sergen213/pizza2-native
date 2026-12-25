@@ -24,7 +24,7 @@ struct Queue { std::deque<Msg> posted; std::deque<Sent*> sent; bool fresh = fals
 
 struct WndClass { uint32_t style; addr proc; int32_t cls_extra, wnd_extra; uint32_t instance, icon, cursor, brush; addr menu, name; };
 struct Class { WndClass c; std::string name; };
-struct Window { uint32_t hwnd = 0, thread = 0; Class* cls = nullptr; int32_t x = 0, y = 0, w = 0, h = 0; uint32_t style = 0, ex_style = 0, user_data = 0; bool visible = false; };
+struct Window { uint32_t hwnd = 0, thread = 0; Class* cls = nullptr; int32_t x = 0, y = 0, w = 0, h = 0; uint32_t style = 0, ex_style = 0, user_data = 0; bool visible = false; WindowHandler handle = nullptr; };
 
 std::mutex g_mutex;                    // guards everything below
 std::condition_variable g_cv;
@@ -44,7 +44,9 @@ uint32_t make_lparam(int32_t x, int32_t y) { return uint32_t(uint16_t(x)) | uint
 
 uint32_t call_proc(uint32_t hwnd, uint32_t m, uint32_t w, uint32_t l) {
     addr proc = 0;
-    { std::lock_guard k(g_mutex); if (hwnd == g_window.hwnd && g_window.cls) proc = g_window.cls->c.proc; }
+    WindowHandler native = nullptr;
+    { std::lock_guard k(g_mutex); if (hwnd == g_window.hwnd) { native = g_window.handle; if (g_window.cls) proc = g_window.cls->c.proc; } }
+    if (native) { native(m, w, l); return 0; }
     return proc ? call(proc, {hwnd, m, w, l}) : 0;
 }
 void post(const Msg& m) { // to the window's thread
@@ -217,12 +219,12 @@ uint32_t SetWindowTextA(uint32_t, const char*) { return 1; }
 uint32_t GetWindowLongA(uint32_t hwnd, int32_t i) {
     std::lock_guard k(g_mutex);
     if (hwnd != g_window.hwnd) return 0;
-    return i == -21 ? g_window.user_data : i == -16 ? g_window.style : i == -20 ? g_window.ex_style : i == -4 ? g_window.cls->c.proc : 0;
+    return i == -21 ? g_window.user_data : i == -16 ? g_window.style : i == -20 ? g_window.ex_style : i == -4 && g_window.cls ? g_window.cls->c.proc : 0;
 }
 uint32_t SetWindowLongA(uint32_t hwnd, int32_t i, uint32_t v) {
     std::lock_guard k(g_mutex);
     if (hwnd != g_window.hwnd) return 0;
-    switch (i) { case -21: return std::exchange(g_window.user_data, v); case -16: return std::exchange(g_window.style, v); case -20: return std::exchange(g_window.ex_style, v); case -4: return std::exchange(g_window.cls->c.proc, v); default: return 0; }
+    switch (i) { case -21: return std::exchange(g_window.user_data, v); case -16: return std::exchange(g_window.style, v); case -20: return std::exchange(g_window.ex_style, v); case -4: return g_window.cls ? std::exchange(g_window.cls->c.proc, v) : 0; default: return 0; }
 }
 uint32_t SetClassLongA(uint32_t hwnd, int32_t i, uint32_t v) {
     std::lock_guard k(g_mutex);
@@ -264,7 +266,39 @@ uint32_t GetActiveWindow() { return g_hwnd; }
 uint32_t GetLastActivePopup(uint32_t hwnd) { return hwnd; }
 } // namespace
 
-bool window_ready() { std::lock_guard k(g_mutex); return g_window.hwnd && g_window.user_data; }
+// ---- the window of native code: no class, no procedure in the program ------------------------------------------------
+uint32_t open_window(WindowHandler handle) {
+    {
+        std::lock_guard k(g_mutex);
+        if (g_window.hwnd) { log::error(Cat::Compat, "there is a window already"); return 0; }
+        g_window = {kWindow, current_thread_id(), nullptr, 0, 0, g_options.screen_width, g_options.screen_height};
+        g_window.visible = true;
+        g_window.handle = handle;
+        g_queues[g_window.thread];
+        g_hwnd = kWindow;
+    }
+    activate(true);
+    return kWindow;
+}
+bool handle_message(uint32_t ms) {
+    std::unique_lock k(g_mutex);
+    Queue& q = g_queues[current_thread_id()];
+    run_sent(k, q);
+    q.fresh = false;
+    if (Msg m; next(q, &m, 0, 0, true)) {
+        if (m.message == WM_QUIT) return false;
+        k.unlock();
+        call_proc(m.hwnd, m.message, m.wparam, m.lparam);
+        return true;
+    }
+    if (has_exited()) return false;
+    g_cv.wait_for(k, std::chrono::milliseconds(ms));
+    return true;
+}
+void close_window() { std::lock_guard k(g_mutex); g_window = {}; g_hwnd = 0; g_update = 0; }
+void set_pointer(uint32_t id) { SetCursor(id); }
+
+bool window_ready() { std::lock_guard k(g_mutex); return g_window.hwnd && (g_window.user_data || g_window.handle); }
 
 void post_mouse_move(int x, int y) {
     uint32_t b;

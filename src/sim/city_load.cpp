@@ -40,7 +40,7 @@ void City::load(Reader& r) {
     }
     get(0x10a4, 4);
     find_stations();
-    city_ports().load_small_picture(*this);
+    load_small_picture();
 }
 void City::find_stations() {
     const WorkList stations(buildings_of(BuildingType::UndergroundStation, nullptr, false));

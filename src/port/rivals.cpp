@@ -108,11 +108,7 @@ struct Ports final : RivalPorts {
     void remove_recipe(Company& c, Recipe& r) override { on(0x4ddd60, &c, &r); }
     void forget_sales(Company& c) override { on(0x4e1b80, &c); }
     List* slow_sellers(Company& c) override { return object<List>(0x4e1bc0, &c); }
-    void create(AdCampaign* a, int32_t kind) override { on(0x50f630, a); on(0x50fb40, a, kind); }
     void stop(Company& c, AdCampaign& a) override { on(0x4e3ab0, &c, &a, 0); }
-    void set_running(AdCampaign& a, bool running, int32_t company) override { on(0x50fb70, &a, running, company); }
-    int32_t effect(AdCampaign& a, int32_t company) override { return whole(0x50f840, &a, company); }
-    AdCampaign* poster_on(Company& c, Building& b) override { return object<AdCampaign>(0x4e3510, &c, &b); }
 
     void change_now(Restaurant& r) override { on(0x486f30, &game(), &r); }
     FurnitureType* furniture_of(int32_t sprite) override { return ptr<FurnitureType>(call(0x4e4140, {word(sprite)})); }
@@ -127,15 +123,6 @@ struct Ports final : RivalPorts {
     Person* find_free(Role role) override { return object<Person>(0x483c90, &game(), role, 1); }
     Person* find_official(int32_t office) override { return object<Person>(0x48b960, &game(), office); }
     int32_t on_the_way(Job job, Role role, Building& b, int32_t company) override { return whole(0x48a130, &game(), job, role, &b, company); }
-    bool is_being_abducted(Person& p) override { return on(0x50bba0, &p); }
-    void set_job(Person& p, Job job) override { on(0x50e850, &p, job); }
-    void go_to(Person& p, Errand errand, Building& b) override { on(0x507e20, &p, errand, &b); }
-    void settle_in(Person& p, Building& b) override { on(0x50a080, &p, &b); }
-    void send_official(Person& p, Restaurant& r, int32_t office, int32_t company) override { on(0x50b5e0, &p, &r, office, company, 1); }
-    void send_courier(Person& p, Restaurant& r, Job job) override { on(0x50b680, &p, &r, job); }
-    void send_armed(Person& p, Restaurant& r, Job job) override { on(0x50bed0, &p, &r, job); }
-    void send_bomber(Person& p, Building& b) override { on(0x50be30, &p, &b); }
-    void send(Person& p, Restaurant& r, Job job) override { on(0x50be60, &p, &r, job); }
 } g_ports;
 
 // Original functions with arguments that they do not use, or with results through pointers.

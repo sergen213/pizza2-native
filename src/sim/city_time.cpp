@@ -10,11 +10,13 @@
 #include "sim/lock.h"
 #include "sim/map_ports.h"
 #include "sim/names.h"
+#include "sim/person.h"
+#include "sim/player.h"
 #include "sim/restaurant.h"
+#include "sim/visits.h"
 
 namespace pc2::sim {
 namespace {
-using Mission = CityWorkPorts::Mission;
 constexpr int32_t kUsualApplicants = 10;    // of every profession
 constexpr Profession kProfessions[] = {Profession::Cook, Profession::Manager, Profession::Waiter, Profession::ErrandBoy};
 
@@ -54,8 +56,8 @@ void City::start_event() {
     int32_t percent[kGuestGroups];
     for (int i = 0; i < kGuestGroups; ++i) percent[i] = file().event_goers[i] * kStadiumEvents[event()].interest[i] / 100;
     for (Person* p : items<Person>(game().people()))
-        if (!p->is_outside() && p->is_guest() && p->state() != State::Complaining && int32_t(random().in_range(1, 100)) <= percent[int(p->role())])
-            city_work_ports().go_to_event(*p);
+        if (!p->is_dead() && p->is_guest() && p->state() != State::WaitingForCourier && int32_t(random().in_range(1, 100)) <= percent[int(p->role())])
+            invite_to_stadium(*p);
 }
 
 // --- People
@@ -126,14 +128,14 @@ void City::finish_work(Building& b) {
             Restaurant* const r = c.restaurants().at<Restaurant>(ports.open_restaurant(*this, b, c));
             if (!r) return;
             r->rent() = int32_t(double(file().prices) * 200);
-            if (own) ports.count_mission(Mission::RestaurantBuilt);
+            if (own) game().missions().check(Mission::BuildRestaurant);
             return;
         }
-        if (own) ports.count_mission(Mission::RestaurantChanged);
+        if (own) game().missions().check(Mission::ExtendRestaurant);
         extended = c.restaurants().at<Restaurant>(b.premises());
         extended->finish_rebuilding();
         extended->check_all();
-        if (extended->size() == 2 && extended->company() == game().own_player_company()) ports.count_mission(Mission::LargestRestaurant);
+        if (extended->size() == 2 && extended->company() == game().own_player_company()) game().missions().check(Mission::LargestRestaurant);
         ports.extension_done(*extended);
         break;
     }
@@ -141,22 +143,22 @@ void City::finish_work(Building& b) {
         Company& c = *game().company_or_none(owner);
         if (b.premises() == -1) {
             c.warehouses().at<Warehouse>(ports.open_warehouse(*this, b, c))->is_built() = 1;
-            if (own) ports.count_mission(Mission::WarehouseBuilt);
+            if (own) game().missions().check(Mission::BuildWarehouse);
             break;
         }
         for (Warehouse* w : items<Warehouse>(c.warehouses()))
             if (w->building().get() == &b) { w->level() = (b.next_sprite() - building_sprite::kWarehouse) >> 2; break; }
-        if (own) ports.count_mission(Mission::WarehouseExtended);
+        if (own) game().missions().check(Mission::ExtendWarehouse);
         break;
     }
     case BuildingType::Police:
         add_station(b);
-        if (own) ports.count_mission(Mission::PoliceStationBuilt);
+        if (own) game().missions().check(Mission::BuildPoliceStation);
         break;
     case BuildingType::Headquarters: {
         game().company_or_none(owner)->headquarters() = &b;
         City& city = *game().city(game().current_city());
-        if (own) ports.count_mission(city.headquarters_level()[owner] ? Mission::HeadquartersExtended : Mission::HeadquartersBuilt);
+        if (own) game().missions().check(city.headquarters_level()[owner] ? Mission::ExtendHeadquarters : Mission::BuildHeadquarters);
         city.headquarters_finished(owner);
         if (own) ports.refresh(CityWorkPorts::Page::Headquarters);
         break;
@@ -189,7 +191,7 @@ void City::work_hour(int32_t hour) {
         }
     } else if (++hours_to_event() == 0) {
         plan_event();
-        for (Person* p : items<Person>(game().people())) if (!p->is_outside() && p->condition() == Person::kAtEvent) ports.end_event(*p);
+        for (Person* p : items<Person>(game().people())) if (!p->is_dead() && p->condition() == Condition::OnHoliday) end_of_match(*p);
     }
     for (Building* b : items<Building>(buildings())) if (b->hours_of_work() > 0 && --b->hours_of_work() == 0) finish_work(*b);
     send_mayor();

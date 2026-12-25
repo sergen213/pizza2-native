@@ -18,11 +18,50 @@ Each entry: decision, reasons, alternatives, consequences. Measurements are from
   (`tests/port`). `SessionOptions::native_code = false` starts the game with the original's functions only.
 - What is done and what is missing: [port-status.md](port-status.md).
 
+**Texts of the game.** They belong to the game and are never in this repository. All 2,361 phrases that the player reads come from the file
+`language.ldf` of the installation. A language is nothing but another file with the same phrases under the same numbers, so native code
+names a phrase by its number (`src/sim/texts.h`) and every language works. The original finds phrases through global pointers of its own; `src/port/texts.cpp` sets them
+as long as original code runs. Only 196 words are in the program itself: what its authors left in the layouts of the windows and what
+the windows' code replaces. The installer reads them once from the user's own program (`installer::program_texts()`), when a game is imported or
+registered, into `program-texts.ldf` in the data directory, a file of the same form as `language.ldf`. As long as the
+program is there, every start of the game reads them again and renews the file; without the program the file is enough. The program is the same in every language, so one file
+serves all installations.
+
 **Not accepted.** Machine-translated code, pasted decompiler output, stubs, guessed rules.
 
 **Consequences.** Until the last original function is replaced, the original program still runs and decision 1 describes how. After
 that the loader, the 32-bit code segment and `src/win32` leave the finished program. Whether reconstructed code may be
 published is the owner's decision.
+
+### Start, loops, input and pictures
+
+How the finished program will start without `fastfood2.exe`, and what already works this way while the original still runs.
+
+| | The game (`src/sim`) | Behind an interface |
+|---|---|---|
+| Start and end | `run_program()`: options, archives, texts, opening films, animations of the maps, main menu, end | `ProgramPorts`: folders, settings (the registry of Windows, now a file), the thread and the window |
+| Window | `run_window()` creates sound, screen, window system and portraits on a thread of its own, then handles the messages | `win32::open_window()`, `handle_message()`; later the host's own window |
+| Main menu | `run_main_menu()` opens the page that `MenuPage` names | opening a page, by address until all windows are native |
+| A game | `run_game()`: `create_game()`, a saved game or `begin_new_game()`, the loop, the end | `GameStartPorts`: parts that are still original |
+| Waiting | the loops only ask whether the program ends | `game::wait_in_main_menu()`, `game::wait_in_game()`: they wait for input, but not longer than a picture, and run quick saving and loading |
+| Input | `MenuSystem::receive()` gets messages with the numbers of Windows; `game_event()` and `small_map_event()` say what the game does with keys and clicks | the messages come from `src/app` as before |
+| Pictures | `Surface::draw_on_screen()`, `show()`, `show_part()`; `MenuSystem::present()` | `ScreenHost`: one picture in memory to draw on, and the news that it is complete |
+
+**Decision.** DirectDraw, the message queue, the window procedure and the registry are not rewritten: the host takes their place. The
+game only knows the full screen. The original's second way, a window of Windows with GDI, its change between the two, lost
+surfaces and clipping by other windows are gone.
+
+**The host keeps two pictures:** the one that the game draws on and a copy of what was shown last. The game changes parts of its picture
+between two frames, and the mirror (decision 4) recognises the shown one by its address.
+
+**Callers.** `timing.cpp` and `input.cpp` recognise original code by its return address. Native code has no such address, so it says what it
+wants by calling a function of `src/game/internal.h`. The lists stay for the original functions that are left and for
+`native_code = false`. The hook on "set mouse" (0x527E20) still knows the two calls while the map is dragged (0x489745 and 0x48961B) by their
+address: whoever rewrites 0x4894D0 has to leave these two calls out, because the pointer is locked during a drag.
+
+**Without the original.** Then `main()` calls `run_program()`, `src/port` disappears, `ProgramPorts`, `GameStartPorts` and `ScreenHost` are
+implemented by the host, and events carry functions instead of addresses. What is still missing for that are the data that
+native code reads from the original program: `.local/port-data-inventory.md` lists them (not in the repository).
 
 ## 1. Run the user's original executable directly on the CPU
 

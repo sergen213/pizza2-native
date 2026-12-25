@@ -75,7 +75,7 @@ void choose_special(Game& g, Restaurant& r) {
     List& choices = *state().choices;
     if (r.own_pizza()) add_choice(choices, texts()[313]);
     for (int32_t i = 0; i < count; ++i) if (auto& recipe = *company.recipes().at<Recipe>(i); !recipe.on_menu()) add_choice(choices, recipe.name(), uint32_t(i + 1));
-    if (choices.count) choose_from_list(g, kRecipeChosen, texts()[253], texts()[254], &choices, 0, nullptr);
+    if (choices.count) choose_from_list(g, kRecipeForMenuChosen, texts()[253], texts()[254], &choices, 0, nullptr);
     else show_message(g, kHelpWasRead, texts()[253], texts()[256], nullptr);    // the empty list stays in memory
 }
 void take_special(gui::Window& w, Game& g, Restaurant& r) {
@@ -111,7 +111,7 @@ void fill_branch_menu(gui::Window& w, bool is_new) {
     w.follow_slider(kMargin, true);
     print(w, kMarginText, "+ %d %%", r.margin_percent());
     print(w, kFixed, "%d $", r.margin_fixed());
-    for (const int32_t id : {kLessFixed, kMoreFixed}) repeat_button(w, id);
+    for (const int32_t id : {kLessFixed, kMoreFixed}) make_repeating(w, id);
     show_special(w, r);
     if (!s.count) {
         for (int32_t row = 0; row < kRows; ++row) show_row(w, row, false);
@@ -153,7 +153,7 @@ void on_branch_menu_event(gui::Window& w, int32_t id, gui::Note note, uint32_t v
             for (int32_t row = 0; row < kRows; ++row) w.press(kLines + row, false);
             w.press(id, true);
             Recipe* const recipe = s.company->recipe_on_menu(s.order.positions[s.order.first + id - kLines]);
-            g.main_window()->notify(kSelectRecipe, gui::Note::Answer, address_of(recipe));
+            g.main_window()->notify(kRecipeChosen, gui::Note::Answer, address_of(recipe));
         } else if (id == kLessFixed || id == kMoreFixed) {
             r.margin_fixed() = std::clamp(r.margin_fixed() + (id == kMoreFixed ? 1 : -1), 0, kMostFixed);
             print(w, kFixed, "%d $", r.margin_fixed());
@@ -175,10 +175,10 @@ void on_branch_menu_event(gui::Window& w, int32_t id, gui::Note note, uint32_t v
         break;
     case gui::Note::Answer:
         switch (id) {
-        case kRecipeChosen: take_special(w, g, *g.shown_restaurant()); break;
+        case kRecipeForMenuChosen: take_special(w, g, *g.shown_restaurant()); break;
         case kPricesHaveChanged: show_lines(w, s.order.first); break;
         case kMenuHasChanged: fill_branch_menu(w, false); break;
-        case kRestaurantChosen: if (int32_t(value) != -1 && s.company->restaurants().at<Restaurant>(int32_t(value))) fill_branch_menu(w, false); break;
+        case kOtherRestaurant: if (int32_t(value) != -1 && s.company->restaurants().at<Restaurant>(int32_t(value))) fill_branch_menu(w, false); break;
         default: break;
         }
         break;

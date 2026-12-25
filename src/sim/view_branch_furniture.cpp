@@ -34,12 +34,12 @@ void step(int32_t& value, int32_t by, int32_t count) {
     if (value < 0) value = count - 1;
     else if (value >= count) value = 0;
 }
-List* phrases(int first, int32_t count, bool numbered) {
+List* phrase_choices(int first, int32_t count, bool numbered) {
     List* const all = new_choices();
     for (int32_t i = 0; i < count; ++i) add_choice(*all, texts()[first + i], numbered ? uint32_t(i) : 0);
     return all;
 }
-void choose_colour(Game& g, int32_t now) { choose_from_list(g, kColourChosen, texts()[315], texts()[317], phrases(kFirstColour, kColours, false), now, nullptr); }
+void choose_colour(Game& g, int32_t now) { choose_from_list(g, kColourChosen, texts()[315], texts()[317], phrase_choices(kFirstColour, kColours, false), now, nullptr); }
 } // namespace
 
 // ---- furniture -----------------------------------------------------------------------------------------------------------
@@ -230,7 +230,7 @@ void on_branch_furnishing_event(gui::Window& w, int32_t id, gui::Note note, uint
             show_shelf(w);
             show_details(w, s.button);
             break;
-        case kRestaurantChosen:
+        case kOtherRestaurant:
             if (int32_t(value) == -1) break;
             s.restaurant = chosen_restaurant(g, value);
             if (!s.restaurant) break;
@@ -248,7 +248,7 @@ void on_branch_furnishing_event(gui::Window& w, int32_t id, gui::Note note, uint
         case kChangeRoomStyle: {
             const int32_t style = s.button / kColumns;
             s.restaurant->spend(int(Expense::Furniture), float(branch_ports().wall_price(style)), false, kAll);
-            s.restaurant->expel_killers();
+            s.restaurant->expel_intruders();
             s.restaurant->show_style(style);
             break;
         }
@@ -306,10 +306,10 @@ void on_branch_decorator_event(gui::Window& w, int32_t id, gui::Note note, uint3
     case kColour: choose_colour(g, s.colour); break;
     case kLastStyle: step(s.style, -1, kStyles); decorator::show(w); break;
     case kNextStyle: step(s.style, 1, kStyles); decorator::show(w); break;
-    case kStyle: choose_from_list(g, kStyleChosen, texts()[315], texts()[319], phrases(kFirstStyle, kStyles, true), s.style, nullptr); break;
+    case kStyle: choose_from_list(g, kStyleChosen, texts()[315], texts()[319], phrase_choices(kFirstStyle, kStyles, true), s.style, nullptr); break;
     case kLastOvens: step(s.ovens, -1, kOvenSizes); decorator::show(w); break;
     case kNextOvens: step(s.ovens, 1, kOvenSizes); decorator::show(w); break;
-    case kOvens: choose_from_list(g, kOvensChosen, texts()[315], texts()[318], phrases(kFirstOven, kOvenSizes, true), s.ovens, nullptr); break;
+    case kOvens: choose_from_list(g, kOvensChosen, texts()[315], texts()[318], phrase_choices(kFirstOven, kOvenSizes, true), s.ovens, nullptr); break;
     case kArchitects: case kArchitects + 1: case kBestArchitect:
         s.architect = id - kArchitects;
         show_price(w);
@@ -324,7 +324,7 @@ void on_branch_decorator_event(gui::Window& w, int32_t id, gui::Note note, uint3
     case kColourChosen: s.colour = g.dialog_position(); show_colour(w, kSwatch, s.colour); break;
     case kStyleChosen: s.style = g.dialog_value(); decorator::show(w); break;
     case kOvensChosen: s.ovens = g.dialog_value(); decorator::show(w); break;
-    case kRestaurantChosen:
+    case kOtherRestaurant:
         if (int32_t(value) == -1) break;
         s.restaurant = chosen_restaurant(g, value);
         if (s.restaurant) decorator::show(w);

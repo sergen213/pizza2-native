@@ -210,5 +210,6 @@ void Goals::pass_hour(int32_t hour) {
     check(hour, false);
     if (!hours_left() && !is_won()) lose_campaign();
 }
+Goals& users_goals() { return *game().player(0)->tasks(); }
 void lose_campaign() { g_ports->leave_game(city_work_ports().settings().free_game ? GoalPorts::Screen::GameLost : GoalPorts::Screen::MissionLost); }
 } // namespace pc2::sim

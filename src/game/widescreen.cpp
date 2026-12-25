@@ -489,6 +489,7 @@ void building_site(Call& c) { // (context, x, y, w, h, source x, source y)
 int logical_width(const Settings& s, int window_w, int window_h) {
     return s.aspect == Aspect::Wide ? layout::logical_width(window_w, window_h) : 800;
 }
+int extra_pizza_width() { return g_page.art ? dx() : 0; }
 View current_view() {
     return g_shown_wide ? View{0, g_width, true} : View{};
 }

@@ -80,11 +80,7 @@ public:
     virtual void remove_recipe(Company&, Recipe&) = 0;
     virtual void forget_sales(Company&) = 0;
     virtual List* slow_sellers(Company&) = 0;                           // to be destroyed by the caller, like all lists here
-    virtual void create(AdCampaign*, int32_t kind) = 0;
     virtual void stop(Company&, AdCampaign&) = 0;
-    virtual void set_running(AdCampaign&, bool, int32_t company) = 0;
-    virtual int32_t effect(AdCampaign&, int32_t company) = 0;          // on all groups of guests, 0..100
-    virtual AdCampaign* poster_on(Company&, Building&) = 0;
 
     // Restaurants and their rooms
     virtual void change_now(Restaurant&) = 0;                           // it waits for that, and all guests have left
@@ -101,15 +97,6 @@ public:
     virtual Person* find_free(Role) = 0;
     virtual Person* find_official(int32_t office) = 0;
     virtual int32_t on_the_way(Job, Role, Building&, int32_t company) = 0;  // company -1: of anybody
-    virtual bool is_being_abducted(Person&) = 0;
-    virtual void set_job(Person&, Job) = 0;
-    virtual void go_to(Person&, Errand, Building&) = 0;
-    virtual void settle_in(Person&, Building&) = 0;
-    virtual void send_official(Person&, Restaurant&, int32_t office, int32_t company) = 0;
-    virtual void send_courier(Person&, Restaurant&, Job) = 0;
-    virtual void send_armed(Person&, Restaurant&, Job) = 0;
-    virtual void send_bomber(Person&, Building& headquarters) = 0;
-    virtual void send(Person&, Restaurant&, Job) = 0;
 protected:
     ~RivalPorts() = default;
 };

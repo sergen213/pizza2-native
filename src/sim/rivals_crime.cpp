@@ -2,11 +2,14 @@
 #include <iterator>
 #include "sim/building.h"
 #include "sim/company.h"
+#include "sim/fights.h"
 #include "sim/game.h"
 #include "sim/host.h"
+#include "sim/person.h"
 #include "sim/rival_ports.h"
 #include "sim/rivals.h"
 #include "sim/rounding.h"
+#include "sim/visits.h"
 
 namespace pc2::sim {
 namespace {
@@ -205,7 +208,7 @@ int32_t Rivals::order_inspection(Company& c, Restaurant& r, int32_t office) {
     if (!pay_crime(c, float(with_percent(kPrice, 100 - 3 * talent(c, Talent::Politician))))) return kNoMoney;
     City& city = *game().city(r.city());
     if (int32_t(random().in_range(0, 99)) <= city.official_consent()[c.number()][office]) {
-        ports.send_official(*official, r, office, c.number());
+        send_official(*official, r, office, c.number(), true);
         ++c.annoyances();
     }
     return kSucceeded;
@@ -219,8 +222,8 @@ int32_t Rivals::send_punk(Company& c, Restaurant& r) {
     if (r.count_guards() > 0 && int32_t(random().in_range(0, 10)) < ports.settings().difficulty) return kNotNow;
     if (r.building()->count_visitors(Role::Punk) > 0) return kNotNow;
     pay_crime(c, float(with_percent(kPrice, 10 - talent(c, Talent::Gangster))));    // when there is no money he comes for nothing
-    ports.go_to(*punk, Errand::Visit, *r.building());
-    ports.set_job(*punk, Job::Harass);
+    punk->go_to(*r.building(), Errand::Visit);
+    punk->set_job(Job::Harass);
     punk->hired_by() = c.number();
     ++c.annoyances();
     return kSucceeded;
@@ -240,8 +243,8 @@ int32_t Rivals::send_punks(Company& c, Restaurant& r) {
         Person* const punk = ports.find_unemployed(Role::Punk);
         if (!punk) break;
         if (!pay_crime(c, float(price))) break;
-        ports.go_to(*punk, Errand::Visit, *r.building());
-        ports.set_job(*punk, Job::PlantBomb);
+        punk->go_to(*r.building(), Errand::Visit);
+        punk->set_job(Job::PlantBomb);
         punk->hired_by() = c.number();
         ++c.annoyances();
     }
@@ -260,7 +263,7 @@ int32_t Rivals::send_courier(Company& c, Restaurant& r, int32_t load) {
     const Load& l = *std::ranges::find(kLoads, load, &Load::kind);
     // Guards who know their business make it dearer.
     if (!pay_crime(c, float(with_percent(l.price, 100 + 30 * talent(*game().company_or_none(r.company()), Talent::Guard))))) return kNotNow;
-    ports.send_courier(*courier, r, l.job);
+    sim::send_courier(*courier, r, l.job);
     ++c.annoyances();
     return kSucceeded;
 }
@@ -333,13 +336,13 @@ int32_t Rivals::kidnap(Company& c, Restaurant& r) {
     }
     if (!best) return kNotNow;
     Person& victim = *best->person();
-    if (ports.is_being_abducted(victim)) return kNotNow;
+    if (is_being_abducted(victim)) return kNotNow;
     const Henchman* const h = ports.weakest_idle(c, Role::Gangster);
     if (!h) return kNotNow;
     Person* const gangster = g.person(h->person);
     if (!gangster) return kNotNow;
     if (pay_crime(c, float(kPrice))) {
-        ports.send_armed(*gangster, r, Job::Abduct);
+        send_armed(*gangster, r, Job::Abduct);
         gangster->partner() = victim.id();
     }
     return kSucceeded;
@@ -358,12 +361,12 @@ int32_t Rivals::destroy(Company& c, Restaurant& r) {
     if (!bomber) return kNotNow;
     if (!headquarters) {
         if (!send_gangster(c, r) || !send_gangster(c, r)) return kNotNow;
-        if (pay_crime(c, float(kPrice))) ports.send_courier(*bomber, r, Job::PlantFireBomb);
+        if (pay_crime(c, float(kPrice))) sim::send_courier(*bomber, r, Job::PlantFireBomb);
     } else {
         Building* const target = game().company_or_none(r.company())->headquarters().get();
         if (!target) return kSucceeded;
         if (!send_gangster(c, *target) || !send_gangster(c, *target)) return kNotNow;
-        ports.send_bomber(*bomber, *target);    // for nothing
+        send_bomber(*bomber, *target, Job::BlowUpHeadquarters);    // for nothing
     }
     change_anger(c.player(), -kReliefAfterDestruction);
     return kSucceeded;
@@ -395,7 +398,7 @@ bool Rivals::send_gangster(Company& c, Restaurant& r) {
     if (!h) return false;
     Person* const p = game().person(h->person);
     if (!p || !pay_crime(c, kPrice)) return false;
-    rival_ports().send_armed(*p, r, Job::FrightenGuests);
+    send_armed(*p, r, Job::FrightenGuests);
     return true;
 }
 bool Rivals::send_gangster(Company& c, Building& headquarters) {
@@ -405,8 +408,8 @@ bool Rivals::send_gangster(Company& c, Building& headquarters) {
     if (!h) return false;
     Person* const p = game().person(h->person);
     if (!p || !pay_crime(c, kPrice)) return false;
-    ports.set_job(*p, Job::Fight);
-    ports.go_to(*p, Errand::AttackHeadquarters, headquarters);
+    p->set_job(Job::Fight);
+    p->go_to(headquarters, Errand::AttackHeadquarters);
     if (headquarters.company() == game().own_player_company()) ports.sound_alarm();
     return true;
 }

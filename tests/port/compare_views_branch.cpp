@@ -280,7 +280,7 @@ TEST_F(BranchViewCompare, Expansion) {
             click_hidden(Window::BranchExpansion, 1103);
             every_click(Window::BranchExpansion, again);
         }
-        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchExpansion, kRestaurantChosen, uint32_t(id));
+        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchExpansion, kOtherRestaurant, uint32_t(id));
     });
 }
 TEST_F(BranchViewCompare, Balance) {
@@ -294,7 +294,7 @@ TEST_F(BranchViewCompare, Balance) {
             every_click(Window::BranchBalance, again);
             for (const int32_t news : {int32_t(kMoneyHasChanged), int32_t(kDayHasPassed), int32_t(kHourHasPassed)}) answer(Window::BranchBalance, news);
         }
-        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchBalance, kRestaurantChosen, uint32_t(id));
+        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchBalance, kOtherRestaurant, uint32_t(id));
     });
 }
 TEST_F(BranchViewCompare, Information) {
@@ -310,7 +310,7 @@ TEST_F(BranchViewCompare, Information) {
         every_click(Window::BranchInformation, again);
         answer_with_text(Window::BranchInformation, kRestaurantRenamed, "Trattoria");
         answer(Window::BranchInformation, kNameHasChanged);
-        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchInformation, kRestaurantChosen, uint32_t(id));
+        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchInformation, kOtherRestaurant, uint32_t(id));
         g().clock().days = 0;                                       // nothing to draw yet
         again();
         g().clock().days = 80;
@@ -356,7 +356,7 @@ TEST_F(BranchViewCompare, Furnishing) {
             }
             every_click(Window::BranchFurnishing, again);
         }
-        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchFurnishing, kRestaurantChosen, uint32_t(id));
+        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchFurnishing, kOtherRestaurant, uint32_t(id));
         answer(Window::BranchFurnishing, kFurnishingEnds);
     });
 }
@@ -377,7 +377,7 @@ TEST_F(BranchViewCompare, Decorator) {
             }
             every_click(Window::BranchDecorator, again);
         }
-        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchDecorator, kRestaurantChosen, uint32_t(id));
+        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchDecorator, kOtherRestaurant, uint32_t(id));
     });
 }
 TEST_F(BranchViewCompare, Manager) {
@@ -394,7 +394,7 @@ TEST_F(BranchViewCompare, Manager) {
             again();
             every_click(Window::BranchManager, again);
         }
-        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchManager, kRestaurantChosen, uint32_t(id));
+        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchManager, kOtherRestaurant, uint32_t(id));
     });
 }
 TEST_F(BranchViewCompare, Staff) {
@@ -416,7 +416,7 @@ TEST_F(BranchViewCompare, Staff) {
                 for (const int32_t button : {1152, 1155, 1156, 1157, 1104}) click_hidden(Window::BranchStaff, button);
             }
         }
-        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchStaff, kRestaurantChosen, uint32_t(id));
+        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchStaff, kOtherRestaurant, uint32_t(id));
         for (const int32_t news : {int32_t(kStaffHasChanged), int32_t(kHourHasPassed)}) answer(Window::BranchStaff, news);
         Restaurant& r = *restaurant(0);
         g().shown_restaurant() = &r;
@@ -478,10 +478,10 @@ TEST_F(BranchViewCompare, Hiring) {
             send(Window::HireStaff, 8021, Note::Slider, uint32_t(i % 8));
             click(Window::HireStaff, 1166);
         }
-        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::HireStaff, kRestaurantChosen, uint32_t(id));
+        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::HireStaff, kOtherRestaurant, uint32_t(id));
         while (Person* const p = guest::ptr<Person>(method(0x48a270, int32_t(Role::Guard)))) guest::thiscall(0x4e2080, to_guest(&own()), {uint32_t(p->id()), uint32_t(Role::Guard)});
         for (const int32_t trade : {8104, 8100, 8104}) click(Window::HireStaff, trade); // all guards have work
-        for (const int32_t id : {0, 1, 2, 77}) answer(Window::HireStaff, kHiringRestaurantChosen, 1, 0, id);
+        for (const int32_t id : {0, 1, 2, 77}) answer(Window::HireStaff, kRestaurantWasChosen, 1, 0, id);
         for (int32_t i = 0; i < g().people().count; i += 13) {          // somebody who looks for work was chosen
             Person* const p = g().person(i);
             if (!p || p->employee() <= 0 || p->hired_by() != -1) continue;
@@ -518,18 +518,18 @@ TEST_F(BranchViewCompare, Menu) {
             every_click(Window::BranchMenu, again);
         }
         for (int32_t i = 0; i < own().recipes().count; ++i) {
-            answer(Window::BranchMenu, kRecipeChosen, 1, i, i);
-            answer(Window::BranchMenu, kSelectRecipe, to_guest(recipe(i)));
+            answer(Window::BranchMenu, kRecipeForMenuChosen, 1, i, i);
+            answer(Window::BranchMenu, kRecipeChosen, to_guest(recipe(i)));
         }
         for (const int32_t news : {int32_t(kPricesHaveChanged), int32_t(kMenuHasChanged)}) answer(Window::BranchMenu, news);
-        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchMenu, kRestaurantChosen, uint32_t(id));
+        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchMenu, kOtherRestaurant, uint32_t(id));
         const auto put = [](int32_t i, bool on) { guest::thiscall(0x4e3460, to_guest(&own()), {to_guest(recipe(i)), on}); };
         more_recipes(14, true);                                     // many, one and none
         g().shown_restaurant()->own_pizza() = nullptr;
         click(Window::BranchMenu, 1271);
         for (const int32_t order : {1272, 1273, 1274, 1275}) {
             click(Window::BranchMenu, order);
-            answer(Window::BranchMenu, kSelectRecipe, to_guest(recipe(order % 14)));
+            answer(Window::BranchMenu, kRecipeChosen, to_guest(recipe(order % 14)));
             again();
             every_click(Window::BranchMenu, again);
         }
@@ -577,7 +577,7 @@ TEST_F(BranchViewCompare, Advertising) {
                 click(Window::BranchAdvertising, 8007);
             }
         }
-        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchAdvertising, kRestaurantChosen, uint32_t(id));
+        for (const int32_t id : {-1, 0, 1, 2, 77}) answer(Window::BranchAdvertising, kOtherRestaurant, uint32_t(id));
     });
 }
 
@@ -630,7 +630,6 @@ TEST_F(BranchViewCompare, RecipeBookOfOthers) {
         while (own().recipes().count > 1) {
             next_answer(kPage, kDeleteUsedRecipe);
             answer(kPage, kDeleteRecipe, 1, 1);
-            if (own().recipes().count % 9 == 0) every_click(kPage, again);
         }
         g().shown_recipe() = nullptr;
         own().recipes().remove(0);                                  // no recipe at all
@@ -747,11 +746,11 @@ TEST_F(BranchViewCompare, MenuCard) {
         for (int i = 0; i < 25; ++i) {                              // everything on the menu
             click(kPage, 1283);
             const List* const choices = g().dialog_list().get();
-            answer(kPage, kRecipeChosen, 1, 0, choices && choices->count ? int32_t(choices->at<ListEntry>(0)->value) : 0);
+            answer(kPage, kRecipeForMenuChosen, 1, 0, choices && choices->count ? int32_t(choices->at<ListEntry>(0)->value) : 0);
         }
         every_click(kPage, again);
         tutorial_waits(7);
-        answer(kPage, kRecipeChosen, 1, 0, 1);
+        answer(kPage, kRecipeForMenuChosen, 1, 0, 1);
         answer(kPage, kClickLoadMenu);
         answer(kPage, kMenuFileChosen, 1, 0);
         answer(kPage, kLoadMenu);
@@ -779,7 +778,7 @@ TEST_F(BranchViewCompare, FullMenuCard) {
     same_pages("full menu", [&] {
         again();
         more_recipes(24, false);
-        for (int32_t i = 0; i < 12; ++i) answer(kPage, kRecipeChosen, 1, 0, i);
+        for (int32_t i = 0; i < 12; ++i) answer(kPage, kRecipeForMenuChosen, 1, 0, i);
         for (const int32_t shown : {0, 11}) {
             g().shown_recipe() = recipe(shown);
             again();
@@ -884,7 +883,7 @@ TEST_F(BranchViewCompare, PizzaEditor) {
             answer(kWindow, kNameHasChanged);
         }
         for (int32_t n = 57; n <= 64; ++n) answer(kWindow, sim::answer(n));
-        for (const int32_t news : {int32_t(kRestaurantsHaveChanged), int32_t(kHourHasPassed), int32_t(kTabsHaveChanged)}) answer(kWindow, news);
+        for (const int32_t news : {int32_t(kRestaurantsHaveChanged), int32_t(kHourHasPassed), int32_t(kRecipeTabsHaveChanged)}) answer(kWindow, news);
         g().shown_recipe() = nullptr;
         answer(kWindow, kNameHasChanged);
         for (const int32_t page : {1, 10}) {

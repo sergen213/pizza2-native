@@ -5,6 +5,7 @@
 #include "sim/city.h"
 #include "sim/company.h"
 #include "sim/company_ports.h"
+#include "sim/employee.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/influence.h"
@@ -62,7 +63,7 @@ void Company::earn(Income what, float amount, int32_t quarter, bool silent) {
     CompanyPorts& ports = company_ports();
     if (quarter == kAll) {
         quarter = game().quarter();
-        if (number() == game().own_player_company() && !silent) ports.count_income_for_missions(int32_t(int64_t(amount)));
+        if (number() == game().own_player_company() && !silent) game().missions().count_income(int32_t(int64_t(amount)));
     }
     if (Account* const s = account(quarter)) {
         money() += amount;
@@ -175,7 +176,7 @@ void Company::close_year(int32_t year) {
 void Company::work_hour(int32_t hour, int32_t, int32_t) {
     CompanyPorts& ports = company_ports();
     Rivals& rivals = *game().rivals();
-    ++leader()->record()->hours;
+    ++leader()->record()->hours();
     rivals.give_from_reserve(*this);
     if (money() < 0) {
         ++hours_in_debt();
@@ -185,7 +186,7 @@ void Company::work_hour(int32_t hour, int32_t, int32_t) {
         else if (hours_in_debt() == 36 && own) ports.message(Text::Overdrawn, Text::OverdrawnLastWarning);
         else if (hours_in_debt() == 24 && own) ports.message(Text::Overdrawn, Text::OverdrawnWarning);
     }
-    if (game().own_player_company() == number() && game().view() != Game::ResultsView) {
+    if (game().own_player_company() == number() && game().view() != Game::PizzaView) {
         if (automatic() & kInventsRecipes) rivals.invent_missing_recipe(player());
         if (automatic() & kChoosesMenu) rivals.choose_menu(player());
     }
@@ -227,7 +228,7 @@ void Company::advertise(int32_t hour) {
     const auto per_hour = [](int32_t cost) { return float(cost * double(kPerHour)); };
     for (AdCampaign* a : items<AdCampaign>(campaigns())) {
         if (!a->running()) continue;
-        ports.set_running(a, true, number());
+        a->start(true, number());
         switch (a->kind()) {
         case AdCampaign::Kind::Poster:
             restaurants().at<Restaurant>(a->restaurant())->spend(int(Expense::PosterAdvertising), per_hour(a->daily_cost()), false, kAll);
@@ -249,7 +250,7 @@ void Company::advertise(int32_t hour) {
             for (Restaurant* r : items<Restaurant>(restaurants())) influence(r, a);
             if (hour % kCompanyCampaignHours != 0 || a->ingredient() <= 0) break;
             for (int32_t group = 0; group < kGuestGroups; ++group) {
-                const int32_t effect = ports.effect_on_group(a, number(), group);
+                const int32_t effect = a->rating_for(number(), group);
                 if (effect <= kEffectToCareAbout) continue;
                 const int32_t chance = (effect - kEffectToCareAbout) * 25 / 10;
                 for (int32_t i = 0; i < tries; ++i)

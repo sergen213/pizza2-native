@@ -13,7 +13,7 @@ constexpr const char* kFloors[] = {"EINF", "RUST", "MODE", "EDEL"};
 constexpr const char* kEmptyRooms[] = {"Iso_Filiale_roh_klein.iso", "Iso_Filiale_roh_mittel.iso", "Iso_Filiale_roh_gross.iso"};
 
 template <class Visit> void each_list(Restaurant& r, Visit visit) {
-    for (List* const l : {&r.accounts(), &r.staff(), &r.furniture(), &r.orders(), &r.meals(), &r.replacements(), &r.stocks(), &r.served(), &r.litter()}) visit(*l);
+    for (List* const l : {&r.accounts(), &r.staff(), &r.furniture(), &r.orders(), &r.meals(), &r.deliveries(), &r.stocks(), &r.served(), &r.litter()}) visit(*l);
 }
 List& maps() { return map_ports().library().maps(); }
 Map* load_empty_room(Restaurant& r, int size) {
@@ -106,9 +106,9 @@ void Restaurant::destroy() {
     ports().destroy(map().get());
     for (List* const l : {&furniture(), &accounts()}) for (int i = 0; i < l->count; ++i) ports().destroy(l->at<Object>(i));
     for (List* const l : {&served(), &stocks()}) for (int i = 0; i < l->count; ++i) host().release(l->at<void>(i));
-    ports().building_is_free(*building());
+    building()->remove_from_small_map();
     forget_rivals();
-    for (List* const l : {&litter(), &served(), &stocks(), &replacements(), &meals(), &orders(), &furniture(), &staff(), &accounts()}) l->destroy();
+    for (List* const l : {&litter(), &served(), &stocks(), &deliveries(), &meals(), &orders(), &furniture(), &staff(), &accounts()}) l->destroy();
 }
 void* Restaurant::destroy_and_release(int release) {
     destroy();
@@ -175,9 +175,9 @@ void Restaurant::enlarge() {
         Employee& e = employee_at(staff(), i);
         Person& p = *e.person();
         if (e.profession() != Profession::ErrandBoy || p.job() != Job::FillStock) continue;
-        ports().set_job(p, Job::None);
-        ports().go_to(p, Errand::GoHome, *p.home());
-        ports().set_carrying(p, false);
+        p.set_job(Job::None);
+        p.go_to(*p.home(), Errand::GoHome);
+        p.set_gait(false);
     }
     closed() = 1;
     if (game().shown_map() == map()) {
@@ -234,7 +234,7 @@ void Restaurant::save(Writer& out) {
         }
     };
     save_furniture(furniture());
-    for (List* const guests : {&orders(), &meals(), &replacements()}) {
+    for (List* const guests : {&orders(), &meals(), &deliveries()}) {
         out.put(guests->count);
         for (int i = 0; i < guests->count; ++i) out.put(int32_t(guests->find(i)));
     }
@@ -284,7 +284,7 @@ void Restaurant::load(Reader& in, Company& owner) {
         }
     };
     load_furniture(furniture());
-    for (List* const guests : {&orders(), &meals(), &replacements()})
+    for (List* const guests : {&orders(), &meals(), &deliveries()})
         for (int left = in.get<int32_t>(); left > 0; --left) if (const int id = in.get<int32_t>(); id > 0 || guests != &orders()) guests->add(uint32_t(id));
     for (int left = in.get<int32_t>(); left > 0; --left) {
         const int id = in.get<int32_t>();

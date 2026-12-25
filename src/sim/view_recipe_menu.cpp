@@ -70,7 +70,7 @@ void choose_recipe(Game& g) {
     Ptr<List>& choices = state().choices;
     choices = new_choices();
     for (int32_t i = 0, n = recipes.count; i < n; ++i) if (auto& recipe = *recipes.at<Recipe>(i); !recipe.on_menu() && recipe.weight() > 0) add_choice(*choices, recipe.name(), uint32_t(i));
-    if (choices->count) choose_from_list(g, kRecipeChosen, texts()[253], texts()[254], choices.get(), 0, nullptr);
+    if (choices->count) choose_from_list(g, kRecipeForMenuChosen, texts()[253], texts()[254], choices.get(), 0, nullptr);
     else {
         window_ports().remove(reinterpret_cast<Object*>(choices.get()));
         tell(g, 253, 256);
@@ -239,7 +239,7 @@ void on_menu_card_event(gui::Window& w, int32_t id, gui::Note note, uint32_t val
             s.removed = g.dialog_position();
             if (s.removed != kNoRecipe) ask_to_take_off(g);
             break;
-        case kRecipeChosen: put_on(w, g, g.dialog_value()); break;
+        case kRecipeForMenuChosen: put_on(w, g, g.dialog_value()); break;
         case kMenuFileChosen:
             s.file = g.dialog_position();
             ask(g, kLoadMenu, texts()[253], texts()[263], kNoAnswer, nullptr, -1, false);

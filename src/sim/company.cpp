@@ -52,7 +52,8 @@ Company* Company::create(int32_t leader) {
 
     open_account();
     auto* const a = static_cast<AdCampaign*>(host().allocate(AdCampaign::kBytes));
-    company_ports().create_advertising(a, AdCampaign::Kind::Company);
+    a->create();
+    a->set_kind(AdCampaign::Kind::Company);
     campaigns().add(a);
     return this;
 }

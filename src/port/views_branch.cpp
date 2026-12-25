@@ -19,10 +19,8 @@ namespace {
 using namespace sim;
 using sim::Ptr;
 constexpr addr kGame = 0x57c670, kMenu = 0x57c5e0, kPortraits = 0x57c5ec, kFileVersion = 0x57c668, kShareMode = 0x55cc38;
-constexpr uint32_t kMoneyDisplay = 0x2d9c;                  // of the game object
 addr at(const void* p) { return to_guest(p); }
 addr game_at() { return ref<addr>(kGame); }
-addr money_display() { return ref<addr>(game_at() + kMoneyDisplay); }
 double result(uint32_t) { return take_float(); }            // of a call
 template <class T> T& var(addr a) { return ref<T>(a); }
 
@@ -84,25 +82,10 @@ struct Ports final : BranchPorts {
         thiscall(0x532310, at(&w), {kEnds[size_t(what)], 0});
     }
 
-    void show_extension_price(gui::Window& w) override { call(0x48f710, {at(&w)}); }
     void show_employee(gui::Window& w, Company& c, int32_t restaurant, int32_t position) override { call(0x4b1a50, {at(&w), at(&c), uint32_t(restaurant), 0, uint32_t(position)}); }
     void show_plan(gui::Window& w, int32_t first, Company& c, int32_t restaurant, int32_t marked) override { call(0x4b1f40, {at(&w), uint32_t(first), at(&c), uint32_t(restaurant), uint32_t(marked)}); }
-    void show_guests(gui::Window& w, int32_t id, int32_t company, const int32_t (&guests)[8][8]) override {
-        std::memcpy(&scratch<uint8_t>(), guests, sizeof guests);
-        thiscall(0x48a5a0, game_at(), {at(&w), uint32_t(id), uint32_t(company), at(&scratch<uint8_t>())});
-    }
     void show_face(gui::Window& w, int32_t id, Employee& e) override { thiscall(0x54bb00, ref<addr>(kPortraits), {at(&w), uint32_t(id), at(&e)}); }
-    uint32_t open_recipe_page() override { return thiscall(0x484c50, game_at()); }
-    void mark_recipe_tab(gui::Window& tabs) override { call(0x4cfc80, {at(&tabs)}); }
     void drop_ingredient(bool in_contest, const Point& mouse) override { call(in_contest ? 0x49da50 : 0x499d20, {uint32_t(mouse.x), uint32_t(mouse.y)}); }
-    void show_time(gui::Window& w) override { thiscall(0x488a10, game_at(), {at(&w)}); }
-    void open_money(gui::Window& w, int32_t id, double amount) override {
-        uint32_t words[2];
-        std::memcpy(words, &amount, sizeof words);
-        thiscall(0x54bcc0, money_display(), {at(&w), uint32_t(id)});
-        thiscall(0x54bf50, money_display(), {words[0], words[1], 0});
-    }
-    void close_money() override { thiscall(0x54bcf0, money_display()); }
     void process_messages() override {
         thiscall(0x525a10, ref<addr>(kMenu), {0});
         game::wait_for_input(10);
@@ -111,18 +94,7 @@ struct Ports final : BranchPorts {
 
     double flooring_price(int32_t style) override { return result(thiscall(0x48d020, game_at(), {uint32_t(style)})); }
     double wall_price(int32_t style) override { return result(thiscall(0x48d070, game_at(), {uint32_t(style)})); }
-    Person* next_unemployed(Person& p) override { return ptr<Person>(thiscall(0x48a3b0, game_at(), {at(&p)})); }
-    int32_t staff_problem(Person& p) override { return uint8_t(thiscall(0x50e550, at(&p))); }
     void sort_ingredients(int32_t* by_name, int32_t* unsorted) override { call(0x4a8030, {at(by_name), at(unsorted)}); }
-    bool contest_is_open() override { return uint8_t(thiscall(0x48e060, game_at())); }
-
-    void start(AdCampaign& a, int32_t company) override { thiscall(0x50fb70, at(&a), {1, uint32_t(company)}); }
-    int32_t strength(AdCampaign& a) override { return int32_t(thiscall(0x50f7f0, at(&a), {uint32_t(-1)})); }
-    int32_t rating(AdCampaign& a, int32_t company, int32_t group) override { return int32_t(thiscall(0x50f870, at(&a), {uint32_t(company), uint32_t(group)})); }
-    int32_t expected_effect(AdCampaign& a, int32_t company) override { return int32_t(thiscall(0x50fba0, at(&a), {uint32_t(company)})); }
-    int32_t bar_length(int32_t rating) override { return int32_t(call(0x50fbe0, {uint32_t(rating)})); }
-    void note(Missions& m, Task what) override { thiscall(0x503250, at(&m), {uint32_t(what), uint32_t(-1)}); }
-    void check(Missions& m, Task what) override { thiscall(0x502f10, at(&m), {uint32_t(what), uint32_t(-1), uint32_t(-1)}); }
 
     std::vector<std::string> files(SavedKind kind) override {
         constexpr uint32_t kFound = kScratchBytes / 2, kName = 0x14;    // the answer of _findfirst()

@@ -29,29 +29,13 @@ public:
     virtual uint32_t start_year() = 0;
 
     // Advertising
-    virtual void create_advertising(AdCampaign*, AdCampaign::Kind) = 0;
-    virtual void set_running(AdCampaign*, bool, int32_t company) = 0;
-    virtual int32_t effect_on_group(AdCampaign*, int32_t company, int32_t group) = 0;
     virtual void warn_of_bad_advertising() = 0;                                 // unless that message is open
-    virtual void load(AdCampaign*, Reader&) = 0;
-    virtual void save(AdCampaign*, Writer&) = 0;
 
     virtual void forget_recipe(Recipe*) = 0;                                    // in the pages that show it
 
     // Persons
-    virtual bool is_gone(Person*) = 0;                                          // for example in prison
-    virtual void dress(Person*) = 0;                                            // for the level of training
-    virtual void move_to(Person*, Building* home) = 0;                          // lives and goes there
-    virtual void live_in(Person*, Building* home) = 0;
-    virtual void live_somewhere(Person*) = 0;
-    virtual void send_home(Person*) = 0;
-    virtual void set_task(Person*, Job) = 0;
-    virtual void stop_task(Person*) = 0;
-    virtual void send_to_demand(Person*, Restaurant*) = 0;
     virtual void send_everybody_out(Building*) = 0;
 
-    // Missions and the end of the game
-    virtual void count_income_for_missions(int32_t amount) = 0;
     virtual void end_own_game() = 0;
 
     // Tables and files

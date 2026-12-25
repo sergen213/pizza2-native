@@ -1,6 +1,5 @@
 #include "sim/view_tools.h"
 #include <cmath>
-#include <cstdarg>
 #include <cstdio>
 #include "sim/gui_press.h"
 #include "sim/host.h"
@@ -9,19 +8,10 @@
 #include "sim/window_events.h"
 
 namespace pc2::sim {
-void print(gui::Window& w, int32_t id, const char* format, ...) {
-    char text[1024];
-    va_list arguments;
-    va_start(arguments, format);
-    std::vsnprintf(text, sizeof text, format, arguments);
-    va_end(arguments);
-    w.tell(id, gui::Kind{}, gui::Message::SetText, 0, gui::ports().share_text(text));
-}
 double halves_up(double v) {                                // only odd eighths lie in the middle between two hundredths
     const bool in_the_middle = std::fabs(std::fmod(v * 8, 2)) == 1;
     return in_the_middle ? std::nextafter(v, v * 2) : v;
 }
-void repeat_button(gui::Window& w, int32_t id) { w.tell(id, gui::Kind::Button, gui::Message::SetMode, int32_t(gui::PressMode::Repeat)); }
 void set_scroll_bar(gui::Window& w, int32_t id, int32_t hidden_lines, int32_t first) {
     w.set_range(id, 0, hidden_lines * kLine, false);
     w.set_value(id, first * kLine);

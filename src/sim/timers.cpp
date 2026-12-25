@@ -12,7 +12,7 @@ void restart(Timer& t) { do t.left += t.period; while (t.left < 1); }
 void set_timer_ports(TimerPorts& p) { g_ports = &p; }
 
 void Timers::create() {
-    g_ports->create_lock(lock);
+    lock.create();
     vtable = host().vtable(Class::Timers);
     std::strcpy(lock.name, "timer-crit");
     stop = stopped = next_id = 0;
@@ -27,7 +27,7 @@ void Timers::destroy() {
     const uint32_t end = g_ports->real_ms() + kPatienceMs;
     while (!std::atomic_ref(stopped).load() && g_ports->real_ms() < end) g_ports->nap();
     g_ports->close_event(event);
-    g_ports->destroy_lock(lock);
+    lock.destroy();
 }
 int32_t Timers::add(uint32_t function, int32_t period, uint32_t argument) {
     if (period < 1) return -1;

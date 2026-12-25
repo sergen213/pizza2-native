@@ -5,6 +5,7 @@
 #include "sim/car.h"
 #include "sim/city.h"
 #include "sim/city_ports.h"
+#include "sim/drawing_ports.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/ingredient.h"
@@ -12,6 +13,7 @@
 #include "sim/names.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
+#include "sim/sprite.h"
 
 namespace pc2::sim {
 namespace {
@@ -58,9 +60,12 @@ void City::create(char* file_name) {
     for (int g = 0; g < kGuestGroups; ++g) for (int i = 0; i < kFavourites; ++i) favourites()[g][i] = draw(0, kIngredients - 1);
     map() = city_ports().load_map((std::string(file_name) + ".iso").c_str());
     city_ports().load_names(("names_" + std::string(short_name()) + ".txt").c_str());
-    city_ports().load_small_picture(*this);
+    load_small_picture();
 }
 
+void City::load_small_picture() {
+    small_picture() = new_sprite(drawing_ports().display_surface(), city_ports().archives(), ("Maps\\" + std::string(short_name()) + ".spr").c_str());
+}
 void City::create_buildings() {
     if (!map()) return;
     Map& m = *map();
@@ -89,7 +94,8 @@ void City::create_buildings() {
         if (type == BuildingType::Poster) b.create_influence(3);
         buildings().add(&b);
     }
-    city_ports().centre_view(m, start.x, start.y);
+    const Point corner = m.corner_of_view(start);
+    m.move_view(corner.x, corner.y);
 }
 
 void City::populate(int32_t count, int32_t gangsters) {
@@ -153,8 +159,8 @@ Person* City::start_explosion(int32_t kind, Building& b) {
     arrive(p, "Bang!!");
     Map& shown = *game().city(game().current_city())->map();
     const Point at = b.middle(shown);
-    city_ports().put_at(p, at.x, at.y);
-    city_ports().set_state(p, State::Arrived);
+    p.place_at(at);
+    p.set_state(State::Arrived);
     p.home() = &b;
     p.counter() = 6;
     p.target() = kind;
@@ -164,8 +170,8 @@ bool City::send_exterminator(int32_t kind, Restaurant& r) {
     constexpr int32_t kCheap = 1;
     Person& p = new_person(Role::Exterminator, number());
     arrive(p, city_ports().text(CityText::Exterminator));
-    city_ports().go_to(p, Errand::Visit, r.building().get());
-    city_ports().set_job(p, kind);
+    p.go_to(*r.building(), Errand::Visit);
+    p.set_job(Job(kind));
     if (kind != kCheap) return city_ports().pay_exterminator(r, 10'000, true);
     city_ports().pay_exterminator(r, 1'000, false);
     return true;
@@ -175,29 +181,29 @@ void City::send_cleaner(Restaurant& r) {
     Person& p = new_person(Role::Cleaner, number(), 0, &r);
     arrive(p, (std::string(city_ports().text(CityText::Cleaner)) + ' ' + r.name()).c_str());
     r.building()->enter(p);
-    city_ports().put_at(p, *r.map()->random_entrance());
-    city_ports().set_state(p, State::Deciding);
-    city_ports().set_motion(p, kStanding);
-    city_ports().stop_motion(p);
+    p.place_at(r.map()->random_entrance());
+    p.set_state(State::Deciding);
+    p.start_motion(kStanding);
+    p.stop_motion();
 }
 void City::send_flyer_boy(Restaurant& r) {
     Person& p = new_person(Role::FlyerBoy, number());
     arrive(p, city_ports().text(CityText::FlyerBoy));
-    city_ports().appear_at(p, *r.building());
+    p.appear_at(*r.building(), false);
     p.home() = r.building();
-    city_ports().set_state(p, State::GoingToWork);
-    city_ports().walk_about(p);
+    p.set_state(State::GoingToWork);
+    p.walk_about();
 }
 void City::call_flyer_boy_home(Restaurant& r) {
     const Locked figures(game().figures_lock());
     List& people = game().people();
     for (int32_t i = 0; i < people.count; ++i) {
         Person& p = *people.at<Person>(i);
-        if (p.role() != Role::FlyerBoy || p.condition() == Person::kLeaving || p.home() != r.building()) continue;
-        if (!city_ports().is_walking(p)) city_ports().stop_motion(p);
-        city_ports().go_to(p, Errand::GoHome, p.home().get());
-        city_ports().set_state(p, State::AtBuilding);
-        p.condition() = Person::kLeaving;
+        if (p.role() != Role::FlyerBoy || p.condition() == Condition::Dismissed || p.home() != r.building()) continue;
+        if (!p.is_walking()) p.stop_motion();
+        p.go_to(*p.home(), Errand::GoHome);
+        p.set_state(State::AtBuilding);
+        p.condition() = Condition::Dismissed;
         return;
     }
 }

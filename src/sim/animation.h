@@ -2,6 +2,8 @@
 #include "sim/image.h"
 
 namespace pc2::sim {
+struct Archives;
+struct Palette;
 // A run of frames; first > last plays backwards.
 struct Segment {
     int16_t first, last;                        // first = -1: unused
@@ -46,6 +48,7 @@ static_assert(sizeof(Animation) == 0x48);
 // An animation file and everything that is animated with it.
 // As an image it is the frame that was drawn last.
 struct AnimationSet : Image {
+    static constexpr uint32_t kBytes = 0x98;
     Ptr<int16_t>& frame_widths() { return field<Ptr<int16_t>>(0x20); } // in bytes
     Ptr<int16_t>& frame_heights() { return field<Ptr<int16_t>>(0x24); }
     Ptr<uint16_t>& frame_lefts() { return field<Ptr<uint16_t>>(0x28); }
@@ -66,13 +69,20 @@ struct AnimationSet : Image {
     int32_t& bounds_bottom() { return field<int32_t>(0x60); }
     int32_t& sequence_count() { return field<int32_t>(0x64); }
     int32_t& frame_count() { return field<int32_t>(0x68); }
+    uint32_t& version() { return field<uint32_t>(0x70); }               // with a mark in front, see animation_file.cpp
+    Ptr<Palette>& palette() { return field<Ptr<Palette>>(0x78); }       // its own; null with 16-bit frames
     Ptr<uint16_t>& colours() { return field<Ptr<uint16_t>>(0x7c); }
     Ptr<Ptr<uint8_t>>& frames() { return field<Ptr<Ptr<uint8_t>>>(0x80); }
+    int32_t& has_own_sizes() { return field<int32_t>(0x88); }           // frame_bytes() is not a part of the file's data
     double& speed() { return field<double>(0x90); }
 
     static constexpr int32_t kUnknown = -999;
     struct Bounds { int32_t left, top, width, height; };
     struct Position { double x, y; };
+
+    // ---- files (animation_file.cpp)
+    bool create(Surface& display, Archives&, const char* name, bool late); // late: frames are loaded when first needed. false: no such file
+    void destroy();
 
     void load_frames();
     void drop_frames();                         // frees memory; the next use loads them again
@@ -122,6 +132,7 @@ private:
     void enter_segment(int32_t index, int32_t segment);
     void next_frame(Animation&);
     bool finish_segment(int32_t index, int32_t& steps); // false: the animation has ended
+    void convert_frames();                      // of 16 bits, to the pixels of the screen
     uint16_t interval(const Animation&);
 };
 
@@ -134,6 +145,7 @@ struct OldSequence {                            // in files from before version 
     double offset_x, offset_y;
 };
 static_assert(sizeof(OldSequence) == 0x98);
+AnimationSet* new_animations(Surface& display, Archives&, const char* file); // on the game's heap; frames are loaded late
 void convert_sequence(const OldSequence&, Sequence&);
 // The original's conversion to whole numbers: towards zero, and the low 32 bits of numbers that are too large.
 inline int32_t whole(double v) { return int32_t(int64_t(v)); }

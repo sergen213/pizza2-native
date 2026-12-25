@@ -7,6 +7,7 @@
 #include "core/log.h"
 #include "core/paths.h"
 #include "game/game.h"
+#include "installer/installer.h"
 #include "port/films.h"
 #include "port/port.h"
 #include "runtime/guest.h"
@@ -59,6 +60,9 @@ bool start(const std::filesystem::path& game_dir, const std::filesystem::path& s
     port::provide_films();
     const auto game = guest::load_module(*exe, false, error);
     if (!game) return false;
+    Paths paths;
+    paths.data = save_dir;
+    port::set_placeholders(installer::program_texts(paths, game_dir));
     port::install_host();
     if (!getenv("PC2_ORIGINAL")) port::install();
     Settings settings;

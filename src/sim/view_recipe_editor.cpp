@@ -6,9 +6,12 @@
 #include <cstring>
 #include "sim/animation.h"
 #include "sim/city.h"
+#include "sim/game_queries.h"
 #include "sim/gui_cursor.h"
 #include "sim/gui_menu.h"
+#include "sim/menu_windows.h"
 #include "sim/messages.h"
+#include "sim/number_display.h"
 #include "sim/sound.h"
 #include "sim/texts.h"
 #include "sim/window_events.h"
@@ -558,8 +561,8 @@ void end_contest(gui::Window& w, Game& g) {
     close_page(g);
     g.last_page_number(kRecipeView) = g.page_number(kRecipeView);
     g.page_number(kRecipeView) = kFirstPage;
-    const uint32_t number = branch_ports().open_recipe_page();
-    branch_ports().mark_recipe_tab(*g.tabs());
+    const uint32_t number = open_recipe_page(g);
+    mark_recipe_tabs(*g.tabs());
     window_ports().menu().show(int32_t(number));
     for (const int32_t id : {int32_t(kClock), int32_t(kTime), int32_t(kClockName)}) w.hide_now(id);
 }
@@ -614,7 +617,7 @@ void on_answer(gui::Window& w, Game& g, int32_t id, uint32_t value) {
     case kClickNextRecipe: go_on(w, g, 1); break;
     case kClickRecipeList: choose_recipe(w, g); break;
     case kHourHasPassed: if (g.played_city().contest_hours()) show_time_left(w, g); break;
-    case kTabsHaveChanged: branch_ports().mark_recipe_tab(*g.tabs()); break;
+    case kRecipeTabsHaveChanged: mark_recipe_tabs(*g.tabs()); break;
     case kContestIsOver: end_contest(w, g); break;
     default: break;
     }
@@ -641,7 +644,7 @@ void fill_pizza_editor(gui::Window& w) {
             window_ports().sound().choose_music();
         }
     }
-    branch_ports().show_time(w);
+    show_time(g, &w);
     show_logo(w, kLogo, &company);
     s.company = &company;
     Recipe* recipe = g.shown_recipe().get();
@@ -653,19 +656,20 @@ void fill_pizza_editor(gui::Window& w) {
     edit(w, recipe);
     if (recipe) g.shown_recipe() = recipe;
     show_name(w, recipe);
-    const bool in_contest = branch_ports().contest_is_open() && company.contest_entry() != -1;
+    const bool in_contest = has_rival_in_contest(g) && company.contest_entry() != -1;
     for (const int32_t id : {int32_t(kClock), int32_t(kTime), int32_t(kClockName)}) {
         if (in_contest) w.show(id, true);
         else w.hide_now(id);
     }
     if (in_contest) show_time_left(w, g);
-    branch_ports().open_money(w, kMoney, company.money());
+    g.money_display()->open(address_of(&w), kMoney);
+    g.money_display()->set(int64_t(company.money()), false);
     w.set_help(kBin, true, nullptr);
     if (!g.player(0)->tasks()->is_over()) show_tutorial(g, true);
     hide_all(w, kUnused, kUnusedCount);
 }
 void end_pizza_editor() {
-    branch_ports().close_money();
+    game().money_display()->close();
     if (editor().recipe) rate(game(), *editor().recipe);
 }
 void on_pizza_editor_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {

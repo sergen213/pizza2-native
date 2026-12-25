@@ -19,7 +19,6 @@ uint32_t at(const void* p) { return to_guest(p); }
 struct Ports final : sim::RestaurantPorts {
     addr game_field(uint32_t offset) { return sim::game().field<addr>(offset); }
     addr players() { return game_field(kPlayers); }
-    addr first_players(uint32_t offset) { return sim::game().player(0)->field<addr>(offset); }
 
     void notify(Notice n) override {
         struct Message { Notice notice; uint32_t view, number; };
@@ -33,10 +32,6 @@ struct Ports final : sim::RestaurantPorts {
         const auto show = [&](int64_t v, uint32_t which) { thiscall(0x54bf70, display, {uint32_t(v), uint32_t(v >> 32), which}); };
         show(before, 0);
         show(ref<int64_t>(display + 0x1b0) + change, 1);
-    }
-    void mission_income(int32_t amount) override {
-        for (const uint32_t mission : {0x14u, 0x17u}) thiscall(0x503250, first_players(0xa8), {mission, kEverything});
-        for (const uint32_t mission : {0x14u, 0x17u}) thiscall(0x502f10, first_players(0xa8), {mission, uint32_t(amount), kEverything});
     }
     void raise(Alarm a, sim::Building& b) override {
         struct Text { uint32_t kind, importance, lines, seconds; addr title, text; };
@@ -64,12 +59,8 @@ struct Ports final : sim::RestaurantPorts {
     void destroy(sim::Object* o) override { if (o) thiscall(ref<addr>(o->vtable()), at(o), {1}); }
 
     double accepted_price(sim::City& c, int type) override { thiscall(0x489070, at(&sim::game()), {at(&c), uint32_t(type)}); return take_float(); }
-    int campaign_rating(sim::AdCampaign& a, int company, int type) override {
-        return int(type == sim::kAll ? thiscall(0x50f840, at(&a), {uint32_t(company)}) : thiscall(0x50f870, at(&a), {uint32_t(company), uint32_t(type)}));
-    }
     double empty_stock(sim::Stock& s, sim::Company& c) override { thiscall(0x48c060, at(&sim::game()), {at(&s), at(&c)}); return take_float(); }
     sim::List* find_rivals(sim::City& c, sim::Building& b) override { return ptr<sim::List>(thiscall(0x4dd130, at(&c), {at(&b)})); }
-    void name_changed(sim::Building& b) override { thiscall(0x4d2600, at(&b)); }
 
     void draw_floor_plan(sim::Map& map, sim::FloorPlan& plan) override {
         const StackMemory copy(sizeof plan);    // the native stack is out of reach for original code
@@ -92,12 +83,6 @@ struct Ports final : sim::RestaurantPorts {
         number = ref<int32_t>(out.at());
         return type;
     }
-    int furniture_value(sim::Furniture& f, sim::Player& p) override {
-        const StackMemory value(4);
-        thiscall(0x4e5f40, at(&f), {at(&p), value.at()});
-        return ref<int32_t>(value.at());
-    }
-
     void show_map(sim::Map* m) override { thiscall(0x4858a0, at(&sim::game()), {at(m)}); }
     void show_background(const char* file) override {
         const StackMemory name(64);
@@ -106,7 +91,6 @@ struct Ports final : sim::RestaurantPorts {
     }
 
     const char* restaurant_name(int i) override { return ptr<char>(ref<addr>(0x583078 + uint32_t(i) * 4)); }
-    void building_is_free(sim::Building& b) override { thiscall(0x4d28b0, at(&b)); }
 
     bool covers(sim::Sprite& s, int x, int y) override {
         const addr sprite = at(&s);
@@ -114,22 +98,6 @@ struct Ports final : sim::RestaurantPorts {
         return thiscall(0x53a3f0, sprite, {ref<uint32_t>(sprite + 0x2c), uint32_t(x), uint32_t(y), 0}) != 0;
     }
     sim::Hit& picked() override { return ref<sim::Hit>(0x57c618); }
-    void set_off_duty(sim::Person& p, sim::Restaurant* r, bool off) override { thiscall(0x50e2a0, at(&p), {at(r), off}); }
-    void go_to(sim::Person& p, sim::Errand errand, sim::Building& b) override { thiscall(0x507e20, at(&p), {uint32_t(errand), at(&b)}); }
-    void set_job(sim::Person& p, sim::Job job) override { thiscall(0x50e850, at(&p), {uint32_t(job)}); }
-    void set_state(sim::Person& p, sim::State state) override { thiscall(0x50e890, at(&p), {uint32_t(state)}); }
-    void set_walking_speed(sim::Person& p, double speed) override { const auto b = std::bit_cast<uint64_t>(speed); thiscall(0x509130, at(&p), {uint32_t(b), uint32_t(b >> 32)}); }
-    void set_carrying(sim::Person& p, bool carrying) override { thiscall(0x50e4c0, at(&p), {carrying}); }
-    void stop_restocking(sim::Person& p, sim::Restaurant& r) override { thiscall(0x50bbf0, at(&p), {at(&r)}); }
-    void stop_animation(sim::Person& p) override { thiscall(0x5090e0, at(&p)); }
-    void stop_walking(sim::Person& p) override { thiscall(0x507a80, at(&p)); }
-    bool is_walking(sim::Person& p) override { return thiscall(0x50e7a0, at(&p)) != 0; }
-    void live_in(sim::Person& p, sim::Building* b) override { thiscall(0x50a0b0, at(&p), {0, at(b)}); }
-    void show_bubble(sim::Person& p, sim::Bubble bubble) override { thiscall(0x507550, at(&p), {uint32_t(bubble)}); }
-    void remember_visit(sim::Person& p, sim::Restaurant& r, int rating) override { thiscall(0x5094a0, at(&p), {at(&r), uint32_t(rating)}); }
-    sim::Cell* leave_seat(sim::Person& p) override { return ptr<sim::Cell>(thiscall(0x50ad00, at(&p))); }
-    void set_dark(sim::Person& p, bool dark) override { thiscall(dark ? 0x509240 : 0x509220, at(&p)); }
-    void place(sim::Person& p, sim::Node* n) override { thiscall(0x505e60, at(&p), {1, at(n)}); }
     void delete_person(sim::Person& p) override { thiscall(0x48c860, at(&sim::game()), {at(&p)}); }
 
     void plan_while_closed(sim::Restaurant& r) override { thiscall(0x4fe420, players(), {at(&r)}); }
@@ -319,15 +287,15 @@ void install_restaurant() {
     install<&sim::Restaurant::add_victim>(0x480fb0, "add victim", {0x56, 0x8b, 0xf1, 0x8b, 0x86});
 
     install<&sim::Restaurant::cleaner>(0x477360, "cleaner", {0x56, 0x57, 0x8b, 0xf9, 0x33});
-    install<&sim::Restaurant::nearest_eater>(0x47d150, "nearest eater", {0x83, 0xec, 0x08, 0x56, 0x8b});
+    install<&sim::Restaurant::nearest_waiting_guest>(0x47d150, "nearest waiting guest", {0x83, 0xec, 0x08, 0x56, 0x8b});
     install<&sim::Restaurant::add_order>(0x47d210, "add order", {0x8b, 0x44, 0x24, 0x04, 0x81});
     install<&sim::Restaurant::add_meal>(0x47d230, "add meal", {0x8b, 0x44, 0x24, 0x04, 0x81});
-    install<&sim::Restaurant::add_replacement>(0x47d250, "add replacement", {0x8b, 0x44, 0x24, 0x04, 0x81});
+    install<&sim::Restaurant::add_delivery>(0x47d250, "add delivery", {0x8b, 0x44, 0x24, 0x04, 0x81});
     install<&sim::Restaurant::request_change>(0x47f420, "request change", {0x8b, 0x44, 0x24, 0x04, 0x55});
     install<&sim::Restaurant::do_pending_change>(0x47f470, "do pending change", {0x53, 0x56, 0x8b, 0xf1, 0x57});
     install<&sim::Restaurant::expel>(0x47f5c0, "expel", {0x8b, 0x89, 0xf0, 0x16, 0x00});
     install<&sim::Restaurant::expel_intruders>(0x47f5f0, "expel intruders", {0x55, 0x8b, 0xe9, 0x56, 0x57});
-    install<&sim::Restaurant::expel_killers>(0x47f670, "expel killers", {0x51, 0xa1, 0x70, 0xc6, 0x57});
+    install<&sim::Restaurant::remove_graffiti>(0x47f670, "remove stink bombs", {0x51, 0xa1, 0x70, 0xc6, 0x57});
     install<&sim::Restaurant::wait_for_empty_room>(0x47fa40, "wait for empty room", {0x55, 0x56, 0x57, 0x8b, 0xf9});
     install<&sim::Restaurant::finish_rebuilding>(0x47fb40, "finish rebuilding", {0x56, 0x8b, 0xf1, 0x8b, 0x0d});
     install<&sim::Restaurant::belongs_to_user>(0x47fd70, "belongs to user", {0x56, 0x8b, 0xf1, 0x8b, 0x0d});
@@ -336,16 +304,16 @@ void install_restaurant() {
     install<&sim::Restaurant::count_vermin>(0x47fed0, "count vermin", {0x56, 0x8b, 0xb1, 0xf0, 0x16});
     install<&sim::Restaurant::count_guards>(0x480060, "count guards", {0x8b, 0x89, 0xf0, 0x16, 0x00});
     install<&sim::Restaurant::count_litter>(0x480050, "count litter", {0x8b, 0x81, 0xf4, 0x19, 0x00});
-    install<&sim::Restaurant::count_harmless_gangsters>(0x480070, "count harmless gangsters", {0x53, 0x56, 0x57, 0x8b, 0xf9});
+    install<&sim::Restaurant::count_waiting_gangsters>(0x480070, "count waiting gangsters", {0x53, 0x56, 0x57, 0x8b, 0xf9});
     install<&sim::Restaurant::count_police>(0x4800c0, "count police", {0x8b, 0x89, 0xf0, 0x16, 0x00});
-    install<&sim::Restaurant::count_gangsters>(0x4800d0, "count gangsters", {0x53, 0x56, 0x57, 0x8b, 0xf9});
-    install<&sim::Restaurant::count_enemies>(0x480130, "count enemies", {0x53, 0x8b, 0xd9, 0x55, 0x56});
+    install<&sim::Restaurant::count_attackers>(0x4800d0, "count attackers", {0x53, 0x56, 0x57, 0x8b, 0xf9});
+    install<&sim::Restaurant::count_suspects>(0x480130, "count suspects", {0x53, 0x8b, 0xd9, 0x55, 0x56});
     install<&sim::Restaurant::frighten_guests>(0x480200, "frighten guests", {0x83, 0xec, 0x08, 0x53, 0x55});
     install<&sim::Restaurant::is_locked>(0x480880, "is locked", {0x8b, 0x81, 0xf0, 0x16, 0x00});
     install<&sim::Restaurant::set_locked>(0x4808a0, "set locked", {0x8b, 0x81, 0xf0, 0x16, 0x00});
     install<&sim::Restaurant::furnish_as>(0x4808c0, "furnish as", {0x8b, 0x44, 0x24, 0x04, 0x8b});
     install<&sim::Restaurant::breed_vermin>(0x480900, "breed vermin", {0x6a, 0xff, 0x68, 0xb8, 0x80});
-    install<&sim::Restaurant::count_armed>(0x480ba0, "count armed", {0x53, 0x56, 0x8b, 0xb1, 0xf0});
+    install<&sim::Restaurant::count_guests>(0x480ba0, "count guests", {0x53, 0x56, 0x8b, 0xb1, 0xf0});
     install<&sim::Restaurant::is_seat_taken>(0x480d20, "is seat taken", {0x53, 0x55, 0x56, 0x57, 0x8b});
     install<&sim::Restaurant::lose_chair>(0x480d80, "lose chair", {0x53, 0x55, 0x57, 0x8b, 0xf9});
     install<&sim::Restaurant::update_company_sign>(0x480e30, "update company sign", {0x56, 0x57, 0x8b, 0xb9, 0xf0});

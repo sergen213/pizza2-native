@@ -6,6 +6,7 @@
 #include "sim/game_windows.h"
 #include "sim/gui_window.h"
 #include "sim/list.h"
+#include "sim/menu_windows.h"
 #include "sim/missions.h"
 #include "sim/player.h"
 #include "sim/restaurant.h"
@@ -13,12 +14,9 @@
 namespace pc2::sim {
 inline Company& own_company(Game& g) { return *g.company(g.own_company()); }
 
-// Text like that of printf, for elements of any kind.
-[[gnu::format(printf, 3, 4)]] void print(gui::Window&, int32_t id, const char* format, ...);
 // For numbers that are printed with two digits: the original's C library rounded halves up, ours takes the even digit.
 double halves_up(double);
 
-void repeat_button(gui::Window&, int32_t id);                // while it is held down
 inline void show_all(gui::Window& w, int32_t first, int32_t count) { for (int32_t i = 0; i < count; ++i) w.show(first + i, true); }
 inline void hide_all(gui::Window& w, int32_t first, int32_t count) { for (int32_t i = 0; i < count; ++i) w.hide_now(first + i); }
 

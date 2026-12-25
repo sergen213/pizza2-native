@@ -36,7 +36,7 @@ struct Shift { Ptr<Employee> employee; int32_t slot; };
 // What happened within three hours. Arrays over jobs have the order of Profession.
 struct SlotReport {
     int32_t pressure;               // sum of Restaurant::staff_pressure over all steps
-    int16_t guests, guests_by_type[kGuestGroups], unknown16, sold_out, no_seat, closed, no_menu;
+    int16_t guests, guests_by_type[kGuestGroups], waited_too_long, sold_out, no_seat, closed, no_menu;
     int16_t idle[4], present[4];    // steps
     int16_t steps;
     uint8_t complete, unused;
@@ -113,7 +113,7 @@ struct Restaurant : Object {
     int32_t* furniture_moves() { return &field<int32_t>(0x1720); } // [2]
     List& orders() { return field<List>(0x1728); }              // ids of guests whose pizza has to be baked
     List& meals() { return field<List>(0x1744); }               // ids of guests whose pizza is ready
-    List& replacements() { return field<List>(0x1760); }        // the same after a complaint
+    List& deliveries() { return field<List>(0x1760); }          // the same for guests who called an errand boy to their home
     // Ratings by guest type.
     int32_t* menu_ratings() { return &field<int32_t>(0x177c); }
     int32_t* price_ratings() { return &field<int32_t>(0x179c); }
@@ -134,12 +134,16 @@ struct Restaurant : Object {
     int32_t& oven_grade() { return field<int32_t>(0x1870); }
     int32_t& layout_faults() { return field<int32_t>(0x1878); }
     int32_t& victims() { return field<int32_t>(0x187c); }       // of attacks in the restaurant
+    uint8_t* official_expected() { return &field<uint8_t>(0x1880); } // by office
+    int32_t& visits_by_punks() { return field<int32_t>(0x1884); }
+    int32_t& visits_by_thugs() { return field<int32_t>(0x1888); }
+    int32_t& visits_by_couriers() { return field<int32_t>(0x188c); }
+    int32_t& visits_by_gangsters() { return field<int32_t>(0x1890); }
+    int32_t& computer_plans() { return field<int32_t>(0x1894); }
     using GuestsBySex = int32_t[kGuestGroups][2];
     GuestsBySex& guests_by_sex() { return field<GuestsBySex>(0x1898); }     // since the opening
     using LostTo = int32_t[kGuestGroups][kCompanies];
     LostTo& guests_lost_to() { return field<LostTo>(0x18d8); }
-    uint8_t* official_expected() { return &field<uint8_t>(0x1880); } // by office
-    int32_t& computer_plans() { return field<int32_t>(0x1894); }
     static constexpr int32_t kPlansStaff = 0x02, kPlansPrices = 0x20;
     List& stocks() { return field<List>(0x1998); }
     List& served() { return field<List>(0x19c4); }              // Order
@@ -332,22 +336,22 @@ struct Restaurant : Object {
     // People inside: restaurant_people.cpp
     Person* person(int i);
     Person* cleaner();
-    Person* nearest_eater(Person&);
+    Person* nearest_waiting_guest(Person&);
     Person* nearest_vermin(Person&);
     void add_order(Person&);
     void add_meal(Person&);
-    void add_replacement(Person&);
+    void add_delivery(Person&);
     int count_guards();
     int count_police();
-    int count_harmless_gangsters();
-    int count_gangsters();
-    int count_enemies(Role of);                                // of a gangster or guard
+    int count_waiting_gangsters();
+    int count_attackers();
+    int count_suspects(Job);                                    // for policemen with this job
     int count_vermin();
-    int count_armed();
+    int count_guests();                                         // who have a plan for the day
     bool is_seat_taken(Furniture&, Person* except);
     void expel(Person*);
     void expel_intruders();
-    bool expel_killers();
+    bool remove_graffiti();
     void breed_vermin();
     void switch_off(int yes);                                   // the light
     void switch_on(int yes);
@@ -387,7 +391,6 @@ public:
     enum class Alarm { Victims = 3, Vermin = 4, NoGuard = 5, Fright = 7 };
     virtual void notify(Notice) = 0;                            // redraws a view that is open
     virtual void show_money(int64_t before, int64_t change) = 0;
-    virtual void mission_income(int32_t amount) = 0;
     virtual void raise(Alarm, Building&) = 0;                   // tells the user, unless that message is still open
     virtual void stars_changed(Restaurant&, bool more) = 0;
     virtual void change_reputation(int company, int amount) = 0;
@@ -397,10 +400,8 @@ public:
 
     // Pizzas, companies, cities
     virtual double accepted_price(City&, int type) = 0;
-    virtual int campaign_rating(AdCampaign&, int company, int type) = 0;
     virtual double empty_stock(Stock&, Company&) = 0;       // returns what the ingredients were worth
     virtual List* find_rivals(City&, Building&) = 0;
-    virtual void name_changed(Building&) = 0;
 
     // Maps and furniture
     virtual void draw_floor_plan(Map&, FloorPlan&) = 0;         // the plan has to be empty
@@ -408,34 +409,16 @@ public:
     virtual int direction_of(Furniture&, int sprite) = 0;      // -1: this is not one of its pictures
     virtual void end_rebuilding_view() = 0;
     virtual FurnitureType* furniture_type(FurnitureKind, int style, int grade, int32_t& number) = 0;
-    virtual int furniture_value(Furniture&, Player&) = 0;       // when it is sold
 
     virtual void show_map(Map*) = 0;                            // nullptr: none
     virtual void show_background(const char* file) = 0;
 
     // Beginning, end and saved games
     virtual const char* restaurant_name(int) = 0;               // 0..69
-    virtual void building_is_free(Building&) = 0;
 
     // People
     virtual bool covers(Sprite&, int x, int y) = 0;             // a point of its canvas
     virtual Hit& picked() = 0;
-    virtual void set_off_duty(Person&, Restaurant*, bool) = 0;
-    virtual void go_to(Person&, Errand, Building&) = 0;
-    virtual void set_job(Person&, Job) = 0;
-    virtual void set_state(Person&, State) = 0;
-    virtual void set_walking_speed(Person&, double) = 0;
-    virtual void set_carrying(Person&, bool) = 0;
-    virtual void stop_restocking(Person&, Restaurant&) = 0;
-    virtual void stop_animation(Person&) = 0;
-    virtual void stop_walking(Person&) = 0;
-    virtual bool is_walking(Person&) = 0;
-    virtual void live_in(Person&, Building*) = 0;
-    virtual void show_bubble(Person&, Bubble) = 0;
-    virtual void remember_visit(Person&, Restaurant&, int rating) = 0;
-    virtual Cell* leave_seat(Person&) = 0;                 // frees the place at the table
-    virtual void set_dark(Person&, bool) = 0;
-    virtual void place(Person&, Node*) = 0;
     virtual void delete_person(Person&) = 0;
 
     // Computer players, who also furnish for the user

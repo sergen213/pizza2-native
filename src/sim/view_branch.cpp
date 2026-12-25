@@ -22,7 +22,7 @@ constexpr int32_t kHelp = 8000;                             // the button of all
 // ---- extension -------------------------------------------------------------------------------------------------------
 void fill_branch_expansion(gui::Window& w) {
     constexpr int32_t kMood = 1250;
-    branch_ports().show_extension_price(w);
+    show_extension(w);
     Restaurant& r = *game().shown_restaurant();
     show_moods(w, kMood, texts()[1666], [&](int32_t group) { return r.room_rating(group); });
 }
@@ -37,9 +37,9 @@ static void extend(Game& g, Restaurant& r) {
     price.use();
     r.request_change(Restaurant::Enlarge);
     r.building()->price() = size;                           // looks wrong, but the price of a rented or bought house is not asked for
-    branch_ports().note(m, BranchPorts::Task::ExtendRestaurant);
-    if (size == 1) branch_ports().note(m, BranchPorts::Task::LargestRestaurant);
-    g.main_window()->notify(kRestaurantCloses, gui::Note::Answer);
+    m.note(Mission::ExtendRestaurant);
+    if (size == 1) m.note(Mission::LargestRestaurant);
+    g.main_window()->notify(kExtensionBegins, gui::Note::Answer);
 }
 void on_branch_expansion_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
     enum { kExtend = 1103 };
@@ -48,8 +48,8 @@ void on_branch_expansion_event(gui::Window& w, int32_t id, gui::Note note, uint3
         if (id == kExtend) extend(g, *g.shown_restaurant());
         else if (id == kHelp) show_help(g, kHelpWasRead, "fi_bauen.txt", texts()[329], nullptr);
     } else if (note == gui::Note::Answer) {
-        if (id == kRestaurantChosen && chosen_restaurant(g, value)) fill_branch_expansion(w);
-        else if (id == kDayHasPassed || id == kHourHasPassed) branch_ports().show_extension_price(w);
+        if (id == kOtherRestaurant && chosen_restaurant(g, value)) fill_branch_expansion(w);
+        else if (id == kDayHasPassed || id == kHourHasPassed) show_extension(w);
     }
 }
 
@@ -104,7 +104,7 @@ void on_branch_balance_event(gui::Window& w, int32_t id, gui::Note note, uint32_
     Game& g = game();
     if (note == gui::Note::Button && id == kHelp) show_help(g, kHelpWasRead, "fi_bilanz.txt", texts()[278], nullptr);
     if (note != gui::Note::Answer) return;
-    if (id == kRestaurantChosen) {
+    if (id == kOtherRestaurant) {
         if (int32_t(value) == -1) return;
         Restaurant* const r = chosen_restaurant(g, value);
         branch_views().balance_of = r;
@@ -176,7 +176,7 @@ void on_branch_information_event(gui::Window& w, int32_t id, gui::Note note, uin
         if (r->bought()) own_company(g).earn(Income::FormerRestaurants, float(g.played_city().resale_value(*r->building(), r->size())), kAll, false);
         r->request_change(Restaurant::Hold);
         break;
-    case kRestaurantChosen: if (chosen_restaurant(g, value)) show(w); break;
+    case kOtherRestaurant: if (chosen_restaurant(g, value)) show(w); break;
     case kGuestsHaveChanged:
         if (!r) break;
         show_guests(w, kGuests, g.own_player_company(), r);
@@ -263,7 +263,7 @@ void on_branch_manager_event(gui::Window& w, int32_t id, gui::Note note, uint32_
             show_courtesy(w, *r);
         }
         break;
-    case gui::Note::Answer: if (id == kRestaurantChosen && chosen_restaurant(g, value)) fill_branch_manager(w); break;
+    case gui::Note::Answer: if (id == kOtherRestaurant && chosen_restaurant(g, value)) fill_branch_manager(w); break;
     default: break;
     }
 }

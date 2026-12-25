@@ -4,12 +4,12 @@
 namespace pc2::sim {
 namespace {
 bool can_be_picked(Person& p) {
-    if (p.is_outside()) return false;
-    constexpr Role kRole41{0x29}, kRole42{0x2a};
-    if (p.role() == kRole41 || p.role() == kRole42) return false;
+    if (p.is_dead()) return false;
+    constexpr Role kUnused29{0x29}, kUnused2a{0x2a};       // nothing is known that creates them
+    if (p.is(kUnused29) || p.is(kUnused2a)) return false;
     switch (p.role()) {
     case Role::Policeman: case Role::Cleaner: case Role::Exterminator:
-    case Role::Killer1: case Role::Killer2: case Role::Bomber: case Role::Explosion: case Role::Saboteur: return false;
+    case Role::Graffiti: case Role::Graffiti2: case Role::StinkBomb: case Role::Explosion: case Role::Bomb: return false;
     case Role::Cook: case Role::Manager: case Role::Waiter: case Role::ErrandBoy: return game().staff().at<Employee>(p.employee())->company() != -1;
     case Role::Guard: case Role::Gangster: case Role::Thug: case Role::Courier: return p.hired_by() != -1;
     default: return true;

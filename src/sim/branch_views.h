@@ -143,38 +143,17 @@ public:
     virtual void at_end(gui::Window&, PageEnd) = 0;         // which function is called when the window ends
 
     // Other pages
-    virtual void show_extension_price(gui::Window&) = 0;
     virtual void show_employee(gui::Window&, Company&, int32_t restaurant, int32_t position) = 0;       // in the plan
     virtual void show_plan(gui::Window&, int32_t first, Company&, int32_t restaurant, int32_t marked) = 0;
-    virtual void show_guests(gui::Window&, int32_t id, int32_t company, const int32_t (&guests)[8][8]) = 0; // [group][company]
     virtual void show_face(gui::Window&, int32_t id, Employee&) = 0;
-    virtual uint32_t open_recipe_page() = 0;                // returns the number of the window
-    virtual void mark_recipe_tab(gui::Window& tabs) = 0;
     virtual void drop_ingredient(bool in_contest, const Point& mouse) = 0;     // drop_ingredient_in_...(), by address: the wide screen moves the place
-    virtual void show_time(gui::Window&) = 0;
-    virtual void open_money(gui::Window&, int32_t id, double amount) = 0;
-    virtual void close_money() = 0;
     virtual void process_messages() = 0;                    // of the window system, once; then waits for the next input
     virtual bool program_ends() = 0;
 
     // The game
     virtual double flooring_price(int32_t style) = 0;
     virtual double wall_price(int32_t style) = 0;
-    virtual Person* next_unemployed(Person&) = 0;           // with the same trade; after the last one the first
-    virtual int32_t staff_problem(Person&) = 0;             // number of a sentence that he says
     virtual void sort_ingredients(int32_t* by_name, int32_t* unsorted) = 0;
-    virtual bool contest_is_open() = 0;                     // some rival still takes part
-
-    // Advertising
-    virtual void start(AdCampaign&, int32_t company) = 0;
-    virtual int32_t strength(AdCampaign&) = 0;
-    virtual int32_t rating(AdCampaign&, int32_t company, int32_t group) = 0;
-    virtual int32_t expected_effect(AdCampaign&, int32_t company) = 0;
-    virtual int32_t bar_length(int32_t rating) = 0;
-    // Missions. What a mission asks for, by number in the order of the original
-    enum class Task : int32_t { ExtendRestaurant = 12, Advertise = 15, LargestRestaurant = 16, GoodAdvertising = 26 };
-    virtual void note(Missions&, Task) = 0;
-    virtual void check(Missions&, Task) = 0;
 
     // Files of the user, below the directory of saved games
     virtual std::vector<std::string> files(SavedKind) = 0;          // with extension, in the order of the system

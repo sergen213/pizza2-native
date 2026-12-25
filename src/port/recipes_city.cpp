@@ -21,7 +21,6 @@ uint32_t text_at(const char* text) { return at(std::strcpy(&scratch<char>(), tex
 
 struct CityAdapter final : sim::CityPorts {
     int32_t visits_planned(sim::Building& b) override { return int32_t(thiscall(0x48cdd0, game_at(), {at(b), at(scratch<int32_t[8][8]>())})); }
-    void load_small_picture(sim::City& c) override { thiscall(0x4d4880, at(c)); }
     sim::Archives& archives() override { return *ref<sim::Ptr<sim::Archives>>(kArchives); }
     void unknown_word(const char* word) override { call(0x403510, {0x56ce10, text_at(word)}); }
     sim::Map* load_map(const char* name) override {
@@ -35,28 +34,11 @@ struct CityAdapter final : sim::CityPorts {
         const addr memory = at(sim::host().allocate(kNameTableBytes));
         ref<addr>(kNames) = thiscall(0x402cf0, memory, {ref<addr>(kArchives), text_at(name), 0});
     }
-    void centre_view(sim::Map& m, int32_t x, int32_t y) override {
-        int32_t* const p = &scratch<int32_t>();
-        p[0] = x;
-        p[1] = y;
-        thiscall(0x4f3490, at(m), {at(p), at(p + 1)});
-        m.move_view(p[0], p[1]);
-    }
     const char* text(sim::CityText t) override {
         constexpr addr kTexts[] = {0x581064, 0x581fe8, 0x582aec, 0x582fbc, 0x581ad4, 0x582eec, 0x582dd0, 0x582418, 0x582484, 0x582294, 0x580af8, 0x580b40, 0x580dfc}; // by CityText
         return ptr<char>(ref<addr>(kTexts[size_t(t)]));
     }
     const char* name_of(sim::Role r) override { return ptr<char>(call(0x48d110, {uint32_t(r)})); }
-    void go_to(sim::Person& p, sim::Errand e, sim::Building* b) override { thiscall(0x507e20, at(p), {uint32_t(e), at(b)}); }
-    void appear_at(sim::Person& p, sim::Building& b) override { thiscall(0x50e730, at(p), {at(b), 0}); }
-    void put_at(sim::Person& p, int32_t x, int32_t y) override { thiscall(0x505eb0, at(p), {0, uint32_t(x), uint32_t(y)}); }
-    void put_at(sim::Person& p, sim::Node& n) override { thiscall(0x505e60, at(p), {1, at(n)}); }
-    void set_state(sim::Person& p, sim::State s) override { thiscall(0x50e890, at(p), {uint32_t(s)}); }
-    void set_job(sim::Person& p, int32_t job) override { thiscall(0x50e850, at(p), {uint32_t(job)}); }
-    void set_motion(sim::Person& p, int32_t motion) override { thiscall(0x509060, at(p), {uint32_t(motion)}); }
-    void stop_motion(sim::Person& p) override { thiscall(0x5090e0, at(p)); }
-    bool is_walking(sim::Person& p) override { return thiscall(0x50e7a0, at(p)); }
-    void walk_about(sim::Person& p) override { thiscall(0x507c90, at(p)); }
     bool pay_exterminator(sim::Restaurant& r, float amount, bool only_if_solvent) override { return uint8_t(thiscall(0x477e40, at(r), {5, bits(amount), only_if_solvent, kAll})); }
 } g_city;
 

@@ -64,20 +64,13 @@ struct Ports final : sim::GamePorts {
     void show_clock() override { thiscall(0x488a10, game_at(), {0}); }
     void restart_figures() override { thiscall(0x4ead50, ref<addr>(kIsoEngine)); }
 
-    void move_people(int32_t phase) override { thiscall(0x40b900, game_at(), {uint32_t(phase)}); }
-    void move_cars() override { thiscall(0x40bab0, game_at()); }
     void play_sounds_of(int32_t hour, int32_t minute) override { thiscall(0x548780, ref<addr>(kSound), {uint32_t(hour), uint32_t(minute)}); }
-    void pass_hour(sim::Player& p, int32_t hour, int32_t quarter, int32_t year) override { thiscall(0x50efe0, at(&p), {uint32_t(hour), uint32_t(quarter), uint32_t(year)}); }
-    bool is_away(sim::Person& p) override { return thiscall(0x50dbd0, at(&p)); }
-    bool is_finished(sim::Person& p) override { return thiscall(0x50abc0, at(&p)); }
     void strike_off(sim::City& c, sim::Person& p) override { thiscall(0x4dd050, at(&c), {at(&p)}); }
-    void visit(sim::Person& p, sim::Building& b) override { thiscall(0x507e20, at(&p), {uint32_t(sim::Errand::Visit), at(&b)}); }
     void celebrity_visits_user(sim::Restaurant& r) override {
         constexpr uint32_t kAny = uint32_t(-1);
         const StackMemory text(256);
         call(kSprintf, {text.at(), ref<addr>(0x5825d8), at(r.name())});
         call(0x54a980, {game_at() + kNews, kAny, 0, 4, 1, at(r.building().get()), ref<addr>(0x582a6c), text.at()});
-        for (const uint32_t mission : {0x07u, 0x12u}) thiscall(0x503250, at(&game().missions()), {mission, kAny});
     }
 
     void choose_music() override { thiscall(0x547e70, ref<addr>(kSound)); }
@@ -104,11 +97,8 @@ struct Ports final : sim::GamePorts {
     void save_news(sim::Writer& w) override { thiscall(0x54b1b0, game_at() + kNews, {stream_of(w)}); }
     void load_news(sim::Reader& r) override { thiscall(0x54b230, game_at() + kNews, {stream_of(r)}); }
     void clear_news() override { thiscall(0x54ad80, game_at() + kNews); }
-    void save(sim::Person& p, sim::Writer& w) override { thiscall(0x5053d0, at(&p), {stream_of(w)}); }
-    void save(sim::Player& p, sim::Writer& w) override { thiscall(0x50ea90, at(&p), {stream_of(w)}); }
     template <class T> T* construct(addr constructor, uint32_t bytes, sim::Reader& r) { return ptr<T>(thiscall(constructor, at(sim::host().allocate(bytes)), {stream_of(r)})); }
     sim::City* load_city(sim::Reader& r) override { return construct<sim::City>(0x4d4800, 0x1158, r); }
-    sim::Player* load_player(sim::Reader& r) override { return construct<sim::Player>(0x50e8e0, 0xb0, r); }
     void finish_visitors(sim::City& c) override { thiscall(0x4dd090, at(&c)); }
     void show_labels() override { thiscall(0x48cb30, game_at()); }
     bool clear_labels() override {
