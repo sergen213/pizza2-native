@@ -4,7 +4,7 @@
 #include "sim/account.h"
 
 namespace pc2::sim {
-struct Advertising;
+struct AdCampaign;
 struct Building;
 struct City;
 struct Player;
@@ -52,10 +52,10 @@ struct Company : Object {
     int32_t& missions_failed() { return field<int32_t>(0x100); }
     double& money() { return field<double>(0x108); }
     List& recipes() { return field<List>(0x110); }
-    List& advertising() { return field<List>(0x12c); }
+    List& campaigns() { return field<List>(0x12c); }
     List& restaurants() { return field<List>(0x148); }
-    List& warehouses() { return field<List>(0x180); }
     List& accounts() { return field<List>(0x164); }
+    List& warehouses() { return field<List>(0x180); }
     List& scores() { return field<List>(0x19c); }
     List& staff() { return field<List>(0x1b8); }                        // of Henchman
     Ptr<Recipe>& contest_recipe() { return field<Ptr<Recipe>>(0x1d4); }
@@ -115,10 +115,10 @@ struct Company : Object {
     void collect_warehouses(List& to, int32_t supplier);
     int32_t usual_supplier();                                           // of most warehouses, -1: none
     double ingredient_price(City&, Supplier*);                          // factor
-    Advertising* advertising_of(int32_t restaurant);
-    Advertising* company_advertising();
-    Advertising* poster_on(Building*);
-    void stop_advertising(Advertising*, bool remove);
+    AdCampaign* advertising_of(int32_t restaurant);
+    AdCampaign* company_advertising();
+    AdCampaign* poster_on(Building*);
+    void stop_advertising(AdCampaign*, bool remove);
     void show_posters();
 
     // --- Recipes: company_recipes.cpp

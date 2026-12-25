@@ -66,11 +66,11 @@ std::vector<Step> questions() {
             ask(0x4e3510, c, {at(r->building().get())});
         }
         for (Company* other : companies()) ask(0x4e2e40, c, {at(other->headquarters().get())}, Result::Byte);
-        const auto houses = all<sim::Building>(game.city().buildings());
+        const auto houses = all<sim::Building>(game.played_city().buildings());
         for (size_t i = 0; i < houses.size(); i += 7) ask(0x4e3550, c, {at(houses[i])});
         for (sim::Building* b : houses) if (b->type() == sim::BuildingType::Poster) ask(0x4e3510, c, {at(b)});
-        for (int i = 0; i < sim::City::kSuppliers; ++i) ask(0x4e2410, c, {at(&game.city()), at(game.city().suppliers() + i)}, Result::Float);
-        ask(0x4e2410, c, {at(&game.city()), 0}, Result::Float);
+        for (int i = 0; i < sim::City::kSuppliers; ++i) ask(0x4e2410, c, {at(&game.played_city()), at(game.played_city().suppliers() + i)}, Result::Float);
+        ask(0x4e2410, c, {at(&game.played_city()), 0}, Result::Float);
         const auto pair = guest::alloc(8);
         ask(0x4e2a90, c, {pair, pair + 4}, Result::Nothing);
         ask(0x4e2b70, c, {});
@@ -128,7 +128,7 @@ TEST_P(SaveTest, HourOfACompany) {
                 constexpr int32_t kOverdrawn[] = {0, 22, 23, 34, 35, 47};
                 if (engine() % 2) { c->money() = -1000.0 * (engine() % 9000); c->hours_in_debt() = kOverdrawn[engine() % 6]; }
                 c->automatic() = uint16_t(engine() % 4 * 0x10);
-                for (Company* any : companies()) for (sim::Advertising* a : sim::items<sim::Advertising>(any->advertising())) {
+                for (Company* any : companies()) for (sim::AdCampaign* a : sim::items<sim::AdCampaign>(any->campaigns())) {
                     a->running() = engine() % 4 != 0;
                     a->ingredient() = int32_t(engine() % 20);
                     a->daily_cost() = int32_t(engine() % 30'000);
@@ -179,7 +179,7 @@ TEST_P(SaveTest, Actions) {
         std::vector<Step> steps;
         const auto prepare = [&] { busy_companies(3)(); more_recipes(); };
         const auto persons = all<sim::Person>(game.people());
-        const auto houses = all<sim::Building>(game.city().buildings());
+        const auto houses = all<sim::Building>(game.played_city().buildings());
         for (Company* c : companies()) {
             for (const guest::addr f : {0x4ddd20u, 0x4e1b80u, 0x4e28e0u, 0x4e2950u, 0x4e29b0u, 0x4e3b70u, 0x4e3c00u, 0x4e3f50u}) steps.push_back(does(f, c));
             steps.push_back(does(0x4e1bc0, c, {}, Result::Whole));
@@ -215,7 +215,7 @@ TEST_P(SaveTest, Actions) {
                 for (Restaurant* r : all<Restaurant>(c->restaurants())) steps.push_back(does(0x4e22c0, c, {at(r), at(w)}));
                 steps.push_back(does(0x4ddca0, c, {at(w)}));
             }
-            for (sim::Advertising* a : all<sim::Advertising>(c->advertising())) for (const uint32_t remove : {0u, 1u}) steps.push_back(does(0x4e3ab0, c, {at(a), remove}));
+            for (sim::AdCampaign* a : all<sim::AdCampaign>(c->campaigns())) for (const uint32_t remove : {0u, 1u}) steps.push_back(does(0x4e3ab0, c, {at(a), remove}));
         }
         compare_each(test, steps, prepare);
         // New staff goes to the headquarters.
@@ -223,7 +223,7 @@ TEST_P(SaveTest, Actions) {
             int32_t id = 0;
             sim::Person* const p = sim::from_address<sim::Person>(game.people().find(i, &id));
             if (!p || is_needed(p->role())) continue;
-            const auto with_headquarters = [=] { vary_companies(6); c->headquarters() = sim::game().city().buildings().at<sim::Building>(5); };
+            const auto with_headquarters = [=] { vary_companies(6); c->headquarters() = sim::game().played_city().buildings().at<sim::Building>(5); };
             for (const uint32_t kind : {0x17u, 0x1du, 0x1eu, 0x1fu}) test.compare({does(0x4e2080, c, {uint32_t(id), kind})}, with_headquarters);
             if (i == 0) test.expect_effect({does(0x4e2080, c, {uint32_t(id), 0x17})}, with_headquarters);
         }
@@ -246,7 +246,7 @@ TEST_P(SaveTest, Actions) {
                 std::memset(guest::ptr(guest::current()->stack_base), 0, here.at() - guest::current()->stack_base);
             };
             test.compare({does(deeper, c, {}, Result::Whole)}, suppliers);
-            for (uint32_t i = kAny; i != 5; ++i) test.compare({does(0x4e2570, c, {list, i}), does(0x4e2410, c, {at(&game.city()), i == kAny ? 0 : at(&game.city().suppliers()[i])}, Result::Float)}, suppliers);
+            for (uint32_t i = kAny; i != 5; ++i) test.compare({does(0x4e2570, c, {list, i}), does(0x4e2410, c, {at(&game.played_city()), i == kAny ? 0 : at(&game.played_city().suppliers()[i])}, Result::Float)}, suppliers);
             test.compare({does(0x4e1990, c)}, prepare);
         }
         for (const uint32_t seed : {4u, 5u}) for (Company* c : companies())
@@ -267,7 +267,7 @@ TEST_P(SaveTest, SavedCompany) {
                 // Rooms are read with the numbers that pictures had when the file was written. Here they are the present ones.
                 for (int i = 0; i < 2500; ++i) guest::ref<int16_t>(guest::ref<guest::addr>(0x57c5cc) + 0x2e4f4 + uint32_t(i) * 2) = int16_t(i);
                 if (seed) busy_companies(seed)();
-                if (seed == 2) { c->contest_recipe() = c->recipes().at<sim::Recipe>(0); c->headquarters() = sim::game().city().buildings().at<sim::Building>(5); }
+                if (seed == 2) { c->contest_recipe() = c->recipes().at<sim::Recipe>(0); c->headquarters() = sim::game().played_city().buildings().at<sim::Building>(5); }
             };
             test.compare({does(0x4e1540, c, {file.stream})}, prepare);
             if (version < 45) { // the writer always writes the counts that old files do not have
@@ -380,7 +380,7 @@ TEST_P(SaveTest, Influence) {
         std::vector<Step> steps;
         const MemoryFile file;
         std::vector<sim::Influence*> circles;
-        for (sim::Building* b : all<sim::Building>(sim::game().city().buildings())) if (sim::Influence* const i = b->influence().get()) circles.push_back(i);
+        for (sim::Building* b : all<sim::Building>(sim::game().played_city().buildings())) if (sim::Influence* const i = b->influence().get()) circles.push_back(i);
         ASSERT_FALSE(circles.empty());
         const auto vary = [&](uint32_t seed) {
             vary_companies(seed);

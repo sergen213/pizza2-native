@@ -1,4 +1,4 @@
-#include "sim/advertising.h"
+#include "sim/ad_campaign.h"
 #include "sim/influence.h"
 #include "sim/restaurant_internal.h"
 #include <cstdlib>
@@ -79,7 +79,7 @@ int Restaurant::price_rating(int type) {
 }
 int Restaurant::advertising_rating(int type, int32_t* exists) {
     Company& c = company_of(*this);
-    Advertising* const own = c.advertising_of(number());
+    AdCampaign* const own = c.advertising_of(number());
     *exists = own && own->running();
     return *exists ? clamp_percent(with_malus(*this, ports().campaign_rating(*own, company(), type))) : 0;
 }

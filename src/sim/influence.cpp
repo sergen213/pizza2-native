@@ -49,7 +49,7 @@ int32_t Influence::radius() {
         else if (game().missions().small_influence()) v = 120;
     }
     if (company() != -1) {
-        const int32_t attraction = std::max(100 - (100 - game().city().official_favour()[company()]) / 3, 0);
+        const int32_t attraction = std::max(100 - (100 - game().played_city().official_favour()[company()]) / 3, 0);
         const int32_t reduced = int32_t(int64_t(std::sqrt(attraction * 0.01) * v));
         v = reduced * (100 + 3 * game().company_or_none(company())->leader()->talent(Talent::Salesperson)) / 100;
     }

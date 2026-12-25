@@ -27,7 +27,7 @@ void next_slot(Clock& c, ClockPorts& ports) {
 
 // Fields in the order of the file. The order has nothing to do with their meaning.
 template <class Clock, class Visit> void visit_saved(Clock& c, Visit visit) {
-    visit(c.hour); visit(c.shown_step); visit(c.shown_quarter); visit(c.year); visit(c.days); visit(c.reserved);
+    visit(c.hour); visit(c.shown_step); visit(c.shown_quarter); visit(c.year); visit(c.days); visit(c.total_hours);
     visit(c.slot); visit(c.quarter); visit(c.step_ms); visit(c.step);
 }
 } // namespace
@@ -35,7 +35,7 @@ template <class Clock, class Visit> void visit_saved(Clock& c, Visit visit) {
 void Clock::reset(uint32_t start_year) {
     year = uint16_t(start_year);
     shown_step = hour = shown_quarter = quarter = slot = 0;
-    days = 0; reserved = 0; step = 0;
+    days = 0; total_hours = 0; step = 0;
 }
 void Clock::resume() { set(running, true); }
 void Clock::pause() { set(running, false); }

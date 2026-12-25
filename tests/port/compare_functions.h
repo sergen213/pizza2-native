@@ -67,7 +67,7 @@ public:
         native_.ignore_scratch(options);
         const GameStandsStill lock;
         const Comparison c = live::compare([&] { return play(false); }, [&] { return play(!against_itself); }, options);
-        EXPECT_TRUE(c) << c;
+        EXPECT_TRUE(c) << describe(steps[0]) << ": " << c;
         for (const Difference& d : c.differences)
             if (d.at >= results && d.at < results + 8 * steps.size()) ADD_FAILURE() << "result of step " << (d.at - results) / 8 << ": " << describe(steps[(d.at - results) / 8]);
         for (size_t i = 0; i < steps.size(); ++i) {
@@ -122,7 +122,9 @@ private:
         case 1: return guest::thiscall(s.function, s.self, {a[0]});
         case 2: return guest::thiscall(s.function, s.self, {a[0], a[1]});
         case 3: return guest::thiscall(s.function, s.self, {a[0], a[1], a[2]});
-        default: return guest::thiscall(s.function, s.self, {a[0], a[1], a[2], a[3]});
+        case 4: return guest::thiscall(s.function, s.self, {a[0], a[1], a[2], a[3]});
+        case 5: return guest::thiscall(s.function, s.self, {a[0], a[1], a[2], a[3], a[4]});
+        default: return guest::thiscall(s.function, s.self, {a[0], a[1], a[2], a[3], a[4], a[5]});
         }
     }
     const Installed& native_;

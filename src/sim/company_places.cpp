@@ -1,6 +1,6 @@
 #include <algorithm>
 #include <iterator>
-#include "sim/advertising.h"
+#include "sim/ad_campaign.h"
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/company.h"
@@ -17,17 +17,17 @@ namespace pc2::sim {
 // Every restaurant gets its own advertising, which does not run yet.
 int32_t Company::add_restaurant(Restaurant* r) {
     const int32_t id = restaurants().add(r);
-    auto* const a = static_cast<Advertising*>(host().allocate(Advertising::kBytes));
-    company_ports().create_advertising(a, Advertising::Kind::Restaurant);
+    auto* const a = static_cast<AdCampaign*>(host().allocate(AdCampaign::kBytes));
+    company_ports().create_advertising(a, AdCampaign::Kind::Restaurant);
     a->restaurant() = id;
-    advertising().add(a);
+    campaigns().add(a);
     return id;
 }
 void Company::remove_restaurant(Restaurant* r) {
     CompanyPorts& ports = company_ports();
     ports.send_everybody_out(r->building().get());
-    for (int32_t i = advertising().count - 1; i >= 0; --i)
-        if (Advertising* const a = advertising().at<Advertising>(i); a->restaurant() == r->number()) stop_advertising(a, true);
+    for (int32_t i = campaigns().count - 1; i >= 0; --i)
+        if (AdCampaign* const a = campaigns().at<AdCampaign>(i); a->restaurant() == r->number()) stop_advertising(a, true);
     restaurants().remove_item(address_of(r));
     for (Warehouse* w : items<Warehouse>(warehouses())) w->remove_customer(*r);
 }
@@ -40,7 +40,7 @@ int32_t Company::restaurants_in(int32_t city) {
 }
 int32_t Company::built_restaurants() {
     int32_t n = 0;
-    for (Restaurant* r : items<Restaurant>(restaurants())) n += r->is_built() != 0;
+    for (Restaurant* r : items<Restaurant>(restaurants())) n += r->bought() != 0;
     return n;
 }
 Restaurant* Company::restaurant_nearest_to(Building* b) {
@@ -99,23 +99,23 @@ double Company::ingredient_price(City& city, Supplier* supplier) {
     return result;
 }
 
-Advertising* Company::advertising_of(int32_t restaurant) {
-    for (Advertising* a : items<Advertising>(advertising())) if (a->kind() == Advertising::Kind::Restaurant && a->restaurant() == restaurant) return a;
+AdCampaign* Company::advertising_of(int32_t restaurant) {
+    for (AdCampaign* a : items<AdCampaign>(campaigns())) if (a->kind() == AdCampaign::Kind::Restaurant && a->restaurant() == restaurant) return a;
     return nullptr;
 }
-Advertising* Company::company_advertising() {
-    for (Advertising* a : items<Advertising>(advertising())) if (a->kind() == Advertising::Kind::Company) return a;
+AdCampaign* Company::company_advertising() {
+    for (AdCampaign* a : items<AdCampaign>(campaigns())) if (a->kind() == AdCampaign::Kind::Company) return a;
     return nullptr;
 }
-Advertising* Company::poster_on(Building* b) {
-    for (Advertising* a : items<Advertising>(advertising())) if (a->kind() == Advertising::Kind::Poster && a->place() == b->place()) return a;
+AdCampaign* Company::poster_on(Building* b) {
+    for (AdCampaign* a : items<AdCampaign>(campaigns())) if (a->kind() == AdCampaign::Kind::Poster && a->place() == b->place()) return a;
     return nullptr;
 }
-void Company::stop_advertising(Advertising* a, bool remove) {
+void Company::stop_advertising(AdCampaign* a, bool remove) {
     CompanyPorts& ports = company_ports();
     if (a->running()) {
-        City& city = game().city();
-        if (a->kind() == Advertising::Kind::Poster) {
+        City& city = game().played_city();
+        if (a->kind() == AdCampaign::Kind::Poster) {
             Building* const b = city.building_at(a->place());
             Influence* const i = b->influence().get();
             i->advertising() = 0;
@@ -124,17 +124,17 @@ void Company::stop_advertising(Advertising* a, bool remove) {
             city.set_owner(*b, -1);
             city.show_poster(false, *b, *this);
         }
-        if (a->kind() == Advertising::Kind::Restaurant) City::call_flyer_boy_home(*game().shown_restaurant());
+        if (a->kind() == AdCampaign::Kind::Restaurant) City::call_flyer_boy_home(*game().shown_restaurant());
         ports.set_running(a, false, number());
     }
-    if (!remove && a->kind() != Advertising::Kind::Poster) return;
-    advertising().remove_item(address_of(a));
+    if (!remove && a->kind() != AdCampaign::Kind::Poster) return;
+    campaigns().remove_item(address_of(a));
     ports.destroy(a);
 }
 void Company::show_posters() {
-    City& city = game().city();
-    for (Advertising* a : items<Advertising>(advertising())) {
-        if (!a->running() || a->kind() != Advertising::Kind::Poster) continue;
+    City& city = game().played_city();
+    for (AdCampaign* a : items<AdCampaign>(campaigns())) {
+        if (!a->running() || a->kind() != AdCampaign::Kind::Poster) continue;
         if (Building* const b = city.building_at(a->place())) city.show_poster(true, *b, *this);
     }
 }

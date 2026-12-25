@@ -2,7 +2,7 @@
 #include <cstring>
 #include <limits>
 #include <vector>
-#include "sim/advertising.h"
+#include "sim/ad_campaign.h"
 #include "sim/city.h"
 #include "sim/city_work_ports.h"
 #include "sim/company.h"
@@ -100,9 +100,9 @@ List* City::advertised_restaurants(int32_t group, int32_t x, int32_t y) {
         if (radius == -1 || distance_squared(map()->middle(*map()->cell(b->place())), {x, y}) >= limit_squared(radius)) continue;
         if (b->type() == BuildingType::Poster) {
             Company& c = *game().company_or_none(b->company());
-            Advertising* poster = nullptr;
-            for (Advertising* a : items<Advertising>(c.advertising()))
-                if (a->kind() == Advertising::Kind::Poster && a->place() == b->place()) { poster = a; break; }
+            AdCampaign* poster = nullptr;
+            for (AdCampaign* a : items<AdCampaign>(c.campaigns()))
+                if (a->kind() == AdCampaign::Kind::Poster && a->place() == b->place()) { poster = a; break; }
             if (!poster->running() || city_work_ports().attraction(*poster, c.number(), group) <= 50) continue;
             b = c.restaurants().at<Restaurant>(poster->restaurant())->building().get();
         }

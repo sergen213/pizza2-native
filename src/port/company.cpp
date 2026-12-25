@@ -36,24 +36,22 @@ constexpr uint32_t kAll = uint32_t(-1);
 
 struct Ports final : sim::CompanyPorts {
     sim::Game& game() { return sim::game(); }
-    addr computer_players() { return at(game().computer_players().get()); }
     addr missions() { return at(&game().missions()); }
-    addr tasks() { return at(game().player(0)->tasks().get()); }
 
     void destroy(void* o) override { if (o) thiscall(ref<addr>(ref<addr>(at(o))), at(o), {1}); }
     int save_version() override { return ref<int32_t>(kSaveVersion); }
     uint32_t start_year() override { return ref<uint32_t>(kStartYear); }
 
-    void create_advertising(sim::Advertising* a, sim::Advertising::Kind kind) override { on(0x50f630, a); on(0x50fb40, a, kind); }
-    void set_running(sim::Advertising* a, bool running, int32_t company) override { on(0x50fb70, a, running, company); }
-    int32_t effect_on_group(sim::Advertising* a, int32_t company, int32_t group) override { return int32_t(on(0x50f870, a, company, group)); }
+    void create_advertising(sim::AdCampaign* a, sim::AdCampaign::Kind kind) override { on(0x50f630, a); on(0x50fb40, a, kind); }
+    void set_running(sim::AdCampaign* a, bool running, int32_t company) override { on(0x50fb70, a, running, company); }
+    int32_t effect_on_group(sim::AdCampaign* a, int32_t company, int32_t group) override { return int32_t(on(0x50f870, a, company, group)); }
     void warn_of_bad_advertising() override {
         constexpr uint32_t kThisWarning = 2;
         if (on(0x48c000, &game(), kThisWarning)) return;
         on(0x48c040, &game(), show(ref<addr>(0x5825b8), ref<addr>(0x582860)), kThisWarning);
     }
-    void load(sim::Advertising* a, sim::Reader& in) override { on(0x50f690, a, stream_of(in)); }
-    void save(sim::Advertising* a, sim::Writer& out) override { on(0x50f6b0, a, stream_of(out)); }
+    void load(sim::AdCampaign* a, sim::Reader& in) override { on(0x50f690, a, stream_of(in)); }
+    void save(sim::AdCampaign* a, sim::Writer& out) override { on(0x50f6b0, a, stream_of(out)); }
 
     void forget_recipe(sim::Recipe* r) override { call(0x49f190, {at(r)}); }
 
@@ -68,21 +66,11 @@ struct Ports final : sim::CompanyPorts {
     void send_to_demand(sim::Person* p, Restaurant* r) override { on(0x50bf00, p, at(r)); }
     void send_everybody_out(sim::Building* b) override { on(0x48c220, &game(), at(b), 1, 0); }
 
-    void move_reserve_to_cash(Company* c) override { thiscall(0x5003e0, computer_players(), {at(c)}); }
-    void give_up(Company* c) override { thiscall(0x4fca30, computer_players(), {at(c)}); }
-    void invent_missing_recipe(int32_t player) override { thiscall(0x4fc290, computer_players(), {uint32_t(player)}); }
-    void choose_menu(int32_t player) override { thiscall(0x4fc3b0, computer_players(), {uint32_t(player)}); }
     void count_income_for_missions(int32_t amount) override {
         constexpr uint32_t kEarnMoney = 0x14, kEarnMoneyInTime = 0x17;
         for (const uint32_t kind : {kEarnMoney, kEarnMoneyInTime}) thiscall(0x503250, missions(), {kind, kAll});
         for (const uint32_t kind : {kEarnMoney, kEarnMoneyInTime}) thiscall(0x502f10, missions(), {kind, uint32_t(amount), kAll});
     }
-    void count_quarter_for_campaign() override { thiscall(0x4f5fc0, tasks()); }
-    void count_protection_for_campaign(int32_t amount) override {
-        constexpr int32_t kGoal = sim::Player::Tasks::kProtectionMoney;
-        thiscall(0x4f5f70, tasks(), {uint32_t(kGoal), uint32_t(game().player(0)->tasks()->progress(kGoal) + amount)});
-    }
-    void lose_campaign() override { call(0x4f6b50); }
     void end_own_game() override { thiscall(0x528190, ref<addr>(kMenu), {0xfffe797d, 0}); }
 
     void read_data_file(const char* name, const std::function<void(sim::Reader&)>& read) override {
@@ -118,7 +106,7 @@ struct Ports final : sim::CompanyPorts {
         addr name = 0;
         switch (t) {
         case Harass: name = 0x582bc4; break;
-        case SprayGraffiti: name = 0x582024; break;
+        case PlantBomb: name = 0x582024; break;
         case ReleaseRats: name = 0x58200c; break;
         case BlowUpHeadquarters: name = 0x582698; break;
         case Fight: name = 0x580e1c; break;

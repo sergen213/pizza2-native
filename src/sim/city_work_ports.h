@@ -3,7 +3,7 @@
 #include "sim/player.h"
 
 namespace pc2::sim {
-struct Advertising;
+struct AdCampaign;
 struct GameSettings;
 
 // What the daily life of a city needs from parts of the game that are not native yet. CityPorts is for its beginning.
@@ -14,7 +14,7 @@ public:
     virtual void leave_page_of(Building&) = 0;                              // if the player looks at the page of this building site
     virtual void refresh_small_map() = 0;
     // Advertising
-    virtual int32_t attraction(Advertising&, int32_t company, int32_t group) = 0;
+    virtual int32_t attraction(AdCampaign&, int32_t company, int32_t group) = 0;
     // Restaurants, warehouses and companies
     virtual int32_t open_restaurant(City&, Building&, Company&) = 0;        // returns its position
     virtual int32_t open_warehouse(City&, Building&, Company&) = 0;
@@ -42,6 +42,9 @@ public:
     virtual const char* supplier_name(int32_t index) = 0;                   // three for each grade
     virtual const char* event_name(int32_t event) = 0;
     virtual GameSettings& settings() = 0;
+    virtual const char* name_of(BuildingType) = 0;
+    virtual const char* word_for_store() = 0;                               // before the name of a warehouse
+    virtual const char* word_for_site() = 0;                                // where something is being built
     virtual Medal* new_medal() = 0;                                         // of this year
     virtual void announce_medal(MedalKind, Restaurant&) = 0;
     virtual void announce_contest_winner(Company&) = 0;

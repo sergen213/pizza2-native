@@ -14,6 +14,7 @@ struct Missions;
 struct Person;
 struct Player;
 struct Restaurant;
+struct Rivals;
 struct Warehouse;
 class Reader;
 class Writer;
@@ -21,7 +22,6 @@ constexpr int32_t kCompanies = 6, kIngredients = 86;
 
 // The running game.
 struct Game : Object {
-    static constexpr int32_t kOutOfBusiness = 0x18;                             // a state of a computer player
     enum View : int32_t { CityView = 1, RestaurantView = 4, ResultsView = 5 };  // only those that game rules look at
 
     List& cities() { return field<List>(0x04); }
@@ -29,7 +29,7 @@ struct Game : Object {
     List& people() { return field<List>(0x3c); }
     List& cars() { return field<List>(0x58); }
     List& furniture_types() { return field<List>(0x74); }
-    Ptr<Object>& computer_players() { return field<Ptr<Object>>(0x90); }
+    Ptr<Rivals>& rivals() { return field<Ptr<Rivals>>(0x90); }                  // the computer players
     Ptr<Object>& clock_object() { return field<Ptr<Object>>(0x94); }
     Clock& clock() { return *reinterpret_cast<Clock*>(field<Ptr<std::byte>>(0x94).get() + 4); } // behind a vtable
     Ptr<Restaurant>& shown_restaurant() { return field<Ptr<Restaurant>>(0x9c); }
@@ -40,14 +40,14 @@ struct Game : Object {
     Ptr<Person>& shown_person() { return field<Ptr<Person>>(0x21c); }
     Ptr<Furniture>& shown_furniture() { return field<Ptr<Furniture>>(0x220); }
     Ptr<Player>& player(int32_t number) { return field<Ptr<Player>>(0x224 + size_t(number) * 4); }
-    Lock& work_lock() { return *field<Ptr<Lock>>(0x23c); }                      // see lock()
+    Lock& rivals_lock() { return *field<Ptr<Lock>>(0x23c); }                    // for the three flags at 0x24c, see lock()
     Lock& figures_lock() { return *field<Ptr<Lock>>(0x240); }
     Lock& drawing_lock() { return *field<Ptr<Lock>>(0x244); }
     Lock& map_lock() { return *field<Ptr<Lock>>(0x248); }
-    // Who is at work at the moment, and who wants to begin (0x2d10): see lock().
-    int32_t& window_work() { return field<int32_t>(0x24c); }
-    int32_t& computer_player_work() { return field<int32_t>(0x250); }
-    int32_t& figure_work() { return field<int32_t>(0x254); }
+    // Who is changing the game at the moment; who wants to begin is at 0x2d10. See lock().
+    int32_t& windows_act() { return field<int32_t>(0x24c); }
+    int32_t& rivals_act() { return field<int32_t>(0x250); }                     // a computer player
+    int32_t& figures_act() { return field<int32_t>(0x254); }
     int32_t& loading() { return field<int32_t>(0x258); }                        // the views must not be touched
     int32_t& view() { return field<int32_t>(0x290); }
     int32_t& page(int32_t in_view) { return field<int32_t>(0x298 + size_t(in_view) * 4); }
@@ -60,26 +60,28 @@ struct Game : Object {
     Ptr<Object>& background() { return field<Ptr<Object>>(0x300); }              // picture around a room
     Object& news() { return field<Object>(0x304); }
     int32_t& ticks_of_slot() { return field<int32_t>(0x340); }                  // of the running three hours
+    int32_t& placed_column() { return field<int32_t>(0x348); }                  // where a piece of furniture would be put, -1: nowhere
+    int32_t& placed_row() { return field<int32_t>(0x34c); }
+    int32_t& can_be_placed() { return field<int32_t>(0x358); }
     int32_t* plane_origins() { return &field<int32_t>(0x36c); }                 // by company, see PlaneOrigin
     int32_t& ring_half(int32_t ring) { return field<int32_t>(0x388 + size_t(ring) * 0x140); } // places on half a ring of a pizza
     int32_t& view_height() { return field<int32_t>(0x2da0); }                   // of the city: 0 near, 2 far
 
     int32_t& paused() { return field<int32_t>(0x1508); }
-    int32_t& computer_players_wait() { return field<int32_t>(0x2d10); }
+    int32_t& rivals_wait() { return field<int32_t>(0x2d10); }
     int32_t& windows_wait() { return field<int32_t>(0x2d14); }
     int32_t& figures_wait() { return field<int32_t>(0x2d18); }
 
     Company* company_or_none(int32_t number) { return number < 0 || number >= kCompanies ? nullptr : company(number).get(); }
     int32_t three_hours() { return clock().hour / 3; }                          // 0..7
     City* city(int32_t id) { return cities().at<City>(id); }
-    City& city() { return *city(current_city()); }                              // the one that is played
     Person* person(int32_t id) { return people().at<Person>(id); }
+    City& played_city() { return *city(current_city()); }
     bool is_own(const Company* c) { return c == company(own_company()).get(); }
+    int32_t company_of(int32_t player);                                         // number, or -1
     int32_t own_player_company();                                               // number, or -1
     Missions& missions();                                                       // of the first player
-    int32_t& computer_player_state(int32_t player) { return computer_players()->field<int32_t>(0x12c + size_t(player) * 0x168); }
     int32_t quarter() { return clock().days; }                                  // since the start: a played day is a quarter
-    int32_t& hours_played() { return reinterpret_cast<int32_t&>(clock().reserved); }
 
     int32_t company_count();
     Player& player_of(Company&);

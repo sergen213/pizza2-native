@@ -76,7 +76,6 @@ struct Employee : Object {
 
 class EmployeePorts {
 public:
-    virtual void create_person(Person&, Role, int32_t city, int32_t sex, Restaurant*, Profession) = 0;
     virtual int32_t add_person(Person&) = 0;                            // returns the id
     virtual const NameTable& names() = 0;
     virtual const char* space() = 0;                                    // between first name and family name

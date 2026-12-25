@@ -14,6 +14,7 @@
 #include "sim/player.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
+#include "sim/rivals.h"
 #include "sim/sprite_library.h"
 
 // Saved games: docs/save-compatibility.md describes the files.
@@ -99,7 +100,7 @@ void Game::save(Writer& out) {
         if (company(i)) company(i)->save(out);
     }
     directory.companies = ports.position(out);
-    ports.save_computer_players(out);
+    rivals()->save(out);
     out.put(int32_t(bool(shown_restaurant())));
     if (shown_restaurant()) {
         out.put(shown_restaurant()->company());
@@ -175,7 +176,8 @@ bool Game::load(Reader& in, LoadStage& reached) {
     if (count > kMostPeople || count < 0) return false;
     if (!load_each(count, true, [&] {
         const int32_t id = in.get<int32_t>();
-        Person* const p = ports.load_person(in);
+        Person* const p = static_cast<Person*>(host().allocate(Person::kBytes));
+        p->create(in);
         people().add(address_of(p), id);
         p->id() = id;
     })) return false;
@@ -210,7 +212,7 @@ bool Game::load(Reader& in, LoadStage& reached) {
     })) return false;
 
     reached = LoadStage::ComputerPlayers;
-    ports.load_computer_players(in);
+    rivals()->load(in);
     if (in.get<int32_t>() == 1) {
         const int32_t owner = in.get<int32_t>(), number = in.get<int32_t>();
         shown_restaurant() = company_or_none(owner)->restaurants().at<Restaurant>(number);
@@ -238,11 +240,11 @@ bool Game::load(Reader& in, LoadStage& reached) {
     }
     if (!player(0)->tasks()->is_over()) ports.show_tasks();
     else ports.close_tasks();
-    ports.finish_computer_players();
+    rivals()->find_companies();
     ports.load_sounds();
     ports.show_labels();
     ports.redraw_small_map();
-    ports.finish_visitors(city());
+    ports.finish_visitors(played_city());
     return true;
 }
 

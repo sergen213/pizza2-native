@@ -1,5 +1,5 @@
 #include <algorithm>
-#include "sim/advertising.h"
+#include "sim/ad_campaign.h"
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/company.h"
@@ -51,8 +51,8 @@ void Company::save(Writer& out) {
     for (const Part p : kBody) out.write(&field<uint8_t>(p.offset), p.bytes);
     out.put(missions_achieved());
     out.put(missions_failed());
-    out.put(game().city().buildings().position_of(address_of(headquarters().get())));
-    save_list<Advertising>(out, advertising(), false, [&](Advertising* a) { ports.save(a, out); });
+    out.put(game().played_city().buildings().position_of(address_of(headquarters().get())));
+    save_list<AdCampaign>(out, campaigns(), false, [&](AdCampaign* a) { ports.save(a, out); });
     save_list<Recipe>(out, recipes(), true, [&](Recipe* r) { r->save(out, true); });
     out.put(int32_t(bool(contest_recipe())));
     if (contest_recipe()) contest_recipe()->save(out, true);
@@ -74,9 +74,9 @@ void Company::read(Reader& in) {
         in.read(&missions_failed(), 4);
     }
     const int32_t house = in.get<int32_t>();
-    headquarters() = house == -1 ? nullptr : game().city().buildings().at<Building>(house);
+    headquarters() = house == -1 ? nullptr : game().played_city().buildings().at<Building>(house);
 
-    read_list(in, advertising(), [&] { auto* const a = allocate<Advertising>(Advertising::kBytes); ports.load(a, in); return a; });
+    read_list(in, campaigns(), [&] { auto* const a = allocate<AdCampaign>(AdCampaign::kBytes); ports.load(a, in); return a; });
     const auto recipe = [&] {
         auto* const r = allocate<Recipe>(Recipe::kBytes);
         r->toppings().create(0);

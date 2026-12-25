@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include "sim/advertising.h"
+#include "sim/ad_campaign.h"
 #include "sim/person.h"
 #include "sim/account.h"
 #include "sim/stream.h"
@@ -29,12 +29,12 @@ public:
     virtual uint32_t start_year() = 0;
 
     // Advertising
-    virtual void create_advertising(Advertising*, Advertising::Kind) = 0;
-    virtual void set_running(Advertising*, bool, int32_t company) = 0;
-    virtual int32_t effect_on_group(Advertising*, int32_t company, int32_t group) = 0;
+    virtual void create_advertising(AdCampaign*, AdCampaign::Kind) = 0;
+    virtual void set_running(AdCampaign*, bool, int32_t company) = 0;
+    virtual int32_t effect_on_group(AdCampaign*, int32_t company, int32_t group) = 0;
     virtual void warn_of_bad_advertising() = 0;                                 // unless that message is open
-    virtual void load(Advertising*, Reader&) = 0;
-    virtual void save(Advertising*, Writer&) = 0;
+    virtual void load(AdCampaign*, Reader&) = 0;
+    virtual void save(AdCampaign*, Writer&) = 0;
 
     virtual void forget_recipe(Recipe*) = 0;                                    // in the pages that show it
 
@@ -50,15 +50,8 @@ public:
     virtual void send_to_demand(Person*, Restaurant*) = 0;
     virtual void send_everybody_out(Building*) = 0;
 
-    // Computer players, missions and campaign
-    virtual void move_reserve_to_cash(Company*) = 0;
-    virtual void give_up(Company*) = 0;
-    virtual void invent_missing_recipe(int32_t player) = 0;
-    virtual void choose_menu(int32_t player) = 0;
+    // Missions and the end of the game
     virtual void count_income_for_missions(int32_t amount) = 0;
-    virtual void count_quarter_for_campaign() = 0;
-    virtual void count_protection_for_campaign(int32_t amount) = 0;
-    virtual void lose_campaign() = 0;
     virtual void end_own_game() = 0;
 
     // Tables and files

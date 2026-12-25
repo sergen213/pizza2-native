@@ -12,14 +12,15 @@
 #include "sim/person.h"
 #include "sim/player.h"
 #include "sim/restaurant.h"
+#include "sim/rivals.h"
 
 namespace pc2::port {
 using namespace guest;
 namespace {
 constexpr addr kWindows = 0x57c5e0, kStatusWindow = 0x57c5f4, kSound = 0x57ba0c, kIsoEngine = 0x57c5cc, kProgramWindow = 0x57c5d0;
 constexpr addr kSaveVersion = 0x57c668, kSettings = 0x57bb20, kShownRecipe = 0x57cda0, kSprintf = 0x54dd83;
+constexpr uint32_t kThreadOfWindows = 0x830c;                          // in the windows
 constexpr uint32_t kMainWindow = 0x25c, kInfoWindow = 0x264, kMapWindow = 0x2dac, kNews = 0x304;      // in the game
-constexpr uint32_t kPlayersThread = 0x10, kPlayersPlan = 0x38, kWindowsThread = 0x830c;                 // in the computer players and the windows
 // The windows of the start and options menus, whose choices are part of a saved game.
 constexpr addr kSavePage[] = {0x499590, 0x498130, 0x49ad00, 0x49b490, 0x4b3ce0, 0x4aa700, 0x4ac400, 0x4b0d60, 0x4919d0, 0x492250, 0x4900c0, 0x4c0d60};
 constexpr addr kLoadPage[] = {0x499570, 0x498100, 0x49acd0, 0x49b460, 0x4b3ca0, 0x4aa6c0, 0x4ac3c0, 0x4b0d40, 0x4919b0, 0x492230, 0x4900a0, 0x4c0d40};
@@ -39,7 +40,6 @@ addr window(addr number) { return thiscall(0x528040, ref<addr>(kWindows), {numbe
 struct Ports final : sim::GamePorts {
     sim::Game& game() { return sim::game(); }
     addr game_at() { return at(&game()); }
-    addr players() { return at(game().computer_players().get()); }
 
     void send(uint32_t to, uint32_t message) { if (const addr w = game().field<addr>(to)) thiscall(0x5301c0, w, {message, 0x23, 0}); }
     void notify(Notice n) override {
@@ -58,12 +58,9 @@ struct Ports final : sim::GamePorts {
 
     Thread thread() override {
         const uint32_t me = sim::host().thread_id();
-        return me == ref<uint32_t>(players() + kPlayersThread) ? Thread::ComputerPlayers : me == ref<uint32_t>(ref<addr>(kWindows) + kWindowsThread) ? Thread::Windows : Thread::Figures;
+        return me == game().rivals()->thread() ? Thread::ComputerPlayers : me == ref<uint32_t>(ref<addr>(kWindows) + kThreadOfWindows) ? Thread::Windows : Thread::Figures;
     }
     void sleep(uint32_t ms) override { import(windows::Sleep, ms); }
-    bool computer_players_plan() override { return *ptr<volatile int32_t>(players() + kPlayersPlan) != 0; }
-    void stop_computer_players() override { thiscall(0x4f7020, players()); }
-    void wake_computer_players() override { thiscall(0x4f7080, players()); }
     void show_clock() override { thiscall(0x488a10, game_at(), {0}); }
     void restart_figures() override { thiscall(0x4ead50, ref<addr>(kIsoEngine)); }
 
@@ -71,7 +68,6 @@ struct Ports final : sim::GamePorts {
     void move_cars() override { thiscall(0x40bab0, game_at()); }
     void play_sounds_of(int32_t hour, int32_t minute) override { thiscall(0x548780, ref<addr>(kSound), {uint32_t(hour), uint32_t(minute)}); }
     void pass_hour(sim::Player& p, int32_t hour, int32_t quarter, int32_t year) override { thiscall(0x50efe0, at(&p), {uint32_t(hour), uint32_t(quarter), uint32_t(year)}); }
-    void computer_players_hour() override { thiscall(0x4fc560, players()); }
     bool is_away(sim::Person& p) override { return thiscall(0x50dbd0, at(&p)); }
     bool is_finished(sim::Person& p) override { return thiscall(0x50abc0, at(&p)); }
     void strike_off(sim::City& c, sim::Person& p) override { thiscall(0x4dd050, at(&c), {at(&p)}); }
@@ -110,13 +106,9 @@ struct Ports final : sim::GamePorts {
     void clear_news() override { thiscall(0x54ad80, game_at() + kNews); }
     void save(sim::Person& p, sim::Writer& w) override { thiscall(0x5053d0, at(&p), {stream_of(w)}); }
     void save(sim::Player& p, sim::Writer& w) override { thiscall(0x50ea90, at(&p), {stream_of(w)}); }
-    void save_computer_players(sim::Writer& w) override { thiscall(0x4f6e20, players(), {stream_of(w)}); }
     template <class T> T* construct(addr constructor, uint32_t bytes, sim::Reader& r) { return ptr<T>(thiscall(constructor, at(sim::host().allocate(bytes)), {stream_of(r)})); }
     sim::City* load_city(sim::Reader& r) override { return construct<sim::City>(0x4d4800, 0x1158, r); }
-    sim::Person* load_person(sim::Reader& r) override { return construct<sim::Person>(0x5049a0, sim::Person::kBytes, r); }
     sim::Player* load_player(sim::Reader& r) override { return construct<sim::Player>(0x50e8e0, 0xb0, r); }
-    void load_computer_players(sim::Reader& r) override { thiscall(0x4f6dd0, players(), {stream_of(r)}); }
-    void finish_computer_players() override { thiscall(0x4f6fb0, players()); }
     void finish_visitors(sim::City& c) override { thiscall(0x4dd090, at(&c)); }
     void show_labels() override { thiscall(0x48cb30, game_at()); }
     bool clear_labels() override {

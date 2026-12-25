@@ -121,7 +121,7 @@ bool Restaurant::repair(Furniture& f) {
 void Restaurant::sell(Furniture* f) {
     if (Cell& cell = *map()->cell(f->tile()); cell.state) {
         f->redraw(*map());
-        map_ports().clear_marks(cell);
+        clear_marks(cell);
         remove_sprite(*map(), cell);
     }
     remove_furniture(f);
@@ -164,7 +164,7 @@ void Restaurant::clear_room(int keep_money) {
         m.unblock(*cells);
         delete_list(cells);
         Cell& cell = *m.cell(f->tile());
-        map_ports().clear_marks(cell);
+        clear_marks(cell);
         remove_sprite(m, cell);
         remove_furniture(f);
         value = float(double(ports().furniture_value(*f, p)) + value);
@@ -184,7 +184,7 @@ void Restaurant::drop_litter() {
     if (!is_open(0)) return;
     int32_t type;
     FurnitureType* const t = ports().furniture_type(FurnitureKind::Litter, kNoStyle, 3, type);
-    Node* const where = ports().random_node(*map());
+    Node* const where = map()->random_floor(true, false, false);
     if (!where) return;
     Furniture& f = *new_furniture(type, int(random().in_range(0, 7)));
     Cell& cell = *map()->cell_at(where->x, where->y, Map::From::Map);

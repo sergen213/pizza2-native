@@ -1,0 +1,144 @@
+#pragma once
+#include <span>
+#include "sim/gui_element.h"
+#include "sim/gui_list.h"
+
+namespace pc2::sim::gui {
+// Elements of a window that depend on each other.
+struct Group {
+    enum class Kind : int32_t {
+        OneDown = 0,                                        // of these buttons one is always down, and locked while it is
+        OneDownOrNone = 1,
+        OneVisible = 2,
+        InOrder = 3                                         // the tabulator goes from one input field to the next
+    };
+    Kind kind;
+    NumberList ids;
+};
+static_assert(sizeof(Group) == 0x18);
+struct Hotkey { int32_t id, key; };                         // the key clicks the element
+
+struct Window {
+    static constexpr int32_t kNoElement = -1;               // as id in a message about the window itself
+    static constexpr Colour kNoColour = 0xff000000;
+    struct Entry { Ptr<Element> element; int32_t id; };
+    enum Border { TopLeft, Top, TopRight, Right, BottomRight, Bottom, BottomLeft, Left, BorderParts };
+
+    uint32_t vtable;
+    int32_t number;
+    Rect area;                                              // on the screen
+    Rect inside;                                            // without the border; elements are placed relative to it
+    Rect wanted;
+    Rect changed;                                           // has to be drawn again; left = kNoWhere: nothing
+    uint32_t handler;                                       // of original code: (window, id, note, value)
+    int32_t shown;
+    Ptr<Sprite> composed;                                   // background with border, made at the beginning
+    PictureRef background;                                  // without a name: the sprite belongs to the window
+    PictureRef reserved_98;
+    Ptr<Context> context;                                   // draws on composed
+    int32_t changed_all;
+    int32_t is_filled;
+    Ptr<Entry> by_id;                                       // sorted
+    Ptr<Entry> in_order;                                    // of drawing; the mouse goes the other way
+    int32_t count, room;
+    Ptr<char> file;                                         // of the background
+    Colour colours[4];                                      // of a background without a picture: at the corners, or only the first
+    int32_t colour_count;
+    int32_t reserved_110;
+    Ptr<Sprite> border[BorderParts];                        // belong to the menu system
+    Ptr<MenuSystem> menu;
+    Ptr<Image> image;                                       // background that fills the screen, or a copy of what lies behind the window
+    int32_t reserved_13c[3];
+    NumberList groups;                                      // of Group*
+    uint32_t reserved_15c[7];                               // a background of tiles that the game does not use
+    uint8_t reserved_178[0x104];
+    uint32_t reserved_27c[4];
+    uint32_t end_function, end_argument;                    // of original code: called when the window ends
+    uint32_t reserved_294, reserved_298;
+    int32_t has_timer, timer_ms, timer_left;                // Note::Timer again and again
+    NumberList hotkeys;                                     // of Hotkey*
+    int32_t reserved_2bc;
+    int32_t image_is_copy;                                  // of what lies behind the window
+    int32_t reserved_2c4;
+
+    // Creation
+    void create_plain(MenuSystem&, Context&, const Rect& place, uint32_t handler);  // right and bottom of place: the size
+    void create_box(MenuSystem&, Context&, const Rect& place, uint32_t handler, std::span<const Ptr<Sprite>, BorderParts>, std::span<const Colour, 4>); // place without the border
+    void create_with_sprite(MenuSystem&, Context&, const char* file, int32_t x, int32_t y, uint32_t handler);
+    void create_with_image(MenuSystem&, Context&, const char* file, uint32_t handler);
+    void destroy();
+
+    // Elements. An id that exists already is not checked.
+    bool add_button(int32_t id, int32_t x, int32_t y, const char* file, bool has_fourth_picture, bool is_down);
+    bool add_text_button(int32_t id, int32_t x, int32_t y, const char* font, const char* text, bool toggles, const char* file);
+    bool add_text(int32_t id, int32_t x, int32_t y, const char* font, const char* text);
+    bool add_input(int32_t id, int32_t x, int32_t y, const char* font, const char* text, int32_t width);
+    bool add_slider(int32_t id, int32_t x, int32_t y, int32_t length, const char* file, int32_t style, bool vertical);
+    bool add_sprite(int32_t id, int32_t x, int32_t y, Sprite*, bool owned);
+    bool add_picture(int32_t id, int32_t x, int32_t y, const char* file);
+    bool add_animation(int32_t id, int32_t x, int32_t y, AnimationSet&);            // belongs to someone else
+    bool add_animation(int32_t id, int32_t x, int32_t y, const char* file);
+    bool add_film(int32_t id, int32_t x, int32_t y, const char* file, bool doubled);
+    Canvas* add_canvas(int32_t id, int32_t x, int32_t y, int32_t width, int32_t height);
+    void add(Element*, int32_t id);
+    int32_t remove(int32_t id);                             // returns the position in the order of drawing; -1: no such element
+
+    int32_t position_of(int32_t id) const;                  // in by_id; -1: none
+    Element* find(int32_t id) const;
+    Element* find_or_report(int32_t id) const;
+    Element* at(int32_t position, int32_t& id) const;       // in the order of drawing
+    void put_at(int32_t id, int32_t position);              // in the order of drawing
+    uint32_t tell(int32_t id, Kind, Message, int32_t value = 0, uint32_t data = 0); // Kind{}: any kind
+    void set_picture(int32_t id, const char* file);
+
+    bool move(int32_t id, int32_t x, int32_t y);
+    bool centre(int32_t id, int32_t y);
+    bool position(int32_t id, int32_t& x, int32_t& y) const;
+    bool area_of(int32_t id, Rect&) const;
+    bool size_of(int32_t id, int32_t& width, int32_t& height) const;
+    bool lock(int32_t id, bool);
+    bool show(int32_t id, bool);
+    bool hide_now(int32_t id);                              // and draws the whole window again
+    int32_t is_visible(int32_t id) const;
+    void set_feels_mouse(int32_t id, int32_t);
+    void set_hint(int32_t id, const char* text);
+    void clear_hint(int32_t id);
+    void set_help(int32_t id, int32_t reports_hover, const char* text);
+
+    // Groups and keys
+    int32_t add_group(Group::Kind, std::span<const int32_t> ids);                   // up to a -1; returns the number, or -1 without ids
+    bool remove_group(int32_t number);
+    void remove_groups();
+    void pressed(int32_t id);                               // brings the element's group in order
+    void add_hotkey(int32_t id, int32_t key);
+    bool press_hotkey(int32_t key);
+
+    // The mouse, in the coordinates of the screen
+    bool contains(const Point&) const;
+    bool is_on(const Point&, Element*) const;               // and nothing else lies on it there
+    bool is_on_for_hint(const Point&, Element*) const;
+    Element* element_at(const Point&, bool& on_window) const;
+    Element* nearest_slider(const Point&, int32_t& distance) const; // that can be moved with the wheel
+    void to_outside(Point& p) const { p.x += inside.left; p.y += inside.top; }
+    void to_inside(Point& p) const { p.x -= inside.left; p.y -= inside.top; }
+
+    void draw(Context&);
+    void redraw(const Rect&, bool from_inside);             // this part, later
+    Rect changed_area() const;
+    void forget_copy();                                     // of what lies behind the window
+    void set_shown(int32_t);
+    void tick(uint32_t ms);
+    void notify(int32_t id, Note, uint32_t value = 0);
+private:
+    void begin(MenuSystem&, Context&, uint32_t handler);
+    void finish(int32_t x, int32_t y, int32_t width, int32_t height);
+    void compose();
+    void fill_with_colours();
+    void draw_background(Context&, const Rect&);
+    void set_up_group(Group&);
+    void set_in_group(Group&, int32_t id);
+    template <class E, class... A> E* make(int32_t id, A&&...);
+};
+static_assert(sizeof(Window) == 0x2c8);
+void delete_window(Window*);
+} // namespace pc2::sim::gui

@@ -11,6 +11,7 @@
 #include "sim/player.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
+#include "sim/rivals.h"
 #include "sim/score.h"
 #include "sim/warehouse.h"
 
@@ -31,12 +32,12 @@ template <class Visit> void each_rival_restaurant(Company& self, Visit visit) {
 
 void rate_buildings(Company& c, Score::Buildings& b, Score::Points& points) {
     constexpr int32_t kBuilt = 1500, kLeased = 600;
-    City& city = game().city();
+    City& city = game().played_city();
     b = {};
     points[0] = points[1] = 0;
     for (Restaurant* r : items<Restaurant>(c.restaurants())) {
-        ++(r->is_built() ? b.restaurants_built : b.restaurants_leased);
-        points[0] += (r->size() + 1) * (r->is_built() ? kBuilt : kLeased);
+        ++(r->bought() ? b.restaurants_built : b.restaurants_leased);
+        points[0] += (r->size() + 1) * (r->bought() ? kBuilt : kLeased);
     }
     for (Warehouse* w : items<Warehouse>(c.warehouses())) {
         ++(w->is_built() ? b.warehouses_built : b.warehouses_leased);
@@ -60,7 +61,7 @@ void rate_buildings(Company& c, Score::Buildings& b, Score::Points& points) {
 
 void rate_missions(Company& c, Score::Missions& m, Score::Points& points) {
     Player& player = *c.leader();
-    City& city = game().city();
+    City& city = game().played_city();
     m = {};
     for (int i = 0; i < 6; ++i) m.rating_improvements += player.learned_talents()[i];
     m.medals = player.medals().count;
@@ -210,7 +211,7 @@ int32_t sum(const Score::Points& p) { return p[0] + p[1] + p[2] + p[3]; }
 
 void Company::add_score() {
     auto* const s = static_cast<Score*>(host().allocate(sizeof(Score)));
-    if (game().computer_player_state(player()) == Game::kOutOfBusiness) std::memset(s, 0, sizeof *s);
+    if (game().rivals()->rival(player()).state() == Plan::CloseDown) std::memset(s, 0, sizeof *s);
     else {
         rate_buildings(*this, s->buildings, s->building_points);
         rate_missions(*this, s->missions, s->mission_points);

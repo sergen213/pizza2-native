@@ -5,6 +5,7 @@
 #include <span>
 #include "sim/animation.h"
 #include "sim/map_ports.h"
+#include "sim/rivals.h"
 #include "sim/sprite_library.h"
 
 using namespace pc2;
@@ -27,7 +28,7 @@ void change_people(std::mt19937& engine) {
         if (engine() % 3 == 0 && p->hired_by() == -1) p->state() = engine() % 2 ? sim::State::Vanishing : sim::State::Outside2;
     }
     // Percent here: the original collects the companies in an array on its stack, more often the lower this is, and does not check its end.
-    for (Company* c : companies()) sim::game().city().official_favour()[c->number()] = int32_t(engine() % 101);
+    for (Company* c : companies()) sim::game().played_city().official_favour()[c->number()] = int32_t(engine() % 101);
     sim::game().missions().expected_visitors() = int32_t(engine() % 4);
     if (engine() % 2) sim::game().shown_person() = people.at<sim::Person>(int32_t(engine() % uint32_t(people.count)));
 }
@@ -117,7 +118,7 @@ TEST_P(GameTest, StepsAndPauses) {
         test.expect_effect({pause}, [] { sim::game().paused() = 0; });
         test.expect_effect({resume}, [] { sim::game().paused() = 1; });
         // The computer players' own thread pauses without waiting for itself.
-        test.compare({pause, resume}, [] { sim::game().paused() = 0; sim::game().computer_players()->field<uint32_t>(0x10) = sim::host().thread_id(); });
+        test.compare({pause, resume}, [] { sim::game().paused() = 0; sim::game().rivals()->thread() = sim::host().thread_id(); });
     });
 }
 
@@ -129,8 +130,8 @@ TEST_F(CompanyCompare, Lock) {
         static const guest::addr nap = guest::make_thunk("nap", [](guest::Call&) {
             sim::Game& g = sim::game();
             if (++guest::ref<int32_t>(naps) % 3 == 0) {
-                g.window_work() = g.computer_player_work() = g.figure_work() = 0;
-                g.computer_players()->field<int32_t>(0x38) = 0;
+                g.windows_act() = g.rivals_act() = g.figures_act() = 0;
+                g.rivals()->is_thinking() = 0;
             } else if (guest::ref<int32_t>(naps) % 3 == 2) g.windows_wait() = !g.windows_wait();
         }, 4);
         sim::Game& game = sim::game();
@@ -144,11 +145,11 @@ TEST_F(CompanyCompare, Lock) {
                 sim::Game& g = sim::game();
                 guest::ref<guest::addr>(0x55c08c) = nap;
                 const uint32_t me = sim::host().thread_id();
-                g.computer_players()->field<uint32_t>(0x10) = thread == 0 ? me : 0;
+                g.rivals()->thread() = thread == 0 ? me : 0;
                 guest::ref<uint32_t>(guest::ref<guest::addr>(0x57c5e0) + 0x830c) = thread == 1 ? me : 0;
-                g.window_work() = works & 1; g.computer_player_work() = works >> 1 & 1; g.figure_work() = works >> 2 & 1;
-                g.computer_players()->field<int32_t>(0x38) = works >> 3 & 1;
-                g.computer_players_wait() = waits & 1; g.windows_wait() = waits >> 1 & 1; g.figures_wait() = waits >> 2 & 1;
+                g.windows_act() = works & 1; g.rivals_act() = works >> 1 & 1; g.figures_act() = works >> 2 & 1;
+                g.rivals()->is_thinking() = works >> 3 & 1;
+                g.rivals_wait() = waits & 1; g.windows_wait() = waits >> 1 & 1; g.figures_wait() = waits >> 2 & 1;
                 g.loading() = 1;
             });
         }

@@ -13,7 +13,7 @@ enum class FurnitureKind : uint8_t { None = 0, Chair = 1, Table = 2, Extra = 3, 
 constexpr int kStyles = 4, kNoStyle = 4;            // furniture styles 0..3
 
 struct FurnitureType : Object {
-    enum Group : uint8_t { Decoration = 3, Heater = 6 };
+    enum Group : uint8_t { Chair = 1, Table = 2, Decoration = 3, Centrepiece = 4, Oven = 5, Heater = 6, Partition = 7 };
     static constexpr uint32_t kBytes = 0xe8, kRecord = 0x08;            // where the copy of a record of the table begins
     static constexpr int kVariants = 8, kDirections = 6, kSprites = 2500;
     static constexpr int32_t kEnd = 12;                     // kind of the record behind the last one
@@ -24,7 +24,7 @@ struct FurnitureType : Object {
     uint8_t& grade() { return field<uint8_t>(0x14); }
     char* name() { return &field<char>(0x18); }
     int32_t& width() { return field<int32_t>(0x68); }       // in cells
-    int32_t& height() { return field<int32_t>(0x6c); }
+    int32_t& depth() { return field<int32_t>(0x6c); }
     double& oven_size() { return field<double>(0x70); }     // the price of all furniture grows with it, too
     int16_t* tiles(int32_t variant) { return &field<int16_t>(size_t(0x78 + variant * 12)); } // [6]: a sprite for every direction it can face
     int32_t direction_of(int32_t sprite, int32_t variant);  // -1 = none has this sprite
@@ -32,7 +32,7 @@ struct FurnitureType : Object {
 
     // furniture_types.cpp
     double price(Player* buyer);                            // whole money
-    void get_size(int32_t& wide, int32_t& high) { wide = width(); high = height(); }
+    void get_size(int32_t& wide, int32_t& high) { wide = width(); high = depth(); }
     int32_t variants();
     int32_t directions(int32_t variant);
 };

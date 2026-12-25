@@ -4,7 +4,7 @@
 #include "port/company.h"
 #include "port/port.h"
 #include <random>
-#include "sim/advertising.h"
+#include "sim/ad_campaign.h"
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/company.h"
@@ -48,7 +48,7 @@ inline bool is_needed(sim::Role r) { return r == sim::Role::Mayor || r == sim::R
 inline void employ_people() {
     using sim::Role; using sim::Job;
     constexpr Role kKinds[] = {Role::Guard, Role::Thug, Role::Gangster, Role::Courier};
-    constexpr Job kTasks[] = {Job::None, Job::Harass, Job::SprayGraffiti, Job::ReleaseRats, Job::BlowUpHeadquarters, Job::Fight, Job::ReleaseCockroaches, Job::ReleaseWoodworms, Job::PlantStinkBomb,
+    constexpr Job kTasks[] = {Job::None, Job::Harass, Job::PlantBomb, Job::ReleaseRats, Job::BlowUpHeadquarters, Job::Fight, Job::ReleaseCockroaches, Job::ReleaseWoodworms, Job::PlantStinkBomb,
                                Job::Abduct, Job::SmashFurniture, Job::FrightenGuests, Job::PlantFireBomb, Job::Protect, Job::DemandProtectionMoney, Job::CollectProtectionMoney, Job::BlowUpWarehouse};
     std::mt19937 engine(5);
     const auto dice = [&](size_t n) { return size_t(engine()) % n; };
@@ -85,7 +85,7 @@ inline void employ_people() {
 }
 // The saved games are young: guests, sales, headquarters and posters are invented here.
 inline void invent_past(std::mt19937& engine) {
-    sim::City& city = sim::game().city();
+    sim::City& city = sim::game().played_city();
     const auto number = [&](int32_t low, int32_t high) { return low + int32_t(engine() % uint32_t(high - low + 1)); };
     const auto fill = [&](Restaurant* r, uint32_t from, uint32_t to, bool money) {
         for (uint32_t a = from; a < to; a += 4) money ? void(r->field<float>(a) = float(number(0, 90'000)) / 7) : void(r->field<int32_t>(a) = number(0, 900));
@@ -102,7 +102,7 @@ inline void invent_past(std::mt19937& engine) {
     for (Company* c : companies()) {
         fill_accounts(c->accounts());
         for (Restaurant* r : sim::items<Restaurant>(c->restaurants())) {
-            r->is_built() = uint8_t(number(0, 1));
+            r->bought() = uint8_t(number(0, 1));
             fill_accounts(r->accounts());
             fill(r, 0x44, 0x2cc, false);                // guests by group and time, today and yesterday
             fill(r, 0x2cc, 0x554, true);                // sales
@@ -116,14 +116,14 @@ inline void invent_past(std::mt19937& engine) {
         if (number(0, 3)) c->headquarters() = city.buildings().at<sim::Building>(number(0, city.buildings().count - 1));
         for (sim::Building* wall : walls) {
             if (number(0, 5) || !c->restaurants().count) continue;
-            auto* const a = guest::ptr<sim::Advertising>(guest::alloc(sim::Advertising::kBytes));
+            auto* const a = guest::ptr<sim::AdCampaign>(guest::alloc(sim::AdCampaign::kBytes));
             a->vtable() = 0x55c688;
             a->running() = number(0, 1);
-            a->kind() = sim::Advertising::Kind::Poster;
+            a->kind() = sim::AdCampaign::Kind::Poster;
             a->restaurant() = c->restaurants().at<Restaurant>(0)->number();
             a->daily_cost() = number(0, 900);
             a->place() = wall->place();
-            c->advertising().add(a);
+            c->campaigns().add(a);
         }
     }
 }
@@ -132,7 +132,7 @@ inline void vary_companies(uint32_t seed) {
     std::mt19937 engine(seed);
     invent_past(engine);
     const auto number = [&](int low, int high) { return low + int32_t(engine() % uint32_t(high - low + 1)); };
-    sim::City& city = sim::game().city();
+    sim::City& city = sim::game().played_city();
     for (Company* c : companies()) {
         for (int32_t* v : {&c->contests_won(), &c->contests_started(), &c->annoyances(), &c->attacks(), &c->bombs_set(), &c->shots(), &c->bombs_suffered(), &c->missions_achieved(), &c->missions_failed()})
             *v = number(0, 5);

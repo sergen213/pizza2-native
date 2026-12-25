@@ -25,9 +25,6 @@ public:
     // Threads and time
     virtual Thread thread() = 0;                                // the calling one
     virtual void sleep(uint32_t ms) = 0;
-    virtual bool computer_players_plan() = 0;                   // a round of them has not ended yet
-    virtual void stop_computer_players() = 0;
-    virtual void wake_computer_players() = 0;
     virtual void show_clock() = 0;
     virtual void restart_figures() = 0;                         // the time of the pause does not count
 
@@ -36,7 +33,6 @@ public:
     virtual void move_cars() = 0;                               // those that stand still
     virtual void play_sounds_of(int32_t hour, int32_t minute) = 0;
     virtual void pass_hour(Player&, int32_t hour, int32_t quarter, int32_t year) = 0;
-    virtual void computer_players_hour() = 0;
     virtual bool is_away(Person&) = 0;                          // for example in prison
     virtual bool is_finished(Person&) = 0;                      // can be deleted; he leaves his house then
     virtual void strike_off(City&, Person&) = 0;                // from the lists of all houses
@@ -69,12 +65,8 @@ public:
     virtual void clear_news() = 0;
     virtual void save(Person&, Writer&) = 0;
     virtual void save(Player&, Writer&) = 0;
-    virtual void save_computer_players(Writer&) = 0;
     virtual City* load_city(Reader&) = 0;
-    virtual Person* load_person(Reader&) = 0;
     virtual Player* load_player(Reader&) = 0;
-    virtual void load_computer_players(Reader&) = 0;
-    virtual void finish_computer_players() = 0;                 // after everything else is loaded
     virtual void finish_visitors(City&) = 0;
     virtual void show_labels() = 0;                             // of the houses
     virtual bool clear_labels() = 0;                            // false: the window of the map has no map

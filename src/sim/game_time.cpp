@@ -11,6 +11,7 @@
 #include "sim/player.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
+#include "sim/rivals.h"
 
 namespace pc2::sim {
 namespace {
@@ -23,9 +24,9 @@ void set(int32_t& flag, int32_t value) { std::atomic_ref(flag).store(value); }
 void Game::lock(bool also_planning) {
     GamePorts& ports = game_ports();
     const auto let_others_in = [&] {
-        work_lock().leave();
+        rivals_lock().leave();
         ports.sleep(kNapMs);
-        work_lock().enter();
+        rivals_lock().enter();
     };
     // Waits for somebody's work, unless he waits for this lock himself.
     const auto wait_for = [&](int32_t& work, int32_t& waits) {
@@ -34,33 +35,33 @@ void Game::lock(bool also_planning) {
             if (seen(waits)) break;
         }
     };
-    const auto players_work = [&] { return seen(computer_player_work()) || (also_planning && ports.computer_players_plan()); };
+    const auto players_work = [&] { return seen(rivals_act()) || (also_planning && seen(rivals()->is_thinking())); };
     switch (ports.thread()) {
     case GamePorts::Thread::ComputerPlayers:
-        set(computer_players_wait(), 1);
-        work_lock().enter();
-        wait_for(window_work(), windows_wait());
-        wait_for(figure_work(), figures_wait());
-        set(computer_players_wait(), 0);
+        set(rivals_wait(), 1);
+        rivals_lock().enter();
+        wait_for(windows_act(), windows_wait());
+        wait_for(figures_act(), figures_wait());
+        set(rivals_wait(), 0);
         break;
     case GamePorts::Thread::Windows:
         set(windows_wait(), 1);
-        work_lock().enter();
-        wait_for(figure_work(), figures_wait());
-        while (players_work()) seen(computer_players_wait()) ? let_others_in() : std::this_thread::yield();
+        rivals_lock().enter();
+        wait_for(figures_act(), figures_wait());
+        while (players_work()) seen(rivals_wait()) ? let_others_in() : std::this_thread::yield();
         set(windows_wait(), 0);
         break;
     case GamePorts::Thread::Figures:
         set(figures_wait(), 1);
-        work_lock().enter();
-        while (players_work() || seen(window_work())) seen(computer_players_wait()) || seen(windows_wait()) ? let_others_in() : std::this_thread::yield();
+        rivals_lock().enter();
+        while (players_work() || seen(windows_act())) seen(rivals_wait()) || seen(windows_wait()) ? let_others_in() : std::this_thread::yield();
         set(figures_wait(), 0);
         break;
     }
 }
 void Game::unlock() {
     loading() = 0;
-    work_lock().leave();
+    rivals_lock().leave();
 }
 
 void Game::pause() {
@@ -68,7 +69,7 @@ void Game::pause() {
     paused() = 1;
     if (ports.thread() != GamePorts::Thread::ComputerPlayers) {
         set(windows_wait(), 1);
-        if (computer_players()) ports.stop_computer_players();
+        if (rivals()) rivals()->stop_thinking();
         set(windows_wait(), 0);
     }
     if (clock_object()) clock().pause();
@@ -77,7 +78,7 @@ void Game::pause() {
 void Game::resume() {
     if (!paused()) return;
     GamePorts& ports = game_ports();
-    if (ports.thread() != GamePorts::Thread::ComputerPlayers && computer_players()) ports.wake_computer_players();
+    if (ports.thread() != GamePorts::Thread::ComputerPlayers && rivals()) rivals()->go_on_thinking();
     if (clock_object()) clock().resume();
     ports.restart_figures();
     paused() = 0;
@@ -90,8 +91,8 @@ void Game::step(int32_t& phase) {
     if (paused()) return;
     GamePorts& ports = game_ports();
     {
-        const Locked l(work_lock());
-        figure_work() = 1;
+        const Locked l(rivals_lock());
+        figures_act() = 1;
     }
     {
         const Locked l(figures_lock());
@@ -100,7 +101,7 @@ void Game::step(int32_t& phase) {
         if (phase == 0) ports.move_cars();
         ports.play_sounds_of(clock().hour, clock().shown_step * 5);
     }
-    figure_work() = 0;
+    figures_act() = 0;
     phase = phase + 1 < kPhases ? phase + 1 : 0;
 }
 
@@ -108,7 +109,7 @@ void Game::end_hour() {
     GamePorts& ports = game_ports();
     const int32_t hour = clock().hour, quarter = clock().shown_quarter, year = clock().year;
     lock(false);
-    ++hours_played();
+    ++clock().total_hours;
     for (int32_t i = 0, n = staff().count; i < n; ++i) if (Employee* const e = staff().at<Employee>(i)) e->pass_hour();
     for (int32_t i = 0, n = cities().count; i < n; ++i) if (City* const c = cities().at<City>(i)) c->work_hour(hour);
     for (int32_t i = 0; i < kCompanies; ++i) if (player(i)) ports.pass_hour(*player(i), hour, quarter, year);
@@ -120,7 +121,7 @@ void Game::end_hour() {
             staff().remove_item(address_of(e));
             ports.destroy(e);
         }
-        ports.strike_off(city(), *p);
+        ports.strike_off(played_city(), *p);
         people().remove_item(address_of(p));
         p->id() = -1;
         if (shown_person().get() == p) {
@@ -130,7 +131,7 @@ void Game::end_hour() {
         }
         ports.destroy(p);
     }
-    ports.computer_players_hour();
+    rivals()->remove_unused_recipes();
     if (hour == 0) end_day(quarter == 0);
     ports.notify(GamePorts::Notice::HourPassed);
     if (hour % 3 == 0) ticks_of_slot() = 0;

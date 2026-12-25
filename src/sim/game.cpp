@@ -18,6 +18,7 @@ GamePorts& game_ports() { return *g_ports; }
 void set_game_ports(GamePorts& p) { g_ports = &p; }
 Game& game() { return **g_slot; }
 void set_game_slot(const Ptr<Game>* slot) { g_slot = slot; }
+int32_t Game::company_of(int32_t number) { Player* const p = player(number).get(); return p ? p->company() : -1; }
 bool has_game() { return bool(*g_slot); }
 
 int32_t Game::own_player_company() {

@@ -153,7 +153,7 @@ int32_t Company::all_sold(int32_t quarter) {
 // The player starts with an empty recipe with the name of the contest, everybody else with a finished one.
 void Company::prepare_contest_recipe() {
     CompanyPorts& ports = company_ports();
-    City& city = game().city();
+    City& city = game().played_city();
     if (contest_recipe()) ports.destroy(contest_recipe().get());
     const auto allocate = [] { return static_cast<Recipe*>(host().allocate(Recipe::kBytes)); };
     if (number() == game().own_player_company()) {
