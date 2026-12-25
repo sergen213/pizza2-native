@@ -145,7 +145,10 @@ struct OldSequence {                            // in files from before version 
     double offset_x, offset_y;
 };
 static_assert(sizeof(OldSequence) == 0x98);
-AnimationSet* new_animations(Surface& display, Archives&, const char* file); // on the game's heap; frames are loaded late
+// On the game's heap
+AnimationSet* new_animations(Surface& display, Archives&, const char* file); // frames are loaded late
+AnimationSet* load_animations(Surface& display, Archives&, const char* file); // all of it; null: no such file
+void delete_animations(AnimationSet*);          // null is allowed
 void convert_sequence(const OldSequence&, Sequence&);
 // The original's conversion to whole numbers: towards zero, and the low 32 bits of numbers that are too large.
 inline int32_t whole(double v) { return int32_t(int64_t(v)); }

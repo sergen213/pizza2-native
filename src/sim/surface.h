@@ -60,12 +60,16 @@ struct Surface : Object {
 
     Rect clip() { return {clip_left(), clip_top(), clip_right(), clip_bottom()}; }
     void set_clip(int32_t left, int32_t top, int32_t right, int32_t bottom); // the part within bounds()
+    void set_clip(const Rect& r) { set_clip(r.left, r.top, r.right, r.bottom); }
     void clip_nothing();
     // Draws on this memory from now on.
     void aim_at(uint16_t* pixels, uint16_t width, uint16_t height, int32_t row_bytes, bool on_display);
 
+    // Watched functions, see drawing_ports.h. Those with _pixels are what they do.
     void clear();                                                   // black, also outside of the clip
+    void clear_pixels();
     void fill(const Rect&, uint16_t colour);
+    void fill_pixels(const Rect&, uint16_t colour);
     void draw_disc(int32_t x, int32_t y, int32_t radius, uint16_t colour); // its edge, and a pattern of single pixels inside
     // From another surface to x, y.
     void copy(int32_t x, int32_t y, int32_t width, int32_t height, Surface& from, int32_t from_x, int32_t from_y);
@@ -73,7 +77,8 @@ struct Surface : Object {
     // The one of the screen (screen.cpp), and those children that draw on it
     void create_for_screen(uint32_t system_window);                 // all fields but the vtable
     void draw_on_screen();                                          // from now on
-    void show();                                                    // the picture is complete
+    void show();                                                    // the picture is complete. Watched, see drawing_ports.h
+    void show_picture();                                            // what it does
     void show_part(int32_t x, int32_t y, int32_t width, int32_t height);
 
     // In the view of a map, whose pixels have three bytes. The lights stay as they are.
@@ -94,4 +99,5 @@ private:
     void copy_display(Surface& from);
     void forget_display();
 };
+void delete_surface(Surface*);                                      // null is allowed
 } // namespace pc2::sim

@@ -19,7 +19,7 @@ void TextButton::create(int32_t new_id, int32_t new_x, int32_t new_y, const char
     text_offset = 0;
     int32_t text_height = 16;
     if (font) {
-        text_width = drawing().width(*font, text.get());
+        text_width = font->width(text.get());
         text_height = font->line_height();
     } else text_width = int32_t(std::strlen(text.get())) * 12;
     for (auto& parts : pictures) for (PictureRef& p : parts) p.sprite = {};
@@ -70,12 +70,12 @@ void TextButton::set_text(const char* new_text) {
     lay_out();
     redraw();
 }
-void TextButton::draw_text(Context& to, int32_t text_left, int32_t text_top, Colour c) {
-    drawing().set_position(*font, text_left, text_top, align);
-    drawing().set_colour(*font, c);
-    drawing().draw(*font, to, text.get());
+void TextButton::draw_text(Surface& to, int32_t text_left, int32_t text_top, Colour c) {
+    font->set_place(text_left, text_top, Font::Align(align));
+    font->colour() = c;
+    font->draw(to, text.get());
 }
-void TextButton::draw(Context& to, int32_t dx, int32_t dy) {
+void TextButton::draw(Surface& to, int32_t dx, int32_t dy) {
     const int32_t left = x + dx, top = y + dy;
     const int32_t width_before = align == 2 ? 1 : align == 1 ? 2 : 0; // halves of the width that lie left of the text's position
     if (!pictures[0][Left].sprite) {
@@ -85,15 +85,15 @@ void TextButton::draw(Context& to, int32_t dx, int32_t dy) {
     }
     const bool down = is_down(state);
     const auto& parts = pictures[state == PressState::DownHover && mode != PressMode::Toggle ? int32_t(PressState::Down) : int32_t(state)];
-    drawing().draw(*parts[Left].sprite, to, left, top);
+    parts[Left].sprite->draw(to, left, top);
     int32_t at = left + parts[Left].sprite->canvas().width;
     const Size middle = parts[Middle].sprite->canvas();
     const int32_t room = width < 0 ? middle.width : text_width, end = at + room;
     const Rect clip = to.clip();
-    drawing().set_clip(to, {std::max(clip.left, at), std::max(clip.top, top), std::min(clip.right, end), std::min(clip.bottom, top + middle.height)});
-    for (int32_t left_over = room; left_over > 0; left_over -= middle.width, at += middle.width) drawing().draw(*parts[Middle].sprite, to, at, top);
-    drawing().set_clip(to, clip);
-    drawing().draw(*parts[Right].sprite, to, end, top);
+    to.set_clip({std::max(clip.left, at), std::max(clip.top, top), std::min(clip.right, end), std::min(clip.bottom, top + middle.height)});
+    for (int32_t left_over = room; left_over > 0; left_over -= middle.width, at += middle.width) parts[Middle].sprite->draw(to, at, top);
+    to.set_clip(clip);
+    parts[Right].sprite->draw(to, end, top);
     if (font) draw_text(to, left + text_x + down + (width_before == 1 ? text_width / 2 : width_before == 2 ? text_width : 0), top + text_y + text_offset + down,
                         state == PressState::Up ? colour : down ? active_colour : hover_colour);
 }

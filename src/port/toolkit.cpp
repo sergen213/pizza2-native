@@ -9,6 +9,8 @@
 #include "port/guest_io.h"
 #include "port/port.h"
 #include "port/screen.h"
+#include "port/seam.h"
+#include "port/without_program.h"
 #include "sim/gui_button.h"
 #include "sim/gui_canvas.h"
 #include "sim/gui_cursor.h"
@@ -30,16 +32,20 @@ using sim::Point;
 using sim::Rect;
 using sim::Size;
 using sim::Sprite;
+using sim::Surface;
 namespace {
 uint32_t u(int32_t v) { return uint32_t(v); }
 addr at(const void* p) { return to_guest(p); }
 
-struct OriginalPorts final : Ports {
+// Functions that others hook: src/mirror/recorder.cpp, src/game/widescreen.cpp and input.cpp.
+Seam g_add(0x530f80), g_move(0x531400), g_position(0x5314a0), g_area(0x5314f0), g_line(0x521790), g_fill(0x5219a0), g_bake(0x52a440), g_bullet(0x52d1c0),
+    g_erase_cursor(0x51eb50), g_draw_cursor(0x51ebf0), g_process(0x525fd0), g_draw_if_changed(0x526100);
+
+struct Adapter final : Ports {
     static constexpr addr kListsLock = 0x584180, kEnd = 0x57c0d8, kHasFocus = 0x584504, kMouse = 0x5841f8, kGameClick = 0x584220, kWindowClick = 0x584228;
     static constexpr uint32_t kShared = 0x100, kPoint = 0xc0;       // places in the scratch memory
     static constexpr addr kTimeGetTime = 0x55c294, kQueryPerformanceCounter = 0x55c054, kQueryPerformanceFrequency = 0x55c078, kSleep = 0x55c08c, kWaitForSingleObject = 0x55c090, kSetEvent = 0x55c094,
                           kSetCursorPos = 0x55c1fc, kClientToScreen = 0x55c228, kScreenToClient = 0x55c24c;
-    static constexpr addr kProcess = 0x525fd0, kDrawIfChanged = 0x526100, kOpen = 0x523bb0;
 
     uint32_t list_vtable() override { return 0x55c774; }
     uint32_t element_vtable(int32_t kind) override {
@@ -50,8 +56,6 @@ struct OriginalPorts final : Ports {
     uint32_t menu_vtable() override { return 0x55c778; }
     uint32_t tooltip_vtable() override { return 0x55c804; }
     sim::Lock& lists_lock() override { return ref<sim::Lock>(kListsLock); }
-    void create_lock(sim::Lock& l, const char* name) override { thiscall(0x401280, at(&l), {name ? share_text(name) : 0}); }
-    void destroy_lock(sim::Lock& l) override { thiscall(0x401300, at(&l)); }
 
     static uint32_t system(addr import, std::initializer_list<uint32_t> arguments = {}) { return guest::call(ref<addr>(import), arguments); }
     uint32_t milliseconds() override { return system(kTimeGetTime); }
@@ -70,29 +74,63 @@ struct OriginalPorts final : Ports {
     bool is_ending() override { return system(kWaitForSingleObject, {ref<uint32_t>(kEnd), 0}) == 0; }
     void end_program() override { system(kSetEvent, {ref<uint32_t>(kEnd)}); }
 
-    uint32_t open_window(MenuSystem& m, int32_t x, int32_t y, const char* file, uint32_t handler) override { return thiscall(kOpen, at(&m), {u(x), u(y), at(file), handler}); }
-    void add(Window& w, Element* e, int32_t id) override { thiscall(0x530f80, at(&w), {at(e), u(id)}); }
-    bool move(Window& w, int32_t id, int32_t x, int32_t y) override { return thiscall(0x531400, at(&w), {u(id), u(x), u(y)}) != 0; }
-    void bake(Slider& s) override { thiscall(0x52a440, at(&s)); }
-    void draw_line(Canvas& c, Point from, Point to, const Brush& b) override {
-        const addr brush = reinterpret_cast<uintptr_t>(&b) < kArenaEnd ? at(&b) : share(b);
-        thiscall(0x521790, at(&c), {u(from.x), u(from.y), u(to.x), u(to.y), brush});
+    void add(Window& w, Element* e, int32_t id) override { g_add.hooked() ? void(g_add.call(at(&w), {at(e), u(id)})) : w.insert(e, id); }
+    bool move(Window& w, int32_t id, int32_t x, int32_t y) override { return g_move.hooked() ? g_move.call(at(&w), {u(id), u(x), u(y)}) != 0 : w.put(id, x, y); }
+    bool position(Window& w, int32_t id, int32_t& x, int32_t& y) override {
+        if (!g_position.hooked()) return w.true_position(id, x, y);
+        Point& p = scratch<Point>(kPoint) = {x, y};
+        const bool found = g_position.call(at(&w), {u(id), at(&p.x), at(&p.y)}) != 0;
+        x = p.x;
+        y = p.y;
+        return found;
     }
-    void draw_bullet(Context& c, int32_t x, int32_t y, int32_t radius, Colour colour) override { thiscall(0x52d1c0, 0, {at(&c), u(x), u(y), u(radius), colour}); }
-    void show_frame(PictureElement& p) override { thiscall(0x52bbc0, at(&p), {at(&original_drawing().screen()), p.film->film}); }
-    bool erase_cursor(Cursor& c, Context& to, Rect& place) override { return thiscall(0x51eb50, at(&c), {at(&to), at(&place)}) != 0; }
-    bool draw_cursor(Cursor& c, Context& to, Point mouse, Rect& changed) override {
+    bool area_of(Window& w, int32_t id, Rect& area) override {
+        if (!g_area.hooked()) return w.true_area(id, area);
+        Rect& r = scratch<Rect>(kPoint) = area;
+        const bool found = g_area.call(at(&w), {u(id), at(&r)}) != 0;
+        area = r;
+        return found;
+    }
+    void draw_line(Canvas& c, Point from, Point to, const Brush* b) override {
+        if (!g_line.hooked()) return c.line_pixels(from.x, from.y, to.x, to.y, b);
+        const addr brush = !b ? 0 : share(b, sizeof *b);
+        g_line.call(at(&c), {u(from.x), u(from.y), u(to.x), u(to.y), brush});
+    }
+    void fill(Canvas& c, const Rect& r, Colour colour) override {
+        if (!g_fill.hooked()) return c.fill_pixels(r.left, r.top, r.right, r.bottom, colour);
+        g_fill.call(at(&c), {u(r.left), u(r.top), u(r.right), u(r.bottom), colour});
+    }
+    void bake(Slider& s) override { g_bake.hooked() ? void(g_bake.call(at(&s), {})) : s.bake(); }
+    void draw_bullet(Surface& s, int32_t x, int32_t y, int32_t radius, Colour colour) override {
+        if (!g_bullet.hooked()) return sim::gui::draw_bullet(s, x, y, radius, colour);
+        g_bullet.call(0, {at(&s), u(x), u(y), u(radius), colour});
+    }
+    // By number: src/port/films.cpp has the function, and src/mirror a hook on it.
+    void show_frame(PictureElement& p) override { thiscall(0x52bbc0, at(&p), {at(&sim::drawing_ports().display_surface()), p.film->film}); }
+    bool erase_cursor(Cursor& c, Surface& from, Rect& place) override {
+        if (!g_erase_cursor.hooked()) return c.erase(from, place);
+        Rect& r = scratch<Rect>(kPoint) = place;
+        const bool erased = g_erase_cursor.call(at(&c), {at(&from), at(&r)}) != 0;
+        place = r;
+        return erased;
+    }
+    bool draw_cursor(Cursor& c, Surface& to, Point mouse, Rect& changed) override {
+        if (!g_draw_cursor.hooked()) return c.draw(to, &mouse, &changed);
         Rect& r = scratch<Rect>(kPoint);
-        const bool drawn = thiscall(0x51ebf0, at(&c), {at(&to), u(mouse.x), u(mouse.y), at(&r)}) != 0;
+        const bool drawn = g_draw_cursor.call(at(&c), {at(&to), u(mouse.x), u(mouse.y), at(&r)}) != 0;
         changed = r;
         return drawn;
     }
-    void draw_cursor(Cursor& c, Context& to) override { thiscall(0x51ebf0, at(&c), {at(&to), u(Cursor::kKeep), u(Cursor::kKeep), 0}); }
-    void process(MenuSystem& s, const InputMessage& m) override { thiscall(kProcess, at(&s), {u(m.message), m.first, m.second}); }
-    void draw_if_changed(MenuSystem& s) override { thiscall(kDrawIfChanged, at(&s)); }
+    void draw_cursor(Cursor& c, Surface& to) override {
+        if (!g_draw_cursor.hooked()) c.draw(to, nullptr, nullptr);
+        else g_draw_cursor.call(at(&c), {at(&to), u(Cursor::kKeep), u(Cursor::kKeep), 0});
+    }
+    void process(MenuSystem& s, const InputMessage& m) override { g_process.hooked() ? void(g_process.call(at(&s), {u(m.message), m.first, m.second})) : s.process(m); }
+    void draw_if_changed(MenuSystem& s) override { g_draw_if_changed.hooked() ? void(g_draw_if_changed.call(at(&s), {})) : s.draw_if_changed(); }
+    void draw_background(Sprite& s, Surface& to, int32_t x, int32_t y) override { game::draw_window_skin(at(&s), at(&to), x, y); }
+    void draw_background(sim::Picture& p, Surface& to, int32_t x, int32_t y) override { game::draw_window_picture(at(&p), at(&to), x, y); }
+    void draw_element(Sprite& s, Surface& to, int32_t x, int32_t y) override { game::draw_element_picture(at(&s), at(&to), x, y); }
 
-    void present(MenuSystem& s) override { thiscall(0x5243c0, at(&s)); }
-    bool begin_picture(MenuSystem& s) override { return thiscall(0x523e20, at(&s)) != 0; }
     void receive_messages(MenuSystem* m) override { set_message_receiver(m); }
     void put_mouse(MenuSystem& s, Point p) override {
         Point& screen = scratch<Point>(kPoint) = p;
@@ -194,8 +232,8 @@ uint32_t add_canvas(Window& w, int32_t id, int32_t x, int32_t y, int32_t width, 
 uint32_t find(Window& w, int32_t id) { return at(w.find(id)); }
 uint32_t find_or_report(Window& w, int32_t id) { return at(w.find_or_report(id)); }
 uint32_t element_at_position(Window& w, int32_t position, int32_t* id) { return at(w.at(position, *id)); }
-uint32_t position(Window& w, int32_t id, int32_t* x, int32_t* y) { return w.position(id, *x, *y); }
-uint32_t area_of(Window& w, int32_t id, Rect& r) { return w.area_of(id, r); }
+uint32_t position(Window& w, int32_t id, int32_t* x, int32_t* y) { return w.true_position(id, *x, *y); }
+uint32_t area_of(Window& w, int32_t id, Rect& r) { return w.true_area(id, r); }
 int32_t is_visible(Window& w, int32_t id) { return w.is_visible(id); }
 uint32_t size_of(Window& w, int32_t id, int32_t* width, int32_t* height) { return w.size_of(id, *width, *height); }
 uint32_t lock_or_unlock(Window& w, int32_t id, int32_t locked) { return w.lock(id, locked != 0); }
@@ -209,18 +247,12 @@ void set_end_function(Window& w, uint32_t function, uint32_t argument) { w.end_f
 int32_t add_group(Window& w, Group::Kind kind, int32_t count, const int32_t* ids) { return w.add_group(kind, {ids, size_t(count < 0 ? 0 : count)}); }
 int32_t count_elements(Window& w) { return w.count; }
 int32_t number_of(Window* w) { return w ? w->number : -1; }
-constexpr uint32_t kPrintBuffer = 0x800;                                // place in the scratch memory
-const char* print(const char* format, uint32_t* arguments) {            // vsprintf of the original
-    char* const text = &scratch<char>(kPrintBuffer);
-    call(0x54f084, {at(text), at(format), at(arguments)});
-    return text;
-}
-void print_text(Call& c) { ref<Window>(c.args[0]).tell(int32_t(c.args[1]), Kind{}, Message::SetText, 0, at(print(ptr<char>(c.args[2]), c.args + 3))); } // (window, id, format, ...)
+void print_text(Call& c) { ref<Window>(c.args[0]).tell(int32_t(c.args[1]), Kind{}, Message::SetText, 0, g_ports.share_text(format(ptr<char>(c.args[2]), c.args + 3).c_str())); } // (window, id, format, ...)
 void add_group_of(Call& c) { c.r.eax = u(add_group(ref<Window>(c.args[0]), Group::Kind(c.args[1]), int32_t(c.args[2]), reinterpret_cast<const int32_t*>(c.args + 3))); } // (window, kind, count, ids...)
 
 // Canvas
 void canvas_line(Canvas& c, int32_t x0, int32_t y0, int32_t x1, int32_t y1, Colour colour) { c.line(x0, y0, x1, y1, colour); }
-void canvas_brush(Canvas& c, int32_t x0, int32_t y0, int32_t x1, int32_t y1, const Brush* b) { c.line(x0, y0, x1, y1, b); }
+void canvas_brush(Canvas& c, int32_t x0, int32_t y0, int32_t x1, int32_t y1, const Brush* b) { c.line_pixels(x0, y0, x1, y1, b); }
 void canvas_size(Canvas& c, int32_t* width, int32_t* height) { const Size s = c.size(); *width = s.width; *height = s.height; }
 uint32_t canvas_context(Canvas& c) { return at(c.context.get()); }
 void canvas_function(Canvas& c, uint32_t /*unused*/, uint32_t function, uint32_t argument) { c.set_draw_function(function, argument); }
@@ -260,7 +292,7 @@ uint32_t load_box_border(MenuSystem& m, const char* name) { return m.load_box_bo
 void answer_box(Call& c) { MenuSystem::answer_box(ref<Window>(c.args[0]), int32_t(c.args[1]), Note(c.args[2])); }       // (window, id, note, value)
 void tell_player(Call& c) {                                             // (menu system, format, ...); returns whether it was shown
     auto& m = ref<MenuSystem>(c.args[0]);
-    const std::string text = print(ptr<char>(c.args[1]), c.args + 2);
+    const std::string text = format(ptr<char>(c.args[1]), c.args + 2);
     const char* const ok[] = {m.box.ok.get()};
     c.r.eax = m.ask(text.c_str(), ok) != -1;
 }
@@ -272,8 +304,8 @@ void ask(Call& c) {                                                     // (menu
 }
 
 // Mouse cursor and hints
-uint32_t erase_cursor(Cursor& c, Context& from, Rect& place) { return c.erase(from, place); }
-uint32_t draw_cursor(Cursor& c, Context& to, int32_t x, int32_t y, Rect* changed) {
+uint32_t erase_cursor(Cursor& c, Surface& from, Rect& place) { return c.erase(from, place); }
+uint32_t draw_cursor(Cursor& c, Surface& to, int32_t x, int32_t y, Rect* changed) {
     const Point mouse{x, y};
     return c.draw(to, x == Cursor::kKeep ? nullptr : &mouse, changed);
 }
@@ -321,7 +353,7 @@ constexpr Replacement kFunctions[] = {
     native<&Canvas::clear>(0x521380, "clear canvas", {0x8b, 0x49, 0x60, 0x6a, 0xff}),
     method<canvas_line>(0x521740, "line on canvas", {0x83, 0xec, 0x0c, 0x8b, 0x44}),
     method<canvas_brush>(0x521790, "line on canvas with a brush", {0x83, 0xec, 0x08, 0x53, 0x55}),
-    native<&Canvas::fill>(0x5219a0, "fill canvas", {0x83, 0xec, 0x08, 0x53, 0x55}),
+    native<&Canvas::fill_pixels>(0x5219a0, "fill canvas", {0x83, 0xec, 0x08, 0x53, 0x55}),
     native<&Canvas::frame>(0x521a50, "frame on canvas", {0x83, 0xec, 0x0c, 0x8b, 0x44}),
     method<canvas_size>(0x521ae0, "size of canvas", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
     method<canvas_context>(0x521b10, "context of canvas", {0x8b, 0x51, 0x6c, 0x85, 0xd2}),
@@ -375,12 +407,12 @@ constexpr Replacement kFunctions[] = {
     method<set_state<Kind::Button>>(0x52ff50, "set state of a button", {0x8b, 0x44, 0x24, 0x08, 0x6a}),
     method<set_repeating>(0x52ff80, "make button repeat", {0x8b, 0x44, 0x24, 0x04, 0x6a}),
     native<&Window::notify>(0x5301c0, "notify window", {0x8b, 0x41, 0x48, 0x85, 0xc0}),
-    native<&Window::add>(0x530f80, "add element", {0x53, 0x8b, 0xd9, 0x55, 0x56}),
+    native<&Window::insert>(0x530f80, "add element", {0x53, 0x8b, 0xd9, 0x55, 0x56}),
     native<&Window::remove>(0x5311a0, "remove element", {0x53, 0x56, 0x8b, 0xf1, 0x57}),
     method<count_elements>(0x5312e0, "count elements", {0x8b, 0x81, 0xf0, 0x00, 0x00}),
     method<element_at_position>(0x5312f0, "element at a position", {0x8b, 0x44, 0x24, 0x04, 0x85}),
     method<find>(0x5313d0, "find element", {0x8b, 0x44, 0x24, 0x04, 0x56}),
-    native<&Window::move>(0x531400, "move element of a window", {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
+    native<&Window::put>(0x531400, "move element of a window", {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
     native<&Window::set_feels_mouse>(0x531470, "let element feel the mouse", {0x8b, 0x44, 0x24, 0x04, 0x56}),
     method<position>(0x5314a0, "position of an element", {0x8b, 0x44, 0x24, 0x04, 0x56}),
     method<area_of>(0x5314f0, "area of an element", {0x8b, 0x44, 0x24, 0x04, 0x56}),
@@ -485,11 +517,11 @@ constexpr Replacement kFunctions[] = {
 std::span<const Replacement> toolkit_functions() { return kFunctions; }
 void connect_toolkit() {
     set_ports(g_ports);
-    set_drawing(original_drawing());
     connect_films();
 }
 void install_toolkit() {
     connect_toolkit();
     install(kFunctions);
+    for (Seam* const s : {&g_add, &g_move, &g_position, &g_area, &g_line, &g_fill, &g_bake, &g_bullet, &g_erase_cursor, &g_draw_cursor, &g_process, &g_draw_if_changed}) s->connect();
 }
 } // namespace pc2::port

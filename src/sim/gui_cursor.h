@@ -17,10 +17,10 @@ struct Cursor {
     void destroy();
     void show(Sprite&, int32_t dx, int32_t dy);
     void hide();
-    bool erase(Context&, Rect& place);
-    bool draw(Context&, const Point* mouse, Rect* changed); // without a mouse: where the menu system knows it
+    bool erase(Surface&, Rect& place);
+    bool draw(Surface&, const Point* mouse, Rect* changed); // without a mouse: where the menu system knows it
     void turn(uint32_t eighths, bool checkered);
-    uint32_t turned() const { return sprite ? sprite->field<uint8_t>(0x36) < 8 ? sprite->field<uint8_t>(0x36) : 0 : 0; }
+    uint32_t turned() const { return sprite ? sprite->turn() < 8 ? sprite->turn() : 0 : 0; }
 private:
     void changed_here();
 };

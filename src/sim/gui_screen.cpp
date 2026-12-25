@@ -7,6 +7,7 @@
 #include "sim/gui_tooltip.h"
 #include "sim/gui_window.h"
 #include "sim/host.h"
+#include "sim/picture.h"
 #include "sim/screen.h"
 
 namespace pc2::sim::gui {
@@ -17,9 +18,9 @@ constexpr uint32_t kTooltipBytes = 0x50;                    // the original's ob
 template <class T> T* allocate(uint32_t bytes = sizeof(T)) { return static_cast<T*>(host().allocate(bytes)); }
 } // namespace
 
-void MenuSystem::create(Context& display, uint32_t new_window, Archives& files, Size screen) {
+void MenuSystem::create(Surface& display, uint32_t new_window, Archives& files, Size screen) {
     Ports& p = ports();
-    p.create_lock(queue_lock, nullptr);
+    queue_lock.create();
     ticking.create();
     vtable = p.menu_vtable();
     clears_screen = 0;
@@ -75,9 +76,9 @@ void MenuSystem::create(Context& display, uint32_t new_window, Archives& files, 
     reserved_83e4 = 0;
 
     p.receive_messages(this);
-    context = drawing().copy(display);
+    context = display.new_child();
     lock = allocate<Lock>();
-    p.create_lock(*lock, "MenuCriticalSection");
+    lock->create("MenuCriticalSection");
     cursor = allocate<Cursor>();
     cursor->create(*this);
     is_active = 1;
@@ -103,44 +104,45 @@ void MenuSystem::destroy() {
     drop_background();
     cursor->destroy();
     host().release(cursor.get());
-    drawing().destroy(screen_image.get());
-    p.destroy_lock(*lock);
+    delete_picture(screen_image.get());
+    lock->destroy();
     host().release(lock.get());
     tooltip->destroy();
     host().release(tooltip.get());
-    for (const Ptr<Sprite>& s : box_border) drawing().destroy(s.get());
+    for (const Ptr<Sprite>& s : box_border) delete_sprite(s.get());
     host().release(pictures.get());                         // those that somebody still uses stay behind
-    drawing().destroy(context.get());
+    delete_surface(context.get());
     drop_fonts();
     ticking.destroy();
-    p.destroy_lock(queue_lock);
+    queue_lock.destroy();
 }
 
 // ---- the screen ------------------------------------------------------------------------------------------------------
 bool MenuSystem::begin_picture() {
     if (!ports().has_focus()) return false;
-    drawing().draw_on_screen(*context);
+    context->draw_on_screen();
     return true;
 }
 void MenuSystem::present() {
     if (ports().is_ending()) return;
     drawn = {};
     const Locked all(*lock);
-    if (!is_active || !ports().begin_picture(*this)) return;
-    if (clears_screen) drawing().clear(*context);
+    if (!is_active || !begin_picture()) return;
+    if (clears_screen) context->clear();
     draw(*context);
     if (windows_changed) {
         tell_game(Note::WindowUpdate, 0);
         windows_changed = 0;
     }
-    if (ports().has_focus()) drawing().show(*context);
+    if (ports().has_focus()) context->show();
     draws_all = 0;
 }
 void MenuSystem::move_cursor(Point mouse) {
     const Locked all(*lock);
-    drawing().draw_on_screen(*context);
+    context->draw_on_screen();
     Rect changed_here;
-    if (ports().draw_cursor(*cursor, *context, mouse, changed_here)) drawing().show_part(*context, changed_here);
+    if (ports().draw_cursor(*cursor, *context, mouse, changed_here))
+        context->show_part(changed_here.left, changed_here.top, changed_here.right - changed_here.left, changed_here.bottom - changed_here.top);
 }
 void MenuSystem::set_active(bool now) {
     if (ports().is_ending()) return;

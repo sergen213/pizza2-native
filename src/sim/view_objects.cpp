@@ -127,7 +127,7 @@ void show_building_picture(gui::Window& w, int32_t sprite, BuildingPicture size,
         gui::PictureRef picture;
         if (!menu.load_picture(file, false, picture)) return;
         const Size room = canvas.size(), used = picture.sprite->picture();
-        gui::drawing().draw(*picture.sprite, *canvas.context, (room.width - used.width) >> 1, (room.height - used.height) >> 1);
+        picture.sprite->draw(*canvas.context, (room.width - used.width) >> 1, (room.height - used.height) >> 1);
         menu.release_picture(picture.name);
     }
 }

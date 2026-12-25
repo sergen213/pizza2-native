@@ -9,6 +9,7 @@
 #include "sim/host.h"
 #include "sim/map_ports.h"
 #include "sim/new_list.h"
+#include "sim/program.h"
 #include "sim/stream.h"
 
 namespace pc2::sim {
@@ -18,6 +19,7 @@ void SpriteLibrary::load() {
     Archives& archives = *from_address<Archives>(container());
     ArchiveFile index(archives, "isodaten.idx");
     index.read(&sprite_count(), sizeof(int32_t));
+    begin_loading_progress(sprite_count());
     const auto load_sprite = [&](const char* file) {
         auto* const s = static_cast<Sprite*>(host().allocate(Sprite::kBytes));
         s->vtable() = host().vtable(Class::Sprite);
@@ -25,7 +27,7 @@ void SpriteLibrary::load() {
         return s;
     };
     for (int32_t i = 0; i < sprite_count(); ++i) {
-        if (i % kStep == 0) drawing_ports().show_progress(i, sprite_count());
+        if (i % kStep == 0) show_loading_progress(i);
         LibrarySprite& entry = sprites()[i];
         index.read(&entry.layer, sizeof entry.layer);
         index.read(entry.name, sizeof entry.name);

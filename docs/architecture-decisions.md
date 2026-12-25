@@ -94,7 +94,7 @@ C library's start-up functions.
 **Wide view, timing, saves, recorder.** Two ways, both without knowledge in `src/sim`:
 
 - *Watch or replace a whole function:* `guest::hook()` on its number, as before. It works for native functions because calls by number find the hook
-  first. A native function that somebody watches has to be called by number, or through a `Seam` (`src/port/drawing.cpp`), which calls directly as long as nobody watches.
+  first. A native function that somebody watches has to be called by number, or through a `Seam` (`src/port/seam.h`), which calls directly as long as nobody watches.
 - *Change something inside of a function:* the native function calls a function of `src/game/internal.h`, for example `draw_window_skin()`,
   `draw_room_ground()`, `decoration_chance()`, `merges_only_moves()`, `wait_in_game()`. The patches of the original's instructions call the same functions as long as the original runs.
 

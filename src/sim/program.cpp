@@ -34,12 +34,6 @@ template <class T> void destroy(Ptr<T>& p) {
 int32_t draw(int32_t low, int32_t high) { return int32_t(random().in_range(low, uint32_t(high))); }
 void seed_random() { host().random_state() = gui::ports().milliseconds(); }     // of this thread
 
-gui::Image* new_picture(auto&&... arguments) {
-    auto* const p = allocate<Picture>(Picture::kBytes);
-    p->vtable() = host().vtable(Class::Picture);
-    p->create(arguments...);
-    return reinterpret_cast<gui::Image*>(p);
-}
 } // namespace
 
 void set_program_ports(ProgramPorts& p) { g_ports = &p; }
@@ -69,7 +63,7 @@ void create_menu() {
     destroy(s.menu);
     s.menu = allocate<gui::MenuSystem>();
     gui::MenuSystem& m = *s.menu;
-    m.create(reinterpret_cast<gui::Context&>(*s.display), s.window, *s.files, kScreen);
+    m.create(*s.display, s.window, *s.files, kScreen);
     m.handler = g_ports->game_event();
     m.sound_function = g_ports->element_sound();
     m.tooltip->set_font("f_8");
@@ -293,9 +287,9 @@ void show_loading(bool grey) {
     ProgramState& s = program();
     if (grey) {
         constexpr int32_t kTwoBytes = 2;
-        gui::Image* const picture = new_picture(kScreen.width, kScreen.height, kTwoBytes);
+        Picture* const picture = new_picture(kScreen.width, kScreen.height, kTwoBytes);
         s.menu->take_screen(*picture);
-        auto* const pixels = reinterpret_cast<uint16_t*>(reinterpret_cast<Picture*>(picture)->data().get());
+        auto* const pixels = reinterpret_cast<uint16_t*>(picture->data().get());
         for (int32_t i = 0; i < kScreen.width * kScreen.height; ++i) {
             const uint32_t p = pixels[i], red = p >> 8 & 0xf8, green = p >> 3 & 0xfc, blue = p << 3 & 0xf8;
             const auto light = uint8_t((red + 3 * blue + 6 * green) / 10);  // red and blue are exchanged by mistake
@@ -314,9 +308,10 @@ void end_loading() {
     s.menu->modal = {};
     s.menu->close(s.loading_window.get());
 }
-void show_loading_progress(int32_t percent) {
+void begin_loading_progress(int32_t last) { program().loading_window->set_range(kProgressBar, 0, last, false); }
+void show_loading_progress(int32_t now) {
     ProgramState& s = program();
-    s.loading_window->tell(kProgressBar, gui::Kind::Slider, gui::Message::SetValue, percent);
+    s.loading_window->set_value(kProgressBar, now);
     s.menu->run_once(false);
 }
 void show_notice(const char* button, const char* text) {

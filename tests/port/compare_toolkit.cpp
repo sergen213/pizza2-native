@@ -13,9 +13,9 @@ using guest::addr, guest::ref, guest::thiscall;
 using gui::Kind, gui::Message, gui::InputMessage;
 constexpr InnerFunction kPicture{0x531850, 0x10, 6};            // see compare_windows.cpp
 
-size_t pictures(const sim::Layout& l) {
+size_t pictures(const sim::windows::Layout& l) {
     size_t n = 0;
-    for (const sim::Element& e : l.elements) n += std::holds_alternative<sim::Frames>(e) ? size_t(std::get<sim::Frames>(e).count) : std::holds_alternative<sim::Picture>(e);
+    for (const sim::windows::Element& e : l.elements) n += std::holds_alternative<sim::windows::Frames>(e) ? size_t(std::get<sim::windows::Frames>(e).count) : std::holds_alternative<sim::windows::Picture>(e);
     return n;
 }
 

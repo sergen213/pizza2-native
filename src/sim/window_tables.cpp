@@ -1,7 +1,7 @@
 #include "sim/window_tables.h"
 
 namespace pc2::sim {
-const Layout& layout_of(Window w) {
+const windows::Layout& layout_of(Window w) {
     using namespace windows;
     static constexpr const Layout* kLayouts[] = { // in the order of Window
         &kBranchTabs, &kBranchExpansion, &kBranchBalance, &kBranchFurnishing, &kBranchInformation, &kBranchDecorator,

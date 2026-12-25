@@ -17,7 +17,7 @@ bool Text::create(int32_t new_id, int32_t new_x, int32_t new_y, const char* font
     colour = 0xffffff;
     width = 0;
     height = -1;
-    align = TextAlign::Left;
+    align = Font::Align::Left;
     vertical = TextVertical::Top;
     set_text(new_text);
     lay_out();
@@ -79,14 +79,14 @@ void Text::lay_out() {
         return;
     }
     if (width && height) {
-        drawing().wrap(*font, text.get(), width);
+        font->break_lines(text.get(), width);
         lines = -1;
     }
     if (lines == -1) lines = 1 + int32_t(std::count_if(text.get(), text.get() + std::strlen(text.get()), ends_line));
     int32_t shown_width = width;
     if (width < 1) {
         shown_width = widest_line();
-        area.left = align == TextAlign::Centre ? x - shown_width / 2 : align == TextAlign::Right ? x - shown_width : x;
+        area.left = align == Font::Align::Middle ? x - shown_width / 2 : align == Font::Align::Right ? x - shown_width : x;
     }
     set_size(shown_width, height < 1 ? font->line_height() : height);
 }
@@ -97,20 +97,20 @@ int32_t Text::widest_line() {
         while (*end && !ends_line(*end)) ++end;
         const char mark = *end;
         *end = 0;
-        widest = std::max(widest, drawing().width(*font, line));
+        widest = std::max(widest, font->width(line));
         *end = mark;
         line = mark ? end + 1 : end;
     }
     return widest;
 }
-void Text::draw(Context& to, int32_t dx, int32_t dy) {
+void Text::draw(Surface& to, int32_t dx, int32_t dy) {
     const Rect clip = to.clip();
-    drawing().set_clip(to, {std::max(clip.left, area.left + dx), std::max(clip.top, area.top + dy), std::min(clip.right, area.right + dx), std::min(clip.bottom, area.bottom + dy)});
+    to.set_clip({std::max(clip.left, area.left + dx), std::max(clip.top, area.top + dy), std::min(clip.right, area.right + dx), std::min(clip.bottom, area.bottom + dy)});
     const int32_t left = x + dx, left_over = area.bottom - font->line_height() * lines - area.top;
     const int32_t top = y + dy + (vertical == TextVertical::Bottom ? left_over : vertical == TextVertical::Centre ? left_over / 2 : 0);
-    drawing().set_colour(*font, colour);
+    font->colour() = colour;
     if (has_marks) {
-        drawing().set_position(*font, left, top, int32_t(align));
+        font->set_place(left, top, align);
         flow_marks(&to);
     } else {
         const char* first = text.get();
@@ -119,10 +119,10 @@ void Text::draw(Context& to, int32_t dx, int32_t dy) {
             if (!end) break;
             first = end + 1;
         }
-        drawing().set_position(*font, align == TextAlign::Left ? left : align == TextAlign::Centre ? width / 2 + left : width + left, top, int32_t(align));
-        drawing().draw(*font, to, first);
+        font->set_place(align == Font::Align::Left ? left : align == Font::Align::Middle ? width / 2 + left : width + left, top, align);
+        font->draw(to, first);
     }
-    drawing().set_clip(to, clip);
+    to.set_clip(clip);
 }
 void Text::change_layout() {
     redraw();
@@ -167,7 +167,7 @@ uint32_t Text::message(Message m, int32_t value, uint32_t data) {
     case Message::AlignOf: return uint32_t(align);
     case Message::SetFormat: {
         const Format& f = *pointer<Format>(data);
-        align = TextAlign(f.align);
+        align = Font::Align(f.align);
         width = f.width;
         height = f.height;
         vertical = f.vertical < 2 || f.vertical > 4 || height < 1 ? TextVertical::Top : TextVertical(f.vertical);

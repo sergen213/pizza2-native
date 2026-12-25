@@ -3,6 +3,7 @@
 #include <cstring>
 #include "sim/animation.h"
 #include "sim/archive_file.h"
+#include "sim/drawing_ports.h"
 #include "sim/host.h"
 #include "sim/palette.h"
 #include "sim/surface.h"
@@ -110,5 +111,17 @@ AnimationSet* new_animations(Surface& display, Archives& archives, const char* f
     set->vtable() = host().vtable(Class::AnimationSet);
     set->create(display, archives, file, true);
     return set;
+}
+AnimationSet* load_animations(Surface& display, Archives& archives, const char* file) {
+    auto* const set = static_cast<AnimationSet*>(host().allocate(AnimationSet::kBytes));
+    set->vtable() = host().vtable(Class::AnimationSet);
+    if (set->create(display, archives, file, false)) return set;
+    delete_animations(set);
+    return nullptr;
+}
+void delete_animations(AnimationSet* set) {
+    if (!set) return;
+    drawing_ports().destroy(*set);
+    host().release(set);
 }
 } // namespace pc2::sim

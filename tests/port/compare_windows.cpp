@@ -1,3 +1,4 @@
+#include "file_access.h"
 #include "installed.h"
 #include "port/windows.h"
 #include "sim/city.h"
@@ -8,9 +9,9 @@ namespace {
 class WindowCompare : public Compare {};
 // Makes a picture element. It copies a sprite record of 0x44 bytes from its own stack into the element and fills only part of it.
 constexpr InnerFunction kPicture{0x531850, 0x10, 6};
-size_t pictures(const sim::Layout& l) {
+size_t pictures(const sim::windows::Layout& l) {
     size_t n = 0;
-    for (const sim::Element& e : l.elements) n += std::holds_alternative<sim::Frames>(e) ? size_t(std::get<sim::Frames>(e).count) : std::holds_alternative<sim::Picture>(e);
+    for (const sim::windows::Element& e : l.elements) n += std::holds_alternative<sim::windows::Frames>(e) ? size_t(std::get<sim::windows::Frames>(e).count) : std::holds_alternative<sim::windows::Picture>(e);
     return n;
 }
 } // namespace
@@ -27,6 +28,7 @@ TEST_F(WindowCompare, EveryWindowIsTheSame) {
             const auto original = [&] { return guest::call(f.builder, {number}); };
             CompareOptions options;
             options.unset = {kPicture};
+            ignore_file_access(options);
             const Comparison c = compare(original, [&] { return port::build_window(f.window, guest::ref<uint32_t>(number)); }, options);
             unset += c.unset_fields;
             EXPECT_TRUE(c) << "window " << int(f.window) << std::hex << ", original " << f.builder << ": " << c;
@@ -50,6 +52,7 @@ TEST_F(WindowCompare, WindowsOfEveryTown) {
             const auto original = [&] { return guest::call(f.builder, {number}); };
             CompareOptions options;
             options.unset = {kPicture};
+            ignore_file_access(options);
             const Comparison c = compare(original, [&] { return port::build_window(f.window, ref<uint32_t>(number)); }, options);
             EXPECT_TRUE(c) << town << ", window " << int(w) << ": " << c;
             EXPECT_GT(c.original_result, 0x10000u) << town;

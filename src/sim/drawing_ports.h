@@ -5,7 +5,6 @@
 namespace pc2::sim {
 struct AnimationSet;
 struct Archives;
-struct Company;
 struct Font;
 struct Map;
 struct Palette;
@@ -34,19 +33,27 @@ public:
     virtual Ptr<Sprite>& person_shadow() = 0;       // may be null
     virtual Ptr<Sprite>* range_dots(bool outer) = 0; // [kRangeColours]
     static constexpr int32_t kRangeColours = 8;
-    virtual int32_t colour_of(Company&) = 0;
     virtual void city_picture_name(char (&name)[256]) = 0;
 
-    // Loading
-    virtual void show_progress(int32_t done, int32_t count) = 0; // done = 0 begins
+    // The rest of this file leads back to functions in src/sim. They are the ones that the high-resolution pictures (src/mirror) and the wide
+    // view (src/game) watch or change, so native code must not call past them. The first ones are only for the functions of the same name,
+    // which everybody can call: Surface::clear() and so on.
+    virtual void clear(Surface&) = 0;
+    virtual void fill(Surface&, const Rect&, uint16_t colour) = 0;
+    virtual void show(Surface&) = 0;
+    virtual void fill(Sprite&, int32_t colour) = 0;
+    virtual void turn_to(Sprite&, int32_t how) = 0;
+    virtual void draw_checkered(Sprite&) = 0;
+    virtual void draw(Picture&, Surface&, int32_t x, int32_t y, int32_t width, int32_t height, int32_t from_x, int32_t from_y) = 0;
+    virtual bool capture(Picture&, Surface&, int32_t x, int32_t y) = 0;
+    virtual void destroy(Sprite&) = 0;              // for delete_sprite() and the like
+    virtual void destroy(Picture&) = 0;
+    virtual void destroy(AnimationSet&) = 0;
 
-    // The rest of this file leads back to functions of the same name in src/sim. They are the ones that the high-resolution pictures
-    // (src/mirror) and the wide view (src/game) watch or change, so native code must not call them directly.
     virtual void draw(Image&, Surface&, const uint8_t* data, const uint16_t* colours, int32_t x, int32_t y, int32_t width_bytes, int32_t height) = 0;
     virtual void draw_in_view(Image&, Surface&, ChangedArea&, const uint8_t* data, const uint16_t* colours, int32_t x, int32_t y, uint8_t light) = 0;
     virtual void draw_figure(Image&, Surface&, const uint8_t* data, const uint16_t* colours, int32_t x, int32_t y, Image::Figure, uint32_t outline) = 0;
     virtual void draw_letter(Font&, Surface&, const uint8_t* data, int32_t half_pixels, int32_t height, int32_t left, int32_t top) = 0;
-    virtual void turn_to(Sprite&, int32_t how) = 0;
     virtual void compose(SpriteLibrary&) = 0;
     virtual void draw_picture_ground(Picture&, Surface&, ChangedArea&, int32_t from_x, int32_t from_y) = 0;
     virtual void draw_room_ground(Sprite&, Surface&, ChangedArea&, int32_t x, int32_t y) = 0;
