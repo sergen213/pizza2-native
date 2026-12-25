@@ -65,7 +65,7 @@ void Restaurant::pass_slot(int hour) {
     kept = r;
     r = {};
     kept.complete = 1;
-    if (building()->count_visitors(Role::Vermin2) > 0) breed_vermin();
+    if (building()->count_visitors(Role::Cockroach) > 0) breed_vermin();
 }
 
 void Restaurant::pass_day(int with_warnings) {

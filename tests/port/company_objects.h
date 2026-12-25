@@ -76,7 +76,7 @@ inline void employ_people() {
         if (!houses.empty()) {
             p->inside() = dice(3) == 0;
             (p->inside() ? p->pizzeria() : p->building()) = houses[dice(houses.size())];
-            p->waits_for_shift() = dice(4) != 0;
+            p->hidden() = dice(4) != 0;
         }
         auto* const e = guest::ptr<sim::Henchman>(guest::alloc(sizeof(sim::Henchman)));
         *e = {id, kind};
@@ -134,7 +134,7 @@ inline void vary_companies(uint32_t seed) {
     const auto number = [&](int low, int high) { return low + int32_t(engine() % uint32_t(high - low + 1)); };
     sim::City& city = sim::game().played_city();
     for (Company* c : companies()) {
-        for (int32_t* v : {&c->contests_won(), &c->contests_started(), &c->annoyances(), &c->attacks(), &c->bombs_set(), &c->shots(), &c->bombs_suffered(), &c->missions_achieved(), &c->missions_failed()})
+        for (int32_t* v : {&c->contests_won(), &c->contests_started(), &c->annoyances(), &c->attacks(), &c->bombs_set(), &c->kills(), &c->bombs_foiled(), &c->missions_achieved(), &c->missions_failed()})
             *v = number(0, 5);
         c->headquarters_level_since() = number(0, 3);
         city.headquarters_level()[c->number()] = number(0, 6);

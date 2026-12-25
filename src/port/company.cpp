@@ -28,8 +28,6 @@ constexpr addr kIngredientNames = 0x583544, kFurnitureNames = 0x583770, kFurnitu
 
 addr at(const void* p) { return to_guest(p); }
 addr object(const sim::Object& o, uint32_t offset) { return const_cast<sim::Object&>(o).field<addr>(offset); }  // an object that o points to
-addr stream_of(sim::Reader& r) { return static_cast<FileReader&>(r).stream(); }
-addr stream_of(sim::Writer& w) { return static_cast<FileWriter&>(w).stream(); }
 template <class... A> uint32_t on(addr fn, const void* self, A... args) { return thiscall(fn, at(self), {uint32_t(args)...}); }
 template <class... A> double number(addr fn, const void* self, A... args) { on(fn, self, args...); return take_float(); }
 constexpr uint32_t kAll = uint32_t(-1);
@@ -41,28 +39,14 @@ struct Ports final : sim::CompanyPorts {
     int save_version() override { return ref<int32_t>(kSaveVersion); }
     uint32_t start_year() override { return ref<uint32_t>(kStartYear); }
 
-    void create_advertising(sim::AdCampaign* a, sim::AdCampaign::Kind kind) override { on(0x50f630, a); on(0x50fb40, a, kind); }
-    void set_running(sim::AdCampaign* a, bool running, int32_t company) override { on(0x50fb70, a, running, company); }
-    int32_t effect_on_group(sim::AdCampaign* a, int32_t company, int32_t group) override { return int32_t(on(0x50f870, a, company, group)); }
     void warn_of_bad_advertising() override {
         constexpr uint32_t kThisWarning = 2;
         if (on(0x48c000, &game(), kThisWarning)) return;
         on(0x48c040, &game(), show(ref<addr>(0x5825b8), ref<addr>(0x582860)), kThisWarning);
     }
-    void load(sim::AdCampaign* a, sim::Reader& in) override { on(0x50f690, a, stream_of(in)); }
-    void save(sim::AdCampaign* a, sim::Writer& out) override { on(0x50f6b0, a, stream_of(out)); }
 
     void forget_recipe(sim::Recipe* r) override { call(0x49f190, {at(r)}); }
 
-    bool is_gone(sim::Person* p) override { return on(0x50dbd0, p); }
-    void dress(sim::Person* p) override { on(0x50b6d0, p, kAll); }
-    void move_to(sim::Person* p, sim::Building* home) override { on(0x50a080, p, at(home)); }
-    void live_in(sim::Person* p, sim::Building* home) override { on(0x50a0b0, p, 0x1c, at(home)); }
-    void live_somewhere(sim::Person* p) override { on(0x50a0b0, p, 0x17, 0); }
-    void send_home(sim::Person* p) override { on(0x507e20, p, 5, at(p->home().get())); }
-    void set_task(sim::Person* p, sim::Job t) override { on(0x50e850, p, t); }
-    void stop_task(sim::Person* p) override { on(0x50bc40, p); }
-    void send_to_demand(sim::Person* p, Restaurant* r) override { on(0x50bf00, p, at(r)); }
     void send_everybody_out(sim::Building* b) override { on(0x48c220, &game(), at(b), 1, 0); }
 
     void end_own_game() override { thiscall(0x528190, ref<addr>(kMenu), {0xfffe797d, 0}); }

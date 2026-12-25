@@ -6,8 +6,11 @@
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/items.h"
+#include "sim/person.h"
+#include "sim/player.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
+#include "sim/visits.h"
 
 namespace pc2::sim {
 namespace {
@@ -93,8 +96,8 @@ void City::send_mayor() {
     if (!r) return;
     for (Person* p : items<Person>(game().people())) {
         if (p->role() != Role::Mayor) continue;
-        if (p->job() == Job::None && p->waits_for_shift() && p->inside() != 1) {
-            city_work_ports().visit(*p, *r, CityWorkPorts::kMayor);
+        if (p->job() == Job::None && p->hidden() && p->inside() != 1) {
+            sim::send_official(*p, *r, CityWorkPorts::kMayor, -1, false);
             ++events()[int(CityEvent::MayorVisits)][c.number()];
         }
         return;
@@ -123,7 +126,7 @@ void City::send_official() {
     if (drawn == all) return;
     int32_t company = 0;
     while (drawn >= lots[company]) drawn -= lots[company++];
-    if (Restaurant* const r = any_restaurant(*game().company_or_none(company))) city_work_ports().visit(*official, *r, office);
+    if (Restaurant* const r = any_restaurant(*game().company_or_none(company))) sim::send_official(*official, *r, office, -1, false);
 }
 City::Inspections& City::inspections(Office o) {
     constexpr size_t kRow[kOffices] = {1, 0, 2};

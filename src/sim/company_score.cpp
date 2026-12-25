@@ -174,11 +174,11 @@ void rate_recipes(Company& c, Score::Recipes& s, Score::Points& points) {
 
 void rate_crimes(Company& c, Score::Crimes& s, Score::Points& points) {
     s = {.annoyances = c.annoyances(), .most_annoyances = c.annoyances() != 0, .attacks = c.attacks(), .most_attacks = c.attacks() != 0,
-         .shots = c.shots(), .fewest_shots = c.shots() != 0, .bombs_set = c.bombs_set(), .bombs_suffered = c.bombs_suffered()};
+         .shots = c.kills(), .fewest_shots = c.kills() != 0, .bombs_set = c.bombs_set(), .bombs_suffered = c.bombs_foiled()};
     each_company([&](Company& other) {
         s.most_annoyances &= other.annoyances() <= s.annoyances;
         s.most_attacks &= other.attacks() <= s.attacks;
-        s.fewest_shots &= other.shots() >= s.shots;
+        s.fewest_shots &= other.kills() >= s.shots;
     });
     points[0] = (s.annoyances + s.most_annoyances * 50) * 100;
     points[1] = (s.attacks + s.most_attacks * 50) * 100;

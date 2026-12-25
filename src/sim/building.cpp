@@ -8,6 +8,7 @@
 #include "sim/influence.h"
 #include "sim/lock.h"
 #include "sim/map_ports.h"
+#include "sim/person.h"
 
 namespace pc2::sim {
 namespace {
@@ -206,7 +207,7 @@ Person* Building::visitor_with(Role r) {
 }
 int32_t Building::count_visitors(Role r) {
     int32_t n = 0;
-    for (int32_t i = 0; i < visitors().count; ++i) if (Person* const p = visitor(i); !g_ports->is_gone(p) && p && p->role() == r) ++n;
+    for (int32_t i = 0; i < visitors().count; ++i) if (Person* const p = visitor(i); p && !p->is_dead() && p->role() == r) ++n;
     return n;
 }
 void Building::evict() {
@@ -215,13 +216,13 @@ void Building::evict() {
         Person& p = *visitor(i);
         if (p.bubble() == Bubble::OnThePhone) {
             p.searching() = p.found() = 0;
-            g_ports->set_bubble(p, Bubble::None);
+            p.set_bubble(Bubble::None);
             p.start_countdown(Countdown::UntilHungry);
         }
         if (p.building().get() != this) leave(p, true);
         else {
             Building* const next = p.plan(game().clock().hour / 3).get();
-            g_ports->follow_plan(p, next);
+            p.go_to(*next, Errand::FollowPlan);
             p.aim() = next;
         }
     }

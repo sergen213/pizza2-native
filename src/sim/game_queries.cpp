@@ -1,13 +1,21 @@
 #include "sim/game_queries.h"
 #include <algorithm>
 #include "sim/city.h"
+#include "sim/city_work_ports.h"
 #include "sim/company.h"
 #include "sim/employee.h"
 #include "sim/furniture.h"
 #include "sim/game.h"
+#include "sim/ingredient.h"
 #include "sim/map.h"
+#include "sim/new_list.h"
+#include "sim/player.h"
+#include "sim/recipe.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
+#include "sim/settings.h"
+#include "sim/texts.h"
+#include "sim/warehouse.h"
 
 namespace pc2::sim {
 FurnitureType* find_furniture_type(Game& g, int32_t kind, int32_t style, uint32_t grade, int32_t* position) {
@@ -22,26 +30,90 @@ FurnitureType* find_furniture_type(Game& g, int32_t kind, int32_t style, uint32_
 }
 Restaurant* restaurant_of(Game& g, int32_t company, int32_t id) { return g.restaurant(company, id); }
 
+Warehouse* warehouse_of(Game& g, int32_t company, int32_t id) {
+    Company* const c = g.company_or_none(company);
+    return c ? c->warehouses().at<Warehouse>(id) : nullptr;
+}
+List* list_rival_restaurants(Game& g) {
+    List* const all = new_list();
+    for (int32_t c = 0; c < kCompanies; ++c) {
+        Company* const rival = g.company_or_none(c);
+        if (!rival || rival->number() == g.own_player_company()) continue;
+        for (int32_t i = 0, n = rival->restaurants().count; i < n; ++i) all->add(rival->restaurants().at<Restaurant>(i));
+    }
+    return all;
+}
+int32_t count_restaurants(Game& g, int32_t city) {
+    int32_t n = 0;
+    for (int32_t c = 0; c < kCompanies; ++c) {
+        Company* const company = g.company_or_none(c);
+        for (int32_t i = 0; company && i < company->restaurants().count; ++i) n += company->restaurants().at<Restaurant>(i)->city() == city;
+    }
+    return n;
+}
+int32_t direction_of(Game& g, int32_t sprite, int32_t furniture_type, int32_t variant) {
+    auto* const type = g.furniture_types().at<FurnitureType>(furniture_type);
+    return type ? type->direction_of(sprite, variant) : -1;
+}
+void get_end_sprites(Game& g, int32_t furniture_type, int32_t variant, int32_t& first, int32_t& last) {
+    const int16_t* const sprites = g.furniture_types().at<FurnitureType>(furniture_type)->tiles(variant);
+    const int16_t* end = sprites;
+    while (*end != -1) ++end;
+    first = *sprites;
+    last = end[-1];
+}
+
 template <class Test> static int32_t count_people(Game& g, Test test) {
     int32_t n = 0;
     for (int32_t i = 0; i < g.people().count; ++i) n += test(*g.person(i));
     return n;
 }
 static bool works_for(Person& p, int32_t employer) { return employer == kAnyCompany || p.hired_by() == employer; }
-static bool does(Person& p, Job job, Role role) { return (job == Job::None || p.job() == job) && p.role() == role && !p.is_outside(); }
+static bool does(Person& p, Job job, Role role) { return (job == Job::None || p.job() == job) && p.role() == role && !p.is_dead(); }
 int32_t count_at_work(Game& g, Job job, Role role, Building* place, int32_t employer) {
-    return count_people(g, [&](Person& p) { return does(p, job, role) && p.waits_for_shift() && works_for(p, employer) && (!place || p.building().get() == place); });
+    return count_people(g, [&](Person& p) { return does(p, job, role) && p.hidden() && works_for(p, employer) && (!place || p.building().get() == place); });
 }
 int32_t count_on_the_way(Game& g, Job job, Role role, Building* to, int32_t employer) {
     return count_people(g, [&](Person& p) {
-        return does(p, job, role) && !p.waits_for_shift() && works_for(p, employer) && (!to || p.destination().get() == p.map()->node(Graph::Footpaths, to->door()));
+        return does(p, job, role) && !p.hidden() && works_for(p, employer) && (!to || p.destination().get() == p.map()->node(Graph::Footpaths, to->door()));
     });
 }
-static bool is_unemployed(Person& p, Role role) { return p.role() == role && !p.is_outside() && !p.inside() && p.hired_by() == -1; }
+static bool is_unemployed(Person& p, Role role) { return p.role() == role && !p.is_dead() && !p.inside() && p.hired_by() == -1; }
 int32_t count_unemployed(Game& g, Role role) { return count_people(g, [&](Person& p) { return is_unemployed(p, role); }); }
 Person* find_unemployed(Game& g, Role role) {
     for (int32_t i = 0; i < g.people().count; ++i) if (Person* const p = g.person(i); is_unemployed(*p, role)) return p;
     return nullptr;
+}
+Person* find_official(Game& g, int32_t office) {
+    for (int32_t i = 0; i < g.people().count; ++i)
+        if (Person* const p = g.person(i); p->role() == Role::Official && p->partner() == office && p->job() == Job::None && !p->inside()) return p;
+    return nullptr;
+}
+static Person* next_applicant(Game& g, Person& from, int32_t step) {
+    List all{};
+    all.create(0);
+    for (int32_t i = 0; i < g.people().count; ++i)
+        if (Person* const p = g.person(i); !p->is_outside() && p->role() == from.role() && !p->inside() && p->hired_by() == -1) all.add(p);
+    const int32_t n = all.count;
+    int32_t i = 0;
+    while (i < n && all.at<Person>(i) != &from) ++i;
+    i += step; // n + step when he is not among them any more
+    if (i < 0) i = n - 1;
+    else if (step > 0 && i == n) i = 0;
+    Person* const found = all.at<Person>(i);
+    all.destroy();
+    return found;
+}
+Person* applicant_before(Game& g, Person& p) { return next_applicant(g, p, -1); }
+Person* applicant_after(Game& g, Person& p) { return next_applicant(g, p, 1); }
+Person* find_person(Game& g, Role role, bool only_free) {
+    for (int32_t i = 0; i < g.people().count; ++i)
+        if (Person* const p = g.person(i); p->role() == role && (!only_free || (p->hired_by() == -1 && !p->is_outside() && !p->inside()))) return p;
+    return nullptr;
+}
+int32_t company_of_player(Game& g, int32_t player) {
+    Player* const p = g.player(player).get();
+    return p ? p->company() : -1;
 }
 int32_t satisfaction(Game& g, int32_t guest_group, int32_t quality) {
     constexpr int32_t kWanted[kGuestGroups] = {20, 30, 40, 50, 90, 95, 80, 70};
@@ -49,6 +121,113 @@ int32_t satisfaction(Game& g, int32_t guest_group, int32_t quality) {
     if (missing <= 0) return 100;
     // How much the city cares for comfort, not for quality.
     return std::max(100 - truncate(double(missing) * g.played_city().file().comfort * 3), 0);
+}
+double accepted_price(City& city, int32_t kind) {
+    struct Price { int32_t per_income, base; };
+    constexpr Price kPrices[] = {{3, 4}, {4, 5}, {4, 8}, {3, 8}, {7, 10}, {10, 8}, {3, 7}, {0, 12}, {10, 8}};
+    const double easy = (11 - city_work_ports().settings().difficulty) * 0.5;
+    if (uint32_t(kind) >= std::size(kPrices)) return easy;
+    return double(city.file().income) * kPrices[kind].per_income + easy + kPrices[kind].base;
+}
+double empty_stock(Game& g, Stock& stock, Company& company) {
+    if (!stock.delivered || !stock.grams) {
+        stock.delivered = stock.grams = 0;
+        return 0;
+    }
+    int32_t grams = 0;
+    double price = 0;
+    for (int32_t r = 0, n = company.recipes_on_menu(); r < n; ++r) {
+        if (Recipe* const recipe = company.recipe_on_menu(r)) for (int32_t i = 0; i < kIngredients; ++i) {
+            grams += recipe->amount(i);
+            price += g.ingredient(i)->price() * recipe->amount(i) * 0.001;
+        }
+        if (r + 1 < n) price = float(price);
+    }
+    if (!grams) {                                           // nothing on the menu
+        price = 100;
+        grams = Stock::kFull;
+    }
+    const double worth = price / grams * stock.price * stock.grams;
+    stock.delivered = stock.grams = 0;
+    return worth;
+}
+int32_t start_money(int32_t difficulty) {
+    constexpr int32_t kMoney[] = {1'000'000, 500'000, 200'000, 100'000, 75'000, 50'000, 40'000, 30'000, 25'000, 22'000, 20'000};
+    return kMoney[std::min<uint32_t>(uint32_t(difficulty), std::size(kMoney) - 1)];
+}
+int32_t share_of_sales(Game& g, int32_t company) {
+    float sales[kCompanies] = {};
+    for (int32_t c = 0; c < kCompanies; ++c) if (Company* const other = g.company_or_none(c)) sales[c] = float(other->income(-1, -1, -1));
+    double all = 0;
+    for (const float s : sales) all += s;
+    return all == 0 || sales[company] == 0 ? 0 : truncate(sales[company] * 100.0 / all);
+}
+bool has_rival_in_contest(Game& g) {
+    for (int32_t c = 0; c < kCompanies; ++c)
+        if (Company* const other = g.company_or_none(c); other && other != g.company(g.own_company()).get() && !other->contest_entry()) return true;
+    return false;
+}
+
+static constexpr int32_t kFirstWarehouse = 20, kHeadquarters = 40;
+static bool has_criminals_at(Game& g, Building* b) { return g.company(g.own_company())->has_staff_at(b); }
+int32_t count_attack_targets(Game& g, int32_t& first_place, int32_t& first_company) {
+    int32_t n = 0;
+    for (int32_t c = 0; c < kCompanies; ++c) {
+        Company* const rival = g.company(c).get();
+        if (!rival || rival == g.company(g.own_company()).get()) continue;
+        const auto look_at = [&](int32_t place, Building* b) {
+            if (!has_criminals_at(g, b) || n++) return;
+            first_place = place;
+            first_company = c;
+        };
+        for (int32_t i = 0, all = rival->restaurants().count; i < all; ++i) look_at(i, rival->restaurants().at<Restaurant>(i)->building().get());
+        for (int32_t i = 0, all = rival->warehouses().count; i < all; ++i) look_at(kFirstWarehouse + i, rival->warehouses().at<Warehouse>(i)->building().get());
+        look_at(kHeadquarters, rival->headquarters().get());
+    }
+    return n;
+}
+bool is_attack_target(Game& g, int32_t place, int32_t company) {
+    Company* const rival = g.company_or_none(company);
+    if (!rival || rival == g.company(g.own_company()).get()) return false;
+    Building* b;
+    if (place < kFirstWarehouse) {
+        auto* const r = rival->restaurants().at<Restaurant>(place);
+        b = r ? r->building().get() : nullptr;
+    } else if (place < kHeadquarters) {
+        auto* const w = rival->warehouses().at<Warehouse>(place - kFirstWarehouse);
+        b = w ? w->building().get() : nullptr;
+    } else b = rival->headquarters().get();
+    return b && has_criminals_at(g, b);
+}
+
+const char* role_name(Role role) {
+    if (role <= Role::LastGuest) return texts()[475 + int32_t(role)];
+    switch (role) {
+    case Role::Official: return texts()[485];
+    case Role::FatMan: return texts()[486];
+    case Role::Supplier: return texts()[1312];
+    case Role::Policeman: return texts()[1308];
+    case Role::Cleaner: return texts()[1313];
+    case Role::Celebrity:
+    case Role::CelebrityGuest: return texts()[1296];
+    case Role::JobSeeker: return texts()[1302];
+    case Role::Cook: return texts()[1300];
+    case Role::Manager: return texts()[1301];
+    case Role::Waiter: return texts()[1299];
+    case Role::ErrandBoy: return texts()[1298];
+    case Role::Punk: return texts()[1304];
+    case Role::Guard: return texts()[1303];
+    case Role::Mayor: return texts()[1310];
+    case Role::Vermin1: return texts()[1315];
+    case Role::Vermin2: return texts()[1317];
+    case Role::Vermin3: return texts()[1316];
+    case Role::Gangster: return texts()[1307];
+    case Role::Thug: return texts()[1306];
+    case Role::Courier: return texts()[1305];
+    case Role::Exterminator: return texts()[1314];
+    case Role::FlyerBoy: return texts()[1311];
+    default: return "???";
+    }
 }
 bool may_be_attacked(Game& g, Building* building, Person* guard) {
     if (!building && !guard) return false;

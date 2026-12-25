@@ -156,7 +156,7 @@ TEST_P(RivalsSave, Business) {
             for (Restaurant* r : restaurants()) {
                 const int32_t position = 3 * next++;
                 int32_t id = 0;
-                if (auto* const p = sim::from_address<Person>(g.people().find(position, &id))) { p->role() = sim::Role::Vermin1; r->building()->visitors().add(uint32_t(id)); }
+                if (auto* const p = sim::from_address<Person>(g.people().find(position, &id))) { p->role() = sim::Role::Rat; r->building()->visitors().add(uint32_t(id)); }
                 r->count_rivals();
                 for (sim::NearbyWall* b : all<sim::NearbyWall>(*r->rivals())) b->distance /= 8;
             }

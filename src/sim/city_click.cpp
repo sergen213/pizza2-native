@@ -36,7 +36,7 @@ void City::people_at(List& found, Point in_view) {
     const Locked lock(game().drawing_lock());
     const Point at = {in_view.x << drawing_ports().zoom(), in_view.y << drawing_ports().zoom()};
     for (Person* p : items<Person>(game().people())) {
-        if (p->city() != number() || !p->figure() || p->figure()->field_10() & 1 || !can_be_clicked(*p)) continue;
+        if (p->city() != number() || !p->figure() || p->figure()->flags() & 1 || !can_be_clicked(*p)) continue;
         Figure& f = *p->figure();
         AnimationSet& set = *f.animations();
         Point place{}, corner{};

@@ -35,11 +35,14 @@ protected:
             prepare();
             original_engine();
             replace(0x406cd0, [](guest::Call& c) { record(1); c.r.eax = 0; }, 0);          // writing the options
+            constexpr uint8_t kCanStand[] = {0x51, 0x53, 0x55, 0x8b, 0xe9};  // the game around it has a repair here
+            std::memcpy(guest::ptr(0x489180), kCanStand, sizeof kCanStand);
             for (const uint32_t flag : {0x24c, 0x250, 0x254}) sim::game().field<int32_t>(flag) = 0;
             part.emplace([] {                               // the whole native game against the original
                 port::install();
                 sim::set_sound_ports(g_ports);              // sounds are only written down
-                for (const port::Replacement& f : port::toolkit_functions()) // also behind the hooks that prepare() has taken away
+                // Also behind the hooks that were taken away above.
+                for (const std::span<const port::Replacement> functions : {port::toolkit_functions(), port::view_functions()}) for (const port::Replacement& f : functions)
                     if (guest::ref<uint8_t>(f.function) != 0xe9) guest::hook(f.function, f.name, f.handler, f.arg_bytes, 5);
             });
         });
@@ -65,6 +68,7 @@ protected:
                 return h.value();
             };
             constexpr InnerFunction kPicture{0x531850, 0x10, 6}, kSetPicture{0x531910, 8, 7}, kAddSprite{0x5317b0, 0x14, 7}; // leave parts of what they make as they were
+            o.ignore.insert(o.ignore.end(), {{0x568388, 4}, {0x57c694, 8}, {0x57c640, 8}});   // variables of functions; the native ones have their own
             o.unset = {kPicture, kSetPicture, kAddSprite};
             // Native code reads pictures in other portions, so it takes the locks of the archives and of their files another number of times.
             // That every lock was also left is in the record: record_locks().

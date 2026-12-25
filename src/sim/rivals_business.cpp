@@ -293,7 +293,7 @@ void Rivals::work_hour(Restaurant& r) {
     choose_music(r, day);
     enlarge_if_worthwhile(r, day);
     r.forget_reports();
-    if (r.expel_killers()) set_prices(r);
+    if (r.remove_graffiti()) set_prices(r);
 }
 
 Outcome Rivals::advertise(int32_t player) {
@@ -335,9 +335,9 @@ bool Rivals::improve_advertising(int32_t player, AdCampaign& a) {
         if (*dearest > 0) a.ingredient() = int32_t(dearest - value) + 1;
     }
     a.slogan() = 0;
-    a.means() = 0;
+    a.praises() = 0;
     a.against() = kNobody;
-    const auto effect = [&] { return ports.effect(a, company); };
+    const auto effect = [&] { return a.rating(company); };
     int32_t now = effect(), gain = 0, best = 0;
     // The comparison starts anew whenever the best gain so far is 0.
     const auto compare = [&](int32_t choice) { if (const int32_t g = effect() - now; !gain || g > gain) { gain = g; best = choice; } };
@@ -345,10 +345,10 @@ bool Rivals::improve_advertising(int32_t player, AdCampaign& a) {
     a.slogan() = gain > 0 ? best : 0;
     if (gain > 0) now += gain;
     for (int32_t i = 0; i < kMeans; ++i) {
-        const int32_t before = a.means();
-        a.means() = before | 1 << i;
+        const int32_t before = a.praises();
+        a.praises() = before | 1 << i;
         if (const int32_t g = effect() - now; g > 0) now += g;
-        else a.means() = before;
+        else a.praises() = before;
     }
     gain = best = 0;
     for (int32_t i = 0, count = game().company_count(); i < count; ++i) {
@@ -380,8 +380,8 @@ void Rivals::share_advertising_money(int32_t player) {
         if (a.kind() == AdCampaign::Kind::Poster) continue;
         const bool everywhere = a.kind() == AdCampaign::Kind::Company;
         e.most = a.daily_cost() = everywhere ? kCompanyAdvertising : kRestaurantAdvertising;
-        e.effect = ports.effect(a, company);
-        if (e.effect < kLeastEffect) ports.set_running(a, false, company);
+        e.effect = a.rating(company);
+        if (e.effect < kLeastEffect) a.start(false, company);
         else { e.settled = false; e.value = e.effect * (everywhere ? c.restaurants().count : 1); }
         sum += e.value;
     }
@@ -396,7 +396,7 @@ void Rivals::share_advertising_money(int32_t player) {
         if (sum < 1) return;
         const int32_t share = std::min(best->value * money / sum, best->most);
         best->a->daily_cost() = share;
-        ports.set_running(*best->a, share > 0, company);
+        best->a->start(share > 0, company);
         money -= share;
         sum -= best->value;
     } while (money > 0);
@@ -432,23 +432,24 @@ bool Rivals::put_up_poster(int32_t player, Building& wall, int32_t restaurant) {
         if (wall.company() == rival(player).company_number()) return true;
         if (wall.company() != g.own_player_company()) return false;
         Company& owner = *g.company_or_none(wall.company());
-        AdCampaign& old = *ports.poster_on(owner, wall);
+        AdCampaign& old = *owner.poster_on(&wall);
         if (!ports.pay(c, Expense::Crime, float(old.daily_cost() * kTimes), true)) return false;
         change_anger(player, kAnger);
         ports.stop(owner, old);
     }
     City& city = *g.city(wall.city());
-    AdCampaign* a = ports.poster_on(c, wall);
+    AdCampaign* a = c.poster_on(&wall);
     if (!a) {
         a = static_cast<AdCampaign*>(host().allocate(AdCampaign::kBytes));
-        ports.create(a, int32_t(AdCampaign::Kind::Poster));
+        a->create();
+        a->set_kind(AdCampaign::Kind::Poster);
         a->place() = wall.place();
         a->restaurant() = restaurant;
     }
     improve_advertising(player, *a);
     Influence* const signs = wall.influence().get();
     a->daily_cost() = kPoster;
-    ports.set_running(*a, true, rival(player).company_number());
+    a->start(true, rival(player).company_number());
     c.campaigns().add(a);                     // a second time when it was there already
     city.set_owner(wall, rival(player).company_number());
     city.show_poster(true, wall, c);

@@ -27,11 +27,11 @@ void Car::create_figure() {
     AnimationSet* const light = light_set();
     lights() = light ? light->add(kNone) : kNone;
     f.person() = Figure::kCar;
-    f.field_08() = f.field_0a() = 0xffff;
+    f.bubble() = f.second_bubble() = -1;
     f.next_on_cell() = f.next() = nullptr;
     f.path_position() = Figure::kNoPath;
     f.sequence() = f.first_sequence() = 0;
-    f.field_10() = 0;
+    f.flags() = 0;
     f.node() = f.previous_node() = nullptr;
     for (int32_t* const number : {&f.cell(), &f.next_cell(), &f.awaited_cell(), &f.awaited_next_cell(), &f.waiting_side(), &f.claimed_cell(), &f.claimed_next_cell(), &f.blocked_cell(),
                                   &f.blocked_next_cell(), &f.times_waited()}) *number = kNone;

@@ -17,11 +17,6 @@ template <class T> uint32_t at(T& object) { return to_guest(&object); }
 addr game_at() { return at(sim::game()); }
 
 struct Movement final : sim::MovementPorts {
-    void restart_animation(sim::Person& p) override { thiscall(0x508040, at(p)); }
-    void wait_as_guest(sim::Person& p, int32_t phase) override { thiscall(0x506d60, at(p), {uint32_t(phase)}); }
-    void step_inside(sim::Person& p) override { thiscall(0x406e90, game_at(), {at(p)}); }
-    void step_with_plan(sim::Person& p, int32_t time_zone) override { thiscall(0x40b110, game_at(), {at(p), uint32_t(time_zone)}); }
-    void step_outside(sim::Person& p) override { thiscall(0x40b400, game_at(), {at(p)}); }
     bool is_free_game() override { return ref<sim::GameSettings>(kSettings).free_game; }
     void tell_tutorial(int32_t step) override { thiscall(0x5491c0, ref<addr>(kSound), {uint32_t(step), 1, ref<int32_t>(kTalks) == 0}); }
 } g_movement;

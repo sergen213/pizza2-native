@@ -365,7 +365,7 @@ TEST_P(GoalsCompare, People) {
                 for (int i = 0; i < 12; ++i) {
                     auto& p = *people.at<sim::Person>(dice(0, people.count - 1));
                     p.role() = sim::Role(dice(0, 3) ? int32_t(p.role()) : dice(0x0d, 0x1e));
-                    p.condition() = dice(0, 1) ? -1 : dice(1, 6);
+                    p.condition() = sim::Condition(dice(0, 1) ? -1 : dice(1, 6));
                     if (p.role() == sim::Role::JobSeeker) p.role() = sim::Role::Guard;
                     constexpr int32_t kShown[] = {-1, 0x0d, 0x14, 0x17, 0x1d, 0x1e, 0x23, 0x29, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f};
                     thiscall(0x504e90, to_guest(&p), {uint32_t(dice(0, 1)), uint32_t(kShown[dice(0, 13)]), kNone});

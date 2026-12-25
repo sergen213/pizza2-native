@@ -8,11 +8,13 @@
 #include "sim/game_ports.h"
 #include "sim/items.h"
 #include "sim/lock.h"
+#include "sim/person.h"
 #include "sim/movement.h"
 #include "sim/player.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
 #include "sim/rivals.h"
+#include "sim/visits.h"
 
 namespace pc2::sim {
 namespace {
@@ -113,11 +115,11 @@ void Game::end_hour() {
     ++clock().total_hours;
     for (int32_t i = 0, n = staff().count; i < n; ++i) if (Employee* const e = staff().at<Employee>(i)) e->pass_hour();
     for (int32_t i = 0, n = cities().count; i < n; ++i) if (City* const c = cities().at<City>(i)) c->work_hour(hour);
-    for (int32_t i = 0; i < kCompanies; ++i) if (player(i)) ports.pass_hour(*player(i), hour, quarter, year);
+    for (int32_t i = 0; i < kCompanies; ++i) if (player(i)) player(i)->pass_hour(hour);
     for (int32_t i = 0; i < kCompanies; ++i) if (company(i)) company(i)->work_hour(hour, quarter, year);
     for (int32_t i = people().count - 1; i >= 0; --i) {
         Person* const p = people().at<Person>(i);
-        if (!p || !ports.is_finished(*p)) continue;
+        if (!p || !can_be_deleted(*p)) continue;
         if (Employee* const e = staff().at<Employee>(p->employee())) {
             staff().remove_item(address_of(e));
             ports.destroy(e);
@@ -160,7 +162,7 @@ void Game::send_celebrities() {
                 List& houses = company(own_company())->restaurants();
                 if (!houses.count) break;
                 Restaurant* const r = houses.at<Restaurant>(int32_t(random().in_range(0, houses.count - 1)));
-                if (r) ports.visit(*p, *r->building());
+                if (r) p->go_to(*r->building(), Errand::Visit);
             }
             --missions().expected_visitors();
             break;
@@ -169,7 +171,7 @@ void Game::send_celebrities() {
             if (random().in_range(0, 2) != 0 || p->inside()) break;
             Restaurant* const r = best_restaurant(guest_group::BigShots);
             if (!r || !r->building()) break;
-            ports.visit(*p, *r->building());
+            p->go_to(*r->building(), Errand::Visit);
             if (r->company() == own_player_company()) {
                 ports.celebrity_visits_user(*r);
                 for (const Mission m : {Mission::PoisonCelebrity, Mission::CelebrityComes}) missions().note(m);
@@ -179,7 +181,7 @@ void Game::send_celebrities() {
         case Role::FatMan: {
             if (p->inside()) break;
             Restaurant* const r = best_restaurant(kAll);
-            if (r && r->building()) ports.visit(*p, *r->building());
+            if (r && r->building()) p->go_to(*r->building(), Errand::Visit);
             break;
         }
         default: break;

@@ -114,9 +114,6 @@ class BuildingPorts {
 public:
     virtual void redraw(Map&, Cell&) = 0;
     virtual void show_place(Map&, int32_t x, int32_t y) = 0;
-    virtual bool is_gone(Person*) = 0;
-    virtual void set_bubble(Person&, Bubble) = 0;
-    virtual void follow_plan(Person&, Building*) = 0;
     virtual void replace_in_plans(Building&) = 0;                   // by another one of the type
     virtual void send_visitors_away(Building&) = 0;
 protected:

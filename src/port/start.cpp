@@ -168,12 +168,7 @@ struct Start final : sim::GameStartPorts {
     void add_city(sim::Game& g, sim::City& c, int32_t population, int32_t companies) override { on(g, 0x482740, {at(&c), u(population), u(companies)}); }
     int32_t start_money(sim::Game& g) override { return int32_t(on(g, 0x48d3a0)); }
     sim::Company* create_company(int32_t number) override { return construct<sim::Company>(0x4dd6b0, 0x1f0, number); }
-    sim::Player* create_player() override { return construct<sim::Player>(0x50e8e0, 0xb0, 0); }
-    void lead(sim::Player& p, int32_t company) override { thiscall(0x50efb0, at(&p), {u(company)}); }
-    void create_missions(sim::Player& p) override { thiscall(0x50f4c0, at(&p)); }
-    void become_computer_player(sim::Player& p) override { thiscall(0x50efc0, at(&p)); }
     sim::Employee* create_manager() override { return construct<sim::Employee>(0x4d3730, sim::Employee::kBytes, -1, 1); }
-    void take_choice(sim::Player& p) override { thiscall(0x50f590, at(&p)); }
     void set_year(sim::Object& clock, int32_t year) override { thiscall(0x4dd650, at(&clock), {u(year)}); }
     int32_t campaign_year() override { return ref<int32_t>(0x57c24c); }
     int32_t& campaign_money() override { return ref<int32_t>(0x57c254); }

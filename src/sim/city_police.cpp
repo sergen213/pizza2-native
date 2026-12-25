@@ -117,18 +117,18 @@ void City::send_police(Job job, Building& station, Building& target, int32_t squ
         p.assignment() = &target;
         p.squad() = squad;
         ports.add(p);
-        ports.appear_at(p, station);
+        p.appear_at(station, true);
         p.home() = &station;
         p.counter() = i; // they leave one after the other
-        ports.set_state(p, State::Arrived);
-        ports.set_job(p, job);
+        p.set_state(State::Arrived);
+        p.set_job(job);
         for (int32_t w = 0; w < 3; ++w) {
             if (with_weapon[w] <= 0) continue;
             p.partner() = w + 1;
             --with_weapon[w];
             break;
         }
-        ports.take_weapon(p);
+        p.take_weapon();
     }
 }
 } // namespace pc2::sim
