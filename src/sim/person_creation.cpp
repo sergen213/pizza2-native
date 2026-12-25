@@ -132,7 +132,10 @@ void Person::create_figure(bool in_restaurant, Role shown_as, Profession of_appl
     for (int32_t* const none : {&f.cell(), &f.next_cell(), &f.awaited_cell(), &f.awaited_next_cell(), &f.waiting_side(), &f.claimed_cell(), &f.claimed_next_cell(),
                                 &f.blocked_cell(), &f.blocked_next_cell(), &f.times_waited()}) *none = -1;
     set_gait(role() == Role::Waiter && in_restaurant ? kLoadedGait : 0);
-    map()->add_figure(f);
+    {
+        const Locked lock(game().figures_lock());               // as in remove_figure()
+        map()->add_figure(f);
+    }
     if (in_restaurant) set->set_position(f.animation(), -1, -1);
     f.drawn() = {0xffff, 0xffff, -1, -1};
     f.field_74() = int32_t(address_of(this));

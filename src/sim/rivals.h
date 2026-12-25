@@ -92,15 +92,15 @@ struct NearbyWall { int32_t building, distance, unused; };       // a wall for p
 struct Rivals : Object {
     static constexpr int kPlayers = 6;
     static constexpr int32_t kAll = -1;
-    int32_t& has_stopped() { return field<int32_t>(0x04); }     // the thread
-    int32_t& pause_wanted() { return field<int32_t>(0x08); }
-    int32_t& is_paused() { return field<int32_t>(0x0c); }
+    Shared<int32_t>& has_stopped() { return field<Shared<int32_t>>(0x04); }     // the thread
+    Shared<int32_t>& pause_wanted() { return field<Shared<int32_t>>(0x08); }
+    Shared<int32_t>& is_paused() { return field<Shared<int32_t>>(0x0c); }
     uint32_t& thread() { return field<uint32_t>(0x10); }
     int32_t& position() { return field<int32_t>(0x14); }        // in the thread's work, for error messages
-    int32_t& stop_wanted() { return field<int32_t>(0x18); }
+    Shared<int32_t>& stop_wanted() { return field<Shared<int32_t>>(0x18); }
     Ptr<Object>& drawing() { return field<Ptr<Object>>(0x1c); } // the thread's own access to the display
     void* section() { return &field<uint32_t>(0x20); }
-    int32_t& is_thinking() { return field<int32_t>(0x38); }
+    Shared<int32_t>& is_thinking() { return field<Shared<int32_t>>(0x38); }
     Rival& rival(int32_t player) { return field<Rival>(0x3c + size_t(player) * Rival::kBytes); }
     Rival& rival_of(Company&);
 

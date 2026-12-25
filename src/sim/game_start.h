@@ -41,6 +41,7 @@ void step_game();                                               // moves the fig
 
 // Events: game_events.cpp. These have the arguments of a window's handler.
 void game_event(gui::Window*, int32_t id, gui::Note, uint32_t value);
+void ignore_game_events(bool);                                  // all but the end of the program, while the objects of the game are incomplete
 void small_map_event(Game&, gui::Window&, int32_t id, gui::Note, uint32_t value);
 void let_signs_feel(Game&, bool);                               // the mouse: those of the small map, but not while the user drags the view
 void play_element_sound(gui::Window*, int32_t id, gui::Kind, uint32_t moment);

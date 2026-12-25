@@ -143,6 +143,13 @@ void Map::left_corner(Rect& area, int32_t& column, int32_t& row) {
 void Map::right_corner(const Rect& area, int32_t& column, int32_t& row) {
     Cell* c = cell_at(area.right, area.top, From::Map);
     if (!c) c = cell_at(area.right - two_cells_wide_again(), area.top + two_cells_high(), From::Map);
+    // The original gives up here and crashes. That happens for one picture, when another thread changes the size of the view and its place is still the old one.
+    for (int32_t x = area.right, y = area.top; !c && x > area.left;) c = cell_at(--x, ++y, From::Map);
+    if (!c) {
+        row = 0;
+        column = columns() - 1;
+        return;
+    }
     row = c->state->number / columns();
     column = c->state->number % columns();
 }

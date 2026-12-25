@@ -25,6 +25,10 @@ bool contains(const List& cells, const Cell* cell) {
 
 bool can_stand(Game& g, PlaceToStand place, bool checks_people) {
     if (g.placed_type() == -1) return false;
+    if (!g.shown_map()) {                                   // while the view is closed the mouse can still move; the original crashes
+        g.can_be_placed() = 0;
+        return false;
+    }
     Map& map = *g.shown_map();
     const auto is_outside = [&g](int32_t x, int32_t y) {
         constexpr int32_t kEdge = 30;

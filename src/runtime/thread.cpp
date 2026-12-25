@@ -282,7 +282,11 @@ addr make_thunk(const char* name, Handler h, uint32_t arg_bytes) {
     return a;
 }
 
-const Thunk& thunk_at(addr thunk) { return g_thunks[ref<uint32_t>(thunk + 1)]; }
+const Thunk& thunk_at(addr thunk) {
+    uint32_t i;
+    std::memcpy(&i, ptr(thunk + 1), 4);
+    return g_thunks[i];
+}
 
 extern "C" uint32_t pc2_dispatch(Thread* t, Regs* r, uint32_t index) {
     const Thunk& info = g_thunks[index];

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <vector>
 #include "sim/gui_cursor.h"
@@ -60,8 +61,9 @@ Window* MenuSystem::find(int32_t number, int32_t* position) const {
     if (position) *position = -1;
     return nullptr;
 }
+bool MenuSystem::has(const Window* w) const { return std::find(windows, windows + count, Ptr<Window>(const_cast<Window*>(w))) != windows + count; }
 void MenuSystem::close(Window* w) {
-    if (std::find(windows, windows + count, Ptr<Window>(w)) == windows + count) return;
+    if (!has(w)) return;
     if (w->shown) {
         w->set_shown(0);
         deliver();
@@ -367,7 +369,21 @@ void MenuSystem::drop_fonts() {
 // ---- drawing ------------------------------------------------------------------------------------------------------------
 static bool is_empty(const Rect& r) { return r.left == kNoWhere; }
 static Rect around(const Rect& a, const Rect& b) { return {std::min(a.left, b.left), std::min(a.top, b.top), std::max(a.right, b.right), std::max(a.bottom, b.bottom)}; }
-void MenuSystem::changed_part(const Rect& r) { changed = is_empty(changed) ? r : around(changed, r); }
+static std::mutex g_changed;                                // of MenuSystem::changed, as the map is drawn on another thread. The original can forget a part
+void MenuSystem::changed_part(const Rect& r) {
+    const std::lock_guard lock(g_changed);
+    changed = is_empty(changed) ? r : around(changed, r);
+}
+static Rect take_changed(Rect& changed) {
+    const std::lock_guard lock(g_changed);
+    const Rect r = changed;
+    changed.left = kNoWhere;
+    return r;
+}
+static bool has_changes(const Rect& changed) {
+    const std::lock_guard lock(g_changed);
+    return !is_empty(changed);
+}
 void MenuSystem::changed_whole() { changed_part({0, 0, width, height}); }
 void MenuSystem::show_hint(const char* text, int32_t x, int32_t y) {
     hint_was_shown = 1;
@@ -393,11 +409,10 @@ void MenuSystem::draw(Context& to) {
         else if (is_full_screen) d.clear(to);
         else if (screen_image) d.clear(*screen_image);
         draws_all = 0;
-    } else if (!is_empty(changed)) {
+    } else if (const Rect part = take_changed(changed); !is_empty(part)) {
         draws = true;
-        drawn = changed;
-        if (background) d.draw_part(*background, to, changed);
-        changed.left = kNoWhere;
+        drawn = part;
+        if (background) d.draw_part(*background, to, part);
     }
     for (int32_t i = 0; i < count; ++i) {
         Window* const w = windows[i].get();
@@ -428,7 +443,7 @@ void MenuSystem::draw_if_changed() {
         hint_was_shown = 1;
     }
     const Locked all(*lock);
-    bool has_changed = draws_all || !is_empty(changed);
+    bool has_changed = draws_all || has_changes(changed);
     for (int32_t i = 0; i < count && !has_changed; ++i) {
         const Window* const w = windows[i].get();
         has_changed = w && w->shown && (w->changed_all || !is_empty(w->changed));

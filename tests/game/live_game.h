@@ -22,7 +22,11 @@ struct Host : win32::Host {
     app::FrameStore frames;
     std::atomic<int> warps{0};
     std::atomic<int> boxes{0};
-    void present(const win32::Frame& f) override { frames.store(f.pixels, f.width, f.height, f.pitch); }
+    std::atomic<void (*)()> on_picture{nullptr};                    // on the thread that shows it, mostly that of the main loop
+    void present(const win32::Frame& f) override {
+        frames.store(f.pixels, f.width, f.height, f.pitch);
+        if (const auto call = on_picture.load()) call();
+    }
     void set_cursor(uint32_t) override {}
     void warp_mouse(int, int) override { ++warps; }
     int message_box(std::string_view, std::string_view, uint32_t) override { ++boxes; return 1; }

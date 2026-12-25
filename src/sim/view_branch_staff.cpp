@@ -126,6 +126,8 @@ void fill_branch_staff(gui::Window& w, bool of_chosen_person, bool speaks) {
     w.set_text(kActiveName, texts()[306]);
     for (int32_t i = 0; i < kShiftSliders; ++i) w.follow_slider(kShifts + i, true);
     Restaurant* r = g.shown_restaurant().get();
+    // Somebody who was just dismissed works nowhere. The original then looks for his plan in the restaurant that was seen last, even in one of a rival, and crashes.
+    if (!r || r->company() != g.own_company()) r = s.company->restaurants().at<Restaurant>(s.restaurant);
     if (of_chosen_person) {
         Employee* const e = g.staff().at<Employee>(g.shown_person()->employee());
         if (Restaurant* const works_in = s.company->restaurants().at<Restaurant>(e->restaurant())) r = works_in;

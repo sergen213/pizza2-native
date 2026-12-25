@@ -22,7 +22,7 @@ constexpr addr kThread = 0x4dd2d0, kBeginThread = 0x54f167, kPost = 0x528190, kS
 
 sim::Clock& clock_at(addr a) { return ref<sim::Clock>(a + kFields); }
 sim::Clock& clock_of(const Call& c) { return clock_at(c.r.ecx); }
-void nap() { std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+void nap() { call(ref<addr>(0x55c08c), {10}); }                       // Sleep()
 
 struct GuestBuffer { // the original's streams can only reach guest memory
     addr at;
