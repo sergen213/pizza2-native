@@ -271,10 +271,8 @@ TEST_P(GameTest, SavedGame) {
         test.compare({save, names, does(0x487310, &game)}, {}, kRatesMenus);
         // Some objects keep a field that nobody sets when they are loaded. There are few of them.
         const auto compare_loading = [&](const std::vector<Step>& steps, const std::function<void()>& prepare) {
-            const GameStandsStill between_both;
-            CompareOptions options = test.without_unset_fields(steps, prepare, {});
-            EXPECT_LE(options.ignore.size(), 40u);
-            options.ignore.insert(options.ignore.end(), kRatesMenus.ignore.begin(), kRatesMenus.ignore.end());
+            CompareOptions options = kRatesMenus;
+            options.unset.emplace();
             test.compare(steps, prepare, options);
         };
         compare_loading({save, names, load}, replace_progress);

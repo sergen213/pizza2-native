@@ -68,6 +68,7 @@ public:
         const GameStandsStill lock;
         const Comparison c = live::compare([&] { return play(false); }, [&] { return play(!against_itself); }, options);
         EXPECT_TRUE(c) << describe(steps[0]) << ": " << c;
+        EXPECT_LE(c.unset_fields, 40u) << describe(steps[0]) << ": too much is unset to prove anything";
         for (const Difference& d : c.differences)
             if (d.at >= results && d.at < results + 8 * steps.size()) ADD_FAILURE() << "result of step " << (d.at - results) / 8 << ": " << describe(steps[(d.at - results) / 8]);
         for (size_t i = 0; i < steps.size(); ++i) {
@@ -77,16 +78,6 @@ public:
         }
         munmap(seen, bytes);
         guest::free(results);
-    }
-    // Without the fields that the original demonstrably never sets: see unset_fields().
-    CompareOptions without_unset_fields(const std::vector<Step>& steps, const std::function<void()>& prepare, const std::vector<InnerFunction>& inner) const {
-        const GameStandsStill lock;
-        return {.ignore = unset_fields([&] {
-            GameStandsStill::forget_other_threads();
-            if (prepare) prepare();
-            for (const Step& s : steps) { uint32_t result[2]; run(s, result); }
-            return 0u;
-        }, inner)};
     }
     // A question that always got the same answer proves little.
     void expect_different_answers(std::initializer_list<guest::addr> except = {}) const {
