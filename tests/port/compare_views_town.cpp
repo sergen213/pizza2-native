@@ -1,4 +1,5 @@
 // The windows of the town, the headquarters, the options, the statistics and the glossary.
+#include "saved_files.h"
 #include "views.h"
 #include <algorithm>
 #include <set>
@@ -513,44 +514,8 @@ TEST_P(TownViews, OptionsScreen) {
 }
 
 // ---- saved games -----------------------------------------------------------------------------------------------------------------
-// The files are not on the disk: both copies run at the same time and would share them.
 namespace {
-struct SavedFile { std::string name; sim::SaveHead head; };
-std::vector<SavedFile> g_files;
 bool g_can_save;
-const SavedFile* find_file(std::string path) {
-    path = path.substr(path.rfind('\\') + 1);
-    for (const SavedFile& f : g_files) if (f.name == path) return &f;
-    return nullptr;
-}
-void make_files(int32_t count) {
-    g_files.clear();
-    for (int32_t i = 0; i < count; ++i) {
-        SavedFile f{std::format("{}_{:03}.piz", i % 5 == 4 ? "auto" : "save", i), {}};
-        std::snprintf(f.head.title, sizeof f.head.title, "Game %d", i);
-        std::strcpy(f.head.company, "A company");
-        std::strcpy(f.head.player, "Somebody");
-        f.head.companies = uint8_t(1 + i % 5);
-        f.head.hour = i % 24; f.head.minute = i; f.head.quarter = i % 4; f.head.year = 2000 + i / 4;
-        f.head.saved_at = {2020, uint16_t(1 + i * 7 % 12), 3, uint16_t(1 + i), 14, 5, 6, 0};
-        f.head.magic = i == 2 ? 0 : sim::SaveHead::kMagic;
-        g_files.push_back(f);
-    }
-}
-struct Search { std::string prefix; size_t next; } g_search;
-uint32_t next_found(uint32_t data) {
-    for (; g_search.next < g_files.size(); ++g_search.next) if (g_files[g_search.next].name.starts_with(g_search.prefix)) {
-        std::strcpy(guest::ptr<char>(data + 0x2c), g_files[g_search.next++].name.c_str());
-        return 1;
-    }
-    return 0;
-}
-uint32_t find_first(uint32_t pattern, uint32_t data) {
-    std::string p = guest::ptr<char>(pattern);
-    p = p.substr(p.rfind('\\') + 1);
-    g_search = {p.substr(0, p.find('*')), 0};
-    return next_found(data) ? 0x77 : 0xffffffff;
-}
 // A stream with nothing but its state: this points to the distance of the state, where the destructor is found as well.
 guest::addr g_stream_table, g_stream_destructors;           // made once for all: native code takes memory from the same place
 uint32_t make_stream(guest::addr at, bool good) {
@@ -565,30 +530,14 @@ protected:
     static constexpr uint8_t kBeginOfLoad[] = {0x6a, 0xff, 0x68, 0x2e, 0x88, 0x55, 0x00};
     // In both copies, at the begin of a script.
     static void use_files(int32_t count) {
-        make_files(count);
+        serve_files(count);
         g_can_save = true;
-        // The archives of the game use the same functions.
-        static guest::addr open, read, close;
-        static constexpr uint32_t kMostFiles = 0x1000;
-        open = guest::hook(0x54dfe0, "fopen", [](guest::Call& c) {
-            const std::string_view path = guest::ptr<char>(c.args[0]);
-            const SavedFile* const f = find_file(std::string(path));
-            c.r.eax = !path.starts_with("save\\") ? guest::call(open, {c.args[0], c.args[1]}) : f ? uint32_t(f - g_files.data()) + 1 : 0;
-        }, 0, 6);
-        read = guest::hook(0x54e978, "fread", [](guest::Call& c) {
-            if (c.args[3] >= kMostFiles) c.r.eax = guest::call(read, {c.args[0], c.args[1], c.args[2], c.args[3]});
-            else std::memcpy(guest::ptr<uint8_t>(c.args[0]), &g_files[c.args[3] - 1].head, c.args[1] * c.args[2]), c.r.eax = c.args[2];
-        }, 0, 7);
-        close = guest::hook(0x54dee4, "fclose", [](guest::Call& c) { c.r.eax = c.args[0] >= kMostFiles ? guest::call(close, {c.args[0]}) : 0; }, 0, 5);
         replace(0x54f613, [](guest::Call& c) {
             const SavedFile* const f = find_file(guest::ptr<char>(c.args[0]));
             record(f != nullptr);
             c.r.eax = f ? 0 : uint32_t(-1);
             if (f) g_files.erase(g_files.begin() + (f - g_files.data()));
         }, 0);
-        guest::ref<guest::addr>(0x55c070) = guest::stdcall_thunk<+[](uint32_t p, uint32_t d) { return find_first(p, d); }>("FindFirstFileA");
-        guest::ref<guest::addr>(0x55c06c) = guest::stdcall_thunk<+[](uint32_t, uint32_t d) { return next_found(d); }>("FindNextFileA");
-        guest::ref<guest::addr>(0x55c0b0) = guest::stdcall_thunk<+[](uint32_t) { return 1u; }>("FindClose");
         guest::ref<guest::addr>(0x55c278) = guest::stdcall_thunk<+[](uint32_t, uint32_t which) { return which; }>("LoadCursorA");
         guest::ref<guest::addr>(0x55c254) = guest::stdcall_thunk<+[](uint32_t, uint32_t what, uint32_t cursor) { record(what); record(cursor); return 0u; }>("SetClassLongA");
         guest::ref<guest::addr>(0x55c264) = guest::stdcall_thunk<+[](uint32_t, uint32_t message, uint32_t, uint32_t cursor) { record(message); record(cursor); return 1u; }>("PostMessageA");
