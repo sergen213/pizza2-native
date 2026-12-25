@@ -63,6 +63,7 @@ enum class Punishment : int32_t {
 
 // The missions that are offered to the user in letters, one at a time, and what they left behind.
 struct Missions : Object {
+    static constexpr uint32_t kBytes = 0x250;
     static constexpr int kGivers = 13, kEffects = 57;
     enum class Kind : int32_t { None = -1, Underworld, Business, Quality, UnderworldOrBusiness, BusinessOrQuality, QualityOrUnderworld, Any };
 
@@ -100,16 +101,17 @@ struct Missions : Object {
     int32_t& mayor_gifts() { return field<int32_t>(0xf8); }                     // while there are any the mayor prefers the player to every sponsor
     int32_t& half_rent() { return field<int32_t>(0xfc); }
     int32_t& no_rent() { return field<int32_t>(0x10c); }
-    int32_t& cheap_supplier() { return field<int32_t>(0x114); }                 // these two: see supplier_of()
+    int32_t& cheap_supplier() { return field<int32_t>(0x114); }                 // see supplier_of()
+    int32_t& cheap_extension() { return field<int32_t>(0x11c); }
+    int32_t& cheap_headquarters_extension() { return field<int32_t>(0x160); }
     int32_t& cheap_restaurant() { return field<int32_t>(0x120); }
     int32_t& free_rats() { return field<int32_t>(0x12c); }
     int32_t& free_stink_bombs() { return field<int32_t>(0x13c); }
     int32_t& free_cockroaches() { return field<int32_t>(0x140); }
     int32_t& free_attacks() { return field<int32_t>(0x148); }
     int32_t& cheap_headquarters() { return field<int32_t>(0x14c); }
-    int32_t& free_extension() { return field<int32_t>(0x150); }
+    int32_t& free_headquarters_extension() { return field<int32_t>(0x150); }
     int32_t& free_headquarters() { return field<int32_t>(0x15c); }
-    int32_t& cheap_extension() { return field<int32_t>(0x160); }
     int32_t& healthier_guards() { return field<int32_t>(0x164); }
     int32_t& stronger_guards() { return field<int32_t>(0x168); }
     int32_t* punishments() { return &field<int32_t>(0x16c); }                   // [kEffects], by Punishment
@@ -133,8 +135,9 @@ struct Missions : Object {
     int32_t& dear_stink_bombs() { return field<int32_t>(0x220); }
     int32_t& dear_cockroaches() { return field<int32_t>(0x224); }
     int32_t& dear_everything() { return field<int32_t>(0x22c); }
+    int32_t& dear_extension() { return field<int32_t>(0x200); }
+    int32_t& dear_headquarters_extension() { return field<int32_t>(0x234); }
     int32_t& dear_headquarters() { return field<int32_t>(0x230); }
-    int32_t& dear_extension() { return field<int32_t>(0x234); }
     int32_t& sicklier_guards() { return field<int32_t>(0x248); }
     int32_t& weaker_guards() { return field<int32_t>(0x24c); }
 

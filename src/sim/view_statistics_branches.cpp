@@ -155,7 +155,6 @@ void show_bars(gui::Window& w, const int32_t (&guests)[kGroups], const int32_t (
     }
 }
 void show_groups(Game& g, gui::Window& w, bool with_ratings) {
-    TownViewPorts& ports = town_view_ports();
     Company& own = own_company(g);
     const int32_t count = own.restaurants().live;
     if (!count) {
@@ -176,7 +175,7 @@ void show_groups(Game& g, gui::Window& w, bool with_ratings) {
             f.ratings[1] += r.room_rating(group);
             f.ratings[2] += r.menu_rating(group);
             if (AdCampaign* const c = own.advertising_of(number); c && c->running()) {
-                f.ratings[3] += ports.bar_length(*c, ports.rating(*c, g.own_player_company(), group));
+                f.ratings[3] += bar_length(c->rating_for(g.own_player_company(), group));
                 ++campaigns;
             }
             f.ratings[4] += r.rating(group, true);

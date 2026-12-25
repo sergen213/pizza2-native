@@ -69,11 +69,6 @@ struct Ports final : TownViewPorts {
     bool is_target(Game& g, int32_t place, int32_t company) override { return uint8_t(thiscall(0x48cd40, at(&g), {u(place), u(company)})) != 0; }
     void show_own_people(gui::Window& w) override { call(0x4bf730, {at(&w)}); }
     // Advertising
-    void start(AdCampaign& a, bool on, int32_t company) override { thiscall(0x50fb70, at(&a), {on, u(company)}); }
-    int32_t strength(AdCampaign& a) override { return int32_t(thiscall(0x50f7f0, at(&a), {u(-1)})); }
-    int32_t rating(AdCampaign& a, int32_t company, int32_t group) override { return int32_t(thiscall(0x50f870, at(&a), {u(company), u(group)})); }
-    int32_t expected_effect(AdCampaign& a, int32_t company) override { return int32_t(thiscall(0x50fba0, at(&a), {u(company)})); }
-    int32_t bar_length(AdCampaign& a, int32_t rating) override { return int32_t(thiscall(0x50fbe0, at(&a), {u(rating)})); }
     // The game
     int32_t count_guests(Game& g) override {
         List* const guests = ptr<List>(thiscall(0x48c340, at(&g)));

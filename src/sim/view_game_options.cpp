@@ -173,7 +173,7 @@ void end_options_screen() {
 void on_options_screen_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
     Game& g = game();
     TownViewPorts& ports = town_view_ports();
-    if (note == gui::Note::Answer && id == kNoSavedGames) { // back to the page before
+    if (note == gui::Note::Answer && id == kNothingToLoad) { // back to the page before
         std::swap(g.last_page_number(g.view()), g.page_number(g.view()));
         mark_option_tabs(*g.tabs());
         close_page(g);

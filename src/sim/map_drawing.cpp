@@ -201,11 +201,10 @@ void Map::draw_dirt(const Cell& c) {
 
 // ---- people and cars -------------------------------------------------------------------------------------------
 namespace {
-constexpr uint8_t kHidden = 1;                      // Figure::field_10
 constexpr int32_t kBubbleDistance = 3;              // above a head
-bool is_hidden(Figure& f) { return f.field_10() & kHidden; }
-int32_t bubble(Figure& f) { return int16_t(f.field_08()); }
-int32_t second_bubble(Figure& f) { return int16_t(f.field_0a()); }
+bool is_hidden(Figure& f) { return f.flags() & Figure::kHidden; }
+int32_t bubble(Figure& f) { return f.bubble(); }
+int32_t second_bubble(Figure& f) { return f.second_bubble(); }
 Car* car_of(Figure& f) { return f.field_74() ? nullptr : reinterpret_cast<Car*>(f.car().get()); }
 AnimationSet* lights_of(SpriteLibrary& l, Car& c) { return l.people(2, Car::kModels + c.model()).get(); }
 Rect frame_place(AnimationSet& set, int32_t animation, Point at) {

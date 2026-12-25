@@ -40,7 +40,7 @@ constexpr int kPoorCookMalus[kGuestGroups][9] = {{15, 10, 5, 0, 0, 0, 0, 0, 0}, 
 struct Effect { Role role; ByType points; };
 constexpr Effect kPeople[] = {{Role::Guard, {0, -3, -5, 0, 4, 5, 3, 2}}, {Role::Punk, {-7, 0, -5, -3, -17, -20, -15, -11}},
                               {Role::Celebrity, {4, 16, 12, 8, 28, 32, 24, 20}}, {Role::CelebrityGuest, {4, 16, 12, 8, 28, 32, 24, 20}}};
-constexpr Effect kVermin[] = {{Role::Vermin1, {-1, -2, -2, -3, -6, -7, -5, -4}}, {Role::Vermin2, {-1, -3, -2, -4, -7, -8, -6, -5}}, {Role::Vermin3, {-1, -1, -1, -1, -2, -3, -2, -2}}};
+constexpr Effect kVermin[] = {{Role::Rat, {-1, -2, -2, -3, -6, -7, -5, -4}}, {Role::Cockroach, {-1, -3, -2, -4, -7, -8, -6, -5}}, {Role::Woodworm, {-1, -1, -1, -1, -2, -3, -2, -2}}};
 constexpr ByType kStars = {1, 1, 2, 2, 4, 5, 3, 3};
 
 int with_malus(Restaurant& r, int rating) {
@@ -81,7 +81,7 @@ int Restaurant::advertising_rating(int type, int32_t* exists) {
     Company& c = company_of(*this);
     AdCampaign* const own = c.advertising_of(number());
     *exists = own && own->running();
-    return *exists ? clamp_percent(with_malus(*this, ports().campaign_rating(*own, company(), type))) : 0;
+    return *exists ? clamp_percent(with_malus(*this, (type == kAll ? own->rating(company()) : own->rating_for(company(), type)))) : 0;
 }
 int Restaurant::staff_rating(int type) {
     int rating = 0;

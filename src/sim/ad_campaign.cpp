@@ -1,0 +1,103 @@
+#include "sim/ad_campaign.h"
+#include <algorithm>
+#include "sim/company.h"
+#include "sim/game.h"
+#include "sim/host.h"
+#include "sim/player.h"
+#include "sim/restaurant.h"
+#include "sim/animation.h"
+
+namespace pc2::sim {
+namespace {
+constexpr int32_t kUsual = 40;                      // rating of advertising that says nothing
+// How much more or less than usual a slogan pleases a group of guests, in steps of 5.
+constexpr int8_t kSlogans[][kGuestGroups] = {{6, 1, -2, -4, 2, -2, -6, -2}, {5, 0, 3, 5, -5, -6, 6, -4}, {4, 2, 0, 1, -2, -5, 0, 2}, {-6, -2, 6, -6, 6, 2, 2, -3},
+                                            {2, 4, -6, -3, 5, 1, -5, 0},   {3, 5, -4, -2, 0, -3, -4, 5}, {0, -4, 5, 2, -3, 4, 4, -6}, {-3, -5, -5, 4, -6, 6, 5, 3},
+                                            {1, 3, 2, 0, 4, 0, -2, -5},    {-2, -3, 1, 3, 1, 3, 3, 1},  {-5, -6, 4, -5, 3, 5, 1, 6}, {-4, 6, -3, 6, -4, -4, -3, 4}};
+int32_t aspect(Restaurant& r, int32_t group, int32_t praise) {
+    switch (praise) {
+    case AdCampaign::Prices: return r.price_rating(group);
+    case AdCampaign::Menu: return r.menu_rating(group);
+    case AdCampaign::Room: return r.room_rating(group);
+    case AdCampaign::Staff: return r.staff_rating(group);
+    default: return 0;
+    }
+}
+int32_t mean_aspect(Company& c, int32_t group, int32_t praise) {
+    int32_t sum = 0;
+    const int32_t count = c.restaurants().count;
+    for (int32_t i = 0; i < count; ++i) sum += aspect(*c.restaurants().at<Restaurant>(i), group, praise);
+    return sum / count;
+}
+// The fields in the order of the file.
+template <class C, class Visit> void visit_saved(C& c, Visit visit) {
+    for (int32_t* const f : {&c.running(), reinterpret_cast<int32_t*>(&c.kind()), &c.slogan(), &c.praises(), &c.ingredient(), &c.against(), &c.daily_cost(), &c.place(),
+                             &c.restaurant(), &c.unknown_24(), &c.effect()}) visit(*f);
+}
+} // namespace
+
+void AdCampaign::create() {
+    vtable() = host().vtable(Class::AdCampaign);
+    running() = slogan() = praises() = ingredient() = daily_cost() = unknown_24() = effect() = 0;
+    kind() = Kind::Restaurant;
+    against() = place() = restaurant() = kNone;
+}
+void AdCampaign::load(Reader& in) {
+    vtable() = host().vtable(Class::AdCampaign);
+    visit_saved(*this, [&in](int32_t& f) { in.get(f); });
+}
+void AdCampaign::save(Writer& out) { visit_saved(*this, [&out](int32_t& f) { out.put(f); }); }
+void* AdCampaign::destroy_and_release(int32_t release) {
+    vtable() = host().vtable(Class::AdCampaign);
+    if (release & 1) host().release(this);
+    return this;
+}
+void AdCampaign::set_kind(Kind k) {
+    kind() = k;
+    if (k == Kind::Company) daily_cost() = 10'000;
+    else if (k == Kind::Restaurant) daily_cost() = 5'000;
+    else if (k == Kind::Poster) daily_cost() = 3'500;
+}
+void AdCampaign::start(int32_t on, int32_t company) {
+    if (on) effect() = expected_effect(company);
+    running() = on;
+}
+int32_t AdCampaign::strength(int32_t cost) {
+    if (cost == kNone) cost = daily_cost();
+    if (kind() == Kind::Company) return cost * 100 / 10'000;
+    if (kind() == Kind::Restaurant) return cost * 100 / 5'000;
+    return 100;
+}
+int32_t AdCampaign::rating(int32_t company) {
+    int32_t sum = 0;
+    for (int32_t group = 0; group < kGuestGroups; ++group) sum += rating_for(company, group);
+    return sum >> 3;
+}
+// What is praised should be better than at the rival, or than usual.
+int32_t AdCampaign::rating_for(int32_t company, int32_t group) {
+    Company& own = *game().company(company);
+    if (!own.restaurants().count) return 0;
+    int32_t value = slogan() ? (kSlogans[slogan() - 1][group] + 8) * 5 : kUsual;
+    Company* const other = against() > 0 ? game().company(against()).get() : nullptr;
+    for (const int32_t praise : {Prices, Menu, Room, Staff}) {
+        if (!(praises() & praise)) continue;
+        int32_t low = 45, high = 55;
+        if (other && other->restaurants().count > 0) {
+            const int32_t theirs = mean_aspect(*other, group, praise);
+            low = theirs - 5;
+            high = theirs + 5;
+        }
+        const int32_t ours = kind() == Kind::Restaurant || kind() == Kind::Poster ? aspect(*own.restaurants().at<Restaurant>(restaurant()), group, praise) : mean_aspect(own, group, praise);
+        if (ours < low) value -= (low - ours) >> 2;
+        if (ours > high) value += (ours - high) >> 1;
+    }
+    const int32_t shown = strength(kNone) * (value - kUsual) / 100 + kUsual;
+    const int32_t percent = 100 - 3 * game().player_of(own).talent(Talent::Salesperson);   // a good salesperson makes it worse, as in the original
+    return std::clamp(percent * shown / 100, 0, 100);
+}
+int32_t AdCampaign::expected_effect(int32_t company) {
+    const int32_t r = rating(company);
+    return r < kUsual ? kUsual - r : whole((r - kUsual) * 1.8);
+}
+int32_t bar_length(int32_t rating) { return rating < 50 ? rating * 18 / 25 : (rating - 50) * 32 / 25 + 36; }
+} // namespace pc2::sim

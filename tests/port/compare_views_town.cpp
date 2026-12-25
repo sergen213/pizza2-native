@@ -244,7 +244,7 @@ TEST_P(TownViews, Administration) {
 // ---- the statistics ----------------------------------------------------------------------------------------------------
 TEST_P(TownViews, BalanceStatistics) {
     begin();
-    Steps more{{sim::kRestaurantGone}, {sim::kRestaurantShown, gui::Note::Answer, uint32_t(-1)}, {sim::kRestaurantShown, gui::Note::Answer, 0}, {sim::kRestaurantShown, gui::Note::Answer, 99}};
+    Steps more{{sim::kRestaurantIsGone}, {sim::kRestaurantShown, gui::Note::Answer, uint32_t(-1)}, {sim::kRestaurantShown, gui::Note::Answer, 0}, {sim::kRestaurantShown, gui::Note::Answer, 99}};
     for (int32_t p = 0; p < 6; ++p) more.push_back({sim::kPeriodChosen, gui::Note::Answer, 0, p, p});
     for (int32_t back = 0; back < 9; ++back) more.push_back({sim::kQuarterChosen, gui::Note::Answer, 0, 0, 0, [back] { sim::game().dialog_value() = std::max(sim::game().clock().year - back / 5, guest::ref<int32_t>(0x57dfbc)) * 8 + back % 5; }});
     all_events("balance", Window::StatisticsBalance, [] { open_page(kStatisticsPage, kStatistics, 4); }, with_usual(more));
@@ -278,7 +278,7 @@ TEST_P(TownViews, Glossary) {
     begin();
     constexpr Window kWindows[] = {Window::GlossaryPersons, Window::GlossaryHouses, Window::GlossaryBuildings, Window::GlossaryIcons};
     for (int32_t page = 0; page < 4; ++page) all_events(std::format("glossary {}", page), kWindows[page], [page] {
-        sim::game().glossary_page() = page;
+        sim::game().glossary_topic() = page;
         open_page(kStatisticsPage, kStatistics, 6);
     });
 }
@@ -387,11 +387,11 @@ TEST_P(TownViews, PagesOfBuildings) {
                 if (!seen.insert({int32_t(b.type()), b.company()}).second) continue;
                 town().headquarters_level()[own().number()] = level;
                 g.view() = view;
-                g.selected_page() = 0;
+                g.subject() = 0;
                 record(uint32_t(b.type()));
                 guest::call(0x4a9320, {to_guest(&b), orders});
                 record_content(g.page().get());
-                for (const int32_t v : {g.view(), g.page_number(1), g.page_number(2), g.page_number(3), g.selected_page(), g.next_view(), int32_t(to_guest(g.shown_building().get())), int32_t(to_guest(g.shown_restaurant().get()))}) record(uint32_t(v));
+                for (const int32_t v : {g.view(), g.page_number(1), g.page_number(2), g.page_number(3), g.subject(), g.next_view(), int32_t(to_guest(g.shown_building().get())), int32_t(to_guest(g.shown_restaurant().get()))}) record(uint32_t(v));
                 if (g.dialog()) method(0x482890);
                 g.next_view() = 0;
             }
@@ -461,7 +461,7 @@ TEST_P(TownViews, TownScreen) {
         const auto at = [&](const Step& s) {
             send(w, s);
             record_content(&w);
-            for (const int32_t v : {g.view(), g.page_number(1), g.page_number(2), g.page_number(3), g.selected_page(), int32_t(to_guest(g.shown_building().get())), int32_t(to_guest(g.shown_person().get()))}) record(uint32_t(v));
+            for (const int32_t v : {g.view(), g.page_number(1), g.page_number(2), g.page_number(3), g.subject(), int32_t(to_guest(g.shown_building().get())), int32_t(to_guest(g.shown_person().get()))}) record(uint32_t(v));
             if (g.dialog()) method(0x482890);
             g.view() = 1;
         };
@@ -672,10 +672,10 @@ TEST_P(SavedGames, Load) {
         at({sim::kDeleteGame});                             // is gone already
         for (const uint32_t v : {0u, 300u, 600u}) for (const gui::Note n : {gui::Note::Slider, gui::Note::SliderChanged}) at({1122, n, v});
         at({1093, gui::Note::Button});
-        at({sim::kLoadGame});
+        at({sim::kLoadChosenGame});
         at({sim::kLeaveProgram});
         g_files.clear();
-        at({sim::kLoadGame});                    // the file is not there any more
+        at({sim::kLoadChosenGame});                    // the file is not there any more
         if (sim::game().page()) method(0x482880);
     }, saving());
     if (HasFailure()) tell_where();

@@ -66,7 +66,7 @@ inline void hire_people(Dice& d) {
         p->role() = d.one_of({Role::Guard, Role::Gangster, Role::Thug, Role::Punk, Role::Gangster});
         p->job() = Job::None;
         p->health() = d.number(20, 100);
-        p->condition() = d.one_in(6) ? d.number(0, 6) : 0;
+        p->condition() = sim::Condition(d.one_in(6) ? d.number(0, 6) : 0);
         p->hired_by() = p->partner() = -1;
         if (p->role() == Role::Punk || d.one_in(5)) continue;       // without work
         Company& c = *everybody[size_t(d.number(0, int32_t(everybody.size()) - 1))];
@@ -129,14 +129,14 @@ inline void vary_restaurants(Dice& d) {
         r->least_condition() = d.number(0, 100);
         if (d.one_in(4)) r->own_pizza() = nullptr;
         if (d.one_in(3)) for (int32_t i = 0; i < r->building()->visitors().count; ++i)
-            if (Person* const p = sim::game().person(int32_t(r->building()->visitors().find(i))); p && p->role() <= sim::Role::LastGuest && d.one_in(3)) p->role() = d.one_of({sim::Role::Vermin1, sim::Role::Vermin2, sim::Role::Vermin3});
+            if (Person* const p = sim::game().person(int32_t(r->building()->visitors().find(i))); p && p->role() <= sim::Role::LastGuest && d.one_in(3)) p->role() = d.one_of({sim::Role::Rat, sim::Role::Cockroach, sim::Role::Woodworm});
         if (sim::Influence* const i = r->building()->influence().get()) i->base() = d.one_of({100, 150, 500});
         const bool whole_day = !d.one_in(4);
         for (sim::SlotReport& s : std::span(r->reports(), sim::kSlots)) {
             s.pressure = d.number(-300, 300);
             s.guests = 0;
             for (int16_t& n : s.guests_by_type) s.guests = int16_t(s.guests + (n = int16_t(d.one_in(2) ? d.number(0, 12) : 0)));
-            for (int16_t* n : {&s.unknown16, &s.sold_out, &s.no_seat, &s.closed, &s.no_menu}) *n = int16_t(d.one_in(2) ? 0 : d.number(0, 9));
+            for (int16_t* n : {&s.waited_too_long, &s.sold_out, &s.no_seat, &s.closed, &s.no_menu}) *n = int16_t(d.one_in(2) ? 0 : d.number(0, 9));
             for (int16_t& n : s.present) n = int16_t(d.number(0, 40));
             for (int i = 0; i < 4; ++i) s.idle[i] = int16_t(d.number(0, s.present[i]));
             s.steps = int16_t(d.number(1, 40));
@@ -151,10 +151,11 @@ inline void vary_plans(Dice& d) {
         const auto own = all<Restaurant>(c->restaurants());
         for (const int32_t kind : {1, 2}) {
             auto* const a = guest::ptr<sim::AdCampaign>(guest::alloc(sim::AdCampaign::kBytes));
-            sim::rival_ports().create(a, kind);
+            a->create();
+            a->set_kind(sim::AdCampaign::Kind(kind));
             a->restaurant() = own.empty() ? 0 : own[0]->number();
             a->slogan() = d.number(0, 12);
-            a->means() = d.number(0, 15);
+            a->praises() = d.number(0, 15);
             a->daily_cost() = d.number(0, 9'000);
             a->running() = d.one_in(2);
             if (kind == 1 || !own.empty()) c->campaigns().add(a);

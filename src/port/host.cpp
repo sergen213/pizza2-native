@@ -30,6 +30,8 @@ struct GameHost final : sim::Host {
     }
     uint32_t vtable(sim::Class c) override {
         switch (c) {
+        case sim::Class::Player: return 0x55c684;
+        case sim::Class::AdCampaign: return 0x55c688;
         case sim::Class::List: return 0x55c2ec;
         case sim::Class::Map: return 0x55c5d4;
         case sim::Class::Restaurant: return 0x55c30c;
@@ -84,6 +86,8 @@ void install_host() {
     connect_goals();
     sim::set_map_ports(map_ports());
     connect_toolkit();
+    connect_people();
+    connect_players();
     connect_views();
     connect_town_views();
     connect_menu_views();
@@ -113,6 +117,8 @@ void install() {
     install_films();
     install_screen_parts();
     install_city();
+    install_people();
+    install_players();
     install_goals();
     install_rivals();
     install_missions();

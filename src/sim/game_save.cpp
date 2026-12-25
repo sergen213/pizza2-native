@@ -86,13 +86,13 @@ void Game::save(Writer& out) {
     out.put(towns);
     for (int32_t i = 0; i < towns; ++i) cities().at<City>(i)->save(out);
     directory.cities = ports.position(out);
-    save_list<Person>(out, people(), [&](Person* p) { ports.save(*p, out); });
+    save_list<Person>(out, people(), [&](Person* p) { p->save(out); });
     directory.people = ports.position(out);
     save_list<Car>(out, cars(), [&](Car* c) { c->save(out); });
     directory.cars = ports.position(out);
     for (int32_t i = 0; i < kCompanies; ++i) {
         out.put(int32_t(bool(player(i))));
-        if (player(i)) ports.save(*player(i), out);
+        if (player(i)) player(i)->save(out);
     }
     directory.players = ports.position(out);
     for (int32_t i = 0; i < kCompanies; ++i) {
@@ -199,7 +199,9 @@ bool Game::load(Reader& in, LoadStage& reached) {
     int32_t n = 0;
     if (!load_each(kCompanies, true, [&] {
         const bool there = in.get<int32_t>() != 0;
-        player(n++) = there ? ports.load_player(in) : nullptr;
+        Player* const p = there ? static_cast<Player*>(host().allocate(Player::kBytes)) : nullptr;
+        if (p) p->create(in);
+        player(n++) = p;
     })) return false;
 
     if (ports.position(in) != directory.players) return false;

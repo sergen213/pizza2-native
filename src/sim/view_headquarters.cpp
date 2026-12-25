@@ -57,7 +57,7 @@ static void show_levels(Game& g, gui::Window& w) {          // of all companies
 static int32_t cost(Game& g, int32_t level) {
     const int32_t usual = g.city(own_company(g).headquarters()->city())->extension_cost(Work::Headquarters, level);
     Missions& m = missions(g);
-    return m.free_extension() ? 0 : m.cheap_extension() ? usual / 2 : m.dear_extension() ? usual * 15 / 10 : usual;
+    return m.free_headquarters_extension() ? 0 : m.cheap_headquarters_extension() ? usual / 2 : m.dear_headquarters_extension() ? usual * 15 / 10 : usual;
 }
 } // namespace extension
 void fill_extension(gui::Window& w) {
@@ -98,7 +98,7 @@ void on_headquarters_extension_event(gui::Window& w, int32_t id, gui::Note note,
         g.played_city().start_work(house, Work::Headquarters, house.company(), BuildingType::Any, -1);
         tell_main_window(g, kExtensionBegan);
         Missions& m = missions(g);
-        for (int32_t* const counter : {&m.free_extension(), &m.cheap_extension(), &m.dear_extension()}) if (*counter) {
+        for (int32_t* const counter : {&m.free_headquarters_extension(), &m.cheap_headquarters_extension(), &m.dear_headquarters_extension()}) if (*counter) {
             --*counter;
             break;
         }
@@ -264,7 +264,7 @@ static int32_t payer_in(Game& g, int32_t row) {             // the company in th
 }
 static void show_facts(Game& g, gui::Window& w) {
     Company& own = own_company(g);
-    const struct { int32_t id, value; } kFacts[] = {{9186, own.annoyances()}, {9187, own.bombs_set() + own.attacks()}, {9194, own.other_crimes()}, {9195, own.reported_criminals()},
+    const struct { int32_t id, value; } kFacts[] = {{9186, own.annoyances()}, {9187, own.bombs_set() + own.attacks()}, {9194, own.fights()}, {9195, own.reported_criminals()},
         {9198, own.gangsters_lost()}, {9199, own.gangsters_arrested()}, {9081, own.restaurants().live}, {9206, own.warehouses().live}};
     for (const auto& f : kFacts) show_number(w, f.id, f.value);
     show_amount(w, 9082, own.income(kAll, kAll, kAll));

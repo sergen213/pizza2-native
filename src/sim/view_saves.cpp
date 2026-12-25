@@ -161,7 +161,7 @@ void on_load_game_event(gui::Window& w, int32_t id, gui::Note note, uint32_t val
             for (int32_t row = 0; row < kRows; ++row) w.press(kLoad.buttons + row, false);
             s.chosen = s.first + id - kLoad.buttons;
             const ListEntry& e = entry(s, s.chosen);
-            if (e.third && town_view_ports().file_exists(e.third.get())) question(g, kLoadGame, 223, texts()[225]);
+            if (e.third && town_view_ports().file_exists(e.third.get())) question(g, kLoadChosenGame, 223, texts()[225]);
         }
         break;
     case gui::Note::RightButtonDown: if (is_row(id, kLoad)) ask_to_delete(g, w, s, id - kLoad.buttons); break;
@@ -173,7 +173,7 @@ void on_load_game_event(gui::Window& w, int32_t id, gui::Note note, uint32_t val
             if (!town_view_ports().remove_file(s.to_delete)) break;
             end_load_game();
             fill_load_game(w);
-        } else if (id == kLoadGame) {
+        } else if (id == kLoadChosenGame) {
             const ListEntry& e = entry(s, s.chosen);
             if (!e.third) break;
             if (!town_view_ports().load_game(e.third.get())) {

@@ -9,14 +9,32 @@ using WindowEvent = void (*)(gui::Window&, int32_t id, gui::Note, uint32_t value
 // The ids of Note::Answer: what the game's own windows tell each other.
 constexpr int32_t answer(int32_t number) { return -100'000 + number; }
 enum Answer : int32_t {
+    kNothingToLoad = answer(24),
+    kPlaceWasChosen = answer(116),
+    kNameWasTyped = answer(134),
+    kPersonWasChosen = answer(135),
+    // To the window of a restaurant
+    kRestaurantIsGone = answer(2),
+    kShowFirstPage = answer(9), kShowFirstPage2 = answer(119), kShowFirstPage3 = answer(143),
+    kManagerHasChanged = answer(13),
+    kRestaurantWasRenamed = answer(54),
+    kRestaurantWasChosen = answer(81),          // from the list
+    kRecipeChosen = answer(102),                // the value is the recipe
+    kShowBuilding = answer(120), kShowBuilding2 = answer(121),      // the value is the building
+    kPersonIsGone = answer(124),                // the one that a page is about
+    kVisitBuilding = answer(130),
+    kRestaurantHasChanged = answer(137),
+    kStarsHaveChanged = answer(140),
+    kExtensionBegins = answer(154),
+    // To its pages
+    kOtherRestaurant = answer(82),              // the value is its number
     // To the page of a restaurant, or to the lists that were opened here
-    kRestaurantGone = answer(2),
     kTrainSkill = answer(10), kTrainSpeed, kCure,           // questions about an employee
     kSloganChosen = answer(15), kIngredientChosen, kRivalChosen,
     kPosterPutUp = answer(18), kPosterChosen,
-    kLoadGame = answer(21), kLoadFailed,
+    kLoadChosenGame = answer(21), kLoadFailed,
     kRestaurantsChanged = answer(23),                       // opened, or all of them by loading a game
-    kNoSavedGames = answer(24), kReplaceGame, kSaveGame,
+    kReplaceGame = answer(25), kSaveGame,
     kLeaveProgram = answer(27),                 // the question of the options was answered with yes
     kShowRecipe = answer(47),                   // to the window of the recipes; value: which one, -1: none
     kDoYouTakeKey = answer(73),                 // as a note: id is a key; value: where to write 1 for yes
@@ -56,6 +74,9 @@ void on_game_options_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
 void on_load_game_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
 void on_save_game_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
 void on_options_screen_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
+// view_restaurant.cpp
+void on_restaurant_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
+// view_options.cpp
 void on_sound_options_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
 // view_headquarters.cpp
 void on_headquarters_extension_event(gui::Window&, int32_t id, gui::Note, uint32_t value);

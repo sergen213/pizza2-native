@@ -1,10 +1,13 @@
 // Pieces that many windows have in common.
 #include <algorithm>
 #include <cstdio>
+#include "sim/clock.h"
 #include "sim/company.h"
 #include "sim/game.h"
 #include "sim/game_windows.h"
+#include "sim/gui_menu.h"
 #include "sim/gui_window.h"
+#include "sim/lock.h"
 #include "sim/person.h"
 #include "sim/restaurant.h"
 #include "sim/texts.h"
@@ -15,6 +18,17 @@ namespace { WindowPorts* g_ports; }
 void set_window_ports(WindowPorts& p) { g_ports = &p; }
 WindowPorts& window_ports() { return *g_ports; }
 
+void show_time(Game& g, gui::Window* w) {
+    constexpr int32_t kTime = 1040, kQuarter = 8001;
+    if (!w && !(w = g.main_window().get())) return;
+    char time[32], quarter[32];
+    if (g.paused()) std::snprintf(time, sizeof time, "%s", texts()[15]);
+    else std::snprintf(time, sizeof time, "%02d:%02d", g.clock().hour, g.clock().shown_step * 5);
+    std::snprintf(quarter, sizeof quarter, "%d.%s %02d", g.clock().shown_quarter + 1, texts()[289], g.clock().year % 100);
+    const Locked queue(*window_ports().menu().lock);
+    if (w->find(kTime)) w->set_text(kTime, time);
+    if (w->find(kQuarter)) w->set_text(kQuarter, quarter);
+}
 void show_stars(gui::Window& w) {
     constexpr int32_t kFirstStar = 8009, kStars = 5;
     const int32_t stars = game().shown_restaurant()->stars();
@@ -27,7 +41,7 @@ void show_logo(gui::Window& w, int32_t id, Company* c) {
         return;
     }
     char file[64];
-    std::snprintf(file, sizeof file, "PLAYLOG_%d_0%d_02.spr", c->logo() + 1, window_ports().colour_number(*c) + 1);
+    std::snprintf(file, sizeof file, "PLAYLOG_%d_0%d_02.spr", c->logo() + 1, c->colour_index() + 1);
     w.show(id, true);
     w.set_picture(id, file);
 }

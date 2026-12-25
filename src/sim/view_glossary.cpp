@@ -15,8 +15,8 @@ constexpr int32_t kRatings = 50'000;                        // ids of new pictur
 constexpr int32_t kZones = 8;                               // of a day; people plan a place for each
 
 void show_page(Game& g, int32_t button) {
-    constexpr int32_t kPages[] = {kPersons, kHouses, kBuildings, kIcons}; // by Game::glossary_page()
-    g.glossary_page() = int32_t(std::find(std::begin(kPages), std::end(kPages), button) - std::begin(kPages));
+    constexpr int32_t kPages[] = {kPersons, kHouses, kBuildings, kIcons}; // by Game::glossary_topic()
+    g.glossary_topic() = int32_t(std::find(std::begin(kPages), std::end(kPages), button) - std::begin(kPages));
     tell_main_window(g, kOtherStatistics);
 }
 bool is_page(int32_t id) { return id >= kBuildings && id <= kIcons; }

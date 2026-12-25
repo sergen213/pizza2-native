@@ -47,11 +47,6 @@ public:
     virtual bool is_target(Game&, int32_t place, int32_t company) = 0;
     virtual void show_own_people(gui::Window&) = 0;                                 // part of the page of the syndicate
     // Advertising
-    virtual void start(AdCampaign&, bool, int32_t company) = 0;
-    virtual int32_t strength(AdCampaign&) = 0;
-    virtual int32_t rating(AdCampaign&, int32_t company, int32_t group) = 0;
-    virtual int32_t expected_effect(AdCampaign&, int32_t company) = 0;
-    virtual int32_t bar_length(AdCampaign&, int32_t rating) = 0;
     // The game
     virtual int32_t count_guests(Game&) = 0;                                        // who live in the city at the moment
     virtual void count_scores(Game&, Ptr<struct Score> (&now)[kCompanies]) = 0;     // new objects

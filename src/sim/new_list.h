@@ -10,13 +10,14 @@ inline List* new_list(uint32_t room = 0) {
     return list;
 }
 inline void delete_list(List* list) {
+    if (!list) return;
     list->destroy();
     host().release(list);
 }
 class WorkList {
 public:
     explicit WorkList(List* list) : list_(list) {}
-    ~WorkList() { if (list_) delete_list(list_); }
+    ~WorkList() { delete_list(list_); }
     WorkList(const WorkList&) = delete;
     List* operator->() const { return list_; }
     List& operator*() const { return *list_; }

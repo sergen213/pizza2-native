@@ -18,7 +18,8 @@ namespace pc2::sim {
 int32_t Company::add_restaurant(Restaurant* r) {
     const int32_t id = restaurants().add(r);
     auto* const a = static_cast<AdCampaign*>(host().allocate(AdCampaign::kBytes));
-    company_ports().create_advertising(a, AdCampaign::Kind::Restaurant);
+    a->create();
+    a->set_kind(AdCampaign::Kind::Restaurant);
     a->restaurant() = id;
     campaigns().add(a);
     return id;
@@ -125,7 +126,7 @@ void Company::stop_advertising(AdCampaign* a, bool remove) {
             city.show_poster(false, *b, *this);
         }
         if (a->kind() == AdCampaign::Kind::Restaurant) City::call_flyer_boy_home(*game().shown_restaurant());
-        ports.set_running(a, false, number());
+        a->start(false, number());
     }
     if (!remove && a->kind() != AdCampaign::Kind::Poster) return;
     campaigns().remove_item(address_of(a));

@@ -440,7 +440,7 @@ void on_balance_statistics_event(gui::Window& w, int32_t id, gui::Note note, uin
         show_branches(g, w, s.shown);
         break;
     case gui::Note::Answer: switch (id) {
-        case kRestaurantGone: case kDayPassed:
+        case kRestaurantIsGone: case kDayPassed:
             if (s.period != kChosenFreely) choose_period(g, w, 0);
             [[fallthrough]];
         case kHourPassed: show_books(g, w); break;

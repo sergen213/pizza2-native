@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <strings.h>
+#include "sim/game_windows.h"
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/employee.h"
@@ -15,8 +16,8 @@
 namespace pc2::sim {
 namespace {
 constexpr int32_t kHelp = 8000;
-enum View : int32_t { kTownView = 1, kHeadquartersView, kAdministrationView, kRestaurantView, kResultView = 9, kNextCityView = 22 };
-// Pages of these views, and what Game::selected_page() names.
+constexpr int32_t kResultView = 9, kNextCityView = 22;
+// Pages of these views, and what Game::subject() names.
 enum Page : int32_t { kFirstPage = 1, kBuildPage = 3, kGuardsPage = 8, kSelectedPage = 10, kRentPage = 11, kAdministrationPage = 12 };
 enum Selected : int32_t { kPoster = 8, kWarehouse = 10, kRestaurant = 15, kUnderConstruction = 20, kPosterMade = 25, kPublicBuilding = 29 };
 
@@ -32,7 +33,7 @@ enum { kTownList = 1036, kTownName = 1039, kMoney = 1072, kLogo = 8008, kFarther
 static void reopen_page(Game& g, bool marks_tab) { window_ports().menu().show(int32_t(open_town_page(g, marks_tab))); }
 static void open_selected_page(Game& g, int32_t what) {
     close_page(g);
-    g.selected_page() = what;
+    g.subject() = what;
     reopen_page(g, false);
 }
 static void use_zoom(Game& g, gui::Window& w) {
@@ -107,7 +108,7 @@ static void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
     case kPublicBuildingShown: open_selected_page(g, kPublicBuilding); break;
     case kWarehouseShown:
         close_page(g);
-        g.selected_page() = kWarehouse;
+        g.subject() = kWarehouse;
         select(g, *from_address<Building>(value));
         ports.mark_tab(kTownView, g.tabs().get());
         reopen_page(g, false);
@@ -126,7 +127,7 @@ static void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
         const int32_t view = id == kWorkBegan ? int32_t(kTownView) : g.view();
         close_page(g);
         open_page_number(g, view, kSelectedPage);
-        g.selected_page() = kUnderConstruction;
+        g.subject() = kUnderConstruction;
         ports.mark_tab(id == kWorkBegan ? kTownView : kHeadquartersView, g.tabs().get());
         reopen_page(g, false);
         break;
@@ -158,7 +159,7 @@ static void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
     case kTabsChanged:
         if (g.view() == kHeadquartersView) {                // it is gone
             g.shown_building() = nullptr;
-            g.selected_page() = 0;
+            g.subject() = 0;
             open_page_number(g, kHeadquartersView, kFirstPage);
         }
         if (g.view() >= kTownView && g.view() <= kAdministrationView) ports.mark_tab(g.view(), g.tabs().get());
@@ -178,7 +179,7 @@ void open_town_screen(gui::Window& w) {
     group = group_view_buttons(g, w, kCityButton);
     ports.show_time(g, &w);
     w.set_text(kTownName, g.played_city().file().name);
-    const int32_t zoom = g.zoom();
+    const int32_t zoom = g.town_height();
     if (zoom == 0) hide_all(w, {kZoomPicture, kZoomName});
     else {
         w.set_text(kZoomName, g.played_city().file().name);
@@ -228,9 +229,9 @@ void show_building_page(Building& b, bool gives_orders) {
     Game& g = game();
     if (b.type() == BuildingType::Administration) {
         constexpr int32_t kVisitAdministration = 2;         // step of the tutorial
-        if (g.selected_page() == kAdministrationPage) return;
+        if (g.subject() == kAdministrationPage) return;
         select(g, b);
-        g.selected_page() = kAdministrationPage;
+        g.subject() = kAdministrationPage;
         open_page_number(g, kAdministrationView, kAdministrationPage);
         change_view(g, kAdministrationView, 0);
         if (Goals& t = tasks(g); !t.is_over() && t.tutorial_step() == kVisitAdministration) {
@@ -240,13 +241,13 @@ void show_building_page(Building& b, bool gives_orders) {
         return;
     }
     if (b.type() == BuildingType::Headquarters && b.company() == g.own_player_company()) {
-        if (g.selected_page() == kSelectedPage) return;
+        if (g.subject() == kSelectedPage) return;
         g.shown_building() = &b;
         g.shown_person() = nullptr;
         g.person_was_chosen() = 1;
         b.show();
         const int32_t page = gives_orders ? kGuardsPage : kSelectedPage;
-        g.selected_page() = page;
+        g.subject() = page;
         open_page_number(g, kHeadquartersView, page);
         change_view(g, kHeadquartersView, 0);
         return;
@@ -255,7 +256,7 @@ void show_building_page(Building& b, bool gives_orders) {
         g.shown_building() = &b;
         open_page_number(g, g.view(), kRentPage);
         g.tabs()->notify(kTabsHaveChanged, gui::Note::Answer);
-        g.selected_page() = 0;
+        g.subject() = 0;
         close_page(g);
         screen::reopen_page(g, true);
         return;
@@ -400,9 +401,9 @@ void fill_town_character(gui::Window& w) {
     Game& g = game();
     Player& user = *g.player(g.user());
     Company& own = own_company(g);
-    town_view_ports().show_portrait(w, kPortrait, *user.file());
+    town_view_ports().show_portrait(w, kPortrait, *user.record());
     w.set_text(kName, user.name());
-    show_count(w, kAge, user.file()->field_40(), 55);
+    show_count(w, kAge, user.record()->hours(), 55);
     show_number(w, kMissions, user.missions_ended());
     show_number(w, kCampaign, user.campaigns_won() + 1);
     for (int32_t i = 0; i < kTalents; ++i) {

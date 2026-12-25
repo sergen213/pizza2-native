@@ -1,5 +1,6 @@
 #include "sim/game.h"
 #include <algorithm>
+#include "sim/building.h"
 #include "sim/company.h"
 #include "sim/game_ports.h"
 #include "sim/ingredient.h"
@@ -7,6 +8,8 @@
 #include "sim/new_list.h"
 #include "sim/person.h"
 #include "sim/player.h"
+#include "sim/restaurant.h"
+#include "sim/warehouse.h"
 #include "sim/recipe.h"
 
 namespace pc2::sim {
@@ -33,6 +36,11 @@ Restaurant* Game::restaurant(int32_t number, int32_t id) {
     Company* const c = company_or_none(number);
     return c ? c->restaurants().at<Restaurant>(id) : nullptr;
 }
+Warehouse* Game::warehouse(int32_t of, int32_t id) {
+    Company* const c = company_or_none(of);
+    return c ? c->warehouses().at<Warehouse>(id) : nullptr;
+}
+Restaurant* Game::restaurant_in(Building& b) { return restaurant(b.company(), b.premises()); }
 int32_t Game::number_of(const Company* c) {
     for (int32_t i = 0; i < kCompanies; ++i) if (company(i).get() == c) return i;
     return -1;
@@ -60,7 +68,7 @@ int32_t Game::count_people_present(int32_t role, bool only_unemployed) {
     int32_t n = 0;
     for (int32_t i = 0, all = people().count; i < all; ++i) {
         Person* const p = people().at<Person>(i);
-        n += !game_ports().is_away(*p) && int32_t(p->role()) == role && (!only_unemployed || p->hired_by() == -1);
+        n += !p->is_dead() && int32_t(p->role()) == role && (!only_unemployed || p->hired_by() == -1);
     }
     return n;
 }

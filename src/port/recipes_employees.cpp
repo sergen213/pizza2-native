@@ -21,9 +21,6 @@ struct Ports final : sim::EmployeePorts {
     const sim::NameTable& names() override { return ref<sim::NameTable>(ref<addr>(kNames)); }
     const char* space() override { return ptr<char>(ref<addr>(kSpace)); }
     int32_t portrait_pictures(int part) override { return ref<int32_t>(kPortraitPictures + uint32_t(part) * 4); }
-    void set_bubble(sim::Person& p, sim::Bubble b) override { thiscall(0x507550, at(p), {uint32_t(b)}); }
-    void change_role(sim::Person& p) override { thiscall(0x507a80, at(p)); }
-    void show_strength(sim::Person& p) override { thiscall(0x50ac30, at(p)); }
     sim::Restaurant* restaurant(int32_t company, int32_t id) override { return ptr<sim::Restaurant>(thiscall(0x489820, game_at(), {uint32_t(company), uint32_t(id)})); }
     void staff_changed(sim::Restaurant& r) override { thiscall(0x4805d0, at(r)); }
     void update_speeds(sim::Restaurant& r) override { thiscall(0x480690, at(r)); }
