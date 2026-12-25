@@ -125,6 +125,7 @@ struct City : Object {
     Building* building(int32_t position_or_id);
     Building* building_at(int32_t place);                                   // on the map, nullptr: none
     int32_t position_of(Building*);                                         // -1: not here
+    void list_places(List& to);                                             // of ListEntry, for the player to choose one
     int32_t count(BuildingType);                                            // also those that are going to be one
     Building* nearest_department_store(Building&);
     List* buildings_near(Map&, BuildingType, Node&, int32_t radius, int32_t for_sale);  // the caller deletes the list. Radius 0: that of each advertising

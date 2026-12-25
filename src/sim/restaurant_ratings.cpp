@@ -1,3 +1,5 @@
+#include "sim/ad_campaign.h"
+#include "sim/influence.h"
 #include "sim/restaurant_internal.h"
 #include <cstdlib>
 
@@ -77,9 +79,9 @@ int Restaurant::price_rating(int type) {
 }
 int Restaurant::advertising_rating(int type, int32_t* exists) {
     Company& c = company_of(*this);
-    void* const campaign = ports().campaign(c, number());
-    *exists = campaign != nullptr;
-    return campaign ? clamp_percent(with_malus(*this, ports().campaign_rating(campaign, company(), type))) : 0;
+    AdCampaign* const own = c.advertising_of(number());
+    *exists = own && own->running();
+    return *exists ? clamp_percent(with_malus(*this, ports().campaign_rating(*own, company(), type))) : 0;
 }
 int Restaurant::staff_rating(int type) {
     int rating = 0;
@@ -99,8 +101,8 @@ void Restaurant::rate_menu() {
     menu_rated() = 1;
     int pizzas = 0;
     float price = 0;                        // sum, then mean
-    for (int i = 0; i <= ports().count_recipes(owner); ++i) {
-        Recipe* const recipe = i == 0 ? own_pizza().get() : ports().recipe(owner, i - 1);
+    for (int i = 0; i <= owner.recipes_on_menu(); ++i) {
+        Recipe* const recipe = i == 0 ? own_pizza().get() : owner.recipe_on_menu(i - 1);
         if (!recipe) continue;
         const double pizza_price = recipe->menu_price(*this, Recipe::kOwnMargin);
         price = float(pizza_price + price);
@@ -152,7 +154,7 @@ void Restaurant::rate_staff() {
         for (int q = 0; q < kQualities; ++q) rating += quality_points(mean[q], kWantedQuality[q][t]);
         rating -= std::abs(age - kBestAge[t]);
         if (const int spare = usual_staff - kWantedStaff[t]; spare < 0) rating += 3 * spare;
-        if (const int guards = building()->count_visitors(Role::Guard) * company_of(*this).guard_weight() - kToleratedGuards[t]; guards > 0) rating -= 3 * guards;
+        if (const int guards = building()->count_visitors(Role::Guard) * company_of(*this).guard_level() - kToleratedGuards[t]; guards > 0) rating -= 3 * guards;
         rating += courtesy_bonus();
     }
 }
@@ -247,7 +249,7 @@ int Restaurant::people_bonus(int type) {
     for (int t = 0; t < kGuestGroups; ++t) {
         if (!matches(type, t)) continue;
         for (const Effect& e : kPeople) bonus += house->count_visitors(e.role) * e.points[t];
-        if (house->advertising()) bonus += (house->advertising()->effect() / 60 + stars()) * kStars[t];
+        if (house->influence()) bonus += (house->influence()->medals() / 60 + stars()) * kStars[t];
         for (const Effect& e : kVermin) bonus += level(e.role) * e.points[t];
     }
     return type == kAll ? bonus / kGuestGroups : bonus;

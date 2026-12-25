@@ -59,17 +59,18 @@ protected:
                 guest::ref<guest::addr>(0x55c1fc) = guest::stdcall_thunk<+[](uint32_t x, uint32_t y) { record(x); record(y); return 1u; }>("SetCursorPos");
                 script();
                 record(g_record.hash.value());
+                record_locks();
                 return h.value();
             };
             constexpr InnerFunction kPicture{0x531850, 0x10, 6}, kSetPicture{0x531910, 8, 7}, kAddSprite{0x5317b0, 0x14, 7}; // leave parts of what they make as they were
-            const auto unset = part->unset_fields(run, {kPicture, kSetPicture, kAddSprite});
-            o.ignore.insert(o.ignore.end(), unset.begin(), unset.end());
-            std::cout << what << ": " << unset.size() << " fields ignored\n";
-            // Native code reads the archives in fewer or more steps: how often the locks of the archives and of their files were taken.
+            o.unset = {kPicture, kSetPicture, kAddSprite};
+            // Native code reads pictures in other portions, so it takes the locks of the archives and of their files another number of times.
+            // That every lock was also left is in the record: record_locks().
             auto& archives = guest::ref<sim::Archives>(guest::ref<guest::addr>(0x57c5d8));
             o.ignore.emplace_back(guest::to_guest(archives.lock.section), uint32_t(sizeof archives.lock.section));
             for (int32_t i = 0; i < archives.count; ++i) if (archives.archives[i].is_file) o.ignore.emplace_back(lock_of_file(archives.archives[i].file), uint32_t(sizeof archives.lock.section));
             const Comparison c = part->compare(run, o);
+            std::cout << what << ": " << c.unset_fields << " fields ignored\n";
             EXPECT_TRUE(c) << what << ": " << c << first_difference();
             EXPECT_GT(records[0]->count, 0u) << what << ": nothing was written down";
         });
@@ -129,6 +130,13 @@ protected:
         record(h.value());
     }
 private:
+    // A lock gives out numbers and serves them in order: when both counters are equal, nobody holds it.
+    static void record_locks() {
+        const auto is_free = [](const uint32_t* section) { return section[4] == section[5]; };
+        auto& archives = guest::ref<sim::Archives>(guest::ref<guest::addr>(0x57c5d8));
+        record(is_free(archives.lock.section));
+        for (int32_t i = 0; i < archives.count; ++i) if (archives.archives[i].is_file) record(is_free(guest::ptr<uint32_t>(lock_of_file(archives.archives[i].file))));
+    }
     // The C library has 20 files of its own, with locks in a table.
     static guest::addr lock_of_file(guest::addr file) {
         constexpr guest::addr kFiles = 0x576788, kLocks = 0x576e70;

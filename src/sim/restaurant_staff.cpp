@@ -130,7 +130,7 @@ void Restaurant::check_stock() {
 }
 void Restaurant::check_menu() {
     bool any = bool(own_pizza());
-    if (!any) if (Company* const c = game().company_or_none(company())) any = ports().count_recipes(*c) > 0;
+    if (!any) if (Company* const c = game().company_or_none(company())) any = c->recipes_on_menu() > 0;
     warn(*this, NoPizza, !any);
     warnings() = any ? warnings() & (0xff & ~PizzaMissing) : warnings() | PizzaMissing;
 }
@@ -157,7 +157,7 @@ void Restaurant::menu_changed() {
 }
 void Restaurant::set_own_pizza(Recipe* p) {
     own_pizza() = p;
-    ports().menus_changed(company_of(*this));
+    company_of(*this).menu_changed();
     ports().notify(RestaurantPorts::Notice::Menu);
     check_menu();
 }

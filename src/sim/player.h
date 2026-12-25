@@ -1,4 +1,5 @@
 #pragma once
+#include "sim/goals.h"
 #include "sim/list.h"
 #include "sim/missions.h"
 #include "sim/object.h"
@@ -12,20 +13,19 @@ struct Medal {
     uint16_t year;
 };
 struct Player : Object {                                                // the person who leads a company
+    struct Record { int32_t unknown[16], hours; };
+    Ptr<Record>& record() { return field<Ptr<Record>>(0x04); }
     int32_t& company() { return field<int32_t>(0x08); }                 // number
+    char* name() { return &field<char>(0x0c); }
+    int32_t& campaigns_won() { return field<int32_t>(0x30); }
     int32_t* born_talents() { return &field<int32_t>(0x3c); }           // by Talent
     int32_t* learned_talents() { return &field<int32_t>(0x54); }
     int32_t& is_human() { return field<int32_t>(0x88); }
-    List& medals() { return field<List>(0x8c); }
+    List& medals() { return field<List>(0x8c); }                        // of Medal
     Ptr<Missions>& missions() { return field<Ptr<Missions>>(0xa8); }
 
-    struct Tasks : Object {                                             // of the running mission
-        static constexpr int kActive = 3, kFurnishedRoom = 0x0f;
-        static constexpr int32_t kTutorialEnd = 10;
-        int32_t& tutorial_step() { return field<int32_t>(0xd4); }       // kTutorialEnd: over, or never begun
-        int32_t& kind(int i) { return field<int32_t>(size_t(0x04 + i * 4)); }
-    };
-    Ptr<Tasks>& tasks() { return field<Ptr<Tasks>>(0xac); }
+    using Tasks = Goals;                                                // of the running mission
+    Ptr<Tasks>& tasks() { return field<Ptr<Tasks>>(0xac); }             // nullptr for computer players
     int32_t talent(Talent t) { return learned_talents()[int(t)] + born_talents()[int(t)]; }
 };
 } // namespace pc2::sim

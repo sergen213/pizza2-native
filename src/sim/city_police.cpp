@@ -24,7 +24,7 @@ void City::set_police_donation(int32_t company, int32_t amount) {
 void City::pay_police_donations() {
     for (int i = 0; i < kCompanies; ++i) {
         Company* const c = game().company_or_none(i);
-        if (c && police_donations()[i] && !city_work_ports().pay_police(*c, float(police_donations()[i]))) set_police_donation(i, 0);
+        if (c && police_donations()[i] && !c->pay(Expense::PoliceDonation, float(police_donations()[i]), true, kAll)) set_police_donation(i, 0);
     }
 }
 void City::station_built(int32_t number) { squads()[number].has_station = 1; }
@@ -69,7 +69,7 @@ int32_t City::police_share(int32_t company) {
 }
 int32_t City::police_attention_now(int32_t company) {
     Company& c = *game().company_or_none(company);
-    const int32_t criminals = city_work_ports().staff_in(c, Role::Thug) + city_work_ports().staff_in(c, Role::Gangster);
+    const int32_t criminals = c.available(int32_t(Role::Thug)) + c.available(int32_t(Role::Gangster));
     return std::clamp(police_attention()[company] + game().player_of(c).talent(Talent::Politician) * 3 - criminals, 0, 100);
 }
 
