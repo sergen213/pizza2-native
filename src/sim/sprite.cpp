@@ -100,7 +100,7 @@ void Sprite::destroy() {
     host().release(palettes().get());
 }
 void Sprite::load() {
-    if (loaded() || !loads_late()) return;
+    if (shared(loaded()) || !loads_late()) return;
     const Locked lock(drawing_ports().sprite_lock());
     if (loaded()) return;
     data() = static_cast<uint8_t*>(host().allocate(uint32_t(file_bytes())));
@@ -109,7 +109,7 @@ void Sprite::load() {
         f.read(data().get(), uint32_t(file_bytes()));
     }
     if (!(flags() & kCoverage)) convert_colours();
-    loaded() = 1;
+    shared(loaded()) = 1;
 }
 void Sprite::convert_colours() {
     if (bits_per_pixel() != 15 && bits_per_pixel() != 16) return;

@@ -1,6 +1,7 @@
 #include "sim/surface.h"
 #include <algorithm>
 #include <cstring>
+#include <mutex>
 #include <utility>
 #include "sim/drawing_ports.h"
 #include "sim/host.h"
@@ -113,13 +114,17 @@ void Surface::create(Surface* new_parent) {
     if (new_parent) new_parent->add_child(*this);
     usable() = 1;
 }
+// Of all lists of children. The windows and the map get their surfaces on different threads; the original does this without a lock.
+static std::mutex g_children;
 void Surface::destroy() {
     usable() = 0;
+    std::unique_lock lock(g_children);
     for (Child* c = children().get(); c;) {
         c->surface->parent() = nullptr;
         host().release(std::exchange(c, c->next.get()));
     }
     children() = nullptr;
+    lock.unlock();
     if (parent()) parent()->remove_child(*this);
     host().release(display().get());
     display() = nullptr;
@@ -137,10 +142,12 @@ void delete_surface(Surface* s) {
 }
 void Surface::add_child(Surface& s) {
     auto* const c = static_cast<Child*>(host().allocate(sizeof(Child)));
+    const std::lock_guard lock(g_children);
     *c = {&s, children()};
     children() = c;
 }
 void Surface::remove_child(Surface& s) {
+    const std::lock_guard lock(g_children);
     for (Ptr<Child>* link = &children(); *link; link = &(*link)->next) {
         Child* const c = link->get();
         if (c->surface.get() != &s) continue;

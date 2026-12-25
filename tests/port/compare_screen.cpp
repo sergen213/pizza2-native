@@ -142,7 +142,7 @@ TEST_F(ScreenCompare, Pictures) {
                 m.draws_all = 1;
                 m.changed.left = 5;
                 Hash h;
-                const auto state = [&] { for (const int32_t v : {m.is_active, m.draws_all, m.windows_changed, m.changed.left, m.event_end}) h.add(uint32_t(v)); if (focus) h.add(picture()); };
+                const auto state = [&] { for (const int32_t v : {m.is_active, m.draws_all, m.windows_changed, m.changed.left, int32_t(m.event_end)}) h.add(uint32_t(v)); if (focus) h.add(picture()); };
                 h.add(thiscall(0x523e20, ref<addr>(kMenu)));
                 thiscall(0x5243c0, ref<addr>(kMenu));
                 state();

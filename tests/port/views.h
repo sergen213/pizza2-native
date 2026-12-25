@@ -142,7 +142,7 @@ protected:
     static void record_state(gui::Window* w) {
         sim::Game& g = sim::game();
         const auto& m = guest::ref<gui::MenuSystem>(menu);
-        for (const int32_t v : {int32_t(w != nullptr), w ? w->shown : 0, m.event_end, int32_t(bool(g.dialog())), int32_t(bool(g.page())), g.dialog_position(), g.dialog_yes(), g.next_view(), g.page_state()}) record(uint32_t(v));
+        for (const int32_t v : {int32_t(w != nullptr), w ? w->shown : 0, int32_t(m.event_end), int32_t(bool(g.dialog())), int32_t(bool(g.page())), g.dialog_position(), g.dialog_yes(), g.next_view(), g.page_state()}) record(uint32_t(v));
         record(g_record.hash.value());
         if (!w) return;
         Hash h;

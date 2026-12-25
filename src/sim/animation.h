@@ -1,5 +1,6 @@
 #pragma once
 #include "sim/image.h"
+#include "sim/rounding.h"
 
 namespace pc2::sim {
 struct Archives;
@@ -90,7 +91,7 @@ struct AnimationSet : Image {
 
     int32_t add(int32_t index);                 // -1 = any free place; returns the place
     void remove(int32_t index);
-    bool valid(int32_t index) { return index >= 0 && index < capacity() && animations()[index].sequence != Animation::kFree; }
+    bool valid(int32_t index) { return index >= 0 && index < shared(capacity()) && animations()[index].sequence != Animation::kFree; }
 
     bool set_position(int32_t index, double x, double y);
     bool set_target(int32_t index, double x, double y);
@@ -150,6 +151,5 @@ AnimationSet* new_animations(Surface& display, Archives&, const char* file); // 
 AnimationSet* load_animations(Surface& display, Archives&, const char* file); // all of it; null: no such file
 void delete_animations(AnimationSet*);          // null is allowed
 void convert_sequence(const OldSequence&, Sequence&);
-// The original's conversion to whole numbers: towards zero, and the low 32 bits of numbers that are too large.
-inline int32_t whole(double v) { return int32_t(int64_t(v)); }
+inline int32_t whole(double v) { return truncate(v); }
 } // namespace pc2::sim

@@ -7,13 +7,18 @@
 namespace pc2::live {
 // A copy of the game consists of the calling thread only. If another thread is in the middle of a step at that moment, the copy
 // waits for its locks and flags for ever. The threads that draw and that play for the computer mark a step in three flags of the
-// game, which they only set under its lock: while this holds the lock and all are 0, no step runs and none begins.
+// game, which they only set under its lock: while this holds the lock and all are 0, no step runs and none begins. One exception: a
+// computer player who lets the others go on in the middle of his turn (Rivals::step_aside) takes his flag again without the lock, so
+// nobody may be in his turn either.
 struct NoStep {
+    static constexpr uint32_t kIsThinking = 0x38;   // Rivals::is_thinking()
     sim::Lock& lock = *guest::ref<sim::Ptr<sim::Lock>>(Game::object() + 0x23c);
     NoStep() {
         for (;; Game::pause(1)) {
             lock.enter();
-            if (!guest::ref<int32_t>(Game::object() + 0x24c) && !guest::ref<int32_t>(Game::object() + 0x250) && !guest::ref<int32_t>(Game::object() + 0x254)) break;
+            const guest::addr game = Game::object(), rivals = guest::ref<guest::addr>(game + 0x90);
+            const auto is_set = [](guest::addr flag) { return guest::ref<int32_t>(flag) != 0; };
+            if (!is_set(game + 0x24c) && !is_set(game + 0x250) && !is_set(game + 0x254) && !(rivals && is_set(rivals + kIsThinking))) break;
             lock.leave();
         }
     }

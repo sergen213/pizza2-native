@@ -2,7 +2,9 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include "sim/game.h"
 #include "sim/host.h"
+#include "sim/lock.h"
 #include "sim/people_ports.h"
 
 namespace pc2::sim {
@@ -138,6 +140,9 @@ void Person::show_strength() {
 bool Person::remove_figure() {
     if (!figure()) return false;
     auto& ports = people_ports();
+    // The original deletes the figure without a lock, while the thread that draws the map may just go through all of them.
+    const Locked lock(game().figures_lock());
+    if (!figure()) return false;
     Figure& s = *figure();
     const bool was_on_map = map()->remove_figure(s);
     if (s.animations()) s.animations()->remove(s.animation());

@@ -33,6 +33,7 @@ struct RedrawStats { uint64_t count, total_ns, max_ns; };
 RedrawStats redraw_stats(bool reset);
 void set_redraw_period(int ms);           // real milliseconds between city redraws; 16 by default
 int64_t game_time_ns();                   // the clock that set_speed() scales
+void let_time_jump(bool);                 // over all waiting: days in seconds, with the same work of all threads as in the real game
 void stop_game_time(int64_t ns);          // it stands still at this time; only in a copy of the process, where no other thread runs
 bool wait_game_time(uint32_t handle, uint32_t ms); // waits on that clock; true: the object was signalled or the program ends
 void wait_for_input(uint32_t ms);         // real time, or until there is some
