@@ -22,4 +22,6 @@ void connect_city();        // called by install_host()
 void install_city();
 void connect_people();      // called by install_host()
 void install_people();
+void connect_players();     // called by install_host()
+void install_players();
 } // namespace pc2::port

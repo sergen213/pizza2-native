@@ -7,6 +7,8 @@ struct Building;
 struct Company;
 struct Restaurant;
 struct Figure;
+class Reader;
+class Writer;
 enum class Weapon : int32_t;
 
 // What somebody is, named as in the game's texts.
@@ -136,6 +138,9 @@ struct Person : Object {
     int32_t& visits(int company) { return field<int32_t>(0x14c + size_t(company) * 4); }
     int32_t& id() { return field<int32_t>(0x164); }
     Ptr<Building>& listed_in() { return field<Ptr<Building>>(0x168); }
+
+    void save(Writer&);                                         // person_files.cpp
+    void load(Reader&);                                         // the lists exist and are empty
 
     bool is(Role r) { return role() == r; }
     bool is(State s) { return state() == s; }

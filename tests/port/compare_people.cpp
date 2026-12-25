@@ -1,3 +1,4 @@
+#include "coverage.h"
 #include "installed.h"
 #include <csignal>
 #include <cstring>
@@ -16,53 +17,6 @@ using namespace pc2::live;
 using namespace pc2::sim;
 namespace {
 using guest::addr, guest::ref, guest::thiscall;
-
-// Which instructions of the original ran: a breakpoint at the beginning of every block of code, gone after the first use. The list
-// of blocks comes from a disassembler; without it nothing is measured.
-struct Coverage {
-    static constexpr size_t kBlocks = 8192;
-    uint8_t reached[kBlocks], proven[kBlocks];
-};
-Coverage* g_coverage;
-std::vector<addr> g_blocks;
-std::vector<uint8_t> g_first_byte;
-
-__attribute__((no_stack_protector)) void on_breakpoint(int, siginfo_t*, void* context) { // on the guest's thread state
-    auto& regs = static_cast<ucontext_t*>(context)->uc_mcontext.gregs;
-    const addr at = addr(regs[REG_RIP] - 1);
-    const addr* const blocks = g_blocks.data();
-    size_t low = 0, high = g_blocks.size();
-    while (high - low > 1) {
-        const size_t middle = (low + high) / 2;
-        if (blocks[middle] <= at) low = middle; else high = middle;
-    }
-    g_coverage->reached[low] = 1;
-    *reinterpret_cast<volatile uint8_t*>(uintptr_t(guest::ptr<uint8_t>(at))) = g_first_byte.data()[low];
-    regs[REG_RIP] = int64_t(at);
-}
-void read_blocks() {
-    const char* const list = std::getenv("PC2_BLOCKS");
-    if (!list) return;
-    std::ifstream in(list);
-    for (addr a; in >> std::hex >> a;) {
-        g_blocks.push_back(a);
-        g_first_byte.push_back(ref<uint8_t>(a));
-    }
-    g_coverage = static_cast<Coverage*>(mmap(nullptr, sizeof(Coverage), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0));
-}
-void write_coverage() {
-    if (!g_coverage) return;
-    std::ofstream out(std::getenv("PC2_BLOCKS") + std::string(".proven"), std::ios::app);
-    for (size_t i = 0; i < g_blocks.size(); ++i) if (g_coverage->proven[i]) out << std::hex << g_blocks[i] << '\n';
-}
-
-void watch_original_code() {
-    struct sigaction action{};
-    action.sa_sigaction = on_breakpoint;
-    action.sa_flags = SA_SIGINFO | SA_ONSTACK;
-    sigaction(SIGTRAP, &action, nullptr);
-    for (size_t i = 0; i < g_blocks.size(); ++i) if (!g_coverage->proven[i]) ref<uint8_t>(g_blocks[i]) = 0xcc;
-}
 
 int number(const char* name, int otherwise) { const char* const v = std::getenv(name); return v ? std::atoi(v) : otherwise; }
 
@@ -121,7 +75,7 @@ protected:
     // The same work with the original's functions and with the native ones.
     static Comparison both(const std::function<uint32_t()>& work, uint32_t seed) {
         g_now = uint32_t(game::game_time_ns() / 1'000'000); // figures catch up on lost time, so it goes on from here
-        if (g_coverage) std::memset(g_coverage->reached, 0, sizeof g_coverage->reached);
+        begin_coverage();
         const Comparison c = people->compare([&] {
             constexpr uint8_t kJump = 0xe9;             // to a native function
             if (g_coverage && ref<uint8_t>(0x406e90) != kJump) watch_original_code();
@@ -137,7 +91,7 @@ protected:
             const uint32_t result = work();
             return result ^ g_heard;
         }, options());
-        if (c && g_coverage) for (size_t i = 0; i < Coverage::kBlocks; ++i) g_coverage->proven[i] |= g_coverage->reached[i];
+        if (c) count_as_proven();
         return c;
     }
 };
@@ -169,7 +123,7 @@ public:
     void happen() {
         Restaurant& r = *restaurants_[size_t(roll(0, int(restaurants_.size()) - 1))];
         g_.shown_restaurant() = roll(0, 3) ? &r : nullptr; // whoever is looked at makes noise
-        switch (roll(0, 21)) {
+        switch (roll(0, 23)) {
         case 0: case 1: case 2: case 3: return gang(r);
         case 4: case 5: return parcel(r);
         case 6: return send(0x50be60, near(create(Role::Punk), r), {at(r), uint32_t(roll(0, 1) ? Job::Harass : Job::PlantBomb)});
@@ -185,6 +139,8 @@ public:
         case 18: return store(r);
         case 19: return fighters();
         case 20: return raid_on_headquarters(r);
+        case 21: return infestation(r);
+        case 22: return deliveries();
         default: return telephones();
         }
     }
@@ -248,7 +204,7 @@ private:
         Company& owner = *g_.company_or_none(r.company());
         for (int n = roll(1, 3); n; --n) member(owner, roll(0, 1) ? Role::Guard : Role::Gangster);
         for (int n = roll(1, 3); n; --n) {
-            Person& p = member(rival(r), Role::Courier);
+            Person& p = member(rival(r), roll(0, 1) ? Role::Courier : Role::Gangster); // gangsters fight in the street
             thiscall(0x50e730, at(p), {at(*any_building()), 0});
             send(0x50be30, p, {at(headquarters(owner))});
         }
@@ -287,6 +243,29 @@ private:
         const addr p = thiscall(0x4d50a0, at(g_.own_city()), {uint32_t(roll(int(Role::Rat), int(Role::Woodworm))), at(r)});
         thiscall(0x505e60, p, {0, node});
         thiscall(0x50e890, p, {uint32_t(State::Arrived)});
+    }
+    void infestation(Restaurant& r) { // the exterminator is there at once
+        for (int n = roll(2, 5); n; --n) vermin(r);
+        constexpr Job kHunts[] = {Job::HuntVermin, Job{1}};
+        Person& p = create(Role::Exterminator);
+        thiscall(0x50e730, at(p), {at(*r.building()), 0});
+        send(0x507e20, p, {uint32_t(Errand::Visit), at(*r.building())});
+        send(0x50e850, p, {uint32_t(kHunts[roll(0, 1)])});
+    }
+    void deliveries() { // errand boys in the street stand before the door of somebody who waits for a pizza
+        for (int i = 0; i < g_.people().count; ++i) {
+            Person* const p = person(i);
+            if (!p || !p->is(Role::ErrandBoy) || p->inside() || p->hidden() || p->is_dead()) continue;
+            for (int k = roll(0, g_.people().count - 1); k < g_.people().count; ++k) {
+                Person* const guest = person(k);
+                if (!guest || !guest->is_guest() || !guest->hidden() || !guest->building() || guest->inside() || guest->is_dead()) continue;
+                send(0x50e890, *guest, {uint32_t(State::WaitingForCourier)});
+                p->partner() = guest->id();
+                thiscall(0x50e730, at(*p), {at(*guest->building()), 0});
+                send(0x507e20, *p, {uint32_t(Errand::HandOverPizza), at(*guest->building())});
+                break;
+            }
+        }
     }
     void official(Restaurant& r) {
         const Role role = roll(0, 2) ? Role::Official : Role::Mayor;

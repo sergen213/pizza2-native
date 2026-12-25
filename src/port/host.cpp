@@ -25,6 +25,9 @@ struct GameHost final : sim::Host {
     }
     uint32_t vtable(sim::Class c) override {
         switch (c) {
+        case sim::Class::Person: return 0x55c668;
+        case sim::Class::Player: return 0x55c684;
+        case sim::Class::Campaign: return 0x55c688;
         case sim::Class::List: return 0x55c2ec;
         case sim::Class::Map: return 0x55c5d4;
         case sim::Class::Restaurant: return 0x55c30c;
@@ -59,6 +62,7 @@ void install_host() {
     sim::set_map_ports(map_ports());
     connect_toolkit();
     connect_people();
+    connect_players();
     sim::set_game_slot(ptr<sim::Ptr<sim::Game>>(0x57c670));
 }
 void install() {
@@ -75,5 +79,6 @@ void install() {
     install_screen_parts();
     install_city();
     install_people();
+    install_players();
 }
 } // namespace pc2::port
