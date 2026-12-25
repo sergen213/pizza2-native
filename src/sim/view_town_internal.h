@@ -13,6 +13,7 @@
 #include "sim/missions.h"
 #include "sim/number_display.h"
 #include "sim/player.h"
+#include "sim/recipe.h"
 #include "sim/rounding.h"
 #include "sim/sound.h"
 #include "sim/texts.h"
@@ -27,8 +28,8 @@ constexpr int32_t kNoData = 296, kBlank = 16, kNothing = 61, kMinutes = 60, kNoM
 constexpr int32_t kSliderStep = 100;                        // of a scroll bar, for one line
 
 inline Company& own_company(Game& g) { return *g.company(g.own_company()); }
-inline Missions& missions(Game& g) { return *g.player(0)->missions(); }
-inline Player::Tasks& tasks(Game& g) { return *g.player(0)->tasks(); }
+inline Missions& missions(Game& g) { return g.missions(); }
+inline Goals& tasks(Game& g) { return *g.player(0)->tasks(); }
 inline void tell_main_window(Game& g, int32_t what, uint32_t value = 0) { g.main_window()->notify(what, gui::Note::Answer, value); }
 inline void help(Game& g, const char* file, int32_t title) { show_help(g, kHelpWasRead, file, texts()[title], nullptr); }
 inline void refuse(Game& g, int32_t title, int32_t reason) { show_message(g, kHelpWasRead, texts()[title], texts()[reason], nullptr); }

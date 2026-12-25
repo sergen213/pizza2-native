@@ -71,7 +71,7 @@ void Furniture::break_down(Restaurant& restaurant) {
     const int32_t broken = looks_like_table ? std::min(kBrokenTable + direction, kLastBrokenTable) : std::min(kBrokenChair + direction, kLastBrokenChair);
     if (t.kind() == FurnitureType::kChair) map_ports().chair_breaks(restaurant, *this);
     set_condition(0);
-    map_ports().clear_marks(cell);
+    clear_marks(cell);
     map.put_sprite(cell, broken, kObjects);
     redraw_sprite(map, cell, map_ports().library().sprite(shown), kMargin);
 }

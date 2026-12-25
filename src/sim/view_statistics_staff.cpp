@@ -151,7 +151,7 @@ void give_bonus(Game& g, gui::Window& w) {
     Employee& e = shown_employee();
     if (e.motivation() >= 100) return;
     constexpr Expense kWages[int(Profession::Count)] = {Expense::Cooks, Expense::Managers, Expense::Waiters, Expense::Helpers};
-    if (!town_view_ports().pay(*state().company, kWages[int(e.profession())], kBonus, true)) return refuse(g, kAttention, kNoMoney);
+    if (!state().company->pay(kWages[int(e.profession())], kBonus, true, kAll)) return refuse(g, kAttention, kNoMoney);
     e.apply(Employee::Measure::Bonus);
     w.set_value(1111, e.motivation());
     show_rows(g, w);

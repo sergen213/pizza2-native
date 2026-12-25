@@ -67,7 +67,7 @@ static void choose(Game& g, int32_t kind) {
     Company& own = own_company(g);
     if (kind == kHeadquarters) {
         if (own.headquarters()) return refuse(g, kTitle, 99);
-        if (Player::Tasks& t = tasks(g); !t.tutorial_is_off() && t.tutorial_step() < kBuildHeadquarters) refuse(g, kAttention, 1704); // then a question cannot open
+        if (Goals& t = tasks(g); !t.is_over() && t.tutorial_step() < kBuildHeadquarters) refuse(g, kAttention, 1704); // then a question cannot open
     } else if (kind == kPolice && g.shown_building()->type() != BuildingType::Residence) return refuse(g, kTitle, 100);
     state.chosen = state.shown = kind;
     if (kind == kRestaurant && own.restaurants().live >= kMostPlaces) return refuse(g, kTitle, kTooManyRestaurants);
@@ -80,7 +80,7 @@ static void build(Game& g) {
     constexpr int32_t kBuildHeadquarters = 8;
     auto& state = town_view_state().site;
     Company& own = own_company(g);
-    if (!town_view_ports().pay(own, Expense::Building, float(state.cost), true)) return refuse(g, kTitle, kNoMoney);
+    if (!own.pay(Expense::Building, float(state.cost), true, kAll)) return refuse(g, kTitle, kNoMoney);
     Building& b = *g.shown_building();
     City& town = g.played_city();
     b.price() = state.cost;
@@ -93,7 +93,7 @@ static void build(Game& g) {
         if (kind == kRestaurant) use_up_first({&m.free_restaurant(), &m.cheap_restaurant(), &m.dear_restaurant()});
         else if (kind == kWarehouse) use_up_first({&m.free_warehouse(), &m.dear_warehouse()});
         else if (kind == kHeadquarters) {
-            if (Player::Tasks& t = tasks(g); !t.tutorial_is_off() && t.tutorial_step() == kBuildHeadquarters) {
+            if (Goals& t = tasks(g); !t.is_over() && t.tutorial_step() == kBuildHeadquarters) {
                 ++t.tutorial_step();
                 show_tutorial(g, false);
             }
@@ -240,11 +240,11 @@ static void open_house(Game& g) {
         r.bought() = 0;
         r.rent() = state.price;
         rivals.furnish(g.user(), r, {.style = Restaurant::kBare});
-        if (Player::Tasks& t = tasks(g); !t.tutorial_is_off() && t.tutorial_step() == kRentRestaurant) {
+        if (Goals& t = tasks(g); !t.is_over() && t.tutorial_step() == kRentRestaurant) {
             ++t.tutorial_step();
             show_tutorial(g, false);
         }
-        r.spend(int(Expense::Rent), float(state.price), false, TownViewPorts::kAll);
+        r.spend(int(Expense::Rent), float(state.price), false, kAll);
     } else {
         const int32_t id = rivals.open_warehouse(state.city->number(), b, g.own_player_company(), state.size, true);
         Warehouse& house = *own_company(g).warehouses().at<Warehouse>(id);

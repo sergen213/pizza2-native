@@ -38,61 +38,21 @@ struct SaveHead {
 };
 static_assert(sizeof(SaveHead) == 0xf0);
 
-enum class Trait : int32_t { Success, Strength, Health };   // of a company's henchmen, percent
-// What happens in the graphs of a company: over the eight parts of a day, or over the quarters.
-enum class CompanyGraph : int32_t { GuestsOfDay, SalesOfDay, CapacityOfDay, Guests, Sales, FixedCosts };
 
 class TownViewPorts {
 public:
-    // Companies. year, quarter, kind and restaurant may be -1: all.
-    static constexpr int32_t kAll = -1;
-    virtual bool pay(Company&, Expense, float amount, bool only_with_cover) = 0;
-    virtual double income(Company&, int32_t kind, int32_t year, int32_t quarter) = 0;
-    virtual double expenses(Company&, int32_t kind, int32_t year, int32_t quarter) = 0;
-    virtual double profit(Company&, int32_t year, int32_t quarter) = 0;             // of its own accounts
-    virtual const char* account_name(Company&, int32_t kind, int32_t year, int32_t quarter) = 0; // of a restaurant that may be gone
-    virtual int32_t restaurants_in(Company&, int32_t city) = 0;
-    virtual double graph(Company&, CompanyGraph, int32_t line, int32_t time, Restaurant* only) = 0;
-    virtual double highest(Company&, CompanyGraph, Restaurant* only) = 0;
-    virtual int32_t recipes_on_menu(Company&) = 0;
-    virtual Recipe* recipe_on_menu(Company&, int32_t position) = 0;
-    virtual int32_t menu_position(Company&, Recipe&) = 0;
-    virtual Recipe* most_sold(Company&, const uint8_t* groups, Restaurant*) = 0;
-    virtual Recipe* best_earner(Company&, const uint8_t* groups, Restaurant*) = 0;
     virtual uint32_t recipe_colour(int32_t menu_position) = 0;
     // Guards and crime
-    virtual int32_t trait(Company&, Role, Trait) = 0;
-    virtual int32_t available(Company&, Role) = 0;
-    virtual int32_t guards_of(Company&, Restaurant&) = 0;
-    virtual int32_t guard_training_price(Company&) = 0;
-    virtual int32_t thug_training_price(Company&) = 0;                              // these two: -1: not possible now
-    virtual int32_t gangster_training_price(Company&) = 0;
-    virtual bool buy_guard_training(Company&) = 0;
-    virtual void train_thugs(Company&) = 0;
-    virtual void train_gangsters(Company&) = 0;
-    virtual void hire(Company&, int32_t person, Role) = 0;
-    virtual void dismiss(Company&, int32_t person) = 0;
-    virtual bool staff_report(Company&, Company* where, int32_t place, int32_t (&counts)[8], char* tasks) = 0;
     virtual int32_t first_target(Game&, int32_t& place, int32_t& company) = 0;      // of the user's people; returns how many there are
     virtual bool is_target(Game&, int32_t place, int32_t company) = 0;
     virtual void show_own_people(gui::Window&) = 0;                                 // part of the page of the syndicate
-    virtual void start_protection(Company& payer, int32_t by) = 0;
-    virtual void end_protection(Company& payer, int32_t by, int32_t ended_by) = 0;
     // Advertising
-    virtual AdCampaign& company_advertising(Company&) = 0;
-    virtual AdCampaign* advertising_of(Company&, int32_t restaurant) = 0;
     virtual void start(AdCampaign&, bool, int32_t company) = 0;
     virtual int32_t strength(AdCampaign&) = 0;
     virtual int32_t rating(AdCampaign&, int32_t company, int32_t group) = 0;
     virtual int32_t expected_effect(AdCampaign&, int32_t company) = 0;
     virtual int32_t bar_length(AdCampaign&, int32_t rating) = 0;
     // The game
-    virtual void pause(Game&) = 0;
-    virtual void resume(Game&) = 0;
-    virtual int32_t own_restaurants_in(Game&, int32_t city) = 0;
-    virtual int32_t company_before(Game&, int32_t number) = 0;                      // of the user's competitors; -1: none
-    virtual int32_t company_after(Game&, int32_t number) = 0;
-    virtual int32_t count_people(Game&, Role) = 0;
     virtual int32_t count_guests(Game&) = 0;                                        // who live in the city at the moment
     virtual void count_scores(Game&, Ptr<struct Score> (&now)[kCompanies]) = 0;     // new objects
     virtual void remember_player(Game&) = 0;                                        // for the next city of the campaign
@@ -123,7 +83,6 @@ public:
     virtual void at_end(gui::Window&, Page) = 0;                                    // what the page has to clean up
     // Saved games
     virtual bool load_game(const char* path) = 0;                                   // through everybody who watches it
-    virtual bool save_game(Game&, const char* title, int32_t number) = 0;
     virtual const char*& load_error() = 0;
     virtual std::vector<std::string> saved_games(const char* pattern) = 0;          // names without directory, in the order of the system
     virtual bool read_head(const char* path, SaveHead&) = 0;                        // false: there is no such file
@@ -141,9 +100,6 @@ public:
     virtual void show_loading(bool) = 0;                                            // the window that asks to wait, with the hourglass
     virtual Loading& open_save(const char* path) = 0;                               // one at a time
     virtual void close_save() = 0;
-    virtual void lock(Game&) = 0;                                                   // nobody else changes the game
-    virtual void unlock(Game&) = 0;
-    virtual void clear(Game&) = 0;                                                  // after a file that could not be loaded
     // Graphics
     virtual void set_darkness(Game&, float) = 0;                                    // of the night, 0 to 0.5
     virtual float darkness() = 0;

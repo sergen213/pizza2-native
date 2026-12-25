@@ -68,7 +68,7 @@ void ignore_decorations(gui::Window& w) {
     for (int32_t id = kFirst; id <= kLast; ++id) w.set_feels_mouse(id, 0);
 }
 int32_t group_view_buttons(Game& g, gui::Window& w, int32_t own_button, bool also_missing) {
-    const bool has_restaurant = town_view_ports().own_restaurants_in(g, g.current_city()) != 0;
+    const bool has_restaurant = g.restaurants_in(g.current_city(), kAll) != 0;
     int32_t ids[5] = {own_button}, count = 1;
     for (int32_t id = kCityButton; id <= kOptionsButton; ++id)
         if (id != own_button && (id != kRestaurantButton || has_restaurant || also_missing)) ids[count++] = id;
@@ -83,7 +83,7 @@ void show_money(Game& g, gui::Window& w, int32_t canvas) {
     g.money_display()->open(address_of(&w), canvas);
     g.money_display()->set(int64_t(own_company(g).money()), false);
 }
-void show_tutorial_if_running(Game& g) { if (!tasks(g).tutorial_is_off()) show_tutorial(g, true); }
+void show_tutorial_if_running(Game& g) { if (!tasks(g).is_over()) show_tutorial(g, true); }
 void change_to(Game& g, int32_t view) {
     g.person_was_chosen() = 0;
     g.shown_person() = nullptr;
@@ -113,7 +113,7 @@ bool on_screen_event(Game& g, gui::Window& w, int32_t id, gui::Note note, uint32
         close_tutorial(g);
         return true;
     case gui::Note::Answer:
-        if (id == kRestaurantsChanged) w.show(kRestaurantButton, town_view_ports().restaurants_in(own_company(g), g.current_city()) != 0);
+        if (id == kRestaurantsChanged) w.show(kRestaurantButton, own_company(g).restaurants_in(g.current_city()) != 0);
         else if (id == kLeaveProgram) change_view(g, kProgram, 0);
         else return false;
         return true;

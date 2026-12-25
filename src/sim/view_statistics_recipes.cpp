@@ -15,7 +15,7 @@ enum { kFirstLine = 1002, kScrollBar = 1010, kRestaurantName = 1014, kFirstOrder
 constexpr int32_t Sold = 0, Profit = 1, Rating = 2, Orders = 3; // by which they are listed
 constexpr int32_t kRows = 8, kValues[kRows] = {1045, 1046, 1048, 1047, 1052, 1051, 1050, 1049};
 constexpr int32_t kGroups = 9, kGroupOfButton[kGroups] = {0, 3, 6, 1, 4, 7, 2, 5, 8};
-constexpr int32_t kEverywhere = TownViewPorts::kAll, kAllRestaurants = 274; // phrase
+constexpr int32_t kEverywhere = kAll, kAllRestaurants = 274; // phrase
 
 auto& state() { return town_view_state().recipes; }
 Restaurant* shown_branch(Company& own) { return state().restaurant == kEverywhere ? nullptr : own.restaurants().at<Restaurant>(state().restaurant); }
@@ -28,7 +28,7 @@ double value_of(Recipe& r, int32_t quarter) {
 Colour colour_of(Company& own, Restaurant* branch, Recipe& r) {
     constexpr int32_t kOwnPizza = 20;                       // of one restaurant
     TownViewPorts& ports = town_view_ports();
-    return ports.recipe_colour(branch && branch->own_pizza() == &r ? kOwnPizza : ports.menu_position(own, r));
+    return ports.recipe_colour(branch && branch->own_pizza() == &r ? kOwnPizza : own.menu_position_of(&r));
 }
 void sort_recipes(Game& g) {
     auto& s = state();
@@ -51,13 +51,12 @@ void forget_recipes() {
     s.all = nullptr;
 }
 void list_recipes(Game& g, gui::Window& w) {
-    TownViewPorts& ports = town_view_ports();
     auto& s = state();
     Company& own = own_company(g);
     forget_recipes();
     s.all = new_list();
-    const int32_t on_menu = ports.recipes_on_menu(own);
-    for (int32_t i = 0; i < on_menu; ++i) s.all->add(ports.recipe_on_menu(own, i));
+    const int32_t on_menu = own.recipes_on_menu();
+    for (int32_t i = 0; i < on_menu; ++i) s.all->add(own.recipe_on_menu(i));
     if (Restaurant* const r = shown_branch(own); r && r->own_pizza()) s.all->add(r->own_pizza().get());
     const int32_t count = s.all->live;
     if (count > 0) s.sorted = static_cast<int32_t*>(host().allocate(uint32_t(count) * 4));
@@ -87,7 +86,6 @@ void show_recipes(Game& g, gui::Window& w, int32_t first) {
 }
 void draw_graph(Game& g, gui::Window& w) {
     constexpr int32_t kEdge = 5;
-    TownViewPorts& ports = town_view_ports();
     auto& s = state();
     gui::Canvas& c = canvas(w, kCanvas);
     c.clear();
@@ -101,9 +99,9 @@ void draw_graph(Game& g, gui::Window& w) {
     gui::Brush* const unused = c.round_brush(0, kEdge);     // as in the original
     float most = 0;
     if (s.order == Sold) {
-        if (Recipe* const best = ports.most_sold(own, s.groups, branch)) most = float(best->most_sold_on_a_day(s.groups));
+        if (Recipe* const best = own.most_sold_to(s.groups, branch)) most = float(best->most_sold_on_a_day(s.groups));
     } else if (s.order == Profit) {
-        if (Recipe* const best = ports.best_earner(own, s.groups, branch)) most = float(best->best_daily_profit(s.groups));
+        if (Recipe* const best = own.best_earner_with(s.groups, branch)) most = float(best->best_daily_profit(s.groups));
     } else most = 100;
     const float step = float(double(width) / (s.order == Rating ? count : quarters.count()));
     w.set_text(kMost, most > 0 ? Hundredths(most).text : texts()[kBlank]);
@@ -141,7 +139,7 @@ void fill_recipe_statistics(gui::Window& w, bool opens) {
     if (opens) one_down(w, {kFirstOrder + Sold, kFirstOrder + Profit, kFirstOrder + Rating});
     w.press(kFirstOrder + s.order, true);
     for (int32_t i = 0; i < kGroups; ++i) w.press(kFirstGroup + i, s.groups[kGroupOfButton[i]]);
-    int32_t count = town_view_ports().recipes_on_menu(own_company(g));
+    int32_t count = own_company(g).recipes_on_menu();
     if (Restaurant* const r = g.shown_restaurant().get(); r && s.restaurant != kEverywhere) {
         s.restaurant = r->number();
         w.set_button_text(kRestaurantName, r->name());

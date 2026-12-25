@@ -17,7 +17,7 @@ constexpr int32_t kAngerPerCrime = 3, kReliefAfterDestruction = 20;
 
 int32_t talent(Company& c, Talent t) { return game().player(c.player())->talent(t); }
 int32_t with_percent(int32_t price, int32_t percent) { return price * percent / 100; }
-bool pay_crime(Company& c, float price) { return rival_ports().pay(c, CompanyExpense::Crime, price, true); }
+bool pay_crime(Company& c, float price) { return rival_ports().pay(c, Expense::Crime, price, true); }
 } // namespace
 
 void Rivals::change_anger(int32_t player, int32_t change) {
@@ -253,7 +253,7 @@ int32_t Rivals::send_courier(Company& c, Restaurant& r, int32_t load) {
     static constexpr Load kLoads[] = {{0x1a, Job::ReleaseRats, 5'000}, {0x1b, Job::ReleaseCockroaches, 10'000}, {0x1c, Job::ReleaseWoodworms, 10'000}, {0x2d, Job::PlantStinkBomb, 5'000}};
     RivalPorts& ports = rival_ports();
     if (ports.available(c, Role::Courier) < 2) hire_crook(c, Role::Courier);
-    const Hireling* const h = ports.find_idle(c, Role::Courier);
+    const Henchman* const h = ports.find_idle(c, Role::Courier);
     if (!h) return kNotNow;
     Person* const courier = game().person(h->person);
     if (!courier) return kNotNow;
@@ -287,7 +287,7 @@ int32_t Rivals::extort(Company& c, Restaurant& r) {
         ports.end_protection(c, payer, c.number());
         if (g.is_own(&victim)) ports.protection_news(RivalPorts::News::ProtectionTaken, victim);
     }
-    if (Hireling* const h = ports.find_idle(c, Role::Gangster)) {
+    if (Henchman* const h = ports.find_idle(c, Role::Gangster)) {
         ports.demand_protection(c, r, price, *h);
         if (g.is_own(&victim)) ports.protection_demanded(c, price);
     }
@@ -334,7 +334,7 @@ int32_t Rivals::kidnap(Company& c, Restaurant& r) {
     if (!best) return kNotNow;
     Person& victim = *best->person();
     if (ports.is_being_abducted(victim)) return kNotNow;
-    const Hireling* const h = ports.weakest_idle(c, Role::Gangster);
+    const Henchman* const h = ports.weakest_idle(c, Role::Gangster);
     if (!h) return kNotNow;
     Person* const gangster = g.person(h->person);
     if (!gangster) return kNotNow;
@@ -352,7 +352,7 @@ int32_t Rivals::destroy(Company& c, Restaurant& r) {
     if (ports.available(c, Role::Courier) < 2) { hire_crook(c, Role::Courier); return kSucceeded; }
     if (!can_afford(c, kPrice)) return kNoMoney;
     if (!remove_guards(c, r)) return kSucceeded;
-    const Hireling* const h = ports.find_idle(c, Role::Courier);
+    const Henchman* const h = ports.find_idle(c, Role::Courier);
     if (!h) return kNotNow;
     Person* const bomber = game().person(h->person);
     if (!bomber) return kNotNow;
@@ -374,7 +374,7 @@ bool Rivals::remove_guards(Company& c, Restaurant& r) {
     constexpr int32_t kPrice = 5'000;
     RivalPorts& ports = rival_ports();
     const int32_t gangsters = ports.idle(c, Role::Gangster);
-    int32_t needed = (rival_of(c).anger() + 50) * r.count_guards() * game().company_or_none(r.company())->guard_weight() / 100;
+    int32_t needed = (rival_of(c).anger() + 50) * r.count_guards() * game().company_or_none(r.company())->guard_level() / 100;
     if (!needed) return true;
     if (ports.on_the_way(Job::FrightenGuests, Role::Gangster, *r.building(), c.number())) return true;
     if (gangsters <= 0) return false;
@@ -391,7 +391,7 @@ bool Rivals::remove_guards(Company& c, Restaurant& r) {
 }
 bool Rivals::send_gangster(Company& c, Restaurant& r) {
     constexpr float kPrice = 5'000;
-    const Hireling* const h = rival_ports().find_idle(c, Role::Gangster);
+    const Henchman* const h = rival_ports().find_idle(c, Role::Gangster);
     if (!h) return false;
     Person* const p = game().person(h->person);
     if (!p || !pay_crime(c, kPrice)) return false;
@@ -401,7 +401,7 @@ bool Rivals::send_gangster(Company& c, Restaurant& r) {
 bool Rivals::send_gangster(Company& c, Building& headquarters) {
     constexpr float kPrice = 5'000;
     RivalPorts& ports = rival_ports();
-    const Hireling* const h = ports.find_idle(c, Role::Gangster);
+    const Henchman* const h = ports.find_idle(c, Role::Gangster);
     if (!h) return false;
     Person* const p = game().person(h->person);
     if (!p || !pay_crime(c, kPrice)) return false;

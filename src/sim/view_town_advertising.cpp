@@ -100,7 +100,7 @@ void fill_town_advertising(gui::Window& w) {
     auto& state = town_view_state().advertising;
     sort_ingredients(state.ingredients, state.slogans);
     Company& own = own_company(g);
-    AdCampaign& c = ports.company_advertising(own);
+    AdCampaign& c = *own.company_advertising();
     state.campaign = &c;
     state.is_stopped = !c.running();
     w.set_button_text(kStart, texts()[c.running() ? kStopText : kStartText]);
@@ -132,9 +132,9 @@ void on_town_advertising_event(gui::Window& w, int32_t id, gui::Note note, uint3
         case kIngredientBefore: turn_ingredients(w, -1); break;
         case kIngredient: list_ingredients(g); break;
         case kIngredientNext: turn_ingredients(w, 1); break;
-        case kRivalBefore: set_rival(g, w, town_view_ports().company_before(g, c.against())); break;
+        case kRivalBefore: set_rival(g, w, g.previous_company(c.against(), false)); break;
         case kRival: list_rivals(g); break;
-        case kRivalNext: set_rival(g, w, town_view_ports().company_after(g, c.against())); break;
+        case kRivalNext: set_rival(g, w, g.next_company(c.against(), false)); break;
         default: break;
         }
         if (id <= 1000 || id >= 1200) return;               // a button of another kind of window

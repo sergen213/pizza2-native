@@ -152,10 +152,9 @@ static void show_profits(Game& g, gui::Window& w, int32_t first) {
 static void add(float& sum, double x) { sum = float(x + sum); }
 // Books are closed at the end of a day. Until then the ones of the restaurants have to be added to those of the company.
 static void compute_profits(Game& g) {
-    TownViewPorts& ports = town_view_ports();
     Company& own = own_company(g);
     const int32_t year = state().year, quarter = quarter_number(), today = g.clock().days;
-    state().total = float(ports.profit(own, year, quarter));
+    state().total = float(own.profit(year, quarter));
     for (int32_t i = 0; i < own.restaurants().live; ++i) {
         Restaurant& r = *own.restaurants().at<Restaurant>(i);
         const float earned = float(r.income(kAll, year, quarter)), spent = float(r.expenses(kAll, year, quarter));
@@ -165,13 +164,12 @@ static void compute_profits(Game& g) {
 }
 struct Sums { float income = 0, costs = 0; };
 static void show_company(Game& g, gui::Window& w, Sums& sums) {
-    TownViewPorts& ports = town_view_ports();
     Company& own = own_company(g);
     const List& all = own.restaurants();
     const int32_t year = state().year, quarter = quarter_number(), today = g.clock().days, count = all.live;
     const bool present = is_present(g);
     for (int32_t kind = 0; kind < kExpenses; ++kind) {
-        float cost = float(ports.expenses(own, kind, year, quarter));
+        float cost = float(own.expenses(kind, year, quarter));
         if (present) for (int32_t i = 0; i < count; ++i) add(cost, all.at<Restaurant>(i)->expenses(kind, year, today));
         add(sums.costs, cost);
         show_amount(w, kCosts[kind], cost);
@@ -183,15 +181,15 @@ static void show_company(Game& g, gui::Window& w, Sums& sums) {
         constexpr int32_t kAccountOfYear = -2;
         const int32_t account = quarter == kAll ? kAccountOfYear : quarter;
         for (int32_t i = 0; i < kSales; ++i) {
-            const char* const name = ports.account_name(own, i, year, account);
+            const char* const name = own.account_name(i, year, account);
             w.set_text(kNames[i], name);
-            const double earned = ports.income(own, i, year, account);
+            const double earned = own.income(i, year, account);
             add(sums.income, earned);
             if (std::strlen(name) != 1) show_amount(w, kIncome[i], earned);
             else w.set_text(kIncome[i], name);              // there was no such restaurant
         }
         for (int32_t kind = kFormer; kind < kIncomes; ++kind) {
-            const double earned = ports.income(own, kind, year, account);
+            const double earned = own.income(kind, year, account);
             income[kind] = float(earned);
             add(sums.income, earned);
         }
@@ -207,9 +205,9 @@ static void show_company(Game& g, gui::Window& w, Sums& sums) {
             w.set_text(kNames[i], r.name());
         }
         for (int32_t i = count; i < kSales; ++i) hide_all(w, {kIncome[i], kNames[i]});
-        for (int32_t i = 0; i < kSales; ++i) add(booked, ports.income(own, i, year, quarter));
+        for (int32_t i = 0; i < kSales; ++i) add(booked, own.income(i, year, quarter));
         for (int32_t kind = kFormer; kind < kIncomes; ++kind) {
-            float earned = float(ports.income(own, kind, year, quarter));
+            float earned = float(own.income(kind, year, quarter));
             for (int32_t i = 0; i < count; ++i) add(earned, all.at<Restaurant>(i)->income(kind, year, today));
             income[kind] = earned;
             add(sums.income, earned);

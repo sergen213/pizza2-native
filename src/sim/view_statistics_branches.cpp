@@ -22,11 +22,35 @@ constexpr int32_t kGuestBars[kGroups] = {2190, 2191, 2193, 2192, 2194, 2195, 219
 constexpr int32_t kLines = 9;
 constexpr int32_t kLineNames[kLines] = {2097, 2099, 2101, 2100, 2105, 2104, 2103, 2102, 2106}, kLineColours[kLines] = {2222, 2223, 2224, 2225, 2227, 2226, 2228, 2229, 2230};
 constexpr Colour kColours[kLines] = {0xf80008, 0xf8b800, 0x20f800, 0x18a8a0, 0xaef8, 0xf8, 0xd800f8, 0x289010, 0x556886};
-constexpr int32_t kGraphButtons[] = {1203, 1204, 1205, 2220, 2221, 1208}; // order of CompanyGraph
-constexpr int32_t kEverywhere = TownViewPorts::kAll;
+constexpr int32_t kGraphButtons[] = {1203, 1204, 1205, 2220, 2221, 1208}; // order of Course
+constexpr int32_t kEverywhere = kAll;
+
+enum class Course : int32_t { GuestsOfDay, SalesOfDay, CapacityOfDay, Guests, Sales, FixedCosts }; // over the eight parts of a day, or over the quarters
 
 auto& state() { return town_view_state().branches; }
-CompanyGraph graph() { return CompanyGraph(state().graph); }
+Course course() { return Course(state().graph); }
+double figure(Company& c, int32_t line, int32_t time, Restaurant* only) {
+    switch (course()) {
+    case Course::GuestsOfDay: return c.guests(line, time, only);
+    case Course::SalesOfDay: return c.sales(line, time, only);
+    case Course::CapacityOfDay: return c.use_of_capacity(line, time, only);
+    case Course::Guests: return c.guests_in_quarter(line, time, only);
+    case Course::Sales: return c.sales_in_quarter(line, time, only);
+    case Course::FixedCosts: break;
+    }
+    return c.fixed_costs(line, time, only);
+}
+double highest_figure(Company& c, Restaurant* only) {
+    switch (course()) {
+    case Course::GuestsOfDay: return c.most_guests(only);
+    case Course::SalesOfDay: return c.most_sales(only);
+    case Course::CapacityOfDay: return c.most_use_of_capacity(only);
+    case Course::Guests: return c.most_guests_in_a_quarter(only);
+    case Course::Sales: return c.most_sales_in_a_quarter(only);
+    case Course::FixedCosts: break;
+    }
+    return c.most_fixed_costs(only);
+}
 Restaurant* shown_branch(Company& own) { return state().restaurant == kEverywhere ? nullptr : own.restaurants().at<Restaurant>(state().restaurant); }
 
 void show_branches(Company& own, gui::Window& w, int32_t first) {
@@ -45,9 +69,9 @@ void show_branches(Company& own, gui::Window& w, int32_t first) {
 }
 void show_profits(Game& g, gui::Window& w, int32_t first) {
     Company& own = own_company(g);
-    const int32_t year = g.clock().year, quarter = g.clock().days, count = own.restaurants().live, all = TownViewPorts::kAll;
+    const int32_t year = g.clock().year, quarter = g.clock().days, count = own.restaurants().live, all = kAll;
     std::fill_n(state().profits, std::size(state().profits), 0.0f);
-    state().total = float(town_view_ports().profit(own, year, quarter));
+    state().total = float(own.profit(year, quarter));
     for (int32_t i = 0; i < count; ++i) {
         Restaurant& r = *own.restaurants().at<Restaurant>(i);
         const float earned = float(r.income(all, year, quarter));
@@ -151,7 +175,7 @@ void show_groups(Game& g, gui::Window& w, bool with_ratings) {
             f.ratings[0] += r.staff_rating(group);
             f.ratings[1] += r.room_rating(group);
             f.ratings[2] += r.menu_rating(group);
-            if (AdCampaign* const c = ports.advertising_of(own, number); c && c->running()) {
+            if (AdCampaign* const c = own.advertising_of(number); c && c->running()) {
                 f.ratings[3] += ports.bar_length(*c, ports.rating(*c, g.own_player_company(), group));
                 ++campaigns;
             }
@@ -182,7 +206,6 @@ void show_groups(Game& g, gui::Window& w, bool with_ratings) {
 
 void draw_graph(Game& g, gui::Window& w) {
     constexpr int32_t kPartsOfDay = 8, kEdge = 3;
-    TownViewPorts& ports = town_view_ports();
     Company& own = own_company(g);
     gui::Canvas& c = canvas(w, kCanvas);
     c.clear();
@@ -192,11 +215,11 @@ void draw_graph(Game& g, gui::Window& w) {
         for (const int32_t id : {kGraphLimit, kGraphEnd}) show_phrase(w, id, kBlank);
         return show_no_data(c, *state().font);
     }
-    const bool of_day = graph() < CompanyGraph::Guests;
+    const bool of_day = course() < Course::Guests;
     const Quarters quarters(played);
     const int32_t first = of_day ? 0 : quarters.first, end = of_day ? kPartsOfDay : quarters.end;
-    const int32_t lines = graph() == CompanyGraph::CapacityOfDay ? 4 : graph() == CompanyGraph::FixedCosts ? 7 : kLines;
-    const int32_t most = truncate(ports.highest(own, graph(), only));
+    const int32_t lines = course() == Course::CapacityOfDay ? 4 : course() == Course::FixedCosts ? 7 : kLines;
+    const int32_t most = truncate(highest_figure(own, only));
     const int32_t width = c.size().width - kEdge, height = c.size().height - kEdge;
     const float step = float(double(width) / (of_day ? kPartsOfDay : quarters.count()));
     w.set_text(kGraphLimit, most > 0 ? Hundredths(most).text : texts()[kBlank]);
@@ -204,9 +227,9 @@ void draw_graph(Game& g, gui::Window& w) {
     const float scale = most > 0 ? float(double(height) / float(most)) : 0;
     gui::Brush* const unused = c.round_brush(0, 3);         // the original makes it for lines that it draws in another way now
     for (int32_t line = 0; line < lines; ++line) {
-        const double begin = of_day ? ports.graph(own, graph(), line, kPartsOfDay, only) : 0;
+        const double begin = of_day ? figure(own, line, kPartsOfDay, only) : 0;
         draw_curve(c, height, step, 1, float(begin > 0 ? height - begin * scale : height), first, end, kColours[line],
-                   [&](int32_t i) { return ports.graph(own, graph(), line, i, only) * scale; });
+                   [&](int32_t i) { return figure(own, line, i, only) * scale; });
     }
     c.redraw();
     gui::Canvas::delete_brush(unused);
@@ -214,11 +237,11 @@ void draw_graph(Game& g, gui::Window& w) {
 void show_graph(Game& g, gui::Window& w) {
     constexpr int32_t kGroupNames = 475, kCapacityNames = 573, kCostNames = 577; // phrases
     int32_t names = kGroupNames, count = kLines, title = 297;
-    switch (graph()) {
-    case CompanyGraph::GuestsOfDay: case CompanyGraph::Guests: break;
-    case CompanyGraph::SalesOfDay: case CompanyGraph::Sales: title = 298; break;
-    case CompanyGraph::CapacityOfDay: names = kCapacityNames, count = 4, title = 299; break;
-    case CompanyGraph::FixedCosts: names = kCostNames, count = 7, title = 300; break;
+    switch (course()) {
+    case Course::GuestsOfDay: case Course::Guests: break;
+    case Course::SalesOfDay: case Course::Sales: title = 298; break;
+    case Course::CapacityOfDay: names = kCapacityNames, count = 4, title = 299; break;
+    case Course::FixedCosts: names = kCostNames, count = 7, title = 300; break;
     }
     for (const int32_t id : kLineColours) w.hide_now(id);
     for (int32_t i = 0; i < count; ++i) {

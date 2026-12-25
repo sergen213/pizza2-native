@@ -59,7 +59,7 @@ void fill_rival_annoyances(gui::Window& w) {
     show_people(kPunks, count_unemployed(g, Role::Punk));
     show_people(kCouriers, own.headquarters()->count_visitors(Role::Courier));
 
-    const int32_t level = window_ports().headquarters_level(own);
+    const int32_t level = own.level();
     const auto show_from_level = [&](int32_t needed, int32_t from, int32_t end) {
         if (level >= needed) show_range(w, from, end);
         else hide_range(w, from, end);

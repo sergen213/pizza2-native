@@ -135,14 +135,14 @@ bool load_saved_game(const char* path) {
         ports.load_error() = nullptr;
         window_ports().sound().stop_statement();
         file.skip(sizeof(SaveHead));
-        ports.lock(g);
+        g.lock(true);
         window_ports().menu().drop_events();
         g.figures_lock().enter();
         loaded = file.load(g, ports.load_error()) && file.good();
-        if (!loaded) ports.clear(g);
+        if (!loaded) g.clear();
         g.figures_lock().leave();
         g.clock().step_ms = kStepMs;
-        ports.unlock(g);
+        g.unlock();
     }
     ports.close_save();
     ports.show_loading(false);
@@ -211,7 +211,7 @@ static void save_as(Game& g, gui::Window& w, SaveListState& s, const char* title
     TownViewState& state = town_view_state();
     const char* const path = entry(s, s.chosen).third.get();
     const int32_t number = path ? std::atoi(std::strrchr(path, '_') + 1) : first_free_save();
-    if (!town_view_ports().save_game(g, title, number)) {
+    if (!g.save_to(title, number)) {
         refuse(g, kAttention, 1716);
         return;
     }
@@ -226,7 +226,7 @@ void save_again() {
     Game& g = game();
     TownViewState& state = town_view_state();
     if (state.last_save != -1) {
-        town_view_ports().save_game(g, state.last_title, state.last_save);
+        g.save_to(state.last_title, state.last_save);
         return;
     }
     change_view(g, kOptionsView, 0);

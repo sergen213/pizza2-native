@@ -154,7 +154,7 @@ namespace { enum { kTownName = 1039, kMoney = 1072, kLogo = 8009 }; }
 void open_options_screen(gui::Window& w) {
     Game& g = game();
     ignore_decorations(w);
-    town_view_ports().pause(g);
+    g.pause();
     town_view_ports().at_end(w, TownViewPorts::Page::OptionsScreen);
     group_view_buttons(g, w, kOptionsButton, true);
     town_view_ports().show_time(g, &w);
@@ -166,7 +166,7 @@ void open_options_screen(gui::Window& w) {
 void end_options_screen() {
     if (!has_game()) return;
     Game& g = game();
-    town_view_ports().resume(g);
+    g.resume();
     g.money_display()->close();
 }
 void on_options_screen_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {

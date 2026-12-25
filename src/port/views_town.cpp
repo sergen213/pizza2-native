@@ -62,61 +62,18 @@ private:
 };
 
 struct Ports final : TownViewPorts {
-    // Companies
-    bool pay(Company& c, Expense e, float amount, bool only_with_cover) override { return uint8_t(thiscall(0x4e0b60, at(&c), {u(int32_t(e)), bits(amount), only_with_cover, u(kAll)})) != 0; }
-    double income(Company& c, int32_t kind, int32_t year, int32_t quarter) override { return number(0x4e09e0, c, {u(kind), u(year), u(quarter)}); }
-    double expenses(Company& c, int32_t kind, int32_t year, int32_t quarter) override { return number(0x4e0aa0, c, {u(kind), u(year), u(quarter)}); }
-    double profit(Company& c, int32_t year, int32_t quarter) override { return number(0x4e0df0, c, {u(year), u(quarter)}); }
-    const char* account_name(Company& c, int32_t kind, int32_t year, int32_t quarter) override { return ptr<char>(thiscall(0x4e0880, at(&c), {u(kind), u(year), u(quarter)})); }
-    int32_t restaurants_in(Company& c, int32_t city) override { return ask(0x4de6c0, c, {u(city)}); }
-    static bool is_counted(CompanyGraph g) { return g == CompanyGraph::GuestsOfDay || g == CompanyGraph::CapacityOfDay || g == CompanyGraph::Guests; }
-    double graph(Company& c, CompanyGraph g, int32_t line, int32_t time, Restaurant* only) override {
-        constexpr addr kFunctions[] = {0x4de1a0, 0x4de280, 0x4de600, 0x4de210, 0x4de470, 0x4de4f0};
-        return figure(g, kFunctions[int(g)], c, {u(line), u(time), at(only)});
-    }
-    double highest(Company& c, CompanyGraph g, Restaurant* only) override {
-        constexpr addr kFunctions[] = {0x4de0d0, 0x4de300, 0x4de670, 0x4de120, 0x4de360, 0x4de570};
-        return figure(g, kFunctions[int(g)], c, {at(only)});
-    }
-    int32_t recipes_on_menu(Company& c) override { return ask(0x4ddde0, c); }
-    Recipe* recipe_on_menu(Company& c, int32_t position) override { return ptr<Recipe>(thiscall(0x4dde30, at(&c), {u(position)})); }
-    int32_t menu_position(Company& c, Recipe& r) override { return ask(0x4ddeb0, c, {at(&r)}); }
-    Recipe* most_sold(Company& c, const uint8_t* groups, Restaurant* only) override { return ptr<Recipe>(thiscall(0x4ddfb0, at(&c), {at(groups), at(only)})); }
-    Recipe* best_earner(Company& c, const uint8_t* groups, Restaurant* only) override { return ptr<Recipe>(thiscall(0x4de030, at(&c), {at(groups), at(only)})); }
     uint32_t recipe_colour(int32_t menu_position) override { return thiscall(0x482710, game_at(), {u(menu_position)}); }
     // Guards and crime
-    int32_t trait(Company& c, Role r, Trait t) override { return ask(0x4e25b0, c, {u(int32_t(r)), u(int32_t(t))}); }
-    int32_t available(Company& c, Role r) override { return ask(0x4e1d40, c, {u(int32_t(r))}); }
-    int32_t guards_of(Company& c, Restaurant& r) override { return ask(0x4e2750, c, {at(&r), u(int32_t(Role::Guard))}); }
-    int32_t guard_training_price(Company& c) override { return ask(0x4e3610, c); }
-    int32_t thug_training_price(Company& c) override { return ask(0x4e3820, c); }
-    int32_t gangster_training_price(Company& c) override { return ask(0x4e3890, c); }
-    bool buy_guard_training(Company& c) override { return uint8_t(thiscall(0x4e3660, at(&c))) != 0; }
-    void train_thugs(Company& c) override { thiscall(0x4e2950, at(&c)); }
-    void train_gangsters(Company& c) override { thiscall(0x4e28e0, at(&c)); }
-    void hire(Company& c, int32_t person, Role r) override { thiscall(0x4e2080, at(&c), {u(person), u(int32_t(r))}); }
-    void dismiss(Company& c, int32_t person) override { thiscall(0x4e2110, at(&c), {u(person)}); }
-    bool staff_report(Company& c, Company* where, int32_t place, int32_t (&counts)[8], char* tasks) override { return uint8_t(thiscall(0x4e33a0, at(&c), {at(where), u(place), at(counts), at(tasks)})) != 0; }
     int32_t first_target(Game& g, int32_t& place, int32_t& company) override { return int32_t(thiscall(0x48cc10, at(&g), {at(&place), at(&company)})); }
     bool is_target(Game& g, int32_t place, int32_t company) override { return uint8_t(thiscall(0x48cd40, at(&g), {u(place), u(company)})) != 0; }
     void show_own_people(gui::Window& w) override { call(0x4bf730, {at(&w)}); }
-    void start_protection(Company& payer, int32_t by) override { thiscall(0x4e3dd0, at(&payer), {u(by)}); }
-    void end_protection(Company& payer, int32_t by, int32_t ended_by) override { thiscall(0x4e3d80, at(&payer), {u(by), u(ended_by), 1}); }
     // Advertising
-    AdCampaign& company_advertising(Company& c) override { return ref<AdCampaign>(thiscall(0x4e34e0, at(&c))); }
-    AdCampaign* advertising_of(Company& c, int32_t restaurant) override { return ptr<AdCampaign>(thiscall(0x4e34a0, at(&c), {u(restaurant)})); }
     void start(AdCampaign& a, bool on, int32_t company) override { thiscall(0x50fb70, at(&a), {on, u(company)}); }
-    int32_t strength(AdCampaign& a) override { return int32_t(thiscall(0x50f7f0, at(&a), {u(kAll)})); }
+    int32_t strength(AdCampaign& a) override { return int32_t(thiscall(0x50f7f0, at(&a), {u(-1)})); }
     int32_t rating(AdCampaign& a, int32_t company, int32_t group) override { return int32_t(thiscall(0x50f870, at(&a), {u(company), u(group)})); }
     int32_t expected_effect(AdCampaign& a, int32_t company) override { return int32_t(thiscall(0x50fba0, at(&a), {u(company)})); }
     int32_t bar_length(AdCampaign& a, int32_t rating) override { return int32_t(thiscall(0x50fbe0, at(&a), {u(rating)})); }
     // The game
-    void pause(Game& g) override { thiscall(0x488cc0, at(&g)); }
-    void resume(Game& g) override { thiscall(0x488d20, at(&g)); }
-    int32_t own_restaurants_in(Game& g, int32_t city) override { return int32_t(thiscall(0x486e20, at(&g), {u(city), u(kAll)})); }
-    int32_t company_before(Game& g, int32_t number) override { return int32_t(thiscall(0x486ec0, at(&g), {u(number), 0})); }
-    int32_t company_after(Game& g, int32_t number) override { return int32_t(thiscall(0x486e60, at(&g), {u(number), 0})); }
-    int32_t count_people(Game& g, Role r) override { return int32_t(thiscall(0x486910, at(&g), {u(int32_t(r))})); }
     int32_t count_guests(Game& g) override {
         List* const guests = ptr<List>(thiscall(0x48c340, at(&g)));
         const int32_t count = guests->live;
@@ -170,7 +127,6 @@ struct Ports final : TownViewPorts {
     }
     // Saved games
     bool load_game(const char* path) override { return call(0x4a0b80, {Text(path).at()}) != 0; }
-    bool save_game(Game& g, const char* title, int32_t number) override { return thiscall(0x487520, at(&g), {Text(title).at(), u(number)}) != 0; }
     const char*& load_error() override { return ref<const char*>(0x57cdac); }
     std::vector<std::string> saved_games(const char* pattern) override {
         constexpr addr kFindFirst = 0x55c070, kFindNext = 0x55c06c, kFindClose = 0x55c0b0; // imports
@@ -226,9 +182,6 @@ struct Ports final : TownViewPorts {
         return save_;
     }
     void close_save() override { save_.close(); }
-    void lock(Game& g) override { thiscall(0x486be0, at(&g), {1}); }
-    void unlock(Game& g) override { thiscall(0x486e00, at(&g)); }
-    void clear(Game& g) override { thiscall(0x487310, at(&g)); }
     // Graphics
     void set_darkness(Game& g, float darkness) override { thiscall(0x485700, at(&g), {bits(darkness)}); }
     float darkness() override { return ref<float>(0x57ba00); }
@@ -237,12 +190,6 @@ struct Ports final : TownViewPorts {
 
 private:
     static constexpr addr kUnlink = 0x54f613;
-    static int32_t ask(addr function, Company& c, std::initializer_list<uint32_t> arguments = {}) { return int32_t(thiscall(function, at(&c), arguments)); }
-    static double number(addr function, Company& c, std::initializer_list<uint32_t> arguments) {
-        thiscall(function, at(&c), arguments);
-        return take_float();
-    }
-    static double figure(CompanyGraph g, addr function, Company& c, std::initializer_list<uint32_t> arguments) { return is_counted(g) ? ask(function, c, arguments) : number(function, c, arguments); }
     static uint32_t open_file(const char* path) {
         constexpr addr kReadBinary = 0x563184;              // "rb"
         return call(0x54dfe0, {Text(path).at(), kReadBinary});
