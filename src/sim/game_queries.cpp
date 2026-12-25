@@ -129,6 +129,14 @@ double accepted_price(City& city, int32_t kind) {
     if (uint32_t(kind) >= std::size(kPrices)) return easy;
     return double(city.file().income) * kPrices[kind].per_income + easy + kPrices[kind].base;
 }
+double floor_price(int32_t floor) {
+    constexpr int32_t kPrices[] = {2'070, 2'916, 3'420, 3'960};
+    return floor < 0 || floor >= int32_t(std::size(kPrices)) ? 0 : kPrices[floor];
+}
+double wall_price(int32_t walls) {
+    constexpr int32_t kPrices[] = {576, 2'322, 1'368, 1'656};
+    return walls < 0 || walls >= int32_t(std::size(kPrices)) ? 0 : kPrices[walls];
+}
 double empty_stock(Game& g, Stock& stock, Company& company) {
     if (!stock.delivered || !stock.grams) {
         stock.delivered = stock.grams = 0;

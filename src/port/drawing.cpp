@@ -12,6 +12,7 @@
 #include "sim/font.h"
 #include "sim/game.h"
 #include "sim/map.h"
+#include "sim/map_picture.h"
 #include "sim/map_walk.h"
 #include "sim/palette.h"
 #include "sim/picture.h"
@@ -27,7 +28,7 @@ constexpr addr kViewWidth = 0x571950, kViewHeight = 0x571954, kZoom = 0x580a50, 
 constexpr addr kPersonShadow = 0x580730, kInnerDots = 0x5806ec, kOuterDots = 0x58070c, kCityName = 0x57bb44;
 constexpr addr kSurfaceVtable = 0x55c818, kSpriteVtable = 0x55c82c, kImageVtable = 0x55c828, kPictureVtable = 0x55c814, kLibraryVtable = 0x55c5d0;
 // Original code
-constexpr addr kRecolour = 0x48ce70, kColourOf = 0x4e2250, kDrawRanges = 0x4899d0, kLeftCorner = 0x4eda60, kRightCorner = 0x4edaf0;
+constexpr addr kColourOf = 0x4e2250, kLeftCorner = 0x4eda60, kRightCorner = 0x4edaf0;
 constexpr addr kOpen = 0x54dfe0, kClose = 0x54dee4, kWriteBlock = 0x54fb27;
 constexpr addr kNew = 0x54e221, kLoadingWindow = 0x57c5f4, kWindows = 0x57c5e0, kSetProgressRange = 0x52fd00, kSetProgress = 0x52fd70, kHandleMessages = 0x525a10;
 constexpr uint32_t kNoFont = 801, kNoPicture = 501, kNoAnimations = 402;
@@ -69,7 +70,7 @@ private:
     addr function_, own_ = 0;
 };
 Seam g_draw(0x53a780), g_draw_in_view(0x53b300), g_draw_figure(0x53b8f0), g_draw_letter(0x5358d0), g_turn(0x53d840), g_compose(0x4ea400), g_ground(0x5376b0),
-    g_bake(0x4f4400), g_darken(0x4f4960);
+    g_bake(0x4f4400), g_darken(0x4f4960), g_recolour(0x48ce70);
 
 struct Adapter final : sim::DrawingPorts {
     sim::Surface& display_surface() override { return ref<sim::Surface>(ref<addr>(kDisplay)); }
@@ -86,9 +87,6 @@ struct Adapter final : sim::DrawingPorts {
     sim::Ptr<sim::Sprite>& person_shadow() override { return ref<sim::Ptr<sim::Sprite>>(kPersonShadow); }
     sim::Ptr<sim::Sprite>* range_dots(bool outer) override { return ptr<sim::Ptr<sim::Sprite>>(outer ? kOuterDots : kInnerDots); }
     int32_t colour_of(sim::Company& c) override { return int32_t(thiscall(kColourOf, at(c))); }
-    void draw_ranges(sim::Map& m, sim::Surface& s, const sim::Rect& r) override {
-        thiscall(kDrawRanges, at(sim::game()), {at(s), at(m), uint32_t(r.left), uint32_t(r.top), uint32_t(r.right), uint32_t(r.bottom)});
-    }
     void city_picture_name(char (&name)[256]) override { std::snprintf(name, sizeof name, "%s.tga", ptr<char>(kCityName)); }
 
     void show_progress(int32_t done, int32_t count) override {
@@ -144,7 +142,10 @@ struct Adapter final : sim::DrawingPorts {
         column = ref<int32_t>(memory.at(sizeof r));
         row = ref<int32_t>(memory.at(sizeof r + 4));
     }
-    void recolour(sim::Palette& p, int32_t variant) override { thiscall(kRecolour, at(sim::game()), {at(p), 1, uint32_t(variant)}); } // with six bits of green
+    void recolour(sim::Palette& p, int32_t variant) override {
+        if (!g_recolour.hooked()) return p.recolour(true, variant);
+        g_recolour.call(at(sim::game()), {at(p), true, uint32_t(variant)});
+    }
 } g_drawing;
 
 constexpr Replacement kDrawing[] = {
@@ -200,6 +201,7 @@ constexpr Replacement kDrawing[] = {
     {0x535d70, "create palette", {0x8b, 0x44, 0x24, 0x0c, 0x81}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Palette>(c).create(uint8_t(a[0]), ptr<uint8_t>(a[1]), a[2]); c.r.eax = c.r.ecx; }, 12, true},
     native<&sim::Palette::destroy>(0x535e10, "destroy palette", {0x8b, 0x01, 0x85, 0xc0, 0x74}),
     {0x535e20, "write palette", {0x56, 0x8b, 0xf1, 0x83, 0x3e}, [](Call& c) { FileStream(c.args[0]).write(self<sim::Palette>(c).file.get(), sim::Palette::kFileBytes); }, 4, true},
+    {0x48ce70, "recolour palette", {0x83, 0xec, 0x08, 0x8b, 0x44}, [](Call& c) { ref<sim::Palette>(c.args[0]).recolour(c.args[1] != 0, int32_t(c.args[2])); }, 12, true},
     {0x535e50, "convert palette", {0x53, 0x55, 0x56, 0x8b, 0xf1}, [](Call& c) { auto& p = self<sim::Palette>(c); if (p.file) p.convert(uint8_t(c.args[0]), p.file.get()); }, 4, true},
     // pictures
     {0x535fc0, "load picture", {0x81, 0xec, 0x04, 0x01, 0x00}, [](Call& c) { const uint32_t* const a = c.args; auto& p = self<sim::Picture>(c); p.vtable() = kPictureVtable; const bool found = p.create(ref<sim::Surface>(a[1]), ref<sim::Archives>(a[2]), ptr<char>(a[0])); if (a[3]) out(a[3], found ? 0 : kNoPicture); c.r.eax = c.r.ecx; }, 20, true},
@@ -285,6 +287,7 @@ constexpr Replacement kMapDrawing[] = {
     {0x4ef1c0, "put figures on cells", {0x83, 0xec, 0x48, 0x33, 0xc0}, [](Call& c) { map(c).put_figures_on_cells(c.args[0]); }, 4, true},
     native<&sim::Map::collect_changes>(0x4ef4f0, "collect changes of view", {0x83, 0xec, 0x70, 0x53, 0x55}),
     {0x4ef9e0, "draw map", {0x83, 0xec, 0x50, 0x53, 0x55}, [](Call& c) { map(c).draw(ref<sim::Rect>(c.args[3])); }, 16, true},
+    {0x4899d0, "draw ranges", {0x83, 0xec, 0x10, 0x8b, 0x44}, [](Call& c) { sim::draw_ranges(self<sim::Game>(c), ref<sim::Map>(c.args[1])); }, 24, true},
     {0x4f3510, "draw range", {0x55, 0x8b, 0xec, 0x83, 0xe4}, [](Call& c) { const uint32_t* const a = c.args; map(c).draw_range(int32_t(a[4]), int32_t(a[5]), int32_t(a[6]), int32_t(a[7])); c.r.eax = int32_t(a[6]) > 0; }, 32, true},
     {0x4f4400, "draw shadows into picture of city", {0x6a, 0xff, 0x68, 0x6e, 0xa0}, [](Call& c) { map(c).bake_ground(ptr<sim::Rect>(c.args[1])); }, 8, true},
     {0x4f4960, "darken picture of city", {0x83, 0xec, 0x18, 0x53, 0x55}, [](Call& c) { map(c).darken_ground(ref<sim::Picture>(c.args[2])); }, 16, true},
@@ -296,7 +299,7 @@ sim::DrawingPorts& drawing_ports() { return g_drawing; }
 std::span<const Replacement> drawing_functions() { return kDrawing; }
 std::span<const Replacement> map_drawing_functions() { return kMapDrawing; }
 void connect_drawing() {
-    for (Seam* const s : {&g_draw, &g_draw_in_view, &g_draw_figure, &g_draw_letter, &g_turn, &g_compose, &g_ground, &g_bake, &g_darken}) s->connect();
+    for (Seam* const s : {&g_draw, &g_draw_in_view, &g_draw_figure, &g_draw_letter, &g_turn, &g_compose, &g_ground, &g_bake, &g_darken, &g_recolour}) s->connect();
 }
 void install_drawing() {
     set_system_ports();

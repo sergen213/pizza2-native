@@ -5,10 +5,12 @@
 #include "sim/company.h"
 #include "sim/game.h"
 #include "sim/ingredient.h"
+#include "sim/messages.h"
 #include "sim/restaurant.h"
 #include "sim/rivals.h"
 #include "sim/settings.h"
 #include "sim/stream.h"
+#include "sim/texts.h"
 #include "port/bind.h"
 #include "port/guest_io.h"
 #include "port/internal.h"
@@ -84,10 +86,9 @@ struct Ports final : CityWorkPorts {
         call(0x54a980, {game_at() + 0x304, picture, 0, 4, 1, r.building().value, phrase(139), phrase(140)});
     }
     void announce_contest_winner(Company& c) override {
-        constexpr uint32_t kLongest = 256;
-        const StackMemory text(kLongest);
-        std::snprintf(ptr<char>(text.at()), kLongest, sim::texts()[1684], c.name());
-        call(0x48bf90, {game_at(), uint32_t(-1), 3, 1, 2, 0, phrase(1683), text.at()});
+        char text[256];
+        std::snprintf(text, sizeof text, sim::texts()[1684], c.name());
+        game().messages().tell(-1, MessageKind::Town, 1, 2, nullptr, false, sim::texts()[1683], text);
     }
     void refresh(Page page) override {
         constexpr struct { uint32_t window, message; } kPages[] = {{0x264, 0xfffe79ee}, {0x25c, 0xfffe79e9}, {0x25c, 0xfffe79f3}};

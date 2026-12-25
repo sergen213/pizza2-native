@@ -71,6 +71,7 @@ struct Company : Object {
     Ptr<Building>& headquarters() { return field<Ptr<Building>>(0x1d8); }
     uint32_t& colour() { return field<uint32_t>(0x1dc); }
     int32_t& logo() { return field<int32_t>(0x1e0); }
+    int32_t& shows_ranges() { return field<int32_t>(0x1e4); }           // how far the advertising of the branches reaches, on the map
     int32_t& hours_in_debt() { return field<int32_t>(0x1e8); }
 
     static constexpr uint16_t kInventsRecipes = 0x10, kChoosesMenu = 0x20;

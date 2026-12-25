@@ -21,6 +21,26 @@ void Palette::create(bool six_bits, const uint8_t* from, bool drop_file) {
     }
     convert(six_bits, from);
 }
+// Lights in the windows of a city and the like: the colours of the picture change places.
+void Palette::recolour(bool six_bits, int32_t variant) {
+    for (int32_t i = 0; i < kColours; ++i) {
+        const uint8_t blue = file[3 * i], green = file[3 * i + 1], red = file[3 * i + 2];
+        const auto middle = uint8_t((red + green) / 2);
+        struct { uint8_t red, green, blue; } c{red, green, blue};
+        switch (variant) {
+        case 0: c = {red, blue, blue}; break;
+        case 1: c = {red, red, blue}; break;
+        case 2: c = {green, green, red}; break;
+        case 3: c = {blue, red, green}; break;
+        case 4: c = {middle, green, middle}; break;
+        case 5: c = {blue, red, red}; break;
+        case 7: c = {blue, middle, middle}; break;
+        default: break;
+        }
+        const uint16_t colour = to_16_bits(c.red, c.green, c.blue);
+        colours[i] = six_bits ? colour : uint16_t((colour & 0xffc0) >> 1 | (colour & 0x1f));
+    }
+}
 void Palette::destroy() { host().release(file.get()); }
 Palette* new_palette(bool six_bits, const uint8_t* from, bool drop_file) {
     auto* const p = static_cast<Palette*>(host().allocate(sizeof(Palette)));

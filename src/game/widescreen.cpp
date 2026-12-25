@@ -478,13 +478,6 @@ void draw_room_edges(addr sprite, addr context, int x, int y) {
         }
     }
 }
-// Picture shown instead of a building that is not ready, 0x4851f9.
-void building_site(Call& c) { // (context, x, y, w, h, source x, source y)
-    const addr picture = c.r.ecx, context = c.args[0];
-    thiscall(0x539550, context); // clear
-    const int x = (ref<uint16_t>(context + kContextWidth) - ref<int32_t>(picture + 4)) / 2;
-    c.r.eax = thiscall(kPictureDraw, picture, {context, uint32_t(x), c.args[2], c.args[3], c.args[4], c.args[5], c.args[6]});
-}
 } // namespace
 
 int logical_width(const Settings& s, int window_w, int window_h) {
@@ -493,6 +486,16 @@ int logical_width(const Settings& s, int window_w, int window_h) {
 void draw_room_ground(addr sprite, addr surface, addr changed_area, int x, int y, uint32_t light) {
     if (g_width > 800) draw_room_edges(sprite, surface, x, y);
     thiscall(kIsoSpriteDraw, sprite, {surface, changed_area, uint32_t(x), uint32_t(y), light});
+}
+void draw_building_site(addr picture, addr surface, int y) {
+    constexpr addr kClear = 0x539550;
+    constexpr uint32_t kWhole = uint32_t(-9999);            // as width and height
+    int x = 0;
+    if (g_width > 800) {
+        thiscall(kClear, surface);
+        x = (ref<uint16_t>(surface + kContextWidth) - ref<int32_t>(picture + kPictureWidth)) / 2;
+    }
+    thiscall(kPictureDraw, picture, {surface, uint32_t(x), uint32_t(y), kWhole, kWhole, 0, 0});
 }
 int extra_pizza_width() { return g_page.art ? dx() : 0; }
 View current_view() {
@@ -516,7 +519,7 @@ void install_widescreen(int width, SceneLoader load_scene) {
     redirect_call(0x52f400, kSpriteDraw, "window skin", [](Call& c) { draw_window_skin(c.r.ecx, c.args[0], int(c.args[1]), int(c.args[2])); }, 12);
     redirect_call(0x52b3e5, kSpriteDraw, "gadget picture", [](Call& c) { draw_element_picture(c.r.ecx, c.args[0], int(c.args[1]), int(c.args[2])); }, 12);
     redirect_call(0x4efc73, kIsoSpriteDraw, "room ground", [](Call& c) { draw_room_ground(c.r.ecx, c.args[0], c.args[1], int(c.args[2]), int(c.args[3]), c.args[4]); }, 20);
-    redirect_call(0x4851f9, kPictureDraw, "building site", building_site, 28);
+    redirect_call(0x4851f9, kPictureDraw, "building site", [](Call& c) { draw_building_site(c.r.ecx, c.args[0], int(c.args[2])); }, 28);
     if (load_scene) {
         const uint8_t minimap[] = {0x81, 0x3b, 0x44, 0x02, 0, 0}, arrow[] = {0x3d, 0x53, 0x02, 0, 0}; // rewritten by set_mode
         patch_bytes(0x4062f8, minimap, minimap);

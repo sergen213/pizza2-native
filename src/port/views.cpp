@@ -4,6 +4,7 @@
 #include "port/bind.h"
 #include "port/guest_io.h"
 #include "port/port.h"
+#include "port/screen_parts.h"
 #include "sim/archives.h"
 #include "sim/building.h"
 #include "sim/company.h"
@@ -16,6 +17,7 @@
 #include "sim/game_windows.h"
 #include "sim/gui_menu.h"
 #include "sim/map.h"
+#include "sim/map_picture.h"
 #include "sim/map_view.h"
 #include "sim/messages.h"
 #include "sim/placing.h"
@@ -172,19 +174,25 @@ struct Ports final : WindowPorts {
     uint32_t menu_failure_handler() override { return 0x4c63f0; }
     void follow(Person& p) override { thiscall(0x508070, at(&p)); }
     void visit(Building& b, bool v) override { call(0x4a9320, {at(&b), v}); }
-    void drag_map(gui::Window& w, int32_t id, gui::Note n, int32_t* mouse) override { thiscall(0x4894d0, at(&game()), {at(&w), uint32_t(id), uint32_t(n), at(mouse)}); }
     FurnitureTool furniture_tool() override { return FurnitureTool(ref<int32_t>(0x56adec)); }
     void move_furniture(Furniture& f) override { call(0x4c2ed0, {at(&f)}); }
     void sell_furniture(Furniture& f) override { call(0x4c3000, {at(&f)}); }
     sim::Ptr<gui::Window>& map_window() override { return ref<sim::Ptr<gui::Window>>(0x57c674); }
     Size screen() override { return {ref<int32_t>(0x571958), ref<int32_t>(0x57195c)}; }
     void add_map_canvas(gui::Window& w) override { thiscall(0x4859c0, at(&game()), {at(&w)}); }
-    void create_map_view(gui::Canvas& canvas, int32_t height) override {
+    void create_map_view(gui::Canvas* canvas, int32_t height) override {
         ref<int32_t>(0x580a50) = height;
         const Size view{screen().width << height, screen().height << height};
         ref<Size>(0x571950) = view;
-        thiscall(0x4ea230, ref<addr>(0x57c5cc), {ref<addr>(kDisplay), uint32_t(view.width), uint32_t(view.height), context_of(canvas), 0, 0});
+        thiscall(0x4ea230, ref<addr>(0x57c5cc), {ref<addr>(kDisplay), uint32_t(view.width), uint32_t(view.height), canvas ? context_of(*canvas) : 0, 0, 0});
     }
+    int32_t zoom() override { return ref<int32_t>(0x580a50); }
+    void draw_map(Map& m, const Rect& view) override {
+        const StackMemory area(sizeof view);
+        ref<Rect>(area.at()) = view;
+        thiscall(0x4ef9e0, at(&m), {0, 0, 0, area.at()});   // the first three were for a window of Windows; src/mirror has a hook here
+    }
+    void draw_building_site(Object& picture, gui::Canvas& canvas) override { port::draw_building_site(at(&picture), context_of(canvas)); }
     Object* load_picture(const char* file) override {
         const StackMemory memory(260);
         auto* const failed = ptr<uint32_t>(memory.at());
@@ -300,6 +308,7 @@ const std::vector<Replacement>& functions() {
         {0x488db0, "show map of the town", {0x56, 0x8b, 0xf1, 0x8b, 0x86}, [](Call& c) { show_town_map(self(c), ref<Map>(c.args[0])); }, 4, true},
         {0x488de0, "show inside of a restaurant", {0x8b, 0x44, 0x24, 0x04, 0x56}, [](Call& c) { show_inside(self(c), ref<Restaurant>(c.args[0])); }, 4, true},
         {0x48b8a0, "move view of the map", {0x51, 0x53, 0x55, 0x56, 0x8b}, [](Call& c) { move_view(self(c), ref<Map>(c.args[0]), int32_t(c.args[1]), int32_t(c.args[2])); }, 12, true},
+        {0x4894d0, "drag the map", {0x8b, 0x44, 0x24, 0x08, 0x53}, [](Call& c) { drag_map(self(c), int32_t(c.args[1]), gui::Note(c.args[2]), ref<MouseMove>(c.args[3])); }, 16, true},
         method<set_height>(0x485a80, "set height of the view", {0x8b, 0x44, 0x24, 0x04, 0x56}),
         method<greatest_height>(0x485ac0, "greatest height of the view", {0x83, 0xb9, 0x1c, 0x2e, 0x00}),
         {0x485700, "set daylight", {0x83, 0xec, 0x70, 0x53, 0x55}, [](Call& c) { set_daylight(self(c), std::bit_cast<float>(c.args[0])); c.r.eax = 1; }, 4, true},
@@ -359,7 +368,10 @@ const std::vector<Replacement>& functions() {
             const char* const name = role_name(Role(c.args[0]));
             c.r.eax = *name == '?' ? kUnknownRole : at(name);
         }, 4, true},
+        {0x48d020, "price of a floor", {0x8b, 0x44, 0x24, 0x04, 0x83}, [](Call& c) { give_float(floor_price(int32_t(c.args[0]))); }, 4, true},
+        {0x48d070, "price of walls", {0x8b, 0x44, 0x24, 0x04, 0x83}, [](Call& c) { give_float(wall_price(int32_t(c.args[0]))); }, 4, true},
         // Many people at once
+        method<remove_person>(0x48c860, "remove person", {0x56, 0x8b, 0x74, 0x24, 0x08}),
         method<add_person>(0x482790, "add person", {0x56, 0x8b, 0x74, 0x24, 0x08}),
         {0x482710, "colour of a line", {0x8b, 0x44, 0x24, 0x04, 0x8b}, [](Call& c) { c.r.eax = line_colour(int32_t(c.args[0])); }, 4, true},
         method<list_free_guests>(0x48c340, "free guests", {0x6a, 0xff, 0x68, 0xeb, 0x83}),

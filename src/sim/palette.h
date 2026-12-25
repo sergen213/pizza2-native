@@ -15,6 +15,7 @@ struct Palette {
 
     void create(bool six_bits, const uint8_t* from, bool drop_file);
     void convert(bool six_bits, const uint8_t* from);
+    void recolour(bool six_bits, int32_t variant);  // the table, from the colours of the file; 0 to 7, of which 6 changes nothing
     void destroy();
 };
 static_assert(sizeof(Palette) == 0x20c);

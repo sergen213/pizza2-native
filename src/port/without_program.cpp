@@ -79,7 +79,7 @@ constexpr Import kImports[] = {
     {0x55c0a4, "kernel32", "SetFilePointer"}, {0x55c0a8, "kernel32", "CloseHandle"}, {0x55c0ac, "kernel32", "GetDateFormatA"},
     {0x55c174, "kernel32", "InitializeCriticalSection"}, {0x55c1c0, "kernel32", "DeleteCriticalSection"}, {0x55c1e0, "user32", "DispatchMessageA"},
     {0x55c1fc, "user32", "SetCursorPos"}, {0x55c228, "user32", "ClientToScreen"}, {0x55c24c, "user32", "ScreenToClient"},
-    {0x55c254, "user32", "SetClassLongA"}, {0x55c25c, "user32", "MessageBeep"}, {0x55c264, "user32", "PostMessageA"},
+    {0x55c254, "user32", "SetClassLongA"}, {0x55c258, "user32", "GetAsyncKeyState"}, {0x55c25c, "user32", "MessageBeep"}, {0x55c264, "user32", "PostMessageA"},
     {0x55c278, "user32", "LoadCursorA"}, {0x55c294, "winmm", "timeGetTime"}, {0x55c29c, "binkw32", "_BinkOpenDirectSound@4"},
     {0x55c2ac, "binkw32", "_BinkWait@4"}, {0x55c2b4, "binkw32", "_BinkGoto@12"}, {0x55c2b8, "binkw32", "_BinkClose@4"},
     {0x55c2bc, "binkw32", "_BinkSetSoundSystem@8"}, {0x55c2c0, "binkw32", "_BinkOpen@8"},
@@ -93,6 +93,16 @@ constexpr StartValue kValues[] = {
     {0x567da0, uint32_t(-1)}, {0x568404, uint32_t(-1)},     // no letter has been asked about, no button of the furniture page is chosen
     {0x568310, '?' * 0x010101},                             // the name of an unknown role: "???"
     {0x56adec, 2},                                          // FurnitureTool::Look
+    // Pages of a restaurant: all curves are shown, no line of a list is marked, no subject is chosen
+    {0x568628, 1}, {0x56862c, 1}, {0x568630, 1}, {0x568634, 1}, {0x56aa68, 1}, {0x56aa6c, 1}, {0x56aa70, 1}, {0x56aa74, 1},
+    {0x568728, uint32_t(-1)}, {0x56872c, uint32_t(-1)}, {0x568790, 3}, 
+    {0x568910, 1}, {0x568914, uint32_t(-1)}, {0x568af8, 1}, {0x568af4, uint32_t(-1)}, {0x568994, uint32_t(-1)}, {0x5689f0, 1}, {0x568b48, 1}, {0x568bdc, 1},
+    // Pages of a town and its companies: the same
+    {0x568c78, 70}, {0x568d00, uint32_t(-1)}, {0x568ef0, uint32_t(-1)}, {0x568ef4, uint32_t(-1)}, {0x5692d0, uint32_t(-1)}, {0x56a800, uint32_t(-1)},
+    {0x569354, uint32_t(-9999)}, {0x569358, uint32_t(-1)}, {0x56951c, uint32_t(-1)}, {0x56a68c, uint32_t(-1)}, {0x56a6d0, uint32_t(-1)}, {0x56a6d4, uint32_t(-1)},
+    {0x56a6d8, uint32_t(-1)}, {0x56a7d4, uint32_t(-1)}, {0x56a644, 0x01010101}, {0x56a648, 0x0101}, {0x56a734, 0x01010101}, {0x56a738, 0x01010101}, {0x56a73c, 1},
+    {0x56a760, 1}, {0x56a764, 1}, {0x56a768, 1}, {0x56a76c, 1}, {0x56a770, 1}, {0x56a774, 1}, {0x56a778, 1}, {0x56a77c, 1}, {0x56a780, 1}, {0x56a784, 1},
+    {0x56a788, 1}, {0x56a78c, 1}, {0x56a790, 1}, {0x56a794, 1}, {0x56a798, 1}, {0x56a79c, 1}, {0x56a7a0, 1}, {0x56a7a4, 1}, {0x56a7a8, 1}, {0x56a7ac, 1},
     {0x56b154, uint32_t(-1)}, {0x56b270, uint32_t(-1)},     // no line of a list is marked, no subject of the results is chosen
     {0x56b250, 0x01010101}, {0x56b254, 0x0101},             // the curves of all six companies are shown
     {0x56b40c, 1},                                          // busy: the opening films

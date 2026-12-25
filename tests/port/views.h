@@ -9,6 +9,7 @@
 // In both copies of the game the same calls go to the addresses of the original. Then all memory of the two is compared, and after
 // every event the state of the window, so that a failure names the first event that did something else.
 #include "installed_parts.h"
+#include "port/start.h"
 #include "port/views.h"
 #include "port/windows.h"
 #include "sim/lock.h"
@@ -40,11 +41,15 @@ protected:
             replace(0x406cd0, [](guest::Call& c) { record(1); c.r.eax = 0; }, 0);          // writing the options
             constexpr uint8_t kCanStand[] = {0x51, 0x53, 0x55, 0x8b, 0xe9};  // the game around it has a repair here
             std::memcpy(guest::ptr(0x489180), kCanStand, sizeof kCanStand);
+            constexpr uint8_t kDrawMap[] = {0x8b, 0x44, 0x24, 0x04, 0x8b, 0x0d, 0x70, 0xc6, 0x57, 0x00};  // here it measures the time
+            std::memcpy(guest::ptr(0x485120), kDrawMap, sizeof kDrawMap);
+            constexpr uint8_t kNoMouse[] = {0x83, 0xc4, 0x10, 0x90, 0x90};   // while the map is dragged the host holds the pointer: these calls are left out
+            for (const guest::addr set_mouse : {0x489616u, 0x489740u}) std::memcpy(guest::ptr(set_mouse), kNoMouse, sizeof kNoMouse);
             part.emplace([] {                               // the whole native game against the original
                 port::install();
                 sim::set_sound_ports(g_ports);              // sounds are only written down
                 // Also behind the hooks that were taken away above.
-                for (const std::span<const port::Replacement> functions : {port::toolkit_functions(), port::view_functions()}) for (const port::Replacement& f : functions)
+                for (const std::span<const port::Replacement> functions : {port::toolkit_functions(), port::view_functions(), port::start_functions()}) for (const port::Replacement& f : functions)
                     if (!Installed::is_replaced(f.function)) guest::hook(f.function, f.name, f.handler, f.arg_bytes, 5);
             });
         });

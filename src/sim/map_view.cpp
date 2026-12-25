@@ -37,7 +37,7 @@ void add_map_canvas(Game& g, gui::Window& w) {
     w.put_at(kMapCanvas, 0);
     window_ports().menu().put_to_back(w.number);
     w.set_feels_mouse(kMapCanvas, true);
-    window_ports().create_map_view(canvas, g.view_height());
+    window_ports().create_map_view(&canvas, g.view_height());
 }
 void set_shown_map(Game& g, Map* map) {
     const Locked figures(g.figures_lock());

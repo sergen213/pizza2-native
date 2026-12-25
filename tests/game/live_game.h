@@ -35,6 +35,7 @@ public:
     std::filesystem::path save_dir;
     std::string error;
     bool native_code = true;
+    bool without_program = std::getenv("PC2_WITHOUT_PROGRAM");      // fastfood2.exe stays out of memory
     bool opening_films = false;
 
     bool start(const std::filesystem::path& game_dir, const std::filesystem::path& saves) {
@@ -45,6 +46,7 @@ public:
         save_dir = o.save_dir = o.paths.config = o.paths.data = saves;
         o.settings = settings;
         o.native_code = native_code;
+        o.without_program = without_program;
         return app::start_game(o, host, error);
     }
     static bool wait(const std::function<bool()>& done, int timeout_ms) {
