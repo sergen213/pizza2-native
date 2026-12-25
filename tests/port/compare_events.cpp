@@ -63,13 +63,16 @@ TEST_F(EventsCompare, Keys) {
                 write_down();
             }
         }, {.ignore = {{0x57c5fc, 4}}});                            // a variable of a function; the native one has its own
-    // By itself: the native sounds and the original ones do not understand each other's output.
+    // By itself: the native sounds and the original ones do not understand each other's output. The original has an address there, native code a number.
+    CompareOptions output;
+    on_guest([&] { output.ignore = {{ref<addr>(0x57ba0c) + 8, 4}}; });
     for (const int cheats : {0, 1})
         same("sound", [cheats] {
             begin_script();
+            replace(0x542b50, [](guest::Call& c) { g_record.add("open"); ref<addr>(c.args[2]) = original_engine(); c.r.eax = 0; }, 0);
             ref<int32_t>(0x57c5b4) = cheats;
             for (int i = 0; i < 3; ++i) event(0, 0, 14, 0x13f), record(g_record.hash.value());
-        });
+        }, output);
     same("secret word", [] {
         begin_script();
         for (const uint32_t k : {0x13u, 0x14u, 'x' + 0u, 0xfu, 0xcu, 0x10u, 0xbu}) { event(0, 0, 14, k); record(u(ref<int32_t>(0x57c5b4))); record(u(ref<int32_t>(0x57c608))); }

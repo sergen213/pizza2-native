@@ -147,7 +147,6 @@ struct Start final : sim::GameStartPorts {
     uint32_t drawing_function() override { return kDrawGame; }
     uint32_t step_function() override { return kStepGame; }
     uint32_t small_map_handler() override { return kSmallMapEvent; }
-
     void set_year(sim::Object& clock, int32_t year) override { port::set_year(at(&clock), u(year)); }
     int32_t campaign_year() override { return ref<int32_t>(0x57c24c); }
     int32_t& campaign_money() override { return ref<int32_t>(0x57c254); }

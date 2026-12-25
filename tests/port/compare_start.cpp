@@ -408,7 +408,7 @@ protected:
             };
             CompareOptions o = Files::other_file_access(false);
             o.ignore.emplace_back(0x56d160, uint32_t(installer::kProgramFurnitureBytes)); // the original writes English names into the program's own table
-            o.ignore.emplace_back(addr(guest::current()->teb) + 0x34, 4);  // Windows' last error of the thread: the original asks for files through Windows
+            o.ignore.emplace_back(call(0x553606, {}), 4);           // the C library's errno: the original looks for files with it
             o.timeout_ms = 60'000;
             o.unset = kWindowMakers;
             expect_same(native, what, start, o);
