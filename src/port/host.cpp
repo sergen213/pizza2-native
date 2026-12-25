@@ -59,6 +59,7 @@ void install_host() {
     sim::set_map_ports(map_ports());
     connect_toolkit();
     connect_views();
+    connect_branch_views();
     sim::set_game_slot(ptr<sim::Ptr<sim::Game>>(0x57c670));
 }
 void install() {
@@ -71,6 +72,7 @@ void install() {
     install_recipes();
     install_toolkit();
     install_views();
+    install_branch_views();
     install_sound();
     install_films();
     install_screen_parts();

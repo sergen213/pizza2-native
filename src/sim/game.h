@@ -14,6 +14,7 @@ struct Messages;
 struct Map;
 struct Person;
 struct Player;
+struct Recipe;
 struct Restaurant;
 struct Rivals;
 constexpr int32_t kCompanies = 6, kIngredients = 86;
@@ -27,6 +28,7 @@ struct Game : Object {
     List& furniture_types() { return field<List>(0x74); }
     Ptr<Rivals>& rivals() { return field<Ptr<Rivals>>(0x90); }                  // the computer players
     Clock& clock() { return *reinterpret_cast<Clock*>(field<Ptr<std::byte>>(0x94).get() + 4); } // behind a vtable
+    Ptr<Recipe>& shown_recipe() { return field<Ptr<Recipe>>(0x98); }             // by all pages about recipes
     Ptr<Restaurant>& shown_restaurant() { return field<Ptr<Restaurant>>(0x9c); }
     Object& pizza_view() { return *field<Ptr<Object>>(0xa0); }
     Ptr<Ingredient>& ingredient(int32_t number) { return field<Ptr<Ingredient>>(0xa8 + size_t(number) * 4); }
@@ -53,6 +55,7 @@ struct Game : Object {
     Ptr<List>& dialog_list() { return field<Ptr<List>>(0x27c); }                // of ListEntry; belongs to the dialog
     int32_t& dialog_position() { return field<int32_t>(0x280); }                // of the list: first line, at the end the chosen one
     int32_t& dialog_subject() { return field<int32_t>(0x284); }                 // what it is about: a letter, a town
+    int32_t& dialog_value() { return field<int32_t>(0x288); }                   // of the chosen line
     int32_t& dialog_marked() { return field<int32_t>(0x28c); }                  // line of the list
     int32_t& view() { return field<int32_t>(0x290); }
     int32_t& page_number(int32_t view) { return field<int32_t>(0x298 + size_t(view) * 4); } // the page that a view shows
@@ -69,6 +72,8 @@ struct Game : Object {
     int32_t& placed_type() { return field<int32_t>(0x344); }                    // of furniture, -1: none
     int32_t& placed_column() { return field<int32_t>(0x348); }                  // where a piece of furniture would be put, -1: nowhere
     int32_t& placed_row() { return field<int32_t>(0x34c); }
+    int32_t& placed_direction() { return field<int32_t>(0x350); }
+    int32_t& placed_variant() { return field<int32_t>(0x354); }                 // of furniture
     int32_t& can_be_placed() { return field<int32_t>(0x358); }
     int32_t& ticks_of_slot() { return field<int32_t>(0x340); }                  // of the running three hours
     int32_t& ring_half(int32_t ring) { return field<int32_t>(0x388 + size_t(ring) * 0x140); } // places on half a ring of a pizza

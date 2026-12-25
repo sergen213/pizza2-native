@@ -36,5 +36,6 @@ struct Company : Object {
     int32_t& hours_in_debt() { return field<int32_t>(0x1e8); }
 
     static constexpr uint16_t kInventsRecipes = 0x10;       // of automatic()
+    static constexpr uint16_t kChoosesMenu = 0x20;
 };
 } // namespace pc2::sim
