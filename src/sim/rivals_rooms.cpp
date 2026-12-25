@@ -52,7 +52,7 @@ Outcome Rivals::furnish(int32_t player, Restaurant& r, FurnishingOrder order) {
     if (!room.plan_room()) { room.drop_plan(); return Outcome::TryAgain; }
 
     const Furnisher::Costs costs = room.costs();
-    const auto pay = [&](int32_t price) { return r.spend(int(RestaurantExpense::Furniture), float(price), true, kAll); };
+    const auto pay = [&](int32_t price) { return r.spend(int(Expense::Furniture), float(price), true, kAll); };
     bool furnished = true;
     if (bare) {
         room.put_in_place(false);
@@ -73,7 +73,7 @@ Outcome Rivals::furnish(int32_t player, Restaurant& r, FurnishingOrder order) {
         return Outcome::Done;
     }
     Missions& missions = *game().player(0)->missions();
-    r.spend(int(RestaurantExpense::Planning), float(planning_price(style, order, missions)), false, kAll);
+    r.spend(int(Expense::Planning), float(planning_price(style, order, missions)), false, kAll);
     if (missions.free_furnishing()) --missions.free_furnishing();
     else if (missions.dear_furnishing()) --missions.dear_furnishing();
     return Outcome::Done;
@@ -84,7 +84,7 @@ bool Rivals::add_ovens(Restaurant& r, int32_t count) {
     room.add_ovens(count);
     const int32_t price = room.costs().all;
     if (!price) { room.drop_plan(); return false; }
-    if (!r.spend(int(RestaurantExpense::Furniture), float(price), true, kAll)) return false;
+    if (!r.spend(int(Expense::Furniture), float(price), true, kAll)) return false;
     room.put_in_place(true);
     return true;
 }

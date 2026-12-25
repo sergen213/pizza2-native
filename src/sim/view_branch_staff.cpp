@@ -20,8 +20,8 @@ constexpr int32_t kHelp = 8000;
 constexpr int32_t kStaffPage = 2, kHiringPage = 11;
 constexpr int kFirstTrade = 584, kFirstTradeWork = 588;     // phrases
 
-int32_t course_price(Game& g, Employee& e, Employee::Measure m) { return ChangedPrice{missions(g).free_courses(), missions(g).dear_courses(), 0}.of(e.price_of(m)); }
-ChangedPrice treatment_price(Game& g) { return {missions(g).free_treatments(), missions(g).dear_treatments(), 0}; }
+int32_t course_price(Game& g, Employee& e, Employee::Measure m) { return ChangedPrice{g.missions().free_courses(), g.missions().dear_courses(), 0}.of(e.price_of(m)); }
+ChangedPrice treatment_price(Game& g) { return {g.missions().free_treatments(), g.missions().dear_treatments(), 0}; }
 void change_page(Game& g, int32_t page) {
     close_page(g);
     g.last_page_number(g.view()) = g.page_number(g.view());
@@ -78,7 +78,7 @@ void pay_bonus(gui::Window& w, Game& g) {
     constexpr Expense kWages[] = {Expense::Cooks, Expense::Managers, Expense::Waiters, Expense::Helpers};
     Employee& e = *marked_shift()->employee;
     if (e.motivation() >= 100) return;
-    if (!branch_ports().pay(*state().company, kWages[size_t(e.profession())], float(e.price_of(Employee::Measure::Bonus)), true)) {
+    if (!state().company->pay(kWages[size_t(e.profession())], float(e.price_of(Employee::Measure::Bonus)), true, kAll)) {
         show_too_expensive(g);
         return;
     }
@@ -99,7 +99,7 @@ void pay_measure(gui::Window& w, Game& g, Employee::Measure m) {
     if (is_treatment) treatment_price(g).use();
     show_marked(w);
     if (is_treatment) show_treatment_price(w, g);
-    else ChangedPrice{missions(g).free_courses(), missions(g).dear_courses(), 0}.use();
+    else ChangedPrice{g.missions().free_courses(), g.missions().dear_courses(), 0}.use();
 }
 void show_empty_plan(gui::Window& w) {
     for (int32_t line = 0; line < kLines; ++line) for (const int32_t end : {kLeftEnds, kRightEnds}) if (w.find(end + line)) w.remove(end + line);
@@ -261,16 +261,18 @@ constexpr gui::Colour kRed = 0x0000ff;
 
 auto& state() { return branch_views().hiring; }
 int32_t count(const Ptr<List>& l) { return l ? l->count : 0; }
-void forget_applicants() {
-    for (int32_t i = 0; i < kApplicantTrades; ++i) {
-        Ptr<List>& all = state().applicants[i];
-        if (all) window_ports().remove(reinterpret_cast<Object*>(all.get()));
-        all = nullptr;
+void forget(Ptr<List>& applicants) {
+    if (applicants) {
+        applicants->clear();
+        window_ports().remove(reinterpret_cast<Object*>(applicants.get()));
     }
+    applicants = nullptr;
 }
 void find_applicants(Game& g) {
-    forget_applicants();
-    for (int32_t i = 0; i < kApplicantTrades; ++i) state().applicants[i] = g.played_city().applicants_for(Profession(i));
+    for (int32_t i = 0; i < kApplicantTrades; ++i) {
+        forget(state().applicants[i]);
+        state().applicants[i] = g.played_city().applicants_for(Profession(i));
+    }
 }
 void place_shift(gui::Window& w, int32_t end, int32_t slot) {
     int32_t x, y;
@@ -297,9 +299,9 @@ void show_guard(gui::Window& w, Game& g) {
     };
     show_number(kAtHome, c.headquarters() ? c.headquarters()->count_visitors(Role::Guard) : 0);
     show_number(kFree, count_unemployed(g, Role::Guard));
-    print(w, kLevel, "%d", c.guard_weight());
+    print(w, kLevel, "%d", c.guard_level());
     constexpr int32_t kTraits[] = {kPower, kAim, kArmour};
-    for (int32_t i = 0; i < 3; ++i) print(w, kTraits[i], "%d", branch_ports().guard_trait(c, i));
+    for (int32_t i = 0; i < 3; ++i) print(w, kTraits[i], "%d", c.trait(Role::Guard, Trait(i)));
     w.set_text(kTrade, texts()[408]);
     print(w, kWage, "%d $", (100 - g.player(c.player())->talent(Talent::Guard) * 30) * 500 / 100);
     w.set_text(kName, state().guard->name());
@@ -413,7 +415,7 @@ void hire_guard(gui::Window& w, Game& g) {
     if (!s.guard) return;
     if (s.guard->hired_by() != -1) return tell(g, 22, 50);
     Person* const next = branch_ports().next_unemployed(*s.guard);
-    branch_ports().hire(own_company(g), s.guard->id(), Role::Guard);
+    own_company(g).hire(s.guard->id(), Role::Guard);
     s.guard = next;
     if (count_unemployed(g, Role::Guard) >= 1) return show(w);
     tell(g, 22, 75);
@@ -467,7 +469,7 @@ void fill_hire_staff(gui::Window& w, bool speaks) {
     w.press(kTrades + s.profession, true);
     hiring::show(w);
 }
-void end_hire_staff() { hiring::forget_applicants(); }
+void end_hire_staff() { for (int32_t i = 0; i < hiring::kApplicantTrades; ++i) hiring::forget(hiring::state().applicants[i]); }
 void on_hire_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
     using namespace hiring;
     Game& g = game();

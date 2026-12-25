@@ -72,7 +72,7 @@ void clear(IngredientShelf& s) {
 }
 void fill(gui::Window& w, IngredientShelf& s) {
     clear(s);
-    s.ingredients = recipe_ports().ingredients_of(uint8_t(s.kind));
+    s.ingredients = game().ingredients_of(uint8_t(s.kind));
     const int32_t count = s.ingredients->count;
     s.first_row = 0;
     for (int32_t i = 0; i < kSeen; ++i) for (const int32_t id : {kPictures + i, kPieces + i}) w.show(id, true);
@@ -284,7 +284,7 @@ void save(gui::Window& w, Game& g) {
     if (tutorial_waits_at(g, kNeedsRecipe)) {
         if (recipe.toppings().count < 2) return tell(g, 22, 170);
         Company& company = own_company(g);
-        if (company.recipes().count == branch_ports().recipes_on_menu(company)) return tell(g, 22, 1709);
+        if (company.recipes().count == company.recipes_on_menu()) return tell(g, 22, 1709);
     }
     rate(g, recipe);
     show_recipe_moods(w, kMood, &recipe);
@@ -586,7 +586,7 @@ void on_button(gui::Window& w, Game& g, int32_t id) {
 void on_answer(gui::Window& w, Game& g, int32_t id, uint32_t value) {
     auto& s = state();
     switch (id) {
-    case kRestaurantsHaveChanged: w.show(kRestaurant, branch_ports().restaurants_in(own_company(g), g.current_city()) != 0); break;
+    case kRestaurantsHaveChanged: w.show(kRestaurant, own_company(g).restaurants_in(g.current_city()) != 0); break;
     case kEditedRecipeChosen: s.position = g.dialog_position(); show_position(w, g); break;
     case kShowRecipe: {
         if (int32_t(value) >= 0) s.position = int32_t(value);
@@ -630,7 +630,7 @@ void fill_pizza_editor(gui::Window& w) {
     w.add_hotkey(kLast, kLeftKey);
     w.add_hotkey(kNext, kRightKey);
     Company& company = own_company(g);
-    if (!branch_ports().restaurants_in(company, g.current_city())) {
+    if (!company.restaurants_in(g.current_city())) {
         w.add_group(gui::Group::Kind::OneDown, std::array{1020, 1018, 1021, 1022});
         w.press(kRestaurant, false);
         w.show(kRestaurant, false);
@@ -647,7 +647,7 @@ void fill_pizza_editor(gui::Window& w) {
     Recipe* recipe = g.shown_recipe().get();
     if (is_contest(page(g))) recipe = company.contest_recipe().get();
     else if (page(g) != kSelectedPage) {
-        if (recipe) s.position = branch_ports().position_of_recipe(company, recipe);
+        if (recipe) s.position = company.position_of_recipe(recipe);
         else recipe = recipe_at_position();
     }
     edit(w, recipe);
@@ -661,7 +661,7 @@ void fill_pizza_editor(gui::Window& w) {
     if (in_contest) show_time_left(w, g);
     branch_ports().open_money(w, kMoney, company.money());
     w.set_help(kBin, true, nullptr);
-    if (!g.player(0)->tasks()->tutorial_is_over()) show_tutorial(g, true);
+    if (!g.player(0)->tasks()->is_over()) show_tutorial(g, true);
     hide_all(w, kUnused, kUnusedCount);
 }
 void end_pizza_editor() {

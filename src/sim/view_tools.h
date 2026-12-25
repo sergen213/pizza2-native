@@ -12,7 +12,6 @@
 
 namespace pc2::sim {
 inline Company& own_company(Game& g) { return *g.company(g.own_company()); }
-inline Missions& missions(Game& g) { return *g.player(0)->missions(); }
 
 // Text like that of printf, for elements of any kind.
 [[gnu::format(printf, 3, 4)]] void print(gui::Window&, int32_t id, const char* format, ...);

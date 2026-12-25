@@ -12,6 +12,7 @@ public:
     sim::Lock& map_lock() override;
     sim::Lock& view_lock() override;
     sim::ChangedArea& changed_area() override;
+    bool has_changed_area() override;
     int32_t view_width() override;
     int32_t view_height() override;
     bool has_bottom_bar() override;
@@ -23,9 +24,9 @@ public:
     sim::SpriteLibrary& library() override;
     void show_condition(sim::Furniture&) override;
     void chair_breaks(sim::Restaurant&, sim::Furniture&) override;
-    void clear_marks(sim::Cell&) override;
     int32_t save_version() override;
     sim::Sprite* load_sprite(sim::SpriteLibrary&, const char* name) override;
+    sim::Sprite* load_floor(sim::SpriteLibrary&, const char* name) override;
     sim::Picture* load_city_picture(sim::SpriteLibrary&) override;
     void read_map_file(const char* name, const std::function<void(sim::Reader&)>& use) override;
     void unknown_sprite(const char* name) override;

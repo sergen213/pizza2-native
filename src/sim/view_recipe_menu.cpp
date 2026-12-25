@@ -16,9 +16,9 @@ constexpr int32_t kButtons[kRows] = {1127, 1128, 1129, 1130, 1131, 1132, 1133, k
 constexpr int32_t kNoRecipe = -1, kNeedsMenu = 7;           // step of the tutorial
 
 auto& state() { return branch_views().card; }
-int32_t count_recipes(Game& g) { return branch_ports().recipes_on_menu(own_company(g)); }
-Recipe* recipe_at(Game& g, int32_t position) { return branch_ports().recipe_on_menu(own_company(g), position); }
-double value_of(Game& g, Recipe& recipe) { return state().by_cost ? recipe.ingredient_cost() : branch_ports().sales_share(own_company(g), recipe, kAll); }
+int32_t count_recipes(Game& g) { return own_company(g).recipes_on_menu(); }
+Recipe* recipe_at(Game& g, int32_t position) { return own_company(g).recipe_on_menu(position); }
+double value_of(Game& g, Recipe& recipe) { return state().by_cost ? recipe.ingredient_cost() : own_company(g).sales_share(&recipe, kAll); }
 void sort_card(Game& g, int32_t count) {
     sort_recipes(state().order, count, [&](int32_t position) { return value_of(g, *recipe_at(g, position)); });
 }
@@ -43,7 +43,7 @@ void show_lines(gui::Window& w, Game& g, int32_t first) {
 // All pages show the recipe at the marked position of the menu.
 void show_marked(Game& g) {
     g.shown_recipe() = recipe_at(g, state().order.marked);
-    g.main_window()->notify(kShowRecipe, gui::Note::Answer, uint32_t(branch_ports().position_of_recipe(own_company(g), g.shown_recipe().get())));
+    g.main_window()->notify(kShowRecipe, gui::Note::Answer, uint32_t(own_company(g).position_of_recipe(g.shown_recipe().get())));
 }
 void take_line(gui::Window& w, Game& g, int32_t row) {
     RecipeOrder& order = state().order;
@@ -93,10 +93,10 @@ void ask_to_take_off(Game& g) { ask(g, kTakeOffMenu, texts()[253], texts()[255],
 void put_on(gui::Window& w, Game& g, int32_t number) {
     Company& company = own_company(g);
     auto* const recipe = company.recipes().at<Recipe>(number);
-    branch_ports().put_on_menu(company, recipe, true);
+    company.put_on_menu(recipe, true);
     sort_card(g, count_recipes(g));
     if (tutorial_waits_at(g, kNeedsMenu)) finish_tutorial_step(g);
-    state().order.marked = branch_ports().menu_position_of(company, recipe);
+    state().order.marked = company.menu_position_of(recipe);
     show_marked(g);
     fill_menu_card(w, false);
 }
@@ -104,8 +104,8 @@ void take_off(gui::Window& w, Game& g) {
     auto& s = state();
     Company& company = own_company(g);
     const int32_t count = count_recipes(g);
-    int32_t line = line_of(s.order, count, branch_ports().menu_position_of(company, recipe_at(g, s.removed)));
-    branch_ports().put_on_menu(company, recipe_at(g, s.removed), false);
+    int32_t line = line_of(s.order, count, company.menu_position_of(recipe_at(g, s.removed)));
+    company.put_on_menu(recipe_at(g, s.removed), false);
     sort_card(g, count - 1);
     if (line == count - 1) --line;
     s.order.marked = line < 0 ? 0 : s.order.positions[line];
@@ -132,27 +132,27 @@ bool load_menu(Game& g, int32_t number) {
     bool locked = false, accepted = false;
     const bool read = branch_ports().read(SavedKind::Menu, files[size_t(number)].c_str(), [&](Reader& from) {
         const int32_t old_count = recipes.count;
-        restaurant_ports().lock_views();
+        g.lock(false);
         locked = true;
         int32_t& version = branch_ports().file_version();
         from.get(version);
         if (version < kOldestRecipeFile || version > kRecipeFileVersion) return false;
         accepted = true;
         remove_toppings(*g.main_window());
-        for (int32_t i = 0; i < old_count; ++i) branch_ports().put_on_menu(company, recipes.at<Recipe>(i), false);
+        for (int32_t i = 0; i < old_count; ++i) company.put_on_menu(recipes.at<Recipe>(i), false);
         for (int32_t left = from.get<int32_t>(); left > 0; --left) {
             Recipe* const recipe = new_recipe(&from, version);
             for (int32_t i = 0; i < old_count; ++i) if (Recipe* const old = recipes.at<Recipe>(i); has_name(*old, recipe->name())) {
-                branch_ports().remove_recipe(company, old);
+                company.remove_recipe(old);
                 break;
             }
             recipes.add(recipe);
-            branch_ports().put_on_menu(company, recipe, true);
+            company.put_on_menu(recipe, true);
         }
         return true;
     });
-    if (accepted) branch_ports().menu_changed(company);
-    if (locked) restaurant_ports().unlock_views();
+    if (accepted) company.menu_changed();
+    if (locked) g.unlock();
     return read;
 }
 } // namespace
@@ -167,7 +167,7 @@ void fill_menu_card(gui::Window& w, bool is_new) {
     s.order.marked = kNoRecipe;
     sort_card(g, count);
     Recipe* const shown = g.shown_recipe().get();
-    if (shown && shown->on_menu() == 1) s.order.marked = branch_ports().menu_position_of(company, shown);
+    if (shown && shown->on_menu() == 1) s.order.marked = company.menu_position_of(shown);
     constexpr int32_t kOnlyWithRecipes[] = {kScrollBar, kByShare, kByCost, kTakeOff, kCostName, kShareName, kSave};
     for (const int32_t id : kOnlyWithRecipes) w.show(id, true);
     for (int32_t row = 0; row < kRows; ++row) show_row(w, row, true);
@@ -189,7 +189,7 @@ void fill_menu_card(gui::Window& w, bool is_new) {
         w.press(s.by_cost ? kByCost : kByShare, true);
         show_lines(w, g, s.order.first);
     }
-    if (shown) show_moods(w, kMood, texts()[1669], [&](int32_t group) { return branch_ports().average_rating(company, group); });
+    if (shown) show_moods(w, kMood, texts()[1669], [&](int32_t group) { return company.average_rating(group); });
     else show_no_moods(w, kMood);
 }
 void end_menu_card() { forget_order(state().order); }

@@ -86,7 +86,7 @@ void City::create_buildings() {
             b.set_door(*m.connect_door(before.x - m.view_x(), before.y - m.view_y(), b.facing()));
             m.nodes_near(b.more_doors(), *m.node(Graph::Footpaths, b.door()), 10, 250);
         }
-        if (type == BuildingType::Poster) b.create_advertising(3);
+        if (type == BuildingType::Poster) b.create_influence(3);
         buildings().add(&b);
     }
     city_ports().centre_view(m, start.x, start.y);

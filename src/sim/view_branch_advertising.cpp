@@ -52,8 +52,8 @@ void check_missions(Game& g) {
     BranchPorts& ports = branch_ports();
     for (int32_t group = 0; group < kGuestGroups - 1; ++group) { // the last one is forgotten
         if (ports.rating(*state().campaign, own_company(g).number(), group) <= kGood) continue;
-        ports.note(missions(g), BranchPorts::Task::GoodAdvertising);
-        ports.check(missions(g), BranchPorts::Task::GoodAdvertising);
+        ports.note(g.missions(), BranchPorts::Task::GoodAdvertising);
+        ports.check(g.missions(), BranchPorts::Task::GoodAdvertising);
         return;
     }
 }
@@ -68,15 +68,15 @@ void start(gui::Window& w, Game& g) {
     ports.start(*s.campaign, g.own_player_company());
     check_missions(g);
     if (strength < kStrong) return;
-    ports.note(missions(g), BranchPorts::Task::Advertise);
-    ports.check(missions(g), BranchPorts::Task::Advertise);
+    ports.note(g.missions(), BranchPorts::Task::Advertise);
+    ports.check(g.missions(), BranchPorts::Task::Advertise);
 }
 void stop(gui::Window& w, Game& g) {
     auto& s = state();
     s.is_off = 1;
-    branch_ports().stop_advertising(own_company(g), *s.campaign);
+    own_company(g).stop_advertising(s.campaign.get(), false);
     w.set_button_text(kStart, texts()[327]);
-    ChangedPrice{missions(g).free_advertising(), missions(g).dear_advertising(), 0}.use();
+    ChangedPrice{g.missions().free_advertising(), g.missions().dear_advertising(), 0}.use();
 }
 void press(gui::Window& w, Game& g, int32_t id, bool down) {
     auto& s = state();
@@ -103,8 +103,8 @@ void press(gui::Window& w, Game& g, int32_t id, bool down) {
         choose_from_list(g, kAdvertisedIngredientChosen, texts()[208], texts()[211], &choices, 0, nullptr);
         break;
     }
-    case kPreviousRival: campaign.against() = branch_ports().previous_company(campaign.against()); show_rival(w, g); break;
-    case kNextRival: campaign.against() = branch_ports().next_company(campaign.against()); show_rival(w, g); break;
+    case kPreviousRival: campaign.against() = game().previous_company(campaign.against(), false); show_rival(w, g); break;
+    case kNextRival: campaign.against() = game().next_company(campaign.against(), false); show_rival(w, g); break;
     case kRival: {
         List& choices = *new_choices();
         add_choice(choices, texts()[kNoRival]);
@@ -123,7 +123,7 @@ void fill_branch_advertising(gui::Window& w) {
     branch_ports().sort_ingredients(s.ingredients, s.slogans);
     Restaurant& r = *g.shown_restaurant();
     Company& company = own_company(g);
-    s.campaign = branch_ports().advertising_of(company, r.number());
+    s.campaign = company.advertising_of(r.number());
     AdCampaign& campaign = *s.campaign;
     campaign.restaurant() = r.number();
     s.is_off = !campaign.running();

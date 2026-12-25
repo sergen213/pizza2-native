@@ -21,14 +21,14 @@ double value_of(Recipe& recipe, Restaurant& r) {
     switch (state().sorted_by) {
     case kByPrice: return recipe.menu_price(r, Recipe::kOwnMargin);
     case kByRevenue: return recipe.revenue(game().clock().days, r.number());
-    case kByShare: return branch_ports().sales_share(own_company(game()), recipe, r.number());
+    case kByShare: return own_company(game()).sales_share(&recipe, r.number());
     default: return recipe.best_daily_revenue(r.number());
     }
 }
 void sort_menu(Restaurant& r) {
     auto& s = state();
     Company& company = own_company(game());
-    sort_recipes(s.order, s.count, [&](int32_t position) { return value_of(*branch_ports().recipe_on_menu(company, position), r); });
+    sort_recipes(s.order, s.count, [&](int32_t position) { return value_of(*company.recipe_on_menu(position), r); });
 }
 void show_menu_moods(gui::Window& w, Restaurant& r) { show_moods(w, kMood, texts()[1669], [&](int32_t group) { return r.menu_rating(group); }); }
 void show_line(gui::Window& w, Restaurant& r, Recipe& recipe, int32_t name, int32_t price, int32_t button) {
@@ -50,7 +50,7 @@ void show_lines(gui::Window& w, int32_t first) {
     const int32_t rows = std::min(s.count, kRows);
     if (s.count <= kRows) first = 0;
     for (int32_t row = 0; row < rows; ++row)
-        if (Recipe* const recipe = branch_ports().recipe_on_menu(own_company(game()), s.order.positions[row + first])) show_line(w, r, *recipe, kFirstName - row, kPrices[row], kLines + row);
+        if (Recipe* const recipe = own_company(game()).recipe_on_menu(s.order.positions[row + first])) show_line(w, r, *recipe, kFirstName - row, kPrices[row], kLines + row);
 }
 void show_special(gui::Window& w, Restaurant& r) {
     Recipe* const special = r.own_pizza().get();
@@ -100,10 +100,10 @@ void fill_branch_menu(gui::Window& w, bool is_new) {
     Restaurant& r = *g.shown_restaurant();
     s.company = &own_company(g);
     s.order.first = 0;
-    s.count = branch_ports().recipes_on_menu(*s.company);
+    s.count = s.company->recipes_on_menu();
     s.order.marked = -1;
     sort_menu(r);
-    if (Recipe* const shown = g.shown_recipe().get(); shown && shown->on_menu() == 1) s.order.marked = branch_ports().menu_position_of(*s.company, shown);
+    if (Recipe* const shown = g.shown_recipe().get(); shown && shown->on_menu() == 1) s.order.marked = s.company->menu_position_of(shown);
     for (int32_t row = 0; row < kRows; ++row) show_row(w, row, true);
     w.show(kScrollBar, true);
     w.set_range(kMargin, 0, kMostMargin, false);
@@ -143,7 +143,7 @@ void on_branch_menu_event(gui::Window& w, int32_t id, gui::Note note, uint32_t v
         else if (id >= kOrders && id <= kLastOrder) {
             s.sorted_by = id - kOrders;
             if (s.order.marked != -1) {                     // otherwise the old order stays, with the new numbers
-                s.count = branch_ports().recipes_on_menu(*s.company);
+                s.count = s.company->recipes_on_menu();
                 sort_menu(r);
                 if (s.count > kRows) s.order.first = std::min(line_of(s.order, s.count), s.count - kRows);
                 w.set_value(kScrollBar, s.order.first * kLine);
@@ -152,7 +152,7 @@ void on_branch_menu_event(gui::Window& w, int32_t id, gui::Note note, uint32_t v
         } else if (id >= kLines && id < kLines + kRows) {
             for (int32_t row = 0; row < kRows; ++row) w.press(kLines + row, false);
             w.press(id, true);
-            Recipe* const recipe = branch_ports().recipe_on_menu(*s.company, s.order.positions[s.order.first + id - kLines]);
+            Recipe* const recipe = s.company->recipe_on_menu(s.order.positions[s.order.first + id - kLines]);
             g.main_window()->notify(kSelectRecipe, gui::Note::Answer, address_of(recipe));
         } else if (id == kLessFixed || id == kMoreFixed) {
             r.margin_fixed() = std::clamp(r.margin_fixed() + (id == kMoreFixed ? 1 : -1), 0, kMostFixed);

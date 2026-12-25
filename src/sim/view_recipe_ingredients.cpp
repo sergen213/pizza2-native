@@ -128,12 +128,12 @@ void fill_contest_ingredients(gui::Window& w) {
 static void delete_shown_recipe(gui::Window& w, Game& g) {
     Company& company = own_company(g);
     Recipe& edited = *branch_views().table.recipe;
-    const bool is_special = branch_ports().is_special(company, edited);
+    const bool is_special = company.is_special(&edited);
     if (!may_delete(g, edited, is_special, branch_views().table_answer)) return;
     Recipe* const recipe = g.shown_recipe().get();
-    branch_ports().remove_recipe(company, recipe);
+    company.remove_recipe(recipe);
     if (is_special) remove_from_restaurants(company, recipe);
-    g.main_window()->notify(kShowRecipe, gui::Note::Answer, uint32_t(branch_ports().position_of_recipe(company, g.shown_recipe().get())));
+    g.main_window()->notify(kShowRecipe, gui::Note::Answer, uint32_t(company.position_of_recipe(g.shown_recipe().get())));
     w.notify(kShowRecipe, gui::Note::Answer);
 }
 void on_contest_ingredients_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {

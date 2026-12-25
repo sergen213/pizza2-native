@@ -35,7 +35,7 @@ void add_choice(List& to, const char* text, uint32_t value) {
 }
 bool tutorial_waits_at(Game& g, int32_t step) {
     Player::Tasks& t = *g.player(0)->tasks();
-    return !t.tutorial_is_over() && t.tutorial_step() == step;
+    return !t.is_over() && t.tutorial_step() == step;
 }
 void finish_tutorial_step(Game& g) {
     ++g.player(0)->tasks()->tutorial_step();

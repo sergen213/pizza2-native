@@ -28,13 +28,13 @@ void draw_capacity(gui::Window& w, int32_t id, gui::Font& font, Restaurant* r, c
         canvas.redraw();
         return;
     }
-    const float most = float(branch_ports().most_use_of_capacity(company, r));
+    const float most = float(company.most_use_of_capacity(r));
     const int32_t width = canvas.size().width - kMargin, height = canvas.size().height - kMargin;
     const float step = float(width * 0.125), scale = most > 0 ? float(height / double(most)) : 0.0f;
     gui::Brush* const unused = canvas.round_brush(kBlack, kPen);
     for (int32_t i = 0; i < 4; ++i) {
         if (!shows[i]) continue;
-        const auto load = [&](int32_t slot) { return branch_ports().use_of_capacity(company, kCurves[i].statistic, slot, r); };
+        const auto load = [&](int32_t slot) { return company.use_of_capacity(kCurves[i].statistic, slot, r); };
         float x = 0, last_x = 0, last_y = float(height - load(kSlots) * double(scale));
         for (int32_t slot = 0; slot < kSlots; ++slot) {
             x = float(double(x) + step);

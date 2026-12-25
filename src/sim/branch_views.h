@@ -163,30 +163,9 @@ public:
     virtual Person* next_unemployed(Person&) = 0;           // with the same trade; after the last one the first
     virtual int32_t staff_problem(Person&) = 0;             // number of a sentence that he says
     virtual void sort_ingredients(int32_t* by_name, int32_t* unsorted) = 0;
-    virtual int32_t next_company(int32_t after) = 0;        // of a rival, -1: none; so is the next one
-    virtual int32_t previous_company(int32_t before) = 0;
     virtual bool contest_is_open() = 0;                     // some rival still takes part
 
-    // Companies
-    virtual int32_t recipes_on_menu(Company&) = 0;
-    virtual Recipe* recipe_on_menu(Company&, int32_t position) = 0;
-    virtual int32_t position_of_recipe(Company&, Recipe*) = 0;      // -1: not ours
-    virtual int32_t menu_position_of(Company&, Recipe*) = 0;
-    virtual double sales_share(Company&, Recipe&, int32_t restaurant) = 0;
-    virtual void put_on_menu(Company&, Recipe*, bool on) = 0;
-    virtual void menu_changed(Company&) = 0;
-    virtual void remove_recipe(Company&, Recipe*) = 0;
-    virtual bool is_special(Company&, Recipe&) = 0;                 // of one of the restaurants
-    virtual int32_t average_rating(Company&, int32_t group) = 0;
-    virtual int32_t use_of_capacity(Company&, int32_t kind, int32_t slot, Restaurant*) = 0;
-    virtual int32_t most_use_of_capacity(Company&, Restaurant*) = 0;
-    virtual int32_t restaurants_in(Company&, int32_t city) = 0;
-    virtual bool pay(Company&, Expense, float amount, bool only_with_cover) = 0;
-    virtual void earn(Company&, int32_t kind, float amount) = 0;
-    virtual void hire(Company&, int32_t person, Role) = 0;
-    virtual int32_t guard_trait(Company&, int32_t trait) = 0;
-    virtual AdCampaign* advertising_of(Company&, int32_t restaurant) = 0;
-    virtual void stop_advertising(Company&, AdCampaign&) = 0;
+    // Advertising
     virtual void start(AdCampaign&, int32_t company) = 0;
     virtual int32_t strength(AdCampaign&) = 0;
     virtual int32_t rating(AdCampaign&, int32_t company, int32_t group) = 0;

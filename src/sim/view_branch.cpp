@@ -17,7 +17,6 @@ BranchPorts& branch_ports() { return *g_ports; }
 
 namespace {
 constexpr int32_t kHelp = 8000;                             // the button of all pages
-constexpr int32_t kSoldRestaurants = 20;                    // as Income of a company
 }
 
 // ---- extension -------------------------------------------------------------------------------------------------------
@@ -29,7 +28,7 @@ void fill_branch_expansion(gui::Window& w) {
 }
 static void extend(Game& g, Restaurant& r) {
     const int32_t size = r.size();
-    Missions& m = missions(g);
+    Missions& m = g.missions();
     const ChangedPrice price{m.cheap_extension(), m.dear_extension(), 50};
     if (!r.spend(int(Expense::Building), float(price.of(g.city(r.city())->extension_cost(Work::Restaurant, size))), true, kAll)) {
         show_too_expensive(g);
@@ -174,7 +173,7 @@ void on_branch_information_event(gui::Window& w, int32_t id, gui::Note note, uin
         g.main_window()->notify(kNameHasChanged, gui::Note::Answer, 1);
         break;
     case kRestaurantGivenUp:
-        if (r->bought()) branch_ports().earn(own_company(g), kSoldRestaurants, float(g.played_city().resale_value(*r->building(), r->size())));
+        if (r->bought()) own_company(g).earn(Income::FormerRestaurants, float(g.played_city().resale_value(*r->building(), r->size())), kAll, false);
         r->request_change(Restaurant::Hold);
         break;
     case kRestaurantChosen: if (chosen_restaurant(g, value)) show(w); break;

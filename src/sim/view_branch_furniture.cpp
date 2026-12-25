@@ -101,7 +101,7 @@ void show_details(gui::Window& w, int32_t button) {
         FurnitureType* const t = find_furniture_type(game(), kind_on_shelf(), style, uint32_t(column), nullptr);
         if (!t) return;
         name = t->name();
-        price = restaurant_ports().furniture_price(*t, *game().player(own_company(game()).player()));
+        price = t->price(game().player(own_company(game()).player()).get());
     }
     w.set_text(kName, name);
     w.set_text(kPriceName, texts()[326]);
@@ -272,7 +272,7 @@ constexpr int32_t kOvenSizes = 3, kArchitectCount = 3;
 auto& state() { return branch_views().decorator; }
 void show_price(gui::Window& w) {
     auto& s = state();
-    Missions& m = missions(game());
+    Missions& m = game().missions();
     const int32_t wishes = s.ovens + 5 + s.style * 4;
     const int32_t price = s.architect == 0 ? wishes * 2000 / 10 : s.architect == 2 ? wishes * 2500 / 8 : wishes * 250;
     s.price = ChangedPrice{m.free_furnishing(), m.dear_furnishing(), 0}.of(price);

@@ -38,9 +38,8 @@ bool save_recipe(Recipe& recipe) {
     return saved;
 }
 List* choices_of_files(SavedKind kind) {
-    const auto files = branch_ports().files(kind);
     List* const choices = new_choices();
-    for (const std::string& file : files) add_choice(*choices, file.substr(0, file.find('.')).c_str());
+    for (const std::string& file : branch_ports().files(kind)) add_choice(*choices, file.substr(0, file.find('.')).c_str());
     return choices;
 }
 bool may_delete(Game& g, Recipe& recipe, bool is_special, Deletion& answer) {
@@ -118,7 +117,7 @@ bool delete_marked(Game& g) {
     int32_t& marked = state().order.marked;
     Company& company = own_company(g);
     auto& recipe = *company.recipes().at<Recipe>(marked);
-    const bool is_special = branch_ports().is_special(company, recipe);
+    const bool is_special = company.is_special(&recipe);
     if (!may_delete(g, recipe, is_special, state().answer)) return false;
     company.recipes().remove(marked);
     if (is_special) remove_from_restaurants(company, &recipe);
@@ -169,10 +168,10 @@ void fill_recipe_book(gui::Window& w) {
     Company& company = own_company(g);
     const int32_t count = company.recipes().count;
     sort_book(count);
-    order.marked = branch_ports().position_of_recipe(company, g.shown_recipe().get());
+    order.marked = company.position_of_recipe(g.shown_recipe().get());
     if (order.marked < 0 && count > 0) {
         g.shown_recipe() = company.recipes().at<Recipe>(0);
-        order.marked = branch_ports().position_of_recipe(company, g.shown_recipe().get());
+        order.marked = company.position_of_recipe(g.shown_recipe().get());
     }
     const bool any = count != 0;
     for (const int32_t id : {1064, 1108, 1109, 1273, 1274, 1275, 1102, 1105, 1106}) w.show(id, any);
@@ -303,8 +302,8 @@ void invent(gui::Window& w, Game& g) {
     auto* const recipe = static_cast<Recipe*>(host().allocate(Recipe::kBytes));
     recipe->invent(company.number(), s.group, s.precision, s.city, Recipe::Unknown);
     company.recipes().add(recipe);
-    branch_ports().pay(company, Expense::Planning, s.price, false);
-    g.main_window()->notify(kShowRecipe, gui::Note::Answer, uint32_t(branch_ports().position_of_recipe(company, recipe)));
+    company.pay(Expense::Planning, s.price, false, kAll);
+    g.main_window()->notify(kShowRecipe, gui::Note::Answer, uint32_t(company.position_of_recipe(recipe)));
     show_recipe_moods(w, kMood, recipe);
 }
 } // namespace inventor

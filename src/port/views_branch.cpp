@@ -114,29 +114,8 @@ struct Ports final : BranchPorts {
     Person* next_unemployed(Person& p) override { return ptr<Person>(thiscall(0x48a3b0, game_at(), {at(&p)})); }
     int32_t staff_problem(Person& p) override { return uint8_t(thiscall(0x50e550, at(&p))); }
     void sort_ingredients(int32_t* by_name, int32_t* unsorted) override { call(0x4a8030, {at(by_name), at(unsorted)}); }
-    int32_t next_company(int32_t after) override { return int32_t(thiscall(0x486e60, game_at(), {uint32_t(after), 0})); }
-    int32_t previous_company(int32_t before) override { return int32_t(thiscall(0x486ec0, game_at(), {uint32_t(before), 0})); }
     bool contest_is_open() override { return uint8_t(thiscall(0x48e060, game_at())); }
 
-    int32_t recipes_on_menu(Company& c) override { return int32_t(thiscall(0x4ddde0, at(&c))); }
-    Recipe* recipe_on_menu(Company& c, int32_t position) override { return ptr<Recipe>(thiscall(0x4dde30, at(&c), {uint32_t(position)})); }
-    int32_t position_of_recipe(Company& c, Recipe* r) override { return int32_t(thiscall(0x4dde70, at(&c), {at(r)})); }
-    int32_t menu_position_of(Company& c, Recipe* r) override { return int32_t(thiscall(0x4ddeb0, at(&c), {at(r)})); }
-    double sales_share(Company& c, Recipe& r, int32_t restaurant) override { return result(thiscall(0x4ddf10, at(&c), {at(&r), uint32_t(restaurant)})); }
-    void put_on_menu(Company& c, Recipe* r, bool on) override { thiscall(0x4e3460, at(&c), {at(r), on}); }
-    void menu_changed(Company& c) override { thiscall(0x4ddd20, at(&c)); }
-    void remove_recipe(Company& c, Recipe* r) override { thiscall(0x4ddd60, at(&c), {at(r)}); }
-    bool is_special(Company& c, Recipe& r) override { return uint8_t(thiscall(0x4e0f40, at(&c), {at(&r)})); }
-    int32_t average_rating(Company& c, int32_t group) override { return int32_t(thiscall(0x4e3f00, at(&c), {uint32_t(group)})); }
-    int32_t use_of_capacity(Company& c, int32_t kind, int32_t slot, Restaurant* r) override { return int32_t(thiscall(0x4de600, at(&c), {uint32_t(kind), uint32_t(slot), at(r)})); }
-    int32_t most_use_of_capacity(Company& c, Restaurant* r) override { return int32_t(thiscall(0x4de670, at(&c), {at(r)})); }
-    int32_t restaurants_in(Company& c, int32_t city) override { return int32_t(thiscall(0x4de6c0, at(&c), {uint32_t(city)})); }
-    bool pay(Company& c, Expense what, float amount, bool only_with_cover) override { return uint8_t(thiscall(0x4e0b60, at(&c), {uint32_t(what), bits(amount), only_with_cover, uint32_t(-1)})); }
-    void earn(Company& c, int32_t kind, float amount) override { thiscall(0x4e0c40, at(&c), {uint32_t(kind), bits(amount), uint32_t(-1), 0}); }
-    void hire(Company& c, int32_t person, Role role) override { thiscall(0x4e2080, at(&c), {uint32_t(person), uint32_t(role)}); }
-    int32_t guard_trait(Company& c, int32_t trait) override { return int32_t(thiscall(0x4e25b0, at(&c), {0x17, uint32_t(trait)})); }
-    AdCampaign* advertising_of(Company& c, int32_t restaurant) override { return ptr<AdCampaign>(thiscall(0x4e34a0, at(&c), {uint32_t(restaurant)})); }
-    void stop_advertising(Company& c, AdCampaign& a) override { thiscall(0x4e3ab0, at(&c), {at(&a), 0}); }
     void start(AdCampaign& a, int32_t company) override { thiscall(0x50fb70, at(&a), {1, uint32_t(company)}); }
     int32_t strength(AdCampaign& a) override { return int32_t(thiscall(0x50f7f0, at(&a), {uint32_t(-1)})); }
     int32_t rating(AdCampaign& a, int32_t company, int32_t group) override { return int32_t(thiscall(0x50f870, at(&a), {uint32_t(company), uint32_t(group)})); }
