@@ -69,9 +69,9 @@ TEST_F(ScreenPartsCompare, Messages) {
                 const auto result = [&](uint32_t at) { hash.add(at ? ref<uint32_t>(at + 0x2c) : 1); hash.add(at); };
                 for (int step = 0; step < 150; ++step) {
                     switch (below(20)) {
-                    case 0: case 1: case 2: case 3: call(0x54a980, {m, below(34) - 1, below(6), below(100), below(100), where(), below(2) ? title : long_title, format, name, below(5000)}); break;
-                    case 4: call(0x54aa10, {m, below(34) - 1, below(6), below(100), below(100), where(), title, format, name, below(5000)}); break;
-                    case 5: hash.add(thiscall(0x54aaa0, m, {below(34) - 1, below(6), 1, 2, where(), uint32_t(below(4) == 0), empty, below(2) ? empty : title})); break;
+                    case 0: case 1: case 2: case 3: call(0x54a980, {m, below(34) - 1, below(7), below(100), below(100), where(), below(2) ? title : long_title, format, name, below(5000)}); break;
+                    case 4: call(0x54aa10, {m, below(34) - 1, below(7), below(100), below(100), where(), title, format, name, below(5000)}); break;
+                    case 5: hash.add(thiscall(0x54aaa0, m, {below(34) - 1, below(7), 1, 2, where(), uint32_t(below(4) == 0), empty, below(2) ? empty : title})); break;
                     case 6: hash.add(thiscall(0x54acc0, m, {item(), below(2)})); break;
                     case 7: case 8: case 9: case 10:
                         for (int32_t i = 0; i < messages.all().live; ++i) { // as the elements do for every picture
