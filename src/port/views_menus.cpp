@@ -26,9 +26,8 @@ class RegistryKey {
 public:
     RegistryKey() {
         constexpr uint32_t kLocalMachine = 0x80000002;
-        constexpr addr kName = 0x563c5c;                    // of the game
         ref<uint32_t>(key_.at()) = 0;
-        is_open_ = thiscall(0x4031b0, key_.at(), {kLocalMachine, kName}) != 0;
+        is_open_ = thiscall(0x4031b0, key_.at(), {kLocalMachine, readable("SOFTWARE\\Software2000\\Pizza Connection 2")}) != 0;
     }
     ~RegistryKey() { thiscall(0x4032e0, key_.at()); }
     bool read(const char* name, void* to, uint32_t bytes) {
@@ -77,10 +76,10 @@ struct Ports final : MenuPorts {
     bool read_record(const char* name, Records& r) override { return RegistryKey().read(name, &r, sizeof r); }
     void write_record(const char* name, const Records& r) override { RegistryKey().write(name, &r, sizeof r); }
     void each_loose_city(const std::function<void(const char*)>& f) override {
-        constexpr addr kFindFirst = 0x55c070, kFindNext = 0x55c06c, kClose = 0x55c0b0, kPattern = 0x56b344;
+        constexpr addr kFindFirst = 0x55c070, kFindNext = 0x55c06c, kClose = 0x55c0b0;
         constexpr uint32_t kNone = uint32_t(-1), kBytes = 0x140, kName = 0x2c;
         const StackMemory found(kBytes);
-        const uint32_t search = call(ref<addr>(kFindFirst), {kPattern, found.at()});
+        const uint32_t search = call(ref<addr>(kFindFirst), {readable("daten\\*.ini"), found.at()});
         if (search == kNone) return;
         do f(ptr<char>(found.at(kName))); while (call(ref<addr>(kFindNext), {search, found.at()}));
         call(ref<addr>(kClose), {search});

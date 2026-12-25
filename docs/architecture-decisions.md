@@ -22,8 +22,9 @@ Each entry: decision, reasons, alternatives, consequences. Measurements are from
 `language.ldf` of the installation. A language is nothing but another file with the same phrases under the same numbers, so native code
 names a phrase by its number (`src/sim/texts.h`) and every language works. The original finds phrases through global pointers of its own; `src/port/texts.cpp` sets them
 as long as original code runs. Only 196 words are in the program itself: what its authors left in the layouts of the windows and what
-the windows' code replaces. The installer reads them once from the user's own program (`installer::program_texts()`), when a game is imported or
-registered, into `program-texts.ldf` in the data directory, a file of the same form as `language.ldf`. As long as the
+the windows' code replaces. The program also holds an archive of pictures and the table of the kinds of furniture. The installer reads all
+three once from the user's own program (`installer::program_content()`), when a game is imported or registered, into
+`program-content.bin` in the data directory. As long as the
 program is there, every start of the game reads them again and renews the file; without the program the file is enough. The program is the same in every language, so one file
 serves all installations.
 
@@ -59,9 +60,47 @@ wants by calling a function of `src/game/internal.h`. The lists stay for the ori
 `native_code = false`. The hook on "set mouse" (0x527E20) still knows the two calls while the map is dragged (0x489745 and 0x48961B) by their
 address: whoever rewrites 0x4894D0 has to leave these two calls out, because the pointer is locked during a drag.
 
-**Without the original.** Then `main()` calls `run_program()`, `src/port` disappears, `ProgramPorts`, `GameStartPorts` and `ScreenHost` are
-implemented by the host, and events carry functions instead of addresses. What is still missing for that are the data that
-native code reads from the original program: `.local/port-data-inventory.md` lists them (not in the repository).
+**In the end** `main()` calls `run_program()`, `src/port` disappears, `ProgramPorts`, `GameStartPorts` and `ScreenHost` are
+implemented by the host, and events carry functions instead of addresses. The next section is the way there.
+
+### The game without fastfood2.exe
+
+`pizza2-native --without-program` starts the game with nothing of `fastfood2.exe` in memory; the file does not have to be there. This is how the
+finished program works, and until then it shows what is still missing: a call of a function that is not native ends the game with a message
+that names the function, who called it, and the native functions on the way there.
+
+**A function is a number.** Native code, tables of windows and objects still name many functions by their address in the original. Without the program
+these addresses are only numbers: `replace_function()` puts a native function behind a number, `guest::call()` and `thiscall()` look it up and call it
+directly. There is no 32-bit code, no segment and no loader, and nothing in `src/sim` or in the tables of `src/port` has to know which way the game
+was started. Calls by number are replaced by direct calls area by area; each one that goes makes the table smaller, and none has to go before the game runs.
+
+| What the original had | Without it |
+|---|---|
+| Its code (0x401000-0x55BFFF) and constants | Closed memory. Reading them is a fault that names the address. Constants are in the source |
+| Its variables (0x563000-0x586D37) | Memory at the same addresses, empty but for the first values in `src/port/without_program.cpp`. They move into the native objects that own them when no code asks for them by address |
+| Tables of imports and classes | The few entries that native code looks up: a table in the same file |
+| Constructors before `WinMain` | `create_globals()`: five locks and two lists |
+| C library | `src/port/library.cpp`: memory, files and streams, `sprintf`, threads. Only what native code still calls by number |
+| An archive, the kinds of furniture, 196 texts | `program-content.bin` in the data directory, kept by the installer (`installer::program_content()`) |
+| Heap, stacks | `src/runtime/memory.cpp` as before: objects keep 32-bit pointers, so all game memory lies below 4 GiB. Threads have a small stack there for arguments and results that are passed by address |
+
+Saved games and settings go through the same functions of `src/win32` in both ways and are the same files.
+
+**What stays of the lower layers.** `src/runtime`: memory below 4 GiB, threads with their numbers, events and waiting, the table of functions. Not
+needed without the program: `loader.cpp`, `switch.S`, segments, patches. `src/win32`: files (the game's directory with the player's own files over it, saves that are
+replaced only when they are complete), settings, the window's messages, sound output, time, text conversion. Not needed: DirectDraw, DirectSound, windows' and
+C library's start-up functions.
+
+**Wide view, timing, saves, recorder.** Two ways, both without knowledge in `src/sim`:
+
+- *Watch or replace a whole function:* `guest::hook()` on its number, as before. It works for native functions because calls by number find the hook
+  first. A native function that somebody watches has to be called by number, or through a `Seam` (`src/port/drawing.cpp`), which calls directly as long as nobody watches.
+- *Change something inside of a function:* the native function calls a function of `src/game/internal.h`, for example `draw_window_skin()`,
+  `draw_room_ground()`, `decoration_chance()`, `merges_only_moves()`, `wait_in_game()`. The patches of the original's instructions call the same functions as long as the original runs.
+
+**Checks.** `compare_without_program` compares every first value, table, phrase number and the kept content with the program.
+`scripts/remaining-calls.py` lists every number that native code still uses and whether a native function stands behind it;
+with `--program fastfood2.exe` it lists values that native code reads from the program and that have no first value.
 
 ## 1. Run the user's original executable directly on the CPU
 

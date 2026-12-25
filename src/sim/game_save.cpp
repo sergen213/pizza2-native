@@ -246,7 +246,7 @@ bool Game::load(Reader& in, LoadStage& reached) {
     ports.load_sounds();
     ports.show_labels();
     ports.redraw_small_map();
-    ports.finish_visitors(played_city());
+    played_city().list_visitors();
     return true;
 }
 

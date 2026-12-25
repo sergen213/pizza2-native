@@ -281,7 +281,7 @@ void Restaurant::forget_rivals() {
     rivals() = nullptr;
 }
 int Restaurant::count_rivals() {
-    if (!rivals()) rivals() = ports().find_rivals(*game().city(city()), *building());
+    if (!rivals()) rivals() = game().city(city())->posters_from(*building());
     return rivals()->count;
 }
 } // namespace pc2::sim

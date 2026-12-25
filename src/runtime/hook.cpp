@@ -25,6 +25,7 @@ std::vector<uint8_t> jump(addr at, addr to, size_t bytes = 5) {    // filled up 
 void collect_code_changes(std::vector<CodeChange>* to) { std::lock_guard lock(g_hook_mutex); g_collected = to; }
 
 void patch(addr where, std::span<const uint8_t> expected, std::span<const uint8_t> bytes) {
+    if (!has_program()) return;
     if (!std::equal(expected.begin(), expected.end(), ptr<uint8_t>(where))) {
         log::error(log::Cat::Compat, "patch at {:#x} skipped: the code there is not the verified build", where);
         return;
@@ -34,6 +35,15 @@ void patch(addr where, std::span<const uint8_t> expected, std::span<const uint8_
 
 bool replace_function(addr function, const char* name, std::span<const uint8_t> expected, Handler handler, uint32_t arg_bytes) {
     std::lock_guard lock(g_hook_mutex);
+    if (!has_program()) {
+        const addr thunk = make_thunk(name, handler, arg_bytes);
+        if (native_function(function) || !thunk) {
+            log::error(log::Cat::Compat, "{:#x} has two native functions; {} is not used", function, name);
+            return false;
+        }
+        set_native_function(function, thunk);
+        return true;
+    }
     if (g_hooked.contains(function) || !std::equal(expected.begin(), expected.end(), ptr<uint8_t>(function))) {
         log::error(log::Cat::Compat, "{:#x} is not replaced by {}: the code there is not the verified build", function, name);
         return false;
@@ -45,7 +55,12 @@ bool replace_function(addr function, const char* name, std::span<const uint8_t> 
     return true;
 }
 
+addr entry_of(addr function) {
+    if (!has_program()) return native_function(function);
+    return ref<uint8_t>(function) == 0xe9 ? function + 5 + ref<uint32_t>(function + 1) : function;
+}
 bool is_hooked(addr function) {
+    if (!has_program()) return native_function(function) != 0;
     std::lock_guard lock(g_hook_mutex);
     return g_hooked.contains(function);
 }
@@ -54,6 +69,7 @@ addr hook(addr function, const char* name, Handler handler, uint32_t arg_bytes, 
     // Entry points that are already hooked or replaced: the new handler runs first and its original is the previous handler.
     std::lock_guard lock(g_hook_mutex);
     const addr thunk = make_thunk(name, handler, arg_bytes);
+    if (!has_program()) return thunk ? set_native_function(function, thunk) : 0;
     if (const auto it = g_hooked.find(function); it != g_hooked.end() && thunk) {
         const addr previous = std::exchange(it->second, thunk);
         write_code(function, jump(function, thunk));

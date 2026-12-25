@@ -2,14 +2,14 @@
 #include "mirror/internal.h"
 #include <algorithm>
 #include <cstring>
+#include "sim/mixing.h"
 
 namespace pc2::mirror {
 namespace {
-int g_blend[16][64];
 
 uint16_t opaque_565(uint32_t c555) { return uint16_t((c555 & 0x7fe0) << 1 | (c555 & 0x1f)); }
 uint16_t blend(uint16_t d, uint16_t s555, int level) {
-    const int* t = g_blend[level] + 31;
+    const int8_t* t = sim::kPartOfDifference[size_t(level)].data() + 31;
     const int r = d >> 11, g = d >> 6 & 31, b = d & 31; // the game drops the sixth green bit
     return uint16_t(((r + t[(s555 >> 10 & 31) - r]) * 32 + g + t[(s555 >> 5 & 31) - g]) * 64 + b + t[(s555 & 31) - b]);
 }
@@ -53,7 +53,6 @@ bool decode_glyph(Image& m) {
 }
 } // namespace
 
-void set_blend_table(const int* t) { std::memcpy(g_blend, t, sizeof g_blend); }
 uint32_t rgba_565(uint16_t v) {
     const uint32_t r = v >> 11, g = v >> 5 & 63, b = v & 31;
     const auto wide = [](uint32_t c, uint32_t max) { return (c * 255 + max / 2) / max; };

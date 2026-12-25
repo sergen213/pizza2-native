@@ -292,7 +292,7 @@ Result import_into(const Paths& paths, Listing& setup, const fs::path& root, Imp
         return {Error::Io, std::format("\"{}\" could not be created: {}.", target.string(), std::strerror(errno)), {}};
     sync_directory(root);
     log.line(std::format("imported {} into {}", version.label, target.string()));
-    if (version.supported) program_texts(paths, target);
+    if (version.supported) program_content(paths, target);
     return {Error::None, version.supported ? "" : "The import is complete, but this version of the game is not one this program has been verified with.", describe(paths, target)};
 }
 

@@ -1,6 +1,7 @@
 // Services of the original program: its files, timers and texts.
 #include "game/internal.h"
 #include "port/guest_io.h"
+#include "port/program_content.h"
 #include "port/recipes.h"
 #include "sim/archives.h"
 #include "sim/host.h"
@@ -13,17 +14,16 @@ using namespace guest;
 uint32_t (*game_ms)() = [] { return uint32_t(game::game_time_ns() / 1'000'000); };
 void (*wait_game_ms)(uint32_t, uint32_t) = [](uint32_t event, uint32_t ms) { game::wait_game_time(event, ms); };
 namespace {
-constexpr addr kTexts = 0x580ad0, kReadBinary = 0x563184, kResourceType = 0x5631d8, kTimerEventName = 0x563804, kTimerThread = 0x4039c0;
+constexpr addr kTexts = 0x580ad0, kTimerThread = 0x4039c0;
 // imports
-constexpr addr kCreateFile = 0x55c098, kCreateEvent = 0x55c09c, kFindResource = 0x55c0a0, kSetFilePointer = 0x55c0a4, kCloseHandle = 0x55c0a8, kSetEvent = 0x55c094,
-               kLockResource = 0x55c0b4, kLoadResource = 0x55c180, kSleep = 0x55c08c;
+constexpr addr kCreateFile = 0x55c098, kCreateEvent = 0x55c09c, kSetFilePointer = 0x55c0a4, kCloseHandle = 0x55c0a8, kSetEvent = 0x55c094, kSleep = 0x55c08c;
 constexpr uint32_t kFailed = uint32_t(-1);
 uint32_t import(addr slot, std::initializer_list<uint32_t> args) { return call(ref<addr>(slot), args); }
 template <class T> uint32_t at(T& object) { return to_guest(&object); }
 uint32_t text_at(const char* text) { return to_guest(std::strcpy(&scratch<char>(), text)); }
 
 struct ArchiveAdapter final : sim::ArchivePorts {
-    uint32_t open(const char* path) override { return call(0x54dfe0, {text_at(path), kReadBinary}); }
+    uint32_t open(const char* path) override { return call(0x54dfe0, {text_at(path), to_guest(std::strcpy(&scratch<char>(kScratchBytes - 4), "rb"))}); }
     void close(uint32_t file) override { call(0x54dee4, {file}); }
     void seek(uint32_t file, uint32_t position) override { call(0x54ede0, {file, position, 0}); }
     uint32_t size(uint32_t file) override {
@@ -40,8 +40,8 @@ struct ArchiveAdapter final : sim::ArchivePorts {
     }
     int32_t read_character(uint32_t file) override { return int32_t(call(0x54e1f0, {file})); }
     const uint8_t* resource(const char* name) override {
-        const uint32_t found = import(kFindResource, {0, text_at(name), kResourceType}), loaded = found ? import(kLoadResource, {0, found}) : 0;
-        return loaded ? ptr<uint8_t>(import(kLockResource, {loaded})) : nullptr;
+        constexpr std::string_view kOnlyOne = "SpriteResource";
+        return name == kOnlyOne ? ptr<uint8_t>(archive_in_program()) : nullptr;
     }
     uint32_t open_handle(const char* path) override { return import(kCreateFile, {text_at(path), 0x80000000, 1, 0, 3, 0x80, 0}); } // for reading, shared
     bool seek_handle(uint32_t handle, uint32_t position) override { return import(kSetFilePointer, {handle, position, 0, 0}) != kFailed; }
@@ -49,7 +49,7 @@ struct ArchiveAdapter final : sim::ArchivePorts {
 } g_archives;
 
 struct TimerAdapter final : sim::TimerPorts {
-    uint32_t create_event() override { return import(kCreateEvent, {0, 0, 0, kTimerEventName}); }
+    uint32_t create_event() override { return import(kCreateEvent, {0, 0, 0, text_at("TimerClassHandle")}); }
     void set_event(uint32_t event) override { import(kSetEvent, {event}); }
     void close_event(uint32_t event) override { import(kCloseHandle, {event}); }
     void start_thread(sim::Timers& t) override { guest::call(0x54f167, {kTimerThread, 0, at(t)}); }
@@ -94,6 +94,7 @@ constexpr Replacement kFunctions[] = {
     native<&sim::ListEntry::destroy>(0x403480, "destroy list entry", {0x56, 0x8b, 0xf1, 0x8b, 0x46}),
     {0x4034b0, "random below", {0x56, 0x8b, 0x74, 0x24, 0x08}, [](Call& c) { c.r.eax = sim::random().below(c.args[0]); }, 0, false},
     {0x403880, "compare names", {0x8b, 0x44, 0x24, 0x04, 0x8b}, [](Call& c) { c.r.eax = uint32_t(sim::compare_names(ptr<char>(ref<addr>(c.args[0])), ptr<char>(ref<addr>(c.args[1])))); }, 0, true},
+    {0x4039c0, "thread of the timers", {0x8b, 0x4c, 0x24, 0x04, 0x85}, [](Call& c) { if (c.args[0]) ref<sim::Timers>(c.args[0]).run(); }, 0, true},
     {0x4039d0, "create timers", {0x53, 0x55, 0x8b, 0xd9, 0x56}, [](Call& c) { timers(c).create(); c.r.eax = c.r.ecx; }, 0, true},
     native<&sim::Timers::destroy>(0x403a60, "destroy timers", {0x53, 0x55, 0x8b, 0x2d, 0x94}),
     native<&sim::Timers::add>(0x403ac0, "add timer", {0x53, 0x8b, 0x5c, 0x24, 0x0c}),

@@ -198,7 +198,7 @@ Result register_directory(const Paths& paths, const fs::path& game_dir) {
         if (!save_registry(paths, registry)) return {Error::Io, std::format("The list of installations in \"{}\" cannot be written.", paths.data.string()), {}};
         log::info(log::Cat::Installer, "registered {}", dir.string());
         Installation registered = describe(paths, dir);
-        if (registered.version.supported) program_texts(paths, dir);
+        if (registered.version.supported) program_content(paths, dir);
         return {Error::None, {}, std::move(registered)};
     } catch (const std::exception& e) {
         return {Error::Io, e.what(), {}};

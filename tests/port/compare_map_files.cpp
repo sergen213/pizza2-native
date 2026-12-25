@@ -182,9 +182,7 @@ TEST_F(MapDirectoryCompare, MapsAndStyles) {
                         [&] { auto& m = ref<sim::Map>(memory); m.vtable() = 0x55c5d4; m.create(library(), guest::ptr<char>(file)); return memory; }, room);
         }
         for (sim::Map* m : all_maps()) {
-            // The original without the change for wide windows, src/game/widescreen.cpp. It also stores the limits where nobody reads them.
-            CompareOptions unread = o;
-            unread.ignore.emplace_back(0x58073c, 16);
+            // The original without the change for wide windows, src/game/widescreen.cpp
             for (const sim::Point p : {sim::Point{0, 0}, sim::Point{9000, 9000}, sim::Point{3000, 1500}}) for (const bool bare : {false, true})
                 expect_same("limits of the view", [&] {
                     constexpr uint8_t kBytes[] = {0x83, 0xec, 0x20, 0x56, 0x8b, 0xf1, 0x57, 0x8b};
@@ -198,7 +196,7 @@ TEST_F(MapDirectoryCompare, MapsAndStyles) {
                     if (bare) { m->picture() = nullptr; m->ground() = nullptr; }
                     m->find_view_limits(m->is_room() ? ref<sim::Size>(0x571958) : ref<sim::Size>(0x571950), ref<sim::Size>(0x571960));
                     return 0u;
-                }, unread);
+                }, o);
             if (!m->is_room()) continue;
             for (int32_t size = 0; size < 3; ++size) for (int32_t style = 0; style < 5; ++style) {
                 const char* const sizes[] = {"klein", "mittel", "gross"};

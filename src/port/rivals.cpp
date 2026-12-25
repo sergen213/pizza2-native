@@ -1,5 +1,6 @@
 #include "port/rivals.h"
 #include <cstring>
+#include "port/guest_io.h"
 #include "port/port.h"
 #include "runtime/internal.h"
 #include "sim/ad_campaign.h"
@@ -33,9 +34,8 @@ template <class T, class... A> T* object(addr fn, const void* self, A... args) {
 bool low(uint32_t eax) { return uint8_t(eax); }     // the original's bool
 
 struct Ports final : RivalPorts {
-    // The addresses of the texts are where the program keeps pointers to them.
-    template <class... A> uint32_t message(int32_t kind, int32_t a, int32_t b, int32_t c, const Building* where, addr title, addr text, A... args) {
-        return call(0x48bf90, {word(&game()), word(kind), word(a), word(b), word(c), word(where), ref<addr>(title), ref<addr>(text), word(args)...});
+    template <class... A> uint32_t message(int32_t kind, int32_t a, int32_t b, int32_t c, const Building* where, int32_t title, int32_t text, A... args) {
+        return call(0x48bf90, {word(&game()), word(kind), word(a), word(b), word(c), word(where), phrase(title), phrase(text), word(args)...});
     }
     void notify(addr window, int32_t what, uint32_t argument) {
         if (const addr w = game().field<addr>(window)) thiscall(0x5301c0, w, {uint32_t(what), 0x23, argument});
@@ -52,20 +52,20 @@ struct Ports final : RivalPorts {
     void hint_warehouse() override {
         constexpr uint32_t kThisHint = 6;
         if (on(0x48c000, &game(), kThisHint)) return;
-        on(0x48c040, &game(), message(-1, 5, 1, 0xb, nullptr, 0x582d88, 0x582c4c), kThisHint);
+        on(0x48c040, &game(), message(-1, 5, 1, 0xb, nullptr, 1699, 1691), kThisHint);
     }
-    void cannot_furnish(Restaurant& r) override { message(0x29, 5, 4, 7, r.building().get(), 0x5828c0, 0x582ea0, r.name()); }
+    void cannot_furnish(Restaurant& r) override { message(0x29, 5, 4, 7, r.building().get(), 32, 142, r.name()); }
     void company_lost(Company& c, bool own) override {
-        if (own) message(0x2b, 5, -1, -1, nullptr, 0x582dcc, 0x581fcc, c.name());
-        else message(0x31, 3, -1, -1, nullptr, 0x582dcc, 0x581fcc, c.name());
+        if (own) message(0x2b, 5, -1, -1, nullptr, 147, 141, c.name());
+        else message(0x31, 3, -1, -1, nullptr, 147, 141, c.name());
     }
     void protection_news(News news, Company& other) override {
-        const addr text = news == News::ProtectionStarts ? 0x581ab8 : news == News::ProtectionEnds ? 0x5816b4 : 0x581d3c;
-        message(-1, 4, -1, -1, nullptr, news == News::ProtectionStarts ? 0x582984 : 0x580f04, text, other.name());
+        const int32_t text = news == News::ProtectionStarts ? 137 : news == News::ProtectionEnds ? 135 : 134;
+        message(-1, 4, -1, -1, nullptr, news == News::ProtectionStarts ? 136 : 133, text, other.name());
     }
-    void protection_demanded(Company& by, int32_t price) override { message(-1, 4, -1, -1, nullptr, 0x5825a8, 0x5817bc, by.name(), price); }
+    void protection_demanded(Company& by, int32_t price) override { message(-1, 4, -1, -1, nullptr, 1710, 1711, by.name(), price); }
     void employee_killed(Restaurant& r, Person& p) override {
-        message(-1, 4, 4, 2, r.building().get(), 0x5828a8, 0x58190c, &p.field<char>(4), r.name());
+        message(-1, 4, 4, 2, r.building().get(), 116, 138, &p.field<char>(4), r.name());
     }
     void buildings_changed(bool city_map) override { notify(city_map ? kCityMap : kOtherWindow, int32_t(0xfffe7977), 1); }
     bool city_map_is_open() override { return game().field<addr>(kCityMap); }

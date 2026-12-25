@@ -10,8 +10,7 @@
 namespace pc2::port {
 using namespace guest;
 namespace {
-constexpr addr kSaveVersion = 0x57c668, kArchives = 0x57c5d8, kIsoEngine = 0x57c5cc, kCircle = 0x2c4f4, kPlacementFile = 0x573ae0;
-constexpr addr kNoName = 0x582c6c, kPizza = 0x5827a0, kMargherita = 0x582788, kSalami = 0x5828ec, kHam = 0x58207c, kGroupNames = 0x5834d4; // char*
+constexpr addr kSaveVersion = 0x57c668, kArchives = 0x57c5d8, kIsoEngine = 0x57c5cc, kCircle = 0x2c4f4;
 constexpr uint32_t kOrderSale = 0x14;           // the sale inside a guest's order
 // original code
 constexpr addr kUniqueName = 0x499f30, kPreference = 0x4d7640,
@@ -21,15 +20,15 @@ struct Ports final : sim::RecipePorts {
     static addr game() { return to_guest(&sim::game()); }
     const char* text(sim::RecipeText t) override {
         switch (t) {
-        case sim::RecipeText::NoName: return ptr<char>(ref<addr>(kNoName));
-        case sim::RecipeText::Pizza: return ptr<char>(ref<addr>(kPizza));
-        case sim::RecipeText::Margherita: return ptr<char>(ref<addr>(kMargherita));
-        case sim::RecipeText::Salami: return ptr<char>(ref<addr>(kSalami));
-        case sim::RecipeText::Ham: return ptr<char>(ref<addr>(kHam));
+        case sim::RecipeText::NoName: return sim::texts()[232];
+        case sim::RecipeText::Pizza: return sim::texts()[2359];
+        case sim::RecipeText::Margherita: return sim::texts()[2356];
+        case sim::RecipeText::Salami: return sim::texts()[2357];
+        case sim::RecipeText::Ham: return sim::texts()[2358];
         }
         return "";
     }
-    const char* group_name(int32_t group) override { return ptr<char>(ref<addr>(kGroupNames + uint32_t(group) * 4)); }
+    const char* group_name(int32_t group) override { return sim::phrases::kGuestGroups[group]; }
     void set_unique_name(sim::Recipe& r, int32_t company, const char* wish) override {
         char* const text = &scratch<char>();
         std::strcpy(text, wish);
@@ -47,7 +46,7 @@ struct Ports final : sim::RecipePorts {
         return float(take_float());
     }
     double price_level(sim::Restaurant& r) override { thiscall(kPriceLevel, to_guest(&r)); return take_float(); }
-    uint32_t open_placements() override { return thiscall(kOpen, ref<addr>(kArchives), {kPlacementFile, 0}); }
+    uint32_t open_placements() override { return thiscall(kOpen, ref<addr>(kArchives), {to_guest(std::strcpy(&scratch<char>(), "Ingredients.tab")), 0}); }
     void read_placement(uint32_t file, int32_t index, int16_t& x, int16_t& y) override {
         int16_t* const at = &scratch<int16_t>();
         ref<sim::OpenFile>(file).seek(index * 4, sim::OpenFile::From::Begin);

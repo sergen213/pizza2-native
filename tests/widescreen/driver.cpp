@@ -10,6 +10,7 @@
 #include "installer/installer.h"
 #include "port/films.h"
 #include "port/port.h"
+#include "port/program_content.h"
 #include "runtime/guest.h"
 #include "win32/host.h"
 #include <algorithm>
@@ -62,7 +63,9 @@ bool start(const std::filesystem::path& game_dir, const std::filesystem::path& s
     if (!game) return false;
     Paths paths;
     paths.data = save_dir;
-    port::set_placeholders(installer::program_texts(paths, game_dir));
+    auto content = installer::program_content(paths, game_dir);
+    if (!content) { error = "the content of the program is missing"; return false; }
+    port::set_program_content(std::move(content->texts), content->archive, content->furniture);
     port::install_host();
     if (!getenv("PC2_ORIGINAL")) port::install();
     Settings settings;

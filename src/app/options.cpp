@@ -42,6 +42,7 @@ Diagnostics
   --export-diagnostics FILE     write a report without personal or game data
   --debug | --log-level trace|debug|info|warn|error
   --script FILE [--output DIR] [--headless]   replay recorded input
+  --without-program             do not load fastfood2.exe (unfinished: ends where native code is still missing)
   --version | --help
 )";
 
@@ -112,6 +113,7 @@ CommandLine parse(int argc, char** argv, Paths& paths, Settings& s) {
         else if (a == "--script") c.script = value(i);
         else if (a == "--output") c.output_dir = value(i);
         else if (a == "--headless") c.headless = true;
+        else if (a == "--without-program") c.without_program = true;
         else c.error = "unknown option: " + a;
     }
     if (!log::set_level(s.log_level)) c.error = "unknown log level: " + s.log_level;

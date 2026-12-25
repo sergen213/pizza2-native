@@ -3,11 +3,13 @@
 #include "port/bind.h"
 #include "runtime/internal.h"
 #include "sim/stream.h"
+#include "sim/texts.h"
 
 namespace pc2::port {
 // Memory of the calling thread that original code can reach, for results through pointers: the far end of its stack.
 template <class T> T& scratch(uint32_t offset = 0) { return guest::ref<T>(guest::current()->stack_base + 0x1000 + offset); }
 constexpr uint32_t kScratchBytes = 0x1000;
+inline guest::addr phrase(int32_t number) { return guest::to_guest(sim::texts()[number]); }
 
 // The original's file streams.
 class FileWriter final : public sim::Writer {

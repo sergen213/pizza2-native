@@ -8,49 +8,18 @@
 #include "sim/host.h"
 #include "sim/preferences.h"
 #include "sim/sound.h"
+#include "win32/internal.h"
 
 namespace pc2::port {
 using namespace guest;
 namespace {
 constexpr addr kPreferences = 0x57b8a8, kSoundOptions = 0x575090, kPortraitPictures = 0x58557c, kMenu = 0x57c5e0, kBox = 0x57c5f4, kNoteWasRead = 0x57de70, kFormat = 0x54f084;
 
-// The game's part of the registry, through the original's class for it.
-class RegistryKey {
-public:
-    RegistryKey() {
-        constexpr uint32_t kLocalMachine = 0x80000002, kPath = 0x563c5c;
-        ref<uint32_t>(at()) = 0;
-        is_open_ = thiscall(0x4031b0, at(), {kLocalMachine, kPath}) != 0;
-    }
-    ~RegistryKey() { thiscall(0x4032e0, at()); }
-    RegistryKey(const RegistryKey&) = delete;
-    explicit operator bool() const { return is_open_; }
-    // On the game's heap; 0: there is no such value.
-    addr read(const char* name, uint32_t& bytes) const {
-        const addr value = thiscall(0x403200, at(), {name_at(name), memory_.at(4)});
-        bytes = ref<uint32_t>(memory_.at(4));
-        return value;
-    }
-    void write(const char* name, addr from, uint32_t bytes) const { thiscall(0x4032a0, at(), {name_at(name), from, bytes}); }
-private:
-    static constexpr uint32_t kNameBytes = 32;
-    addr at() const { return memory_.at(); }
-    addr name_at(const char* name) const { return to_guest(std::strncpy(ptr<char>(memory_.at(8)), name, kNameBytes)); }
-    StackMemory memory_{8 + kNameBytes};
-    bool is_open_;
-};
-
 struct Stored final : sim::PreferencesPorts {
     bool read_value(const char* name, void* to, uint32_t bytes) override {
-        const RegistryKey key;
-        uint32_t stored = 0;
-        const addr value = key ? key.read(name, stored) : 0;
-        if (!value) return false;
-        std::memcpy(to, ptr(value), std::min(stored, bytes));
-        sim::host().release(ptr(value));                // the original forgets this
-        return true;
+        return win32::read_setting(name, to, bytes) != 0;
     }
-    void store_value(const char* name, const void* from, uint32_t bytes) override { if (const RegistryKey key; key) key.write(name, to_guest(from), bytes); }
+    void store_value(const char* name, const void* from, uint32_t bytes) override { win32::write_setting(name, from, bytes); }
     sim::SoundOptions& sound_options() override { return ref<sim::SoundOptions>(kSoundOptions); }
     int32_t portrait_pictures(int32_t part) override { return ref<int32_t>(kPortraitPictures + uint32_t(part) * 4); }
 } g_preferences;

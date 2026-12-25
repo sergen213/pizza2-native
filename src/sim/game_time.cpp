@@ -124,7 +124,7 @@ void Game::end_hour() {
             staff().remove_item(address_of(e));
             ports.destroy(e);
         }
-        ports.strike_off(played_city(), *p);
+        played_city().strike_off(*p);
         people().remove_item(address_of(p));
         p->id() = -1;
         if (shown_person().get() == p) {

@@ -6,6 +6,7 @@
 #include "sim/game.h"
 #include "sim/ingredient.h"
 #include "sim/restaurant.h"
+#include "sim/rivals.h"
 #include "sim/settings.h"
 #include "sim/stream.h"
 #include "port/bind.h"
@@ -25,7 +26,7 @@ constexpr addr kNew = 0x54e221;
 constexpr uint32_t kCallingThread = uint32_t(-1);
 
 addr game_at() { return ref<addr>(kGame); }
-addr computer_players() { return ref<addr>(game_at() + 0x90); }
+Rivals& computer_players() { return *game().rivals(); }
 
 struct Ports final : CityWorkPorts {
     // Buildings
@@ -50,21 +51,21 @@ struct Ports final : CityWorkPorts {
     // Advertising
     // Restaurants, warehouses and companies
     int32_t open_restaurant(City& city, Building& b, Company& c) override {
-        return int32_t(thiscall(0x4f7420, computer_players(), {uint32_t(city.number()), at(b), uint32_t(c.player()), 0, 1}));
+        return computer_players().open_restaurant(city.number(), b, c.player(), 0, true);
     }
     int32_t open_warehouse(City& city, Building& b, Company& c) override {
-        return int32_t(thiscall(0x4f7710, computer_players(), {uint32_t(city.number()), at(b), uint32_t(c.number()), 0, 1}));
+        return computer_players().open_warehouse(city.number(), b, c.number(), 0, true);
     }
     double best_pizza_price(City& city, int32_t group) override {
         thiscall(0x489070, game_at(), {at(city), uint32_t(group)});
         return take_float();
     }
     // Computer players
-    void was_inspected(int32_t company) override { thiscall(0x4fcc00, computer_players(), {uint32_t(company)}); }
-    void extension_done(Restaurant& r) override { thiscall(0x4fc7d0, computer_players(), {at(r), 0}); }
-    void give_headquarters(Company& c, City& city, int32_t level) override { thiscall(0x4fd0a0, computer_players(), {at(c), at(city), uint32_t(level)}); }
+    void was_inspected(int32_t company) override { computer_players().anger_by_loss(company); }
+    void extension_done(Restaurant& r) override { computer_players().enlarge_if_worthwhile(r, nullptr); }
+    void give_headquarters(Company& c, City& city, int32_t level) override { computer_players().give_headquarters(c, city, level); }
     void give_restaurant(int32_t company, int32_t size, int32_t is_built, int32_t interior) override {
-        thiscall(0x4f8a80, computer_players(), {uint32_t(company), uint32_t(size), uint32_t(is_built), uint32_t(interior)});
+        computer_players().give_first_restaurant(company, size, is_built != 0, interior);
     }
     // People
     void add(Person& p) override { thiscall(0x482790, game_at(), {at(p)}); }
@@ -72,21 +73,21 @@ struct Ports final : CityWorkPorts {
     List* free_guests() override { return ptr<List>(thiscall(0x48c340, game_at())); }
     void send_travelling(int32_t guests) override { thiscall(0x48c400, game_at(), {uint32_t(guests), uint32_t(-1), 0}); }
     // Texts, messages, windows and sound
-    const char* supplier_name(int32_t index) override { return ptr<char>(ref<addr>(0x58325c + uint32_t(index) * 4)); }
-    const char* event_name(int32_t event) override { return ptr<char>(ref<addr>(0x582fd8 + uint32_t(event) * 4)); }
-    const char* name_of(BuildingType t) override { return ptr<char>(ref<addr>(0x5840d4 + uint32_t(t) * 4)); }
-    const char* word_for_store() override { return ptr<char>(ref<addr>(0x582158)); }
-    const char* word_for_site() override { return ptr<char>(ref<addr>(0x5821b0)); }
+    const char* supplier_name(int32_t index) override { return sim::phrases::kSupplierNames[index]; }
+    const char* event_name(int32_t event) override { return sim::phrases::kEvents[event]; }
+    const char* name_of(BuildingType t) override { return sim::phrases::kBuildings[int32_t(t)]; }
+    const char* word_for_store() override { return sim::texts()[608]; }
+    const char* word_for_site() override { return sim::texts()[618]; }
     GameSettings& settings() override { return ref<GameSettings>(kSettings); }
     void announce_medal(MedalKind kind, Restaurant& r) override {
         const uint32_t picture = kind == MedalKind::BestRestaurant ? 0x11 : 0x12;
-        call(0x54a980, {game_at() + 0x304, picture, 0, 4, 1, r.building().value, ref<addr>(0x581128), ref<addr>(0x5824e8)});
+        call(0x54a980, {game_at() + 0x304, picture, 0, 4, 1, r.building().value, phrase(139), phrase(140)});
     }
     void announce_contest_winner(Company& c) override {
         constexpr uint32_t kLongest = 256;
         const StackMemory text(kLongest);
-        std::snprintf(ptr<char>(text.at()), kLongest, ptr<char>(ref<addr>(0x5828b0)), c.name());
-        call(0x48bf90, {game_at(), uint32_t(-1), 3, 1, 2, 0, ref<addr>(0x581744), text.at()});
+        std::snprintf(ptr<char>(text.at()), kLongest, sim::texts()[1684], c.name());
+        call(0x48bf90, {game_at(), uint32_t(-1), 3, 1, 2, 0, phrase(1683), text.at()});
     }
     void refresh(Page page) override {
         constexpr struct { uint32_t window, message; } kPages[] = {{0x264, 0xfffe79ee}, {0x25c, 0xfffe79e9}, {0x25c, 0xfffe79f3}};
@@ -190,6 +191,9 @@ void install_city() {
     bind<&City::swap_style_taste>(0x4dcb70, "swap taste for style", {0x53, 0x8b, 0x5c, 0x24, 0x0c});
     bind<&City::change_fashion>(0x4dcc20, "change fashion", {0x51, 0x53, 0x56, 0x57, 0x33});
     bind<&City::move_guests>(0x4dcd00, "move guests", {0x83, 0xec, 0x08, 0x53, 0x8b});
+    bind<static_cast<void (City::*)(Person&)>(&City::strike_off)>(0x4dd050, "strike off person", {0x56, 0x57, 0x8b, 0xb9, 0xc0});
+    bind<&City::list_visitors>(0x4dd090, "list visitors", {0x51, 0x8b, 0x81, 0xc0, 0x0f});
+    bind<&City::posters_from>(0x4dd130, "distances of posters", {0x6a, 0xff, 0x68, 0x6b, 0x92});
     bind<&City::start_contest>(0x4dce00, "start contest", {0x53, 0x56, 0x57, 0x83, 0xcf});
     bind<&City::finish_contest>(0x4dce70, "finish contest", {0x6a, 0xff, 0x68, 0x4e, 0x92});
     replace(0x4d7090, "save city", {0x83, 0xec, 0x14, 0x53, 0x56}, save, 4);

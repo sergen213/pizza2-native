@@ -105,7 +105,7 @@ struct OriginalPorts final : Ports {
         return window;
     }
     int32_t& has_focus() override { return ref<int32_t>(kHasFocus); }
-    bool merges_only_moves() override { return ref<uint8_t>(0x525e95) == 0x33; }     // changed by src/game/input.cpp
+    bool merges_only_moves() override { return game::merges_only_moves(); }
 
     Mouse& mouse() override { return ref<Mouse>(kMouse); }
     Point& window_click() override { return ref<Point>(kWindowClick); }

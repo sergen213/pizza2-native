@@ -155,8 +155,7 @@ struct Ports final : WindowPorts {
     bool campaign_is_won() override { return ref<int32_t>(0x57c5c0) == 2 && ref<int32_t>(0x57bb40) > 9; }
     void play_ending() override {
         constexpr uint32_t kToMainMenu = 0x15;
-        call(0x4ce9d0, {0, 0x568120});
-        call(0x4ce9d0, {0, 0x568110});
+        for (const char* const film : {"won_s.bik", "credits_s.bik"}) call(0x4ce9d0, {0, at(std::strcpy(&scratch<char>(), film))});
         ref<uint32_t>(0x56386c) = kToMainMenu;
     }
 

@@ -23,7 +23,7 @@ struct Ports final : PlayerPorts {
     void destroy(Object* o) override { thiscall(ref<addr>(o->vtable()), at(o), {1}); }
 
     bool has_missions() override { return ref<uint8_t>(0x57bb3e) == 1; }
-    int32_t announce_mission() override { return int32_t(call(0x54aa10, {news(), 0x21, 1, kNobody, kNobody, 0, ref<addr>(0x580d60), ref<addr>(0x582e4c)})); }
+    int32_t announce_mission() override { return int32_t(call(0x54aa10, {news(), 0x21, 1, kNobody, kNobody, 0, phrase(51), phrase(16)})); }
     double turnover(Company& c, int32_t day) override {
         thiscall(0x4e0920, at(&c), {kNobody, uint32_t(day)});
         double d;
@@ -31,14 +31,13 @@ struct Ports final : PlayerPorts {
         return d;
     }
     void tell_talent(Talent t, int32_t level) override {
-        constexpr struct { addr levels, talent; } kTexts[] = {{0x583044, 0x581694}, {0x583034, 0x582f88}, {0x583004, 0x5828d8}, {0x582ff4, 0x581ef0}, {0x583024, 0x5811f0}, {0x583014, 0x582d7c}};
+        using namespace phrases;
+        constexpr struct { PhraseList levels; int32_t talent; } kTexts[] = {{kEmployeesReached, 767}, {kAttacksReached, 768}, {kMedalsReached, 769}, {kRestaurantsReached, 770}, {kSalesReached, 771}, {kDefencesReached, 772}};
         const auto& [levels, talent] = kTexts[int(t)];
         char* const text = &scratch<char>();
-        std::snprintf(text, 512, "%s \n %s", ptr<char>(ref<addr>(levels + uint32_t(level) * 4)), ptr<char>(ref<addr>(talent)));
-        call(0x54a980, {news(), 0x15, 0, 1, 2, 0, ref<addr>(0x580bc0), at(text)});
+        std::snprintf(text, 512, "%s \n %s", levels[level - 1], texts()[talent]);
+        call(0x54a980, {news(), 0x15, 0, 1, 2, 0, phrase(742), at(text)});
     }
-private:
-    static constexpr addr kTwoLines = 0x5729bc;             // "%s \n %s"
 } g_ports;
 
 template <class T> T& self(const Call& c) { return ref<T>(c.r.ecx); }

@@ -98,7 +98,6 @@ void install_host() {
 }
 void install() {
     install_texts();
-    install_preferences();
     install_city_screen();
     install_random();
     install_clock();

@@ -22,6 +22,8 @@ struct Henchman {
 };
 enum class Trait : int32_t { Success, Strength, Health };               // what training improves, percent
 
+// Of the companies in a game, as the player chooses them; red, green, blue from the lowest byte.
+inline constexpr uint32_t kCompanyColours[] = {0xc8, 0xedff, 0xff0000, 0xa600, 0xcd00cd, 0xe7e700, 0x65ff, 0x7da300};
 struct Company : Object {
     static constexpr uint32_t kBytes = 0x1f0;
     static constexpr double kMostMoney = 999'999'999.0;

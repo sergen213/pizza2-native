@@ -5,7 +5,7 @@
 #include <map>
 #include <thread>
 #include "formats/png.h"
-#include "guest_tables.h"
+#include "mirror/internal.h"
 
 using namespace pc2;
 using namespace pc2::mirror;
@@ -102,7 +102,6 @@ struct Replay : testing::Test {
     static inline std::filesystem::path dir;
     static inline std::atomic<int> ready = 0;
     static void SetUpTestSuite() {
-        if (!map_guest_tables()) return;
         dir = std::filesystem::temp_directory_path() / ("pc2-replay-" + std::to_string(getpid()));
         std::filesystem::create_directories(dir);
         std::string error;
@@ -114,7 +113,6 @@ struct Replay : testing::Test {
         start_replay(o);
     }
     static void TearDownTestSuite() { std::filesystem::remove_all(dir); }
-    void SetUp() override { if (!map_guest_tables()) GTEST_SKIP() << "low addresses are not available"; }
 
     std::vector<uint16_t> screen = std::vector<uint16_t>(W * H, 0); // what the guest shows
     void guest_fill(Box b, uint16_t c) { draw_fill({screen.data(), W, H, W}, b, c); }
@@ -206,7 +204,7 @@ TEST_F(Replay, IsoViewHidesPeopleBehindLaterObjectsAndAppliesLight) {
     b.cmds = {person, wall, again};
     b.color.assign(W * H, 0);
     for (int y = 2; y < 4; ++y) for (int x = 2; x < 8; ++x) b.color[size_t(y * W + x)] = x >= 4 && x < 7 ? kGreen : kRed;
-    b.light.assign(W * H, 0);
+    b.light.assign(W * H, 4);           // dark; with less, the pattern in the light goes below 0, which counts as bright
     std::fill_n(b.light.begin() + 2 * W, W, uint8_t(0xff)); // only row 2 is lit
     const Stats before = recorder_stats();
     submit(std::move(b));

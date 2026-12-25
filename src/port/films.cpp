@@ -90,7 +90,7 @@ void show_frame(Call& c) { // (screen, film)
 }
 
 // ---- the whole screen ------------------------------------------------------------------------------------------
-constexpr addr kMenu = 0x57c5e0, kPlaying = 0x56b40c, kFilmWindow = 0x57df90, kEmptySkin = 0x56b410, kFilmEvent = 0x4ce950, kQuit = 0x57c0d8;
+constexpr addr kMenu = 0x57c5e0, kPlaying = 0x56b40c, kFilmWindow = 0x57df90, kFilmEvent = 0x4ce950, kQuit = 0x57c0d8;
 constexpr addr kSleep = 0x55c08c, kWaitForSingleObject = 0x55c090;      // imports
 struct Screen final : sim::FilmScreenPorts {
     template <class... A> static uint32_t menu(addr method, A... args) { return thiscall(method, ref<addr>(kMenu), {uint32_t(args)...}); }
@@ -103,7 +103,7 @@ struct Screen final : sim::FilmScreenPorts {
         thiscall(0x5374b0, p);
         return p;
     }
-    uint32_t open_window() override { return menu(0x523bb0, 0, 100, kEmptySkin, kFilmEvent); }
+    uint32_t open_window() override { return menu(0x523bb0, 0, 100, text("clipsprite.spr"), kFilmEvent); }
     uint32_t window(uint32_t number) override { return menu(0x528040, number, 0); }
     uint32_t number(uint32_t w) override { return menu(0x5260e0, w); }
     void show(uint32_t number) override { menu(0x523d60, number); }
