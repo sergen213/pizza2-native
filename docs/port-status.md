@@ -44,7 +44,7 @@ Films and sound are native: `binkw32.dll` and the original's sound library are n
 The bytes overstate the window layouts: they are 46 % of the rewritten code, but simple. Without them
 509,516 of 873,355 bytes (58 %) are rewritten. Still original: what the windows do when they are used
 (their handlers) and people. The 196 placeholder texts of the layouts are read
-from the user's program at the import, see [decision 0](architecture-decisions.md).
+from the user's program at the import, with an archive of pictures and the kinds of furniture, see [decision 0](architecture-decisions.md).
 
 Not compared: the clock's message once per real minute, which starts automatic saves, and its exact waiting times. The live test
 `SpeedScalesTheClockExactly` checks the speed of the running clock.
@@ -55,5 +55,7 @@ Not compared: the clock's message once per real minute, which starts automatic s
 
 1. People, players, advertising: under way on a branch.
 2. What the windows do (0x482000 to 0x485FFF, 0x489000 to 0x4D0FFF), about 700 functions.
-3. Data that native code still reads from the program: tables, texts, constants, addresses of classes.
-4. Start without `fastfood2.exe`; then the program loader and the Win32 layer leave the shipped program.
+3. `pizza2-native --without-program` ([how](architecture-decisions.md#the-game-without-fastfood2exe)) already shows the opening, the main menu and the
+   page of a free game. The first function that is missing for a running game ends it with a message. When the
+   branches with the last windows are merged, play in this way and complete what is missing.
+4. Make it the only way; then the program loader, the switch to 32-bit code and the unused parts of the Win32 layer leave the shipped program.

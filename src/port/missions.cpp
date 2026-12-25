@@ -29,7 +29,10 @@ struct Ports final : sim::MissionPorts {
         constexpr uint32_t kMissionWindow = 0x11d7;
         if (ref<addr>(game_at() + 0x268) && ref<uint32_t>(game_at() + 0x278) == kMissionWindow) thiscall(0x482890, game_at());
     }
-    void tell_success(sim::Reward r) override { tell(0x23, 154, 53, sim::phrases::kRewards[int32_t(r) - 1]); }
+    void tell_success(sim::Reward r) override {
+        constexpr int32_t kNoReward = 1286;                 // Missions::check() tells of a success without one; the original then shows this text, which is about houses
+        tell(0x23, 154, 53, r == sim::Reward::None ? sim::texts()[kNoReward] : sim::phrases::kRewards[int32_t(r) - 1]);
+    }
     void tell_failure(sim::Punishment p) override { tell(0x24, 153, 52, sim::phrases::kPenalties[int32_t(p) - 1]); }
     void refresh(News news) override {
         constexpr uint32_t kStatistics = 0x264, kCityMap = 0x25c;      // of the game: open windows
