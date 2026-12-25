@@ -48,7 +48,7 @@ void Slider::create(int32_t new_id, int32_t new_style, int32_t new_x, int32_t ne
     colours[0] = 0x00ffff;
     colours[1] = 0xffffff;
     colours[2] = 0xff0000;
-    bake();
+    ports().bake(*this);                        // by address: src/mirror watches it
     if (colour_start == kNoColour) colour_start = 0;
     const Size middle = track_pictures[1].sprite->picture();
     const Point begin = track_pictures[0].sprite->position();

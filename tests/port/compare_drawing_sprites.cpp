@@ -225,12 +225,14 @@ TEST_F(SpriteCompare, InnerFunctions) {
         const Installed native(install);
         prepare();
         const auto names = all_sprites();
+        // The original makes a table on the heap when it shows a view for the first time; native code has none. So it is there before the comparison.
+        const addr buffer = call(kNew, {sim::Sprite::kBytes});
+        thiscall(0x53c710, buffer, {arg(kWidth * kViewPixelBytes), arg(kHeight), 0, 8, 0});
+        thiscall(0x53c130, buffer, {surface, changed, view_pixels, 0, 0, 0});
         const Comparison c = native.compare([&] {
             uint32_t drawn = 0;
             clip(surface, kPart);
             clip(view, kPart);
-            const addr buffer = call(kNew, {sim::Sprite::kBytes});
-            thiscall(0x53c710, buffer, {arg(kWidth * kViewPixelBytes), arg(kHeight), 0, 8, 0});
             for (size_t i = 0; i < names.size(); i += 13) {
                 const addr s = load(names[i], true);
                 if (ref<uint32_t>(out)) continue;

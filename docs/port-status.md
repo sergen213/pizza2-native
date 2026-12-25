@@ -6,13 +6,14 @@
 | | Functions | Code |
 |---|---|---|
 | Game and engine code in `fastfood2.exe` (below 0x54CB80) | 3,031 | 1,310,251 bytes |
-| Rewritten | 719 | 556,997 bytes (43 %) |
-| Of these, compared with the original by running both | 709 | 556,574 bytes |
-| Not rewritten | 2,312 | 753,254 bytes |
+| Rewritten | 1,471 | 752,972 bytes (57 %) |
+| Of these, compared with the original by running both | 1,460 | 752,332 bytes |
+| Replaced by a library or another design, not rewritten one by one | 162 | 32,872 bytes |
+| Still original | 1,398 | 524,407 bytes |
 
 The counts come from Ghidra's function list. They include small compiler-made functions, and a few functions it missed are absent. The other
 1,172 functions are mostly the C and C++ library and clean-up code of the compiler; they are not rewritten but become unnecessary.
-`binkw32.dll` (films) also still runs and needs a native replacement.
+Films and sound are native: `binkw32.dll` and the original's sound library are no longer used.
 
 ## Rewritten
 
@@ -27,10 +28,15 @@ The counts come from Ghidra's function list. They include small compiler-made fu
 | Maps of the town and the restaurants: cells, node graphs, path finding, rooms, furniture, files; figures, traffic, animations | 154 functions between 0x4E5D60 and 0x4F5CD0, 0x533310 and 0x534E20, 0x54B390 and 0x54B440 | `src/sim/map*`, `animation`, `furniture`, `sprite_library`, `changed_area`, `pointer_list` | `compare_map_*`: about 14,000 pairs of places on seven graphs give the same way; 458 figures walk with the same memory. One function of 36 bytes is only read. Drawing is not ported |
 | Recipes, menus' prices, ingredients, employees, buildings, warehouses, cars, a new town, applicants; archives of files, names, texts, callback timers | 228 functions between 0x401970 and 0x4039D0, 0x4D1B30 and 0x4D6CB0, 0x50FC20 and 0x5146A0 | `src/sim/recipe*`, `employee*`, `building*`, `warehouse*`, `city*`, `timers`, `archive*` | `compare_recipes`, `_employees`, `_buildings`, `_city`, `_system`: 22 tests. Creating the timers (0x4039D0) starts a thread and was only run natively |
 | Restaurants: books, ratings, staff and their work, orders, guests, stock, furnishing, opening hours, days | 197 functions from 0x476B60 to 0x481FFF | `src/sim/restaurant*` and neighbours | `compare_restaurant`, `compare_restaurant_work` on four saved games; 72 hours of people, orders and movement in the whole game leave the same memory |
-
-The bytes overstate the windows: they are a third of the code, but simple. The rules of the game are most of the remaining functions.
-What the windows do when they are used (their handlers) and the window system itself are still original code, and so are the 194
-placeholder texts of the layouts, which are read from the user's program.
+| City: buildings, prices, taste, police, authorities, days | 85 functions between 0x4D7090 and 0x4DCE70 | `src/sim/city*` | `compare_city_life`: 24 tests on three saved games, among them ten played days. Six small functions ran only through their callers |
+| Computer players: decisions, branches, recipes, crimes, furnishing | 118 functions between 0x4F6E70 and 0x501980 | `src/sim/rivals*` | `compare_rivals`: 30 tests. One function is only read |
+| Sound, messages, portraits, films | 107 functions; 162 more of the sound library are replaced by `src/audio`, films by FFmpeg | `src/sim/sound`, `messages`, `portraits`, `film*` | sound output compared sample by sample; the replaced library functions were **not** compared one by one. Not yet heard on a real sound device |
+| Window system: windows, buttons, texts, lists, sliders, mouse and keys | 312 functions between 0x51E9D0 and 0x532B60, and 1 only read | `src/sim/gui_*` | `compare_toolkit`, `compare_toolkit_scripts` |
+| Drawing: sprites, fonts, surfaces, maps | 134 functions, 16 of them as part of their callers | `src/sim/sprite*`, `font*`, `surface*`, `map_drawing` | `compare_drawing_*`: same pixels |
+The bytes overstate the window layouts: they are 58 % of the rewritten code, but simple. Without them
+317,669 of 874,948 bytes (36 %) are rewritten. Still original: what the windows do when they are used
+(their handlers), missions, people, companies, the start of the program and its main loops. The 194 placeholder texts of the layouts are read
+from the user's program.
 
 Not compared: the clock's message once per real minute, which starts automatic saves, and its exact waiting times. The live test
 `SpeedScalesTheClockExactly` checks the speed of the running clock.
@@ -39,14 +45,7 @@ Not compared: the clock's message once per real minute, which starts automatic s
 
 ## Order
 
-Bottom up, so that native code calls native code and fewer crossings remain:
-
-1. Small shared helpers (0x401000 to 0x403FFF), used by almost everything.
-2. Calendar users: hourly and daily work (0x4869xx to 0x488Dxx), companies (0x4DD6B0 to 0x4E4Exx).
-3. Pizzas, recipes, ingredients, staff, guests, buildings.
-4. Path finding and movement (0x5078D0 to 0x509Cxx, 0x533B90 to 0x5341C0).
-5. Computer players (0x4F7xxx).
-6. Saved games as a whole.
-7. User interface, drawing, input, sound, films; then the Win32 layer can go.
-
-The areas after step 1 are estimates from callers and names, to be checked when each step begins.
+1. People, companies, the game object, missions: under way on branches.
+2. What the windows do (0x482000 to 0x485FFF, 0x489000 to 0x4D0FFF), about 700 functions.
+3. Language tables, start of the program, main loops, input, screen.
+4. Start without `fastfood2.exe`; then the program loader and the Win32 layer leave the shipped program.

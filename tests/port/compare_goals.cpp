@@ -304,6 +304,8 @@ TEST_P(GoalsCompare, Maps) {
                 }
             }
             guest::call(0x4f5db0, {0});
+            ref<addr>(0x58072c) = 0;        // as while a new game is being made
+            for (int32_t i = 0; i < maps[0]->cell_count(); i += 101) thiscall(0x4f57a0, to_guest(maps[0]), {uint32_t(i), 3});
             return h.value();
         });
         if (maps.size() > 1) same("flooring", [&] {
