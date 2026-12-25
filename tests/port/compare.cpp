@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <format>
 #include <span>
+#include <sstream>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
@@ -12,13 +13,14 @@
 #include "game/internal.h"
 #include "runtime/internal.h"
 #include "runtime/sync.h"
+#include "sound_recorder.h"
 
 namespace pc2::live {
 namespace fs = std::filesystem;
 namespace {
 constexpr guest::addr kData = 0x563000, kDataEnd = 0x587000, kPage = 0x1000;
 constexpr size_t kKept = 65536, kShown = 24;
-constexpr guest::addr kTimeGetTime = 0x55c294;
+constexpr guest::addr kTimeGetTime = 0x55c294, kSound = 0x57ba0c;
 constexpr uint32_t kFrozenMs = 100'000'000;
 uint32_t frozen_time() { return kFrozenMs; }
 
@@ -28,6 +30,8 @@ struct Shared { // between this process and the copies
     Comparison::Outcome outcome;
     size_t different_bytes, shown, unset_fields;
     char crash[1024];
+    uint32_t sounds[2];                                     // Recorder::hash
+    char sound_text[2][8192];                               // the first ones, by line
     bool hung;                                              // the crash is the end that we made to a copy that hung
     struct { guest::addr at; uint32_t original, native; char where[64]; } list[kKept];
 };
@@ -95,7 +99,13 @@ pid_t start_copy(Shared& s, int which, const std::function<uint32_t()>& run) {
         std::snprintf(g_shared->crash, sizeof g_shared->crash, "%s", report);
         g_shared->state[g_which] = kCrashed;
     });
+    // The sounds are only written down, by native and by original code in the same way.
+    g_record = {};
+    sim::set_sound_ports(g_ports);
+    if (const guest::addr sound = guest::ref<guest::addr>(kSound)) guest::ref<sim::Sound>(sound).device() = original_engine();
     s.result[which] = run();
+    s.sounds[which] = g_record.hash.value();
+    std::snprintf(s.sound_text[which], sizeof s.sound_text[which], "%s", g_record.text.c_str());
     s.state[which] = kFinished;
     for (;;) pause();
 }
@@ -189,7 +199,7 @@ void run_both(Shared& s, const std::function<uint32_t()>& first, const std::func
             }
         }
         if (!readable) s.outcome = Comparison::Outcome::NoStart;
-        else if (s.different_bytes || s.result[0] != s.result[1]) s.outcome = Comparison::Outcome::Different;
+        else if (s.different_bytes || s.result[0] != s.result[1] || s.sounds[0] != s.sounds[1]) s.outcome = Comparison::Outcome::Different;
     }
     for (const pid_t p : {a, b}) { kill(p, SIGKILL); waitpid(p, nullptr, 0); }
 }
@@ -219,12 +229,24 @@ std::ostream& operator<<(std::ostream& out, const Comparison& c) {
     constexpr const char* kNames[] = {"equal", "different", "the original did not finish", "the native function did not finish", "the copies could not be compared"};
     out << kNames[int(c.outcome)] << std::format("; results {:#x} and {:#x}; {} different bytes", c.original_result, c.native_result, c.different_bytes);
     if (!c.crash.empty()) out << "\n  " << c.crash;
+    if (!c.sounds.empty()) out << "\n  sounds: " << c.sounds;
     for (const Difference& d : std::span(c.differences).first(std::min(kShown, c.differences.size()))) out << std::format("\n  {:#010x}: original {:#010x} native {:#010x}  {}", d.at, d.original, d.native, d.where);
     return out;
 }
 
+namespace {
+std::string first_difference(const char* original, const char* native) {
+    std::istringstream a(original), b(native);
+    for (std::string x, y;;) {
+        const bool more_a = bool(std::getline(a, x)), more_b = bool(std::getline(b, y));
+        if (!more_a && !more_b) return "behind the first ones";
+        if (more_a != more_b || x != y) return std::format("original '{}', native '{}'", more_a ? x : "nothing", more_b ? y : "nothing");
+    }
+}
+} // namespace
 Comparison compare(const std::function<uint32_t()>& original, const std::function<uint32_t()>& native, const CompareOptions& o) {
     Comparison c;
+    original_engine();                                      // both copies need it at the same place
     auto* const s = static_cast<Shared*>(mmap(nullptr, sizeof(Shared), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0));
     // Another thread may hold a lock at the moment of the fork; the copies then wait for ever. Try again.
     for (int attempt = 0; attempt < 6; ++attempt) {
@@ -240,6 +262,7 @@ Comparison compare(const std::function<uint32_t()>& original, const std::functio
     }
     c.original_result = s->result[0]; c.native_result = s->result[1]; c.different_bytes = s->different_bytes; c.unset_fields = s->unset_fields;
     c.crash = s->crash;
+    if (s->sounds[0] != s->sounds[1]) c.sounds = first_difference(s->sound_text[0], s->sound_text[1]);
     for (size_t i = 0; i < s->shown; ++i) c.differences.push_back({s->list[i].at, s->list[i].original, s->list[i].native, s->list[i].where});
     munmap(s, sizeof *s);
     return c;

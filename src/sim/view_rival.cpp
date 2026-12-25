@@ -11,6 +11,7 @@
 #include "sim/game_queries.h"
 #include "sim/gui_menu.h"
 #include "sim/list.h"
+#include "sim/map_picture.h"
 #include "sim/menu_windows.h"
 #include "sim/messages.h"
 #include "sim/new_list.h"
@@ -757,10 +758,7 @@ void on_rival_screen_event(gui::Window& w, int32_t id, gui::Note note, uint32_t 
         }
         break;
     case gui::Note::GraphicLeftPress: {
-        if (id == kPicture) {
-            object_window_ports().on_right_click(w, id, note, value);
-            break;
-        }
+        if (id == kPicture) break;
         if (g.placed_type() != -1) return;
         const Point& at = *from_address<Point>(value);
         const Hit& hit = *object_windows().rival_restaurant->pick(at.x, at.y);
@@ -772,7 +770,7 @@ void on_rival_screen_event(gui::Window& w, int32_t id, gui::Note note, uint32_t 
     case gui::Note::GraphicLeftRelease:
     case gui::Note::GraphicMove:
     case gui::Note::GraphicRightPress:
-    case gui::Note::GraphicRightRelease: object_window_ports().on_right_click(w, id, note, value); break;
+    case gui::Note::GraphicRightRelease: drag_map(g, id, note, *gui::pointer<MouseMove>(value)); break;
     case gui::Note::WindowHide:
         g.messages().hide(false);
         close_tutorial(g);

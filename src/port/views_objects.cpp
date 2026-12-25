@@ -39,7 +39,6 @@ struct Ports final : ObjectWindowPorts {
     SpriteLibrary& pictures() override { return ref<SpriteLibrary>(ref<addr>(kSpriteLibrary)); }
 
     void show_annoyances(gui::Window& w) override { call(0x4b5ac0, {at(&w)}); }
-    void on_right_click(gui::Window& w, int32_t id, gui::Note note, uint32_t value) override { thiscall(0x4894d0, game_at(), {at(&w), uint32_t(id), uint32_t(note), value}); }
     void on_employee_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) override { call(0x4936a0, {at(&w), uint32_t(id), uint32_t(note), value}); }
     void show_room(Restaurant& r) override { thiscall(0x488de0, game_at(), {at(&r)}); }
     void show_use_of_capacity(gui::Window& w, int32_t canvas, gui::Font& f, Restaurant& r, const int32_t* lines) override { call(0x4919f0, {at(&w), uint32_t(canvas), at(&f), at(&r), at(lines)}); }

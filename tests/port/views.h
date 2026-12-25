@@ -77,6 +77,9 @@ protected:
             };
             constexpr InnerFunction kPicture{0x531850, 0x10, 6}, kSetPicture{0x531910, 8, 7}, kAddSprite{0x5317b0, 0x14, 7}; // leave parts of what they make as they were
             o.ignore.insert(o.ignore.end(), {{0x568388, 4}, {0x57c694, 8}, {0x57c640, 8}});   // variables of functions; the native ones have their own
+            // The map: the original counts how long its pictures take, and never tells anybody. What native code knows about a drag, and the time while
+            // it moves the figures, is in variables of its own; MapPicture in compare_views.cpp sees in the pictures whether they are right.
+            o.ignore.insert(o.ignore.end(), {{0x57c634, 1}, {0x57c654, 4}, {0x57c678, 4}, {0x57c620, 20}, {0x57c648, 12}, {0x57c690, 4}, {0x580a40, 8}, {0x580a5c, 4}});
             o.unset = {kPicture, kSetPicture, kAddSprite};
             o.ignore.emplace_back(0x57c6fc, 4);                     // a number that the original only keeps to sort the menu of a restaurant
             // Native code reads pictures in other portions, so it takes the locks of the archives and of their files another number of times.
