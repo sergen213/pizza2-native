@@ -31,10 +31,11 @@ addr game_at() { return ref<addr>(kGame); }
 // A text for original code, which cannot reach the native stack.
 class Text {
 public:
-    explicit Text(const char* s) : memory_(uint32_t(std::strlen(s)) + 1) { std::strcpy(ptr<char>(memory_.at()), s); }
-    addr at() const { return memory_.at(); }
+    explicit Text(const char* s) : memory_(uint32_t(std::strlen(s)) + 1), at_(memory_.at()) { std::strcpy(ptr<char>(at_), s); }
+    addr at() const { return at_; }
 private:
-    StackMemory memory_;
+    StackMemory memory_;                                    // where it is is only known until the next one is made
+    const addr at_;
 };
 
 // A stream of the original's library that reads a file.
@@ -43,7 +44,7 @@ public:
     void open(const char* path) {
         constexpr uint32_t kBytes = 0x5c, kReadBinary = 0xa1;
         const Text name(path);
-        stream_ = thiscall(0x54cc99, call(0x54e221, {kBytes}), {name.at(), kReadBinary, ref<uint32_t>(ref<addr>(0x55cc38)), 1});
+        stream_ = thiscall(0x54cc99, call(0x54e221, {kBytes}), {name.at(), kReadBinary, ref<uint32_t>(0x55cc38), 1});
     }
     void close() {
         const addr ios = ios_at();
@@ -55,7 +56,7 @@ public:
         const StackMemory unused(bytes);
         thiscall(0x54cbc1, stream_, {unused.at(), bytes});
     }
-    bool load(Game& g, const char*& error) override { return thiscall(0x488110, at(&g), {stream_, at(&error)}) != 0; }
+    bool load(Game& g, sim::Ptr<const char>& error) override { return thiscall(0x488110, at(&g), {stream_, at(&error)}) != 0; }
 private:
     addr ios_at() const { return stream_ + ref<uint32_t>(ref<addr>(stream_) + 4); }
     addr stream_ = 0;
@@ -127,7 +128,7 @@ struct Ports final : TownViewPorts {
     }
     // Saved games
     bool load_game(const char* path) override { return call(0x4a0b80, {Text(path).at()}) != 0; }
-    const char*& load_error() override { return ref<const char*>(0x57cdac); }
+    sim::Ptr<const char>& load_error() override { return ref<sim::Ptr<const char>>(0x57cdac); }
     std::vector<std::string> saved_games(const char* pattern) override {
         constexpr addr kFindFirst = 0x55c070, kFindNext = 0x55c06c, kFindClose = 0x55c0b0; // imports
         constexpr uint32_t kFound = 0x140, kName = 0x2c, kNone = 0xffffffff; // WIN32_FIND_DATA

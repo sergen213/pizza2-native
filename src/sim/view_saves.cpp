@@ -36,7 +36,7 @@ void open_list(gui::Window& w, SaveListState& s, const Elements& at, bool with_n
     list_saved_games(*s.games, with_new);
     s.first = 0;
     if (with_new) {                                         // this page is filled again after every change
-        for (int32_t row = kRows - 1; row >= 0; --row) {
+        for (int32_t row = kRows - 1; row > 0; --row) {     // the first line is always there
             w.show(at.buttons + row, true);
             w.show(at.texts + row, true);
             w.set_feels_mouse(at.texts + row, 0);
@@ -177,7 +177,7 @@ void on_load_game_event(gui::Window& w, int32_t id, gui::Note note, uint32_t val
             const ListEntry& e = entry(s, s.chosen);
             if (!e.third) break;
             if (!town_view_ports().load_game(e.third.get())) {
-                show_message(g, kLoadFailed, texts()[223], town_view_ports().load_error(), nullptr);
+                show_message(g, kLoadFailed, texts()[223], town_view_ports().load_error().get(), nullptr);
                 break;
             }
             tell_main_window(g, kRestaurantsChanged, 1);

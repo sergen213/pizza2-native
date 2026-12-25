@@ -83,7 +83,7 @@ public:
     virtual void at_end(gui::Window&, Page) = 0;                                    // what the page has to clean up
     // Saved games
     virtual bool load_game(const char* path) = 0;                                   // through everybody who watches it
-    virtual const char*& load_error() = 0;
+    virtual Ptr<const char>& load_error() = 0;
     virtual std::vector<std::string> saved_games(const char* pattern) = 0;          // names without directory, in the order of the system
     virtual bool read_head(const char* path, SaveHead&) = 0;                        // false: there is no such file
     virtual bool file_exists(const char* path) = 0;
@@ -93,7 +93,7 @@ public:
     public:
         virtual bool good() = 0;
         virtual void skip(uint32_t bytes) = 0;
-        virtual bool load(Game&, const char*& error) = 0;
+        virtual bool load(Game&, Ptr<const char>& error) = 0;
     protected:
         ~Loading() = default;
     };

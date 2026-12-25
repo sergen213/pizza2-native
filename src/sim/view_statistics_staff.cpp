@@ -278,7 +278,7 @@ void fill_staff_statistics(gui::Window& w) {
     char price[32];
     std::snprintf(price, sizeof price, texts()[kPrice], treatment_price(g).applied_to(kTreatmentPrice));
     w.set_button_text(kCureButton, price);
-    std::snprintf(price, sizeof price, "%d $", kBonus);
+    std::snprintf(price, sizeof price, "+%d $", kBonus);
     w.set_button_text(kBonusButton, price);
     for (int32_t id = kFirstSlider; id < kSlidersEnd; ++id) w.follow_slider(id, true);
     if (Restaurant* const shown = g.shown_restaurant().get()) s.restaurant = shown->number();

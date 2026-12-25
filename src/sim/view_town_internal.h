@@ -24,7 +24,7 @@
 namespace pc2::sim {
 constexpr Colour kGood = 0x00a000, kBad = 0x0000ff, kPlain = 0;
 constexpr Colour warning_if(bool warns) { return warns ? kBad : kPlain; }
-constexpr int32_t kNoData = 296, kBlank = 16, kNothing = 61, kMinutes = 60, kNoMoney = 32, kAttention = 22; // phrases
+constexpr int32_t kNoData = 296, kBlank = 16, kNothing = 61, kMinutes = 4, kNoMoney = 32, kAttention = 22; // phrases
 constexpr int32_t kSliderStep = 100;                        // of a scroll bar, for one line
 
 inline Company& own_company(Game& g) { return *g.company(g.own_company()); }
