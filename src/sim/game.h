@@ -111,7 +111,6 @@ struct Game : Object {
     Timers& timers() { return field<Timers>(0x2d1c); }
     int32_t& steps_timer() { return field<int32_t>(0x2d8c); }                   // number of the timer that moves the figures
     int32_t& drawing_timer() { return field<int32_t>(0x2da4); }
-    uint8_t& goes_on() { return field<uint8_t>(0x2d94); }                       // the main loop ends without it
     enum class Drag : int32_t { None = 0, Map = 1, Glide = 2, SmallMap = 3 };
     Drag& drag() { return field<Drag>(0x2d98); }                                // what the mouse is moving
     Ptr<NumberDisplay>& money_display() { return field<Ptr<NumberDisplay>>(0x2d9c); }
