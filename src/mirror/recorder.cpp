@@ -703,7 +703,7 @@ Site g_sites[kCount] = {
 
 bool install(const Options& o, std::string& error) {
     for (const Site& s : g_sites)
-        if (std::memcmp(ptr(s.at), s.bytes, s.length) != 0) { error = std::format("unexpected code at {:#x} ({})", s.at, s.name); return false; }
+        if (const uint32_t jump = guest::is_hooked(s.at) ? 5 : 0; std::memcmp(ptr(s.at + jump), s.bytes + jump, s.length - jump) != 0) { error = std::format("unexpected code at {:#x} ({})", s.at, s.name); return false; }
     if (!start_replay(o)) { error = "the replay thread did not start"; return false; }
     // Cycle counter rate, for the cost figures only.
     const auto t0 = std::chrono::steady_clock::now();
