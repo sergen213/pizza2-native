@@ -14,12 +14,14 @@
 #include "port/program_content.h"
 #include "port/startup.h"
 #include "runtime/guest.h"
+#include "runtime/heap_check.h"
 #include "win32/host.h"
 #include <algorithm>
 #include <array>
 #include <cstdio>
 #include <iostream>
 #include <sstream>
+#include <sys/syscall.h>
 #include <thread>
 #include <unistd.h>
 #ifdef PC2_ORIGINAL_PROGRAM
@@ -91,14 +93,18 @@ bool start(const std::filesystem::path& game_dir, const std::filesystem::path& s
     return port::start(app::kStackBytes, error);
 #endif
 }
+// Looks at the game while it runs, so an object can go away in the meantime: that is no error of the game.
 bool readable(uint32_t a, uint32_t words) { // a probe that cannot fault: the kernel copies
     int p[2];
     if (pipe(p)) return false;
     bool ok = true;
-    for (uint32_t i = 0; ok && i < words; i += 1024) ok = ::write(p[1], guest::ptr(a + i * 4), std::min(words - i, 1024u) * 4) > 0 && [&] { char b[4096]; return ::read(p[0], b, sizeof b) > 0; }();
+    for (uint32_t i = 0; ok && i < words; i += 1024) ok = syscall(SYS_write, p[1], guest::ptr(a + i * 4), size_t(std::min(words - i, 1024u) * 4)) > 0 && [&] { char b[4096]; return ::read(p[0], b, sizeof b) > 0; }();
     close(p[0]); close(p[1]);
     return ok;
 }
+struct __attribute__((packed)) Word { uint32_t value; };                // at any address
+PC2_UNCHECKED uint32_t look(uint32_t a) { return guest::ptr<const volatile Word>(a)->value; }
+PC2_UNCHECKED void change(uint32_t a, uint32_t v) { guest::ptr<volatile Word>(a)->value = v; }
 void nap(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 } // namespace
 
@@ -126,8 +132,8 @@ int main(int argc, char** argv) {
         else if (op == "peek") {
             uint32_t at = 0, n = 1; s >> std::hex >> at >> std::dec >> n;
             if (!readable(at, n)) reply = "fault";
-            else { reply.clear(); for (uint32_t i = 0; i < n; ++i) reply += std::format("{:x} ", guest::ref<uint32_t>(at + i * 4)); }
-        } else if (op == "poke") { uint32_t at = 0, v = 0; s >> std::hex >> at >> v; if (readable(at, 1)) guest::ref<uint32_t>(at) = v; else reply = "fault"; }
+            else { reply.clear(); for (uint32_t i = 0; i < n; ++i) reply += std::format("{:x} ", look(at + i * 4)); }
+        } else if (op == "poke") { uint32_t at = 0, v = 0; s >> std::hex >> at >> v; if (readable(at, 1)) change(at, v); else reply = "fault"; }
         else if (op == "fill" || op == "count") { // address, bytes, value: marks a buffer, counts what is still marked
             uint32_t at = 0, n = 0, v = 0; s >> std::hex >> at >> std::dec >> n >> std::hex >> v;
             if (!readable(at, n / 4)) reply = "fault";

@@ -1,11 +1,22 @@
 // The whole game without fastfood2.exe: the program is not in the installation, only what the installer kept of it.
-#include "live_game.h"
+#include "user.h"
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <atomic>
 #include <unistd.h>
 #include <vector>
 #include "game/save_format.h"
 #include "installer/installer.h"
+#include "sim/city.h"
+#include "sim/clock.h"
+#include "sim/game.h"
+#include "sim/game_start.h"
+#include "sim/gui_menu.h"
+#include "sim/lock.h"
+#include "sim/map.h"
+#include "sim/placing.h"
+#include "sim/program.h"
+#include "sim/restaurant.h"
 
 using namespace pc2;
 using namespace pc2::live;
@@ -66,8 +77,102 @@ protected:
         EXPECT_EQ(code, 0u) << guest::missing_function();
     }
 };
+sim::Map& town() { return *running_game()->played_city().map(); }
+void change_view(int32_t view) { guest::thiscall(0x4850a0, sim::address_of(running_game()), {uint32_t(view), 0}); }
+bool shows(int32_t view) {
+    return User::wait([&] { sim::Game* const g = running_game(); return g->view() == view && !g->next_view(); }, 500);
+}
 } // namespace
 
+// Found by long_play: the view was beside the map afterwards, and the picture of the town crashed.
+TEST_F(WithoutProgram, LeavingTheTownBeforeItsNewHeightIsShown) {
+    constexpr int32_t kFar = 2, kNear = 0;
+    MainThread::install();
+    for (const int32_t other : {sim::Game::PizzaView, sim::Game::RestaurantView, sim::Game::StatisticsView}) {
+        if (other == sim::Game::RestaurantView && !MainThread::get([] { return running_game()->company(1)->restaurants().count; })) continue;
+        SCOPED_TRACE(other);
+        MainThread::run([] { guest::thiscall(0x485a80, sim::address_of(running_game()), {uint32_t(kNear)}); });
+        game::set_redraw_period(16);
+        game->pause(1000);                                      // some pictures
+        game::set_redraw_period(1000);                          // so none comes between the two
+        game->pause(100);
+        MainThread::run([&] {
+            sim::Game& g = *running_game();
+            constexpr uint32_t kCorner = 100'000;
+            guest::thiscall(0x48b8a0, sim::address_of(&g), {sim::address_of(&town()), kCorner, kCorner});
+            guest::thiscall(0x485a80, sim::address_of(&g), {uint32_t(kFar)});
+            if (other == sim::Game::RestaurantView) g.shown_restaurant() = g.company(1)->restaurants().at<Restaurant>(0);
+            change_view(other);
+        });
+        ASSERT_TRUE(shows(other));
+        MainThread::run([] { change_view(sim::Game::CityView); });
+        ASSERT_TRUE(shows(sim::Game::CityView));
+        game->pause(1500);
+        ASSERT_FALSE(guest::has_exited());
+        MainThread::run([] {
+            sim::Map& m = town();
+            EXPECT_LE(m.view_x(), m.view_max_x());
+            EXPECT_LE(m.view_y(), m.view_max_y() + m.view_margin_bottom());
+        });
+    }
+    quit();
+}
+// Found by long_play: a picture of the room from the height of the town crashed.
+TEST_F(WithoutProgram, EnteringRestaurantsFromAbove) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    constexpr uint32_t kFar = 2;
+    MainThread::install();
+    game::set_redraw_period(1);                                 // so that one comes in the worst moment
+    User user(1);
+    for (int i = 0; i < 100 && !guest::has_exited(); ++i) {
+        MainThread::run([] { guest::thiscall(0x485a80, sim::address_of(running_game()), {kFar}); });
+        game->pause(30);
+        const auto [company, restaurant] = MainThread::get([&] {
+            std::vector<std::pair<int32_t, int32_t>> all;
+            for (int32_t c = 0; c < sim::kCompanies; ++c) if (Company* const owner = running_game()->company(c).get()) for (int32_t r = 0; r < owner->restaurants().count; ++r) all.emplace_back(c, r);
+            return all[size_t(i) % std::min(all.size(), size_t(3))];
+        });
+        ASSERT_TRUE(user.enter(company, restaurant));
+        MainThread::run([] {                                    // the user looks into the last corner, where the view is also next time
+            constexpr uint32_t kCorner = 100'000;
+            guest::thiscall(0x48b8a0, sim::address_of(running_game()), {sim::address_of(running_game()->shown_map().get()), kCorner, kCorner});
+        });
+        game->pause(20);
+        ASSERT_TRUE(user.go(sim::Game::CityView));
+    }
+    ASSERT_FALSE(guest::has_exited());
+    quit();
+}
+// Found by long_play: the page about him was filled with the plan of a restaurant that the user does not have.
+TEST_F(WithoutProgram, DismissingSomebodyAfterAVisitToARival) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    MainThread::install();
+    User user(1);
+    enum { kDismiss = 1151 };
+    Restaurant* const own = MainThread::get([] { return running_game()->company(0)->restaurants().at<Restaurant>(0); });
+    const auto workers = [&] { return MainThread::get([&] { return own->staff().count; }); };
+    const int before = workers();
+    ASSERT_GT(before, 0);
+    MainThread::run([&] {
+        sim::Game& g = *running_game();
+        Restaurant* const rival = g.company(1)->restaurants().at<Restaurant>(0);
+        ASSERT_TRUE(rival);
+        while (g.company(0)->restaurants().find(rival->number())) ++rival->number();     // one that the user has no restaurant for
+        g.shown_restaurant() = rival;
+        Person& p = *own->staff().at<sim::Shift>(0)->employee->person();
+        g.shown_person() = nullptr;
+        guest::thiscall(0x483fd0, sim::address_of(&g), {0, sim::address_of(&p), 0, 1});  // a click on him in the street
+    });
+    ASSERT_TRUE(user.press_in_page(kDismiss));
+    user.answer(true);
+    ASSERT_FALSE(guest::has_exited());
+    EXPECT_EQ(workers(), before - 1);
+    quit();
+}
 TEST_F(WithoutProgram, ANewGameUntilTheNextDay) {
     constexpr int kStepsOfADay = 288;
     play(kStepsOfADay + 3);
@@ -88,6 +193,52 @@ TEST_F(WithoutProgram, EverySavedGame) {
         ASSERT_NO_FATAL_FAILURE(save());
         ASSERT_FALSE(guest::has_exited()) << guest::missing_function();
     }
+    quit();
+}
+
+// The clock can end an hour when the old game is already deleted and the new one not yet complete.
+TEST_F(WithoutProgram, HoursThatEndDuringLoadingDoNotCount) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    uint32_t hours[2];
+    for (const bool end : {false, true}) {
+        if (end) game->host.on_picture = [] {
+            const sim::ProgramState& p = sim::program();
+            if (p.menu->modal && p.menu->modal == p.loading_window) p.menu->tell_game(sim::gui::Note(sim::GameNote::HourPassed), 0);
+        };
+        ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "one-restaurant.piz"));
+        hours[end] = sim::game().clock().total_hours;
+    }
+    EXPECT_LE(hours[1] - hours[0], 1u);                         // the last one may come when everything is complete
+    ASSERT_FALSE(guest::has_exited()) << guest::missing_function();
+    quit();
+}
+// Where the original crashes, because two threads are at work or the mouse moves while a view is closed.
+TEST_F(WithoutProgram, NothingWhereSomethingIsExpected) {
+    static std::atomic<int> state{0};
+    game->host.on_picture = [] {
+        if (!guest::current_thread_id() || state.exchange(1)) return;
+        sim::Game& g = sim::game();
+        {
+            const sim::Locked figures(g.figures_lock());
+            const auto map = g.shown_map();
+            const int32_t type = std::exchange(g.placed_type(), 0);
+            g.shown_map() = nullptr;
+            EXPECT_FALSE(sim::can_stand(g, {100, 100, false}, true));
+            g.shown_map() = map;
+            g.placed_type() = type;
+        }
+        int32_t column = -1, row = -1;
+        sim::Map& m = *g.played_city().map();
+        m.right_corner({200'000, 200'000, 200'100, 200'100}, column, row);      // of a view that lies beside the map
+        EXPECT_TRUE(m.cell(column, row));
+        constexpr uint32_t kNoFunction = 0x401001, kClosedWindow = 0x10;
+        sim::program().menu->post(kNoFunction, kClosedWindow, 1, sim::gui::Note::Button, 0);
+        state = 2;
+    };
+    ASSERT_TRUE(game->wait([] { return state == 2; }, 10'000));
+    game->pause(500);
+    ASSERT_FALSE(guest::has_exited()) << guest::missing_function();
     quit();
 }
 

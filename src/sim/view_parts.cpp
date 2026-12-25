@@ -20,12 +20,14 @@ WindowPorts& window_ports() { return *g_ports; }
 
 void show_time(Game& g, gui::Window* w) {
     constexpr int32_t kTime = 1040, kQuarter = 8001;
-    if (!w && !(w = g.main_window().get())) return;
+    if (!w && !g.main_window()) return;
     char time[32], quarter[32];
     if (g.paused()) std::snprintf(time, sizeof time, "%s", texts()[15]);
     else std::snprintf(time, sizeof time, "%02d:%02d", g.clock().hour, g.clock().shown_step * 5);
     std::snprintf(quarter, sizeof quarter, "%d.%s %02d", g.clock().shown_quarter + 1, texts()[289], g.clock().year % 100);
     const Locked queue(*window_ports().menu().lock);
+    // The thread of the clock comes here, too. The original takes the window before it has the lock; until then the page can be closed.
+    if (!w && !(w = g.main_window().get())) return;
     if (w->find(kTime)) w->set_text(kTime, time);
     if (w->find(kQuarter)) w->set_text(kQuarter, quarter);
 }

@@ -1,5 +1,6 @@
 // Native functions behind numbers, threads, memory and waiting.
 #include "runtime/guest.h"
+#include "runtime/heap_check.h"
 #include "runtime/internal.h"
 #include "runtime/sync.h"
 #include <chrono>
@@ -73,8 +74,27 @@ TEST(Runtime, HeapReusesAndPreserves) {
     b = realloc(b, 3000000); EXPECT_EQ(ref<uint8_t>(b + 99), 7); EXPECT_EQ(ref<uint8_t>(b + 100), 0);
     free(b);
     for (addr a : all) free(a);
-    const addr again = alloc(5000); EXPECT_EQ(again, all[6]); EXPECT_EQ(ref<uint8_t>(again + 4999), 0);
+    const addr again = alloc(5000); EXPECT_EQ(ref<uint8_t>(again + 4999), 0);
+    if constexpr (!heap_check::kOn) { EXPECT_EQ(again, all[6]); }    // the checked heap waits before it uses memory again
 }
+#ifdef PC2_CHECKED_HEAP
+TEST(Runtime, CheckedHeapClosesWhatBelongsToNoBlock) {
+    init_memory();
+    for (uint32_t n : {1u, 13u, 100u, 5000u, 1048570u, 3000000u}) {
+        const addr a = alloc(n);
+        EXPECT_FALSE(__asan_region_is_poisoned(ptr(a), n)) << n;
+        EXPECT_TRUE(__asan_address_is_poisoned(ptr(a + n))) << n;
+        EXPECT_TRUE(__asan_address_is_poisoned(ptr(a - 1))) << n;
+        free(a);
+        EXPECT_TRUE(__asan_address_is_poisoned(ptr(a))) << n;
+        EXPECT_TRUE(__asan_address_is_poisoned(ptr(a + n - 1))) << n;
+    }
+    const addr pages = alloc_pages(0x10000);
+    EXPECT_FALSE(__asan_region_is_poisoned(ptr(pages), 0x10000));
+    free_pages(pages, 0x10000);
+    EXPECT_TRUE(__asan_address_is_poisoned(ptr(pages)));
+}
+#endif
 TEST(Runtime, WaitMultipleAndAutoReset) {
     const uint32_t a = handles().add(new EventObject(false, false)), b = handles().add(new EventObject(true, true));
     const uint32_t hs[] = {a, b};

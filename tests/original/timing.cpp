@@ -28,6 +28,8 @@ uint32_t timeGetTime() {
 }
 // Millisecond waits would round 12.5 ms up to 13 and cost computer players 5 % of their turns at 8x.
 void game_sleep(uint32_t ms) {
+    static const uint32_t never = handles().add(new EventObject(true, false));
+    if (game::time_jumps()) { game::wait_game_time(never, ms); return; }
     const int64_t end = game::game_time_ns() + int64_t(ms) * 1'000'000;
     for (int64_t left; (left = end - game::game_time_ns()) > 0 && !has_exited();)
         std::this_thread::sleep_for(std::chrono::nanoseconds(std::min(int64_t(double(left) / game::speed()) + 1, int64_t(50'000'000))));
@@ -50,7 +52,7 @@ void Sleep(uint32_t ms) {
     switch (caller_address()) {
     case 0x4f7136: game_sleep(ms); return;
     case 0x406e52: case 0x498869: case 0x49ee6b: case 0x526ca3: game::wait_for_input(ms); return; // modal dialogs, one event per pass
-    default: call(g_sleep, {ms});
+    default: call(g_sleep, {game::time_jumps() ? std::min(ms, 1u) : ms});     // somebody looks again and again whether another thread is ready
     }
 }
 uint32_t DispatchMessageA(uint32_t message) {

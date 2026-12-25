@@ -21,7 +21,7 @@ ctest --preset linux-release --output-on-failure
 | Preset | Use |
 |---|---|
 | `linux-release`, `linux-debug`, `linux-relwithdebinfo` | ordinary builds |
-| `linux-asan`, `linux-ubsan` | sanitizers; all quick tests pass under them |
+| `linux-asan` | AddressSanitizer and UndefinedBehaviorSanitizer, with a heap of the game that they can check; all quick tests pass. For the whole game see [testing.md](testing.md#sanitizers) |
 | `linux-tsan` | finds races. Not usable for everything: tests that run the original program crash (`tests/original`, `tests/port`), and the launcher's tests report races inside the system's Qt, which is not built for it |
 | `linux-profile` | optimised, with frame pointers for `perf` |
 

@@ -72,9 +72,9 @@ struct MenuSystem {
         Ptr<const char> cancel, ok;
     } box;
     InputMessage input[kQueue];
-    int32_t input_first, input_end;
+    Shared<int32_t> input_first, input_end;             // the thread of the window writes the end, the game the beginning
     Event events[kQueue];
-    int32_t event_first, event_end;
+    Shared<int32_t> event_first, event_end;             // every thread may write the end, under queue_lock
     Ptr<FontEntry> fonts;
     Ptr<Window> hover_window;                               // the one of hover_element
     int32_t reserved_82cc;
@@ -134,6 +134,7 @@ struct MenuSystem {
     uint32_t open(const char* image_file, uint32_t handler);
     Window* find(int32_t number, int32_t* position = nullptr) const;
     void close(Window*);
+    bool has(const Window*) const;                          // compares only the address, so the window may be deleted
     void show(int32_t number);
     void hide(int32_t number);
     void put_to_back(int32_t number);

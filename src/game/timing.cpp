@@ -5,8 +5,10 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <memory>
 #include <mutex>
+#include <set>
 #include "core/log.h"
 #include "game/internal.h"
 #include "runtime/sync.h"
@@ -30,10 +32,50 @@ bool input_pending() {
     const addr menu = ref<addr>(kMenu);
     return menu && ref<uint32_t>(menu + 0x32b4) != ref<uint32_t>(menu + 0x32b8);
 }
+
+// ---- as fast as the computer can: for tests ----------------------------------------------------------------
+// Time stands still while a thread that lives by it works. When all of them wait, it jumps to the end of the shortest wait. So nobody
+// has less time for his work than in the real game, however fast it is.
+std::atomic<bool> g_jumps{false};
+std::condition_variable g_jumped;                       // these belong to g_clock_mutex
+std::multiset<int64_t> g_waits;                         // when they end
+int g_waiters = 0;                                      // threads that live by game time
+std::chrono::steady_clock::time_point g_last_jump;
+struct Waiter {
+    Waiter() { std::lock_guard l(g_clock_mutex); ++g_waiters; }
+    ~Waiter() { { std::lock_guard l(g_clock_mutex); --g_waiters; } g_jumped.notify_all(); }
+};
+// kWaitTimeout: the time has come, or it does not jump any more.
+uint32_t wait_for_jump(std::span<const uint32_t> handles, int64_t end) {
+    using namespace std::chrono_literals;
+    constexpr auto kPatience = 50ms;                    // somebody waits for something else, the clock during a pause for example
+    static thread_local const Waiter waiter;
+    std::unique_lock l(g_clock_mutex);
+    const auto mine = g_waits.insert(end);
+    uint32_t result = kWaitTimeout;
+    while (g_jumps && g_base < end && !has_exited()) {
+        if (!handles.empty()) {
+            l.unlock();
+            result = wait_objects(handles, false, 0);
+            l.lock();
+            if (result != kWaitTimeout || g_base >= end) break;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (int64_t(g_waits.size()) < g_waiters && now - g_last_jump < kPatience) { g_jumped.wait_for(l, 5ms); continue; }
+        if (*g_waits.begin() <= g_base) { g_jumped.wait_for(l, 5ms); continue; }       // that thread has not begun yet
+        g_base = *g_waits.begin();
+        g_last_jump = now;
+        g_jumped.notify_all();
+    }
+    g_waits.erase(mine);
+    return result;
+}
+
 // Waits ms of game time. Short slices let a speed change act at once.
 uint32_t game_wait(std::span<const uint32_t> handles, uint32_t ms) {
     const int64_t end = game_time_ns() + int64_t(ms) * 1'000'000;
     for (;;) {
+        if (g_jumps) if (const uint32_t r = wait_for_jump(handles, end); r != kWaitTimeout || has_exited()) return r;
         const int64_t left = end - game_time_ns();
         const uint32_t slice = left <= 0 ? 0 : uint32_t(std::clamp(std::ceil(double(left) / speed() / 1e6), 1.0, 50.0));
         const uint32_t r = wait_objects(handles, false, slice);
@@ -88,7 +130,16 @@ void menu_callback(Call& c) {
 }
 } // namespace
 
-int64_t game_time_ns() { std::lock_guard l(g_clock_mutex); return g_base + int64_t(double(real_ns() - g_since) * g_speed); }
+int64_t game_time_ns() { std::lock_guard l(g_clock_mutex); return g_jumps ? g_base : g_base + int64_t(double(real_ns() - g_since) * g_speed); }
+void let_time_jump(bool on) {
+    std::lock_guard l(g_clock_mutex);
+    if (on == g_jumps) return;
+    const int64_t now = real_ns();
+    if (on) g_base += int64_t(double(now - g_since) * g_speed);
+    g_since = now;
+    g_jumps = on;
+}
+bool time_jumps() { return g_jumps; }
 void stop_game_time(int64_t ns) {
     std::construct_at(&g_clock_mutex);          // a thread that is not in this copy of the process may have held it
     g_base = ns;

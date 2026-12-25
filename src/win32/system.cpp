@@ -8,6 +8,9 @@
 #include <mutex>
 #include <sys/syscall.h>
 #include <unistd.h>
+#ifdef __SANITIZE_THREAD__
+#include <sanitizer/tsan_interface.h>
+#endif
 
 namespace pc2::win32 {
 Options g_options;
@@ -44,23 +47,33 @@ uint32_t WaitForMultipleObjects(uint32_t n, const uint32_t* h, uint32_t all, uin
 // thread re-acquires the menu lock for whole frames and starves the window thread, which delays mouse input.
 struct CriticalSection { uint32_t debug, reserved, recursion, owner, next, serving; };
 static_assert(sizeof(CriticalSection) == 24);
-void InitializeCriticalSection(CriticalSection* c) { *c = {}; }
-void DeleteCriticalSection(CriticalSection* c) { *c = {}; }
+// So that ThreadSanitizer knows them as locks, and finds two that threads take in different order.
+#ifdef __SANITIZE_THREAD__
+#define PC2_TSAN(what) what
+#else
+#define PC2_TSAN(what)
+#endif
+void InitializeCriticalSection(CriticalSection* c) { *c = {}; PC2_TSAN(__tsan_mutex_create(c, 0)); }
+void DeleteCriticalSection(CriticalSection* c) { PC2_TSAN(__tsan_mutex_destroy(c, 0)); *c = {}; }
 void EnterCriticalSection(CriticalSection* c) {
     const uint32_t me = current_thread_id();
     if (std::atomic_ref(c->owner).load(std::memory_order_relaxed) == me) { ++c->recursion; return; }
+    PC2_TSAN(__tsan_mutex_pre_lock(c, 0));
     const uint32_t ticket = std::atomic_ref(c->next).fetch_add(1);
     for (uint32_t s; (s = std::atomic_ref(c->serving).load(std::memory_order_acquire)) != ticket;)
         syscall(SYS_futex, &c->serving, FUTEX_WAIT_PRIVATE, s, nullptr, nullptr, 0);
     std::atomic_ref(c->owner).store(me, std::memory_order_relaxed);
+    PC2_TSAN(__tsan_mutex_post_lock(c, 0, 1));
     c->recursion = 1;
 }
 void LeaveCriticalSection(CriticalSection* c) {
     if (std::atomic_ref(c->owner).load(std::memory_order_relaxed) != current_thread_id()) return;
     if (--c->recursion) return;
+    PC2_TSAN(__tsan_mutex_pre_unlock(c, 0));
     std::atomic_ref(c->owner).store(0, std::memory_order_relaxed);
     const uint32_t now = std::atomic_ref(c->serving).fetch_add(1, std::memory_order_seq_cst) + 1;
     if (std::atomic_ref(c->next).load(std::memory_order_seq_cst) != now) syscall(SYS_futex, &c->serving, FUTEX_WAKE_PRIVATE, 1 << 30, nullptr, nullptr, 0);
+    PC2_TSAN(__tsan_mutex_post_unlock(c, 0));
 }
 
 // ---- time ------------------------------------------------------------------------------------------------

@@ -295,13 +295,13 @@ def campaign(g, check, shots):
 
 
 # ---- long random session -------------------------------------------------------------------------------------------
-def soak(g, check, shots, minutes, seed):
+def soak(g, check, shots, minutes, seed, speed=4):
     rnd = random.Random(seed)
     saved = False
     end, n, painted = time.monotonic() + minutes * 60, 0, time.monotonic()
     next_shot = time.monotonic() + 60
     lease(g)
-    g.ask("speed 4")                                   # see a whole day and what happens in it
+    g.ask(f"speed {speed}")                                   # see a whole day and what happens in it
     while time.monotonic() < end:
         n += 1
         if g.scene == 0:                               # a results page or the end of the game

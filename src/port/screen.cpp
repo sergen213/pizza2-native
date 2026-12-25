@@ -1,7 +1,7 @@
 // The screen, the messages of the game's window, and the functions of the window system that work with both.
 #include "port/screen.h"
-#include <atomic>
 #include <cstring>
+#include <mutex>
 #include "game/internal.h"
 #include "mirror/mirror.h"
 #include "port/port.h"
@@ -54,7 +54,8 @@ private:
     }
 } g_screen;
 
-std::atomic<MenuSystem*> g_receiver{nullptr};
+MenuSystem* g_receiver = nullptr;
+std::recursive_mutex g_receiving;       // at the end the game deletes the menu system. In the original the thread of the window can still be at work in it then
 
 template <class T> T& self(Call& c) { return ref<T>(c.r.ecx); }
 template <class T> void deleting(Call& c) {
@@ -79,11 +80,16 @@ constexpr Replacement kFunctions[] = {
 } // namespace
 
 std::span<const Replacement> screen_functions() { return kFunctions; }
-void set_message_receiver(MenuSystem* m) { g_receiver = m; }
+void set_message_receiver(MenuSystem* m) {
+    const std::lock_guard lock(g_receiving);
+    g_receiver = m;
+}
 void handle_window_message(uint32_t message, uint32_t first, uint32_t second) {
     constexpr uint32_t kSetPointer = 0x400;                 // original code asks for another pointer of the mouse this way
     if (message == kSetPointer) { win32::set_pointer(second); return; }
-    if (MenuSystem* const m = g_receiver) m->receive({int32_t(message), first, second});
+    const std::lock_guard lock(g_receiving);
+    if (!g_receiver) return;
+    g_receiver->receive({int32_t(message), first, second});
     game::input_arrived();
 }
 void connect_screen() { sim::set_screen_host(g_screen); }
