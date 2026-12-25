@@ -28,16 +28,16 @@ template <class Test> static int32_t count_people(Game& g, Test test) {
     return n;
 }
 static bool works_for(Person& p, int32_t employer) { return employer == kAnyCompany || p.hired_by() == employer; }
-static bool does(Person& p, Job job, Role role) { return (job == Job::None || p.job() == job) && p.role() == role && !p.is_outside(); }
+static bool does(Person& p, Job job, Role role) { return (job == Job::None || p.job() == job) && p.role() == role && !p.is_dead(); }
 int32_t count_at_work(Game& g, Job job, Role role, Building* place, int32_t employer) {
-    return count_people(g, [&](Person& p) { return does(p, job, role) && p.waits_for_shift() && works_for(p, employer) && (!place || p.building().get() == place); });
+    return count_people(g, [&](Person& p) { return does(p, job, role) && p.hidden() && works_for(p, employer) && (!place || p.building().get() == place); });
 }
 int32_t count_on_the_way(Game& g, Job job, Role role, Building* to, int32_t employer) {
     return count_people(g, [&](Person& p) {
-        return does(p, job, role) && !p.waits_for_shift() && works_for(p, employer) && (!to || p.destination().get() == p.map()->node(Graph::Footpaths, to->door()));
+        return does(p, job, role) && !p.hidden() && works_for(p, employer) && (!to || p.destination().get() == p.map()->node(Graph::Footpaths, to->door()));
     });
 }
-static bool is_unemployed(Person& p, Role role) { return p.role() == role && !p.is_outside() && !p.inside() && p.hired_by() == -1; }
+static bool is_unemployed(Person& p, Role role) { return p.role() == role && !p.is_dead() && !p.inside() && p.hired_by() == -1; }
 int32_t count_unemployed(Game& g, Role role) { return count_people(g, [&](Person& p) { return is_unemployed(p, role); }); }
 Person* find_unemployed(Game& g, Role role) {
     for (int32_t i = 0; i < g.people().count; ++i) if (Person* const p = g.person(i); is_unemployed(*p, role)) return p;

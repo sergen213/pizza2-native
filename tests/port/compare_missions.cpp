@@ -24,7 +24,7 @@ void vary_leaders(Dice& d) {
         p.points() = d.one_of({0, 3, 20, 70, 300, 900});
         c->annoyances() = d.one_of({0, 2, 9});
         c->attacks() = d.one_of({0, 1, 20});
-        c->other_crimes() = d.one_of({0, 0, 5});
+        c->fights() = d.one_of({0, 0, 5});
         const int32_t reputation = d.one_of({20, 55, 75, 95});
         for (int32_t& r : c->reputations()) r = reputation + d.number(-10, 5);
         for (uint8_t& n : c->medal_counts()) n = uint8_t(d.one_in(6) ? d.number(1, 3) : 0);

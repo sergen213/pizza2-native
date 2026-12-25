@@ -27,6 +27,11 @@
 
 namespace pc2::sim {
 namespace {
+Player& new_player() {
+    Player* const p = static_cast<Player*>(host().allocate(Player::kBytes));
+    p->create();
+    return *p;
+}
 GameStartPorts* g_ports = nullptr;
 constexpr int32_t kDrawingPeriod = 83, kStepPeriod = 200;       // ms
 constexpr int32_t kNoTimer = -1;
@@ -208,20 +213,20 @@ void create_company(Game& g, const CompanyChoice& choice, int32_t number, int32_
     c.logo() = choice.logo;
     c.money() = money;
 
-    Player& p = *g_ports->create_player();
+    Player& p = new_player();
     g.player(number) = &p;
-    g_ports->lead(p, number);
+    p.company() = number;
     std::strcpy(p.name(), choice.player_name);
     std::ranges::copy(choice.talents, p.born_talents());
-    if (number == 0) g_ports->create_missions(p);
+    if (number == 0) p.create_missions();
     else {
-        g_ports->become_computer_player(p);
+        p.become_computer();
         change_talents(p, choice.more_talent);
     }
     Employee& file = *g_ports->create_manager();
     file.look() = choice.look;
     for (int part = 0; part < 4; ++part) file.portrait(part) = choice.portrait[part];
-    p.file() = &file;
+    p.record() = &file;
 }
 // Some cities have rivals with a character of their own.
 void set_characters(Rivals& r, const CityFile& f) {
@@ -270,7 +275,7 @@ void fill_new_game(Game& g, GameSettings& s) {
     }
     if (s.mission > 0 && !s.free_game) {
         constexpr int32_t kLastMission = 9, kLeastMoney = 40'000;
-        g_ports->take_choice(*g.player(0));
+        g.player(0)->take_choice();
         if (s.mission == kLastMission) {
             int32_t& money = g_ports->campaign_money();
             money = std::max(money, kLeastMoney);

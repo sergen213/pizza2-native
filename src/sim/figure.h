@@ -14,9 +14,10 @@ struct Figure : Object {
     static constexpr uint32_t kBytes = 0x7c;
     int32_t& animation() { return field<int32_t>(0x00); }           // place in animations()
     int32_t& person() { return field<int32_t>(0x04); }              // kCar, or something else for a person
-    uint16_t& field_08() { return field<uint16_t>(0x08); }          // a frame of the library's signs above the head; 0, -1: none. The next two are saved, too
-    uint16_t& field_0a() { return field<uint16_t>(0x0a); }
-    uint8_t& field_10() { return field<uint8_t>(0x10); }
+    int16_t& bubble() { return field<int16_t>(0x08); }              // picture above the head, -1 = none
+    int16_t& second_bubble() { return field<int16_t>(0x0a); }
+    uint8_t& flags() { return field<uint8_t>(0x10); }
+    static constexpr uint8_t kHidden = 1;                           // in a building
     int32_t& sequence() { return field<int32_t>(0x0c); }
     PointerList<Node>& path() { return field<PointerList<Node>>(0x14); }
     Ptr<Node>& node() { return field<Ptr<Node>>(0x20); }            // the last one it reached

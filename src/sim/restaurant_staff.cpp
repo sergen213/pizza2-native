@@ -58,18 +58,18 @@ int Restaurant::hire(Shift* s, uint32_t job, int slot) {
     }
     p.home() = home;
     p.until_slot() = Person::kNoSlot;
-    ports().set_off_duty(p, this, true);
-    ports().set_job(p, Job::None);
+    p.end_shift(this, true);
+    p.set_job(Job::None);
     p.goal() = -1;
     constexpr Role kRoles[] = {Role::Cook, Role::Manager, Role::Waiter, Role::ErrandBoy};
     Role role{-1};
     if (job < 4) p.next_role() = role = kRoles[job];
-    ports().stop_walking(p);
+    p.stop_walking();
     const int id = staff().add(s);
     check_staff();
     staff_changed();
     std::swap(p.role(), role);
-    ports().live_in(p, p.home().get());
+    p.move_home(0, p.home().get());
     p.role() = role;
     return id;
 }
@@ -78,12 +78,12 @@ void Restaurant::dismiss(Shift* s, int keep_view) {
     if (const int id = staff().id_of(address_of(s)); id != -1) {
         Employee& e = *staff().at<Shift>(id)->employee;
         Person& p = *e.person();
-        if (p.condition() != 1) e.leave_restaurant();
+        if (p.condition() != Condition::Abducted) e.leave_restaurant();
         p.until_slot() = Person::kNoSlot;
-        if (e.profession() == Profession::ErrandBoy && p.job() == Job::FillStock) ports().stop_restocking(p, *this);
+        if (e.profession() == Profession::ErrandBoy && p.job() == Job::FillStock) p.return_stock(*this);
         staff().remove(id);
         if (!keep_view && game().shown_person().get() == &p) ports().notify(RestaurantPorts::Notice::StaffLeft);
-        ports().set_job(p, Job::None);
+        p.set_job(Job::None);
         p.goal() = -1;
         staff_changed();
     }
@@ -176,7 +176,7 @@ void Restaurant::update_speeds() {
         const Shift* const s = staff().at<Shift>(i);
         if (!s) continue;
         Person& p = *s->employee->person();
-        if (p.inside()) ports().set_walking_speed(p, speed_factor() * s->employee->speed());
+        if (p.inside()) p.set_speed(speed_factor() * s->employee->speed());
     }
 }
 // Work under pressure in the last three slots, softened by the manager.
@@ -225,27 +225,27 @@ void Restaurant::send_staff(int hour) {
         if (!e) continue;
         Person& p = *e->person();
         if (s.slot == -1) continue;
-        if (!p.off_duty() && p.waits_for_shift() && p.until_slot() == Person::kNoSlot) ports().set_off_duty(p, nullptr, true);
+        if (!p.off_duty() && p.hidden() && p.until_slot() == Person::kNoSlot) p.end_shift(nullptr, true);
 
         const bool free = p.off_duty() && p.until_slot() == Person::kNoSlot;
         if (free && !p.inside() && is_on_shift(e, uint32_t((hour + 2) / 3) & 7)) { // sets out an hour or two early
-            if (p.condition() == 1) continue;
-            ports().set_off_duty(p, this, false);
-            ports().go_to(p, Errand::Visit, *building());
+            if (p.condition() == Condition::Abducted) continue;
+            p.end_shift(this, false);
+            p.go_to(*building(), Errand::Visit);
             p.until_slot() = (s.slot + 3) & 7;
             constexpr Expense kWages[] = {Expense::Cooks, Expense::Managers, Expense::Waiters, Expense::Helpers};
             if (const int job = int(e->profession()); job < 4) spend(int(kWages[job]), float(e->wage()), false, kAll);
             continue;
         }
         if (p.inside() && !is_on_shift(e, uint32_t(slot) & 7) && !is_on_shift(e, uint32_t(slot + 1) & 7)) {
-            ports().set_off_duty(p, this, true);
+            p.end_shift(this, true);
             p.until_slot() = (slot + 1) % 8;
             constexpr int kGoodbye = 5;
             ports().say(*this, p.role(), kGoodbye, p.is_man());
             continue;
         }
         if (p.until_slot() == slot) {
-            if (!p.off_duty()) ports().set_off_duty(p, this, true);
+            if (!p.off_duty()) p.end_shift(this, true);
             p.until_slot() = Person::kNoSlot;
         }
     }

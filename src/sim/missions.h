@@ -63,6 +63,7 @@ enum class Punishment : int32_t {
 
 // The missions that are offered to the user in letters, one at a time, and what they left behind.
 struct Missions : Object {
+    static constexpr uint32_t kBytes = 0x250;
     static constexpr int kGivers = 13, kEffects = 57;
     enum class Kind : int32_t { None = -1, Underworld, Business, Quality, UnderworldOrBusiness, BusinessOrQuality, QualityOrUnderworld, Any };
 

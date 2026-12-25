@@ -90,6 +90,7 @@ struct Game : Object {
     int32_t& placed_column() { return field<int32_t>(0x348); }                  // where a piece of furniture would be put, -1: nowhere
     int32_t& placed_row() { return field<int32_t>(0x34c); }
     int32_t& can_be_placed() { return field<int32_t>(0x358); }
+    int32_t& people_left() { return field<int32_t>(0x368); }                    // somebody has to be removed from the lists
     int32_t* plane_origins() { return &field<int32_t>(0x36c); }                 // by company, see PlaneOrigin
     // Where an ingredient can lie on a pizza when somebody else than the user makes it. The two halves lie opposite to each other.
     struct Ring { int32_t half, reserved; Point places[39]; };                  // half: places on it; the other half begins at kOpposite
@@ -138,6 +139,8 @@ struct Game : Object {
     int32_t company_count();
     Player& player_of(Company&);
     Restaurant* restaurant(int32_t company, int32_t id);
+    Warehouse* warehouse(int32_t company, int32_t id);
+    Restaurant* restaurant_in(Building&);
     int32_t number_of(const Company*);                                          // -1: none of ours
     int32_t next_company(int32_t after, bool also_users);                       // -1: no more
     int32_t previous_company(int32_t before, bool also_users);

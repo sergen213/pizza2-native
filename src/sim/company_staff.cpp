@@ -9,13 +9,14 @@
 #include "sim/items.h"
 #include "sim/player.h"
 #include "sim/restaurant.h"
+#include "sim/visits.h"
 #include "sim/warehouse.h"
 
 namespace pc2::sim {
 namespace {
 constexpr int32_t kLowestStage = 3, kStages = 4;        // of the headquarters that allow crime
 Person* person_of(const Henchman* e) { return game().person(e->person); }
-bool waits_outside(Person* p) { return p->job() == Job::None && p->building() && p->waits_for_shift(); }
+bool waits_outside(Person* p) { return p->job() == Job::None && p->building() && p->hidden(); }
 } // namespace
 
 int32_t Company::workers(uint32_t profession) {
@@ -33,27 +34,25 @@ int32_t Company::average_worker() {
 }
 
 void Company::hire(int32_t id, Role kind) {
-    CompanyPorts& ports = company_ports();
     Person* const p = game().person(id);
     if (!p) return;
     p->hired_by() = number();
-    if (kind != Role::Courier) ports.dress(p);
-    if (p->inside()) ports.live_in(p, headquarters().get());
-    else ports.move_to(p, headquarters().get());
+    if (kind != Role::Courier) p->take_weapon();
+    if (p->inside()) p->move_home(int(BuildingType::Headquarters), headquarters().get());
+    else p->settle_in(*headquarters());
     auto* const e = static_cast<Henchman*>(host().allocate(sizeof(Henchman)));
     *e = {id, kind};
     staff().add(e);
 }
 void Company::dismiss(int32_t id) {
-    CompanyPorts& ports = company_ports();
     Person* const p = game().person(id);
     if (!p) return;
     p->hired_by() = -1;
-    ports.live_somewhere(p);
-    ports.set_task(p, Job::None);
+    p->move_home(int(BuildingType::Jail), nullptr);
+    p->set_job(Job::None);
     p->partner() = -1;
     if (p->inside()) p->sent_away() = 1;
-    else ports.send_home(p);
+    else p->go_to(*p->home(), Errand::Stay);
     forget_employee(id);
 }
 void Company::dismiss_person(Person* p) { if (Henchman* const e = henchman(p)) dismiss(e->person); }
@@ -82,7 +81,7 @@ int32_t Company::available(int32_t kind) {
     int32_t n = 0;
     for (Henchman* e : items<Henchman>(staff())) {
         Person* const p = person_of(e);
-        n += !company_ports().is_gone(p) && (kind == kAll || int32_t(p->role()) == kind);
+        n += !p->is_dead() && (kind == kAll || int32_t(p->role()) == kind);
     }
     return n;
 }
@@ -90,7 +89,7 @@ int32_t Company::available_away(int32_t kind) {
     int32_t n = 0;
     for (Henchman* e : items<Henchman>(staff())) {
         Person* const p = person_of(e);
-        n += (kind == kAll || int32_t(p->role()) == kind) && p->waits_for_shift() == 1 && p->building() != headquarters() && !company_ports().is_gone(p);
+        n += (kind == kAll || int32_t(p->role()) == kind) && p->hidden() == 1 && p->building() != headquarters() && !p->is_dead();
     }
     return n;
 }
@@ -101,7 +100,7 @@ int32_t Company::idle(Role kind) {
 }
 Henchman* Company::find_idle(Role kind) {
     for (Henchman* e : items<Henchman>(staff()))
-        if (Person* const p = person_of(e); !company_ports().is_gone(p) && e->role == kind && waits_outside(p) && !p->inside()) return e;
+        if (Person* const p = person_of(e); !p->is_dead() && e->role == kind && waits_outside(p) && !p->inside()) return e;
     return nullptr;
 }
 Henchman* Company::weakest_idle(Role kind) {
@@ -143,7 +142,7 @@ void Company::refresh_staff(Role kind) {
         if (e->role != kind) continue;
         Person* const p = person_of(e);
         p->health() = 100;
-        if (kind != Role::Thug) company_ports().dress(p);
+        if (kind != Role::Thug) p->take_weapon();
     }
 }
 int32_t Company::guard_training_price() {
@@ -266,7 +265,7 @@ bool Company::staff_report_for(Company& where, int32_t place, int32_t counts[8],
 void Company::demand_protection(Restaurant* r, int32_t price, Henchman* who) {
     protection_price()[r->company()] = price;
     protection_hours()[r->company()] = 0;
-    company_ports().send_to_demand(person_of(who), r);
+    send_armed(*person_of(who), *r, Job::CollectProtectionMoney);
 }
 void Company::start_protection(int32_t payer) {
     protects()[payer] = 1;
@@ -282,12 +281,11 @@ void Company::end_protection(int32_t payer, int32_t ended_by, bool staff_too) {
     if (staff_too) recall_collectors(payer, by_us);
 }
 void recall_collectors(int32_t payer, bool home) {
-    CompanyPorts& ports = company_ports();
     for (Person* p : items<Person>(game().people())) {
         if (p->role() != Role::Gangster || (p->job() != Job::DemandProtectionMoney && p->job() != Job::CollectProtectionMoney)) continue;
         if (p->building()->company() != payer) continue;
-        if (!home) { ports.set_task(p, Job::CollectProtectionMoney); continue; }
-        ports.stop_task(p);
+        if (!home) { p->set_job(Job::CollectProtectionMoney); continue; }
+        p->give_up_job();
         if (p->inside()) p->sent_away() = 1;
     }
 }

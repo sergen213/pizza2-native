@@ -295,7 +295,7 @@ TEST_P(CityLifeCompare, Authorities) {
         same("visits of the mayor", [&] {
             for_seeds(20, [&] {
                 donate(sim::random().in_range(0, 50));
-                for (auto* p : items<sim::Person>(sim::game().people())) if (p->role() == sim::Role::Mayor) { p->job() = sim::Job::None; p->waits_for_shift() = 1; }
+                for (auto* p : items<sim::Person>(sim::game().people())) if (p->role() == sim::Role::Mayor) { p->job() = sim::Job::None; p->hidden() = 1; }
                 at_city(0x4da550);
             });
             return 0u;

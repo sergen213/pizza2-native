@@ -3,6 +3,9 @@
 #include <algorithm>
 #include "sim/host.h"
 #include "sim/map_ports.h"
+#include "sim/new_list.h"
+#include "sim/meals.h"
+#include "sim/people_ports.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
 
@@ -15,8 +18,6 @@ inline FurnitureKind kind_of(Furniture& f) { return FurnitureKind(f.kind()); }
 // The number of days that have a place in the chart.
 inline int charted_days() { return std::min<int>(game().clock().days, Restaurant::kChartDays); }
 constexpr int kObjects = 1;                         // layer of a cell: furniture, litter, boxes
-// For lists that original code hands over or that it may have created.
-inline void delete_list(List* list) { if (list) { list->destroy(); host().release(list); } }
 inline Furniture* new_furniture(int type, int variant) {
     Furniture* const f = static_cast<Furniture*>(host().allocate(Furniture::kBytes));
     f->vtable() = host().vtable(Class::Furniture);
