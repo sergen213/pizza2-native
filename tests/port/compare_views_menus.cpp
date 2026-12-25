@@ -70,8 +70,8 @@ protected:
     static void begin_script() {
         only_menus_differ();
         ref<addr>(0x55c094) = guest::stdcall_thunk<+[](uint32_t e) { record(e); return 1u; }>("SetEvent");
-        replace(0x406d70, record_arguments<2>, 0);          // a notice, which waits for the user
-        replace(0x4ce9d0, [](guest::Call& c) { record(c.args[0]); for (const char* s = guest::ptr<char>(c.args[1]); *s; ++s) record(uint32_t(*s)); }, 0);      // a film
+        // The program ends, so notices and films do not wait for the user.
+        ref<addr>(0x55c090) = guest::stdcall_thunk<+[](uint32_t e, uint32_t) { return e == ref<uint32_t>(0x57c0d8) ? 0u : 0x102u; }>("WaitForSingleObject");
         write_records(1 << 30, 1 << 30, 1 << 30);           // the original crashes when the user becomes the second
     }
     static void press_end_buttons(Window kind, const std::function<void()>& open_it, int32_t first, std::span<const int32_t> ends) {
@@ -172,6 +172,9 @@ protected:
                 record(uint32_t(sim::game().view()));
                 last_step = last;
                 try { s(); } catch (Enough) {}
+                // The original takes memory for every setting that it reads and frees it again, native code does not. This clears what lies
+                // behind the last block that is used.
+                guest::free(guest::alloc(8 << 20));
             }, o);
         };
         if (!std::getenv("PC2_FIRST_STEP")) return run(1 << 30);
@@ -334,7 +337,6 @@ TEST_F(MenuCompare, EndOfMission) {
 }
 TEST_F(MenuCompare, ComputerPlayers) {
     start("third-quarter.piz");
-    on_guest([] { replace(0x48c160, record_arguments<1>, 4); });
     script("status", [] {
         sim::Game& g = sim::game();
         g.dialog() = &open(Window::ComputerPlayerStatus);
