@@ -9,13 +9,14 @@ int random_index(int count) { return int(random().in_range(0, uint32_t(count - 1
 } // namespace
 
 void Restaurant::create_stocks() {
-    int32_t places[160];
-    const int count = ports().find_store_tiles(*map(), places);
+    constexpr int kMostStocks = 80;
+    Point places[Map::kMostStorePlaces];
+    const int count = std::min(map()->store_places(places), kMostStocks);
     for (int i = 0; i < count; ++i) {
         Stock* const s = static_cast<Stock*>(host().allocate(sizeof(Stock)));
         *s = {};
-        s->column = places[i * 2];
-        s->row = places[i * 2 + 1];
+        s->column = places[i].x;
+        s->row = places[i].y;
         stocks().add(s);
     }
 }
@@ -117,7 +118,10 @@ int Restaurant::mean_freshness() {
 }
 double Restaurant::ingredient_factor() {
     if (const Stock* const s = stock(0); s && s->delivered) return s->price;
-    return ports().market_factor(company_of(*this), *game().city(city()), *this);
+    Company& c = company_of(*this);
+    City& town = *game().city(city());
+    Warehouse* const w = c.warehouse_for(this);
+    return c.ingredient_price(town, w && w->supplier() >= 0 ? &town.suppliers()[w->supplier()] : nullptr);
 }
 
 int Restaurant::bake(Order* o, int /*always 1*/) {

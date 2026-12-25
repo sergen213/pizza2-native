@@ -1,4 +1,4 @@
-#include "installed.h"
+#include "installed_parts.h"
 #include <algorithm>
 #include <cstring>
 #include <map>
@@ -25,55 +25,6 @@ namespace {
 sim::City& city() { return *sim::game().city(sim::game().current_city()); }
 guest::addr city_at() { return to_guest(&city()); }
 uint32_t at_city(guest::addr function, std::initializer_list<uint32_t> args = {}) { return guest::thiscall(function, city_at(), args); }
-
-void add(Hash& h, uint32_t v) { h.add(v); }
-void add_all(Hash& h, const void* p, size_t bytes) { h.add_bytes(p, bytes); }
-
-// A copy of the game consists of the calling thread only. If another thread is in the middle of a step at that moment, the copy
-// waits for its locks and flags for ever. The threads that draw and that play for the computer mark a step in two flags of the
-// game, which they only set under its lock: while this holds the lock and both are 0, no step runs and none begins.
-struct NoStep {
-    sim::Lock& lock = *ref<sim::Ptr<sim::Lock>>(Game::object() + 0x23c);
-    NoStep() {
-        for (;; Game::pause(1)) {
-            lock.enter();
-            if (!ref<int32_t>(Game::object() + 0x24c) && !ref<int32_t>(Game::object() + 0x250)) break;
-            lock.leave();
-        }
-    }
-    ~NoStep() { lock.leave(); }
-    NoStep(const NoStep&) = delete;
-};
-
-// All native functions of the city and of what it calls. The time stands still for them too.
-StillPorts& still_ports() { static StillPorts ports; return ports; }
-void install() {
-    port::install_map();
-    port::install_restaurant();
-    port::install_recipes();
-    port::install_city();
-    sim::set_map_ports(still_ports());
-}
-
-// Both copies run the calls; the results and the whole memory have to be equal. The same calls must also do something:
-// an empty function in place of the native ones has to be noticed.
-void same(const char* what, const std::function<uint32_t()>& calls) {
-    static const Installed native(install);
-    // First what the original's comparison functions use while it sorts. Then how often the locks of the lists and of the heap were
-    // taken: to rate a menu the original makes and deletes some lists twice.
-    CompareOptions options{.ignore = {{0x57df98, 20}, {0x57dfb8, 4}, {0x579b04, 8}, {0x585798, 8}}, .timeout_ms = 60'000};
-    // Buffers of native map functions; the original has these on its stack. The readers of files use those of the game itself.
-    for (const port::MapPorts* p : {static_cast<const port::MapPorts*>(&still_ports()), static_cast<const port::MapPorts*>(&port::map_ports())}) {
-        options.ignore.emplace_back(p->scratch(), p->kScratchBytes);
-        options.ignore.emplace_back(p->stream_buffer(), 1u << 16);
-    }
-    const NoStep now;                               // before the other locks: a step may need them to come to its end
-    const Comparison c = native.compare(calls, options);
-    EXPECT_TRUE(c) << what << ": " << c;
-    const Comparison nothing = compare(calls, [] { return 0u; }, options);
-    EXPECT_EQ(nothing.outcome, Comparison::Outcome::Different) << what << " has no effect: " << nothing;
-}
-template <class F> void for_seeds(uint32_t count, F f) { for (uint32_t s = 1; s <= count; ++s) { seed(s * 7919); f(); } }
 
 class CityLifeCompare : public Compare, public testing::WithParamInterface<const char*> {
 protected:

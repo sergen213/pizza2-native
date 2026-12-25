@@ -27,7 +27,7 @@ constexpr int32_t kFurniturePage = 11, kPanelWithBar = 2;
 // Original code
 constexpr addr kNew = 0x54e221, kSprintf = 0x54dd83, kFind = 0x4017f0, kCompany = 0x488be0, kAdvertising = 0x4e34e0, kStartPlane = 0x4dc760, kCarStartsAgain = 0x4d3680;
 constexpr addr kOpenFile = 0x402290, kReadFile = 0x402750, kCloseFile = 0x402990, kRead = 0x54cbc1, kWrite = 0x54cc2b;
-constexpr addr kRefreshWindow = 0x5301c0, kChairBreaks = 0x480d80, kClearMarks = 0x4f5db0, kLoadSprite = 0x53c7f0, kLoadPicture = 0x535fc0, kUnknownSprite = 0x4eb8e0;
+constexpr addr kRefreshWindow = 0x5301c0, kChairBreaks = 0x480d80, kLoadSprite = 0x53c7f0, kLoadPicture = 0x535fc0, kUnknownSprite = 0x4eb8e0;
 constexpr addr kSetViewLimits = 0x4ed0a0, kBakeGround = 0x4f4400;
 constexpr addr kGameDirectory = 0x57c278, kShareMode = 0x55cc38, kOpenStream = 0x54cc99;
 constexpr uint32_t kStreamObject = 0x5c, kInBinary = 0xa1, kSpriteBytes = 0x50, kPictureBytes = 0x11c;
@@ -108,7 +108,6 @@ void MapPorts::show_condition(sim::Furniture& f) {
     if (ref<addr>(game + kChosenFurniture) == to_guest(&f) && ref<int32_t>(game + kPage) == kFurniturePage && window) thiscall(kRefreshWindow, window, {0xfffe79e5, 35, 0});
 }
 void MapPorts::chair_breaks(sim::Restaurant& r, sim::Furniture& f) { thiscall(kChairBreaks, to_guest(&r), {to_guest(&f)}); }
-void MapPorts::clear_marks(sim::Cell& c) { call(kClearMarks, {to_guest(&c)}); }
 
 bool MapPorts::read_file(uint32_t container, const char* name, uint32_t offset, void* to, uint32_t bytes) {
     const addr file = thiscall(kOpenFile, container, {to_guest(name), 0});
@@ -122,6 +121,12 @@ sim::Sprite* MapPorts::load_sprite(sim::SpriteLibrary& l, const char* name) {
     const addr file = scratch_ + 4;
     std::snprintf(ptr<char>(file), kScratchBytes - 4, "%s", name);
     return ptr<sim::Sprite>(thiscall(kLoadSprite, call(kNew, {kSpriteBytes}), {ref<addr>(kDisplay), l.container(), file, scratch_, 0, 0, 0}));
+}
+sim::Sprite* MapPorts::load_floor(sim::SpriteLibrary& l, const char* name) {
+    sim::Sprite* const floor = load_sprite(l, name);
+    if (!ref<int32_t>(scratch_)) return floor;              // the error
+    if (floor) destroy(*floor);
+    return nullptr;
 }
 sim::Picture* MapPorts::load_city_picture(sim::SpriteLibrary& l) {
     const addr name = scratch_ + 4;

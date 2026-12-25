@@ -75,7 +75,7 @@ TEST_F(BuildingCompare, Facts) {
                 h.add(thiscall(0x4d22c0, copy));
             }
             thiscall(0x4d2a00, copy, {2});
-            h.add_bytes(ptr(to_guest(building(copy).advertising().get())), 0x1c);
+            h.add_bytes(ptr(to_guest(building(copy).influence().get())), 0x1c);
             thiscall(0x4d1cb0, call(kNew, {0x9c}), {0});
             for (size_t place = 0; place < buildings.size(); place += 5) for (int type = -1; type < 0x26; ++type) {
                 building(copy).place() = building(buildings[place]).place();
