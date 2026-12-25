@@ -20,6 +20,8 @@
 #include "sim/sound.h"
 #include "sound_recorder.h"
 #include "toolkit.h"
+#include "win32/host.h"
+#include "win32/internal.h"
 
 namespace pc2::live {
 class ViewCompare : public Toolkit {
@@ -38,7 +40,6 @@ protected:
             const NoStep now;                               // nobody may be inside of a function while a jump is written over it
             prepare();
             original_engine();
-            replace(0x406cd0, [](guest::Call& c) { record(1); c.r.eax = 0; }, 0);          // writing the options
             constexpr uint8_t kCanStand[] = {0x51, 0x53, 0x55, 0x8b, 0xe9};  // the game around it has a repair here
             std::memcpy(guest::ptr(0x489180), kCanStand, sizeof kCanStand);
             constexpr uint8_t kDrawMap[] = {0x8b, 0x44, 0x24, 0x04, 0x8b, 0x0d, 0x70, 0xc6, 0x57, 0x00};  // here it measures the time
@@ -66,12 +67,14 @@ protected:
                 next_text_ = 0x400;
                 now = 100'000'000;
                 g_record = {};
+                win32::g_options.registry_file = "/nonexistent/none";   // both copies run at the same time; record_settings() sees what they write
                 guest::ref<sim::Sound>(guest::ref<guest::addr>(0x57ba0c)).device() = original_engine();
                 guest::ref<guest::addr>(0x55c294) = guest::stdcall_thunk<+[] { return now; }>("timeGetTime");
                 guest::ref<guest::addr>(0x55c1fc) = guest::stdcall_thunk<+[](uint32_t x, uint32_t y) { record(x); record(y); return 1u; }>("SetCursorPos");
                 for (const uint32_t flag : {0x24c, 0x250, 0x254}) sim::game().field<int32_t>(flag) = 0; // what other threads have begun
                 script();
                 record(g_record.hash.value());
+                record_settings();
                 record_locks();
                 return h.value();
             };
@@ -150,6 +153,15 @@ protected:
         record(h.value());
     }
 private:
+    static void record_settings() {
+        for (const char* const name : {"Options", "Sound"}) {
+            std::array<uint8_t, 0x400> value{};
+            record(uint32_t(win32::read_setting(name, value.data(), uint32_t(value.size()))));
+            Hash h;
+            h.add_bytes(value.data(), value.size());
+            record(h.value());
+        }
+    }
     // A lock gives out numbers and serves them in order: when both counters are equal, nobody holds it.
     static void record_locks() {
         const auto is_free = [](const uint32_t* section) { return section[4] == section[5]; };

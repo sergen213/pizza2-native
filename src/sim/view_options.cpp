@@ -1,6 +1,7 @@
 // The pages of the program's options.
 #include "sim/game.h"
 #include "sim/game_windows.h"
+#include "sim/program.h"
 #include "sim/sound.h"
 #include "sim/texts.h"
 #include "sim/window_events.h"
@@ -23,7 +24,7 @@ void on_sound_options_event(gui::Window&, int32_t id, gui::Note note, uint32_t v
     case gui::Note::Slider: if (is_volume) sound.end_volume_test(); break;
     case gui::Note::WindowHide:
         sound.apply_language();
-        window_ports().save_options();
+        write_options();
         break;
     case gui::Note::Answer:
         if (id != kLeaveProgram) break;

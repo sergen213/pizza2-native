@@ -51,12 +51,6 @@ void publish_lists() {
     };
     for (const auto& l : kLists) std::copy_n(sim::texts().all.get() + l.list.first, l.list.count, ptr<sim::Ptr<const char>>(l.to));
 }
-void load_texts() {
-    sim::texts().load(ref<sim::Archives>(ref<addr>(kArchives)));
-    if (has_program()) publish_phrases();
-    publish_lists();
-    call(kAtExit, {kFreeTexts});
-}
 constexpr Replacement kFunctions[] = {
     {0x5145a0, "load texts", {0x8b, 0x0d, 0xd8, 0xc5, 0x57}, [](Call&) { load_texts(); }, 0, true},
     {kFreeTexts, "free texts", {0xa1, 0xd8, 0x0a, 0x58, 0x00}, [](Call& c) { sim::texts().destroy(); c.r.eax = 0; }, 0, true},
@@ -65,6 +59,12 @@ constexpr Replacement kFunctions[] = {
 };
 } // namespace
 
+void load_texts() {
+    sim::texts().load(ref<sim::Archives>(ref<addr>(kArchives)));
+    if (has_program()) publish_phrases();
+    publish_lists();
+    call(kAtExit, {kFreeTexts});
+}
 std::span<const Replacement> text_functions() { return kFunctions; }
 void connect_texts() { sim::set_texts(ref<sim::Texts>(kTexts)); }
 void install_texts() { install(kFunctions); }

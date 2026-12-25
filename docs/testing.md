@@ -48,8 +48,8 @@ It goes on after a report, and in the end names every kind of report once, with 
   where the block was allocated and freed. Arguments that a caller did not pass are closed as well. A table or window that another thread may
   just be using is given back ten seconds later (`Host::release_later`).
 - ThreadSanitizer knows the critical sections of the game as locks, so it also finds two that are taken in different order. The original shares many
-  numbers between its threads without a lock. Races that can only show an old number, or half a picture, stay; `tests/widescreen/tsan.supp` names every
-  one with its reason. Those that could crash or lose something are repaired, with a comment where they were.
+  numbers between its threads without a lock. Races that can only show an old number, or half a picture, stay; `tests/widescreen/tsan.supp` names
+  most of them with the reason. The runs still report others, so `linux-tsan-game` is not expected to pass: every report has to be judged. Races that could crash or lose something are repaired, with a comment where they were.
 - The tests that run the original program (`tests/original`, `tests/port`) do not work under ThreadSanitizer.
 
 ## Renderer tests

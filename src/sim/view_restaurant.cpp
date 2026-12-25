@@ -12,16 +12,20 @@
 #include "sim/goals.h"
 #include "sim/gui_menu.h"
 #include "sim/map_picture.h"
+#include "sim/map_view.h"
+#include "sim/menu_windows.h"
 #include "sim/messages.h"
 #include "sim/missions.h"
 #include "sim/new_list.h"
 #include "sim/number_display.h"
+#include "sim/object_windows.h"
 #include "sim/person.h"
 #include "sim/player.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
 #include "sim/sound.h"
 #include "sim/texts.h"
+#include "sim/view_pages_town.h"
 #include "sim/window_events.h"
 #include "sim/window_ports.h"
 
@@ -50,7 +54,7 @@ void forget_person(Game& g) {
     g.person_was_chosen() = 1;
 }
 void show_page(Game& g) { window_ports().menu().show(int32_t(open_restaurant_page(g))); }
-void mark_tabs(Game& g) { window_ports().mark_tab(kRestaurantView, g.tabs().get()); }
+void mark_tabs(Game& g) { mark_restaurant_tabs(*g.tabs()); }
 
 // Changes to the restaurant with the number g_number.
 void change_restaurant(Game& g, gui::Window& w, bool tells_page) {
@@ -61,7 +65,7 @@ void change_restaurant(Game& g, gui::Window& w, bool tells_page) {
     sound.change_restaurant(&r);
     g_number = r.number();
     w.set_text(kName, r.name());
-    window_ports().show_inside(r);
+    show_inside(g, r);
     show_stars(w);
     // What a page is about belongs to the last restaurant. The original opens the page of a rival here, not of the user's restaurant; its
     // number is the first one in both.
@@ -147,8 +151,8 @@ void on_floor_clicked(Game& g, const int32_t* mouse) {
         const Tool tool = window_ports().furniture_tool();
         const bool always_looks = f.kind() == int32_t(FurnitureKind::IngredientBox) || (f.kind() == int32_t(FurnitureKind::Oven) && tool == Tool::Look);
         if (always_looks || g.page_state() != kHiringPage || tool == Tool::Look) show_subject(g, nullptr, nullptr, &f, false);
-        else if (tool == Tool::Move) window_ports().move_furniture(f);
-        else if (tool == Tool::Sell) window_ports().sell_furniture(f);
+        else if (tool == Tool::Move) take_up_furniture(f);
+        else if (tool == Tool::Sell) sell_shown_furniture(f);
     }
 }
 void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
@@ -201,7 +205,7 @@ void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
         break;
     case kVisitBuilding:
         forget_person(g);
-        window_ports().visit(*gui::pointer<Building>(value), true);
+        show_building_page(*gui::pointer<Building>(value), true);
         break;
     case kRestaurantHasChanged: mark_tabs(g); break;
     case kStarsHaveChanged: show_stars(w); break;

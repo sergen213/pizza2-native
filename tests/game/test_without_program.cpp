@@ -7,11 +7,13 @@
 #include <vector>
 #include "game/save_format.h"
 #include "installer/installer.h"
+#include "sim/branch_views.h"
 #include "sim/city.h"
 #include "sim/clock.h"
 #include "sim/game.h"
 #include "sim/game_start.h"
 #include "sim/gui_menu.h"
+#include "sim/gui_window.h"
 #include "sim/lock.h"
 #include "sim/map.h"
 #include "sim/placing.h"
@@ -232,12 +234,42 @@ TEST_F(WithoutProgram, NothingWhereSomethingIsExpected) {
         sim::Map& m = *g.played_city().map();
         m.right_corner({200'000, 200'000, 200'100, 200'100}, column, row);      // of a view that lies beside the map
         EXPECT_TRUE(m.cell(column, row));
+        {
+            const sim::Locked figures(g.figures_lock());
+            const auto restaurant = g.shown_restaurant();
+            g.shown_restaurant() = nullptr;
+            sim::fill_branch_staff(*g.main_window(), false, false);
+            g.shown_restaurant() = restaurant;
+        }
         constexpr uint32_t kNoFunction = 0x401001, kClosedWindow = 0x10;
         sim::program().menu->post(kNoFunction, kClosedWindow, 1, sim::gui::Note::Button, 0);
         state = 2;
     };
     ASSERT_TRUE(game->wait([] { return state == 2; }, 10'000));
     game->pause(500);
+    ASSERT_FALSE(guest::has_exited()) << guest::missing_function();
+    quit();
+}
+
+// The news that a window goes away can make its handler close it as well.
+TEST_F(WithoutProgram, AWindowThatClosesItselfWhileItIsClosedIsDeletedOnce) {
+    static std::atomic<int> state{0};
+    static std::atomic<int> before, after;
+    static const guest::addr handler = guest::make_thunk("test: handler", [](guest::Call& c) {
+        if (sim::gui::Note(c.args[2]) == sim::gui::Note::WindowHide) sim::program().menu->close(guest::ptr<sim::gui::Window>(c.args[0]));
+    }, 0);
+    game->host.on_picture = [] {
+        if (!guest::current_thread_id() || state.exchange(1)) return;
+        sim::gui::MenuSystem& m = *sim::program().menu;
+        before = m.count;
+        const uint32_t number = m.open(sim::Rect{10, 10, 50, 50}, handler);
+        m.show(int32_t(number));
+        m.close(m.find(int32_t(number)));
+        after = m.count;
+        state = 2;
+    };
+    ASSERT_TRUE(game->wait([] { return state == 2; }, 10'000));
+    EXPECT_EQ(before, after);
     ASSERT_FALSE(guest::has_exited()) << guest::missing_function();
     quit();
 }

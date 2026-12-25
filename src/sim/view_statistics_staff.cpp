@@ -5,6 +5,7 @@
 #include "sim/employee.h"
 #include "sim/game_queries.h"
 #include "sim/gui_press.h"
+#include "sim/portraits.h"
 #include "sim/restaurant.h"
 #include "sim/stream.h"
 #include "sim/view_pages_town.h"
@@ -64,7 +65,7 @@ void show_row(Game& g, gui::Window& w, int32_t row, Employee* e) {
     const int32_t first = kFirstRow + row * kTextsOfRow;
     w.show(kPortraits[row], e != nullptr);
     if (e) {
-        town_view_ports().show_portrait(w, kPortraits[row], *e);
+        program().portraits->show(address_of(&w), kPortraits[row], *e);
         w.set_feels_mouse(kPortraits[row], 1);
     } else hide_all(w, {first + kFrame, kGraphs[row].limit, kGraphs[row].end});
     const auto show = [&](RowText t, const char* text) { w.set_text(first + t, e ? text : texts()[kBlank]); };
@@ -256,7 +257,7 @@ void show_employee(gui::Window& w, Company& c, int32_t restaurant, bool in_stati
         w.set_value(first + i * 2, values[i] + e.pending(Employee::Value(i)));
     }
     const int32_t portrait = in_statistics ? int32_t(kPortrait) : int32_t(kOtherPortrait);
-    town_view_ports().show_portrait(w, portrait, e);
+    program().portraits->show(address_of(&w), portrait, e);
     w.set_feels_mouse(portrait, 1);
     if (!e.is_stable()) hide_all(w, {kTrainSkillButton, kTrainSpeedButton, kCureButton});
     else {

@@ -208,7 +208,7 @@ void on_rival_employee_event(gui::Window& w, int32_t id, gui::Note note, uint32_
     default: abduct(*p); break;
     }
 }
-void on_selected_employee_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) { object_window_ports().on_employee_event(w, id, note, value); }
+void on_selected_employee_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) { on_branch_staff_event(w, id, note, value); }
 
 // ---- guests --------------------------------------------------------------------------------------------------------------------------------
 namespace {

@@ -142,16 +142,7 @@ public:
     virtual BranchViews& views() = 0;
     virtual void at_end(gui::Window&, PageEnd) = 0;         // which function is called when the window ends
 
-    // Other pages
-    virtual void show_employee(gui::Window&, Company&, int32_t restaurant, int32_t position) = 0;       // in the plan
-    virtual void show_plan(gui::Window&, int32_t first, Company&, int32_t restaurant, int32_t marked) = 0;
-    virtual void show_face(gui::Window&, int32_t id, Employee&) = 0;
     virtual void drop_ingredient(bool in_contest, const Point& mouse) = 0;     // drop_ingredient_in_...(), by address: the wide screen moves the place
-    virtual void process_messages() = 0;                    // of the window system, once; then waits for the next input
-    virtual bool program_ends() = 0;
-
-    // The game
-    virtual void sort_ingredients(int32_t* by_name, int32_t* unsorted) = 0;
 
     // Files of the user, below the directory of saved games
     virtual std::vector<std::string> files(SavedKind) = 0;          // with extension, in the order of the system

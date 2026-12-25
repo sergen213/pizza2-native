@@ -59,8 +59,8 @@ Every kind of window has one function that is told what happens in it: `(window,
 - **Dialogs and pages** are in `sim/game_windows.h`: `show_message`, `ask`, `show_help`, `choose_from_list`, `ask_for_text`, `close_dialog`,
   `change_view`. The answer comes to the owner's function as `Note::Answer` with the id that the caller chose; name it in `enum Answer`.
   Questions about the game that several windows ask are in `sim/game_queries.h`.
-- **Open** a window with `window_ports().open(Window::..., number)`, fill it, then `menu().show(number)`. The function that fills a page is
-  still called through `WindowPorts::fill()` until it is native; then call it there directly and remove its address from `src/port/views.cpp`.
+- **Open** a window with `window_ports().open(Window::..., number)`, fill it, then `menu().show(number)`. `fill_page(kind, window)` in
+  `sim/view_fill.cpp` calls the function that fills a page, `mark_tab(view, tabs)` the one that presses the tab of the shown page.
 - **Test** with `tests/port/views.h`. `same_events()` opens the window in both copies and sends it every note for every element, with the values that
   the element can send; add the answers it understands. After every event the state of the window, the game's windows and the sounds are written down, so
   a failure names the first event that did something else. `same()` runs any other script, such as filling a page in different states of the game.

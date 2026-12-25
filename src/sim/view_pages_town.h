@@ -4,6 +4,7 @@
 #include <cstdint>
 
 namespace pc2::sim {
+enum class BuildingPicture : int32_t { Large = 1, Small = 2 };
 struct Building;
 struct Company;
 struct Game;
@@ -14,7 +15,8 @@ namespace gui { struct Window; }
 void fill_sound_options(gui::Window&);
 void open_options_screen(gui::Window&);
 void end_options_screen();
-// Headquarters: view_headquarters.cpp
+// Headquarters: view_headquarters.cpp, view_crime.cpp
+void show_hired_criminals(gui::Window&);
 void fill_extension(gui::Window&);
 void fill_syndicate(gui::Window&);
 void fill_headquarters(gui::Window&);
@@ -31,9 +33,11 @@ void fill_town_information(gui::Window&);
 void fill_town_aims(gui::Window&, bool tells);              // tells: the voice reads the result of the mission
 void fill_town_administration(gui::Window&);
 void fill_town_police(gui::Window&);
+void show_police_station(gui::Window&);                     // the same, view_places.cpp
 // view_town_buildings.cpp
 void fill_construct_building(gui::Window&);
 void show_neighbours(gui::Window&, int32_t id);             // of the shown building: guests who live there
+void show_building_picture(gui::Window&, int32_t sprite, BuildingPicture, int32_t id, int32_t colour, Building&); // as small or in the size of a button. colour: number of the company, or -1. view_objects.cpp
 void fill_rent_building(gui::Window&, bool opens);
 void end_rent_building();
 // view_town_advertising.cpp

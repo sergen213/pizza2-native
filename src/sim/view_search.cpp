@@ -12,6 +12,7 @@
 #include "sim/person.h"
 #include "sim/sound.h"
 #include "sim/texts.h"
+#include "sim/view_pages_town.h"
 #include "sim/window_events.h"
 #include "sim/window_ports.h"
 
@@ -69,10 +70,10 @@ void show_chosen_person(Game& g) {
 }
 void show_person_or_his_place(Game& g, Person& p) {
     const bool is_criminal = p.role() == Role::Gangster || p.role() == Role::Thug || p.role() == Role::Courier;
-    if (is_criminal && p.hired_by() == -1) window_ports().visit(*g.played_city().random_building(BuildingType::Jail, nullptr, false), false);
+    if (is_criminal && p.hired_by() == -1) show_building_page(*g.played_city().random_building(BuildingType::Jail, nullptr, false), false);
     else if (p.role() == Role::Supplier) {
         show_subject(g, p.home().get(), nullptr, nullptr, false);
-        window_ports().follow(p);
+        p.show_on_screen();
         g.shown_person() = &p;
         g.person_was_chosen() = 1;
         window_ports().sound().say(int32_t(p.role()), 0, p.is_man());
