@@ -17,6 +17,7 @@ release tag, otherwise `<version>-dev.<commit>`, with `-dirty` for uncommitted c
 
 - `pizza2-launcher`, `pizza2-native`, menu entry, AppStream data, icon
 - upstream's innoextract 1.9 binary, with boost, lzma, bzip2 and zlib linked in; it needs only glibc 2.6
+- FFmpeg 8.1.4 with nothing but its Bink reader and decoders, built as LGPL shared libraries
 - SDL3, Qt 6 with the Wayland, xcb and offscreen platforms, and what these need
 - licence texts in `usr/share/licenses`; library versions in `usr/share/doc/pizza2-native/bundled-libraries.json`
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Turns a plain Ubuntu 24.04 into the build environment of the distributed AppImage (glibc 2.39, GCC 14).
 # Run as root by the Containerfile and by build-in-container.sh. SDL3, CMake and Qt come from upstream because
-# 24.04 has none or older ones; every download is pinned by SHA-256.
+# 24.04 has none or older ones, FFmpeg because it builds it with dozens of further libraries; every download is pinned by SHA-256.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 export DEBIAN_FRONTEND=noninteractive
@@ -41,6 +41,23 @@ licence SDL3 3.4.18 Zlib
 cp sdl/LICENSE.txt /opt/licences/SDL3/
 cp sdl/src/hidapi/LICENSE-bsd.txt /opt/licences/SDL3/hidapi-LICENSE-bsd.txt
 cp sdl/src/video/yuv2rgb/LICENSE /opt/licences/SDL3/yuv2rgb-LICENSE
+
+# FFmpeg only for the films: LGPL parts, three small libraries.
+get https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz 8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac ffmpeg.tar.xz
+mkdir ffmpeg && tar -xJf ffmpeg.tar.xz -C ffmpeg --strip-components=1 --no-same-owner
+ffmpeg_options=(--disable-everything --disable-autodetect --disable-programs --disable-doc --disable-network
+    --disable-avdevice --disable-avfilter --disable-swscale --disable-swresample --disable-x86asm --disable-debug
+    --enable-shared --disable-static --enable-pic --enable-demuxer=bink '--enable-decoder=bink,binkaudio_rdft,binkaudio_dct')
+(
+    cd ffmpeg
+    ./configure --prefix=/usr/local --cc=gcc-14 "${ffmpeg_options[@]}" >configure.log 2>&1 || { tail -20 configure.log ffbuild/config.log >&2; exit 1; }
+    grep -q '^License: LGPL version 2.1 or later' configure.log
+    make -j"$(nproc)" >make.log 2>&1 || { tail -30 make.log >&2; exit 1; }
+    make install >/dev/null
+)
+licence ffmpeg 8.1.4 LGPL-2.1-or-later
+cp ffmpeg/COPYING.LGPLv2.1 ffmpeg/LICENSE.md /opt/licences/ffmpeg/
+printf 'Configured with:\n%s\n' "${ffmpeg_options[*]}" >/opt/licences/ffmpeg/configuration.txt
 
 # Official Qt binaries (built on RHEL 8, so they need less than 24.04 has).
 qt=https://download.qt.io/online/qtsdkrepository/linux_x64/desktop/qt6_683/qt6_683/qt.qt6.683.linux_gcc_64/6.8.3-0-202503201345

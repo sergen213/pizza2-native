@@ -159,8 +159,8 @@ struct OriginalDrawing final : Drawing {
     void destroy(AnimationSet* s) override { destroy_object(s); }
 } g_drawing;
 
-// Bink, a library of its own. The functions are imports of the original.
-struct BinkFilms final : sim::Films {
+// The film library, through the imports of the original: see src/port/films.cpp.
+struct ImportedFilms final : sim::Films {
     static uint32_t bink(addr import, std::initializer_list<uint32_t> arguments) { return call(ref<addr>(import), arguments); }
     uint32_t prepare_sound() override {
         const uint32_t sound = thiscall(0x54a5d0, ref<addr>(0x57ba0c));
@@ -176,12 +176,6 @@ struct BinkFilms final : sim::Films {
     Size size(uint32_t film) override { return ref<Size>(film); }
     bool frame_is_due(uint32_t film) override { return !bink(0x55c2ac, {film}); }
     void rewind(uint32_t film) override { bink(0x55c2b4, {film, 1, 0}); }
-    uint32_t summary(uint32_t film) override {
-        constexpr uint32_t kSummaryBytes = 0x7c;
-        const addr s = at(sim::host().allocate(kSummaryBytes));
-        bink(0x55c2b0, {film, s});
-        return s;
-    }
 } g_films;
 } // namespace
 

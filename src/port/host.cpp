@@ -63,5 +63,8 @@ void install() {
     install_map();
     install_recipes();
     install_toolkit();
+    install_sound();
+    install_films();
+    install_screen_parts();
 }
 } // namespace pc2::port

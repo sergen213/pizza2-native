@@ -23,12 +23,15 @@ struct Archive {
 static_assert(sizeof(Archive) == 0x120);
 struct OpenFile {
     enum Kind : int32_t { InArchive = 0, Alone = 1, InMemory = 2 };
+    enum class From : uint32_t { Begin, Here, End };
     int32_t archive, entry;
     uint32_t bytes, offset, position;
     int32_t used;
     uint32_t file;
     Kind kind;
     Ptr<const uint8_t> memory;
+
+    void seek(int32_t offset, From);                // not behind the end; from the end it counts backwards
 };
 static_assert(sizeof(OpenFile) == 0x24);
 struct FileType {                                   // files of a type have a directory of their own

@@ -29,11 +29,10 @@ protected:
         for (const int32_t v : {e.area.left, e.area.top, e.area.right, e.area.bottom, e.x, e.y}) record(u(v), from);
     }
     static void results(uint32_t at = 0x100, uint32_t count = 8, std::source_location from = std::source_location::current()) { for (uint32_t i = 0; i < count; ++i) record(ref<uint32_t>(buffer + at + i * 4), from); }
-    void script(void (*steps)(), size_t most_ignored = 40, std::vector<std::pair<addr, uint32_t>> (*others_memory)() = nullptr) {
+    void script(void (*steps)(), size_t most_ignored = 40) {
         on_guest([&] {
             prepare();
             CompareOptions o = options();
-            if (others_memory) std::ranges::copy(others_memory(), std::back_inserter(o.ignore));
             const Installed native(install_native);
             const auto run = [&] {
                 Hash h;
@@ -43,7 +42,6 @@ protected:
                 return h.value();
             };
             auto unset = unset_fields(run, {kPicture, kSetPicture, kAddSprite});
-            std::erase_if(unset, [&](const auto& field) { return std::ranges::any_of(o.ignore, [&](const auto& r) { return field.first >= r.first && field.first < r.first + r.second; }); });
             EXPECT_LE(unset.size(), most_ignored) << "too much is unset to prove anything";
             std::ranges::copy(unset, std::back_inserter(o.ignore));
             const Comparison c = native.compare(run, o);
@@ -453,56 +451,24 @@ TEST_F(ToolkitScripts, Animations) {
         step(200);
     }, 60);
 }
-// The film library reads ahead in a thread of its own and measures how long that takes. For the test it gets the script's clock, and
-// its memory in one place that is not compared: only what it does for the game counts.
-struct FilmLibrary {
-    static constexpr uint32_t kBytes = 48 << 20;
-    static inline addr memory;
-    static inline uint32_t used;
-    static inline int64_t per_second;
-    static addr allocate(uint32_t bytes) { const addr at = (memory + used + 4095) & ~4095u; used = at + bytes - memory; if (used > kBytes) std::abort(); return at; }
-    static std::vector<std::pair<addr, uint32_t>> own_memory() {
-        const guest::Module* const library = guest::find_module("binkw32");
-        memory = guest::alloc_pages(kBytes);
-        return {{memory, kBytes}, {library->base, library->size}};
-    }
-    static void begin() {
-        used = 0;
-        guest::call(guest::find_export("kernel32", "QueryPerformanceFrequency"), {memory});
-        per_second = ref<int64_t>(memory);
-        const guest::Module* const library = guest::find_module("binkw32");
-        const auto replace = [&](const char* dll, const char* name, addr with) {
-            const addr real = guest::find_export(dll, name);
-            for (addr slot = library->base; slot < library->base + library->size; slot += 4) if (ref<addr>(slot) == real) ref<addr>(slot) = with;
-        };
-        replace("winmm", "timeGetTime", ref<addr>(0x55c294));
-        replace("kernel32", "QueryPerformanceCounter", guest::stdcall_thunk<count>("counter"));
-        replace("kernel32", "HeapAlloc", guest::stdcall_thunk<+[](uint32_t, uint32_t, uint32_t bytes) { return allocate(bytes); }>("allocate"));
-        replace("kernel32", "VirtualAlloc", guest::stdcall_thunk<+[](uint32_t, uint32_t bytes, uint32_t, uint32_t) { return allocate(bytes); }>("allocate"));
-        replace("kernel32", "HeapFree", guest::stdcall_thunk<+[](uint32_t, uint32_t, uint32_t) { return 1u; }>("free"));
-        replace("kernel32", "VirtualFree", guest::stdcall_thunk<+[](uint32_t, uint32_t, uint32_t) { return 1u; }>("free"));
-        replace("kernel32", "HeapReAlloc", guest::stdcall_thunk<+[](uint32_t, uint32_t, uint32_t, uint32_t) -> uint32_t { std::abort(); }>("allocate"));
-    }
-    static inline uint32_t (*clock)();
-    static uint32_t count(int64_t* c) { *c = int64_t(clock()) * per_second / 1000; return 1; }
-};
 TEST_F(ToolkitScripts, Films) {
-    FilmLibrary::clock = [] { return now; };
     script([] {
-        FilmLibrary::begin();
+        // The film library measures real time. Here the script says when the next picture is due.
+        ref<addr>(0x55c2ac) = guest::stdcall_thunk<+[](uint32_t) { return uint32_t(now % 80 < 40); }>("BinkWait");
+        // It also keeps an address of its own, which differs, in what it gives back.
+        ref<addr>(0x55c2b8) = guest::stdcall_thunk<+[](uint32_t film) { ref<uint64_t>(film + 24) = 0; }>("BinkClose");
         const addr w = window();
         for (const int doubled : {0, 1}) record_call(0x531bb0, w, {u(1 + doubled), u(10 + doubled * 200), 10, text("intro_money_s.bik"), u(doubled)});
         record_call(0x531bb0, w, {3, 10, 300, text("missing.bik"), 0});
         step();
         const auto tell = [&](Message m, int v = 0) { for (const int id : {1, 2, 3}) record(thiscall(ref<addr>(ref<addr>(element(w, id)) + 0xc), element(w, id), {u(int(m)), u(v), 0})); };
-        tell(Message::FilmSummary);
         thiscall(0x531c40, w, {1, 1});
         thiscall(0x531c40, w, {2, 0});
         for (int i = 0; i < 12; ++i) { step(40); tell(Message::IsPressed); }
         tell(Message::PauseFilm); step(); tell(Message::IsPressed); tell(Message::ContinueFilm); step(); tell(Message::StopFilm); step(); tell(Message::IsPressed); tell(Message::GetContent);
         for (const int id : {1, 3, 2}) record_call(0x5311a0, w, {u(id)});
         step();
-    }, 60, FilmLibrary::own_memory);
+    }, 60);
 }
 
 // Two windows with everything in them, one over the other, and a player without a plan. The same numbers for both copies.
@@ -605,7 +571,7 @@ protected:
         case SetState: case SetExactState: value &= 1; break;
         case SetMode: value = p.next(4); break;
         case SetFirst: case SetLast: value = p.next(2) ? 0 : 1 + p.next(99); if (kind == Kind::Slider && value == ref<gui::Slider>(e).last + ref<gui::Slider>(e).first - (m == SetFirst ? ref<gui::Slider>(e).first : ref<gui::Slider>(e).last)) return; break; // both ends the same: a division by 0
-        case SetThumbs: case SetPicture: case AttachText: case GetPictures: case SetFirstLine: return;
+        case FilmSummary: case SetThumbs: case SetPicture: case AttachText: case GetPictures: case SetFirstLine: return;
         case StartAnimation: value = 0; break;
         case Repeat: if (kind == Kind::Slider && !ref<gui::Slider>(e).held_thumb) return; break;        // it never comes back; only sent while the mouse holds it
         default: break;

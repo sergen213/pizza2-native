@@ -135,7 +135,6 @@ uint32_t PictureElement::message(Message m, int32_t value, uint32_t data) {
     case Message::GetPicture: return is_sprite ? address_of(&picture) : 0;
     case Message::SetTurn: turn = value & 7; return 0;
     case Message::GetTurn: return uint32_t(turn);
-    case Message::FilmSummary: return is_film ? films().summary(film->film) : 0;
     case Message::StartFilm:
         if (is_film) {
             films().rewind(film->film);

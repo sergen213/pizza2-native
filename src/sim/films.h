@@ -13,7 +13,6 @@ public:
     virtual Size size(uint32_t film) = 0;
     virtual bool frame_is_due(uint32_t film) = 0;
     virtual void rewind(uint32_t film) = 0;
-    virtual uint32_t summary(uint32_t film) = 0;            // address of new memory that belongs to the caller
 protected:
     ~Films() = default;
 };

@@ -14,4 +14,7 @@ void install_map();
 void install_recipes();
 void connect_toolkit();     // called by install_host()
 void install_toolkit();
+void install_sound();
+void install_films();
+void install_screen_parts();
 } // namespace pc2::port

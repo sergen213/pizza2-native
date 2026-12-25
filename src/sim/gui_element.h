@@ -35,7 +35,7 @@ enum class Message : int32_t {
     GetPicture, SetTurn, GetTurn,
     Click,                                                  // by a hot key
     Repeat,                                                 // while a button is held
-    FilmSummary = 61, StartFilm, StopFilm, PauseFilm, ContinueFilm,
+    FilmSummary = 61 /* figures for the authors; never asked for */, StartFilm, StopFilm, PauseFilm, ContinueFilm,
     GetPictures,
     // For the authors' window editor: which properties are there, and what are they?
     HasFont = 200, FontOf, HasText, TextOf, HasColour, ColourOf, HasActiveColour, ActiveColourOf, HasHoverColour, HoverColourOf,
