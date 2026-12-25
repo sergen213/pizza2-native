@@ -11,6 +11,7 @@
 #include "sim/menu_windows.h"
 #include "sim/names.h"
 #include "sim/player.h"
+#include "win32/internal.h"
 
 namespace pc2::port {
 using namespace guest;
@@ -20,33 +21,6 @@ constexpr addr kGame = 0x57c670, kMenu = 0x57c5e0, kArchives = 0x57c5d8, kNames 
 constexpr addr kEndOfStartList = 0x4cde30, kEndOfViewList = 0x4ce3b0, kMenuQuestion = 0x4ce2b0;
 addr at(const void* p) { return to_guest(p); }
 addr readable(const char* text) { return reinterpret_cast<uintptr_t>(text) < kArenaEnd ? at(text) : at(std::strcpy(&scratch<char>(), text)); }
-
-// A key of the registry, with the original's class for it.
-class RegistryKey {
-public:
-    RegistryKey() {
-        constexpr uint32_t kLocalMachine = 0x80000002;
-        constexpr addr kName = 0x563c5c;                    // of the game
-        ref<uint32_t>(key_.at()) = 0;
-        is_open_ = thiscall(0x4031b0, key_.at(), {kLocalMachine, kName}) != 0;
-    }
-    ~RegistryKey() { thiscall(0x4032e0, key_.at()); }
-    bool read(const char* name, void* to, uint32_t bytes) {
-        if (!is_open_) return false;
-        const addr value = thiscall(0x403200, key_.at(), {readable(name), key_.at(4)});
-        if (!value) return false;
-        std::memcpy(to, ptr(value), std::min(ref<uint32_t>(key_.at(4)), bytes));
-        sim::host().release(ptr(value));
-        return true;
-    }
-    void write(const char* name, const void* from, uint32_t bytes) {
-        constexpr uint32_t kText = 0x200;                   // place in the scratch memory, behind the name
-        if (is_open_) thiscall(0x4032a0, key_.at(), {readable(name), at(std::memcpy(&scratch<uint8_t>(kText), from, bytes)), bytes});
-    }
-private:
-    StackMemory key_{8};
-    bool is_open_;
-};
 
 struct Ports final : MenuPorts {
     static uint32_t on(Game& g, addr method, std::initializer_list<uint32_t> arguments = {}) { return thiscall(method, at(&g), arguments); }
@@ -74,13 +48,13 @@ struct Ports final : MenuPorts {
     void play_film(gui::Window* behind, const char* file) override { call(0x4ce9d0, {at(behind), readable(file)}); }
     void set_map_detail(int32_t v) override { ref<uint8_t>(ref<addr>(kLibrary) + 0x2bf48) = uint8_t(v); }
 
-    bool read_record(const char* name, Records& r) override { return RegistryKey().read(name, &r, sizeof r); }
-    void write_record(const char* name, const Records& r) override { RegistryKey().write(name, &r, sizeof r); }
+    bool read_record(const char* name, Records& r) override { return win32::read_setting(name, &r, sizeof r) != 0; }
+    void write_record(const char* name, const Records& r) override { win32::write_setting(name, &r, sizeof r); }
     void each_loose_city(const std::function<void(const char*)>& f) override {
-        constexpr addr kFindFirst = 0x55c070, kFindNext = 0x55c06c, kClose = 0x55c0b0, kPattern = 0x56b344;
+        constexpr addr kFindFirst = 0x55c070, kFindNext = 0x55c06c, kClose = 0x55c0b0;
         constexpr uint32_t kNone = uint32_t(-1), kBytes = 0x140, kName = 0x2c;
         const StackMemory found(kBytes);
-        const uint32_t search = call(ref<addr>(kFindFirst), {kPattern, found.at()});
+        const uint32_t search = call(ref<addr>(kFindFirst), {readable("daten\\*.ini"), found.at()});
         if (search == kNone) return;
         do f(ptr<char>(found.at(kName))); while (call(ref<addr>(kFindNext), {search, found.at()}));
         call(ref<addr>(kClose), {search});
@@ -143,8 +117,8 @@ const std::vector<Replacement>& functions() {
         plain<fill_free_game>(0x4cbcd0, "fill free game", {0x83, 0xec, 0x24, 0x53, 0x55}),
         events<on_free_game_event>(Window::FreeGame, "events of a free game", {0x64, 0xa1, 0x00, 0x00, 0x00}),
         events<on_free_game_list_event>(Window::MissionGoals, "events of the list of a free game", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        {0x4cb950, "read record", {0x6a, 0xff, 0x68, 0xb8, 0x8b}, [](Call& c) { c.r.eax = RegistryKey().read(ptr<char>(c.args[0]), ptr(c.args[1]), sizeof(Records)); }, 0, true},
-        {0x4cba60, "write record", {0x6a, 0xff, 0x68, 0xd8, 0x8b}, [](Call& c) { RegistryKey().write(ptr<char>(c.args[0]), ptr(c.args[1]), sizeof(Records)); c.r.eax = 1; }, 0, true},
+        {0x4cb950, "read record", {0x6a, 0xff, 0x68, 0xb8, 0x8b}, [](Call& c) { c.r.eax = g_ports.read_record(ptr<char>(c.args[0]), ref<Records>(c.args[1])); }, 0, true},
+        {0x4cba60, "write record", {0x6a, 0xff, 0x68, 0xd8, 0x8b}, [](Call& c) { g_ports.write_record(ptr<char>(c.args[0]), ref<Records>(c.args[1])); c.r.eax = 1; }, 0, true},
         // Saved games
         plain<fill_start_load_game>(0x4cded0, "fill list of saved games", {0x64, 0xa1, 0x00, 0x00, 0x00}),
         plain<fill_load_game_screen>(0x4ce450, "fill list of saved games in game", {0x64, 0xa1, 0x00, 0x00, 0x00}),

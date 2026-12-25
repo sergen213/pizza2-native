@@ -183,12 +183,14 @@ constexpr Replacement kFunctions[] = {
     {0x54dd78, "delete", kNothing, [](Call& c) { guest::free(c.args[0]); }, 0, true},
     {0x552398, "data of the thread", kNothing, [](Call& c) { c.r.eax = thread_data(); }, 0, true},
     {0x54f167, "start thread", kNothing, [](Call& c) { c.r.eax = create_thread(c.args[0], c.args[2], c.args[1], false, nullptr); }, 0, true},
+    {0x48e0a0, "nothing", kNothing, [](Call&) {}, 0, true},     // the compiler made one of all empty functions; the window "please wait" has it for its events
     {0x54de25, "call at the end", kNothing, [](Call& c) { c.r.eax = 0; }, 0, true},     // nothing outlives the process
     {0x54dd83, "sprintf", kNothing, [](Call& c) { print(c.args[0], c.args[1], c.args + 2); }, 0, true},
     {0x54f084, "vsprintf", kNothing, [](Call& c) { print(c.args[0], c.args[1], ptr<uint32_t>(c.args[2])); }, 0, true},
 
     {0x54dfe0, "open file", kNothing, [](Call& c) { c.r.eax = keep(File::open(c.args[0], *ptr<char>(c.args[1]) == 'w')); }, 0, true},
     {0x54dee4, "close file", kNothing, [](Call& c) { close(c.args[0]); c.r.eax = 0; }, 0, true},
+    {0x54f613, "delete file", kNothing, [](Call& c) { c.r.eax = system("DeleteFileA", {c.args[0]}) ? 0 : uint32_t(-1); }, 0, true},
     {0x54e978, "read file", kNothing, [](Call& c) { c.r.eax = file(c.args[3]).read(c.args[0], c.args[1] * c.args[2]) / std::max(c.args[1], 1u); }, 0, true},
     {0x54fb27, "write file", kNothing, [](Call& c) { c.r.eax = file(c.args[3]).write(c.args[0], c.args[1] * c.args[2]) ? c.args[2] : 0; }, 0, true},
     {0x54e1f0, "read character", kNothing, [](Call& c) {

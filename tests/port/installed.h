@@ -5,6 +5,7 @@
 #include <cstring>
 #include "port/guest_io.h"
 #include "port/map.h"
+#include "port/program_content.h"
 #include "port/replacement.h"
 #include "sim/game.h"
 #include "sim/host.h"
@@ -22,6 +23,7 @@ public:
         static StillPorts ports;                    // parts call the native maps
         sim::set_map_ports(ports);
         ports_ = &ports;
+        port::archive_in_program() = 0x587940;      // the same bytes, see compare_without_program; so pointers into it are the same, too
         const std::vector<uint8_t> before(guest::ptr<uint8_t>(kCode), guest::ptr<uint8_t>(kCodeEnd));
         install();
         sim::set_map_ports(ports);                  // a part may have set its own
@@ -33,6 +35,7 @@ public:
         }
     }
     void ignore_scratch(CompareOptions& o) const {
+        o.ignore.emplace_back(0x58073c, 16);        // Map::find_view_limits(): the original also stores the limits here, where nobody reads them
         for (port::MapPorts* const p : {static_cast<port::MapPorts*>(ports_), &port::map_ports()}) {    // the original has these things on its stack
             o.ignore.emplace_back(p->scratch(), p->kScratchBytes);
             o.ignore.emplace_back(p->stream_buffer(), 1u << 16);

@@ -71,6 +71,7 @@ constexpr ClassTable kClasses[] = {
 
 // ---- functions of the system -----------------------------------------------------------------------------------------------------
 constexpr Import kImports[] = {
+    {0x55c06c, "kernel32", "FindNextFileA"}, {0x55c070, "kernel32", "FindFirstFileA"}, {0x55c0b0, "kernel32", "FindClose"},
     {0x55c054, "kernel32", "QueryPerformanceCounter"}, {0x55c058, "kernel32", "SetFileAttributesA"}, {0x55c05c, "kernel32", "GetLocalTime"},
     {0x55c060, "kernel32", "GetTimeFormatA"}, {0x55c064, "kernel32", "GetFileAttributesA"}, {0x55c078, "kernel32", "QueryPerformanceFrequency"},
     {0x55c088, "kernel32", "WaitForMultipleObjects"}, {0x55c08c, "kernel32", "Sleep"}, {0x55c090, "kernel32", "WaitForSingleObject"},
@@ -90,6 +91,8 @@ constexpr StartValue kValues[] = {
     {0x56386c, 21},                                         // the first page: MenuPage::Main
     {0x563870, 1},                                          // a right click turns the ingredient
     {0x567da0, uint32_t(-1)}, {0x568404, uint32_t(-1)},     // no letter has been asked about, no button of the furniture page is chosen
+    {0x56b154, uint32_t(-1)}, {0x56b270, uint32_t(-1)},     // no line of a list is marked, no subject of the results is chosen
+    {0x56b250, 0x01010101}, {0x56b254, 0x0101},             // the curves of all six companies are shown
     {0x56b40c, 1},                                          // busy: the opening films
     {0x571950, 596}, {0x571954, 551}, {0x571958, 596}, {0x57195c, 551}, {0x571960, 3}, {0x571964, 5},   // view of a map and its buffer; columns and rows of cells around it
     {0x5719a8, 0xffff}, {0x5719ac, 0xffff}, {0x5719b0, uint32_t(-1)}, {0x5719b4, uint32_t(-1)},         // area of a piece of furniture that is being placed: none

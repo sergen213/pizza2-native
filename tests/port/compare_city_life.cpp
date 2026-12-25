@@ -117,6 +117,18 @@ TEST_P(CityLifeCompare, Buildings) {
                 }
             return h.value();
         });
+        same("distances of posters", [&] {
+            Hash h;
+            for (size_t i = 0; i < doors.size(); i += 17) add(h, ref<uint32_t>(at_city(0x4dd130, {to_guest(doors[i])}) + 0x14));  // the lists stay and are compared
+            return h.value();
+        });
+        same("lists of visitors", [&] {
+            sim::List& people = sim::game().people();
+            for (int i = 0; i < 40; ++i) at_city(0x4dd050, {people.find(i * 3 % people.count)});
+            guest::ptr<sim::Building>(building(4))->visitors().add(uint32_t(123'456'789));                          // somebody who is not there any more
+            at_city(0x4dd090);
+            return 0u;
+        });
         same("best restaurants", [&] {
             Hash h;
             for (int group = -1; group < 8; ++group) add(h, at_city(0x4d8140, {uint32_t(group)}));
