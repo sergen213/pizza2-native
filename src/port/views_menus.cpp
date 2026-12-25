@@ -7,6 +7,7 @@
 #include "port/views.h"
 #include "sim/company.h"
 #include "sim/game.h"
+#include "sim/game_end.h"
 #include "sim/host.h"
 #include "sim/menu_windows.h"
 #include "sim/names.h"
@@ -109,9 +110,7 @@ struct Ports final : MenuPorts {
     uint32_t open_administration_page(Game& g) override { return on(g, 0x484a90); }
     uint32_t open_rival_page(Game& g) override { return on(g, 0x4844c0); }
     void play_company(Game& g, int32_t player) override { on(g, 0x48c160, {uint32_t(player)}); }
-    void total_scores(Game& g, sim::Ptr<Score> (&to)[6]) override { on(g, 0x48d530, {at(to)}); }
-    void enter_record(Game& g) override { on(g, 0x48e270); }
-    void keep_player(Game& g) override { on(g, 0x48e0b0); }
+    KeptPlayer& kept_player() override { return ref<KeptPlayer>(0x57c1f8); }
     void forget_mission(Game& g) override { thiscall(0x503280, at(g.player(0)->missions().get())); }
     uint8_t& holds_ingredient() override { return ref<uint8_t>(0x57ca2c); }
 } g_ports;
@@ -145,6 +144,8 @@ const std::vector<Replacement>& functions() {
         events<on_free_game_list_event>(Window::MissionGoals, "events of the list of a free game", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
         {0x4cb950, "read record", {0x6a, 0xff, 0x68, 0xb8, 0x8b}, [](Call& c) { c.r.eax = RegistryKey().read(ptr<char>(c.args[0]), ptr(c.args[1]), sizeof(Records)); }, 0, true},
         {0x4cba60, "write record", {0x6a, 0xff, 0x68, 0xd8, 0x8b}, [](Call& c) { RegistryKey().write(ptr<char>(c.args[0]), ptr(c.args[1]), sizeof(Records)); c.r.eax = 1; }, 0, true},
+        method<keep_player>(0x48e0b0, "keep player", {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
+        method<enter_record>(0x48e270, "enter record", {0x64, 0xa1, 0x00, 0x00, 0x00}),
         // Saved games
         plain<fill_start_load_game>(0x4cded0, "fill list of saved games", {0x64, 0xa1, 0x00, 0x00, 0x00}),
         plain<fill_load_game_screen>(0x4ce450, "fill list of saved games in game", {0x64, 0xa1, 0x00, 0x00, 0x00}),

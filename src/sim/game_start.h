@@ -34,6 +34,7 @@ enum class GameNote : int32_t {
 // Creation and the loop: game_start.cpp, game_loop.cpp
 void create_game(Game&);                                        // the new object becomes the running game on the way
 void destroy_game(Game&);                                       // everything in it; the memory stays
+void add_city(Game&, City&, int32_t population, int32_t companies);     // with everything that a new city needs
 void begin_new_game(Game&);                                     // as the settings say; after loading only the last steps
 void run_game();                                                // returns to the main menu, or because the program ends
 void step_game();                                               // moves the figures; called by a timer
@@ -65,7 +66,6 @@ public:
 
     // A new game
     virtual City* create_city(const char* name) = 0;
-    virtual void add_city(Game&, City&, int32_t population, int32_t companies) = 0;
     virtual int32_t start_money(Game&) = 0;                     // by GameSettings::difficulty
     virtual Company* create_company(int32_t number) = 0;
     virtual Employee* create_manager() = 0;                     // the player himself, in the pictures
@@ -85,6 +85,7 @@ public:
     virtual void show_loading() = 0;                            // sim::show_loading(), which the wide screen replaces
     virtual bool wait_in_game() = 0;                            // not longer than a picture; true: the program ends
     virtual Point& drag_distance() = 0;                         // of the map, since it was drawn
+    virtual bool is_key_down(int32_t key) = 0;                  // at this moment
     virtual void wake_up() = 0;                                 // the loop: something has changed
     virtual void end_program() = 0;
     virtual void change_scene(Game&) = 0;                       // when another view is wanted

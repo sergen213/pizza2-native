@@ -16,6 +16,8 @@ void main_menu_pass();
 bool wait_in_main_menu();
 bool wait_in_game();
 bool plays_opening();                      // the films at the start
+// Instead of a room that is being built or torn down; the wide view has another place for it. Everything that draws it calls this.
+void draw_building_site(guest::addr picture, guest::addr surface, int y);
 int extra_pizza_width();                  // of the pizza editor in the wide view; widescreen.cpp
 void install_input();                     // part of install_timing()
 

@@ -84,6 +84,14 @@ void find_pizza_places(Game& g) {
 } // namespace
 
 void set_game_start_ports(GameStartPorts& p) { g_ports = &p; }
+void add_city(Game& g, City& city, int32_t population, int32_t companies) {
+    g.cities().add(&city);
+    city.number() = g.cities().position_of(address_of(&city));
+    city.create_buildings();
+    city.create_suppliers();
+    city.populate(population, companies);
+    city.find_stations();
+}
 GameStartPorts& game_start_ports() { return *g_ports; }
 
 void create_game(Game& g) {
@@ -254,7 +262,7 @@ void fill_new_game(Game& g, GameSettings& s) {
     give_way_to_user(s);
     City& city = *g_ports->create_city(s.city);
     const auto companies = int32_t(std::ranges::count_if(s.companies, [](const CompanyChoice& c) { return c.takes_part != 0; }));
-    g_ports->add_city(g, city, s.free_game ? s.population : city.file().population, companies);
+    add_city(g, city, s.free_game ? s.population : city.file().population, companies);
     if (!s.free_game) {
         city.propose_settings();
         for (int32_t i = 0; i < GameSettings::kCompanies; ++i) {

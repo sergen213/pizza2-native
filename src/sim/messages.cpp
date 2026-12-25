@@ -65,6 +65,11 @@ void Messages::load(Reader& r) {
     }
 }
 
+int32_t Messages::tell(int32_t statement, MessageKind kind, int32_t value, int32_t value_2, Building* building, bool stays, const char* title, const char* text) {
+    g_ports->sound().play_message(int32_t(kind));           // and once more in add()
+    g_ports->sound().play_statement(statement);
+    return add(statement, kind, value, value_2, building, stays, title, text);
+}
 int32_t Messages::add(int32_t statement, MessageKind kind, int32_t value, int32_t value_2, Building* building, bool stays, const char* title, const char* text) {
     g_ports->sound().play_message(int32_t(kind));
     g_ports->sound().play_statement(statement);

@@ -89,8 +89,9 @@ constexpr Replacement kFunctions[] = {
 
 sim::SoundPorts& sound_ports() { return g_ports; }
 std::span<const Replacement> sound_functions() { return kFunctions; }
+void connect_sound() { sim::set_sound_ports(g_ports); }
 void install_sound() {
-    sim::set_sound_ports(g_ports);
+    connect_sound();
     install(kFunctions);
 }
 } // namespace pc2::port

@@ -4,6 +4,8 @@
 #include "port/port.h"
 #include "port/recipes.h"
 #include "port/rivals.h"
+#include "port/start.h"
+#include "port/screen.h"
 #include "runtime/guest.h"
 #include "sim/game.h"
 #include "sim/lock.h"
@@ -86,6 +88,10 @@ void install_host() {
     connect_goals();
     sim::set_map_ports(map_ports());
     connect_toolkit();
+    connect_sound();
+    connect_screen_parts();
+    connect_screen();
+    connect_start();
     connect_people();
     connect_players();
     connect_views();

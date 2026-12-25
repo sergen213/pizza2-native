@@ -6,6 +6,7 @@
 #include "sim/employee.h"
 #include "sim/game.h"
 #include "sim/map.h"
+#include "sim/messages.h"
 #include "sim/person.h"
 #include "sim/restaurant.h"
 #include "sim/rivals.h"
@@ -27,7 +28,7 @@ struct GoalAdapter final : GoalPorts {
     int32_t average_worker(Company& c) override { return on(0x4e2d00, c); }
     int32_t share_of_visits(int32_t group, int32_t company) override { return int32_t(thiscall(0x48c920, game_at(), {uint32_t(group), uint32_t(company)})); }
     int32_t share_of_sales(int32_t company) override { return int32_t(thiscall(0x48ca10, game_at(), {uint32_t(company)})); }
-    void announce_victory() override { call(0x48bf90, {game_at(), 0x25, 6, 1, 4, 0, ref<addr>(0x581b14), ref<addr>(0x58102c)}); }
+    void announce_victory() override { sim::game().messages().tell(0x25, sim::MessageKind::Victory, 1, 4, nullptr, false, ptr<char>(ref<addr>(0x581b14)), ptr<char>(ref<addr>(0x58102c))); }
     void leave_game(Screen next) override {
         ref<Screen>(0x57c5c0) = next;
         thiscall(0x528190, ref<addr>(0x57c5e0), {uint32_t(-0x18684), 0});

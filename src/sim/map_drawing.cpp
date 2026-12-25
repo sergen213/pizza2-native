@@ -9,6 +9,7 @@
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/map.h"
+#include "sim/map_picture.h"
 #include "sim/map_ports.h"
 #include "sim/map_walk.h"
 #include "sim/palette.h"
@@ -410,7 +411,7 @@ void Map::draw(const Rect& clip) {
     collect_changes();
     canvas()->set_clip(clip.left, clip.top, clip.right, clip.bottom);
     if (draws_ground()) draw_ground(clip);
-    drawing_ports().draw_ranges(*this, *canvas(), clip);
+    draw_ranges(game(), *this);
 
     using Way = Image::Figure;
     Rect area = view_area();

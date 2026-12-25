@@ -1,10 +1,12 @@
 #include "port/screen_parts.h"
+#include "game/internal.h"
 #include "port/guest_io.h"
 #include "port/port.h"
 #include "port/replacement.h"
 #include "sim/archives.h"
 #include "sim/city.h"
 #include "sim/employee.h"
+#include "sim/game.h"
 #include "sim/host.h"
 #include "sim/messages.h"
 #include "sim/number_display.h"
@@ -97,14 +99,11 @@ struct NumberCanvas final : sim::NumberPorts {
 } g_numbers;
 
 // (messages, statement, kind, value, value, building, title, format, ...)
-template <bool stays> void tell(Call& c) {
+void tell(Call& c, sim::Messages& m, bool stays) {
     char& at = scratch<char>();
     call(kVsprintf, {to_guest(&at), c.args[7], to_guest(&c.args[8])});
     const std::string words = &at;
-    auto& m = ref<sim::Messages>(c.args[0]);
-    g_messages.sound().play_message(int32_t(c.args[2]));                // and once more in add()
-    g_messages.sound().play_statement(int32_t(c.args[1]));
-    m.add(int32_t(c.args[1]), sim::MessageKind(c.args[2]), int32_t(c.args[3]), int32_t(c.args[4]), ptr<sim::Building>(c.args[5]), stays, ptr<char>(c.args[6]), words.c_str());
+    c.r.eax = uint32_t(m.tell(int32_t(c.args[1]), sim::MessageKind(c.args[2]), int32_t(c.args[3]), int32_t(c.args[4]), ptr<sim::Building>(c.args[5]), stays, ptr<char>(c.args[6]), words.c_str()));
 }
 template <class T> T& self(Call& c) { return ref<T>(c.r.ecx); }
 template <class T> void deleting(Call& c) {
@@ -115,12 +114,14 @@ template <class T> void deleting(Call& c) {
 sim::Portraits& portraits() { return ref<sim::Portraits>(ref<addr>(0x57c5ec)); }
 constexpr Replacement kFunctions[] = {
     {0x540000, "move in open file", {0x8b, 0x4c, 0x24, 0x0c, 0x8b}, [](Call& c) { ref<sim::OpenFile>(c.args[1]).seek(int32_t(c.args[0]), sim::OpenFile::From(c.args[2])); }, 12, true},
+    // The original formats the finished text once more, so a name with a percent sign spoils it. Here the user reads what he typed.
+    {0x48bf90, "tell in the game", {0x8b, 0x4c, 0x24, 0x20, 0x81}, [](Call& c) { tell(c, ref<sim::Game>(c.args[0]).messages(), false); }, 0, true},
     {0x54a880, "create messages", {0x56, 0x8b, 0xf1, 0x6a, 0x00}, [](Call& c) { ref<addr>(c.r.ecx) = kMessagesVtable; self<sim::Messages>(c).create(); c.r.eax = c.r.ecx; }, 0, true},
     {0x54a8c0, "delete messages", {0x56, 0x8b, 0xf1, 0xe8, 0x18}, [](Call& c) { deleting<sim::Messages>(c); }, 4, true},
     native<&sim::Messages::destroy>(0x54a8e0, "destroy messages", {0x6a, 0xff, 0x68, 0xbb, 0xb8}),
     {0x54a960, "move message", {0x8b, 0x44, 0x24, 0x0c, 0x8b}, [](Call& c) { auto& m = ref<sim::Message>(c.args[2]); m.owner->move(c.args[0], c.args[1], m); }, 0, true},
-    {0x54a980, "tell", {0x8b, 0x4c, 0x24, 0x20, 0x81}, tell<false>, 0, true},
-    {0x54aa10, "tell for long", {0x8b, 0x4c, 0x24, 0x20, 0x81}, tell<true>, 0, true},
+    {0x54a980, "tell", {0x8b, 0x4c, 0x24, 0x20, 0x81}, [](Call& c) { tell(c, ref<sim::Messages>(c.args[0]), false); }, 0, true},
+    {0x54aa10, "tell for long", {0x8b, 0x4c, 0x24, 0x20, 0x81}, [](Call& c) { tell(c, ref<sim::Messages>(c.args[0]), true); }, 0, true},
     {0x54aaa0, "add message", {0x51, 0x8b, 0x44, 0x24, 0x0c}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = u(self<sim::Messages>(c).add(int32_t(a[0]), sim::MessageKind(a[1]), int32_t(a[2]), int32_t(a[3]), ptr<sim::Building>(a[4]), a[5], ptr<char>(a[6]), ptr<char>(a[7]))); }, 32, true},
     {0x54ac40, "move message to its place", {0x83, 0xec, 0x08, 0x53, 0x56}, [](Call& c) { self<sim::Messages>(c).move(c.args[0], c.args[1], ref<sim::Message>(c.args[2])); }, 12, true},
     {0x54acc0, "remove message", {0x51, 0x8b, 0x44, 0x24, 0x08}, [](Call& c) { c.r.eax = self<sim::Messages>(c).remove(int32_t(c.args[0]), c.args[1]); }, 8, true},
@@ -151,6 +152,12 @@ constexpr Replacement kFunctions[] = {
 };
 } // namespace
 
+void draw_building_site(uint32_t picture, uint32_t surface) { game::draw_building_site(picture, surface, 0); }
+void tell_of_attack(sim::Building& b, int32_t statement, int32_t view, int32_t page) {
+    constexpr int32_t kAttacks = 7;
+    sim::Messages& all = sim::game().messages();
+    if (!all.with_tag(kAttacks, &b)) all.set_tag(all.tell(statement, sim::MessageKind::Attack, view, page, &b, false, ptr<char>(ref<addr>(0x5828a8)), ptr<char>(ref<addr>(0x582188))), kAttacks);
+}
 std::span<const Replacement> screen_part_functions() { return kFunctions; }
 void connect_screen_parts() {
     sim::set_message_ports(g_messages);

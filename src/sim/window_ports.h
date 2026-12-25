@@ -39,7 +39,6 @@ public:
     virtual uint32_t menu_failure_handler() = 0;                            // of the window without a game
     virtual void follow(Person&) = 0;                                       // with the view
     virtual void visit(Building&, bool) = 0;                                // shows it on the map
-    virtual void drag_map(gui::Window&, int32_t id, gui::Note, int32_t* mouse) = 0;
     enum class FurnitureTool : int32_t { Move, Sell, Look };
     virtual FurnitureTool furniture_tool() = 0;                             // of the page where furniture is placed
     virtual void move_furniture(Furniture&) = 0;
@@ -53,7 +52,10 @@ public:
     virtual Ptr<gui::Window>& map_window() = 0;
     virtual Size screen() = 0;
     virtual void add_map_canvas(gui::Window&) = 0;                          // has a repair for the wide screen, like the two below
-    virtual void create_map_view(gui::Canvas&, int32_t height) = 0;
+    virtual void create_map_view(gui::Canvas*, int32_t height) = 0;         // null: the same canvas as before
+    virtual int32_t zoom() = 0;                                             // of that view: its height
+    virtual void draw_map(Map&, const Rect& view) = 0;                      // the pictures of high resolution and the wide view have their own ways for these two
+    virtual void draw_building_site(Object& picture, gui::Canvas&) = 0;
     virtual Object* load_picture(const char* file) = 0;                     // null: there is none
     virtual void forget_figures() = 0;                                      // the pictures of people that do not fit any more
     virtual void set_view_limits(Map&) = 0;                                 // these two have repairs for the wide screen

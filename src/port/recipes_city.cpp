@@ -5,6 +5,7 @@
 #include "sim/car.h"
 #include "sim/city_ports.h"
 #include "sim/game.h"
+#include "sim/game_start.h"
 #include "sim/host.h"
 #include "sim/map_ports.h"
 #include "sim/restaurant.h"
@@ -46,6 +47,7 @@ sim::City& city(const Call& c) { return ref<sim::City>(c.r.ecx); }
 sim::Car& car(const Call& c) { return ref<sim::Car>(c.r.ecx); }
 
 constexpr Replacement kFunctions[] = {
+    {0x482740, "add city to the game", {0x56, 0x8b, 0x74, 0x24, 0x08}, [](Call& c) { sim::add_city(ref<sim::Game>(c.r.ecx), ref<sim::City>(c.args[0]), int32_t(c.args[1]), int32_t(c.args[2])); }, 12, true},
     {0x4d31f0, "create car", {0x56, 0x8b, 0xf1, 0x8b, 0x4c}, [](Call& c) { car(c).create(*sim::game().city(int32_t(c.args[0]))); c.r.eax = c.r.ecx; }, 4, true},
     {0x4d3260, "create saved car", {0x8b, 0x44, 0x24, 0x04, 0x56}, [](Call& c) { FileReader r(c.args[0]); car(c).load(r); c.r.eax = c.r.ecx; }, 4, true},
     native<&sim::Car::destroy>(0x4d3280, "destroy car", {0x56, 0x8b, 0xf1, 0x8b, 0x46}),

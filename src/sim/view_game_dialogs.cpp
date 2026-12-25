@@ -7,6 +7,7 @@
 #include "sim/city.h"
 #include "sim/company.h"
 #include "sim/game.h"
+#include "sim/game_end.h"
 #include "sim/game_queries.h"
 #include "sim/game_windows.h"
 #include "sim/gui_menu.h"
@@ -142,7 +143,7 @@ void on_mission_failed_event(gui::Window& w, int32_t id, gui::Note note, uint32_
         if (menu_ports().settings().free_game) end = GameEnd::FreeGameLost;
         else {
             end = GameEnd::MissionLost;
-            menu_ports().keep_player(g);
+            keep_player(g);
         }
         menu_ports().film_plays() = 0;
         change_view(g, result_view::kPoints, 0);

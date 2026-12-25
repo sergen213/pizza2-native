@@ -11,6 +11,7 @@
 
 namespace pc2::sim {
 struct Game;
+struct KeptPlayer;
 struct NameTable;
 struct Recipe;
 
@@ -108,9 +109,7 @@ public:
     virtual uint32_t open_administration_page(Game&) = 0;
     virtual uint32_t open_rival_page(Game&) = 0;
     virtual void play_company(Game&, int32_t player) = 0;   // the user changes to another company
-    virtual void total_scores(Game&, Ptr<Score> (&)[6]) = 0; // makes them
-    virtual void enter_record(Game&) = 0;                   // of the city, if the user is good enough
-    virtual void keep_player(Game&) = 0;                    // and his company, for the next attempt at the mission
+    virtual KeptPlayer& kept_player() = 0;                  // see game_end.h
     virtual void forget_mission(Game&) = 0;                 // the offered one
     virtual uint8_t& holds_ingredient() = 0;                // the mouse, on the pages of the recipes
 protected:

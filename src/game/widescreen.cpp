@@ -477,17 +477,20 @@ void room_ground(Call& c) { // (context, spans, x, y, light)
     }
     thiscall(kIsoSpriteDraw, sprite, {context, c.args[1], c.args[2], c.args[3], c.args[4]});
 }
-// Picture shown instead of a building that is not ready, 0x4851f9.
-void building_site(Call& c) { // (context, x, y, w, h, source x, source y)
-    const addr picture = c.r.ecx, context = c.args[0];
-    thiscall(0x539550, context); // clear
-    const int x = (ref<uint16_t>(context + kContextWidth) - ref<int32_t>(picture + 4)) / 2;
-    c.r.eax = thiscall(kPictureDraw, picture, {context, uint32_t(x), c.args[2], c.args[3], c.args[4], c.args[5], c.args[6]});
-}
 } // namespace
 
 int logical_width(const Settings& s, int window_w, int window_h) {
     return s.aspect == Aspect::Wide ? layout::logical_width(window_w, window_h) : 800;
+}
+void draw_building_site(addr picture, addr surface, int y) {
+    constexpr addr kClear = 0x539550;
+    constexpr uint32_t kWhole = uint32_t(-9999);            // as width and height
+    int x = 0;
+    if (g_width > 800) {
+        thiscall(kClear, surface);
+        x = (ref<uint16_t>(surface + kContextWidth) - ref<int32_t>(picture + kPictureWidth)) / 2;
+    }
+    thiscall(kPictureDraw, picture, {surface, uint32_t(x), uint32_t(y), kWhole, kWhole, 0, 0});
 }
 int extra_pizza_width() { return g_page.art ? dx() : 0; }
 View current_view() {
@@ -510,7 +513,7 @@ void install_widescreen(int width, SceneLoader load_scene) {
     redirect_call(0x52f400, kSpriteDraw, "window skin", window_skin, 12);
     redirect_call(0x52b3e5, kSpriteDraw, "gadget picture", gadget_picture, 12);
     redirect_call(0x4efc73, kIsoSpriteDraw, "room ground", room_ground, 20);
-    redirect_call(0x4851f9, kPictureDraw, "building site", building_site, 28);
+    redirect_call(0x4851f9, kPictureDraw, "building site", [](Call& c) { draw_building_site(c.r.ecx, c.args[0], int(c.args[2])); }, 28);
     if (load_scene) {
         const uint8_t minimap[] = {0x81, 0x3b, 0x44, 0x02, 0, 0}, arrow[] = {0x3d, 0x53, 0x02, 0, 0}; // rewritten by set_mode
         patch_bytes(0x4062f8, minimap, minimap);

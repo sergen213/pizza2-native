@@ -8,6 +8,7 @@ struct Building;
 struct Game;
 struct List;
 
+void remove_person(Game&, Person&);                         // from the city; he keeps his number, but nothing of him is seen any more
 int32_t add_person(Game&, Person&);                         // to the game; everybody but criminals and vermin begins at home. Returns the id
 List* list_free_guests(Game&);                              // who has no job and is not travelling. The caller deletes the list
 void replace_in_plans(Game&, Building&);                    // it goes: everybody who lives there or wants to go there gets another one

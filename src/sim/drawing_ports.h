@@ -35,7 +35,6 @@ public:
     virtual Ptr<Sprite>* range_dots(bool outer) = 0; // [kRangeColours]
     static constexpr int32_t kRangeColours = 8;
     virtual int32_t colour_of(Company&) = 0;
-    virtual void draw_ranges(Map&, Surface&, const Rect& clip) = 0; // of the company's branches
     virtual void city_picture_name(char (&name)[256]) = 0;
 
     // Loading

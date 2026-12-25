@@ -12,6 +12,7 @@
 #include "sim/host.h"
 #include "sim/influence.h"
 #include "sim/ingredient.h"
+#include "sim/messages.h"
 #include "sim/player.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
@@ -40,9 +41,9 @@ struct Ports final : sim::CompanyPorts {
     uint32_t start_year() override { return ref<uint32_t>(kStartYear); }
 
     void warn_of_bad_advertising() override {
-        constexpr uint32_t kThisWarning = 2;
-        if (on(0x48c000, &game(), kThisWarning)) return;
-        on(0x48c040, &game(), show(ref<addr>(0x5825b8), ref<addr>(0x582860)), kThisWarning);
+        constexpr int32_t kThisWarning = 2;
+        sim::Messages& all = game().messages();
+        if (!all.with_tag(kThisWarning)) all.set_tag(show(ref<addr>(0x5825b8), ref<addr>(0x582860)), kThisWarning);
     }
 
     void forget_recipe(sim::Recipe* r) override { call(0x49f190, {at(r)}); }
@@ -101,7 +102,7 @@ struct Ports final : sim::CompanyPorts {
         }
         return ptr<char>(ref<addr>(name));
     }
-    uint32_t show(addr title, addr text) { return call(0x48bf90, {at(&game()), kAll, 5, kAll, kAll, 0, title, text}); }
+    int32_t show(addr title, addr text) { return game().messages().tell(-1, sim::MessageKind::Warning, -1, -1, nullptr, false, ptr<char>(title), ptr<char>(text)); }
     void message(sim::Text title, sim::Text text) override { show(text_at(title), text_at(text)); }
     void notify(sim::Window w, sim::Notice n) override {
         const addr window = object(game(), w == sim::Window::Main ? 0x25c : 0x264);

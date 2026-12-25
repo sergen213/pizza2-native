@@ -1,6 +1,7 @@
 #include "game/internal.h"
 #include "port/internal.h"
 #include "port/port.h"
+#include "port/screen_parts.h"
 #include "runtime/internal.h"
 #include "sim/duties.h"
 #include "sim/fights.h"
@@ -66,14 +67,8 @@ struct Ports final : PeoplePorts {
     void play_doorbell(Restaurant* r) override { thiscall(0x548480, ref<addr>(kSound), {at(r)}); }
     void say(int speaker, int sentence) override { thiscall(0x5499f0, ref<addr>(kSound), {uint32_t(speaker), uint32_t(sentence), 1}); }
     void say(Restaurant* r, Role role, int sentence) override { thiscall(0x549970, ref<addr>(kSound), {at(r), uint32_t(role), uint32_t(sentence), 1}); }
-    void report_attack(Building& b, uint32_t what, uint32_t x, uint32_t y) {
-        constexpr uint32_t kAttacks = 7; // one message of this kind for each building
-        if (thiscall(0x48c020, g(), {kAttacks, at(&b)})) return;
-        const uint32_t message = call(0x48bf90, {g(), what, 4, x, y, at(&b), ref<addr>(0x5828a8), ref<addr>(0x582188)});
-        thiscall(0x48c040, g(), {message, kAttacks});
-    }
-    void report_ambush(Building& b) override { report_attack(b, 4, 2, 10); }
-    void report_explosion(Building& b) override { report_attack(b, 5, ~0u, ~0u); }
+    void report_ambush(Building& b) override { tell_of_attack(b, 4, 2, 10); }
+    void report_explosion(Building& b) override { tell_of_attack(b, 5, -1, -1); }
     bool notify(WindowNews n) override {
         constexpr uint32_t kRestaurantWindow = 0x25c, kCityWindow = 0x264;
         const auto send = [&](uint32_t window, uint32_t message) {
