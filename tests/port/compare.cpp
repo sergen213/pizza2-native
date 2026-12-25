@@ -25,6 +25,7 @@ struct Shared { // between this process and the copies
     uint32_t result[2];
     Comparison::Outcome outcome;
     size_t different_bytes, shown, unset_fields;
+    char crash[1024];
     struct { guest::addr at; uint32_t original, native; char where[64]; } list[kKept];
 };
 
@@ -76,21 +77,30 @@ void own_files() {
         close(own);
     }
 }
+Shared* g_shared;                                      // of the copy that runs
+int g_which;
+constexpr int kFinished = 1, kCrashed = 2;
 pid_t start_copy(Shared& s, int which, const std::function<uint32_t()>& run) {
     const pid_t pid = fork();
     if (pid) return pid;
     own_files();
     guest::ref<guest::addr>(kTimeGetTime) = guest::stdcall_thunk<frozen_time>("timeGetTime");
+    g_shared = &s;
+    g_which = which;
+    guest::set_crash_hook([](const char* report) {
+        std::snprintf(g_shared->crash, sizeof g_shared->crash, "%s", report);
+        g_shared->state[g_which] = kCrashed;
+    });
     s.result[which] = run();
-    s.state[which] = 1;
+    s.state[which] = kFinished;
     for (;;) pause();
 }
 bool finished(const std::atomic<int>& state, pid_t pid, int timeout_ms) {
     for (const auto end = clock::now() + ms(timeout_ms); clock::now() < end; usleep(200)) {
-        if (state) return true;
+        if (state) return state == kFinished;
         if (waitpid(pid, nullptr, WNOHANG) == pid) return false;
     }
-    return state;
+    return state == kFinished;
 }
 // Leaves a pattern on the guest's stack below the caller.
 void dirty_stack(uint32_t p) {
@@ -186,6 +196,7 @@ std::function<void()> g_work;
 std::ostream& operator<<(std::ostream& out, const Comparison& c) {
     constexpr const char* kNames[] = {"equal", "different", "the original did not finish", "the native function did not finish", "the copies could not be compared"};
     out << kNames[int(c.outcome)] << std::format("; results {:#x} and {:#x}; {} different bytes", c.original_result, c.native_result, c.different_bytes);
+    if (!c.crash.empty()) out << "\n  " << c.crash;
     for (const Difference& d : std::span(c.differences).first(std::min(kShown, c.differences.size()))) out << std::format("\n  {:#010x}: original {:#010x} native {:#010x}  {}", d.at, d.original, d.native, d.where);
     return out;
 }
@@ -203,9 +214,10 @@ Comparison compare(const std::function<uint32_t()>& original, const std::functio
         if (judge_pid == 0) { judge(*s, original, native, now); _exit(0); }
         waitpid(judge_pid, nullptr, 0);
         c.outcome = s->outcome;
-        if (c.outcome == Comparison::Outcome::Equal || c.outcome == Comparison::Outcome::Different) break;
+        if (c.outcome == Comparison::Outcome::Equal || c.outcome == Comparison::Outcome::Different || *s->crash) break;
     }
     c.original_result = s->result[0]; c.native_result = s->result[1]; c.different_bytes = s->different_bytes; c.unset_fields = s->unset_fields;
+    c.crash = s->crash;
     for (size_t i = 0; i < s->shown; ++i) c.differences.push_back({s->list[i].at, s->list[i].original, s->list[i].native, s->list[i].where});
     munmap(s, sizeof *s);
     return c;
