@@ -5,19 +5,26 @@
 #include "sim/city_work_ports.h"
 #include "sim/company.h"
 #include "sim/game.h"
+#include "sim/game_people.h"
+#include "sim/game_queries.h"
+#include "sim/game_start.h"
+#include "sim/gui_menu.h"
 #include "sim/host.h"
 #include "sim/items.h"
 #include "sim/map.h"
+#include "sim/messages.h"
 #include "sim/player.h"
+#include "sim/program.h"
 #include "sim/restaurant.h"
 #include "sim/rivals.h"
 #include "sim/settings.h"
 #include "sim/stream.h"
+#include "sim/texts.h"
 #include "sim/warehouse.h"
+#include "sim/window_ports.h"
 
 namespace pc2::sim {
 namespace {
-GoalPorts* g_ports = nullptr;
 constexpr int32_t kHoursOfYear = 4 * 24;            // a day is a quarter
 
 template <class F> int32_t count_restaurants(Company& c, F fits) {
@@ -65,7 +72,6 @@ bool is_in_profit(Restaurant& r) {
     return earned >= spent && earned > 0;
 }
 } // namespace
-void set_goal_ports(GoalPorts& p) { g_ports = &p; }
 
 void Goals::create() {
     CityFile& city = game().city(game().current_city())->file();
@@ -119,12 +125,12 @@ void Goals::add_progress(int32_t of_kind) {
 
 // The original counts for all three goals with one variable. Some goals begin with what the one before them left there.
 bool Goals::is_reached(int32_t of_kind, Company& own, bool day_is_over, int32_t& count) {
-    const auto visits = [&](Role group, int32_t percent) { return day_is_over && g_ports->share_of_visits(int32_t(group), own.number()) >= percent; };
-    const auto sales = [](int32_t percent) { return g_ports->share_of_sales(game().own_player_company()) >= percent; };
+    const auto visits = [&](Role group, int32_t percent) { return day_is_over && share_of_visits(game(), int32_t(group), own.number()) >= percent; };
+    const auto sales = [](int32_t percent) { return share_of_sales(game(), game().own_player_company()) >= percent; };
     const int32_t yesterday = game().clock().days - 1;
     switch (of_kind) {
-    case kHeadquarters: return g_ports->headquarters_level(own) > (city_work_ports().settings().free_game ? 5 : 2);
-    case kOwnRestaurant: return g_ports->built_restaurants(own) != 0;
+    case kHeadquarters: return own.level() > (city_work_ports().settings().free_game ? 5 : 2);
+    case kOwnRestaurant: return own.built_restaurants() != 0;
     case kLargerRestaurant: return (count += count_restaurants(own, [](Restaurant& r) { return r.bought() == 1 && r.size() > 0; })) > 0;
     case kFiveLargest: return (count += count_restaurants(own, [](Restaurant& r) { return r.bought() == 1 && r.size() > 1; })) > 5; // so it takes six
     case kOwnIngredients: return all_have_own_ingredients(own, count);
@@ -137,14 +143,14 @@ bool Goals::is_reached(int32_t of_kind, Company& own, bool day_is_over, int32_t&
     case kUnpopularRival: return some_rival_is_unpopular(count);
     case kBestPizza: {
         if (!day_is_over) return false;
-        const int32_t sold = g_ports->most_sold(own, yesterday);
-        for_rivals([&](Company& c) { count = std::max(count, g_ports->most_sold(c, yesterday)); });
+        const int32_t sold = own.most_sold(yesterday);
+        for_rivals([&](Company& c) { count = std::max(count, c.most_sold(yesterday)); });
         return sold > 0 && sold >= count * 2;
     }
     case kHalfOfAllPizzas: {
         if (!day_is_over) return false;
-        const int32_t sold = g_ports->all_sold(own, yesterday);
-        for_rivals([&](Company& c) { count += g_ports->all_sold(c, yesterday); });
+        const int32_t sold = own.all_sold(yesterday);
+        for_rivals([&](Company& c) { count += c.all_sold(yesterday); });
         return sold > 0 && sold >= count;
     }
     case kPoliceStations: return game().city(game().current_city())->count(BuildingType::Police) > 2;
@@ -152,9 +158,9 @@ bool Goals::is_reached(int32_t of_kind, Company& own, bool day_is_over, int32_t&
     case kFurnishedRoom: return is_well_furnished(own, count);
     case kFiveInProfit: return own.restaurants().count >= 5 && (count = count_restaurants(own, is_in_profit)) > 4;
     case kBestWorkers: {
-        const int32_t best = g_ports->average_worker(own);
+        const int32_t best = own.average_worker();
         bool beaten = false;
-        for_rivals([&](Company& c) { count = g_ports->average_worker(c); beaten |= count > best; });
+        for_rivals([&](Company& c) { count = c.average_worker(); beaten |= count > best; });
         return !beaten;
     }
     case kMoney100000: return own.money() >= 100'000;
@@ -201,7 +207,7 @@ void Goals::check(int32_t hour, bool give_all) {
     }
     if (others == given_up) is_won() = 1;
     if (!is_won()) return;
-    g_ports->announce_victory();
+    game().messages().tell(37, MessageKind::Victory, 1, 4, nullptr, false, texts()[165], texts()[166]);
     ++game().player_of(own).campaigns_won();
 }
 void Goals::pass_hour(int32_t hour) {
@@ -211,5 +217,9 @@ void Goals::pass_hour(int32_t hour) {
     if (!hours_left() && !is_won()) lose_campaign();
 }
 Goals& users_goals() { return *game().player(0)->tasks(); }
-void lose_campaign() { g_ports->leave_game(city_work_ports().settings().free_game ? GoalPorts::Screen::GameLost : GoalPorts::Screen::MissionLost); }
+void lose_campaign() {
+    constexpr int32_t kMissionLost = 3, kGameLost = 5;          // reasons why the game ends
+    program().game_is_left = city_work_ports().settings().free_game ? kGameLost : kMissionLost;
+    window_ports().menu().tell_game(gui::Note(GameNote::TimeIsUp), 0);
+}
 } // namespace pc2::sim

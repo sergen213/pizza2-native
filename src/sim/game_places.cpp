@@ -4,17 +4,23 @@
 #include "sim/company.h"
 #include "sim/game.h"
 #include "sim/game_ports.h"
+#include "sim/game_windows.h"
+#include "sim/gui_menu.h"
+#include "sim/host.h"
 #include "sim/lock.h"
 #include "sim/map.h"
+#include "sim/map_view.h"
 #include "sim/restaurant.h"
+#include "sim/sound.h"
 #include "sim/warehouse.h"
+#include "sim/window_events.h"
+#include "sim/window_ports.h"
 
 namespace pc2::sim {
 // Its house can be rented again, or is a ruin when it was blown up.
 void Game::remove_restaurant(Restaurant& r) {
     constexpr int32_t kNoStation = 19'101'910;                  // an odd mark of the original
     constexpr int32_t kPagesAboutRestaurants[] = {0x15, 0x1a}, kFirstPage = 1;
-    GamePorts& ports = game_ports();
     const bool blown_up = r.pending_change() == Restaurant::BlowUp;
     Company& owner = *company_or_none(r.company());
     City& town = *city(r.city());
@@ -33,20 +39,20 @@ void Game::remove_restaurant(Restaurant& r) {
                 const Locked l(figures_lock());
                 shown_map() = nullptr;
             }
-            if (!other) ports.show_city();
+            if (!other) change_view(*this, CityView, 0);
         }
         shown_restaurant() = other;
-        ports.choose_music();
+        window_ports().sound().choose_music();
         if (view() == RestaurantView && other) {
-            ports.show_restaurant(*other);
-            ports.notify(GamePorts::Notice::RestaurantGone);
+            show_inside(*this, *other);
+            tell_window(main_window(), kRestaurantIsGone);
         }
     }
     if (std::ranges::contains(kPagesAboutRestaurants, page_state()) && view() < RestaurantView) {
-        ports.close_info_window();
+        close_page(*this);
         last_page_number(view()) = page_number(view());
         page_number(view()) = kFirstPage;
-        ports.open_page();
+        window_ports().menu().show(int32_t(open_town_page(*this, true)));
     }
     {
         const Locked l(figures_lock());
@@ -60,13 +66,12 @@ void Game::remove_restaurant(Restaurant& r) {
         house.premises() = -1;
         if (!blown_up) house.for_rent() = 1;
     }
-    ports.redraw_small_map();
+    draw_small_map(*this);
     unlock();
-    ports.destroy(&r);
+    host().destroy(&r);
     town.map()->changed() = 1;
 }
 void Game::remove_warehouse(Warehouse& w) {
-    GamePorts& ports = game_ports();
     Company& owner = *company_or_none(w.company());
     City& town = *city(w.city());
     Building& house = *w.building();
@@ -83,8 +88,8 @@ void Game::remove_warehouse(Warehouse& w) {
         house.for_rent() = 1;
         town.map()->changed() = 1;
     }
-    if (shown_building().get() == &house && view() == CityView) ports.notify(GamePorts::Notice::WarehouseGone);
-    ports.destroy(&w);
+    if (shown_building().get() == &house && view() == CityView) tell_window(main_window(), kShowFirstPage2);
+    host().destroy(&w);
     unlock();
 }
 } // namespace pc2::sim

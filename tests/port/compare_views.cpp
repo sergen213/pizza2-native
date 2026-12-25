@@ -265,6 +265,30 @@ void ViewPages::every_page(guest::addr f, int32_t view, Window tabs, std::initia
         method(0x482890);
     }
 }
+// The page about the restaurant closes, and the first one of the town opens. What else happens then is compared in compare_company_game.cpp.
+TEST_F(ViewCompare, RestaurantGivenUp) {
+    start(kSaves[0]);
+    for (const int32_t page : {3, 0x15, 0x1a}) for (const bool shown : {false, true})
+        same(std::format("restaurant given up, page {}, shown {}", page, shown), [=] {
+            sim::Game& g = sim::game();
+            sim::Company& c = *g.company(g.own_player_company());
+            record(uint32_t(c.restaurants().count));
+            auto* const r = c.restaurants().at<sim::Restaurant>(0);
+            g.view() = 1;
+            g.shown_restaurant() = shown ? r : nullptr;
+            g.page_state() = page;
+            method(0x486f30, guest::to_guest(r));
+            gui::Window* const w = g.page().get();
+            record_state(w);
+            record(uint32_t(g.page_number(1)));
+            record(uint32_t(g.last_page_number(1)));
+            if (!w) return;
+            for (int32_t i = 0; i < w->count; ++i) {
+                const gui::Element& e = *w->in_order[i].element;
+                for (const int32_t n : {e.id, int32_t(e.kind), e.x, e.y}) record(uint32_t(n));
+            }
+        });
+}
 TEST_F(ViewPages, Rival) {
     start(kSaves[0]);
     same("pages of a rival", [] {
@@ -1214,6 +1238,6 @@ TEST_F(ViewCompare, ManyPeople) {
         if (turn < 2) method(0x48c400, 15, -1, 0);
         else method(0x48c400, 15, turn % 4, turn % 2 ? 5 : -5);
         for (int32_t i = 0; i < g.people().count; ++i) record(uint32_t(g.person(i)->errand()));
-    }, {.ignore = {{0x57c638, 8}}});
+    });
 }
 } // namespace pc2::live

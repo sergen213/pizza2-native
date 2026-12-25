@@ -1,7 +1,11 @@
 #include "sim/portraits.h"
 #include <algorithm>
 #include <cstdio>
+#include "sim/drawing_ports.h"
 #include "sim/employee.h"
+#include "sim/gui_window.h"
+#include "sim/host.h"
+#include "sim/surface.h"
 
 namespace pc2::sim {
 namespace {
@@ -11,15 +15,16 @@ constexpr Portraits::Part kOrder[] = {Portraits::Head, Portraits::Mouth, Portrai
 constexpr Portraits::Part kLoaded[] = {Portraits::Head, Portraits::Eyes, Portraits::Hair, Portraits::Mouth};
 } // namespace
 void set_portrait_ports(PortraitPorts& p) { g_ports = &p; }
+int32_t portrait_count(int part) { return g_ports->count(part); }
 
-void Portraits::create() {
+void Portraits::create(Surface& display, Archives& archives) {
     for (const Part p : kLoaded) for (const bool woman : {false, true}) pictures(p, woman).create(0);
     for (const Part p : kLoaded) {
         for (const bool woman : {true, false}) {
             for (int number = 0;; ++number) {
                 char file[64];
                 std::snprintf(file, sizeof file, "PizzaImages\\%s_%c_%02d.spr", kNames[p], woman ? 'F' : 'M', number);
-                const uint32_t sprite = g_ports->load_sprite(file);
+                Sprite* const sprite = new_sprite(display, archives, file);
                 if (!sprite) break;
                 pictures(p, woman).add(sprite);
             }
@@ -30,31 +35,34 @@ void Portraits::create() {
 void Portraits::destroy() {
     for (const Part p : kLoaded) for (const bool woman : {true, false}) {
         List& all = pictures(p, woman);
-        for (int32_t i = 0, n = all.live; i < n; ++i) if (const uint32_t sprite = all.find(i)) g_ports->delete_sprite(sprite);
+        for (int32_t i = 0, n = all.live; i < n; ++i) if (auto* const sprite = all.at<Object>(i)) host().destroy(sprite);
         all.clear();
     }
     for (const Part p : {Mouth, Hair, Eyes, Head}) for (const bool woman : {true, false}) pictures(p, woman).destroy();
 }
-void Portraits::draw(uint32_t surface, bool woman, const int32_t (&numbers)[kParts]) {
-    for (const Part p : kOrder) if (const uint32_t sprite = pictures(p, woman).find(numbers[p])) g_ports->draw(sprite, surface);
+void Portraits::draw(Surface& surface, bool woman, const int32_t (&numbers)[kParts]) {
+    for (const Part p : kOrder) if (auto* const sprite = pictures(p, woman).at<Sprite>(numbers[p])) sprite->draw(surface, 0, 0);
 }
 bool Portraits::show(uint32_t window, int32_t id, bool woman, const int32_t (&numbers)[kParts]) {
-    const PortraitPorts::Element e = g_ports->element(window, id);
-    if (!e.found) return false;
-    const uint32_t surface = g_ports->create_surface();
-    uint32_t sprite = e.sprite;
-    if (e.shared) {                                                     // the element gets a sprite of its own
-        int32_t width = 0, height = 0, x = 0, y = 0;
-        g_ports->size(sprite, width, height);
-        g_ports->place(window, id, x, y);
-        sprite = g_ports->create_sprite(width, height);
-        g_ports->remove_element(window, id);
-        g_ports->add_element(window, id, x, y, sprite);
+    gui::Window& w = *from_address<gui::Window>(window);
+    const gui::PictureRef* const picture = w.picture(id);
+    if (!picture) return false;
+    Surface& surface = *drawing_ports().display_surface().new_child();
+    Sprite* sprite = picture->sprite.get();
+    if (picture->name[0]) {                                             // other elements use this sprite as well: this one gets its own
+        const Size size = sprite->picture();
+        int32_t x = 0, y = 0;
+        gui::ports().position(w, id, x, y);
+        sprite = gui::drawing().new_sprite(size.width, size.height, 0);
+        w.remove(id);
+        w.add_sprite(id, x, y, sprite, true);
     }
-    g_ports->aim(surface, g_ports->pixels(sprite));
+    surface.aim_at(reinterpret_cast<uint16_t*>(sprite->pixels()), uint16_t(sprite->row_bytes() >> 1), uint16_t(sprite->rows()), sprite->row_bytes(), false);
     draw(surface, woman, numbers);
-    g_ports->redraw(window, id);
-    g_ports->delete_surface(surface);
+    Rect area{};
+    gui::ports().area_of(w, id, area);
+    w.redraw(area, true);
+    host().destroy(&surface);
     return true;
 }
 bool Portraits::show(uint32_t window, int32_t id, Employee& e) {

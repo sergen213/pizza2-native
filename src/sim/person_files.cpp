@@ -1,7 +1,7 @@
 // People in saved games. The order of the fields is the file format.
 #include "sim/host.h"
 #include "sim/map_ports.h"
-#include "sim/people_ports.h"
+#include "sim/people_internal.h"
 
 namespace pc2::sim {
 namespace {

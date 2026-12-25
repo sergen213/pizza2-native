@@ -3,7 +3,10 @@
 #include "sim/company.h"
 #include "sim/goals.h"
 #include "sim/missions.h"
-#include "sim/people_ports.h"
+#include "sim/names.h"
+#include "sim/people_internal.h"
+#include "sim/program.h"
+#include "sim/texts.h"
 #include "sim/visits.h"
 
 namespace pc2::sim {
@@ -161,13 +164,12 @@ void send_errand_boy(Person& p, Restaurant& r, City& city) {
 }
 } // namespace
 void Person::leave_restaurant() {
-    auto& ports = people_ports();
     Building& here = *pizzeria();
     Restaurant* const r = game().restaurant_in(here);
     inside() = false;
     here.leave(*this, false);
     hidden() = false;
-    ports.play_doorbell(r);
+    window_ports().sound().adapt_ambience(r);
     set_bubble(Bubble::None);
     stop_looking_for_pizzeria(*this);
     set_state(State::Travelling);
@@ -319,7 +321,6 @@ void hand_over_pizza(Person& p) {
     p.go_to(*r->building(), Errand::Visit);
 }
 void collect_stock(Person& p) {
-    auto& ports = people_ports();
     Employee& e = *game().staff().at<Employee>(p.employee());
     Building* const shop = p.building().get();
     Restaurant* const r = game().restaurant(e.company(), e.restaurant());
@@ -342,7 +343,7 @@ void collect_stock(Person& p) {
     }
     constexpr int kShopKeeping = 40, kShopFreshness = 600;
     s->grams = Stock::kFull;
-    s->price = ports.stock_price(c, *game().cities().at<City>(r->city()));
+    s->price = float(c->ingredient_price(*game().cities().at<City>(r->city()), nullptr));
     s->keeping = kShopKeeping;
     s->freshness = s->fresh_when_bought = kShopFreshness;
 }
@@ -352,9 +353,14 @@ void forget_fight(Person& p) {
     p.condition() = Condition::None;
     p.target() = -1;
 }
+Person& create_gangster(Role role, int32_t city) {
+    Person& p = new_person(role, city);
+    const int32_t title = role == Role::Thug ? 1201 : role == Role::Gangster ? 1196 : 1206;
+    program().names->with_first_name(0, p.name(), texts()[title]);
+    return p;
+}
 // An abducted employee works for the gang from now on: the more dangerous his profession, the better.
 void report(Person& p) {
-    auto& ports = people_ports();
     if (p.building()->destroyed()) return p.turn_back(false);
     forget_fight(p);
     if (p.condition() == Condition::Abducted) {
@@ -365,8 +371,8 @@ void report(Person& p) {
             if (e->profession() == Profession::Cook || e->profession() == Profession::Waiter) role = Role::Thug;
             else if (e->profession() == Profession::Manager) role = Role::Gangster;
         }
-        Person& gangster = ports.create_gangster(role, p.city());
-        ports.add_person(gangster);
+        Person& gangster = create_gangster(role, p.city());
+        add_person(game(), gangster);
         Company& c = *game().company_or_none(b.company());
         const int limit = c.most_staff(role);
         if (c.available(int32_t(role)) + 1 < limit) {
@@ -380,12 +386,10 @@ void report(Person& p) {
 }
 
 void blow_up(Person& p, Building& b, Blast kind) {
-    auto& ports = people_ports();
     game().played_city().start_explosion(int32_t(kind), b);
-    ports.call_off_attacks(b, true, p);
+    give_up_jobs_at(game(), &b, true, &p);
 }
 void attack_headquarters(Person& p) {
-    auto& ports = people_ports();
     Building& b = *p.building();
     p.hide_in(&b);
     if (b.destroyed()) return p.turn_back(false);
@@ -393,7 +397,7 @@ void attack_headquarters(Person& p) {
     const bool gangster = p.is(Role::Gangster);
     if (gangster) {
         p.set_state(State::AmbushOutside);
-        if (b.company() == game().own_player_company()) ports.report_ambush(b);
+        if (b.company() == game().own_player_company()) tell_of_attack(b, 4, 2, 10);
     }
     int defenders = 0;
     for (int i = 0; i < b.visitors().count; ++i) {
@@ -426,7 +430,6 @@ void attack_headquarters(Person& p) {
     }
 }
 void arrive_at_warehouse(Person& p) {
-    auto& ports = people_ports();
     Building& b = *p.building();
     if (p.is(Role::Supplier)) {
         p.set_gait(kEmptyHands);
@@ -440,7 +443,7 @@ void arrive_at_warehouse(Person& p) {
     b.station() = kExploding;
     p.settle_in(*c.headquarters());
     p.set_gait(kEmptyHands);
-    if (b.company() == game().own_player_company()) ports.report_explosion(b);
+    if (b.company() == game().own_player_company()) tell_of_attack(b, 5, -1, -1);
 }
 
 void disappear(Person& p) {

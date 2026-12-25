@@ -4,6 +4,10 @@
 #include <cstring>
 #include <bit>
 #include <mutex>
+#include "sim/gui_canvas.h"
+#include "sim/gui_menu.h"
+#include "sim/gui_window.h"
+#include "sim/surface.h"
 
 namespace pc2::sim {
 namespace {
@@ -47,29 +51,31 @@ static std::recursive_mutex g_in_use;
 void NumberDisplay::create(uint32_t new_menu, const char* picture, const char* negative_picture) {
     for (Digit& d : digits) { d.position = 0; d.step = d.negative = d.rolls = 0; }
     last_step = 0;
+    menu = from_address<gui::MenuSystem>(new_menu);
     for (int n = 0; n < 2; ++n) for (int i = 0; i < 3; ++i) {
         char file[260];
         std::snprintf(file, sizeof file, "%s%d.spr", n ? negative_picture : picture, i + 1);
-        g_ports->load_picture(new_menu, file, &pictures[n][i]);
+        menu->load_picture(file, true, pictures[n][i]);
     }
-    menu = new_menu;
     amount = 0;
-    canvas = window = 0;
+    canvas = nullptr;
+    window = nullptr;
 }
 void NumberDisplay::destroy() {
     const std::lock_guard lock(g_in_use);
-    if (canvas) g_ports->stop_drawing(canvas);
-    for (auto& set : pictures) for (Picture& p : set) g_ports->release_picture(menu, &p);
+    if (canvas) canvas->stop_drawing();
+    for (auto& set : pictures) for (const gui::PictureRef& p : set) menu->release_picture(p.name);
 }
 void NumberDisplay::open(uint32_t new_window, int32_t canvas_id) {
     const std::lock_guard lock(g_in_use);
-    window = new_window;
-    canvas = g_ports->canvas(new_window, canvas_id);
-    draw(canvas);
+    window = from_address<gui::Window>(new_window);
+    canvas = window->canvas(canvas_id);
+    draw(canvas.value);
 }
 void NumberDisplay::close() {
     const std::lock_guard lock(g_in_use);
-    window = canvas = 0;
+    window = nullptr;
+    canvas = nullptr;
 }
 
 void NumberDisplay::set(int64_t new_value, bool roll) {
@@ -115,17 +121,18 @@ void NumberDisplay::set(int64_t new_value, bool roll) {
         last_step = 0;
         rolling += !stays;
     }
-    if (canvas) g_ports->draw_every(canvas, kStepMs, *this);
+    if (canvas) canvas->set_draw_function(g_ports->draw_function(), address_of(this));
 }
 
 bool NumberDisplay::draw(uint32_t shown_canvas) {
     const std::lock_guard lock(g_in_use);
-    const uint32_t now = g_ports->time_ms();
+    const uint32_t now = gui::ports().milliseconds();
     int32_t steps = 0;
     if (!last_step) { last_step = now; steps = 1; }
     else for (; last_step < now; last_step += kStepMs) ++steps;
-    const uint32_t surface = g_ports->surface(shown_canvas);
-    g_ports->clear(shown_canvas);
+    gui::Canvas& to = *from_address<gui::Canvas>(shown_canvas);
+    Surface& surface = reinterpret_cast<Surface&>(*to.context);
+    to.clear();
     bool rolls = false;
     for (int i = 0; i < kDigits; ++i) {
         Digit& d = digits[i];
@@ -139,7 +146,7 @@ bool NumberDisplay::draw(uint32_t shown_canvas) {
             for (; d.position < 0; d.negative = negative) d.position += kStrip;
             if (d.step == kSteps) { d.position = d.target; d.rolls = 0; }
         }
-        g_ports->draw(pictures[d.negative != 0][blur].sprite, surface, i * kDigitWidth, int32_t(0.5 - d.position));
+        pictures[d.negative != 0][blur].sprite->draw(surface, i * kDigitWidth, int32_t(0.5 - d.position));
     }
     return rolls;
 }

@@ -89,7 +89,6 @@ public:
 
     virtual Portraits* create_portraits(Surface&, Archives&) = 0;
     virtual int32_t portrait_count(int32_t part) = 0;
-    virtual NameTable* load_names(Archives&, const char* file) = 0;
     virtual void destroy(Object*) = 0;                  // through its virtual destructor; nullptr is allowed
     virtual uint32_t game_event() = 0;                  // addresses of sim::game_event() and play_element_sound()
     virtual uint32_t element_sound() = 0;

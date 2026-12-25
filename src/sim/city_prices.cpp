@@ -1,6 +1,6 @@
 #include "sim/city.h"
-#include "sim/city_ports.h"
 #include "sim/game.h"
+#include "sim/game_people.h"
 #include "sim/missions.h"
 #include "sim/new_list.h"
 #include "sim/player.h"
@@ -8,11 +8,14 @@
 
 namespace pc2::sim {
 namespace {
-CityPorts* g_ports = nullptr;
 template <class Test> List* select(City& c, Test test) {
     List* const found = new_list();
     for (int32_t i = 0; i < c.buildings().count; ++i) if (Building& b = *c.buildings().at<Building>(i); test(b)) found->add(&b);
     return found;
+}
+int32_t visits_planned(Building& b) {              // by guests, on all time zones of a day
+    int32_t visits[Person::kTimeZones][kGuestGroups];
+    return count_planned_visits(game(), b, visits);
 }
 // The surcharge. The less the mayor likes a company, the more it pays; with 60 percent of his favour the amount itself comes on top.
 double mayor_surcharge(double amount, int32_t favour) { return amount * ((60.0f - double(favour)) * 0.005f + 1.0f); }
@@ -32,8 +35,6 @@ double price_factor(Missions& m, Work w) {
     return 1.0;
 }
 } // namespace
-void set_city_ports(CityPorts& p) { g_ports = &p; }
-CityPorts& city_ports() { return *g_ports; }
 
 List* City::buildings_of(BuildingType t, Building* except, bool for_sale) {
     return select(*this, [&](Building& b) { return (b.type() == t || t == BuildingType::Any) && (!for_sale || b.can_be_bought()) && &b != except && b.facing() != -1; });
@@ -86,7 +87,7 @@ City::Quote City::quote(Building& b, Work w, int32_t company) {
     if (!rent && b.can_be_bought()) {
         int32_t value = 0;
         if (w == Work::PoliceStation) location = 0;
-        else value = (g_ports->visits_planned(b) + 6) * b.price() / 20;
+        else value = (visits_planned(b) + 6) * b.price() / 20;
         value += truncate(location * 5000.0);
         q.conversion = truncate(double(q.conversion) * price_level());
         q.price = dearer(truncate(double(value) * price_level())) + q.conversion;
@@ -109,7 +110,7 @@ City::Quote City::quote(Building& b, Work w, int32_t company) {
 }
 int32_t City::resale_value(Building& b, int32_t size) {
     constexpr float kKept[] = {0.7f, 0.75f, 0.8f};
-    const double value = ((g_ports->visits_planned(b) + 6) * 1000 / 20 + location_factor(neighbourhood(b)) * 5000.0) * price_level();
+    const double value = ((visits_planned(b) + 6) * 1000 / 20 + location_factor(neighbourhood(b)) * 5000.0) * price_level();
     const double all = value + truncate(mayor_surcharge(value, mayor_favour()[b.company()]));
     return truncate(size >= 0 && size < 3 ? all * kKept[size] : all);
 }

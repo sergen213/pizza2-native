@@ -77,8 +77,8 @@ void Map::bake_ground(const Rect* wanted) {
             draw_shadows();
             drawing_ports().darken_ground(*this, *shadows);
         }
-    map_ports().destroy(*canvas());
-    map_ports().destroy(*shadows);
+    host().destroy(canvas().get());
+    host().destroy(shadows);
     canvas() = nullptr;
 }
 void Map::draw_shadows() {

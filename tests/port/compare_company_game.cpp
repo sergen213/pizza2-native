@@ -4,6 +4,10 @@
 #include <fstream>
 #include <span>
 #include "sim/animation.h"
+#include "sim/game_ports.h"
+#include "sim/gui_menu.h"
+#include "sim/gui_picture.h"
+#include "sim/gui_window.h"
 #include "sim/map_ports.h"
 #include "sim/rivals.h"
 #include "sim/sprite_library.h"
@@ -158,19 +162,6 @@ TEST_F(CompanyCompare, Lock) {
     });
 }
 
-namespace {
-// The window of a page has fields that nobody sets: they keep what lay on the stack. So both copies build it at the same place of a
-// stack full of zeros, and every byte of it can be compared. Only in a copy.
-void open_pages_on_clean_stack() {
-    static guest::addr open_page;
-    open_page = guest::hook(0x484650, "open page", [](guest::Call& c) {
-        const guest::addr bottom = guest::current()->stack_base, place = bottom + 0x40000;
-        const port::StackMemory here(0), fixed(here.at() - place);
-        std::memset(guest::ptr(bottom), 0, fixed.at() - bottom);
-        c.r.eax = guest::thiscall(open_page, c.r.ecx, {c.args[0]});
-    }, 4, 10);
-}
-} // namespace
 TEST_P(GameTest, HousesThatAreGivenUp) {
     on(GetParam(), [](FunctionTest& test) {
         sim::Game& game = sim::game();
@@ -178,10 +169,10 @@ TEST_P(GameTest, HousesThatAreGivenUp) {
             for (Restaurant* r : all<Restaurant>(c->restaurants())) for (const int32_t change : {0, 7}) for (const int32_t view : {1, 4}) for (const int32_t shown : {0, 1}) {
                 SCOPED_TRACE(std::format("company {}, restaurant {}, change {}, view {}, shown {}", c->number(), r->number(), change, view, shown));
                 const std::vector<Step> steps{does(0x486f30, &game, {at(r)})};
-                const int32_t page = shown ? 0x15 : change ? 0x1a : 3;
+                // Over a town no page about restaurants is open: the next one would open, which compare_views.cpp, RestaurantGivenUp, compares.
+                const int32_t page = view == 1 ? 0 : shown ? 0x15 : change ? 0x1a : 3;
                 const auto prepare = [=] {
                     sim::Game& g = sim::game();
-                    open_pages_on_clean_stack();
                     r->pending_change() = change;
                     g.view() = view;
                     g.shown_restaurant() = shown ? r : nullptr;
@@ -253,10 +244,46 @@ struct Progress {
         show = guest::make_thunk("progress", [](guest::Call& c) { ++guest::ref<int32_t>(calls); guest::ref<uint32_t>(sum) = (guest::ref<uint32_t>(sum) ^ c.args[0] ^ c.args[1] << 16) * 16777619; }, 12);
         pump = guest::make_thunk("handle messages", [](guest::Call&) { ++guest::ref<int32_t>(calls); }, 4);
     }
-    void use() const { put_in_place(0x52fd70, show); put_in_place(0x525a10, pump); }       // only in a copy: the game needs them
+    void use() const {                                          // only in a copy: the game needs them
+        put_in_place(0x52fd70, show);
+        put_in_place(0x525a10, pump);
+        static Ports ports;
+        sim::set_game_ports(ports);
+    }
+private:
+    // The rest is that of the game.
+    struct Ports final : sim::GamePorts {
+        sim::GamePorts& real = sim::game_ports();
+        void show_progress(int32_t percent) override {
+            guest::thiscall(0x52fd70, guest::ref<guest::addr>(0x57c5f4), {0x3f7, uint32_t(percent), 0});
+            guest::thiscall(0x525a10, guest::ref<guest::addr>(0x57c5e0), {0});
+        }
+        void sleep(uint32_t ms) override { real.sleep(ms); }
+        int32_t& save_version() override { return real.save_version(); }
+        uint32_t& start_year() override { return real.start_year(); }
+        int32_t position(sim::Reader& r) override { return real.position(r); }
+        int32_t position(sim::Writer& w) override { return real.position(w); }
+        void go_to(sim::Writer& w, int32_t position) override { real.go_to(w, position); }
+        bool has_failed(sim::Reader& r) override { return real.has_failed(r); }
+        sim::Ptr<sim::Recipe>& shown_recipe() override { return real.shown_recipe(); }
+        void show_waiting(bool on) override { real.show_waiting(on); }
+        void write_now(char* text, void* time) override { real.write_now(text, time); }
+        sim::Writer* create_save(bool automatic, int32_t number) override { return real.create_save(automatic, number); }
+        bool close(sim::Writer* w) override { return real.close(w); }
+    };
 };
 } // namespace
 
+// The same for the names of the pictures in windows, those of the small map's labels: what the original leaves behind them comes from its stack.
+static void clear_behind_picture_names() {
+    const auto& menu = guest::ref<sim::gui::MenuSystem>(guest::ref<guest::addr>(0x57c5e0));
+    for (int32_t i = 0; i < menu.count; ++i) for (int32_t k = 0; k < menu.windows[i]->count; ++k) {
+        sim::gui::Element& e = *menu.windows[i]->in_order[k].element;
+        if (e.kind != sim::gui::Kind::Picture) continue;
+        auto& p = static_cast<sim::gui::PictureElement&>(e);
+        if (p.shows == sim::gui::PictureElement::Shows::Sprite) std::ranges::fill(std::ranges::find(p.picture.name, 0), std::end(p.picture.name), char(0));
+    }
+}
 // The whole game, written, deleted, read and written again. The files are compared byte by byte, and all memory.
 TEST_P(GameTest, SavedGame) {
     on(GetParam(), [](FunctionTest& test) {
@@ -270,7 +297,9 @@ TEST_P(GameTest, SavedGame) {
         test.compare({save, names}, {}, kRatesMenus);
         test.compare({save, names, does(0x487310, &game)}, {}, kRatesMenus);
         // Some objects keep a field that nobody sets when they are loaded. There are few of them.
-        const auto compare_loading = [&](const std::vector<Step>& steps, const std::function<void()>& prepare) {
+        static const guest::addr clear_pictures = guest::make_thunk("clear behind names of pictures", [](guest::Call&) { clear_behind_picture_names(); }, 0);
+        const auto compare_loading = [&](std::vector<Step> steps, const std::function<void()>& prepare) {
+            steps.push_back({clear_pictures, 0, {}, Result::Nothing, "names of pictures"});
             CompareOptions options = kRatesMenus;
             options.unset.emplace();
             options.ignore.emplace_back(stage, 4);      // the name of the damaged part: ours are other words at another place

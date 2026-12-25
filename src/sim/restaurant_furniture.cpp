@@ -176,7 +176,7 @@ void Restaurant::measure_evenness(int cells, const FloorPlan& plan) {
 bool Restaurant::is_seat(int row, int column, Furniture& chair, const FloorPlan& plan) {
     const int graphic = map()->cell(chair.column(), chair.row())->state->object.sprite;
     const auto table = [&](int r, int c) { return plan.use(row + r, column + c) == FloorPlan::TableUse; };
-    switch (ports().direction_of(chair, graphic)) {
+    switch (direction_of(game(), graphic, chair.type(), chair.variant())) {
     case 0: return table(2, 0) && table(2, 1);
     case 1: return table(0, 2) && table(1, 2);
     case 2: return table(-1, 0) && table(-1, 1);
@@ -189,9 +189,8 @@ int Restaurant::count_seats(const FloorPlan& plan) {
     for (int row = 0; row < FloorPlan::kSide; ++row) {
         for (int column = 0; column < FloorPlan::kSide; ++column) {
             if (!plan.chair_at(row, column)) continue;
-            int map_column, map_row;
-            ports().plan_to_map(*map(), column, row, map_column, map_row);
-            if (Furniture* const f = furniture_at(map_column, map_row)) seats += is_seat(row, column, *f, plan);
+            const MapPosition at = map_position(*map(), column, row);
+            if (Furniture* const f = furniture_at(at.column, at.row)) seats += is_seat(row, column, *f, plan);
         }
     }
     return seats;

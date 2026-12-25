@@ -1,7 +1,6 @@
 #include "port/missions.h"
 #include "port/guest_io.h"
 #include "port/port.h"
-#include "sim/game.h"
 #include "sim/host.h"
 #include "sim/medal.h"
 #include "sim/missions.h"
@@ -10,36 +9,6 @@ namespace pc2::port {
 using namespace guest;
 namespace {
 using sim::Medal, sim::Missions;
-constexpr addr kGame = 0x57c670;
-
-struct Ports final : sim::MissionPorts {
-    static addr game_at() { return ref<addr>(kGame); }
-    static addr letters() { return game_at() + 0x304; }
-    static void tell(uint32_t picture, int32_t title, int32_t text, const char* effect) {
-        constexpr char kTwoLines[] = "%s \n %s";
-        const addr format = to_guest(std::strcpy(&scratch<char>(kScratchBytes - sizeof kTwoLines), kTwoLines));
-        call(0x54a980, {letters(), picture, 0, uint32_t(-1), uint32_t(-1), 0, phrase(title), format, phrase(text), to_guest(effect)});
-    }
-
-    void change_opinion(int32_t company, int32_t percent, int32_t group) override { thiscall(0x48c2c0, game_at(), {uint32_t(company), uint32_t(percent), uint32_t(group)}); }
-    void move_guests(int32_t count, int32_t company, bool come) override { thiscall(0x48c400, game_at(), {uint32_t(count), uint32_t(company), uint32_t(come ? 1 : -1)}); }
-
-    void remove_letter(int32_t id) override { thiscall(0x54acc0, letters(), {uint32_t(id), 1}); }
-    void close_letter() override {
-        constexpr uint32_t kMissionWindow = 0x11d7;
-        if (ref<addr>(game_at() + 0x268) && ref<uint32_t>(game_at() + 0x278) == kMissionWindow) thiscall(0x482890, game_at());
-    }
-    void tell_success(sim::Reward r) override {
-        constexpr int32_t kNoReward = 1286;                 // Missions::check() tells of a success without one; the original then shows this text, which is about houses
-        tell(0x23, 154, 53, r == sim::Reward::None ? sim::texts()[kNoReward] : sim::phrases::kRewards[int32_t(r) - 1]);
-    }
-    void tell_failure(sim::Punishment p) override { tell(0x24, 153, 52, sim::phrases::kPenalties[int32_t(p) - 1]); }
-    void refresh(News news) override {
-        constexpr uint32_t kStatistics = 0x264, kCityMap = 0x25c;      // of the game: open windows
-        const uint32_t what = news == News::Success ? 0xfffe79ea : news == News::Failure ? 0xfffe79eb : 0xfffe79ec;
-        if (const addr window = ref<addr>(game_at() + (news == News::Stars ? kCityMap : kStatistics))) thiscall(0x5301c0, window, {what, 0x23, 0});
-    }
-} g_ports;
 
 // The constructors take a stream or 0, the deleting destructors a flag whether the memory is theirs.
 template <class T> void create(Call& c) {
@@ -106,6 +75,5 @@ constexpr Replacement kFunctions[] = {
 } // namespace
 
 std::span<const Replacement> missions_functions() { return kFunctions; }
-void connect_missions() { sim::set_mission_ports(g_ports); }
 void install_missions() { install(missions_functions()); }
 } // namespace pc2::port

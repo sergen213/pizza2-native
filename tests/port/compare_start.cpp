@@ -60,10 +60,6 @@ protected:
     }
     // Only the functions of this part. They call native functions of others directly, which then need their surroundings.
     static void install() {
-        port::connect_recipes();
-        port::set_employee_ports();
-        port::set_building_ports();
-        port::set_city_ports();
         port::set_system_ports();
         port::connect_screen_parts();
         port::connect_screen();

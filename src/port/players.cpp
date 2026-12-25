@@ -1,5 +1,4 @@
 // Players, their advertising, and people in saved games.
-#include <cstdio>
 #include "port/guest_io.h"
 #include "port/internal.h"
 #include "port/port.h"
@@ -13,31 +12,10 @@ namespace pc2::port {
 using namespace guest;
 namespace {
 using namespace sim;
-constexpr uint32_t kNobody = ~0u;
-
 addr at(const void* p) { return to_guest(p); }
 
 struct Ports final : PlayerPorts {
-    addr news() { return at(&game().messages()); }
     const PlayerChoice& choice() override { return ref<PlayerChoice>(0x57c1f8); }
-    void destroy(Object* o) override { thiscall(ref<addr>(o->vtable()), at(o), {1}); }
-
-    bool has_missions() override { return ref<uint8_t>(0x57bb3e) == 1; }
-    int32_t announce_mission() override { return int32_t(call(0x54aa10, {news(), 0x21, 1, kNobody, kNobody, 0, phrase(51), phrase(16)})); }
-    double turnover(Company& c, int32_t day) override {
-        thiscall(0x4e0920, at(&c), {kNobody, uint32_t(day)});
-        double d;
-        asm volatile("fstpl %0" : "=m"(d) : : "st");        // the way back leaves the x87 alone
-        return d;
-    }
-    void tell_talent(Talent t, int32_t level) override {
-        using namespace phrases;
-        constexpr struct { PhraseList levels; int32_t talent; } kTexts[] = {{kEmployeesReached, 767}, {kAttacksReached, 768}, {kMedalsReached, 769}, {kRestaurantsReached, 770}, {kSalesReached, 771}, {kDefencesReached, 772}};
-        const auto& [levels, talent] = kTexts[int(t)];
-        char* const text = &scratch<char>();
-        std::snprintf(text, 512, "%s \n %s", levels[level - 1], texts()[talent]);
-        call(0x54a980, {news(), 0x15, 0, 1, 2, 0, phrase(742), at(text)});
-    }
 } g_ports;
 
 template <class T> T& self(const Call& c) { return ref<T>(c.r.ecx); }

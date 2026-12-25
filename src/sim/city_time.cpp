@@ -1,10 +1,14 @@
 #include <algorithm>
 #include "sim/city.h"
-#include "sim/city_ports.h"
-#include "sim/city_work_ports.h"
+#include "sim/rivals.h"
+#include "sim/city_titles.h"
 #include "sim/company.h"
 #include "sim/employee.h"
 #include "sim/game.h"
+#include "sim/game_people.h"
+#include "sim/game_queries.h"
+#include "sim/game_windows.h"
+#include "sim/gui_menu.h"
 #include "sim/host.h"
 #include "sim/items.h"
 #include "sim/lock.h"
@@ -12,12 +16,19 @@
 #include "sim/names.h"
 #include "sim/person.h"
 #include "sim/player.h"
+#include "sim/program.h"
 #include "sim/restaurant.h"
+#include "sim/sound.h"
+#include "sim/texts.h"
 #include "sim/visits.h"
+#include "sim/window_events.h"
+#include "sim/window_ports.h"
 
 namespace pc2::sim {
 namespace {
 constexpr int32_t kUsualApplicants = 10;    // of every profession
+constexpr int32_t kSpace = 16;              // a phrase
+constexpr int32_t kBuildingDone = 22;       // says the adviser
 constexpr Profession kProfessions[] = {Profession::Cook, Profession::Manager, Profession::Waiter, Profession::ErrandBoy};
 
 // What happens in the stadium: when it begins, and percent of each group of guests that would like to go.
@@ -51,7 +62,7 @@ void City::plan_event() {
     if (hours < 25) hours += 24;
     if (hours > 48) hours -= 24;
 }
-const char* City::event_name() { return city_work_ports().event_name(event()); }
+const char* City::event_name() { return phrases::kEvents[event()]; }
 int32_t City::event_interest(int32_t group) { return file().event_goers[group] * kStadiumEvents[event()].interest[group] / 100; }
 void City::start_event() {
     int32_t percent[kGuestGroups];
@@ -66,8 +77,8 @@ Person* City::add_people(int32_t count, Role role, int32_t look) {
     Person* p = nullptr;
     for (; count > 0; --count) {
         p = &new_person(role, number(), look);
-        employee_ports().names().full_name(look, p->name(), employee_ports().space());
-        city_work_ports().add(*p);
+        program().names->full_name(look, p->name(), texts()[kSpace]);
+        add_person(game(), *p);
     }
     return p;
 }
@@ -96,37 +107,52 @@ void City::balance_applicants() {
         if (count_applicants(p) < kUsualApplicants && random().next() & 1) add_new_applicant(p);
 }
 void City::attract_underworld() {
-    CityWorkPorts& ports = city_work_ports();
     const int32_t companies = game().company_count();
-    if (companies * 2 > ports.unemployed(Role::Guard)) add_people(1, Role::Guard, 0);
+    if (companies * 2 > count_unemployed(game(), Role::Guard)) add_people(1, Role::Guard, 0);
     for (int tries = 0; tries < 9; ++tries) { // one at most
         const Wanted& w = kUnderworld[random().in_range(0, 2)];
-        if (companies * w.for_each_company <= ports.unemployed(w.role)) continue;
+        if (companies * w.for_each_company <= count_unemployed(game(), w.role)) continue;
         Person& p = new_person(w.role, number());
-        employee_ports().names().with_first_name(p.look(), p.name(), city_ports().text(w.title));
-        ports.add(p);
+        program().names->with_first_name(p.look(), p.name(), text(w.title));
+        add_person(game(), p);
         return;
     }
 }
 
 // --- Building work
+namespace {
+// If the user looks at the page of this building site: another one takes its place.
+void leave_page_of(Building& b) {
+    constexpr int32_t kSizeButton = 1021;
+    Game& g = game();
+    if (g.page_state() != int32_t(Subject::BuildingSite) || !dialog_owner(g) || g.shown_building().get() != &b) return;
+    close_page(g);
+    g.shown_building() = nullptr;
+    g.last_page_number(g.view()) = g.page_number(g.view());
+    g.page_number(g.view()) = 1;
+    window_ports().menu().show(int32_t(open_town_page(g, false)));
+    gui::Window& buttons = *g.tabs();
+    buttons.press(kSizeButton, false);
+    buttons.lock(kSizeButton, false);
+    buttons.show(kSizeButton, false);
+}
+} // namespace
 void City::headquarters_finished(int32_t company) {
     ++headquarters_level()[company];
     game().company_or_none(company)->headquarters_level_since() = uint16_t(game().clock().days);
 }
 void City::finish_work(Building& b) {
-    CityWorkPorts& ports = city_work_ports();
     const int32_t owner = b.company();
     const bool own = owner == game().own_player_company();
-    ports.leave_page_of(b);
-    if (own) ports.say(CityWorkPorts::Comment::BuildingDone);
+    leave_page_of(b);
+    if (own) window_ports().sound().play_statement(kBuildingDone);
     Restaurant* extended = nullptr;
     switch (b.next_type()) {
     case BuildingType::Restaurant: {
         Company& c = *game().company_or_none(owner);
         if (b.premises() == -1) {
             // open_restaurant() has changed the building already.
-            Restaurant* const r = c.restaurants().at<Restaurant>(ports.open_restaurant(*this, b, c));
+            Restaurant* const r = c.restaurants().at<Restaurant>(game().rivals()->open_restaurant(number(), b, c.player(), 0, true));
             if (!r) return;
             r->rent() = int32_t(double(file().prices) * 200);
             if (own) game().missions().check(Mission::BuildRestaurant);
@@ -137,13 +163,13 @@ void City::finish_work(Building& b) {
         extended->finish_rebuilding();
         extended->check_all();
         if (extended->size() == 2 && extended->company() == game().own_player_company()) game().missions().check(Mission::LargestRestaurant);
-        ports.extension_done(*extended);
+        game().rivals()->enlarge_if_worthwhile(*extended, nullptr);
         break;
     }
     case BuildingType::Warehouse: {
         Company& c = *game().company_or_none(owner);
         if (b.premises() == -1) {
-            c.warehouses().at<Warehouse>(ports.open_warehouse(*this, b, c))->is_built() = 1;
+            c.warehouses().at<Warehouse>(game().rivals()->open_warehouse(number(), b, c.number(), 0, true))->is_built() = 1;
             if (own) game().missions().check(Mission::BuildWarehouse);
             break;
         }
@@ -161,11 +187,11 @@ void City::finish_work(Building& b) {
         City& city = *game().city(game().current_city());
         if (own) game().missions().check(city.headquarters_level()[owner] ? Mission::ExtendHeadquarters : Mission::BuildHeadquarters);
         city.headquarters_finished(owner);
-        if (own) ports.refresh(CityWorkPorts::Page::Headquarters);
+        if (own) tell_window(game().main_window(), kTabsChanged);
         break;
     }
     default:
-        ports.share_guests(b);
+        share_guests(game(), b);
     }
     b.change_to(b.next_type(), b.next_sprite());
     if (extended) extended->check_all();
@@ -174,10 +200,9 @@ void City::finish_work(Building& b) {
 
 // --- The clock
 void City::work_hour(int32_t hour) {
-    CityWorkPorts& ports = city_work_ports();
     if (contest_hours() > 0 && --contest_hours() == 0) {
         finish_contest();
-        ports.refresh(CityWorkPorts::Page::Contest);
+        tell_window(game().main_window(), kContestIsOver);
     }
     for (int32_t i = 0; i < kCompanies; ++i) {
         Company* const c = game().company_or_none(i);
@@ -209,7 +234,7 @@ void City::work_hour(int32_t hour) {
     }
     if (hours_to_fashion() <= 0) {
         hours_to_fashion() = int32_t(random().in_range(48, 192));
-        ports.send_travelling(10);
+        send_travelling(game(), 10, kNobody, 0);
         change_fashion();
     }
     balance_applicants();

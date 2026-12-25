@@ -4,7 +4,7 @@
 #include <cstring>
 #include <iterator>
 #include "sim/archives.h"
-#include "sim/city_ports.h"
+#include "sim/city_work_ports.h"
 #include "sim/host.h"
 
 namespace pc2::sim {
@@ -116,7 +116,7 @@ CityFile* load_city_file(Archives& archives, const char* name) {
     struct Lines final : LineReader {
         Lines(Archives& a, OpenFile& f) : archives(a), file(f) {}
         bool next_line(char (&line)[kLongestLine]) override { return archives.read_line(line, kLongestLine, file) != Archives::kNone; }
-        void unknown_word(const char* word) override { city_ports().unknown_word(word); }
+        void unknown_word(const char* word) override { city_work_ports().unknown_word(word); }
         Archives& archives;
         OpenFile& file;
     } lines(archives, *file);

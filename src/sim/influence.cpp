@@ -3,7 +3,6 @@
 #include <cmath>
 #include "sim/city.h"
 #include "sim/company.h"
-#include "sim/company_ports.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/items.h"

@@ -60,10 +60,8 @@ struct Ports final : MenuPorts {
     int32_t portrait_count(int32_t part) override { return ref<int32_t>(0x58557c + uint32_t(part) * 4); }
     NameTable& names() override { return ref<NameTable>(ref<addr>(kNames)); }
     NameTable* load_names(const char* file) override {
-        const addr memory = at(sim::host().allocate(sizeof(NameTable)));
-        const StackMemory error(4);
-        thiscall(0x402cf0, memory, {ref<addr>(kArchives), readable(file), error.at()});
-        return ref<uint32_t>(error.at()) ? nullptr : ptr<NameTable>(memory);        // the original forgets the memory then
+        auto* const names = static_cast<NameTable*>(sim::host().allocate(sizeof(NameTable)));
+        return names->create(ref<sim::Archives>(ref<addr>(kArchives)), file) == NameTable::Error::None ? names : nullptr;    // the original forgets the memory then
     }
 
     int32_t& marked_line() override { return ref<int32_t>(0x56b154); }

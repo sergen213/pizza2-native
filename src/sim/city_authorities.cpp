@@ -1,16 +1,22 @@
 #include <algorithm>
+#include <cstdio>
 #include <vector>
 #include "sim/city.h"
-#include "sim/city_work_ports.h"
+#include "sim/rivals.h"
 #include "sim/company.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/items.h"
+#include "sim/messages.h"
 #include "sim/person.h"
 #include "sim/player.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
+#include "sim/sound.h"
+#include "sim/texts.h"
 #include "sim/visits.h"
+#include "sim/window_events.h"
+#include "sim/window_ports.h"
 
 namespace pc2::sim {
 namespace {
@@ -21,6 +27,13 @@ Medal* new_medal() {
 }
 constexpr int32_t kOrdered = 2;             // an inspection that a competitor ordered
 constexpr int32_t kUnscheduled = -1;
+constexpr int32_t kMayor = 12;              // in the place of an office
+constexpr int32_t kInspector = 10, kViolationFound = 11, kNothingFound = 12;    // a voice, and what it says
+
+void announce_medal(MedalKind kind, Restaurant& r) {
+    const int32_t statement = kind == MedalKind::BestRestaurant ? 17 : 18;
+    game().messages().tell(statement, MessageKind::General, 4, 1, r.building().get(), false, texts()[139], texts()[140]);
+}
 
 void add_percent(int32_t& value, int32_t change) { value = std::clamp(value + change, 0, 100); }
 int32_t politician(Company& c) { return game().player_of(c).talent(Talent::Politician); }
@@ -59,7 +72,7 @@ void City::donate_to_mayor(int32_t company, uint32_t amount) {
     if (int32_t& gifts = game().player(0)->missions()->mayor_gifts())
         for (int i = 0; i < kCompanies; ++i) if (game().company_or_none(i) && mayor_donations()[i] < amount) { --gifts; break; }
     update_mayor_favour();
-    city_work_ports().refresh(CityWorkPorts::Page::Donations);
+    tell_window(game().page(), kMayorPaid);
 }
 void City::pay_mayor_donations() {
     for (int i = 0; i < kCompanies; ++i) {
@@ -97,7 +110,7 @@ void City::send_mayor() {
     for (Person* p : items<Person>(game().people())) {
         if (p->role() != Role::Mayor) continue;
         if (p->job() == Job::None && p->hidden() && p->inside() != 1) {
-            sim::send_official(*p, *r, CityWorkPorts::kMayor, -1, false);
+            sim::send_official(*p, *r, kMayor, -1, false);
             ++events()[int(CityEvent::MayorVisits)][c.number()];
         }
         return;
@@ -133,9 +146,8 @@ City::Inspections& City::inspections(Office o) {
     return field<Inspections>(0xd88 + kRow[size_t(o)] * sizeof(Inspections));
 }
 void City::finish_inspection(Office office, Restaurant& r, int32_t order, int32_t client) {
-    CityWorkPorts& ports = city_work_ports();
     const int32_t skill = client == kNobody ? 0 : game().player_of(*game().company_or_none(client)).talent(Talent::Purchaser);
-    if (order > kUnscheduled) ports.was_inspected(r.company());
+    if (order > kUnscheduled) game().rivals()->anger_by_loss(r.company());
     const int32_t violation = office == Office::Hygiene ? r.hygiene_problem() : office == Office::Labour ? r.staff_problem() : r.crime_problem();
     Inspections& statistics = inspections(office);
     ++statistics.all;
@@ -149,12 +161,11 @@ void City::finish_inspection(Office office, Restaurant& r, int32_t order, int32_
         game().company_or_none(r.company())->lose_official_favour();
         if (consent) *consent = std::max(0, *consent * 5 / 10 + skill * 3);
     } else if (consent) *consent = std::min(100, *consent * 18 / 10);
-    if (&r == game().shown_restaurant().get()) ports.say(violation ? CityWorkPorts::Comment::ViolationFound : CityWorkPorts::Comment::NothingFound);
+    if (&r == game().shown_restaurant().get()) window_ports().sound().say(kInspector, violation ? kViolationFound : kNothingFound, true);
 }
 
 // --- Prizes
 void City::award_medals() {
-    CityWorkPorts& ports = city_work_ports();
     // The mayor's favour lowers what a restaurant must reach.
     const auto enough = [this](Restaurant& r) { return (60 - mayor_favour()[r.company()]) / 8 + 50; };
     if (Restaurant* const r = best_restaurant(-1); r && r->rating(-1, true) > enough(*r)) {
@@ -165,7 +176,7 @@ void City::award_medals() {
         player.medals().add(medal);
         if (r->company() == game().own_player_company()) game().missions().check(Mission::WinContest);
         ++events()[int(CityEvent::RestaurantMedals)][c.number()];
-        if (player.is_human()) ports.announce_medal(medal->kind, *r);
+        if (player.is_human()) announce_medal(medal->kind, *r);
     }
     if (Restaurant* const r = best_room(); r && r->room_rating(kAll) > enough(*r)) {
         Company& c = *game().company_or_none(r->company());
@@ -175,7 +186,7 @@ void City::award_medals() {
         medal->kind = MedalKind::BestRoom;
         player.medals().add(medal);
         ++events()[int(CityEvent::RoomMedals)][c.number()];
-        if (player.is_human()) ports.announce_medal(medal->kind, *r);
+        if (player.is_human()) announce_medal(medal->kind, *r);
     }
 }
 int32_t City::event_count(CityEvent event, int32_t company) {
@@ -193,7 +204,6 @@ void City::start_contest() {
     contest_hours() = contest_duration() = 12 / rivals + 3; // the page of the contest wants at least one rival
 }
 void City::finish_contest() {
-    CityWorkPorts& ports = city_work_ports();
     int32_t highest = 0, best = 0;
     for (int i = 0; i < kCompanies; ++i) {
         Company* const c = game().company_or_none(i);
@@ -213,7 +223,11 @@ void City::finish_contest() {
     Medal* const medal = new_medal();
     medal->kind = MedalKind::Contest;
     game().player_of(winner).medals().add(medal);
-    ports.announce_contest_winner(winner);
+    {
+        char text[256];
+        std::snprintf(text, sizeof text, texts()[1684], winner.name());
+        game().messages().tell(-1, MessageKind::Town, 1, 2, nullptr, false, texts()[1683], text);
+    }
     contest_group() = contest_hours() = contest_prize() = contest_duration() = 0;
     for (int i = 0; i < kCompanies; ++i) if (Company* const c = game().company_or_none(i)) c->contest_entry() = -1;
 }

@@ -5,7 +5,6 @@
 #include "sim/ad_campaign.h"
 #include "sim/building.h"
 #include "sim/city.h"
-#include "sim/company_ports.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/items.h"
@@ -13,18 +12,16 @@
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
 #include "sim/warehouse.h"
+#include "sim/window_events.h"
 
 namespace pc2::sim {
 namespace {
-CompanyPorts* g_ports = nullptr;
 void create_lists(Company& c) {
     for (List* l : {&c.recipes(), &c.campaigns(), &c.restaurants(), &c.accounts(), &c.warehouses(), &c.scores(), &c.staff()}) l->create(0);
 }
-template <class T> void destroy_items(const List& l) { for (T* o : items<T>(l)) company_ports().destroy(o); }
+template <class T> void destroy_items(const List& l) { for (T* o : items<T>(l)) host().destroy(o); }
 void release_items(const List& l) { for (Object* o : items<Object>(l)) host().release(o); }
 } // namespace
-CompanyPorts& company_ports() { return *g_ports; }
-void set_company_ports(CompanyPorts& p) { g_ports = &p; }
 
 Company* Company::create(int32_t leader) {
     constexpr int32_t kFull = 100;
@@ -74,7 +71,7 @@ void Company::destroy() {
     destroy_items<Object>(warehouses());
     release_items(staff());
     release_items(scores());
-    if (contest_recipe()) company_ports().destroy(contest_recipe().get());
+    host().destroy(contest_recipe().get());
     for (List* l : {&staff(), &scores(), &warehouses(), &accounts(), &restaurants(), &campaigns(), &recipes()}) l->destroy();
 }
 Company* Company::destroy_and_free(bool free) {
@@ -111,7 +108,6 @@ void Company::lose_official_favour() {
 }
 
 void Company::go_bankrupt(bool for_good) {
-    CompanyPorts& ports = company_ports();
     // The number of those who are not in prison, but the first ones from the list: with somebody in prison others stay.
     for (int32_t i = available(kAll) - 1; i >= 0; --i) dismiss(staff().at<Henchman>(i)->person);
     for (int32_t i = campaigns().count - 1; i >= 0; --i) stop_advertising(campaigns().at<AdCampaign>(i), false);
@@ -130,7 +126,7 @@ void Company::go_bankrupt(bool for_good) {
         Player::Tasks& tasks = *game().player(0)->tasks();
         for (int i = 0; i < Player::Tasks::kActive; ++i) if (tasks.kind(i) == Player::Tasks::kStayInBusiness) lose_campaign();
     }
-    ports.notify(Window::Main, Notice::CompanyChanged);
-    if (number() == game().own_player_company()) ports.notify(Window::Main, Notice::OwnCompanyChanged);
+    tell_window(game().main_window(), kRestaurantHasChanged);
+    if (number() == game().own_player_company()) tell_window(game().main_window(), kShowFirstPage2);
 }
 } // namespace pc2::sim

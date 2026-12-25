@@ -7,6 +7,7 @@
 #include "sim/archive_file.h"
 #include "sim/drawing_ports.h"
 #include "sim/host.h"
+#include "sim/map.h"
 #include "sim/map_ports.h"
 #include "sim/new_list.h"
 #include "sim/stream.h"
@@ -48,7 +49,7 @@ void SpriteLibrary::load() {
     }
 }
 void SpriteLibrary::destroy() {
-    const auto drop = [](Object* o) { if (o) map_ports().destroy(*o); };
+    const auto drop = [](Object* o) { host().destroy(o); };
     if (palettes()) {
         palettes()->destroy();
         host().release(palettes().get());
@@ -132,6 +133,7 @@ void SpriteLibrary::write_names(Writer& w) {
         w.write(name, sizeof(LibrarySprite::name));
     }
 }
+void SpriteLibrary::restart_clocks() { for (int32_t i = 0; i < maps().live; ++i) maps().at<Map>(i)->restart_clocks(); }
 void SpriteLibrary::drop_frames() {
     constexpr int32_t kFirst = 8, kSets = 41;
     const auto drop = [](Ptr<AnimationSet>& s) { if (s) s->drop_frames(); };

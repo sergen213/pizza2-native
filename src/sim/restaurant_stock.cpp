@@ -64,7 +64,7 @@ void Restaurant::deliver(int id) {
     Cell& cell = *m.cell(s->column, s->row);
     m.put_sprite(cell, kBoxSprite, kObjects);
     int32_t type = id;
-    ports().furniture_type(FurnitureKind::IngredientBox, kNoStyle, 3, type);
+    find_furniture_type(game(), int32_t(FurnitureKind::IngredientBox), kNoStyle, 3, &type);
     Furniture& box = *new_furniture(type, 0);
     box.column() = s->column;
     box.row() = s->row;
@@ -89,7 +89,7 @@ void Restaurant::stocks_changed() {
         if (s.delivered) grams += s.grams;
     }
     if (grams >= kLowGrams) sold_out_told() = 0;
-    if (game().shown_restaurant().get() == this) ports().notify(RestaurantPorts::Notice::Stock);
+    if (game().shown_restaurant().get() == this) tell_window(game().page(), kStockWasDelivered);
     check_stock();
 }
 
@@ -97,7 +97,7 @@ int Restaurant::remove_stock(int id) {
     Stock* const s = stock(id);
     if (!s) return 0;
     stocks().remove(id);
-    spend(int(Expense::Ingredients), float(ports().empty_stock(*s, company_of(*this))), false, kAll);
+    spend(int(Expense::Ingredients), float(sim::empty_stock(game(), *s, company_of(*this))), false, kAll);
     host().release(s);
     return 1;
 }
@@ -105,7 +105,7 @@ void Restaurant::remove_all_stocks() { while (stocks().count > 0) remove_stock(0
 void Restaurant::throw_away(int id) {
     Stock* const s = stock(id);
     if (!s || !s->delivered) return;
-    if (const double price = ports().empty_stock(*s, company_of(*this)); price > 0) spend(int(Expense::Ingredients), float(price), false, kAll);
+    if (const double price = sim::empty_stock(game(), *s, company_of(*this)); price > 0) spend(int(Expense::Ingredients), float(price), false, kAll);
     stocks_changed();
 }
 void Restaurant::throw_away_stale(int freshness) {

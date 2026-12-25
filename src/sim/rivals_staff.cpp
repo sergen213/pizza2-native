@@ -1,15 +1,19 @@
 #include <algorithm>
 #include <iterator>
 #include "sim/building.h"
+#include "sim/settings.h"
+#include "sim/city_work_ports.h"
 #include "sim/company.h"
 #include "sim/fights.h"
 #include "sim/game.h"
+#include "sim/game_queries.h"
 #include "sim/local_list.h"
 #include "sim/person.h"
-#include "sim/rival_ports.h"
+#include "sim/rival_news.h"
 #include "sim/rivals.h"
 #include "sim/rounding.h"
 #include "sim/visits.h"
+#include "sim/window_events.h"
 
 namespace pc2::sim {
 namespace {
@@ -238,8 +242,7 @@ bool Rivals::plan_shifts(Restaurant& r, SlotReport* reports) {
 void Rivals::replace_victim(Restaurant& r, Person& victim) {
     constexpr int32_t kAnger = 25;
     Game& g = game();
-    RivalPorts& ports = rival_ports();
-    if (r.company() == g.own_player_company()) ports.employee_killed(r, victim);
+    if (r.company() == g.own_player_company()) tell_of_killing(r, victim);
     Company* const company = g.company_or_none(r.company());
     if (!company) return;
     const int32_t player = company->player();
@@ -261,8 +264,7 @@ Outcome Rivals::instruct_manager(int32_t player, Restaurant& r) {
     constexpr int32_t kLevel = 3;
     struct Orders { int32_t freshness, condition, courtesy, haggling; };
     static constexpr Orders kOrders[] = {{30, 50, 0, -10}, {45, 65, 10, 0}, {55, 70, 10, 10}, {80, 75, 20, 20}, {30, 50, 0, -10}};   // by style
-    RivalPorts& ports = rival_ports();
-    if (ports.level(*rival(player).company()) < kLevel) return Outcome::Done;
+    if (rival(player).company()->level() < kLevel) return Outcome::Done;
     if (!r.manager()) {
         hire_best(r, number(Profession::Manager));
         if (!r.manager()) return Outcome::TryAgain;
@@ -280,11 +282,10 @@ Outcome Rivals::instruct_manager(int32_t player, Restaurant& r) {
 }
 
 bool Rivals::hire_guard(Company& c) {
-    RivalPorts& ports = rival_ports();
-    if (!ports.count_unemployed(Role::Guard)) return false;
-    Person* const p = ports.find_unemployed(Role::Guard);
+    if (!count_unemployed(game(), Role::Guard)) return false;
+    Person* const p = find_unemployed(game(), Role::Guard);
     if (!p) return false;
-    ports.hire(c, *p, Role::Guard);
+    c.hire(p->id(), Role::Guard);
     return true;
 }
 Outcome Rivals::check_guards(int32_t player) {
@@ -292,14 +293,13 @@ Outcome Rivals::check_guards(int32_t player) {
     constexpr int32_t kSalesPerGuard = 20'000;  // in a quarter, at the lowest difficulty
     Rival& rival = this->rival(player);
     Company& c = *rival.company();
-    RivalPorts& ports = rival_ports();
-    if (ports.level(c) < 2) return Outcome::Done;
-    if (c.guard_level() < kMostTraining && ports.level(c) - c.guard_level() - 1 > 0) ports.buy_guard_training(c);
+    if (c.level() < 2) return Outcome::Done;
+    if (c.guard_level() < kMostTraining && c.level() - c.guard_level() - 1 > 0) c.buy_guard_training();
 
     // Meant is the level of the strongest competitor, but the original asks for its own.
     Game& g = game();
     int32_t level = 0;
-    for (int32_t i = 0, count = g.company_count(); i < count; ++i) if (g.company_or_none(i) != &c && level <= ports.level(c)) level = ports.level(c);
+    for (int32_t i = 0, count = g.company_count(); i < count; ++i) if (g.company_or_none(i) != &c && level <= c.level()) level = c.level();
     if (level < 2) return Outcome::Done;
     int32_t most = rival.anger() / 40 + 1;
     if (level == 5) most = std::max(most, 2);
@@ -311,18 +311,18 @@ Outcome Rivals::check_guards(int32_t player) {
         float sales = 0;
         int32_t quarters = 0;
         for (int32_t q = g.quarter() - 1; q >= 0 && quarters < kQuarters; --q, ++quarters) sales = float(r.income(kAll, kAll, q) + sales);
-        wanted[i] = quarters < 1 ? 1 : std::min(truncate(double(ports.settings().difficulty) * sales / (quarters * kSalesPerGuard)) + 1, most);
+        wanted[i] = quarters < 1 ? 1 : std::min(truncate(double(city_work_ports().settings().difficulty) * sales / (quarters * kSalesPerGuard)) + 1, most);
         sum += wanted[i];
     }
     sum += level == 5 ? 2 : level == 6 ? 4 : 0; // for the headquarters
-    for (int32_t guards = ports.available(c, Role::Guard); guards < sum && hire_guard(c); ++guards) {}
+    for (int32_t guards = c.available(int32_t(Role::Guard)); guards < sum && hire_guard(c); ++guards) {}
     for (int32_t i = 0, count = c.restaurants().count; i < count; ++i) {
         Restaurant& r = *c.restaurants().at<Restaurant>(i);
-        int32_t guards = ports.guards_of(c, r);
+        int32_t guards = c.guards_of(&r, Role::Guard);
         while (guards > wanted[i] && withdraw_guard(c, r)) --guards;
         while (guards < wanted[i] && place_guard(c, r)) ++guards;
     }
-    ports.guards_changed();
+    tell_window(game().page(), kGuardsHaveChanged);
     return Outcome::Done;
 }
 bool Rivals::place_guard(Company& c, Restaurant& r) {
@@ -338,15 +338,14 @@ bool Rivals::place_guard(Company& c, Restaurant& r) {
     return false;
 }
 bool Rivals::withdraw_guard(Company& c, Restaurant& r) {
-    RivalPorts& ports = rival_ports();
-    if (!ports.guards_of(c, r)) return false;
-    Henchman* guard = ports.guard_of(c, r, false);
-    if (!guard) guard = ports.guard_of(c, r, true);
+    if (!c.guards_of(&r, Role::Guard)) return false;
+    Henchman* guard = c.guard_of(&r, false);
+    if (!guard) guard = c.guard_of(&r, true);
     if (!guard) return false;
     Person& p = *game().person(guard->person);
     if (p.inside()) p.sent_away() = 1;
     else if (c.headquarters()) p.settle_in(*c.headquarters());
-    else ports.dismiss(c, guard->person);
+    else c.dismiss(guard->person);
     p.set_job(Job::None);
     p.partner() = -1;
     return true;

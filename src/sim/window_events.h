@@ -106,6 +106,10 @@ enum Answer : int32_t {
     kGuestsHaveChanged = answer(103),
     kRecipeTabsHaveChanged = answer(137),
     kContestIsOver = answer(147),
+    kCustomersHaveChanged = answer(132), kConditionHasChanged = answer(133),    // of a warehouse; of a piece of furniture
+    kWarehouseIsGone = answer(141),
+    kGuardsHaveChanged = answer(144),
+    kStockWasDelivered = answer(148),
     // Commands of the tutorial and of keys: a click on something of the recipe windows
     kClickCity = answer(57),
     kClickRestaurant = answer(58),
@@ -120,6 +124,11 @@ enum Answer : int32_t {
     kClickAddRecipe = answer(67),
     kClickLoadMenu = answer(68),
 };
+// To a window of the game, which may be closed. False: it is.
+inline bool tell_window(const Ptr<gui::Window>& w, Answer news, uint32_t value = 0) {
+    if (w) w->notify(news, gui::Note::Answer, value);
+    return bool(w);
+}
 
 // view_dialogs.cpp
 void on_help_event(gui::Window&, int32_t id, gui::Note, uint32_t value);

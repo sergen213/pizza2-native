@@ -5,6 +5,7 @@
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
 #include "sim/stream.h"
+#include "sim/window_events.h"
 
 namespace pc2::sim {
 namespace {
@@ -60,7 +61,8 @@ void Furniture::load(Reader& r) {
 }
 void Furniture::set_condition(uint8_t value) {
     condition() = value;
-    map_ports().show_condition(*this);
+    constexpr int32_t kFurniturePage = 11;
+    if (Game& g = game(); g.shown_furniture().get() == this && g.page_state() == kFurniturePage) tell_window(g.page(), kConditionHasChanged);
 }
 void Furniture::repair(Map& map) {
     if (condition() > 0) return;
@@ -81,7 +83,7 @@ void Furniture::break_down(Restaurant& restaurant) {
     const int32_t direction = t.direction_of(shown, variant());
     const bool looks_like_table = t.kind() == FurnitureType::kTable || (t.kind() != FurnitureType::kChair && t.width() == 4);
     const int32_t broken = looks_like_table ? std::min(kBrokenTable + direction, kLastBrokenTable) : std::min(kBrokenChair + direction, kLastBrokenChair);
-    if (t.kind() == FurnitureType::kChair) map_ports().chair_breaks(restaurant, *this);
+    if (t.kind() == FurnitureType::kChair) restaurant.lose_chair(*this);
     set_condition(0);
     clear_marks(cell);
     map.put_sprite(cell, broken, kObjects);

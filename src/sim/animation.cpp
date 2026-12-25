@@ -1,6 +1,7 @@
 #include "sim/animation.h"
 #include <algorithm>
 #include <cstring>
+#include "sim/archives.h"
 #include "sim/drawing_ports.h"
 #include "sim/host.h"
 #include "sim/map_ports.h"
@@ -20,7 +21,12 @@ void AnimationSet::load_frames() {
     const Locked lock(map_ports().frames_lock());
     if (loaded()) return;
     auto* data = static_cast<uint8_t*>(host().allocate(frames_size()));
-    map_ports().read_file(container(), file().get(), frames_offset(), data, frames_size());
+    Archives& archives = *from_address<Archives>(container());
+    if (OpenFile* const f = archives.open(file().get())) {
+        f->seek(int32_t(frames_offset()), OpenFile::From::Begin);
+        archives.read(data, frames_size(), *f);
+        archives.close(*f);
+    }
     for (int32_t i = 0; i < frame_count(); ++i) {
         frames()[i] = frame_bytes()[i] ? data : nullptr;
         data += frame_bytes()[i];

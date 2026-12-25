@@ -1,52 +1,20 @@
 // Goals of missions, the creation of people, the object of the computer players, and what others ask of a map.
 #include "sim/goals.h"
-#include "core/log.h"
 #include "port/guest_io.h"
 #include "port/port.h"
 #include "port/replacement.h"
 #include "sim/employee.h"
 #include "sim/game.h"
 #include "sim/map.h"
-#include "sim/messages.h"
 #include "sim/person.h"
 #include "sim/restaurant.h"
 #include "sim/rivals.h"
-#include "sim/texts.h"
 
 namespace pc2::port {
 using namespace guest;
 namespace {
 using namespace sim;
 constexpr uint32_t kEverything = uint32_t(-1);
-template <class T> addr at(T& object) { return to_guest(&object); }
-addr game_at() { return at(game()); }
-
-struct GoalAdapter final : GoalPorts {
-    static int32_t on(addr function, Company& c, std::initializer_list<uint32_t> args = {}) { return int32_t(thiscall(function, at(c), args)); }
-    int32_t headquarters_level(Company& c) override { return on(0x4e2280, c); }
-    int32_t built_restaurants(Company& c) override { return on(0x4de710, c); }
-    int32_t most_sold(Company& c, int32_t day) override { return on(0x4e2c40, c, {uint32_t(day)}); }
-    int32_t all_sold(Company& c, int32_t day) override { return on(0x4e2ca0, c, {uint32_t(day)}); }
-    int32_t average_worker(Company& c) override { return on(0x4e2d00, c); }
-    int32_t share_of_visits(int32_t group, int32_t company) override { return int32_t(thiscall(0x48c920, game_at(), {uint32_t(group), uint32_t(company)})); }
-    int32_t share_of_sales(int32_t company) override { return int32_t(thiscall(0x48ca10, game_at(), {uint32_t(company)})); }
-    void announce_victory() override { sim::game().messages().tell(0x25, sim::MessageKind::Victory, 1, 4, nullptr, false, sim::texts()[165], sim::texts()[166]); }
-    void leave_game(Screen next) override {
-        ref<Screen>(0x57c5c0) = next;
-        thiscall(0x528190, ref<addr>(0x57c5e0), {uint32_t(-0x18684), 0});
-    }
-} g_goals;
-
-struct RivalsAdapter final : RivalsLifePorts {
-    static constexpr addr kThread = 0x4f6da0;
-    Object* open_drawing() override { return ptr<Object>(thiscall(0x539ea0, ref<addr>(0x57c5c8))); }
-    void close_drawing(Object& o) override { thiscall(ref<addr>(o.vtable()), at(o), {1}); }
-    void create_section(void* s) override { call(ref<addr>(0x55c174), {to_guest(s)}); }
-    void destroy_section(void* s) override { call(ref<addr>(0x55c1c0), {to_guest(s)}); }
-    void start_thread(Rivals& r) override { call(0x54f167, {kThread, 0, at(r)}); }
-    void sleep(uint32_t ms) override { call(ref<addr>(0x55c08c), {ms}); }
-    void thread_hangs(int32_t position) override { log::warn(log::Cat::App, "the thread of the computer players does not end; position {}", position); }
-} g_rivals;
 
 Goals& goals(const Call& c) { return ref<Goals>(c.r.ecx); }
 Map& map(const Call& c) { return ref<Map>(c.r.ecx); }
@@ -104,9 +72,5 @@ constexpr Replacement kFunctions[] = {
 };
 } // namespace
 
-void connect_goals() {
-    set_goal_ports(g_goals);
-    set_rivals_life_ports(g_rivals);
-}
 void install_goals() { install(kFunctions); }
 } // namespace pc2::port

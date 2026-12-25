@@ -1,139 +1,27 @@
 #include "port/rivals.h"
-#include <cstdio>
-#include <cstring>
+#include "core/log.h"
 #include "port/guest_io.h"
 #include "port/port.h"
 #include "port/recipes.h"
 #include "runtime/internal.h"
-#include "sim/ad_campaign.h"
-#include "sim/building.h"
-#include "sim/company.h"
 #include "sim/furnishing.h"
 #include "sim/game.h"
-#include "sim/influence.h"
-#include "sim/messages.h"
-#include "sim/person.h"
-#include "sim/recipe.h"
 #include "sim/rival_ports.h"
 #include "sim/rivals.h"
-#include "sim/warehouse.h"
-#include "sim/texts.h"
 
 namespace pc2::port {
 using namespace guest;
 namespace {
 using namespace sim;
-constexpr addr kGame = 0x57c670, kSettings = 0x57bb20, kSound = 0x57ba0c, kStartCash = 0x57bcd8, kStartCashStride = 0xc0;
-constexpr addr kSleep = 0x55c08c, kWait = 0x55c090, kQuitEvent = 0x57c0d8;   // imports, and an event
-constexpr addr kCityMap = 0x25c, kOtherWindow = 0x264;  // of the game: open windows
-constexpr uint32_t kNone = uint32_t(-1);
-
-template <class T> uint32_t word(T v) {
-    if constexpr (std::is_pointer_v<T>) return to_guest(v);
-    else return uint32_t(v);
-}
-template <class... A> uint32_t on(addr fn, const void* self, A... args) { return thiscall(fn, to_guest(self), {word(args)...}); }
-template <class... A> int32_t whole(addr fn, const void* self, A... args) { return int32_t(on(fn, self, args...)); }
-template <class... A> double number(addr fn, const void* self, A... args) { on(fn, self, args...); return take_float(); }
-template <class T, class... A> T* object(addr fn, const void* self, A... args) { return ptr<T>(on(fn, self, args...)); }
-bool low(uint32_t eax) { return uint8_t(eax); }     // the original's bool
+constexpr addr kGame = 0x57c670, kSleep = 0x55c08c, kWait = 0x55c090, kQuitEvent = 0x57c0d8, kThread = 0x4f6da0, kBeginThread = 0x54f167;
 
 struct Ports final : RivalPorts {
-    template <class... A> int32_t message(int32_t statement, MessageKind kind, int32_t view, int32_t page, Building* where, int32_t title, int32_t text, A... args) {
-        char words[1024];
-        const char* const format = texts()[text];
-        if constexpr (sizeof...(args) == 0) std::snprintf(words, sizeof words, "%s", format);
-        else std::snprintf(words, sizeof words, format, args...);
-        return game().messages().tell(statement, kind, view, page, where, false, texts()[title], words);
-    }
-    void notify(addr window, int32_t what, uint32_t argument) {
-        if (const addr w = game().field<addr>(window)) thiscall(0x5301c0, w, {uint32_t(what), 0x23, argument});
-    }
-
-    const GameSettings& settings() override { return ref<const GameSettings>(kSettings); }
-    int32_t start_cash_percent(int32_t company) override { return ref<int32_t>(kStartCash + uint32_t(company) * kStartCashStride); }
     uint32_t game_ms() override { return port::game_ms(); }
     void wait_game_ms(uint32_t ms) override { port::wait_game_ms(ref<uint32_t>(kQuitEvent), ms); }
     void sleep(uint32_t ms) override { call(ref<addr>(kSleep), {ms}); }
     bool program_ends() override { return call(ref<addr>(kWait), {ref<addr>(kQuitEvent), 0}) == 0; }
-    void lock_game() override { on(0x486be0, &game(), 0); }
-    void unlock_game() override { on(0x486e00, &game()); }
-
-    void hint_warehouse() override {
-        constexpr int32_t kThisHint = 6;
-        Messages& all = game().messages();
-        if (all.with_tag(kThisHint)) return;
-        all.set_tag(message(-1, MessageKind::Warning, 1, 11, nullptr, 1699, 1691), kThisHint);
-    }
-    void cannot_furnish(Restaurant& r) override { message(0x29, MessageKind::Warning, 4, 7, r.building().get(), 32, 142, r.name()); }
-    void company_lost(Company& c, bool own) override {
-        if (own) message(0x2b, MessageKind::Warning, -1, -1, nullptr, 147, 141, c.name());
-        else message(0x31, MessageKind::Town, -1, -1, nullptr, 147, 141, c.name());
-    }
-    void protection_news(News news, Company& other) override {
-        const int32_t text = news == News::ProtectionStarts ? 137 : news == News::ProtectionEnds ? 135 : 134;
-        message(-1, MessageKind::Attack, -1, -1, nullptr, news == News::ProtectionStarts ? 136 : 133, text, other.name());
-    }
-    void protection_demanded(Company& by, int32_t price) override { message(-1, MessageKind::Attack, -1, -1, nullptr, 1710, 1711, by.name(), price); }
-    void employee_killed(Restaurant& r, Person& p) override {
-        message(-1, MessageKind::Attack, 4, 2, r.building().get(), 116, 138, p.name(), r.name());
-    }
-    void buildings_changed(bool city_map) override { notify(city_map ? kCityMap : kOtherWindow, int32_t(0xfffe7977), 1); }
-    bool city_map_is_open() override { return game().field<addr>(kCityMap); }
-    void guards_changed() override { notify(kOtherWindow, int32_t(0xfffe79f0), 0); }
-    void shown_building_changed() override { notify(kCityMap, int32_t(0xfffe7972), 1); }
-    void choose_music() override { thiscall(0x547e70, ref<addr>(kSound)); }
-    void sound_alarm() override { thiscall(0x548d70, ref<addr>(kSound)); }
-
-    int32_t level(Company& c) override { return whole(0x4e2280, &c); }
-    bool pay(Company& c, Expense e, float amount, bool only) override { return low(on(0x4e0b60, &c, e, bits(amount), only, kNone)); }
-    double profit_of_last_year(Company& c) override { return number(0x4e3780, &c); }
-    int32_t add_restaurant(Company& c, Restaurant& r) override { return whole(0x4ddb80, &c, &r); }
-    void go_bankrupt(Company& c) override { on(0x4e3900, &c, 0); }
-    void hire(Company& c, Person& p, Role role) override { on(0x4e2080, &c, p.id(), role); }
-    void dismiss(Company& c, int32_t person) override { on(0x4e2110, &c, person); }
-    int32_t available(Company& c, Role role) override { return whole(0x4e1d40, &c, role); }
-    int32_t idle(Company& c, Role role) override { return whole(0x4e1ee0, &c, role); }
-    Henchman* find_idle(Company& c, Role role) override { return object<Henchman>(0x4e1e40, &c, role); }
-    Henchman* weakest_idle(Company& c, Role role) override { return object<Henchman>(0x4e1fe0, &c, role); }
-    int32_t most_staff(Company& c, Role role) override { return whole(0x4e3730, &c, role); }
-    int32_t guards_of(Company& c, Restaurant& r) override { return whole(0x4e2750, &c, &r, Role::Guard); }
-    Henchman* guard_of(Company& c, Restaurant& r, bool inside) override { return object<Henchman>(0x4e2860, &c, &r, inside); }
-    void buy_guard_training(Company& c) override { on(0x4e3660, &c); }
-    int32_t thug_training_price(Company& c) override { return whole(0x4e3820, &c); }
-    int32_t gangster_training_price(Company& c) override { return whole(0x4e3890, &c); }
-    void train_thugs(Company& c) override { on(0x4e2950, &c); }
-    void train_gangsters(Company& c) override { on(0x4e28e0, &c); }
-    void demand_protection(Company& c, Restaurant& r, int32_t price, Henchman& h) override { on(0x4e3d30, &c, &r, price, &h); }
-    void start_protection(Company& c, int32_t payer) override { on(0x4e3dd0, &c, payer); }
-    void end_protection(Company& c, int32_t payer, int32_t ended_by) override { on(0x4e3d80, &c, payer, ended_by, 1); }
-    void supply_from(Company& c, Restaurant& r, Warehouse& w) override { on(0x4e22c0, &c, &r, &w); }
-    double ingredient_price(Company& c, City& city, Supplier& s) override { return number(0x4e2410, &c, &city, &s); }
-
-    int32_t recipes_on_menu(Company& c) override { return whole(0x4ddde0, &c); }
-    Recipe* recipe_on_menu(Company& c, int32_t position) override { return object<Recipe>(0x4dde30, &c, position); }
-    int32_t rarest_group(Company& c, int32_t limit) override { return whole(0x4e0e90, &c, limit); }
-    Recipe* best_unused_for(Company& c, int32_t group) override { return object<Recipe>(0x4e3e80, &c, group); }
-    void put_on_menu(Company& c, Recipe& r, bool on_it) override { on(0x4e3460, &c, &r, on_it); }
-    bool uses(Company& c, Recipe& r) override { return low(on(0x4e0f10, &c, &r)); }
-    void remove_recipe(Company& c, Recipe& r) override { on(0x4ddd60, &c, &r); }
-    void forget_sales(Company& c) override { on(0x4e1b80, &c); }
-    List* slow_sellers(Company& c) override { return object<List>(0x4e1bc0, &c); }
-    void stop(Company& c, AdCampaign& a) override { on(0x4e3ab0, &c, &a, 0); }
-
-    void change_now(Restaurant& r) override { on(0x486f30, &game(), &r); }
-    FurnitureType* furniture_of(int32_t sprite) override { return ptr<FurnitureType>(call(0x4e4140, {word(sprite)})); }
-    double furniture_price(FurnitureType& t, Player& buyer) override { return number(0x4e4060, &t, &buyer); }
-
-    void destroy_warehouse(Warehouse& w) override { on(0x4871a0, &game(), &w); }
-
-    int32_t radius(Building& b) override { return b.influence() ? b.influence()->radius() : -1; }
-
-    int32_t count_unemployed(Role role) override { return whole(0x48a200, &game(), role); }
-    Person* find_unemployed(Role role) override { return object<Person>(0x48a270, &game(), role); }
-    Person* find_free(Role role) override { return object<Person>(0x483c90, &game(), role, 1); }
-    Person* find_official(int32_t office) override { return object<Person>(0x48b960, &game(), office); }
-    int32_t on_the_way(Job job, Role role, Building& b, int32_t company) override { return whole(0x48a130, &game(), job, role, &b, company); }
+    void start_thread(Rivals& r) override { call(kBeginThread, {kThread, 0, to_guest(&r)}); }
+    void thread_hangs(int32_t position) override { log::warn(log::Cat::App, "the thread of the computer players does not end; position {}", position); }
 } g_ports;
 
 // Original functions with arguments that they do not use, or with results through pointers.
