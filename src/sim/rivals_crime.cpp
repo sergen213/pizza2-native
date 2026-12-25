@@ -303,7 +303,7 @@ int32_t Rivals::send_thugs(Company& c, Restaurant& r) {
     if (!can_afford(c, count * kPrice)) return kNoMoney;
     bool sent = false;
     for (int32_t i = 0; i < count; ++i) sent |= send_thug(c, r);
-    if (sent && r.company() == game().user_company()) ports.sound_alarm();
+    if (sent && r.company() == game().own_player_company()) ports.sound_alarm();
     return kSucceeded;
 }
 // The original has the test the wrong way round: when there is a thug it gives up. Without one it would read an address of 0, but
@@ -386,7 +386,7 @@ bool Rivals::remove_guards(Company& c, Restaurant& r) {
         sent = true;
         ++c.attacks();
     }
-    if (r.company() == game().user_company()) ports.sound_alarm();
+    if (r.company() == game().own_player_company()) ports.sound_alarm();
     return sent;
 }
 bool Rivals::send_gangster(Company& c, Restaurant& r) {
@@ -407,7 +407,7 @@ bool Rivals::send_gangster(Company& c, Building& headquarters) {
     if (!p || !pay_crime(c, kPrice)) return false;
     ports.set_job(*p, Job::Fight);
     ports.go_to(*p, Errand::AttackHeadquarters, headquarters);
-    if (headquarters.company() == game().user_company()) ports.sound_alarm();
+    if (headquarters.company() == game().own_player_company()) ports.sound_alarm();
     return true;
 }
 } // namespace pc2::sim

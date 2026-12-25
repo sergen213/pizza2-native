@@ -115,7 +115,6 @@ struct Ports final : RivalPorts {
     void set_running(AdCampaign& a, bool running, int32_t company) override { on(0x50fb70, &a, running, company); }
     int32_t effect(AdCampaign& a, int32_t company) override { return whole(0x50f840, &a, company); }
     AdCampaign* poster_on(Company& c, Building& b) override { return object<AdCampaign>(0x4e3510, &c, &b); }
-    void show_poster(City& city, Building& b, Company& c) override { on(0x4dc540, &city, 1, &b, &c); }
 
     void change_now(Restaurant& r) override { on(0x486f30, &game(), &r); }
     FurnitureType* furniture_of(int32_t sprite) override { return ptr<FurnitureType>(call(0x4e4140, {word(sprite)})); }
@@ -123,20 +122,7 @@ struct Ports final : RivalPorts {
 
     void destroy_warehouse(Warehouse& w) override { on(0x4871a0, &game(), &w); }
 
-    void start_work(City& c, Building& b, Work work, int32_t company, int32_t type, int32_t sprite) override { on(0x4d77b0, &c, &b, work, company, type, sprite); }
-    int32_t position_of(City& c, Building& b) override { return whole(0x4d7e90, &c, &b); }
-    int32_t guests_near(City& c, Building& b, int32_t radius) override { return whole(0x4d8320, &c, &b, radius); }
-    void guests_by_day(City& c, Building& b, int32_t (&counts)[kGuestGroups][kSlots]) override {
-        const StackMemory m(sizeof counts);
-        on(0x4d7d60, &c, &b, m.at());
-        std::memcpy(counts, ptr(m.at()), sizeof counts);
-    }
     int32_t radius(Building& b) override { return b.advertising() ? whole(0x4e4490, b.advertising().get()) : -1; }
-    void set_owner(City& c, Building& b, int32_t company) override { on(0x4dc720, &c, &b, company); }
-    int32_t best_sponsor(City& c) override { return whole(0x4d8090, &c); }
-    void donate_to_mayor(City& c, int32_t company, uint32_t amount) override { on(0x4da200, &c, company, amount); }
-    Supplier& supplier(City& c, int32_t i) override { return c.field<Supplier>(0xdc8 + size_t(i) * 0x60); }
-
 
     int32_t count_unemployed(Role role) override { return whole(0x48a200, &game(), role); }
     Person* find_unemployed(Role role) override { return object<Person>(0x48a270, &game(), role); }

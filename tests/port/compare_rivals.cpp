@@ -31,7 +31,7 @@ struct RivalsSave : RivalsCompare, testing::WithParamInterface<const char*> {
     // Every function once for every case, each time in another state of the game. PC2_ONLY=4f8240 looks at one function.
     static void each(FunctionTest& test, const Cases& cases, uint32_t seeds, const std::function<void()>& prepare = {}, const std::set<guest::addr>& without_effect = {}) {
         const char* const only = std::getenv("PC2_ONLY");
-        constexpr uint32_t kMostSeeds = 15;         // until a function has an effect
+        constexpr uint32_t kMostSeeds = 40;         // until a function has an effect
         uint32_t seed = 0, count = 0;
         std::set<guest::addr> with_effect, functions;
         for (const Case& c : cases.list) for (uint32_t i = 0; i < seeds || (i < kMostSeeds && !with_effect.contains(c.function) && !without_effect.contains(c.function)); ++i) {

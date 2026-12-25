@@ -17,7 +17,6 @@ struct Warehouse;
 
 enum class CompanyExpense : int32_t { WarehouseRent = 0, Building = 2, Headquarters = 3, Planning = 9, Mayor = 20, Crime = 23 };
 enum class RestaurantExpense : int32_t { Rent = 1, Building = 2, Furniture = 4, Planning = 9 };
-constexpr Work kAtOnce = Work(6);    // another use of a building without any building work
 // Somebody who works for the underworld or guards, in a company's list.
 struct Hireling { int32_t person; Role role; };
 
@@ -90,7 +89,6 @@ public:
     virtual void set_running(AdCampaign&, bool, int32_t company) = 0;
     virtual int32_t effect(AdCampaign&, int32_t company) = 0;          // on all groups of guests, 0..100
     virtual AdCampaign* poster_on(Company&, Building&) = 0;
-    virtual void show_poster(City&, Building&, Company&) = 0;
 
     // Restaurants and their rooms
     virtual void change_now(Restaurant&) = 0;                           // it waits for that, and all guests have left
@@ -99,15 +97,7 @@ public:
     virtual void destroy_warehouse(Warehouse&) = 0;
 
     // The city
-    virtual void start_work(City&, Building&, Work, int32_t company, int32_t type, int32_t sprite) = 0;    // type and sprite -1: as they are
-    virtual int32_t position_of(City&, Building&) = 0;
-    virtual int32_t guests_near(City&, Building&, int32_t radius) = 0;
-    virtual void guests_by_day(City&, Building&, int32_t (&)[kGuestGroups][kSlots]) = 0;
     virtual int32_t radius(Building&) = 0;                              // of the influence, -1: none
-    virtual void set_owner(City&, Building&, int32_t company) = 0;
-    virtual int32_t best_sponsor(City&) = 0;                            // of the mayor: a company or -1
-    virtual void donate_to_mayor(City&, int32_t company, uint32_t amount) = 0;
-    virtual Supplier& supplier(City&, int32_t) = 0;
 
     // People
     virtual int32_t count_unemployed(Role) = 0;

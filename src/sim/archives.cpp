@@ -24,6 +24,15 @@ void unscramble(std::span<uint8_t> bytes) {
 void to_small_letters(char* text) { for (; *text; ++text) if (*text >= 'A' && *text <= 'Z') *text += 'a' - 'A'; }
 bool is_absolute(const char* path) { return path[0] && path[1] == ':'; }
 } // namespace
+
+void OpenFile::seek(int32_t by, From from) {
+    switch (from) {
+    case From::Begin: position = uint32_t(by); break;
+    case From::Here: position += uint32_t(by); break;
+    case From::End: position = bytes - uint32_t(by); break;
+    }
+    position = std::min(position, bytes);
+}
 void set_archive_ports(ArchivePorts& p) { g_ports = &p; }
 
 void Archives::create() {

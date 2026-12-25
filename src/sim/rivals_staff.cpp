@@ -237,7 +237,7 @@ void Rivals::replace_victim(Restaurant& r, Person& victim) {
     constexpr int32_t kAnger = 25;
     Game& g = game();
     RivalPorts& ports = rival_ports();
-    if (r.company() == g.user_company()) ports.employee_killed(r, victim);
+    if (r.company() == g.own_player_company()) ports.employee_killed(r, victim);
     Company* const company = g.company_or_none(r.company());
     if (!company) return;
     const int32_t player = company->player();

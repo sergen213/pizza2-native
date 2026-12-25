@@ -67,7 +67,7 @@ Outcome Rivals::furnish(int32_t player, Restaurant& r, FurnishingOrder order) {
     r.map()->mark_furniture(r);
     r.map()->build_footpaths();
     r.rate_room();
-    if (rival.is_computer() || company != game().user_company()) {
+    if (rival.is_computer() || company != game().own_player_company()) {
         choose_music(r, nullptr);
         set_prices(r);
         return Outcome::Done;

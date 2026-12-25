@@ -108,7 +108,7 @@ void Building::set_sprite(int32_t s) {
 void Building::change_to(BuildingType new_type, int32_t new_sprite) {
     Map* const m = home()->map().get();
     if (!m) return;
-    const auto show_sign = [&](bool on) { if (Company* const c = game().company_or_none(company())) g_ports->show_company_sign(*game().city(game().current_city()), *this, *c, on); };
+    const auto show_sign = [&](bool on) { if (Company* const c = game().company_or_none(company())) game().city(game().current_city())->show_signs(on, *this, *c); };
     if (type() == BuildingType::Restaurant && new_type != BuildingType::Restaurant) show_sign(false);
     hide_signs(*m, kAllSigns);
     sprite() = new_sprite;

@@ -35,20 +35,20 @@ bool Rivals::bribe_mayor(int32_t player) {
     const int32_t limit = profits > 0 ? profits * kPercent / 100 : 0;
     const int32_t company = r.company_number(), now = int32_t(city.mayor_donations()[company]);
     if (now > limit) {
-        ports.donate_to_mayor(city, company, 0);
+        city.donate_to_mayor(company, 0);
         city.mayor_favour()[company] = 0;
         return false;
     }
-    if (ports.best_sponsor(city) == company) return true;
+    if (city.best_sponsor() == company) return true;
     if (now + kStep > limit || !ports.pay(*r.company(), CompanyExpense::Mayor, float(kStep), true)) return false;
-    ports.donate_to_mayor(city, company, uint32_t(now + kStep));
+    city.donate_to_mayor(company, uint32_t(now + kStep));
     return true;
 }
 
 void Rivals::count_guests_nearby(Restaurant& r, int32_t (&counts)[kGuestGroups][kSlots]) {
     std::fill_n(&counts[0][0], kGuestGroups * kSlots, 0);
     City* const city = game().cities().at<City>(r.city());
-    if (city && r.building()) rival_ports().guests_by_day(*city, *r.building(), counts);
+    if (city && r.building()) city->guests_by_day(*r.building(), counts);
 }
 // The style of furniture that people of the neighbourhood like best.
 int32_t Rivals::favourite_style(Restaurant& r) {
@@ -430,7 +430,7 @@ bool Rivals::put_up_poster(int32_t player, Building& wall, int32_t restaurant) {
     RivalPorts& ports = rival_ports();
     if (wall.company() != kNobody) {
         if (wall.company() == rival(player).company_number()) return true;
-        if (wall.company() != g.user_company()) return false;
+        if (wall.company() != g.own_player_company()) return false;
         Company& owner = *g.company_or_none(wall.company());
         AdCampaign& old = *ports.poster_on(owner, wall);
         if (!ports.pay(c, CompanyExpense::Crime, float(old.daily_cost() * kTimes), true)) return false;
@@ -450,8 +450,8 @@ bool Rivals::put_up_poster(int32_t player, Building& wall, int32_t restaurant) {
     a->daily_cost() = kPoster;
     ports.set_running(*a, true, rival(player).company_number());
     c.campaigns().add(a);                     // a second time when it was there already
-    ports.set_owner(city, wall, rival(player).company_number());
-    ports.show_poster(city, wall, c);
+    city.set_owner(wall, rival(player).company_number());
+    city.show_poster(true, wall, c);
     signs->base() = kRadius;
     if (g.shown_building().get() == &wall && ports.city_map_is_open()) ports.shown_building_changed();
     return true;

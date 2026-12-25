@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include "sim/building.h"
 #include "sim/company.h"
 #include "sim/game.h"
@@ -67,12 +68,11 @@ Building* Rivals::best_restaurant_site(int32_t player, City& city, bool for_sale
     constexpr int32_t kOfEach = 16, kRadius = 140, kEnough = 20, kDistancePerMissing = 20;
     Game& g = game();
     Rival& r = rival(player);
-    RivalPorts& ports = rival_ports();
     guests = 0;
     Building* best = nullptr;
     const auto judge = [&](Building& b) {
-        if (r.exists() && std::ranges::contains(r.given_up()[city.number()], ports.position_of(city, b))) return;
-        int32_t value = ports.guests_near(city, b, kRadius);
+        if (r.exists() && std::ranges::contains(r.given_up()[city.number()], city.position_of(&b))) return;
+        int32_t value = city.guests_near(b, kRadius);
         for (int32_t i = 0; i < kCompanies; ++i) {
             Company* const c = g.company_or_none(i);
             for (int32_t n = 0; c && n < c->restaurants().count; ++n) {
@@ -257,7 +257,7 @@ int32_t Rivals::open_restaurant(int32_t city_number, Building& b, int32_t player
         const LockedGame lock;
         if (b.company() != kNobody && b.company() != company) return -1;    // somebody was faster
         take_off_market(b);
-        ports.set_owner(city, b, company);
+        city.set_owner(b, company);
     }
     Company& c = *g.company_or_none(company);
     step_aside(true);
@@ -274,7 +274,7 @@ int32_t Rivals::open_restaurant(int32_t city_number, Building& b, int32_t player
         place->number() = id;
         b.premises() = id;
         const int32_t sprite = b.sprite_from(building_sprite::of_size(building_sprite::kRestaurant, size));
-        ports.start_work(city, b, finished ? kAtOnce : Work::Restaurant, company, int32_t(BuildingType::Restaurant), sprite);
+        city.start_work(b, finished ? Work::Change : Work::Restaurant, company, BuildingType::Restaurant, sprite);
         if (finished) take_off_market(b);
         place->check_all();
     }
@@ -282,7 +282,7 @@ int32_t Rivals::open_restaurant(int32_t city_number, Building& b, int32_t player
     city.map()->changed() = 1;
     if (ports.city_map_is_open()) {
         ports.buildings_changed(true);
-        if (company == g.user_company() && !g.shown_restaurant()) {
+        if (company == g.own_player_company() && !g.shown_restaurant()) {
             g.shown_restaurant() = place;
             ports.choose_music();
         }
@@ -302,14 +302,14 @@ int32_t Rivals::open_warehouse(int32_t city_number, Building& b, int32_t company
     {
         const LockedGame lock;
         const int32_t sprite = b.sprite_from(building_sprite::of_size(building_sprite::kWarehouse, level));
-        ports.start_work(city, b, finished ? kAtOnce : Work::Warehouse, company, int32_t(BuildingType::Warehouse), sprite);
+        city.start_work(b, finished ? Work::Change : Work::Warehouse, company, BuildingType::Warehouse, sprite);
         city.map()->changed() = 1;
         b.for_rent() = 0;
         w = static_cast<Warehouse*>(host().allocate(0x150));
         w->create();
         id = c.warehouses().add(w);
         b.premises() = id;
-        std::snprintf(w->name(), Warehouse::kNameBytes, "%s %d", static_cast<const char*>(city.file()), city.warehouses_built());
+        *std::format_to_n(w->name(), Warehouse::kNameBytes - 1, "{} {}", city.file().name, city.warehouses_built()).out = 0;
         w->company() = company;
         w->city() = city_number;
         w->level() = level;
@@ -341,7 +341,7 @@ void Rivals::give_up(Restaurant& r, bool at_once) {
     if (!at_once && g.quarter() - r.opened_on() < kProbation) return;
     int32_t (&places)[Rival::kRemembered] = rival_of(*g.company_or_none(r.company())).given_up()[r.city()];
     std::copy_backward(places, places + Rival::kRemembered - 1, places + Rival::kRemembered);
-    places[0] = rival_ports().position_of(*g.city(r.city()), *r.building());
+    places[0] = g.city(r.city())->position_of(r.building().get());
     change(r, Restaurant::Hold);
     r.forget_reports();
 }
@@ -358,7 +358,7 @@ void Rivals::close_down(Company& c) {
     const bool is_new = r.state() != Plan::CloseDown;
     r.state() = Plan::CloseDown;
     if (!own_thread && !was_paused) go_on_thinking();
-    if (is_new) ports.company_lost(c, number == g.user_company());
+    if (is_new) ports.company_lost(c, number == g.own_player_company());
     for (int32_t i = c.warehouses().count; i-- > 0;) if (Warehouse* const w = c.warehouses().at<Warehouse>(i)) ports.destroy_warehouse(*w);
     for (int32_t i = c.restaurants().count; i-- > 0;) if (Restaurant* const place = c.restaurants().at<Restaurant>(i)) give_up(*place, true);
     ports.go_bankrupt(c);
@@ -378,7 +378,7 @@ Outcome Rivals::enlarge_if_worthwhile(Restaurant& r, SlotReport* reports) {
     if (!rival_of(c).is_computer() || ports.level(c) < 1 || r.size() == kLargest || r.building()->hours_of_work() || r.pending_change()) return Outcome::Done;
     const int32_t radius = ports.radius(*r.building());
     City& city = g.played_city();
-    const int32_t now = ports.guests_near(city, *r.building(), radius - 10), then = ports.guests_near(city, *r.building(), kReachAfter);
+    const int32_t now = city.guests_near(*r.building(), radius - 10), then = city.guests_near(*r.building(), kReachAfter);
     const auto enlarge = [&] {
         ports.pay(c, CompanyExpense::Building, float(city.extension_cost(Work::Restaurant, r.size())), false);
         change(r, Restaurant::Enlarge);
@@ -428,7 +428,7 @@ Outcome Rivals::check_headquarters(int32_t player) {
         if (wanted > cash) return Outcome::NoMoney;
         ports.pay(c, CompanyExpense::Headquarters, float(price), false);
         headquarters->price() = wanted;
-        ports.start_work(city, *headquarters, Work::Headquarters, company, kAsItIs, kAsItIs);
+        city.start_work(*headquarters, Work::Headquarters, company, BuildingType::Any, kAsItIs);
         return Outcome::Done;
     }
     Building* const site = cheapest_site(c.number(), city, false);
@@ -450,7 +450,7 @@ void Rivals::give_headquarters(Company& c, City& city, int32_t level) {
 void Rivals::build_headquarters(int32_t company, City& city, Building& site, int32_t level, bool finished) {
     const LockedGame lock;
     const int32_t sprite = site.sprite_from(building_sprite::of_size(building_sprite::kHeadquarters, level - 1)); // levels begin at 1; 0: not finished
-    rival_ports().start_work(city, site, finished ? kAtOnce : Work::Headquarters, company, int32_t(BuildingType::Headquarters), sprite);
+    city.start_work(site, finished ? Work::Change : Work::Headquarters, company, BuildingType::Headquarters, sprite);
     city.map()->changed() = 1;
     take_off_market(site);
     game().company_or_none(company)->headquarters() = &site;
@@ -476,7 +476,7 @@ Outcome Rivals::check_stores(int32_t player) {
     City& city = *g.city(w->city());
     int32_t best = 0, best_value = 0;
     for (int32_t i = 0; i < kSuppliers; ++i) {
-        Supplier& s = ports.supplier(city, i);
+        Supplier& s = city.suppliers()[i];
         double value = 1000 / (ports.ingredient_price(c, city, s) + 1);
         if (s.freshness < wanted) value = value * s.freshness / wanted;
         if (const int32_t v = truncate(value); i == 0 || v > best_value) { best_value = v; best = i; }
@@ -501,7 +501,7 @@ Outcome Rivals::supply(int32_t player, Restaurant& r) {
                 const int32_t price = city.extension_cost(Work::Warehouse, w->level());
                 if (ports.pay(c, CompanyExpense::Building, float(price), true)) {
                     b.price() = price;
-                    ports.start_work(city, b, Work::Warehouse, company, kAsItIs, kAsItIs);
+                    city.start_work(b, Work::Warehouse, company, BuildingType::Any, kAsItIs);
                 }
             }
             if (w->fill_percent() > 0) ports.supply_from(c, r, *w);
@@ -542,13 +542,12 @@ Outcome Rivals::improve_security(int32_t player) {
     if ((stations * 3 + 1) * price <= truncate(cash)) return Outcome::Done;     // the original has this test the wrong way round
     if (!ports.pay(c, CompanyExpense::Building, float(price), true)) return Outcome::Done;
     site->price() = price;
-    ports.start_work(city, *site, Work::PoliceStation, r.company_number(), kAsItIs, kAsItIs);
+    city.start_work(*site, Work::PoliceStation, r.company_number(), BuildingType::Any, kAsItIs);
     return Outcome::Done;
 }
 void Rivals::place_police(int32_t count) {
     constexpr int32_t kMostStations = 5;
     Game& g = game();
-    RivalPorts& ports = rival_ports();
     City& city = g.played_city();
     const int32_t companies = g.company_count();
     for (; count > 0 && city.count(BuildingType::Police) < kMostStations; --count) {
@@ -556,7 +555,7 @@ void Rivals::place_police(int32_t count) {
         Building* const site = random_police_site(city);
         if (!site) return;
         site->price() = city.quote(*site, Work::PoliceStation, company).price;
-        ports.start_work(city, *site, kAtOnce, company, int32_t(BuildingType::Police), site->sprite_from(building_sprite::kPolice));
+        city.start_work(*site, Work::Change, company, BuildingType::Police, site->sprite_from(building_sprite::kPolice));
         take_off_market(*site);
     }
 }

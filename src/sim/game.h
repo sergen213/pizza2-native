@@ -36,6 +36,7 @@ struct Game : Object {
     Lock& rivals_lock() { return *field<Ptr<Lock>>(0x23c); }                    // for rivals_act()
     Lock& figures_lock() { return *field<Ptr<Lock>>(0x240); }
     Lock& drawing_lock() { return *field<Ptr<Lock>>(0x244); }
+    Lock& map_lock() { return *field<Ptr<Lock>>(0x248); }
     int32_t& rivals_act() { return field<int32_t>(0x250); }                     // a computer player is changing the game: others wait
     int32_t& loading() { return field<int32_t>(0x258); }                        // the views must not be touched
     int32_t& view() { return field<int32_t>(0x290); }
@@ -45,6 +46,7 @@ struct Game : Object {
     Ptr<Map>& shown_map() { return field<Ptr<Map>>(0x2fc); }
     int32_t& ticks_of_slot() { return field<int32_t>(0x340); }                  // of the running three hours
     int32_t& ring_half(int32_t ring) { return field<int32_t>(0x388 + size_t(ring) * 0x140); } // places on half a ring of a pizza
+    int32_t& view_height() { return field<int32_t>(0x2da0); }                   // of the city: 0 near, 2 far
 
     Company* company_or_none(int32_t number) { return number < 0 || number >= kCompanies ? nullptr : company(number).get(); }
     int32_t three_hours() { return clock().hour / 3; }                          // 0..7
@@ -53,14 +55,13 @@ struct Game : Object {
     City& played_city() { return *city(current_city()); }
     bool is_own(const Company* c) { return c == company(own_company()).get(); }
     int32_t company_of(int32_t player);                                         // number, or -1
-    int32_t user_company() { return company_of(user()); }
-    int32_t company_count() {
-        int32_t n = 0;
-        for (int32_t i = 0; i < kCompanies; ++i) n += bool(company(i));
-        return n;
-    }
+    int32_t own_player_company();                                               // number, or -1
+    int32_t company_count();
+    Player& player_of(Company&);
+    Restaurant* restaurant(int32_t company, int32_t id);
     int32_t quarter() { return clock().days; }                                  // since the start: a played day is a quarter
 };
 Game& game();
+bool has_game();                        // false in the main menu
 void set_game_slot(const Ptr<Game>*);   // where the pointer to the running game is
 } // namespace pc2::sim

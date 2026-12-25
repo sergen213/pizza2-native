@@ -176,7 +176,7 @@ void Restaurant::frighten_guests(Bubble bubble) {
         ports().show_bubble(p, bubble);
         ports().remember_visit(p, *this, 0);
         any = true;
-        p.opinion(company()) = 0;
+        p.last_rating(company()) = 0;
     }
     if (!any) return;
     constexpr int kScreams = 0x25;
@@ -194,7 +194,7 @@ void Restaurant::lose_chair(Furniture& chair) {
         ports().show_bubble(p, kAnger);
         ports().set_patience(p, 7);
         ports().remember_visit(p, *this, 0);
-        p.opinion(company()) = 20;
+        p.last_rating(company()) = 20;
     }
 }
 
@@ -271,7 +271,7 @@ void Restaurant::finish_rebuilding() {
 bool Restaurant::belongs_to_user() { return is_users(*this); }
 void Restaurant::update_company_sign() {
     if (!building() || building()->type() != BuildingType::Restaurant) return;
-    if (Company* const c = game().company_or_none(company())) ports().show_company_sign(*game().city(game().current_city()), *building(), *c);
+    if (Company* const c = game().company_or_none(company())) game().city(game().current_city())->show_signs(true, *building(), *c);
 }
 void Restaurant::rename(const char* text) {
     std::strcpy(name(), text);

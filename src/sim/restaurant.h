@@ -408,10 +408,7 @@ public:
     virtual int count_guards_of(Company&, Restaurant&) = 0;
     virtual Account* company_account(Company&, int day) = 0;
     virtual Account* create_account(int day, int year) = 0;
-    virtual int outside_temperature(City&) = 0;
-    virtual List* homes_near(City&, Node& node, int radius) = 0;     // to be deleted by the caller
     virtual List* find_rivals(City&, Building&) = 0;
-    virtual void show_company_sign(City&, Building&, Company&) = 0;
     virtual void name_changed(Building&) = 0;
 
     // Maps and furniture
@@ -438,7 +435,6 @@ public:
     virtual void renew_advertising(Advertising&, int size, int company) = 0;
     virtual void resize_advertising(Advertising&, int size) = 0;
     virtual void building_is_free(Building&) = 0;
-    virtual void start_building(City&, Building&, int company) = 0;
     virtual Account* load_account(void* memory, Reader&) = 0;
     virtual void save_account(Account&, Writer&) = 0;
 

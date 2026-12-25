@@ -37,6 +37,8 @@ Order of memory allocations, random draws, posts and lock use is part of the beh
 53 bits even in `float` expressions, so compute in `double` and round to `float` only where the original stores one. `__ftol`
 truncates towards zero.
 
+**Whole numbers.** Sums of money wrap around in the original's 32-bit numbers, so `pc2_sim` is compiled with `-fwrapv`.
+
 **Hot small functions.** A crossing between original and native code costs about 60 ns or more. Do not install tiny functions that original
 code calls all the time, such as list access; native code just uses its own version on the same data.
 

@@ -10,6 +10,7 @@ struct Missions : Object {
     int32_t& free_furnishing() { return field<int32_t>(0xd4); }                 // by the computer, the next one
     int32_t& better_layout() { return field<int32_t>(0xe4); }
     int32_t& better_recipes() { return field<int32_t>(0xe8); }
+    int32_t& mayor_gifts() { return field<int32_t>(0xf8); }                     // while there are any the mayor prefers the player to every sponsor
     int32_t& half_rent() { return field<int32_t>(0xfc); }
     int32_t& no_rent() { return field<int32_t>(0x10c); }
     int32_t& cheap_restaurant() { return field<int32_t>(0x120); }

@@ -178,10 +178,11 @@ inline void vary(uint32_t seed) {
 // What the native maps and restaurants do differently, not the computer players:
 //  - maps read files through game memory of their own; the original does that on its stack;
 //  - two counters each: how often the locks of the lists and of the heap were taken. To rate the menu the original asks for every
-//    pizza's price rating twice, and each time that makes and deletes lists. See RestaurantCompare::kRatesMenu.
+//    pizza's price rating twice, and each time that makes and deletes lists. See RestaurantCompare::kRatesMenu;
+//  - what the city's comparison functions use while the original sorts, at 0x57df98 and 0x57dfb8: native code sorts without them.
 inline CompareOptions with_native_neighbours() {
     port::MapPorts& m = port::map_ports();
-    return {.ignore = {{m.scratch(), m.kScratchBytes}, {m.stream_buffer(), 1u << 16}, {0x579b04, 8}, {0x585798, 8}}, .timeout_ms = 60'000};
+    return {.ignore = {{m.scratch(), m.kScratchBytes}, {m.stream_buffer(), 1u << 16}, {0x579b04, 8}, {0x585798, 8}, {0x57df98, 20}, {0x57dfb8, 4}}, .timeout_ms = 60'000};
 }
 inline bool has_effect(const std::vector<Step>& steps, const std::function<void()>& prepare) {
     const guest::addr results = guest::alloc(8 * steps.size() + 8);
@@ -199,7 +200,7 @@ inline bool has_effect(const std::vector<Step>& steps, const std::function<void(
 class RivalsCompare : public Compare {
 protected:
     void on(const std::string& save, const std::function<void(FunctionTest&)>& work) {
-        const Installed native([] { port::install_recipes(); port::install_restaurant(); port::install_rivals_ports(); install_all(port::rivals_functions()); });
+        const Installed native([] { port::install_recipes(); port::install_restaurant(); port::install_city(); port::install_rivals_ports(); install_all(port::rivals_functions()); });
         ASSERT_NO_FATAL_FAILURE(load(save));
         on_guest([&] {
             port::map_ports();                          // allocates that memory now, in both copies
