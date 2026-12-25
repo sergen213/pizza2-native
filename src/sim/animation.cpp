@@ -70,9 +70,9 @@ int32_t AnimationSet::add(int32_t index) {
         auto* more = static_cast<Animation*>(host().allocate(uint32_t(room) * sizeof(Animation)));
         if (used) std::memcpy(more, animations().get(), size_t(used) * sizeof(Animation));
         for (int32_t i = used; i < room; ++i) more[i].sequence = Animation::kFree;
-        if (animations()) host().release(animations().get());
-        animations() = more;
-        capacity() = room;
+        if (animations()) host().release_later(animations().get());
+        shared(animations().value) = address_of(more);
+        shared(capacity()) = room;
     }
     Animation& a = animations()[index];
     std::memset(&a, 0, sizeof a);

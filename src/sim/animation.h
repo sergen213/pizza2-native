@@ -91,7 +91,7 @@ struct AnimationSet : Image {
 
     int32_t add(int32_t index);                 // -1 = any free place; returns the place
     void remove(int32_t index);
-    bool valid(int32_t index) { return index >= 0 && index < capacity() && animations()[index].sequence != Animation::kFree; }
+    bool valid(int32_t index) { return index >= 0 && index < shared(capacity()) && animations()[index].sequence != Animation::kFree; }
 
     bool set_position(int32_t index, double x, double y);
     bool set_target(int32_t index, double x, double y);

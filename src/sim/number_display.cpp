@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <bit>
+#include <mutex>
 
 namespace pc2::sim {
 namespace {
@@ -40,6 +41,8 @@ double way(const NumberDisplay::Digit& d, bool up, int32_t turns, bool changes_c
 }
 } // namespace
 void set_number_ports(NumberPorts& p) { g_ports = &p; }
+// Another thread than that of the pages sets the number when a guest pays. In the original it can still use the canvas of a page that has just been closed.
+static std::recursive_mutex g_in_use;
 
 void NumberDisplay::create(uint32_t new_menu, const char* picture, const char* negative_picture) {
     for (Digit& d : digits) { d.position = 0; d.step = d.negative = d.rolls = 0; }
@@ -54,17 +57,23 @@ void NumberDisplay::create(uint32_t new_menu, const char* picture, const char* n
     canvas = window = 0;
 }
 void NumberDisplay::destroy() {
+    const std::lock_guard lock(g_in_use);
     if (canvas) g_ports->stop_drawing(canvas);
     for (auto& set : pictures) for (Picture& p : set) g_ports->release_picture(menu, &p);
 }
 void NumberDisplay::open(uint32_t new_window, int32_t canvas_id) {
+    const std::lock_guard lock(g_in_use);
     window = new_window;
     canvas = g_ports->canvas(new_window, canvas_id);
     draw(canvas);
 }
-void NumberDisplay::close() { window = canvas = 0; }
+void NumberDisplay::close() {
+    const std::lock_guard lock(g_in_use);
+    window = canvas = 0;
+}
 
 void NumberDisplay::set(int64_t new_value, bool roll) {
+    const std::lock_guard lock(g_in_use);
     value = new_value;
     negative = new_value < 0;
     const int64_t new_amount = negative ? -new_value : new_value;
@@ -110,6 +119,7 @@ void NumberDisplay::set(int64_t new_value, bool roll) {
 }
 
 bool NumberDisplay::draw(uint32_t shown_canvas) {
+    const std::lock_guard lock(g_in_use);
     const uint32_t now = g_ports->time_ms();
     int32_t steps = 0;
     if (!last_step) { last_step = now; steps = 1; }

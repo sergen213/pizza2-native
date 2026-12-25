@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 #include <limits>
+#include <thread>
 #include <utility>
 #include <vector>
 #include "sim/clock.h"
+#include "sim/object.h"
 #include "sim/random.h"
 #include "sim/rounding.h"
 using namespace pc2::sim;
@@ -61,4 +63,12 @@ TEST(Rounding, NumbersThatDoNotFitAreCutAsByTheProcessor) {
     EXPECT_EQ(truncate(4294967296.0 + 5), 5);
     EXPECT_EQ(truncate(1e300), 0);
     EXPECT_EQ(truncate(std::numeric_limits<double>::quiet_NaN()), 0);
+}
+TEST(SharedNumber, NoChangeIsLost) {
+    double money = 0;
+    const auto pay = [&money] { for (int i = 0; i < 200'000; ++i) change_shared(money, [](double m) { return m + 1; }); };
+    std::thread other(pay);
+    pay();
+    other.join();
+    EXPECT_EQ(money, 400'000);
 }

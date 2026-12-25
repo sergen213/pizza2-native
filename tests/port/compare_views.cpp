@@ -827,7 +827,7 @@ protected:
                                 int32_t(g.drag()), g.person_was_chosen(), g.next_view(), g.page_number(4), g.last_page_number(4), w.find(8014)->visible, w.find(8015)->visible}) record(uint32_t(v));
         record(to_guest(g.shown_restaurant().get()));
         const auto& m2 = guest::ref<gui::MenuSystem>(menu);
-        for (const int32_t v : {m2.changed.left, m2.changed.top, m2.changed.right, m2.changed.bottom, m2.event_end}) record(uint32_t(v));
+        for (const int32_t v : {m2.changed.left, m2.changed.top, m2.changed.right, m2.changed.bottom, int32_t(m2.event_end)}) record(uint32_t(v));
         const auto* const canvas = w.canvas(42);
         Hash h;
         const guest::addr sprite = canvas->sprite.value;
