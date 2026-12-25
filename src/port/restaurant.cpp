@@ -19,7 +19,6 @@ uint32_t at(const void* p) { return to_guest(p); }
 struct Ports final : sim::RestaurantPorts {
     addr game_field(uint32_t offset) { return sim::game().field<addr>(offset); }
     addr players() { return game_field(kPlayers); }
-    addr first_players(uint32_t offset) { return sim::game().player(0)->field<addr>(offset); }
 
     void notify(Notice n) override {
         struct Message { Notice notice; uint32_t view, number; };
@@ -33,10 +32,6 @@ struct Ports final : sim::RestaurantPorts {
         const auto show = [&](int64_t v, uint32_t which) { thiscall(0x54bf70, display, {uint32_t(v), uint32_t(v >> 32), which}); };
         show(before, 0);
         show(ref<int64_t>(display + 0x1b0) + change, 1);
-    }
-    void mission_income(int32_t amount) override {
-        for (const uint32_t mission : {0x14u, 0x17u}) thiscall(0x503250, first_players(0xa8), {mission, kEverything});
-        for (const uint32_t mission : {0x14u, 0x17u}) thiscall(0x502f10, first_players(0xa8), {mission, uint32_t(amount), kEverything});
     }
     void raise(Alarm a, sim::Building& b) override {
         struct Text { uint32_t kind, importance, lines, seconds; addr title, text; };

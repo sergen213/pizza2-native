@@ -170,7 +170,10 @@ void Game::send_celebrities() {
             Restaurant* const r = best_restaurant(guest_group::BigShots);
             if (!r || !r->building()) break;
             ports.visit(*p, *r->building());
-            if (r->company() == own_player_company()) ports.celebrity_visits_user(*r);
+            if (r->company() == own_player_company()) {
+                ports.celebrity_visits_user(*r);
+                for (const Mission m : {Mission::PoisonCelebrity, Mission::CelebrityComes}) missions().note(m);
+            }
             break;
         }
         case Role::FatMan: {

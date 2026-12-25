@@ -50,8 +50,6 @@ public:
     virtual void send_to_demand(Person*, Restaurant*) = 0;
     virtual void send_everybody_out(Building*) = 0;
 
-    // Missions and the end of the game
-    virtual void count_income_for_missions(int32_t amount) = 0;
     virtual void end_own_game() = 0;
 
     // Tables and files

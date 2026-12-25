@@ -35,7 +35,7 @@ public:
     virtual bool is_finished(Person&) = 0;                      // can be deleted; he leaves his house then
     virtual void strike_off(City&, Person&) = 0;                // from the lists of all houses
     virtual void visit(Person&, Building&) = 0;
-    virtual void celebrity_visits_user(Restaurant&) = 0;        // news, and missions that asked for it
+    virtual void celebrity_visits_user(Restaurant&) = 0;        // news
 
     // Views
     virtual void choose_music() = 0;

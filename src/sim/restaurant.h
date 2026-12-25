@@ -387,7 +387,6 @@ public:
     enum class Alarm { Victims = 3, Vermin = 4, NoGuard = 5, Fright = 7 };
     virtual void notify(Notice) = 0;                            // redraws a view that is open
     virtual void show_money(int64_t before, int64_t change) = 0;
-    virtual void mission_income(int32_t amount) = 0;
     virtual void raise(Alarm, Building&) = 0;                   // tells the user, unless that message is still open
     virtual void stars_changed(Restaurant&, bool more) = 0;
     virtual void change_reputation(int company, int amount) = 0;
