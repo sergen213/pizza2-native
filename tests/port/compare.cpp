@@ -1,5 +1,6 @@
 #include "compare.h"
 #include <algorithm>
+#include <bitset>
 #include <csignal>
 #include <cstring>
 #include <fcntl.h>
@@ -169,6 +170,31 @@ bool is_host_pointer(const uint8_t* page, uint32_t at) {
     return v >> 40 == 0x7f || v >> 40 == 0x7e;              // the kernel places memory anywhere in the last TiB below the stack: now and then it begins with 0x7e
 }
 
+// The heap of the original's C library. A page of it has a mark near both ends, and blocks without a gap between the marks. Every block has its
+// size at its begin and at its end, plus 1 while it is used. A free one also begins with its two neighbours in a list; what follows is left
+// over from earlier owners. Nobody owns it, and native code, which needs fewer or other blocks for a moment, leaves something else there.
+class FreeMemory {
+public:
+    explicit FreeMemory(const uint8_t* page) {
+        constexpr uint32_t kFirstMark = 0x08, kFirstBlock = 0x0c, kLastMark = kPage - 4, kMark = 0xffffffff, kSmallest = 16;
+        constexpr uint32_t kLinks = 12, kTail = 4;              // with the size before them; the size behind
+        const auto word = [page](uint32_t at) { uint32_t v; std::memcpy(&v, page + at, 4); return v; };
+        if (word(kFirstMark) != kMark || word(kLastMark) != kMark) return;
+        std::bitset<kPage / 4> unowned;
+        uint32_t at = kFirstBlock;
+        while (at < kLastMark) {
+            const uint32_t tag = word(at), size = tag & ~1u;
+            if (size < kSmallest || size % kSmallest || size > kLastMark - at || word(at + size - kTail) != tag) return;    // it only looked like such a page
+            if (tag == size) for (uint32_t i = at + kLinks; i < at + size - kTail; i += 4) unowned.set(i / 4);
+            at += size;
+        }
+        unowned_ = unowned;
+    }
+    bool contains(uint32_t at) const { return unowned_[at / 4]; }
+private:
+    std::bitset<kPage / 4> unowned_;
+};
+
 using Places = std::vector<std::pair<guest::addr, uint32_t>>;
 // Runs both, each in a copy, and lists the differences.
 void run_both(Shared& s, const std::function<uint32_t()>& first, const std::function<uint32_t()>& second, const Places& ignore, int timeout_ms) {
@@ -186,11 +212,13 @@ void run_both(Shared& s, const std::function<uint32_t()>& first, const std::func
         for (const guest::addr page : all) {
             if (!read_page(a, page, pa) || !read_page(b, page, pb)) { readable = false; break; }
             if (!std::memcmp(pa, pb, kPage)) continue;
+            const FreeMemory free_in_a(pa), free_in_b(pb);
             for (uint32_t i = 0; i < kPage; i += 4) {
                 uint32_t x, y;
                 std::memcpy(&x, pa + i, 4); std::memcpy(&y, pb + i, 4);
                 if (x == y || std::ranges::any_of(ignore, [&](auto r) { return page + i + 3 >= r.first && page + i < r.first + r.second; })) continue;
                 if (is_host_pointer(pa, i) && is_host_pointer(pb, i)) continue;
+                if (free_in_a.contains(i) && free_in_b.contains(i)) continue;
                 for (int k = 0; k < 4; ++k) s.different_bytes += pa[i + uint32_t(k)] != pb[i + uint32_t(k)];
                 if (s.shown == kKept) continue;
                 auto& d = s.list[s.shown++];
