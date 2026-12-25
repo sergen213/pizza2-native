@@ -6,6 +6,7 @@
 #include "sim/game.h"
 #include "sim/ingredient.h"
 #include "sim/restaurant.h"
+#include "sim/rivals.h"
 #include "sim/settings.h"
 #include "sim/stream.h"
 #include "port/bind.h"
@@ -25,7 +26,7 @@ constexpr addr kNew = 0x54e221;
 constexpr uint32_t kCallingThread = uint32_t(-1);
 
 addr game_at() { return ref<addr>(kGame); }
-addr computer_players() { return ref<addr>(game_at() + 0x90); }
+Rivals& computer_players() { return *game().rivals(); }
 
 struct Ports final : CityWorkPorts {
     // Buildings
@@ -50,21 +51,21 @@ struct Ports final : CityWorkPorts {
     // Advertising
     // Restaurants, warehouses and companies
     int32_t open_restaurant(City& city, Building& b, Company& c) override {
-        return int32_t(thiscall(0x4f7420, computer_players(), {uint32_t(city.number()), at(b), uint32_t(c.player()), 0, 1}));
+        return computer_players().open_restaurant(city.number(), b, c.player(), 0, true);
     }
     int32_t open_warehouse(City& city, Building& b, Company& c) override {
-        return int32_t(thiscall(0x4f7710, computer_players(), {uint32_t(city.number()), at(b), uint32_t(c.number()), 0, 1}));
+        return computer_players().open_warehouse(city.number(), b, c.number(), 0, true);
     }
     double best_pizza_price(City& city, int32_t group) override {
         thiscall(0x489070, game_at(), {at(city), uint32_t(group)});
         return take_float();
     }
     // Computer players
-    void was_inspected(int32_t company) override { thiscall(0x4fcc00, computer_players(), {uint32_t(company)}); }
-    void extension_done(Restaurant& r) override { thiscall(0x4fc7d0, computer_players(), {at(r), 0}); }
-    void give_headquarters(Company& c, City& city, int32_t level) override { thiscall(0x4fd0a0, computer_players(), {at(c), at(city), uint32_t(level)}); }
+    void was_inspected(int32_t company) override { computer_players().anger_by_loss(company); }
+    void extension_done(Restaurant& r) override { computer_players().enlarge_if_worthwhile(r, nullptr); }
+    void give_headquarters(Company& c, City& city, int32_t level) override { computer_players().give_headquarters(c, city, level); }
     void give_restaurant(int32_t company, int32_t size, int32_t is_built, int32_t interior) override {
-        thiscall(0x4f8a80, computer_players(), {uint32_t(company), uint32_t(size), uint32_t(is_built), uint32_t(interior)});
+        computer_players().give_first_restaurant(company, size, is_built != 0, interior);
     }
     // People
     void add(Person& p) override { thiscall(0x482790, game_at(), {at(p)}); }
