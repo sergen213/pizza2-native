@@ -93,9 +93,8 @@ void on_headquarters_extension_event(gui::Window& w, int32_t id, gui::Note note,
         if (house.hours_of_work()) return;
         const int32_t cost = town_view_state().extension_cost;
         if (!own.pay(Expense::Headquarters, float(cost), true, kAll)) return refuse_for_money(g);
-        constexpr int32_t kExtendHeadquarters = 1;
         house.price() = cost;
-        town_view_ports().note(missions(g), kExtendHeadquarters);
+        missions(g).note(Mission::ExtendHeadquarters);
         g.played_city().start_work(house, Work::Headquarters, house.company(), BuildingType::Any, -1);
         tell_main_window(g, kExtensionBegan);
         Missions& m = missions(g);
@@ -265,7 +264,7 @@ static int32_t payer_in(Game& g, int32_t row) {             // the company in th
 }
 static void show_facts(Game& g, gui::Window& w) {
     Company& own = own_company(g);
-    const struct { int32_t id, value; } kFacts[] = {{9186, own.annoyances()}, {9187, own.bombs_set() + own.attacks()}, {9194, own.shootouts_won()}, {9195, own.reported_criminals()},
+    const struct { int32_t id, value; } kFacts[] = {{9186, own.annoyances()}, {9187, own.bombs_set() + own.attacks()}, {9194, own.other_crimes()}, {9195, own.reported_criminals()},
         {9198, own.gangsters_lost()}, {9199, own.gangsters_arrested()}, {9081, own.restaurants().live}, {9206, own.warehouses().live}};
     for (const auto& f : kFacts) show_number(w, f.id, f.value);
     show_amount(w, 9082, own.income(kAll, kAll, kAll));

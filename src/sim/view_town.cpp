@@ -254,7 +254,7 @@ void show_building_page(Building& b, bool gives_orders) {
     if (b.for_rent() && b.company() == City::kNobody) {
         g.shown_building() = &b;
         open_page_number(g, g.view(), kRentPage);
-        g.tabs()->notify(kNoPageMarked, gui::Note::Answer);
+        g.tabs()->notify(kTabsHaveChanged, gui::Note::Answer);
         g.selected_page() = 0;
         close_page(g);
         screen::reopen_page(g, true);
@@ -394,7 +394,7 @@ void show_medals(gui::Window& w, int32_t id, int32_t count, int32_t kind) {
     }
     for (; w.find(medal); ++medal) w.remove(medal);
 }
-void fill_character(gui::Window& w) {
+void fill_town_character(gui::Window& w) {
     enum { kCampaign = 9009, kBorn = 9020, kLearned = 9026, kTogether = 9032, kMedals = 9039, kMedalCounts = 9042, kPortrait = 9047, kLogo, kMissions = 1299, kAge, kName, kCompany = 1307 };
     constexpr int32_t kTalents = 6, kMedalKinds = 3;
     Game& g = game();
@@ -403,7 +403,7 @@ void fill_character(gui::Window& w) {
     town_view_ports().show_portrait(w, kPortrait, *user.file());
     w.set_text(kName, user.name());
     show_count(w, kAge, user.file()->field_40(), 55);
-    show_number(w, kMissions, user.missions_won());
+    show_number(w, kMissions, user.missions_ended());
     show_number(w, kCampaign, user.campaigns_won() + 1);
     for (int32_t i = 0; i < kTalents; ++i) {
         const int32_t born = user.born_talents()[i], learned = user.learned_talents()[i];
@@ -427,10 +427,10 @@ void fill_character(gui::Window& w) {
         }
     }
 }
-void on_character_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
+void on_town_character_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     if (note == gui::Note::Button) {
         if (id == kHelp) help(game(), "st_charakter.txt", 373);
-    } else if (note == gui::Note::Answer && id == kHourPassed) fill_character(w);
+    } else if (note == gui::Note::Answer && id == kHourPassed) fill_town_character(w);
 }
 
 // ---- who lives here ----------------------------------------------------------------------------------------------------------------------

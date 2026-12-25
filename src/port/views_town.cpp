@@ -95,8 +95,6 @@ struct Ports final : TownViewPorts {
         thiscall(0x48b1b0, game_at(), {at(&w), u(id), copy.at()});
     }
     void show_building(gui::Window& w, int32_t id, Building& b) override { call(0x4bf120, {at(&w), u(b.sprite()), 1, u(id), u(-1), at(&b)}); }
-    void note(Missions& m, int32_t what) override { thiscall(0x503250, at(&m), {u(what), u(-1)}); }
-    void check(Missions& m, int32_t what) override { thiscall(0x502f10, at(&m), {u(what), u(-1), u(-1)}); }
     const Picked& pick(City& c, int32_t x, int32_t y) override { return ref<Picked>(thiscall(0x4d6770, at(&c), {u(x), u(y)})); }
     int32_t select_building(Game& g, Building& b) override { return int32_t(thiscall(0x483fd0, at(&g), {at(&b), 0, 0, 0})); }
     void show_portrait(gui::Window& w, int32_t id, Employee& e) override { call(0x54bb00, {at(&w), u(id), at(&e)}); }
@@ -117,8 +115,6 @@ struct Ports final : TownViewPorts {
     }
     uint32_t open_statistics_page(Game& g) override { return thiscall(0x484de0, at(&g)); }
     uint32_t open_options_page(Game& g) override { return thiscall(0x484f60, at(&g)); }
-    void mark_options_tab(gui::Window* tabs) override { call(0x4d01c0, {at(tabs)}); }
-    void mark_statistics_tab(gui::Window* tabs) override { call(0x4d0040, {at(tabs)}); }
     void show_police(gui::Window& w) override { call(0x4c4e30, {at(&w)}); }
     void on_police_event(gui::Window& w, int32_t id, int32_t note, uint32_t value) override { call(0x4c4eb0, {at(&w), u(id), u(note), value}); }
     void at_end(gui::Window& w, Page p) override {
@@ -252,7 +248,7 @@ const std::vector<Replacement>& functions() {
         events<on_guards_event>(Window::HeadquartersGuards, "events of guards", {0x8b, 0x44, 0x24, 0x0c, 0x56}),
         events<on_construct_building_event>(Window::ConstructBuilding, "events of construct building", {0x8b, 0x44, 0x24, 0x0c, 0x56}),
         events<on_town_balance_event>(Window::TownBalance, "events of town balance", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        events<on_character_event>(Window::TownCharacters, "events of character", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+        events<on_town_character_event>(Window::TownCharacters, "events of character", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
         events<on_town_information_event>(Window::TownInformation, "events of town information", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
         events<on_rent_building_event>(Window::RentBuilding, "events of rent building", {0x8b, 0x44, 0x24, 0x0c, 0x81}),
         events<on_town_aims_event>(Window::TownAims, "events of town aims", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
@@ -298,7 +294,7 @@ const std::vector<Replacement>& functions() {
         plain<end_town_screen>(0x4a9080, "end of the town", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
         plain<show_building_page>(0x4a9320, "show page about a building", {0x53, 0x56, 0x8b, 0x74, 0x24}),
         plain<fill_town_balance>(0x4a5bb0, "fill balance of the town", {0x83, 0xec, 0x78, 0xa1, 0x70}),
-        plain<fill_character>(0x4a6990, "fill character", {0x83, 0xec, 0x60, 0xa1, 0x70}),
+        plain<fill_town_character>(0x4a6990, "fill character", {0x83, 0xec, 0x60, 0xa1, 0x70}),
         plain<show_talent>(0x4a6680, "show talent", {0x53, 0x8b, 0x5c, 0x24, 0x10}),
         plain<show_medals>(0x4a6750, "show medals", {0x81, 0xec, 0x68, 0x01, 0x00}),
         plain<fill_town_information>(0x4a6c20, "fill information about the town", {0x81, 0xec, 0x30, 0x01, 0x00}),

@@ -60,8 +60,6 @@ public:
     virtual void count_neighbours(Game&, Building&, int32_t radius, int32_t (&counts)[kGuestGroups]) = 0;
     virtual void show_neighbours(gui::Window&, int32_t id, const int32_t (&counts)[kGuestGroups]) = 0;
     virtual void show_building(gui::Window&, int32_t id, Building&) = 0;
-    virtual void note(Missions&, int32_t what) = 0;                                 // something that a mission may ask for has begun
-    virtual void check(Missions&, int32_t what) = 0;
     struct Picked { uint8_t kind; uint8_t reserved[3]; Ptr<Object> what; };         // kind 0: nothing, 1: a person, 2: a building
     virtual const Picked& pick(City&, int32_t x, int32_t y) = 0;                    // on the shown part of the map
     virtual int32_t select_building(Game&, Building&) = 0;                          // shows the page about it; returns what kind of page
@@ -75,8 +73,6 @@ public:
     virtual bool position(gui::Window&, int32_t id, int32_t& x, int32_t& y) = 0;    // on a page of 800 x 600, also when the screen is wider
     virtual uint32_t open_statistics_page(Game&) = 0;                               // both: of the current view; return the number of the window
     virtual uint32_t open_options_page(Game&) = 0;
-    virtual void mark_options_tab(gui::Window*) = 0;
-    virtual void mark_statistics_tab(gui::Window*) = 0;
     virtual void show_police(gui::Window&) = 0;
     virtual void on_police_event(gui::Window&, int32_t id, int32_t note, uint32_t value) = 0;
     enum class Page { LoadGame, SaveGame, OptionsScreen, RentBuilding, TownScreen, Balance, Branches, Companies, Staff, Recipes, StatisticsScreen };

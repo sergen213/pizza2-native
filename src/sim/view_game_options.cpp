@@ -9,6 +9,7 @@
 #include "sim/sprite.h"
 #include "sim/sprite_library.h"
 #include "sim/surface.h"
+#include "sim/menu_windows.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_saves.h"
 #include "sim/view_town_internal.h"
@@ -174,7 +175,7 @@ void on_options_screen_event(gui::Window& w, int32_t id, gui::Note note, uint32_
     TownViewPorts& ports = town_view_ports();
     if (note == gui::Note::Answer && id == kNoSavedGames) { // back to the page before
         std::swap(g.last_page_number(g.view()), g.page_number(g.view()));
-        ports.mark_options_tab(g.tabs().get());
+        mark_option_tabs(*g.tabs());
         close_page(g);
         window_ports().menu().show(int32_t(ports.open_options_page(g)));
         return;

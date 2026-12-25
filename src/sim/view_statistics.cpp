@@ -6,6 +6,7 @@
 #include "sim/new_list.h"
 #include "sim/restaurant.h"
 #include "sim/stream.h"
+#include "sim/menu_windows.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_internal.h"
 
@@ -91,8 +92,8 @@ void on_statistics_screen_event(gui::Window& w, int32_t id, gui::Note note, uint
         show_restaurant(g, *from_address<Restaurant>(value));
         change_view(g, kRestaurantView, 0);
         break;
-    case kRefreshStatistics: open_statistics_screen(w); break;
-    case kTabsChanged: town_view_ports().mark_statistics_tab(g.tabs().get()); break;
+    case kStatisticsPageChanges: open_statistics_screen(w); break;
+    case kTabsChanged: mark_statistics_tabs(*g.tabs()); break;
     default: break;
     }
 }

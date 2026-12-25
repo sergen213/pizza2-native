@@ -93,8 +93,9 @@ void price_parts(Call& c) {
 }
 } // namespace
 
+void connect_recipes() { sim::set_recipe_ports(g_ports); }
 void install_recipes() {
-    sim::set_recipe_ports(g_ports);
+    connect_recipes();
     set_employee_ports();
     install(employee_functions());
     set_building_ports();

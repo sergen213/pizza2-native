@@ -17,6 +17,8 @@ struct Tooltip {
     Ptr<MenuSystem> menu;
     int32_t has_changed;
 
+    void create(Context& parent, MenuSystem&);
+    void destroy();
     void show(int32_t x, int32_t y, Size screen, const char* text);
     void hide();
     void draw(Context&);

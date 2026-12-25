@@ -6,6 +6,7 @@ namespace pc2::port {
 std::span<const Replacement> employee_functions();
 std::span<const Replacement> building_functions();
 std::span<const Replacement> city_functions();
+void connect_recipes();
 void set_employee_ports();
 void set_building_ports();
 void set_city_ports();

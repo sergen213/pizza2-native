@@ -131,7 +131,7 @@ void SoundOptions::repair() {
 void Sound::create() {
     random_thread() = host().thread_id();
     host().random_state() = g_ports->time_ms();
-    g_ports->create_lock(lock());
+    lock().create();
     on() = opened() = language_changed() = sample_is_own() = no_statements() = false;
     loaded_voices() = Voices::None;
     device() = music_stream() = statement_stream() = sample_stream() = restaurant_group() = city_group() = 0;
@@ -155,7 +155,7 @@ void Sound::create() {
 }
 void Sound::destroy() {
     if (device()) output().close();
-    g_ports->destroy_lock(lock());
+    lock().destroy();
 }
 
 void Sound::turn(bool wanted) {

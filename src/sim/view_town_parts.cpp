@@ -1,6 +1,5 @@
 // Pieces that the windows of the town, the options, the statistics and the glossary have in common.
 #include <algorithm>
-#include <cstdarg>
 #include <cstdio>
 #include "sim/gui_ports.h"
 #include "sim/messages.h"
@@ -19,14 +18,6 @@ void set_town_view_state(TownViewState& s) { g_state = &s; }
 TownViewState& town_view_state() { return *g_state; }
 
 // ---- texts and elements ----------------------------------------------------------------------------------------------------
-void print(gui::Window& w, int32_t id, const char* format, ...) {
-    char text[0x400];
-    va_list arguments;
-    va_start(arguments, format);
-    std::vsnprintf(text, sizeof text, format, arguments);
-    va_end(arguments);
-    w.tell(id, gui::Kind{}, gui::Message::SetText, 0, gui::ports().share_text(text));
-}
 Hundredths::Hundredths(double value) {
     const long double hundredths = std::floor(std::fabs(static_cast<long double>(value)) * 100 + 0.5L);
     const auto whole = static_cast<long long>(hundredths);

@@ -24,7 +24,7 @@ void open_town_screen(gui::Window&);
 void end_town_screen();
 void show_building_page(Building&, bool gives_orders);      // what follows when the user clicks it. gives_orders: to the guards of his headquarters
 void fill_town_balance(gui::Window&);
-void fill_character(gui::Window&);
+void fill_town_character(gui::Window&);
 void show_talent(gui::Window&, int32_t id, int32_t value);
 void show_medals(gui::Window&, int32_t canvas, int32_t count, int32_t kind);
 void fill_town_information(gui::Window&);

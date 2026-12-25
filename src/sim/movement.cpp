@@ -1,0 +1,47 @@
+#include "sim/movement.h"
+#include "sim/car.h"
+#include "sim/company.h"
+#include "sim/game.h"
+#include "sim/gui_window.h"
+#include "sim/items.h"
+#include "sim/person.h"
+#include "sim/player.h"
+#include "sim/restaurant.h"
+
+namespace pc2::sim {
+namespace {
+MovementPorts* g_ports;
+constexpr int32_t kPeopleMoved = -99'897;               // what an open page is told
+}
+void set_movement_ports(MovementPorts& p) { g_ports = &p; }
+
+void move_people(Game& g, int32_t phase) {
+    const bool outside_too = phase == 0;
+    const int32_t time_zone = g.three_hours();
+    if (g.restarts_figures()) {
+        for (Person* p : items<Person>(g.people())) if (p) g_ports->restart_animation(*p);
+        g.restarts_figures() = 0;
+    }
+    for (int32_t i = 0, count = g.company_count(); i < count; ++i)
+        for (Restaurant* r : items<Restaurant>(g.company(i)->restaurants())) if (r) r->add_pressure();
+    for (int32_t i = g.people().live - 1; i >= 0; --i) {    // backwards, because some leave the game
+        Person* const p = g.person(i);
+        if (!p || !p->figure() || p->state() == State::Outside2) continue;
+        if (p->inside()) {
+            g_ports->wait_as_guest(*p, phase);
+            g_ports->step_inside(*p);
+        } else if (outside_too) {
+            if (p->has_plan()) g_ports->step_with_plan(*p, time_zone);
+            else g_ports->step_outside(*p);
+        }
+    }
+    if (!outside_too) return;
+    if (!g_ports->is_free_game())
+        if (Player::Tasks& t = *g.player(0)->tasks(); !t.is_over()) g_ports->tell_tutorial(t.tutorial_step());
+    if (!g.dialog() && g.page()) g.page()->notify(kPeopleMoved, gui::Note::Answer);
+}
+void move_cars(Game& g) {
+    for (int32_t i = 0; i < g.cars().live; ++i)
+        if (Car& c = *g.cars().at<Car>(i); !c.moves() && c.figure()->path_position() == Figure::kNoPath) c.drive_somewhere();
+}
+} // namespace pc2::sim

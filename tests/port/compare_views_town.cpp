@@ -480,7 +480,7 @@ TEST_P(TownViews, TownScreen) {
 TEST_P(TownViews, StatisticsScreen) {
     begin();
     Steps more{{sim::kOtherStatistics}, {sim::kRestaurantChosen, gui::Note::Answer, 0, 0}, {sim::kRestaurantChosen, gui::Note::Answer, 0, 99}, {sim::kRestaurantShown, gui::Note::Answer, 0}, {sim::kRestaurantShown, gui::Note::Answer, 99},
-               {sim::kRefreshStatistics}, {sim::kTabsChanged}, {sim::kLeaveProgram}, {sim::kRestaurantsChanged}};
+               {sim::kStatisticsPageChanges}, {sim::kTabsChanged}, {sim::kLeaveProgram}, {sim::kRestaurantsChanged}};
     gui::Window& w = screen_for_both(Window::StatisticsScreen);
     for (const int32_t page : {4, 5}) all_events(std::format("statistics screen {}", page), Window::StatisticsScreen, [page, &w] {
         open_page(kStatisticsPage, kStatistics, page);

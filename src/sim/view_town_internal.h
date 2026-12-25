@@ -10,6 +10,7 @@
 #include "sim/gui_canvas.h"
 #include "sim/gui_menu.h"
 #include "sim/gui_window.h"
+#include "sim/menu_windows.h"
 #include "sim/missions.h"
 #include "sim/number_display.h"
 #include "sim/player.h"
@@ -50,7 +51,6 @@ struct PriceRule {
 };
 
 // Texts
-[[gnu::format(printf, 3, 4)]] void print(gui::Window&, int32_t id, const char* format, ...);
 inline void show_number(gui::Window& w, int32_t id, int32_t n) { print(w, id, "%d", n); }
 inline void show_price(gui::Window& w, int32_t id, int32_t n) { print(w, id, "%d $", n); }
 inline void show_percent(gui::Window& w, int32_t id, int32_t n) { print(w, id, "%d %%", n); }

@@ -47,7 +47,7 @@ void set_rival(Game& g, gui::Window& w, int32_t number) {
     w.set_button_text(kRival, rival(g, number));
 }
 void start_or_stop(Game& g, gui::Window& w) {
-    constexpr int32_t kAdvertiseEverywhere = 31, kStrong = 45;
+    constexpr int32_t kStrong = 45;
     TownViewPorts& ports = town_view_ports();
     uint8_t& is_stopped = town_view_state().advertising.is_stopped;
     if (!is_stopped) {
@@ -63,8 +63,8 @@ void start_or_stop(Game& g, gui::Window& w) {
     ports.start(campaign(), true, g.own_player_company());
     w.set_button_text(kStart, texts()[kStopText]);
     if (ports.strength(campaign()) < kStrong) return;
-    ports.note(missions(g), kAdvertiseEverywhere);
-    ports.check(missions(g), kAdvertiseEverywhere);
+    missions(g).note(Mission::AdvertiseEverywhere);
+    missions(g).check(Mission::AdvertiseEverywhere);
 }
 void list_slogans(Game& g) {
     List* const lines = new_list();

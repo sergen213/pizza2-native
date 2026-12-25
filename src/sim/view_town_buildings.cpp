@@ -39,8 +39,8 @@ namespace site {
 enum { kTimeTitle = 1075, kCancel = 1079, kTotal = 1081, kTime, kNeighbours = 1087, kConversionTitle = 8033, kPriceTitle, kConversion, kPrice, kName, kLine, kText, kKinds, kPictures = 8057 };
 enum Kind : int32_t { kRestaurant, kWarehouse, kHeadquarters, kPolice, kKindCount };
 constexpr int32_t kTitle = 372;                             // phrase
-struct KindInfo { Work work; int32_t hours, mission; };
-constexpr KindInfo kKind[kKindCount] = {{Work::Restaurant, 2, 17}, {Work::Warehouse, 3, 14}, {Work::Headquarters, 4, 2}, {Work::PoliceStation, 5, 0}};
+struct KindInfo { Work work; int32_t hours; Mission mission; };
+constexpr KindInfo kKind[kKindCount] = {{Work::Restaurant, 2, Mission::BuildRestaurant}, {Work::Warehouse, 3, Mission::BuildWarehouse}, {Work::Headquarters, 4, Mission::BuildHeadquarters}, {Work::PoliceStation, 5, Mission::BuildPoliceStation}};
 
 static void show_kind(Game& g, gui::Window& w, int32_t kind) {
     auto& state = town_view_state().site;
@@ -88,7 +88,7 @@ static void build(Game& g) {
     if (const int32_t kind = state.chosen; kind >= 0 && kind < kKindCount) {
         town.start_work(b, kKind[kind].work, g.own_player_company(), BuildingType::Any, -1);
         if (kind == kHeadquarters) own.headquarters() = &b;
-        town_view_ports().note(missions(g), kKind[kind].mission);
+        missions(g).note(kKind[kind].mission);
         Missions& m = missions(g);
         if (kind == kRestaurant) use_up_first({&m.free_restaurant(), &m.cheap_restaurant(), &m.dear_restaurant()});
         else if (kind == kWarehouse) use_up_first({&m.free_warehouse(), &m.dear_warehouse()});

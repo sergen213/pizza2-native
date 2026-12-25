@@ -20,8 +20,6 @@ public:
     // The display
     virtual Surface& display_surface() = 0;         // the parent of all others
     virtual Size screen() = 0;
-    virtual void unlock_display(Surface&) = 0;
-    virtual void release_display(Surface&) = 0;
 
     virtual Lock& sprite_lock() = 0;                // loading of pixels
     virtual int32_t& daylight() = 0;                // 0 to 255; 248 in rooms
@@ -42,7 +40,6 @@ public:
 
     // Loading
     virtual void show_progress(int32_t done, int32_t count) = 0; // done = 0 begins
-    virtual AnimationSet* load_animations(Archives&, const char* file) = 0;
 
     // The rest of this file leads back to functions of the same name in src/sim. They are the ones that the high-resolution pictures
     // (src/mirror) and the wide view (src/game) watch or change, so native code must not call them directly.

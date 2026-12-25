@@ -42,7 +42,7 @@ void SpriteLibrary::load() {
         for (int32_t k = 0; k < animations; ++k) {
             auto* const a = static_cast<SpriteAnimation*>(host().allocate(sizeof(SpriteAnimation)));
             index.read(a, offsetof(SpriteAnimation, reserved_45));
-            a->set = drawing_ports().load_animations(archives, a->file);
+            a->set = new_animations(drawing_ports().display_surface(), archives, a->file);
             entry.animations->add(a);
         }
     }
@@ -74,14 +74,14 @@ void SpriteLibrary::destroy() {
             plane_label(side)->remove(plane_label_animation(company, side));
         }
     }
-    constexpr int32_t kTwice = 16, kKinds = 2, kCarModels = 45; // the look kTwice is the set of another one
+    constexpr int32_t kTwice = 16, kKinds = 2; // the look kTwice is the set of another one
     for (int32_t look = 0; look < kLooks; ++look) {
         if (look == kTwice) continue;
         for (int32_t kind = 0; kind < kKinds; ++kind) drop(people(kind, look).get());
         for (int32_t kind = 0; kind < kKinds; ++kind) drop(special_people(kind, look).get());
     }
-    for (int32_t model = 0; model < kCarModels; ++model) drop(people(2, model).get());
-    for (const int32_t model : {0, 1, 7, 13, 19, 25, 26, 32, 38, 39}) drop(people(2, kCarModels + model).get()); // models of one shape share their lights
+    for (int32_t model = 0; model < kCarModels; ++model) drop(car(model).get());
+    for (const int32_t model : {0, 1, 7, 13, 19, 25, 26, 32, 38, 39}) drop(car_lights(model).get()); // models of one shape share their lights
     for (const int32_t i : {0, 1, 2, 3, 5, 4, 6, 7, 8}) drop(sets()[i].get());
     for (int32_t side = 0; side < kSides; ++side) {
         drop(plane_shield(side).get());

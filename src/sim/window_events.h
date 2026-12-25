@@ -18,25 +18,32 @@ enum Answer : int32_t {
     kRestaurantsChanged = answer(23),                       // opened, or all of them by loading a game
     kNoSavedGames = answer(24), kReplaceGame, kSaveGame,
     kLeaveProgram = answer(27),                 // the question of the options was answered with yes
-    kTownChosen = answer(74), kBuild, kCityLeft, kRentBuilding, kLeaveCity,
+    kShowRecipe = answer(47),                   // to the window of the recipes; value: which one, -1: none
+    kDoYouTakeKey = answer(73),                 // as a note: id is a key; value: where to write 1 for yes
     kHelpWasRead = answer(79),
+    kStatisticsPageChanges = answer(89),
+    kCityChosen = answer(111),                  // to the page of a free game, from its list
+    kFirstGoalChosen = answer(112),             // and the next two
+    kTabsHaveChanged = answer(127),             // something that decides which tabs there are
+    kRestaurantTabsHaveChanged = answer(149),
+    kDeleteGame = answer(155),                  // as a note: a question of the main menu was answered with id
+    kTownChosen = answer(74), kBuild, kCityLeft, kRentBuilding, kLeaveCity,
     kOtherStatistics = answer(80), kRestaurantChosen,
     kRestaurantShown = answer(82),                          // by another part of the screen; value: its id
     kRecipesOfChosen = answer(83), kQuarterChosen, kPeriodChosen,
     kEnterRestaurant = answer(86), kEnterWarehouse,         // value: where
-    kMoneyMoved = answer(88), kRefreshStatistics,
+    kMoneyMoved = answer(88),
     kDismiss = answer(90),
     kDayPassed = answer(100), kHourPassed,
     kPeopleMoved = answer(103),
     kWarehouseShown = answer(106),                          // value: its building
     kBuildingChosen = answer(116), kPublicBuildingShown, kBuildHere, kPageLeft,
     kRecruitCriminals = answer(122), kBuildingCancelled, kPageClosed,
-    kNoPageMarked = answer(127), kWorkBegan, kExtensionBegan,
+    kWorkBegan = answer(128), kExtensionBegan,
     kGuardPlace = answer(130), kBuildingRented,             // value: the building
     kTabsChanged = answer(137),
     kRewarded = answer(138), kPunished,
     kMayorPaid = answer(142),
-    kDeleteGame = answer(155),
     kFurnishingEnds = answer(156),              // to the page of a restaurant
 };
 
@@ -58,7 +65,7 @@ void on_guards_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
 // view_town.cpp, view_town_buildings.cpp, view_town_advertising.cpp
 void on_town_screen_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
 void on_town_balance_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
-void on_character_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
+void on_town_character_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
 void on_town_information_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
 void on_town_aims_event(gui::Window&, int32_t id, gui::Note, uint32_t value);
 void on_town_administration_event(gui::Window&, int32_t id, gui::Note, uint32_t value);

@@ -148,6 +148,25 @@ TEST(InstallerOutput, ParsesProgress) {
 }
 
 // ---- inspection ----------------------------------------------------------------------------------------------
+// The words that are only in the program: read from it as long as it is there, and then from our copy.
+TEST_F(Installer, TextsOfTheProgramOutliveIt) {
+    const fs::path game = dir / "game";
+    std::string program(0x170000, '\0');
+    for (size_t i = 0; i < program.size(); ++i) if (i % 8 != 7) program[i] = char('a' + i / 8 % 26);
+    put(game / "FastFood2.EXE", program);
+    const auto texts = program_texts(paths, game);
+    ASSERT_EQ(texts.size(), size_t(kProgramTexts));
+    EXPECT_EQ(texts[0], program.substr(0x163e7c, 0x163e7f - 0x163e7c));
+    put(paths.program_texts(), "damaged");
+    EXPECT_EQ(program_texts(paths, game), texts);       // and repairs the copy
+    fs::remove(game / "FastFood2.EXE");
+    EXPECT_EQ(program_texts(paths, game), texts);
+    std::string copy = get(paths.program_texts());
+    put(paths.program_texts(), copy.substr(0, copy.size() - 1));
+    EXPECT_TRUE(program_texts(paths, game).empty());    // cut off
+    put(game / "fastfood2.exe", "too short");
+    EXPECT_TRUE(program_texts(paths, game).empty());
+}
 TEST_F(Installer, InspectReportsContents) {
     std::string version;
     for (const char c : std::string_view("ProductVersion\0" "1.004 (1.006 DE) Hotfix.[42]\0", 44)) { version += c; version += '\0'; }

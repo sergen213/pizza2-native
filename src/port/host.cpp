@@ -1,6 +1,8 @@
 #include "sim/host.h"
+#include "port/drawing.h"
 #include "port/map.h"
 #include "port/port.h"
+#include "port/recipes.h"
 #include "port/rivals.h"
 #include "runtime/guest.h"
 #include "sim/game.h"
@@ -17,6 +19,8 @@ constexpr addr kNew = 0x54e221, kDelete = 0x54dd78, kThreadData = 0x552398, kRan
 struct GameHost final : sim::Host {
     void* allocate(uint32_t bytes) override { return ptr(call(kNew, {bytes})); }
     void release(void* p) override { call(kDelete, {to_guest(p)}); }
+    void create_section(void* section) override { win32::create_critical_section(section); }
+    void destroy_section(void* section) override { win32::destroy_critical_section(section); }
     void enter(void* section) override { win32::enter_critical_section(section); }
     void leave(void* section) override { win32::leave_critical_section(section); }
     uint32_t thread_id() override { return current_thread_id(); }
@@ -42,6 +46,8 @@ struct GameHost final : sim::Host {
         case sim::Class::Archives: return 0x55c2f0;
         case sim::Class::Timers: return 0x55c308;
         case sim::Class::ListEntry: return 0x55c2f8;
+        case sim::Class::Missions: return 0x55c664;
+        case sim::Class::Medal: return 0x55c660;
         case sim::Class::Company: return 0x55c568;
         case sim::Class::Influence: return 0x55c5a4;
         case sim::Class::FurnitureType: return 0x55c5a0;
@@ -53,6 +59,9 @@ struct GameHost final : sim::Host {
         case sim::Class::Sprite: return 0x55c82c;
         case sim::Class::Picture: return 0x55c814;
         case sim::Class::ChangedArea: return 0x55c810;
+        case sim::Class::AnimationSet: return 0x55c80c;
+        case sim::Class::Lock: return 0x55c2e8;
+        case sim::Class::SpriteBase: return 0x55c828;
         }
         return 0;
     }
@@ -62,18 +71,30 @@ struct GameHost final : sim::Host {
 
 void install_host() {
     sim::set_host(g_host);
+    set_system_ports();         // native parts call each other, whichever of them are installed
+    set_building_ports();
+    set_city_ports();
+    connect_texts();
+    connect_preferences();
+    connect_city_screen();
+    sim::set_drawing_ports(drawing_ports());
     connect_restaurant();
     connect_city();
+    connect_missions();
     connect_goals();
     sim::set_map_ports(map_ports());
     connect_toolkit();
     connect_views();
     connect_town_views();
+    connect_menu_views();
     sim::set_game_slot(ptr<sim::Ptr<sim::Game>>(0x57c670));
     install_company_ports();
     install_rivals_ports();
 }
 void install() {
+    install_texts();
+    install_preferences();
+    install_city_screen();
     install_random();
     install_clock();
     install_restaurant();
@@ -83,13 +104,17 @@ void install() {
     install_recipes();
     install_company();
     install_toolkit();
+    install_screen();
     install_views();
     install_town_views();
+    install_start();
+    install_menu_views();
     install_sound();
     install_films();
     install_screen_parts();
     install_city();
     install_goals();
     install_rivals();
+    install_missions();
 }
 } // namespace pc2::port

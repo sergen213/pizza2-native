@@ -8,6 +8,7 @@
 //
 // In both copies of the game the same calls go to the addresses of the original. Then all memory of the two is compared, and after
 // every event the state of the window, so that a failure names the first event that did something else.
+#include "installed_parts.h"
 #include "port/views.h"
 #include "port/windows.h"
 #include "sim/archives.h"
@@ -30,6 +31,7 @@ protected:
     void start(const char* save) {
         load(save);
         on_guest([] {
+            const NoStep now;                               // nobody may be inside of a function while a jump is written over it
             prepare();
             original_engine();
             replace(0x406cd0, [](guest::Call& c) { record(1); c.r.eax = 0; }, 0);          // writing the options
