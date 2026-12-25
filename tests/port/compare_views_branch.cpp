@@ -1,4 +1,5 @@
 // The pages of the user's restaurants and of his recipes.
+#include "saved_files.h"
 #include "views.h"
 #include <algorithm>
 #include <filesystem>
@@ -45,6 +46,7 @@ protected:
             fs::remove_all(own);
             for (const char* sub : {"save/piz", "save/menu"}) fs::create_directories(own / sub);
             win32::g_options.overlay_dir = own;
+            hide_file_times();
             for (const uint32_t flag : {0x24c, 0x250, 0x254}) g().field<int32_t>(flag) = 0; // threads that the copies do not have
             next_words_ = 0;
             script();
