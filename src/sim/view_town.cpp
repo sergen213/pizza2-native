@@ -7,10 +7,13 @@
 #include "sim/city.h"
 #include "sim/employee.h"
 #include "sim/game_end.h"
+#include "sim/game_people.h"
 #include "sim/map_picture.h"
+#include "sim/map_view.h"
 #include "sim/messages.h"
 #include "sim/new_list.h"
 #include "sim/person.h"
+#include "sim/portraits.h"
 #include "sim/restaurant.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_internal.h"
@@ -40,15 +43,15 @@ static void open_selected_page(Game& g, int32_t what) {
 }
 static void use_zoom(Game& g, gui::Window& w) {
     w.set_text(kZoomName, g.played_city().file().name);
-    town_view_ports().set_zoom(g, town_view_state().zoom);
-    if (Map* const m = g.played_city().map().get()) town_view_ports().limit_view(*m);
+    window_ports().set_height(town_view_state().zoom);
+    if (Map* const m = g.played_city().map().get()) window_ports().set_view_limits(*m);
 }
 static void zoom_out(Game& g, gui::Window& w) {
     int32_t& zoom = town_view_state().zoom;
     ++zoom;
-    if (zoom >= town_view_ports().zoom_steps(g)) {
+    if (zoom >= window_ports().greatest_height()) {
         w.hide_now(kFarther);
-        zoom = town_view_ports().zoom_steps(g);
+        zoom = window_ports().greatest_height();
     }
     w.show(kNearer, true);
     use_zoom(g, w);
@@ -68,11 +71,10 @@ static void ask_for_town(Game& g, gui::Window& w) {
     choose_town(g, kTownChosen, texts()[24], texts()[25], towns, g.current_city(), &w);
 }
 static void pick(Game& g, const gui::Mouse& mouse) {
-    enum { kNothing, kPerson };
-    const TownViewPorts::Picked& hit = town_view_ports().pick(g.played_city(), mouse.at.x, mouse.at.y);
-    if (hit.kind == kNothing || !hit.what) return;
-    if (hit.kind == kPerson) show_person_or_his_place(g, static_cast<Person&>(*hit.what));
-    else show_building_page(static_cast<Building&>(*hit.what), false);
+    const ClickTarget hit = g.played_city().target_at(mouse.at);
+    if (hit.kind == ClickTarget::Nothing || !hit.object) return;
+    if (hit.kind == ClickTarget::Person) show_person_or_his_place(g, static_cast<Person&>(*hit.object));
+    else show_building_page(static_cast<Building&>(*hit.object), false);
 }
 static void leave_city(Game& g) {
     constexpr int32_t kLastCity = 9;
@@ -103,7 +105,6 @@ static void look_at(Game& g, Building* b) {                 // also when its pag
     select(g, *b);
 }
 static void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
-    WindowPorts& ports = window_ports();
     switch (id) {
     case kPosterPutUp: open_selected_page(g, kPosterMade); break;
     case kPosterChosen: open_selected_page(g, kPoster); break;
@@ -112,7 +113,7 @@ static void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
         close_page(g);
         g.subject() = kWarehouse;
         select(g, *from_address<Building>(value));
-        ports.mark_tab(kTownView, g.tabs().get());
+        mark_tab(kTownView, *g.tabs());
         reopen_page(g, false);
         break;
     case kBuildHere:
@@ -130,7 +131,7 @@ static void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
         close_page(g);
         open_page_number(g, view, kSelectedPage);
         g.subject() = kUnderConstruction;
-        ports.mark_tab(id == kWorkBegan ? kTownView : kHeadquartersView, g.tabs().get());
+        mark_tab(id == kWorkBegan ? kTownView : kHeadquartersView, *g.tabs());
         reopen_page(g, false);
         break;
     }
@@ -164,7 +165,7 @@ static void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
             g.subject() = 0;
             open_page_number(g, kHeadquartersView, kFirstPage);
         }
-        if (g.view() >= kTownView && g.view() <= kAdministrationView) ports.mark_tab(g.view(), g.tabs().get());
+        if (g.view() >= kTownView && g.view() <= kAdministrationView) mark_tab(g.view(), *g.tabs());
         break;
     default: break;
     }
@@ -173,13 +174,12 @@ static void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
 void open_town_screen(gui::Window& w) {
     using namespace screen;
     Game& g = game();
-    TownViewPorts& ports = town_view_ports();
     int32_t& group = town_view_state().town_views;
     ignore_decorations(w);
     if (group != -1) w.remove_group(group);
-    ports.at_end(w, TownViewPorts::Page::TownScreen);
+    town_view_ports().at_end(w, TownViewPorts::Page::TownScreen);
     group = group_view_buttons(g, w, kCityButton);
-    ports.show_time(g, &w);
+    show_time(g, &w);
     w.set_text(kTownName, g.played_city().file().name);
     const int32_t zoom = g.town_height();
     if (zoom == 0) hide_all(w, {kZoomPicture, kZoomName});
@@ -188,7 +188,7 @@ void open_town_screen(gui::Window& w) {
         show_all(w, {kZoomPicture, kZoomName});
     }
     if (zoom <= 0) w.hide_now(kNearer);
-    if (ports.zoom_steps(g) <= zoom) w.hide_now(kFarther);
+    if (window_ports().greatest_height() <= zoom) w.hide_now(kFarther);
     show_money(g, w, kMoney);
     show_logo(w, kLogo, &own_company(g));
     show_tutorial_if_running(g);
@@ -210,7 +210,7 @@ void on_town_screen_event(gui::Window& w, int32_t id, gui::Note note, uint32_t v
         else if (id == kNearer) zoom_in(g, w);
         else if (id == kSmallMap) {
             g.small_map_is_plain() = !g.small_map_is_plain();
-            town_view_ports().refresh_small_map(g);
+            draw_small_map(g);
         }
         break;
     case gui::Note::GraphicLeftPress:
@@ -269,7 +269,7 @@ void show_building_page(Building& b, bool gives_orders) {
         if (own_company(g).level() < kLevelForPosters) return refuse(g, kAttention, 47);
         if (!own_company(g).restaurants().live) return refuse(g, kAttention, 396);
     }
-    if (town_view_ports().select_building(g, b) != kRestaurant) return;
+    if (show_subject(g, &b, nullptr, nullptr, false) != kRestaurant) return;
     const List& all = g.company_or_none(b.company())->restaurants();
     Restaurant* here = nullptr;
     for (int32_t i = 0; i < all.live; ++i) {
@@ -403,7 +403,7 @@ void fill_town_character(gui::Window& w) {
     Game& g = game();
     Player& user = *g.player(g.user());
     Company& own = own_company(g);
-    town_view_ports().show_portrait(w, kPortrait, *user.record());
+    program().portraits->show(address_of(&w), kPortrait, *user.record());
     w.set_text(kName, user.name());
     show_count(w, kAge, user.record()->hours(), 55);
     show_number(w, kMissions, user.missions_ended());
@@ -444,7 +444,6 @@ void fill_town_information(gui::Window& w) {
     constexpr int32_t kTrends[][6] = {{1092, 1093, 1094, 1091, 1095, 1096}, {1080, 1081, 1082, 1079, 1083, 1084}, {1086, 1087, 1088, 1085, 1089, 1090}}; // no, in and out of fashion
     constexpr int32_t kRows[kGuestGroups] = {1123, 1124, 1126, 1125, 1129, 1130, 1128, 1127}, kFaces[kGuestGroups] = {8013, 8016, 8015, 8014, 8018, 8012, 8019, 8017};
     Game& g = game();
-    TownViewPorts& ports = town_view_ports();
     City& town = g.played_city();
     int32_t counts[kGuestGroups], all = 0;
     for (int32_t i = 0; i < kGuestGroups; ++i) all += counts[i] = g.count_people(i);
@@ -466,7 +465,8 @@ void fill_town_information(gui::Window& w) {
             w.set_hint(picture, texts()[kIngredientName + ingredient]);
         }
     }
-    show_number(w, kPopulation, ports.count_guests(g));
+    const int32_t population = WorkList(list_free_guests(g))->live;
+    show_number(w, kPopulation, population);
     for (int32_t i = 0; i < kGuestGroups; ++i) w.set_hint(kFaces[i], texts()[kGroupName + i]);
 }
 void on_town_information_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
@@ -580,6 +580,6 @@ void on_town_administration_event(gui::Window& w, int32_t id, gui::Note note, ui
 }
 
 // ---- the police: the same page as for a police station -----------------------------------------------------------------------------------------
-void fill_town_police(gui::Window& w) { town_view_ports().show_police(w); }
-void on_town_police_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) { town_view_ports().on_police_event(w, id, int32_t(note), value); }
+void fill_town_police(gui::Window& w) { show_police_station(w); }
+void on_town_police_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) { on_police_station_event(w, id, note, value); }
 } // namespace pc2::sim

@@ -66,8 +66,8 @@ bool is_in_the_way(Game& g, const List& cells) {
     const Cell* next[kSteps] = {};
     for (int32_t i = 0; i < building->visitors().count; ++i) {
         Person* const p = building->visitor(i);
-        if (!p || !window_ports().is_on_floor(*p)) continue;
-        const Cell* const stands_on = window_ports().cell_of(*p);
+        if (!p || !p->is_moving()) continue;
+        const Cell* const stands_on = p->cell();
         Figure& figure = *p->figure();
         if (figure.path_position() == -1) for (const Cell*& cell : next) cell = nullptr;
         else for (int32_t s = 0; s < kSteps; ++s) if (const Node* const node = figure.path().at(figure.path_position() + s)) next[s] = p->map()->cell(node->cell);
@@ -76,11 +76,11 @@ bool is_in_the_way(Game& g, const List& cells) {
     }
     return false;
 }
-bool blocks_people(Game& g, const List& cells) {
+bool blocks_people(Game& g, List& cells) {
     Building* const building = building_of_shown(g);
     if (!building) return true;
     for (int32_t i = 0; i < building->visitors().count; ++i)
-        if (Person* const p = building->visitor(i); p && window_ports().would_be_locked_in(*p, cells)) return true;
+        if (Person* const p = building->visitor(i); p && (p->loses_way(cells) || p->loses_exit(cells))) return true;
     return false;
 }
 
@@ -116,7 +116,7 @@ bool take_away(Game& g, Restaurant& r, Furniture& f) {
         const WorkList cells(g.shown_map()->cells_under(f));
         g.shown_map()->block(*cells);
     }
-    for (int32_t i = 0; i < building->visitors().count; ++i) if (Person* const p = building->visitor(i)) window_ports().avoid_obstacles(*p);
+    for (int32_t i = 0; i < building->visitors().count; ++i) if (Person* const p = building->visitor(i)) p->avoid_obstacles();
     g.resume();
     return true;
 }

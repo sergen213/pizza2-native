@@ -2,6 +2,7 @@
 #include "sim/branch_views.h"
 #include "sim/city.h"
 #include "sim/texts.h"
+#include "sim/view_pages_town.h"
 #include "sim/view_tools.h"
 #include "sim/window_events.h"
 
@@ -117,7 +118,7 @@ void press(gui::Window& w, Game& g, int32_t id, bool down) {
 void fill_branch_advertising(gui::Window& w) {
     Game& g = game();
     auto& s = state();
-    branch_ports().sort_ingredients(s.ingredients, s.slogans);
+    sort_ingredients(s.ingredients, s.slogans);
     Restaurant& r = *g.shown_restaurant();
     Company& company = own_company(g);
     s.campaign = company.advertising_of(r.number());

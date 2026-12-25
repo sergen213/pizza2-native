@@ -127,7 +127,8 @@ void end_load_game() { delete_list_of_games(town_view_state().load.games); }
 bool load_saved_game(const char* path) {
     constexpr int32_t kStepMs = 3125;                       // the clock at normal speed
     TownViewPorts& ports = town_view_ports();
-    ports.show_loading(true);
+    ports.show_loading();
+    ports.show_hourglass(true);
     TownViewPorts::Loading& file = ports.open_save(path);
     bool loaded = false;
     if (file.good()) {
@@ -145,7 +146,8 @@ bool load_saved_game(const char* path) {
         g.unlock();
     }
     ports.close_save();
-    ports.show_loading(false);
+    ports.show_hourglass(false);
+    end_loading();
     return loaded;
 }
 

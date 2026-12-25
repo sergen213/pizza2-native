@@ -1,15 +1,18 @@
 // The change from one view of the game to another: all windows close and those of the new view open.
 #include "sim/building.h"
 #include "sim/city.h"
+#include "sim/film_screen.h"
 #include "sim/game.h"
 #include "sim/game_windows.h"
 #include "sim/gui_menu.h"
 #include "sim/lock.h"
 #include "sim/map_view.h"
+#include "sim/menu_windows.h"
 #include "sim/person.h"
 #include "sim/restaurant.h"
 #include "sim/sound.h"
 #include "sim/timers.h"
+#include "sim/view_pages_town.h"
 #include "sim/window_ports.h"
 
 namespace pc2::sim {
@@ -26,7 +29,7 @@ Opened open(Window kind) {
 }
 Opened open_filled(Window kind) {
     const Opened o = open(kind);
-    window_ports().fill(kind, *o.window);
+    fill_page(kind, *o.window);
     return o;
 }
 void show(uint32_t number) { window_ports().menu().show(int32_t(number)); }
@@ -52,7 +55,7 @@ void show_town_in(Game& g, gui::Window& w) {
 }
 Opened open_tabs(Game& g, Window kind) {
     const Opened tabs = open(kind);
-    window_ports().mark_tab(g.view(), tabs.window);
+    mark_tab(g.view(), *tabs.window);
     g.tabs() = tabs.window;
     return tabs;
 }
@@ -75,7 +78,7 @@ void change_to_town(Game& g) {
     if (!g.next_view_option()) return;
     if (building) {
         g.shown_building() = nullptr;
-        window_ports().visit(*building, false);
+        show_building_page(*building, false);
     } else show_subject(g, nullptr, person, nullptr, true);
 }
 // These two lie over the town, which stays open.
@@ -109,11 +112,11 @@ void change_to_restaurant(Game& g) {
     if (g.page_number(kRestaurantView) == kSubjectPage || (!is_own && g.page_number(kRestaurantView) == 9)) set_first_page(g, kRestaurantView);
     const uint32_t page = is_own ? open_restaurant_page(g) : open_rival_page(g);
     const Opened tabs = open(is_own ? Window::BranchTabs : Window::RivalTabs);
-    if (is_own) window_ports().mark_tab(kRestaurantView, tabs.window);
-    else window_ports().mark_rival_tabs(tabs.window);
+    if (is_own) mark_restaurant_tabs(*tabs.window);
+    else mark_rival_tabs(*tabs.window);
     g.tabs() = tabs.window;
     window_ports().add_map_canvas(*inside.window);
-    window_ports().show_inside(*g.shown_restaurant());
+    show_inside(g, *g.shown_restaurant());
     show(inside.number);
     show(page);
     show(tabs.number);
@@ -133,7 +136,7 @@ void change_to_pages(Game& g, int32_t view) {
         main = open(Window::StatisticsScreen);
         g.main_window() = main.window;
         page = open_statistics_page(g);
-        window_ports().fill(Window::StatisticsScreen, *main.window);
+        open_statistics_screen(*main.window);
         tabs = open_tabs(g, Window::StatisticsTabs);
     } else {
         main = open_filled(Window::HeadquartersScreen);     // the options have the same window as the headquarters once had
@@ -155,6 +158,17 @@ void open_alone(Game& g, Window kind) {
     const Opened w = open_filled(kind);
     show(w.number);
     g.main_window() = w.window;
+}
+void wait_in_failed_mission() {                             // until the user leaves that window
+    while (menu_ports().film_plays()) {
+        window_ports().menu().run_once(false);
+        gui::ports().nap();
+        if (gui::ports().is_ending()) return;
+    }
+}
+bool campaign_is_won() {
+    constexpr int32_t kLastMission = 9;
+    return menu_ports().game_end() == GameEnd::MissionWon && menu_ports().settings().mission > kLastMission;
 }
 } // namespace
 
@@ -200,14 +214,15 @@ void change_to_next_view(Game& g) {
     case kFailedMission:
         close_small_map(g);
         open_alone(g, Window::MissionFailed);
-        window_ports().wait_in_failed_mission();
+        wait_in_failed_mission();
         return;                                             // the program or the game ends: the next view stays wanted
     case kBriefing:
         if (!g.paused()) g.pause();
         close_small_map(g);
-        if (window_ports().campaign_is_won()) {
+        if (campaign_is_won()) {
             window_ports().sound().stop_statement();
-            window_ports().play_ending();
+            for (const char* const film : {"won_s.bik", "credits_s.bik"}) play_film(0, film);
+            menu_ports().next_page() = MenuPage::Main;
             g.goes_on() = 0;
             return;
         }

@@ -7,6 +7,7 @@ namespace pc2::sim {
 struct Building;
 struct Game;
 struct Map;
+struct Object;
 struct Restaurant;
 namespace gui { struct Window; }
 
@@ -16,6 +17,7 @@ void show_map(Game&, Map&, bool is_room);
 void show_town_map(Game&, Map&);
 void show_inside(Game&, Restaurant&);
 void set_background(Game&, const char* file);               // instead of a map; null: none
+Object* load_background(const char* file);                  // a Picture; null: there is none. game_start.cpp
 void move_view(Game&, Map&, int32_t x, int32_t y);          // as far as the map goes
 void set_height(Game&, int32_t);                            // 0 near, 2 far
 int32_t greatest_height(Game&);                             // that this computer can show

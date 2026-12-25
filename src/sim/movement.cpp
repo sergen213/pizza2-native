@@ -8,14 +8,14 @@
 #include "sim/meals.h"
 #include "sim/person.h"
 #include "sim/player.h"
+#include "sim/program.h"
 #include "sim/restaurant.h"
+#include "sim/sound.h"
 
 namespace pc2::sim {
 namespace {
-MovementPorts* g_ports;
 constexpr int32_t kPeopleMoved = -99'897;               // what an open page is told
 }
-void set_movement_ports(MovementPorts& p) { g_ports = &p; }
 
 void move_people(Game& g, int32_t phase) {
     const bool outside_too = phase == 0;
@@ -38,8 +38,8 @@ void move_people(Game& g, int32_t phase) {
         }
     }
     if (!outside_too) return;
-    if (!g_ports->is_free_game())
-        if (Player::Tasks& t = *g.player(0)->tasks(); !t.is_over()) g_ports->tell_tutorial(t.tutorial_step());
+    if (!program().settings.free_game)
+        if (Player::Tasks& t = *g.player(0)->tasks(); !t.is_over()) program().sound->tell_tutorial(t.tutorial_step(), true, !program().game_is_left);
     if (!g.dialog() && g.page()) g.page()->notify(kPeopleMoved, gui::Note::Answer);
 }
 void move_cars(Game& g) {

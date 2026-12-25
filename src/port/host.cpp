@@ -66,6 +66,8 @@ struct GameHost final : sim::Host {
         case sim::Class::AnimationSet: return 0x55c80c;
         case sim::Class::Lock: return 0x55c2e8;
         case sim::Class::SpriteBase: return 0x55c828;
+        case sim::Class::SpriteLibrary: return 0x55c5d0;
+        case sim::Class::Messages: return 0x55cb40;
         }
         return 0;
     }
@@ -80,7 +82,6 @@ void install_host() {
     set_city_ports();
     connect_texts();
     connect_preferences();
-    connect_city_screen();
     sim::set_drawing_ports(drawing_ports());
     connect_restaurant();
     connect_city();

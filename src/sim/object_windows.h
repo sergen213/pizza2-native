@@ -9,6 +9,7 @@
 #include "sim/gui_window.h"
 #include "sim/missions.h"
 #include "sim/person.h"
+#include "sim/view_pages_town.h"
 #include "sim/window.h"
 #include "sim/window_events.h"
 
@@ -105,7 +106,7 @@ struct ObjectWindows {
 static_assert(offsetof(ObjectWindows, rival_restaurant) == 0x38 && offsetof(ObjectWindows, ovens) == 0x8c && offsetof(ObjectWindows, rival_poster) == 0x640);
 static_assert(sizeof(ObjectWindows) == 0x650);
 
-// Functions of other windows that are not native yet, and the addresses that windows call when they end.
+// What these pages share with others, and the addresses that windows call when they end.
 class ObjectWindowPorts {
 public:
     enum class End { RivalScreen, Branch, Deliveries, Furniture, Oven, Guest };
@@ -116,14 +117,6 @@ public:
 
     virtual Portraits& portraits() = 0;
     virtual SpriteLibrary& pictures() = 0;                  // of the maps
-    virtual void show_annoyances(gui::Window&) = 0;
-    virtual void on_employee_event(gui::Window&, int32_t id, gui::Note, uint32_t value) = 0;
-    virtual void show_room(Restaurant&) = 0;
-    virtual void show_use_of_capacity(gui::Window&, int32_t canvas, gui::Font&, Restaurant&, const int32_t* lines) = 0;
-    virtual void show_lost_guests(gui::Window&, int32_t canvas, int32_t company, Restaurant*) = 0;
-    virtual void show_place(gui::Window&, int32_t canvas) = 0; // of the shown building
-    virtual void show_talent(gui::Window&, int32_t id, int32_t value) = 0;
-    virtual void sort_names(int32_t* ingredients, int32_t* styles) = 0;
 protected:
     ~ObjectWindowPorts() = default;
 };
@@ -153,7 +146,6 @@ void show_rival_guard(gui::Window&, bool speaks);
 void show_own_criminal(gui::Window&);
 void show_public_building(gui::Window&);
 void show_hiring(gui::Window&);
-void show_hired_criminals(gui::Window&);
 void show_building_site(gui::Window&);
 void show_stock(gui::Window&);
 void show_warehouse(gui::Window&);
@@ -166,7 +158,6 @@ void show_furniture(gui::Window&);
 void show_oven(gui::Window&);
 void show_poster_advertising(gui::Window&);
 void show_rival_poster(gui::Window&);
-void show_police_station(gui::Window&);
 void show_stadium(gui::Window&);
 void show_pests(gui::Window&);
 void show_own_guard(gui::Window&);
@@ -180,9 +171,6 @@ void end_oven();
 void end_guest();
 
 // ---- Shared by these pages: view_objects.cpp
-// The picture of a building, as small or in the size of a button. company: number of its colour, or -1
-enum class BuildingPicture : int32_t { Large = 1, Small = 2 };
-void show_building_picture(gui::Window&, int32_t sprite, BuildingPicture, int32_t id, int32_t colour, Building&);
 void take_up_furniture(Furniture&);                         // the user moves it
 void sell_shown_furniture(Furniture&);
 

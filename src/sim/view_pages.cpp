@@ -1,6 +1,7 @@
 // Which page a view shows, and how the game changes from one view to another.
 #include <algorithm>
 #include <span>
+#include "sim/branch_views.h"
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/company.h"
@@ -15,6 +16,7 @@
 #include "sim/restaurant.h"
 #include "sim/sound.h"
 #include "sim/texts.h"
+#include "sim/view_saves.h"
 #include "sim/window_events.h"
 #include "sim/window_ports.h"
 
@@ -49,7 +51,7 @@ Window kind_of(std::span<const Page> pages, int32_t number) { return std::ranges
 uint32_t open_page(Game& g, Window kind) {
     uint32_t number;
     gui::Window* const w = window_ports().open(kind, number);
-    window_ports().fill(kind, *w);                   // the last page is still there
+    fill_page(kind, *w);                                    // the last page is still there
     g.page() = w;
     return number;
 }
@@ -124,7 +126,9 @@ uint32_t open_subject(Game& g, Subject subject) {
     if (g.dialog()) close_dialog(g);
     const Window kind = kWindows[int32_t(subject) - 1];
     uint32_t number;
-    window_ports().fill_subject(kind, *window_ports().open(kind, number));
+    gui::Window& w = *window_ports().open(kind, number);
+    if (kind == Window::HireStaff) fill_hire_staff(w, true);
+    else fill_page(kind, w);
     g.page_state() = int32_t(subject);
     return number;
 }
@@ -158,12 +162,12 @@ int32_t show_subject(Game& g, Building* building, Person* person, Furniture* fur
     };
     if (view == kTownView) {
         change_page(kTownView);
-        window_ports().mark_tab(kTownView, g.tabs().get());
+        mark_tab(kTownView, *g.tabs());
     } else if (view == kHeadquartersView || view == kAdministrationView) {          // to the first view, which has the pages for this
         close_tabs(g);
         change_page(kTownView);
         g.tabs() = window_ports().open(Window::TownTabs, tabs);
-        window_ports().mark_tab(kTownView, g.tabs().get());
+        mark_tab(kTownView, *g.tabs());
     } else if (view == kRestaurantView) change_page(kRestaurantView);
     if (furniture) {
         subject = subject_of(*furniture);
@@ -210,7 +214,7 @@ uint32_t open_restaurant_page(Game& g) {
     uint32_t number;                                        // it is being extended
     gui::Window* const w = window_ports().open(Window::UnderConstruction, number);
     g.shown_building() = g.shown_restaurant()->building();
-    window_ports().fill(Window::UnderConstruction, *w);
+    fill_page(Window::UnderConstruction, *w);
     g.page() = w;
     return number;
 }
@@ -232,7 +236,7 @@ uint32_t open_town_page(Game& g, bool marks_tab) {
         if (g.dialog()) close_dialog(g);
         number = open_subject_page(g);
     } else number = open_page(g, kTownPages);
-    if (marks_tab) window_ports().mark_tab(g.view(), g.tabs().get());
+    if (marks_tab) mark_tab(g.view(), *g.tabs());
     return number;
 }
 uint32_t open_rival_page(Game& g) {
@@ -256,7 +260,7 @@ uint32_t open_statistics_page(Game& g) {
 uint32_t open_options_page(Game& g) {
     if (g.page_number(g.view()) != kLoadGame) return open_page(g, kOptionPages);
     if (g.dialog()) close_dialog(g);
-    if (window_ports().has_saved_game()) return open_page(g, Window::LoadGame);
+    if (has_saved_games()) return open_page(g, Window::LoadGame);
     show_message(g, kNothingToLoad, texts()[22], texts()[23], g.main_window().get());
     g.page() = g.dialog();                                  // closed twice later, which does no harm
     return 0;                                               // the original returns the address of the game: no window has that number
@@ -306,7 +310,7 @@ void stop_placing(Game& g, bool tells_page) {
         page->notify(window_ports().furniture_button(), gui::Note::Button);
     }
     Map* const map = r->map().get();
-    if (map) window_ports().take_away_placed_furniture(*map);
+    if (map) map->redraw_ghost();                           // the picture that hangs on the mouse
     g.placed_type() = -1;
     if (map) map->field_60() = 0;
     g.can_be_placed() = 0;

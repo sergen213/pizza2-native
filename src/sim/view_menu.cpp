@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include "sim/city_file.h"
+#include "sim/film_screen.h"
 #include "sim/game.h"
 #include "sim/game_windows.h"
 #include "sim/gui_press.h"
@@ -11,6 +12,7 @@
 #include "sim/host.h"
 #include "sim/menu_windows.h"
 #include "sim/names.h"
+#include "sim/portraits.h"
 #include "sim/sound.h"
 #include "sim/texts.h"
 #include "sim/window_ports.h"
@@ -38,12 +40,31 @@ void show_help_line(gui::Window& w, gui::Note note, uint32_t value) {
     else if (note == gui::Note::HoverLeave) w.set_text(kHelpLine, texts()[kSpace]);
 }
 
+static gui::Window* open_window(Window kind) {
+    uint32_t number;
+    gui::Window* const w = window_ports().open(kind, number);
+    fill_page(kind, *w);
+    return w;
+}
+gui::Window* open_loading_window() { return open_window(Window::PleaseWait); }
+gui::Window* open_notice() { return open_window(Window::PleaseWaitWithProgress); }
+gui::Window* open_menu_page(MenuPage page) {
+    switch (page) {
+    case MenuPage::Campaigns: return open_window(Window::MissionBriefing);
+    case MenuPage::FreeGame: return open_window(Window::FreeGame);
+    case MenuPage::LoadGame: return open_window(Window::StartLoadGame);
+    case MenuPage::Options: return open_window(Window::StartOptions);
+    case MenuPage::Character: return open_window(Window::CharacterSelection);
+    default: return open_window(Window::StartScreen);
+    }
+}
+
 // ---- the first page --------------------------------------------------------------------------------------------------------------------------
 void on_main_menu_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     enum { kNewGame = 1006, kFreeGame, kLoad, kOptions, kQuit = 1014, kCredits };
     if (note != gui::Note::Button) return;
     const auto open = [](MenuPage page) {
-        menu_ports().close_upper_page();
+        close_upper_page();
         menu_ports().next_page() = page;
     };
     switch (id) {
@@ -58,12 +79,12 @@ void on_main_menu_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     case kLoad: if (menu_ports().page() != MenuPage::LoadGame) open(MenuPage::LoadGame); break;
     case kOptions: if (menu_ports().page() != MenuPage::Options) open(MenuPage::Options); break;
     case kQuit:
-        menu_ports().close_upper_page();
-        menu_ports().end_program();
+        close_upper_page();
+        gui::ports().end_program();
         break;
     case kCredits:
-        menu_ports().close_upper_page();
-        menu_ports().play_film(&w, "credits_s.bik");
+        close_upper_page();
+        play_film(address_of(&w), "credits_s.bik");
         break;
     default: break;
     }
@@ -189,7 +210,7 @@ void on_start_options_event(gui::Window& w, int32_t id, gui::Note note, uint32_t
     case gui::Note::SliderStart: if (is_volume) sound.begin_volume_test(Volume(id - kEffectVolume + int32_t(Volume::Effects))); break;
     case gui::Note::WindowHide:
         sound.apply_language();
-        menu_ports().write_options();
+        write_options();
         break;
     case gui::Note::Answer:
         if (id != kLeaveProgram) break;
@@ -211,7 +232,7 @@ enum {
 };
 void show_portrait(gui::Window& w) {
     const Character& c = menu_ports().state().character;
-    menu_ports().show_portrait(w, kPortrait, c.look, {c.hair, c.eyes, c.mouth, c.head});
+    program().portraits->show(address_of(&w), kPortrait, c.look, {c.hair, c.eyes, c.mouth, c.head});
 }
 void show_logo(gui::Window& w) {
     const Character& c = menu_ports().state().character;
@@ -259,7 +280,7 @@ void take(gui::Window& w) {
     std::strcpy(user.company_name, c.company_name);
     std::strcpy(o.player_name, c.player_name);
     std::strcpy(o.company_name, c.company_name);
-    menu_ports().write_options();
+    write_options();
 }
 } // namespace character
 
@@ -336,7 +357,7 @@ void on_character_event(gui::Window& w, int32_t id, gui::Note note, uint32_t val
     } else if (id == kBack) menu_ports().next_page() = MenuPage::Main;
     else if (id == kOk) {
         constexpr int kTooManyPoints = 13, kTooBad = 14;    // phrases
-        if (c.points_left < 0) menu_ports().show_notice(texts()[kTooBad], texts()[kTooManyPoints]);
+        if (c.points_left < 0) show_notice(texts()[kTooBad], texts()[kTooManyPoints]);
         else take(w);
     }
 }

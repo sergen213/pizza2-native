@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include "sim/city.h"
+#include "sim/gui_menu.h"
 #include "sim/texts.h"
 #include "sim/window_events.h"
 
@@ -48,7 +49,10 @@ bool may_delete(Game& g, Recipe& recipe, bool is_special, Deletion& answer) {
         char question[512];
         std::snprintf(question, sizeof question, texts()[264], recipe.name());
         ask(g, kDeleteUsedRecipe, texts()[266], question, kKeepUsedRecipe, nullptr, -1, true);
-        while (!branch_ports().program_ends() && answer == Deletion::Asked && g.dialog_position() == 1) branch_ports().process_messages();
+        while (!gui::ports().is_ending() && answer == Deletion::Asked && g.dialog_position() == 1) {
+            window_ports().menu().run_once(false);
+            gui::ports().wait_for_input(10);
+        }
     }
     return g.dialog_position() && answer != Deletion::No;
 }
