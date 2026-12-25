@@ -24,12 +24,12 @@ TEST_F(WindowCompare, EveryWindowIsTheSame) {
         for (const port::WindowFunction& f : port::window_functions()) {
             const auto original = [&] { return guest::call(f.builder, {number}); };
             CompareOptions options;
-            options.ignore = unset_fields(original, {kPicture});
-            unset += options.ignore.size();
+            options.unset = {kPicture};
             const Comparison c = compare(original, [&] { return port::build_window(f.window, guest::ref<uint32_t>(number)); }, options);
+            unset += c.unset_fields;
             EXPECT_TRUE(c) << "window " << int(f.window) << std::hex << ", original " << f.builder << ": " << c;
             EXPECT_GT(c.original_result, 0x10000u) << "no window " << int(f.window);
-            EXPECT_LE(options.ignore.size(), 100 + 40 * pictures(sim::layout_of(f.window))) << "too much is unset to prove anything, window " << int(f.window);
+            EXPECT_LE(c.unset_fields, 100 + 40 * pictures(sim::layout_of(f.window))) << "too much is unset to prove anything, window " << int(f.window);
         }
         std::cout << unset << " fields ignored\n";
     });
