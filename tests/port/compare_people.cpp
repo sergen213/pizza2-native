@@ -1,3 +1,4 @@
+#include "compare_functions.h"
 #include "coverage.h"
 #include "installed.h"
 #include <csignal>
