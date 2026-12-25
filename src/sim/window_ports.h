@@ -1,13 +1,16 @@
 #pragma once
 #include <cstdint>
+#include "sim/image.h"
 #include "sim/window.h"
 
 namespace pc2::sim {
 enum class Job : int32_t;
 struct Archives;
 struct Building;
+struct Cell;
 struct Company;
 struct Furniture;
+struct List;
 struct Map;
 struct Object;
 struct Person;
@@ -41,7 +44,12 @@ public:
     virtual FurnitureTool furniture_tool() = 0;                             // of the page where furniture is placed
     virtual void move_furniture(Furniture&) = 0;
     virtual void sell_furniture(Furniture&) = 0;
+    virtual Size map_view() = 0;                                            // of the shown map, in its own dots
     // Of people; until they are native
+    virtual bool is_on_floor(Person&) = 0;                                  // not on a seat
+    virtual const Cell* cell_of(Person&) = 0;
+    virtual bool would_be_locked_in(Person&, const List& cells) = 0;        // if furniture stood on them
+    virtual void avoid_obstacles(Person&) = 0;                              // look for another way
     virtual void go_to(Person&, int32_t errand, Building*) = 0;
     virtual void set_job(Person&, Job) = 0;
     virtual void set_bubble(Person&, int32_t) = 0;

@@ -16,6 +16,7 @@
 #include "sim/gui_menu.h"
 #include "sim/map.h"
 #include "sim/messages.h"
+#include "sim/placing.h"
 #include "sim/restaurant.h"
 #include "sim/settings.h"
 #include "sim/sound.h"
@@ -142,6 +143,11 @@ struct Ports final : WindowPorts {
     FurnitureTool furniture_tool() override { return FurnitureTool(ref<int32_t>(0x56adec)); }
     void move_furniture(Furniture& f) override { call(0x4c2ed0, {at(&f)}); }
     void sell_furniture(Furniture& f) override { call(0x4c3000, {at(&f)}); }
+    Size map_view() override { return {ref<int32_t>(0x571950), ref<int32_t>(0x571954)}; }
+    bool is_on_floor(Person& p) override { return uint8_t(thiscall(0x505e00, at(&p))); }
+    const Cell* cell_of(Person& p) override { return ptr<Cell>(thiscall(0x509e20, at(&p))); }
+    bool would_be_locked_in(Person& p, const List& cells) override { return uint8_t(thiscall(0x509cf0, at(&p), {at(&cells)})) || uint8_t(thiscall(0x509eb0, at(&p), {at(&cells)})); }
+    void avoid_obstacles(Person& p) override { thiscall(0x509c10, at(&p)); }
     void go_to(Person& p, int32_t errand, Building* b) override { thiscall(0x507e20, at(&p), {uint32_t(errand), at(b)}); }
     void set_job(Person& p, Job j) override { thiscall(0x50e850, at(&p), {uint32_t(j)}); }
     void set_bubble(Person& p, int32_t b) override { thiscall(0x507550, at(&p), {uint32_t(b)}); }
@@ -207,6 +213,17 @@ const std::vector<Replacement>& functions() {
         plain<show_extension>(0x48f710, "show state of the extension", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
         events<on_restaurant_event>(Window::BranchScreen, "events of a restaurant", {0x64, 0xa1, 0x00, 0x00, 0x00}),
         method<show_time>(0x488a10, "show time", {0x83, 0xec, 0x40, 0x53, 0x8b}),
+        // Furniture
+        {0x489180, "can furniture stand there", {0x51, 0x53, 0x55, 0x8b, 0xe9}, [](Call& c) {
+            const auto a = [&c](int i) { return int32_t(c.args[i]); };
+            c.r.eax = can_stand(self(c), {a(0), a(1), a(3) != 0, a(4), a(5)}, a(2) != 0);
+        }, 24, true},
+        {0x489c50, "is in the way", {0x83, 0xec, 0x1c, 0x8b, 0x81}, [](Call& c) { c.r.eax = is_in_the_way(self(c), ref<List>(c.args[0])); }, 4, true},
+        {0x489e20, "blocks people", {0x8b, 0x81, 0x9c, 0x00, 0x00}, [](Call& c) { c.r.eax = blocks_people(self(c), ref<List>(c.args[0])); }, 4, true},
+        method<turn_placed>(0x489b60, "turn furniture", {0x56, 0x8b, 0xf1, 0x6a, 0x00}),
+        method<press_while_furnishing>(0x4893a0, "press while furnishing", {0x8b, 0x44, 0x24, 0x04, 0x56}),
+        {0x489bc0, "take furniture away", {0x8b, 0x44, 0x24, 0x04, 0x53}, [](Call& c) { c.r.eax = take_away(self(c), ref<Restaurant>(c.args[0]), ref<Furniture>(c.args[1])); }, 8, true},
+        {0x489ea0, "is furniture in use", {0x53, 0x55, 0x56, 0x8b, 0x74}, [](Call& c) { c.r.eax = is_in_use(ref<Restaurant>(c.args[0]), ref<Furniture>(c.args[1])); }, 0, true},
         // Parts
         plain<show_stars>(0x48e6d0, "show stars", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
         plain<show_logo>(0x4a66d0, "show logo", {0x8b, 0x4c, 0x24, 0x0c, 0x81}),

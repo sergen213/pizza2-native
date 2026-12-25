@@ -590,6 +590,80 @@ TEST_F(ViewCompare, BestScores) {
     });
 }
 
+// Every place in the restaurants with most people, for some types of furniture.
+TEST_F(ViewPages, PlacingFurniture) {
+    start(kSaves[0]);
+    for (int32_t company = 0; company < 3; ++company) same(std::format("placing, company {}", company), [company] {
+        sim::Game& g = sim::game();
+        sim::Company* const c = g.company_or_none(company);
+        if (!c || !c->restaurants().count) return record(0);
+        sim::Restaurant* r = c->restaurants().at<sim::Restaurant>(0);
+        for (int32_t i = 1; i < c->restaurants().count; ++i)
+            if (auto* const other = c->restaurants().at<sim::Restaurant>(i); other->building()->visitors().count > r->building()->visitors().count) r = other;
+        sim::Map& map = *r->map();
+        g.view() = 4;
+        g.page_number(4) = 3;
+        g.shown_restaurant() = r;
+        g.shown_map() = &map;
+        record(uint32_t(r->building()->visitors().count));
+        g.placed_variant() = 0;
+        Hash results;
+        int32_t good_column = -1, good_row = -1;
+        const auto can_stand = [&](int32_t x, int32_t y, uint32_t people, uint32_t is_cell, int32_t mx, int32_t my) {
+            g.can_be_placed() = 7;
+            const uint32_t can = method(0x489180, x, y, people, is_cell, mx, my);
+            results.add(can);
+            results.add(uint32_t(g.can_be_placed()));
+            if (can && is_cell) good_column = x, good_row = y;
+        };
+        int types = 0;
+        g.placed_type() = -1;
+        can_stand(5, 5, 0, 1, -1, -1);
+        std::set<int32_t> kinds;
+        for (int32_t t = 0; t < g.furniture_types().count; ++t) {
+            if (!kinds.insert(g.furniture_types().at<sim::FurnitureType>(t)->kind()).second) continue;
+            g.placed_type() = t;
+            ++types;
+            const bool checks_people = types == 1;          // that looks for ways, which takes long
+            for (int32_t row = -1; row <= map.rows(); row += checks_people ? 7 : 2) for (int32_t column = -1; column <= map.columns(); column += checks_people ? 9 : 1) can_stand(column, row, checks_people, 1, -1, -1);
+            for (int32_t y = -10; y < 640; y += 90) for (int32_t x = -10; x < 840; x += 110) {
+                can_stand(x, y, 0, 0, 0, 0);
+                can_stand(9, 9, 0, 1, x, y);
+            }
+            record(results.value());
+            for (int32_t turn = 0; turn < 5; ++turn) {
+                method(0x489b60);
+                record(uint32_t(g.placed_direction()));
+                record(method(0x4893a0, 9, 0));
+                map.view_x() += turn * 4;
+                record(method(0x4893a0, 10, 0));
+                record(uint32_t(map.ghost_sprite()));
+                record(uint32_t(g.placed_direction()));
+            }
+        }
+        for (const int32_t note : {8, 9, 10}) for (const int32_t view : {1, 4}) for (const int32_t page : {3, 5}) for (const int32_t state : {0, 11}) {
+            g.view() = view;
+            g.page_number(4) = page;
+            g.page_state() = state;
+            record(method(0x4893a0, note, 0));
+        }
+        record(uint32_t(types));
+        for (int32_t i = 0; i < r->furniture().count; ++i) {
+            auto* const f = r->furniture().at<sim::Furniture>(i);
+            record(guest::call(0x489ea0, {to_guest(r), to_guest(f)}));
+            if (i % 9 == 0) record(method(0x489bc0, to_guest(r), to_guest(f)));
+        }
+        record(uint32_t(good_column));
+        for (const bool has_restaurant : {true, false}) {
+            if (good_column < 0) break;
+            const guest::addr cells = guest::thiscall(0x4f2ac0, to_guest(&map), {to_guest(g.furniture_types().at<void>(g.placed_type())), uint32_t(good_column), uint32_t(good_row)});
+            if (!has_restaurant) g.shown_restaurant() = nullptr;
+            record(method(0x489c50, cells));
+            record(method(0x489e20, cells));
+        }
+    });
+}
+
 // ---- parts and questions -------------------------------------------------------------------------------------------------
 TEST_F(ViewCompare, Parts) {
     start(kSaves[0]);
