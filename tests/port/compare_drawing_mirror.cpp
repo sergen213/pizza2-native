@@ -12,8 +12,8 @@ protected:
         if (!std::getenv("PC2_GAME_DIR")) GTEST_SKIP() << "PC2_GAME_DIR is not set";
         dir = std::filesystem::temp_directory_path() / ("pc2-port-" + std::to_string(getpid()));
         std::filesystem::create_directories(dir);
-        game = new Game;                            // with native code, unless PC2_ORIGINAL is set
-        game->start_game = [](const auto& o, auto& host, auto& e) { return original_program::start_game(o, !std::getenv("PC2_ORIGINAL"), host, e); };
+        game = new Game;                            // the game as it is; with PC2_ORIGINAL the original program and only its code
+        if (std::getenv("PC2_ORIGINAL")) game->start_game = [](const auto& o, auto& host, auto& e) { return original_program::start_game(o, false, host, e); };
         game->settings.art = Art::Enhanced;
         ASSERT_TRUE(game->start(std::getenv("PC2_GAME_DIR"), dir)) << game->error;
         ASSERT_TRUE(game->to_menu());

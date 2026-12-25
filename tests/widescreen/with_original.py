@@ -240,7 +240,7 @@ def first_difference(a, b):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--driver", required=True)
+    p.add_argument("--drivers", required=True, help="folder with widescreen_driver and original_driver")
     p.add_argument("--game", default=os.environ.get("PC2_GAME_DIR", ""))
     p.add_argument("--saves", default=os.environ.get("PC2_SAVE_DIR", ""))
     p.add_argument("--only", default="")
@@ -250,7 +250,7 @@ def main():
     if not os.path.isdir(options.game) or not os.path.isdir(options.saves):
         print("SKIPPED: no game or no saved games")
         return 77
-    options.driver, options.game = os.path.abspath(options.driver), os.path.abspath(options.game)
+    options.drivers, options.game = os.path.abspath(options.drivers), os.path.abspath(options.game)
     files = [""] * (not options.only or "menu" in options.only.split(",")) + [os.path.join(options.saves, f) for f in sorted(os.listdir(options.saves)) if f.endswith(".piz") and (not options.only or f[:-4] in options.only.split(","))]
     with ThreadPoolExecutor(options.jobs) as pool: results = list(pool.map(lambda f: compare(options, f), files))
     print(f"{sum(results)} of {len(results)} saved games equal")
