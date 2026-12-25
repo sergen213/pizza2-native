@@ -370,6 +370,133 @@ TEST_F(ViewPages, ChangesOfTheView) {
     });
 }
 
+// The window of a restaurant with everything that can happen in it.
+class RestaurantWindow : public ViewPages {
+protected:
+    static void open() {
+        sim::Game& g = sim::game();
+        g.view() = 4;
+        method(0x48cbb0);
+        g.shown_person() = nullptr;
+        g.shown_furniture() = nullptr;
+        sim::Company& own = *g.company(g.own_company());        // has only one; it gets those of a rival
+        for (int32_t i = 0; i < g.company(1)->restaurants().count; ++i) {
+            auto* const r = g.company(1)->restaurants().at<sim::Restaurant>(i);
+            r->number() = own.restaurants().add(r);
+            r->company() = own.number();
+        }
+        g.tabs() = guest::ptr<gui::Window>(guest::call(port::window_functions()[size_t(Window::BranchTabs)].builder, {words("")}));
+        if (!g.page()) method(0x484270);
+        const guest::addr w = guest::call(port::window_functions()[size_t(Window::BranchScreen)].builder, {words("")});
+        g.main_window() = guest::ptr<gui::Window>(w);
+        guest::call(0x48e800, {w});
+        method(0x488a10, 0);
+    }
+    static void only_records() {
+        on_guest([] {
+            replace(0x4894d0, record_arguments<4>, 16);     // the map and the mouse
+            replace(0x488de0, record_arguments<1>, 4);      // changes the map that is shown
+            replace(0x4a9320, record_arguments<2>, 0);
+            replace(0x4c2ed0, record_arguments<1>, 0);
+            replace(0x4c3000, record_arguments<1>, 0);
+        });
+    }
+};
+TEST_F(RestaurantWindow, Buttons) {
+    start(kSaves[0]);
+    only_records();
+    same("buttons", [] {
+        sim::Game& g = sim::game();
+        open();
+        sim::Company& own = *g.company(g.own_company());
+        gui::Window& w = *g.main_window();
+        const auto tell = [&](int32_t id, gui::Note note, uint32_t value) {
+            guest::call(w.handler, {to_guest(&w), uint32_t(id), uint32_t(note), value});
+            record(uint32_t(g.next_view()));
+            record(uint32_t(g.page_number(4)));
+            record(uint32_t(g.shown_restaurant()->number()));
+            record_state(g.page().get());
+        };
+        record(uint32_t(own.restaurants().count));
+        for (const int32_t page : {1, 8, 9, 2}) for (const uint8_t closed : {0, 1}) {
+            for (const int32_t id : {1013, 1014, 1036, 1018, 1019, 1020, 1021, 1022, 999}) {
+                g.shown_restaurant()->closed() = closed && page == 9;
+                sim::Building& b = *g.shown_restaurant()->building();
+                b.next_type() = b.type();
+                b.next_sprite() = b.sprite_from(sim::building_sprite::kRestaurant);
+                g.page_number(4) = page;
+                if (id == 1014 && page == 2) g.shown_person() = g.person(3);
+                if (id == 1013 && page == 2) g.shown_furniture() = g.shown_restaurant()->furniture().at<sim::Furniture>(0);
+                tell(id, gui::Note::Button, 0);
+                method(0x482890);
+            }
+        }
+        for (int32_t i = 0; i < own.restaurants().count; ++i) {
+            g.shown_restaurant() = own.restaurants().at<sim::Restaurant>(i);
+            guest::call(0x48f860, {guest::call(port::window_functions()[size_t(Window::BranchExpansion)].builder, {words("")})});
+        }
+    });
+}
+TEST_F(RestaurantWindow, Answers) {
+    start(kSaves[0]);
+    only_records();
+    for (const int32_t answer : {2, 9, 13, 54, 81, 102, 119, 120, 121, 124, 130, 137, 140, 143, 154, 155}) same(std::format("answer {}", answer), [answer] {
+        sim::Game& g = sim::game();
+        open();
+        gui::Window& w = *g.main_window();
+        for (const int32_t page : {1, 8, 2, 11}) for (const int32_t view : {4, 1}) {
+            g.view() = view;
+            g.page_number(4) = page;
+            g.dialog_value() = g.company(g.own_company())->restaurants().count - 1;
+            if (answer == 81) g.shown_person() = page == 2 ? g.person(3) : nullptr;
+            uint32_t value = 0;
+            if (answer == 102) value = to_guest(g.company(g.own_company())->recipes().at<sim::Recipe>(0));
+            if (answer >= 120 && answer <= 130) value = to_guest(g.shown_restaurant()->building().get());
+            guest::call(w.handler, {to_guest(&w), uint32_t(sim::answer(answer)), uint32_t(gui::Note::Answer), value});
+            for (const int32_t v : {g.next_view(), g.page_number(4), g.page_number(5), g.view()}) record(uint32_t(v));
+            record(to_guest(g.shown_building().get()));
+            record_state(g.page().get());
+        }
+        g.page_number(4) = 11;
+        g.view() = 4;
+        guest::call(w.end_function, {to_guest(&w)});
+        record(uint32_t(g.page_number(4)));
+    });
+}
+TEST_F(RestaurantWindow, Mouse) {
+    start(kSaves[0]);
+    only_records();
+    same("mouse", [] {
+        sim::Game& g = sim::game();
+        open();
+        gui::Window& w = *g.main_window();
+        const guest::addr mouse = guest::alloc(16);
+        const auto tell = [&](int32_t id, gui::Note note, uint32_t value) { guest::call(w.handler, {to_guest(&w), uint32_t(id), uint32_t(note), value}); };
+        std::set<int32_t> found;
+        for (int32_t tool = 0; tool < 3; ++tool) for (const int32_t state : {0, 11}) for (int32_t y = 20; y < 500; y += 24) for (int32_t x = 20; x < 780; x += 36) {
+            guest::ref<int32_t>(0x56adec) = tool;
+            g.page_state() = state;
+            guest::ref<int32_t>(mouse) = x;
+            guest::ref<int32_t>(mouse + 4) = y;
+            if (tool || state) {                                // the pages open only once for each kind of thing
+                g.shown_person() = nullptr;
+                const guest::addr hit = guest::thiscall(0x47de40, to_guest(g.shown_restaurant().get()), {uint32_t(x), uint32_t(y)});
+                if (guest::ref<uint8_t>(hit) != 3 || !found.insert(int32_t(guest::ref<uint32_t>(hit + 4)) * 8 + tool * 2 + (state == 11)).second) continue;
+            }
+            tell(42, gui::Note::GraphicLeftPress, mouse);
+            record(uint32_t(g.subject()));
+            record(to_guest(g.shown_person().get()));
+            record(to_guest(g.shown_furniture().get()));
+        }
+        record(uint32_t(found.size()));
+        g.placed_type() = 2;
+        tell(42, gui::Note::GraphicLeftPress, mouse);
+        for (const gui::Note n : {gui::Note::GraphicLeftPress, gui::Note::GraphicLeftRelease, gui::Note::GraphicMove, gui::Note::GraphicRightPress, gui::Note::GraphicRightRelease}) tell(45, n, mouse);
+        for (const gui::Note n : {gui::Note::WindowShow, gui::Note::WindowHide}) tell(-1, n, 0);
+        for (int32_t id = 7000; id < 7012; ++id) if (id < 7000 + g.messages().all().count) for (const gui::Note n : {gui::Note::Button, gui::Note::RightButtonUp, gui::Note::EndRightClick}) tell(id, n, 0);
+    });
+}
+
 // ---- parts and questions -------------------------------------------------------------------------------------------------
 TEST_F(ViewCompare, Parts) {
     start(kSaves[0]);

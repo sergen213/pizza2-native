@@ -38,6 +38,8 @@ void tutorial_to_front(Game&);
 void show_or_hide_tutorial(Game&, int32_t shown);
 
 // ---- pages (view_pages.cpp)
+enum View : int32_t { kTownView = 1, kHeadquartersView, kAdministrationView, kRestaurantView, kRecipeView, kStatisticsView, kOptionView };
+constexpr int32_t kSubjectPage = 10;                    // in the views of the town and of a restaurant: about what was clicked
 void close_page(Game&);
 void close_tabs(Game&);
 void close_all_windows(Game&, int32_t before_view);     // nothing when this is the current view
@@ -56,12 +58,19 @@ enum class Subject : int32_t {
     Applicant, Guest, Official, OwnCriminal, PublicBuilding, Guard, BuildingSite, RivalRestaurant, Stock, RivalEmployee, Vermin, RentedPoster, Restaurant,
     PoliceStation = 28, Employee, WarehouseDeliveries, WarehouseExpansion, Oven
 };
+void show_time(Game&, gui::Window*);                    // in the bar of a window; null: of the main window
 uint32_t open_subject(Game&, Subject);
 int32_t show_subject(Game&, Building*, Person*, Furniture*, bool again); // changes to the page about one of them. again: also when it is shown already
 void change_view(Game&, int32_t view, int32_t option);  // later, by the main loop
 void show_person(Game&, Person&);                       // where he is, with the page about him
 void show_own_restaurant(Game&);                        // the first one, unless one of them is shown already
 void stop_placing(Game&, bool tells_page);              // of furniture
+
+// ---- a restaurant (view_restaurant.cpp)
+void fill_restaurant_window(gui::Window&);
+void leave_restaurant_window();                         // when it ends
+void fill_extension_page(gui::Window&);
+void show_extension(gui::Window&);                      // hours and price on that page
 
 // ---- rows of little figures that stand for guests (view_people.cpp). field: the element that they lie on
 bool show_visits(gui::Window&, int32_t field, int32_t own_company, const int32_t (&visits)[8][8]);  // [group][company]; all return whether the field has a picture

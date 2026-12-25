@@ -23,7 +23,7 @@ namespace pc2::port {
 using namespace guest;
 namespace {
 using namespace sim;
-constexpr addr kGame = 0x57c670, kMenu = 0x57c5e0, kSound = 0x57ba0c, kArchives = 0x57c5d8, kTexts = 0x580ad0, kUnknownRole = 0x568310;
+constexpr addr kGame = 0x57c670, kMenu = 0x57c5e0, kSound = 0x57ba0c, kArchives = 0x57c5d8, kTexts = 0x580ad0, kUnknownRole = 0x568310, kRestaurantEnds = 0x48e670;
 addr at(const void* p) { return to_guest(p); }
 Game& self(const Call& c) { return ref<Game>(c.r.ecx); }
 
@@ -45,7 +45,7 @@ struct Ports final : WindowPorts {
         case Window::BranchAdvertising: call(0x497180, {to}); break;
         case Window::BranchDecorator: call(0x492440, {to}); break;
         case Window::BranchManager: call(0x492b20, {to}); break;
-        case Window::BranchExpansion: call(0x48f860, {to}); break;
+        case Window::BranchExpansion: fill_extension_page(window); break;
         case Window::UnderConstruction: call(0x4c03c0, {to}); break;
         case Window::HireStaff: call(0x4951f0, {to, 0}); break;
         case Window::TownInformation: call(0x4a6c20, {to}); break;
@@ -121,7 +121,7 @@ struct Ports final : WindowPorts {
         default: break;                                     // nothing to fill, as in the options of the pictures and of the game
         }
     }
-    void mark_tab(int32_t view, gui::Window* tabs) override { call(view == 1 ? 0x4cec60 : view == 2 ? 0x4cefe0 : 0x4cf380, {at(tabs)}); }
+    void mark_tab(int32_t view, gui::Window* tabs) override { call(view == kTownView ? 0x4cec60 : view == kHeadquartersView ? 0x4cefe0 : view == kRestaurantView ? 0x4cf690 : 0x4cf380, {at(tabs)}); }
     void fill_subject(Window w, gui::Window& window) override {
         if (w == Window::HireStaff) call(0x4951f0, {at(&window), 1});
         else fill(w, window);
@@ -130,6 +130,13 @@ struct Ports final : WindowPorts {
     int32_t furniture_button() override { return ref<int32_t>(0x568404); }
 
     int32_t& asked_letter() override { return ref<int32_t>(0x567da0); }
+    uint32_t restaurant_end_function() override { return kRestaurantEnds; }
+    void show_inside(Restaurant& r) override { thiscall(0x488de0, at(&game()), {at(&r)}); }
+    void visit(Building& b, bool v) override { call(0x4a9320, {at(&b), v}); }
+    void drag_map(gui::Window& w, int32_t id, gui::Note n, int32_t* mouse) override { thiscall(0x4894d0, at(&game()), {at(&w), uint32_t(id), uint32_t(n), at(mouse)}); }
+    FurnitureTool furniture_tool() override { return FurnitureTool(ref<int32_t>(0x56adec)); }
+    void move_furniture(Furniture& f) override { call(0x4c2ed0, {at(&f)}); }
+    void sell_furniture(Furniture& f) override { call(0x4c3000, {at(&f)}); }
     void go_to(Person& p, int32_t errand, Building* b) override { thiscall(0x507e20, at(&p), {uint32_t(errand), at(b)}); }
     void set_job(Person& p, Job j) override { thiscall(0x50e850, at(&p), {uint32_t(j)}); }
     void set_bubble(Person& p, int32_t b) override { thiscall(0x507550, at(&p), {uint32_t(b)}); }
@@ -179,6 +186,13 @@ const std::vector<Replacement>& functions() {
         method<open_recipe_page>(0x484c50, "open page of the recipes", {0x51, 0x56, 0x57, 0x8b, 0xf9}),
         method<open_statistics_page>(0x484de0, "open page of the statistics", {0x51, 0x56, 0x57, 0x8b, 0xf9}),
         method<open_options_page>(0x484f60, "open page of the options", {0x51, 0x56, 0x8b, 0xf1, 0x57}),
+        // A restaurant
+        plain<fill_restaurant_window>(0x48e800, "fill window of a restaurant", {0x56, 0x8b, 0x74, 0x24, 0x08}),
+        plain<leave_restaurant_window>(kRestaurantEnds, "end of the window of a restaurant", {0x8b, 0x0d, 0x0c, 0xba, 0x57}),
+        plain<fill_extension_page>(0x48f860, "fill page about extending", {0x56, 0x57, 0x8b, 0x7c, 0x24}),
+        plain<show_extension>(0x48f710, "show state of the extension", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
+        events<on_restaurant_event>(Window::BranchScreen, "events of a restaurant", {0x64, 0xa1, 0x00, 0x00, 0x00}),
+        method<show_time>(0x488a10, "show time", {0x83, 0xec, 0x40, 0x53, 0x8b}),
         // Parts
         plain<show_stars>(0x48e6d0, "show stars", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
         plain<show_logo>(0x4a66d0, "show logo", {0x8b, 0x4c, 0x24, 0x0c, 0x81}),

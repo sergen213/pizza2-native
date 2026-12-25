@@ -11,6 +11,8 @@ struct Furniture;
 struct Ingredient;
 struct Lock;
 struct Messages;
+struct NumberDisplay;
+struct Recipe;
 struct Map;
 struct Missions;
 struct Person;
@@ -34,6 +36,7 @@ struct Game : Object {
     Ptr<Rivals>& rivals() { return field<Ptr<Rivals>>(0x90); }                  // the computer players
     Ptr<Object>& clock_object() { return field<Ptr<Object>>(0x94); }
     Clock& clock() { return *reinterpret_cast<Clock*>(field<Ptr<std::byte>>(0x94).get() + 4); } // behind a vtable
+    Ptr<Recipe>& shown_recipe() { return field<Ptr<Recipe>>(0x98); }
     Ptr<Restaurant>& shown_restaurant() { return field<Ptr<Restaurant>>(0x9c); }
     Object& pizza_view() { return *field<Ptr<Object>>(0xa0); }
     Ptr<Ingredient>& ingredient(int32_t number) { return field<Ptr<Ingredient>>(0xa8 + size_t(number) * 4); }
@@ -86,6 +89,7 @@ struct Game : Object {
     int32_t& can_be_placed() { return field<int32_t>(0x358); }
     int32_t* plane_origins() { return &field<int32_t>(0x36c); }                 // by company, see PlaneOrigin
     int32_t& ring_half(int32_t ring) { return field<int32_t>(0x388 + size_t(ring) * 0x140); } // places on half a ring of a pizza
+    NumberDisplay& money_display() { return *field<Ptr<NumberDisplay>>(0x2d9c); }
     int32_t& person_was_chosen() { return field<int32_t>(0x2da8); }
     int32_t& small_map_number() { return field<int32_t>(0x2dac); }              // number of its window
     int32_t& question_state() { return field<int32_t>(0x2e14); }

@@ -20,9 +20,9 @@
 
 namespace pc2::sim {
 namespace {
-enum View : int32_t { kCity1 = 1, kCity2, kCity3, kRestaurant, kProgram = 9 };
-bool shows_city(int32_t view) { return view == kCity1 || view == kCity2 || view == kCity3; }
-constexpr int32_t kFirstPage = 1, kSubjectPage = 10;        // the second: about what was clicked
+constexpr int32_t kProgram = 9;                             // no game is shown any more
+bool shows_city(int32_t view) { return view == kTownView || view == kHeadquartersView || view == kAdministrationView; }
+constexpr int32_t kFirstPage = 1;
 
 struct Page { int32_t number; Window kind; };
 constexpr Page kRestaurantPages[] = {{1, Window::BranchInformation}, {2, Window::BranchStaff},       {3, Window::BranchFurnishing}, {4, Window::BranchMenu},     {5, Window::BranchBalance},
@@ -156,15 +156,15 @@ int32_t show_subject(Game& g, Building* building, Person* person, Furniture* fur
         g.last_page_number(of_view) = g.page_number(of_view);
         g.page_number(of_view) = kSubjectPage;
     };
-    if (view == kCity1) {
-        change_page(kCity1);
-        window_ports().mark_tab(kCity1, g.tabs().get());
-    } else if (view == kCity2 || view == kCity3) {          // to the first view, which has the pages for this
+    if (view == kTownView) {
+        change_page(kTownView);
+        window_ports().mark_tab(kTownView, g.tabs().get());
+    } else if (view == kHeadquartersView || view == kAdministrationView) {          // to the first view, which has the pages for this
         close_tabs(g);
-        change_page(kCity1);
+        change_page(kTownView);
         g.tabs() = window_ports().open(Window::TownTabs, tabs);
-        window_ports().mark_tab(kCity1, g.tabs().get());
-    } else if (view == kRestaurant) change_page(kRestaurant);
+        window_ports().mark_tab(kTownView, g.tabs().get());
+    } else if (view == kRestaurantView) change_page(kRestaurantView);
     if (furniture) {
         subject = subject_of(*furniture);
         choose(nullptr, nullptr, furniture);
@@ -174,11 +174,11 @@ int32_t show_subject(Game& g, Building* building, Person* person, Furniture* fur
     bar.lock(kSubjectTab, true);
     bar.show(kSubjectTab, true);
     g.subject() = int32_t(subject);
-    if (view == kRestaurant) menu.show(int32_t(open_restaurant_page(g)));
+    if (view == kRestaurantView) menu.show(int32_t(open_restaurant_page(g)));
     else if (shows_city(view)) {
-        g.view() = kCity1;
+        g.view() = kTownView;
         menu.show(int32_t(open_town_page(g, false)));
-        if (view != kCity1) menu.show(int32_t(tabs));
+        if (view != kTownView) menu.show(int32_t(tabs));
     }
     return 0;
 }
@@ -217,8 +217,8 @@ uint32_t open_town_page(Game& g, bool marks_tab) {
     constexpr int32_t kDeliveries = 7, kExpansion = 8;
     g.page_state() = 0;
     if (const int32_t page = g.page_number(g.view()); (page == kDeliveries || page == kExpansion) && !g.shown_building()) { // these are about a warehouse
-        g.last_page_number(kCity1) = g.page_number(kCity1); // of this view, whichever is shown
-        g.page_number(kCity1) = kFirstPage;
+        g.last_page_number(kTownView) = g.page_number(kTownView); // of this view, whichever is shown
+        g.page_number(kTownView) = kFirstPage;
     }
     if (Building* const b = g.shown_building().get()) {
         Sound& sound = window_ports().sound();
@@ -278,14 +278,14 @@ void show_person(Game& g, Person& p) {
         Building& at = *p.building();
         Restaurant* const r = restaurant_of(g, at.company(), at.premises());
         if (!r) return;
-        if (g.view() != kRestaurant) {
+        if (g.view() != kRestaurantView) {
             g.shown_restaurant() = r;
             window_ports().sound().choose_music();
-            change_view(g, kRestaurant, 1);
+            change_view(g, kRestaurantView, 1);
             return;
         }
     } else if (!shows_city(g.view())) {
-        change_view(g, kCity1, 1);
+        change_view(g, kTownView, 1);
         return;
     }
     show_subject(g, nullptr, &p, nullptr, true);
