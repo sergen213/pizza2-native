@@ -49,7 +49,7 @@ inline uint32_t same(const char* what, const std::function<uint32_t()>& calls) {
     const NoStep now;                               // before the other locks: a step may need them to come to its end
     const Comparison c = native.compare(calls, options);
     EXPECT_TRUE(c) << what << ": " << c;
-    const Comparison nothing = compare(calls, [] { return 0u; }, options);
+    const Comparison nothing = native.compare_with_nothing(calls, options);
     EXPECT_EQ(nothing.outcome, Comparison::Outcome::Different) << what << " has no effect: " << nothing;
     return c.original_result;
 }

@@ -28,6 +28,7 @@ struct Shared { // between this process and the copies
     Comparison::Outcome outcome;
     size_t different_bytes, shown, unset_fields;
     char crash[1024];
+    bool hung;                                              // the crash is the end that we made to a copy that hung
     struct { guest::addr at; uint32_t original, native; char where[64]; } list[kKept];
 };
 
@@ -98,12 +99,14 @@ pid_t start_copy(Shared& s, int which, const std::function<uint32_t()>& run) {
     s.state[which] = kFinished;
     for (;;) pause();
 }
-bool finished(const std::atomic<int>& state, pid_t pid, int timeout_ms) {
+bool finished(Shared& s, int which, pid_t pid, int timeout_ms) {
+    const std::atomic<int>& state = s.state[which];
     for (const auto end = clock::now() + ms(timeout_ms); clock::now() < end; usleep(200)) {
         if (state) return state == kFinished;
         if (waitpid(pid, nullptr, WNOHANG) == pid) return false;
     }
     if (!state) {                                           // hangs: the crash report says where
+        s.hung = true;
         kill(pid, SIGSEGV);
         for (int i = 0; i < 1000 && !state; ++i) usleep(500);
     }
@@ -163,8 +166,8 @@ void run_both(Shared& s, const std::function<uint32_t()>& first, const std::func
     std::memset(static_cast<void*>(&s), 0, sizeof s);
     s.unset_fields = unset_fields;
     const pid_t a = start_copy(s, 0, first), b = start_copy(s, 1, second);
-    s.outcome = !finished(s.state[0], a, timeout_ms) ? Comparison::Outcome::OriginalFailed :
-                !finished(s.state[1], b, timeout_ms) ? Comparison::Outcome::NativeFailed : Comparison::Outcome::Equal;
+    s.outcome = !finished(s, 0, a, timeout_ms) ? Comparison::Outcome::OriginalFailed :
+                !finished(s, 1, b, timeout_ms) ? Comparison::Outcome::NativeFailed : Comparison::Outcome::Equal;
     if (s.outcome == Comparison::Outcome::Equal) { // both have finished; now the results count
         std::vector<guest::addr> pages = present_pages(a), more = present_pages(b), all;
         std::ranges::set_union(pages, more, std::back_inserter(all));
@@ -208,6 +211,8 @@ void judge(Shared& s, const std::function<uint32_t()>& original, const std::func
     run_both(s, original, native, ignore, o.timeout_ms);
 }
 std::function<void()> g_work;
+constexpr size_t kJump = 5;
+std::map<guest::addr, std::array<uint8_t, kJump>> g_recorders;
 } // namespace
 
 std::ostream& operator<<(std::ostream& out, const Comparison& c) {
@@ -231,7 +236,7 @@ Comparison compare(const std::function<uint32_t()>& original, const std::functio
         if (judge_pid == 0) { judge(*s, original, native, now); _exit(0); }
         waitpid(judge_pid, nullptr, 0);
         c.outcome = s->outcome;
-        if (c.outcome == Comparison::Outcome::Equal || c.outcome == Comparison::Outcome::Different || *s->crash) break;
+        if (c.outcome == Comparison::Outcome::Equal || c.outcome == Comparison::Outcome::Different || (*s->crash && !s->hung)) break;
     }
     c.original_result = s->result[0]; c.native_result = s->result[1]; c.different_bytes = s->different_bytes; c.unset_fields = s->unset_fields;
     c.crash = s->crash;
@@ -273,7 +278,9 @@ void Compare::replace(guest::addr function, guest::Handler handler, uint32_t arg
     const uint32_t distance = guest::make_thunk("test", handler, arg_bytes) - (function + 5);
     guest::ref<uint8_t>(function) = 0xe9;
     std::memcpy(guest::ptr<uint8_t>(function + 1), &distance, 4);
+    std::memcpy(g_recorders[function].data(), guest::ptr(function), kJump);
 }
+void put_recorders_back() { for (const auto& [function, jump] : g_recorders) std::memcpy(guest::ptr(function), jump.data(), kJump); }
 } // namespace pc2::live
 
 int main(int argc, char** argv) {

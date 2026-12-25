@@ -20,6 +20,7 @@
 #include <string_view>
 #include <tuple>
 #include <type_traits>
+#include <vector>
 
 namespace pc2::guest {
 using addr = uint32_t;
@@ -132,6 +133,10 @@ addr hook(addr function, const char* name, Handler, uint32_t arg_bytes, uint32_t
 // relative call. Later hooks on the same function see the replacement as the original. False when it is already hooked.
 bool replace_function(addr function, const char* name, std::span<const uint8_t> expected, Handler, uint32_t arg_bytes);
 bool is_hooked(addr function);   // or replaced: its first 5 bytes are a jump, and were checked before
+struct CodeChange { addr at; std::vector<uint8_t> bytes; };
+// For comparisons: from now on the functions above add their changes to the list instead of making them, because other threads run that
+// code. nullptr: they make them again.
+void collect_code_changes(std::vector<CodeChange>* to);
 
 // Starts the main module's entry point (after the DLLs' DllMain) on a new guest thread and returns at once.
 bool start_main(const Module&, uint32_t stack_bytes, std::string& error);

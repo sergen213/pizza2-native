@@ -45,7 +45,7 @@ protected:
                 sim::set_sound_ports(g_ports);              // sounds are only written down
                 // Also behind the hooks that were taken away above.
                 for (const std::span<const port::Replacement> functions : {port::toolkit_functions(), port::view_functions()}) for (const port::Replacement& f : functions)
-                    if (guest::ref<uint8_t>(f.function) != 0xe9) guest::hook(f.function, f.name, f.handler, f.arg_bytes, 5);
+                    if (!Installed::is_replaced(f.function)) guest::hook(f.function, f.name, f.handler, f.arg_bytes, 5);
             });
         });
     }
