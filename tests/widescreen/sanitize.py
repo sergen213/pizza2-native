@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plays the game without fastfood2.exe in a sanitizer build and collects what the sanitizers report. Exit code 77 (skipped) without game data.
+"""Plays the game in a sanitizer build and collects what the sanitizers report. Exit code 77 (skipped) without game data.
 
     sanitize.py --driver build/linux-asan/tests/widescreen/widescreen_driver --out DIR [--only menu,pages,days,wide] [--saves DIR] [--file NAME,...]
                 [--minutes N] [--seeds N] [--jobs N]
@@ -12,9 +12,9 @@ import argparse, os, random, re, shutil, sys, time, traceback
 from concurrent.futures import ThreadPoolExecutor
 import live
 from game import Crashed, Game
-from without_program import Play
+from with_original import Play
 
-REPORT = re.compile(r"ERROR: AddressSanitizer|runtime error:|WARNING: ThreadSanitizer|guest process fault|ERROR: game heap|has no native version|Assertion '")
+REPORT = re.compile(r"ERROR: AddressSanitizer|runtime error:|WARNING: ThreadSanitizer|fault in the game|ERROR: game heap|has no native version|Assertion '")
 PLACE = re.compile(r"((?:src|tests)/[\w/]+\.(?:cpp|h|S):\d+)")
 
 def settings():
@@ -50,7 +50,7 @@ def load(g, file):
     g.until(loaded, 120, f"load {file}")
 
 def days(options, file, seed, width, log):
-    g = Game(options.driver, options.game, width, log=log, without_program=True)
+    g = Game(options.driver, options.game, width, log=log)
     check = live.Check(os.path.basename(log))
     try:
         g.menu()
@@ -67,7 +67,7 @@ def play(options, kind, file, seed):
     try:
         if kind in ("menu", "pages"):
             options.shots = os.path.join(options.out, "shots")
-            p = Play(options, file, True)
+            p = Play(options, file, os.path.basename(options.driver))
             log = p.g.logfile
             try: p.run(file)
             finally: p.g.close()
@@ -97,6 +97,7 @@ def main():
     settings()
     os.makedirs(options.out, exist_ok=True)
     options.driver, options.game = os.path.abspath(options.driver), os.path.abspath(options.game)
+    options.drivers = os.path.dirname(options.driver)
     names = options.file.split(",") if options.file else []
     files = [os.path.join(options.saves, f) for f in sorted(os.listdir(options.saves)) if f.endswith(".piz") and (not names or f[:-4] in names)]
     parts, new = options.only.split(","), [""] * (not names or "new" in names)

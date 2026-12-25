@@ -25,7 +25,7 @@ public:
         static StillPorts ports;                    // parts call the native maps
         sim::set_map_ports(ports);
         ports_ = &ports;
-        port::archive_in_program() = 0x587940;      // the same bytes, see compare_without_program; so pointers into it are the same, too
+        port::archive_in_program() = 0x587940;      // the same bytes, see compare_startup; so pointers into it are the same, too
         collected_ = &changes_;
         guest::collect_code_changes(&changes_);
         install();

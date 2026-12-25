@@ -158,7 +158,7 @@ struct MenuSystem {
 
     // Input
     void receive(const InputMessage&);                      // from the system's window (gui_screen.cpp)
-    void add_input(bool keeps_order, const InputMessage&);  // for run_once()
+    void add_input(const InputMessage&);        // for run_once()
     void process(const InputMessage&);
     void press_key(int32_t key);
     void turn_wheel(uint32_t first, uint32_t second);

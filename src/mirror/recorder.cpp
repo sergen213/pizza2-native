@@ -13,7 +13,7 @@
 namespace pc2::mirror {
 using guest::addr, guest::ref, guest::ptr;
 namespace {
-struct Site { addr at; const char* name; guest::Handler handler; uint32_t pops, length; uint8_t bytes[10]; addr original = 0; };
+struct Site { addr at; const char* name; guest::Handler handler; uint32_t pops; addr original = 0; };
 enum Id { kSprite, kGlyph, kPicture, kCopy, kClear, kFill, kSpriteFill, kRotate, kChecker, kSpriteDtor, kAniDtor, kPictureDtor, kCapture, kFilm,
           kLine, kCanvasFill, kDisc, kBullet, kSliderBake, kCursorDraw, kCursorErase, kDrawGame, kRecolour,
           kIsoView, kIsoGround, kIsoSprite, kIsoMode, kIsoCompose, kBake, kBakeBlock, kCount };
@@ -672,42 +672,40 @@ void h_bake_block(guest::Call& c) { // 0x4f4960 (x, y, mask picture, shades)
 }
 
 Site g_sites[kCount] = {
-    {0x53a780, "draw_sprite", h_sprite, 0x1c, 6, {0x55, 0x8b, 0xec, 0x83, 0xec, 0x28}},
-    {0x5358d0, "draw_glyph", h_glyph, 0x18, 6, {0x55, 0x8b, 0xec, 0x83, 0xec, 0x24}},
-    {0x5374e0, "draw_picture", h_picture, 0x1c, 6, {0x83, 0xec, 0x0c, 0x53, 0x8b, 0xd9}},
-    {0x539380, "copy_ctx", h_copy, 0x1c, 6, {0x55, 0x8b, 0xec, 0x83, 0xec, 0x24}},
-    {0x539550, "clear_ctx", h_clear, 0, 7, {0x8b, 0xd1, 0x53, 0x56, 0x8b, 0x72, 0x28}},
-    {0x5395a0, "fill_rect", h_fill, 0xc, 5, {0x8b, 0x44, 0x24, 0x0c, 0x53}},
-    {0x53d6c0, "fill_sprite", h_sprite_fill, 4, 7, {0x56, 0x8b, 0xf1, 0x57, 0x8a, 0x46, 0x39}},
-    {0x53d840, "rotate_sprite", h_rotate, 4, 6, {0x55, 0x8b, 0xec, 0x83, 0xec, 0x14}},
-    {0x53dd90, "checker_sprite", h_checker, 0, 6, {0x83, 0xec, 0x08, 0x55, 0x8b, 0xe9}},
-    {0x53cf40, "destroy_sprite", h_sprite_dtor, 0, 7, {0x6a, 0xff, 0x68, 0xc8, 0xad, 0x55, 0x00}},
-    {0x5335f0, "destroy_animation", h_ani_dtor, 0, 7, {0x6a, 0xff, 0x68, 0xa8, 0xac, 0x55, 0x00}},
-    {0x537350, "destroy_picture", h_picture_dtor, 0, 6, {0x56, 0x8b, 0xf1, 0x8b, 0x46, 0x18}},
-    {0x537390, "capture_ctx", h_capture, 0xc, 5, {0x51, 0x53, 0x55, 0x8b, 0xe9}},
-    {0x52bbc0, "film_frame", h_film, 8, 9, {0x56, 0x8b, 0xf1, 0x8b, 0x86, 0xb8, 0x00, 0x00, 0x00}},
-    {0x521790, "canvas_line", h_line, 0x14, 5, {0x83, 0xec, 0x08, 0x53, 0x55}},
-    {0x5219a0, "canvas_fill", h_canvas_fill, 0x14, 5, {0x83, 0xec, 0x08, 0x53, 0x55}},
-    {0x53e5a0, "disc", h_disc, 0, 7, {0x8b, 0x4c, 0x24, 0x10, 0x83, 0xec, 0x3c}},
-    {0x52d1c0, "bullet", h_bullet, 0x14, 7, {0x83, 0xec, 0x24, 0x8b, 0x44, 0x24, 0x38}},
-    {0x52a440, "bake_slider", h_slider_bake, 0, 6, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8}},
-    {0x51ebf0, "draw_cursor", h_cursor_draw, 0x10, 6, {0x64, 0xa1, 0x00, 0x00, 0x00, 0x00}},
-    {0x51eb50, "erase_cursor", h_cursor_erase, 8, 6, {0x83, 0xec, 0x08, 0x56, 0x8b, 0xf1}},
-    {0x526100, "draw_game", h_draw_game, 0, 7, {0x56, 0x8b, 0xf1, 0x57, 0x83, 0xcf, 0xff}},
-    {0x48ce70, "recolour", h_recolour, 0xc, 7, {0x83, 0xec, 0x08, 0x8b, 0x44, 0x24, 0x0c}},
-    {0x4ef9e0, "iso_view", h_iso_view, 0x10, 5, {0x83, 0xec, 0x50, 0x53, 0x55}},
-    {0x5376b0, "iso_ground", h_iso_ground, 0x18, 6, {0x55, 0x8b, 0xec, 0x83, 0xec, 0x18}},
-    {0x53b300, "iso_sprite", h_iso_sprite, 0x1c, 6, {0x55, 0x8b, 0xec, 0x83, 0xec, 0x30}},
-    {0x53b8f0, "iso_mode", h_iso_mode, 0x1c, 9, {0x55, 0x8b, 0xec, 0x81, 0xec, 0x24, 0x02, 0x00, 0x00}},
-    {0x4ea400, "iso_compose", h_iso_compose, 0, 5, {0xa1, 0x50, 0x0a, 0x58, 0x00}},
-    {0x4f4400, "bake_ground", h_bake, 8, 7, {0x6a, 0xff, 0x68, 0x6e, 0xa0, 0x55, 0x00}},
-    {0x4f4960, "bake_block", h_bake_block, 0x10, 5, {0x83, 0xec, 0x18, 0x53, 0x55}},
+    {0x53a780, "draw_sprite", h_sprite, 0x1c},
+    {0x5358d0, "draw_glyph", h_glyph, 0x18},
+    {0x5374e0, "draw_picture", h_picture, 0x1c},
+    {0x539380, "copy_ctx", h_copy, 0x1c},
+    {0x539550, "clear_ctx", h_clear, 0},
+    {0x5395a0, "fill_rect", h_fill, 0xc},
+    {0x53d6c0, "fill_sprite", h_sprite_fill, 4},
+    {0x53d840, "rotate_sprite", h_rotate, 4},
+    {0x53dd90, "checker_sprite", h_checker, 0},
+    {0x53cf40, "destroy_sprite", h_sprite_dtor, 0},
+    {0x5335f0, "destroy_animation", h_ani_dtor, 0},
+    {0x537350, "destroy_picture", h_picture_dtor, 0},
+    {0x537390, "capture_ctx", h_capture, 0xc},
+    {0x52bbc0, "film_frame", h_film, 8},
+    {0x521790, "canvas_line", h_line, 0x14},
+    {0x5219a0, "canvas_fill", h_canvas_fill, 0x14},
+    {0x53e5a0, "disc", h_disc, 0},
+    {0x52d1c0, "bullet", h_bullet, 0x14},
+    {0x52a440, "bake_slider", h_slider_bake, 0},
+    {0x51ebf0, "draw_cursor", h_cursor_draw, 0x10},
+    {0x51eb50, "erase_cursor", h_cursor_erase, 8},
+    {0x526100, "draw_game", h_draw_game, 0},
+    {0x48ce70, "recolour", h_recolour, 0xc},
+    {0x4ef9e0, "iso_view", h_iso_view, 0x10},
+    {0x5376b0, "iso_ground", h_iso_ground, 0x18},
+    {0x53b300, "iso_sprite", h_iso_sprite, 0x1c},
+    {0x53b8f0, "iso_mode", h_iso_mode, 0x1c},
+    {0x4ea400, "iso_compose", h_iso_compose, 0},
+    {0x4f4400, "bake_ground", h_bake, 8},
+    {0x4f4960, "bake_block", h_bake_block, 0x10},
 };
 } // namespace
 
 bool install(const Options& o, std::string& error) {
-    if (guest::has_program()) for (const Site& s : g_sites)
-        if (const uint32_t jump = guest::is_hooked(s.at) ? 5 : 0; std::memcmp(ptr(s.at + jump), s.bytes + jump, s.length - jump) != 0) { error = std::format("unexpected code at {:#x} ({})", s.at, s.name); return false; }
     if (!start_replay(o)) { error = "the replay thread did not start"; return false; }
     // Cycle counter rate, for the cost figures only.
     const auto t0 = std::chrono::steady_clock::now();
@@ -715,7 +713,7 @@ bool install(const Options& o, std::string& error) {
     while (std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(2)) {}
     g_ms_per_cycle = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / double(__rdtsc() - c0);
     for (Site& s : g_sites) {
-        s.original = guest::hook(s.at, s.name, s.handler, s.at == 0x53e5a0 ? 0 : s.pops, s.length);
+        s.original = guest::hook(s.at, s.name, s.handler, s.pops);
         if (!s.original) { error = std::format("cannot hook {:#x}", s.at); return false; }
     }
     g_art_dir = o.art_dir;

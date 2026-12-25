@@ -3,7 +3,7 @@
 `IMAGE` stands for the AppImage; with a build of your own use `pizza2-native`.
 
 ```sh
-IMAGE --self-test                        # game files, 32-bit code, Vulkan, OpenGL, sound, save directory
+IMAGE --self-test                        # game files, Vulkan, OpenGL, sound, save directory
 IMAGE --safe-mode                        # OpenGL, window, original look
 IMAGE --export-diagnostics report.txt    # report to attach to an issue; read it before you share it
 ```
@@ -12,7 +12,7 @@ IMAGE --export-diagnostics report.txt    # report to attach to an issue; read it
 |---|---|
 | "Cannot mount AppImage" | FUSE is missing or forbidden. Install `fuse3`, or start with `APPIMAGE_EXTRACT_AND_RUN=1 IMAGE` |
 | "version `GLIBC_…` not found" | The system is older than Ubuntu 24.04, or the image was built directly on a newer system |
-| "modify_ldt failed" | The kernel lacks `CONFIG_MODIFY_LDT_SYSCALL`, or a sandbox blocks the call. Flatpak needs `--allow=multiarch` |
+| "A part of the game's data is only in its program" | The imported game has no `fastfood2.exe`, and `program-content.bin` in the data directory is missing or damaged. Import the game again, or put the file back |
 | The installer is refused | It must be complete, with all `.bin` files beside it. Download it again and compare the size |
 | Files are damaged or missing | `IMAGE --verify-installation`, then `IMAGE --repair-installation SETUP.exe`. Saves are kept |
 | "not supported" | Only GOG 1.004 is supported; the executable is recognised by its hash |

@@ -302,7 +302,7 @@ void Compare::SetUp() {
     dir = fs::temp_directory_path() / ("pc2-port-" + std::to_string(getpid()));
     fs::create_directories(dir);
     game = new Game;
-    game->native_code = false;
+    game->start_game = [](const auto& o, auto& host, auto& e) { return original_program::start_game(o, false, host, e); };
     ASSERT_TRUE(game->start(std::getenv("PC2_GAME_DIR"), dir)) << game->error;
     ASSERT_TRUE(game->to_menu());
 }

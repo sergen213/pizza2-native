@@ -118,7 +118,6 @@ struct OriginalPorts final : Ports {
         return window;
     }
     int32_t& has_focus() override { return ref<int32_t>(kHasFocus); }
-    bool merges_only_moves() override { return game::merges_only_moves(); }
 
     Mouse& mouse() override { return ref<Mouse>(kMouse); }
     Point& window_click() override { return ref<Point>(kWindowClick); }
@@ -265,7 +264,7 @@ void cursor_position(MenuSystem& m, int32_t* x, int32_t* y) { *x = m.cursor ? m.
 void set_mouse(MenuSystem& m, int32_t x, int32_t y, int32_t drops_moves, int32_t tells) { m.set_mouse(x, y, drops_moves != 0, tells != 0); }
 void drop_input(MenuSystem& m, int32_t keys, int32_t mouse) { m.drop_input(keys != 0, mouse != 0); }
 void give_keyboard(MenuSystem& m, Window* w, int32_t id) { if (w) m.give_keyboard(*w, id); }
-void add_input(MenuSystem& m, int32_t keeps_order, int32_t message, uint32_t first, uint32_t second) { m.add_input(keeps_order != 0, {message, first, second}); }
+void add_input(MenuSystem& m, int32_t, int32_t message, uint32_t first, uint32_t second) { m.add_input({message, first, second}); }
 void process(MenuSystem& m, int32_t message, uint32_t first, uint32_t second) { m.process({message, first, second}); }
 uint32_t run_once(MenuSystem& m, int32_t measures) { return u(m.run_once(measures != 0)); }
 uint32_t tell_game(MenuSystem& m, Note note, uint32_t value) { return m.tell_game(note, value); }

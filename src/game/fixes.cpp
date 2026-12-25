@@ -13,5 +13,5 @@ void can_place(Call& c) {
     c.r.eax = thiscall(g_can_place, c.r.ecx, {c.args[0], c.args[1], c.args[2], c.args[3], c.args[4], c.args[5]});
 }
 } // namespace
-void install_fixes() { g_can_place = hook(0x489180, "can place", can_place, 24, 5); }
+void install_fixes() { g_can_place = hook(0x489180, "can place", can_place, 24); }
 } // namespace pc2::game

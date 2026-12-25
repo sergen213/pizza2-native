@@ -16,7 +16,7 @@ inline uint32_t bits(float v) { return std::bit_cast<uint32_t>(v); }
 // Memory on the original's stack, for results that original code writes through pointers. Only within a handler.
 class StackMemory {
 public:
-    explicit StackMemory(uint32_t bytes) : regs_(*reinterpret_cast<guest::Regs*>(guest::current()->host_rsp - 48)), saved_(regs_.esp) {
+    explicit StackMemory(uint32_t bytes) : regs_(*guest::current()->call), saved_(regs_.esp) {
         regs_.esp = (saved_ - 8 - bytes) & ~15u;
         end_ = regs_.esp + bytes;
         guest::heap_check::close(end_, saved_ - end_);

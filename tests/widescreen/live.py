@@ -357,7 +357,7 @@ def run(options, width, part, base):
     if shots: os.makedirs(shots, exist_ok=True)
     log = os.path.join(shots, f"{part}.log") if shots else None
     kind, _, index = part.partition("#")
-    g = Game(options.driver, options.game, width, log=log, without_program=options.without_program)
+    g = Game(options.driver, options.game, width, log=log)
     try:
         g.menu()
         if kind == "campaign": g.campaign()
@@ -389,7 +389,6 @@ def main():
     p.add_argument("--widths", default="960,1066,1400,2234")
     p.add_argument("--only", default="layout,pizza,cities,rooms,windows,campaign")
     p.add_argument("--shots", default="")
-    p.add_argument("--without-program", action="store_true", help="play without fastfood2.exe; the reference still has it")
     p.add_argument("--minutes", type=float, default=10)
     p.add_argument("--cities", type=int, default=1)
     p.add_argument("--jobs", type=int, default=min(12, os.cpu_count() or 1))

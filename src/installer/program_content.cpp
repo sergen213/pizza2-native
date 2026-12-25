@@ -80,13 +80,13 @@ ProgramContent from_file(const std::string& file) {
 } // namespace
 
 std::optional<ProgramContent> program_content(const Paths& paths, const std::filesystem::path& game_dir) {
-    const std::filesystem::path copy = paths.program_content();
-    const std::string saved = content_of(copy);
+    const std::filesystem::path kept = paths.program_content();
+    if (ProgramContent c = from_file(content_of(kept)); is_complete(c)) return c;
     const auto exe = resolve_nocase(game_dir, detail::kExeName);
-    ProgramContent c = exe ? from_program(*exe) : from_file(saved);
+    if (!exe) return std::nullopt;
+    ProgramContent c = from_program(*exe);
     if (!is_complete(c)) return std::nullopt;
-    if (!exe) return c;
-    if (const std::string file = to_file(c); file != saved && !write_file_atomic(copy, file)) log::warn(log::Cat::Installer, "cannot write {}", copy.string());
+    if (!write_file_atomic(kept, to_file(c))) log::warn(log::Cat::Installer, "cannot write {}", kept.string());
     std::error_code ignored;
     std::filesystem::remove(paths.data / "program-texts.ldf", ignored);     // earlier versions kept only the texts
     return c;

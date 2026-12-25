@@ -1,4 +1,4 @@
-// Redraw rate, input latency, lost clicks and game speed. Background and measurements: docs/timing-analysis.md and
+// Redraw rate, input latency and game speed. Background and measurements: docs/timing-analysis.md and
 // docs/input-analysis.md.
 #include "game/game.h"
 #include <algorithm>
@@ -9,8 +9,6 @@
 #include <memory>
 #include <mutex>
 #include <set>
-#include <thread>
-#include <utility>
 #include "core/log.h"
 #include "game/internal.h"
 #include "runtime/sync.h"
@@ -26,9 +24,6 @@ std::mutex g_clock_mutex;
 int64_t g_base = 0, g_since = real_ns();
 double g_speed = 1;
 
-// Import slots of the executable; the replacement sees every caller, including cached function pointers.
-constexpr addr kWaitForMultipleObjects = 0x55c088, kSleep = 0x55c08c, kWaitForSingleObject = 0x55c090, kDispatchMessageA = 0x55c1e0, kTimeGetTime = 0x55c294;
-addr g_sleep, g_dispatch;
 uint32_t g_input_event;
 bool g_plays_opening = true;
 constexpr addr kProgramEnds = 0x57c0d8, kWakesLoop = 0x57c5ac;         // events of the program
@@ -38,16 +33,6 @@ bool input_pending() {
     return menu && ref<uint32_t>(menu + 0x32b4) != ref<uint32_t>(menu + 0x32b8);
 }
 
-uint32_t timeGetTime() {
-    switch (caller_address()) { // return addresses
-    case 0x403c5b: case 0x403c92:                                                       // callback timers
-    case 0x4dd30f: case 0x4dd379: case 0x4dd38e:                                        // world clock; its autosave minute stays real
-    case 0x4f70c4: case 0x4f710d: case 0x4f713c:                                        // computer players
-    case 0x4d35c1: case 0x4f2717: case 0x507900: case 0x507a4d: case 0x507b0b: case 0x534191: case 0x534201: // sprite movement
-        return uint32_t(game_time_ns() / 1'000'000);
-    default: return win32::now_ms();
-    }
-}
 // ---- as fast as the computer can: for tests ----------------------------------------------------------------
 // Time stands still while a thread that lives by it works. When all of them wait, it jumps to the end of the shortest wait. So nobody
 // has less time for his work than in the real game, however fast it is.
@@ -97,13 +82,6 @@ uint32_t game_wait(std::span<const uint32_t> handles, uint32_t ms) {
         if (r != kWaitTimeout || !slice || has_exited()) return r;
     }
 }
-// Millisecond waits would round 12.5 ms up to 13 and cost computer players 5 % of their turns at 8x.
-void game_sleep(uint32_t ms) {
-    if (g_jumps) { game_wait({}, ms); return; }
-    const int64_t end = game_time_ns() + int64_t(ms) * 1'000'000;
-    for (int64_t left; (left = end - game_time_ns()) > 0 && !has_exited();)
-        std::this_thread::sleep_for(std::chrono::nanoseconds(std::min(int64_t(double(left) / speed()) + 1, int64_t(50'000'000))));
-}
 uint32_t wait_or_input(std::span<const uint32_t> handles, uint32_t ms) {
     if (input_pending()) return kWaitTimeout;
     std::array<uint32_t, 3> all;
@@ -111,30 +89,6 @@ uint32_t wait_or_input(std::span<const uint32_t> handles, uint32_t ms) {
     all[handles.size()] = g_input_event;
     const uint32_t r = wait_objects({all.data(), handles.size() + 1}, false, ms);
     return r == handles.size() ? kWaitTimeout : r;
-}
-uint32_t WaitForSingleObject(uint32_t h, uint32_t ms) {
-    switch (caller_address()) {
-    case 0x403cab: case 0x4dd3a3: return game_wait({&h, 1}, ms);
-    case 0x405381: main_menu_pass(); return wait_or_input({&h, 1}, ms);
-    default: return wait_objects({&h, 1}, false, ms);
-    }
-}
-uint32_t WaitForMultipleObjects(uint32_t n, const uint32_t* h, uint32_t all, uint32_t ms) {
-    if (caller_address() != 0x404e57 || n != 2) return wait_objects({h, n}, all, ms);
-    main_loop_pass();
-    return wait_or_input({h, n}, ms); // 0 = quit; every other result continues the loop
-}
-void Sleep(uint32_t ms) {
-    switch (caller_address()) {
-    case 0x4f7136: game_sleep(ms); return;
-    case 0x406e52: case 0x498869: case 0x49ee6b: case 0x526ca3: wait_or_input({}, ms); return; // modal dialogs, one event per pass
-    default: call(g_sleep, {g_jumps ? std::min(ms, 1u) : ms});     // somebody looks again and again whether another thread is ready
-    }
-}
-uint32_t DispatchMessageA(uint32_t message) {
-    const uint32_t r = call(g_dispatch, {message});
-    input_arrived();
-    return r;
 }
 
 // ---- city redraw ---------------------------------------------------------------------------------------------
@@ -156,7 +110,6 @@ void apply_period() {
     g_applied = want;
     // Decorations start with probability 59/10000 per redraw at the original 83 ms (cmp eax, 60 at 0x4ee306).
     g_decoration_chance = std::clamp(int(std::lround(59.0 * want / 83)), 1, 126);
-    if (has_program()) ref<uint8_t>(0x4ee308) = uint8_t(g_decoration_chance + 1);
 }
 void redraw(Call& c) {
     const int64_t from = real_ns();
@@ -175,8 +128,6 @@ void menu_callback(Call& c) {
     if (c.args[2] == 0xe && c.args[3] >= '1' && c.args[3] <= '4' && in_game()) set_speed(1 << (c.args[3] - '1'));
     c.r.eax = call(g_callback, {c.args[0], c.args[1], c.args[2], c.args[3]});
 }
-addr replace_import(addr slot, addr thunk) { return std::exchange(ref<addr>(slot), thunk); }
-template <size_t N> void patch_bytes(addr at, const uint8_t (&from)[N], const uint8_t (&to)[N]) { patch(at, from, to); }
 } // namespace
 
 int64_t game_time_ns() { std::lock_guard l(g_clock_mutex); return g_jumps ? g_base : g_base + int64_t(double(real_ns() - g_since) * g_speed); }
@@ -188,6 +139,7 @@ void let_time_jump(bool on) {
     g_since = now;
     g_jumps = on;
 }
+bool time_jumps() { return g_jumps; }
 void stop_game_time(int64_t ns) {
     std::construct_at(&g_clock_mutex);          // a thread that is not in this copy of the process may have held it
     g_base = ns;
@@ -229,18 +181,9 @@ RedrawStats redraw_stats(bool reset) {
 void install_timing(const Settings& s) {
     { std::lock_guard l(g_clock_mutex); g_base = int64_t(win32::now_ms()) * 1'000'000; g_since = real_ns(); g_speed = 1; }
     g_input_event = handles().add(new EventObject(false, false));
-    replace_import(kTimeGetTime, stdcall_thunk<timeGetTime>("timeGetTime"));
-    replace_import(kWaitForSingleObject, stdcall_thunk<WaitForSingleObject>("WaitForSingleObject"));
-    replace_import(kWaitForMultipleObjects, stdcall_thunk<WaitForMultipleObjects>("WaitForMultipleObjects"));
-    g_sleep = replace_import(kSleep, stdcall_thunk<Sleep>("Sleep"));
-    g_dispatch = replace_import(kDispatchMessageA, stdcall_thunk<DispatchMessageA>("DispatchMessageA"));
     install_input();
-    g_redraw = hook(0x485120, "redraw", redraw, 0, 10);
+    g_redraw = hook(0x485120, "redraw", redraw, 0);
     g_plays_opening = !s.skip_intro;
-    if (s.skip_intro) { // the two film calls in WinMain; the caller cleans the stack
-        patch_bytes(0x404196, {0xe8, 0x35, 0xa8, 0x0c, 0x00}, {0x90, 0x90, 0x90, 0x90, 0x90});
-        patch_bytes(0x4041b1, {0xe8, 0x1a, 0xa8, 0x0c, 0x00}, {0x90, 0x90, 0x90, 0x90, 0x90});
-    }
-    if (s.speed_keys) g_callback = hook(0x4058d0, "menu callback", menu_callback, 0, 7);
+    if (s.speed_keys) g_callback = hook(0x4058d0, "menu callback", menu_callback, 0);
 }
 } // namespace pc2::game

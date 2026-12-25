@@ -15,9 +15,12 @@ struct SessionOptions {
     int screen_width = 800, screen_height = 600;
     std::filesystem::path art_dir;                 // replacement art, used when settings.art is Enhanced
     std::function<void()> picture_ready;           // the high-resolution mirror has something new; any thread
-    bool native_code = true;                       // false: only the original's functions, to compare with
-    bool without_program = false;                  // fastfood2.exe is not loaded. What is not native yet ends the game with a message
 };
-// Starts the game, with the user's executable or without. One session per process.
+// Starts the game. One session per process.
 bool start_game(const SessionOptions&, win32::Host&, std::string& error);
+
+// Its parts. The tests start the original program with them (tests/original).
+constexpr uint32_t kStackBytes = 0x100000;
+bool open_system(const SessionOptions&, win32::Host&, std::string& error);              // files, window, sound
+bool connect_game(const SessionOptions&, bool native_code, std::string& error);         // to its data, and native functions to their numbers
 } // namespace pc2::app

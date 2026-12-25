@@ -23,7 +23,7 @@ Checked with Vulkan and OpenGL clients over Wayland and Xwayland on KWin 6.8.4, 
 
 ## Sanitizers
 
-Without `fastfood2.exe` everything is C++, so AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer see the whole game.
+Everything in the game is C++, so AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer see the whole game.
 
 ```
 export PC2_GAME_DIR=.../extracted PC2_SAVE_DIR=.../saves
@@ -50,7 +50,7 @@ It goes on after a report, and in the end names every kind of report once, with 
 - ThreadSanitizer knows the critical sections of the game as locks, so it also finds two that are taken in different order. The original shares many
   numbers between its threads without a lock. Races that can only show an old number, or half a picture, stay; `tests/widescreen/tsan.supp` names
   most of them with the reason. The runs still report others, so `linux-tsan-game` is not expected to pass: every report has to be judged. Races that could crash or lose something are repaired, with a comment where they were.
-- The runtime's tests with 32-bit code do not work under ThreadSanitizer.
+- The tests that run the original program (`tests/original`, `tests/port`) do not work under ThreadSanitizer.
 
 ## Renderer tests
 

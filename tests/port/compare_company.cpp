@@ -241,7 +241,7 @@ TEST_P(SaveTest, Actions) {
         }
         const auto list = guest::alloc(sizeof(sim::List));
         // sub esp, 64; call 0x4e2a20; add esp, 64; ret. Entering original code leaves an address right below its stack pointer.
-        const auto deeper = guest::alloc_pages(16, true);
+        const auto deeper = guest::alloc_code(16);
         uint8_t code[] = {0x83, 0xec, 0x40, 0xe8, 0, 0, 0, 0, 0x83, 0xc4, 0x40, 0xc3};
         const uint32_t distance = 0x4e2a20 - (deeper + 8);
         std::memcpy(code + 4, &distance, 4);

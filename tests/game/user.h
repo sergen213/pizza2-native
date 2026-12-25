@@ -76,8 +76,8 @@ class MainThread {
 public:
     static inline std::function<void()> each_pass;              // set it before install()
     static void install() {
-        draw_ = guest::hook(0x526100, "work for the main thread", on_draw, 0, 7);
-        input_ = guest::hook(0x525fd0, "count input", on_input, 12, 5);
+        draw_ = guest::hook(0x526100, "work for the main thread", on_draw, 0);
+        input_ = guest::hook(0x525fd0, "count input", on_input, 12);
     }
     static void run(const std::function<void()>& work) {
         std::unique_lock l(mutex_);

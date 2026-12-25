@@ -40,7 +40,6 @@ protected:
         for (const auto& e : fs::directory_iterator(original)) if (!program || e.path() != *program) fs::create_symlink(e.path(), dir / "game" / e.path().filename());
         ASSERT_FALSE(resolve_nocase(dir / "game", "fastfood2.exe"));
         game = new Game;
-        game->without_program = true;
         ASSERT_TRUE(game->start(dir / "game", dir)) << game->error;
         ASSERT_TRUE(game->new_game()) << guest::missing_function();
         game->pause(500);
@@ -220,7 +219,7 @@ TEST_F(WithoutProgram, HoursThatEndDuringLoadingDoNotCount) {
 TEST_F(WithoutProgram, NothingWhereSomethingIsExpected) {
     static std::atomic<int> state{0};
     game->host.on_picture = [] {
-        if (!guest::on_guest_thread() || state.exchange(1)) return;
+        if (!guest::current_thread_id() || state.exchange(1)) return;
         sim::Game& g = sim::game();
         {
             const sim::Locked figures(g.figures_lock());
@@ -260,7 +259,7 @@ TEST_F(WithoutProgram, AWindowThatClosesItselfWhileItIsClosedIsDeletedOnce) {
         if (sim::gui::Note(c.args[2]) == sim::gui::Note::WindowHide) sim::program().menu->close(guest::ptr<sim::gui::Window>(c.args[0]));
     }, 0);
     game->host.on_picture = [] {
-        if (!guest::on_guest_thread() || state.exchange(1)) return;
+        if (!guest::current_thread_id() || state.exchange(1)) return;
         sim::gui::MenuSystem& m = *sim::program().menu;
         before = m.count;
         const uint32_t number = m.open(sim::Rect{10, 10, 50, 50}, handler);

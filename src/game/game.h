@@ -1,6 +1,6 @@
 #pragma once
-// Changes to the original program, applied after the executable is mapped and before it starts. Each function owns its
-// addresses, verifies the original bytes (guest::patch does) and does nothing when its setting is off.
+// What this version does in another way than the original: hooks on native functions, set before the game starts. A function does nothing when its
+// setting is off.
 #include <atomic>
 #include <cstdint>
 #include <functional>

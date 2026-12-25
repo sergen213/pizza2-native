@@ -92,9 +92,11 @@ std::vector<FileEntry> files_of(const KnownRelease& r) {
 }
 const KnownRelease* known_by_content(const fs::path& game_dir) {
     const auto exe = resolve_nocase(game_dir, kExeName), language = resolve_nocase(game_dir, kLanguageFile);
-    if (!exe || !language) return nullptr;
-    const auto exe_hash = hash_file(*exe);
-    if (!exe_hash || exe_hash->digest != kSupportedExe) return nullptr;
+    if (!language) return nullptr;
+    if (exe) {
+        const auto hash = hash_file(*exe);
+        if (!hash || hash->digest != kSupportedExe) return nullptr;
+    }
     for (const auto& r : kReleases) {
         const auto files = files_of(r);
         const auto& want = *std::ranges::find(files, kLanguageFile, &FileEntry::path);

@@ -1,27 +1,21 @@
 #pragma once
-// Guest execution runtime.
+// The place where the game runs.
 //
-// The user's original 32-bit module is mapped at its preferred base inside this 64-bit process and executed
-// directly by the CPU through a 32-bit code segment. Guest pointers are plain addresses below 4 GiB, so host
-// code reads guest memory without translation. Every operating-system service the module imports is a "thunk"
-// that switches back to 64-bit code and calls a native C++ function.
+// Its objects have the layout of the original program: pointers of 4 bytes, variables at fixed addresses. So its memory lies below 4 GiB, and an
+// address is a plain number. Its functions are native. Those that others look up, call through an object or hook are known by a number as well: the
+// address that they had in the original program.
 //
-// Handlers run on the guest thread that made the call. They must not throw, and must not touch SDL video or
-// the Canvas (main thread only): post work through src/app/host.h instead.
-#include <atomic>
+// Handlers run on the thread of the game that made the call. They must not throw, and must not touch SDL video or the Canvas (main thread only).
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <filesystem>
 #include <initializer_list>
-#include <optional>
 #include <source_location>
 #include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
 #include <type_traits>
-#include <vector>
 
 namespace pc2::guest {
 using addr = uint32_t;
@@ -36,7 +30,7 @@ addr alloc(size_t bytes, bool zero = true);           // general heap, 16-byte a
 addr realloc(addr, size_t bytes, bool zero = true);
 void free(addr);
 size_t alloc_size(addr);
-addr alloc_pages(size_t bytes, bool executable = false, addr wanted = 0); // page granular, zeroed
+addr alloc_pages(size_t bytes);                       // page granular, zeroed
 void free_pages(addr, size_t bytes);
 addr strdup(std::string_view);                        // NUL-terminated copy on the guest heap
 
@@ -50,13 +44,13 @@ template <class T> struct Ptr {
 };
 static_assert(sizeof(Ptr<int>) == 4);
 
-// ---- calls out of the guest --------------------------------------------------------------------------
-// Register state at the moment of the call. eax/edx are the return value. args points at the first stack argument.
+// ---- functions ----------------------------------------------------------------------------------------
+// The registers of a call, as the original passes them: ecx is the object, eax/edx are the return value. args points at the first stack argument.
 struct Regs { uint32_t eax, ecx, edx, ebx, esi, edi, ebp, esp, eflags, eip; };
 struct Call { Regs& r; uint32_t* args; const char* name; };
 using Handler = void (*)(Call&);
 
-// Creates guest-callable code that runs the handler and then returns, popping arg_bytes (0 for cdecl).
+// A new number for a native function. arg_bytes are those that it takes off the stack itself (0 for cdecl).
 addr make_thunk(const char* name, Handler, uint32_t arg_bytes);
 
 namespace detail {
@@ -88,75 +82,40 @@ template <class R, class... A, R (*Fn)(A...)> struct Bind<Fn> {
 template <auto Fn> addr stdcall_thunk(const char* name) { return make_thunk(name, &detail::Bind<Fn>::run, detail::Bind<Fn>::bytes); }
 template <auto Fn> addr cdecl_thunk(const char* name) { return make_thunk(name, &detail::Bind<Fn>::run, 0); }
 
-// ---- imports ----------------------------------------------------------------------------------------
-// Modules register exports by DLL name (case-insensitive, without ".dll") before the image is loaded.
-void export_symbol(std::string_view dll, std::string_view name, addr thunk);
-void export_ordinal(std::string_view dll, uint32_t ordinal, addr thunk);
-addr find_export(std::string_view dll, std::string_view name); // 0 when unknown
-bool has_module(std::string_view dll);
+// Functions of the system and of libraries, by name.
+void export_symbol(std::string_view library, std::string_view name, addr thunk);
+addr find_export(std::string_view library, std::string_view name); // 0 when unknown
 
-// ---- calls into the guest ---------------------------------------------------------------------------
-// Only valid on a guest thread. Arguments are pushed right to left; works for stdcall and cdecl.
+// Puts a native function behind the number of an original one. False when there is one already. expected are the first bytes of the original,
+// for the tests that run it.
+bool replace_function(addr function, const char* name, std::span<const uint8_t> expected, Handler, uint32_t arg_bytes);
+// The handler runs instead of the function behind this number and gets the same registers and arguments. Returns what calls that function.
+// Hooking the same number again chains: the newest handler runs first.
+addr hook(addr function, const char* name, Handler, uint32_t arg_bytes);
+addr entry_of(addr function);                           // what runs when it is called; 0: nothing
+
+// Only valid on a thread of the game. A number without a function ends the program with a message that names it and its caller.
 uint32_t call(addr fn, std::initializer_list<uint32_t> args = {}, const std::source_location& from = std::source_location::current());
 uint32_t thiscall(addr fn, uint32_t ecx, std::initializer_list<uint32_t> args = {}, const std::source_location& from = std::source_location::current());
-
-// ---- without the original program -------------------------------------------------------------------
-// Instead of load_module(): nothing of the original is in memory, and no 32-bit code runs. Its functions keep their addresses as numbers.
-// replace_function() and hook() work as before, call() and thiscall() run the native function behind a number. A number without one ends the
-// program with a message that names it and its caller. The original's variables have their places, empty; everything else that is read or
-// written there is a fault. patch() does nothing: native code is asked in another way.
-bool begin_without_program(std::string& error);
-bool start_without_program(addr first_function, uint32_t stack_bytes, std::string& error); // instead of start_main()
-bool has_program();                                     // false after begin_without_program()
 constexpr uint32_t kMissingFunction = 5;                // exit code
 std::string missing_function();                         // the message; empty when none was missing
 
-// ---- COM --------------------------------------------------------------------------------------------
-// A guest object whose first word points at a shared vtable built from thunks. Host state hangs off `host`.
-struct ComObject { addr vtable; uint32_t refs; uint64_t host; };
-static_assert(sizeof(ComObject) == 16);
-addr make_vtable(std::span<const addr> methods);
-addr make_com_object(addr vtable, void* host);        // refs = 1
-template <class T> T* host_of(addr object) { return reinterpret_cast<T*>(ref<ComObject>(object).host); }
-
-// ---- threads ----------------------------------------------------------------------------------------
-struct Thread;                                          // one per guest thread
-uint32_t create_thread(addr entry, addr param, uint32_t stack_bytes, bool suspended, uint32_t* id); // returns a handle
-uint32_t current_thread_id();
-uint32_t last_error();
-void set_last_error(uint32_t);
-bool on_guest_thread();
-addr caller_address();                                  // return address of the host call being handled; 0 off guest threads
-[[noreturn]] void exit_thread(uint32_t code);
-
-// ---- image and hooks --------------------------------------------------------------------------------
-struct Module { std::string name; std::filesystem::path path; addr base = 0; uint32_t size = 0; addr entry = 0; };
-// Maps a PE32 file. The main module must land on its preferred base; DLLs are relocated when necessary.
-std::optional<Module> load_module(const std::filesystem::path&, bool is_dll, std::string& error);
-const Module* find_module(std::string_view name);
-addr module_export(const Module&, std::string_view name, uint32_t ordinal = 0);
-
-void patch(addr where, std::span<const uint8_t> expected, std::span<const uint8_t> bytes); // verifies, then writes code
-// Replaces a guest function. The handler sees the original entry state (ecx for thiscall; args[0] is the first stack
-// argument) and must know the callee's own stack cleanup. Returns an address that runs the unhooked original.
-// Hooking the same function again chains: the newest handler runs first. prologue_bytes: whole instructions covering at least 5 bytes, containing no relative jumps or calls.
-addr hook(addr function, const char* name, Handler, uint32_t arg_bytes, uint32_t prologue_bytes);
-// Replaces a guest function for good, after checking its first bytes (at least 5). Also works where the function begins with a
-// relative call. Later hooks on the same function see the replacement as the original. False when it is already hooked.
-bool replace_function(addr function, const char* name, std::span<const uint8_t> expected, Handler, uint32_t arg_bytes);
-addr entry_of(addr function);    // what runs when it is called: itself, or the last hook or replacement
-bool is_hooked(addr function);   // or replaced: its first 5 bytes are a jump, and were checked before
-struct CodeChange { addr at; std::vector<uint8_t> bytes; };
-// For comparisons: from now on the functions above add their changes to the list instead of making them, because other threads run that
-// code. nullptr: they make them again.
-void collect_code_changes(std::vector<CodeChange>* to);
-
-// Starts the main module's entry point (after the DLLs' DllMain) on a new guest thread and returns at once.
-bool start_main(const Module&, uint32_t stack_bytes, std::string& error);
-void request_exit(uint32_t code);                       // guest ExitProcess, or the host asking to stop
+// ---- start and end ----------------------------------------------------------------------------------
+// The original's variables get their places, empty; everything else that is read or written in the place of its program is a fault.
+bool begin(std::string& error);
+bool start(addr first_function, uint32_t stack_bytes, std::string& error);  // on a new thread; returns at once
+bool has_program();                                     // the original program is in memory: only in tests
+void request_exit(uint32_t code);                       // the game ends, or the host asks it to stop
 bool has_exited(uint32_t* code = nullptr);
 bool crashed();                                         // the exit was caused by a fault; details are in the log
 // Called once on the faulting thread after the report was logged.
 void set_crash_hook(void (*)(const char* report));
-std::string describe(addr code);                        // "fastfood2+0x1234" style location
+
+// ---- threads ----------------------------------------------------------------------------------------
+struct Thread;                                          // one per thread of the game
+uint32_t create_thread(addr entry, addr param, uint32_t stack_bytes, bool suspended, uint32_t* id); // returns a handle
+uint32_t current_thread_id();
+uint32_t last_error();
+void set_last_error(uint32_t);
+[[noreturn]] void exit_thread(uint32_t code);
 } // namespace pc2::guest

@@ -1,7 +1,7 @@
 // DirectDraw 1 as used by the game (docs/rendering-analysis.md, section 1): one flip chain of RGB565 system-memory
 // surfaces. Surfaces keep a fixed address, because the game draws through lpSurface after Unlock.
 #include "mirror/mirror.h"
-#include "win32/internal.h"
+#include "system.h"
 #include <algorithm>
 #include <array>
 

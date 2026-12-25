@@ -10,10 +10,11 @@ namespace pc2::sim::gui {
 static int32_t next(int32_t place) { return (place + 1) & (MenuSystem::kQueue - 1); }
 
 // ---- from the system ------------------------------------------------------------------------------------------------
-void MenuSystem::add_input(bool keeps_order, const InputMessage& m) {
+// Only moves of the mouse replace a waiting one. The original also did that with presses of buttons, and lost them.
+void MenuSystem::add_input(const InputMessage& m) {
     const bool is_move = m.message == InputMessage::kMouseMove;
     if (is_move && is_active && ports().has_focus() && cursor->is_shown) move_cursor({int32_t(m.second & 0xffff), int32_t(m.second >> 16)});
-    if ((ports().merges_only_moves() ? is_move : !keeps_order) && input_first != input_end)
+    if (is_move && input_first != input_end)
         for (int32_t i = next(input_first); i != input_end; i = next(i))
             if (input[i].message == m.message) {
                 input[i] = m;

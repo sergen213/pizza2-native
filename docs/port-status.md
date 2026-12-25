@@ -1,8 +1,7 @@
 # Port status
 
-**The game can be played without the original program** (`pizza2-native --without-program`, [how](architecture-decisions.md#the-game-without-fastfood2exe)):
-no code and no data of `fastfood2.exe` is in memory. This is not the normal way yet: started without the option, the original is still loaded and
-its functions are replaced by the native code in `src/sim` ([decision 0](architecture-decisions.md)).
+**The game runs without the original program** ([how](architecture-decisions.md#the-game-without-fastfood2exe)): `pizza2-native` contains nothing that could
+load or run it, and only needs a few pieces of data that the installer reads out of `fastfood2.exe` once ([decision 0](architecture-decisions.md)).
 
 | | Functions | Code |
 |---|---|---|
@@ -58,7 +57,5 @@ Not compared: the clock's message once per real minute, which starts automatic s
 
 ## What is left
 
-1. Make the start without `fastfood2.exe` the normal and only one; the program loader, the switch to 32-bit code and the unused parts of the Win32
-   layer leave the shipped program. The comparisons keep them.
-2. Direct calls where native code still names native functions by their old address.
-3. Play a long game by hand, on a real sound device.
+1. Direct calls where native code still names native functions by their old address.
+2. Play a long game by hand, on a real sound device.

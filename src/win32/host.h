@@ -1,5 +1,5 @@
 #pragma once
-// Boundary between the guest's Windows API (guest threads) and the application (main thread).
+// What the game needs from the system: files, a window, sound. Boundary between its threads and the application (main thread).
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -27,8 +27,8 @@ struct Options {
     std::string audio_device;
 };
 
-void install(const Options&, Host&);   // registers every export; call before loading the executable
-void shutdown();                       // stops audio and flushes the registry
+void install(const Options&, Host&);   // call it first
+void shutdown();                       // stops audio and writes the settings
 void set_volumes(int master, int music, int effects);
 void set_audio_paused(bool);
 
@@ -42,7 +42,6 @@ void post_text(std::string_view utf8);
 void post_control_char(uint32_t c);                          // Ctrl+letter, 1..26
 void post_focus(bool focused);
 void post_close();
-bool window_ready();
 bool key_down(uint32_t vk);
 
 // Text conversion between the game's code page 1252 and UTF-8.
