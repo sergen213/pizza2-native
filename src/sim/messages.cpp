@@ -14,6 +14,8 @@ constexpr const char* kPictures[][2] = {                                // read,
     {"BRIEFBUTTONS_FILIALE_00", "BRIEFBUTTONS_FILIALE_00"}, {"BRIEFBUTTONS_STADT_00", "BRIEFBUTTONS_STADT_00"},
     {"BRIEFBUTTONS_ANGRIFF_00", "BRIEFBUTTONS_ANGRIFF_00"}, {"BRIEFBUTTONS_WARNUNG_00", "BRIEFBUTTONS_WARNUNG_00"},
 };
+// It arrives after a second. Rounded only once: letters that are not shown have an accidental target, which may be large.
+float speed_to(int32_t target, float x) { return float(-(double(x) - target)); }
 int32_t number_of(const Building* b) {
     return game().city(game().current_city())->buildings().position_of(address_of(b));
 }
@@ -94,7 +96,7 @@ int32_t Messages::add(int32_t statement, MessageKind kind, int32_t value, int32_
     while ((element = free_element(x)) < 0) if (!remove_oldest()) return -1;
     add_element(m, element, kAppearsAt);
     m.target_x = x;
-    m.speed = -(m.x - float(x));
+    m.speed = speed_to(x, m.x);
     return id;
 }
 bool Messages::remove(int32_t number, bool even_if_it_stays) {
@@ -106,7 +108,7 @@ bool Messages::remove(int32_t number, bool even_if_it_stays) {
             auto* const other = all().at<Message>(i);
             if (!other || other->target_x <= m->target_x) continue;
             other->target_x -= distance();
-            other->speed = -(other->x - float(other->target_x));
+            other->speed = speed_to(other->target_x, other->x);
         }
     }
     all().remove_item(address_of(m));
