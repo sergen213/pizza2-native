@@ -41,6 +41,7 @@ struct Ports final : PeoplePorts {
     addr g() { return ref<addr>(game::kGame); }
 
     AnimationSet& bubbles() override { return ref<AnimationSet>(ref<addr>(ref<addr>(kIso) + 0x2c3b4)); }
+    void move_view(Map& m, Point corner) override { thiscall(0x48b8a0, g(), {at(&m), uint32_t(corner.x), uint32_t(corner.y)}); }
     void redraw(const Rect& r) override { thiscall(0x534e20, ref<addr>(kScreen), {at(&r)}); }
     bool is_reachable(Map& m, Node* from, Node* to) override {
         const Out<uint8_t, 0x310> way;
@@ -117,6 +118,10 @@ const Entry kPeople[] = {
     {0x508040, "restart animation", {0x8b, 0x81, 0xc8, 0x00, 0x00}, 0, [](Call& c) { self(c).restart_animation(); }},
     {0x5086e0, "redraw person", {0xa1, 0x70, 0xc6, 0x57, 0x00}, 0, [](Call& c) { self(c).redraw(); }},
     {0x509060, "start motion", {0x56, 0x57, 0x8b, 0x7c, 0x24}, 4, [](Call& c) { self(c).start_motion(int32_t(c.args[0])); }},
+    {0x508070, "show person on the screen", {0x83, 0xec, 0x08, 0x56, 0x8b}, 0, [](Call& c) { self(c).show_on_screen(); }},
+    {0x509220, "clear picture above the head", {0x8b, 0x81, 0xc8, 0x00, 0x00}, 0, [](Call& c) { self(c).clear_bubble_picture(); }},
+    {0x50dbd0, "is dead", {0x8b, 0x41, 0x38, 0x83, 0xf8}, 0, [](Call& c) { c.r.eax = self(c).is_dead(); }},
+    {0x50e4c0, "set gait", {0x8b, 0x81, 0xc8, 0x00, 0x00}, 4, [](Call& c) { self(c).set_gait(int32_t(c.args[0])); }},
     {0x5090e0, "stop motion", {0x56, 0x8b, 0xf1, 0x8b, 0x86}, 0, [](Call& c) { self(c).stop_motion(); }},
     {0x509130, "set speed", {0x8b, 0x81, 0xc8, 0x00, 0x00}, 8, [](Call& c) { self(c).set_speed(std::bit_cast<double>(uint64_t(c.args[1]) << 32 | c.args[0])); }},
     {0x509240, "show health", {0x56, 0x8b, 0xf1, 0x8b, 0x86}, 0, [](Call& c) { self(c).show_health(); }},

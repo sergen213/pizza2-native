@@ -178,6 +178,7 @@ struct Person : Object {
     void place_at(Point);                                       // on the map
     Point position();                                           // of the picture; add kFeet or the map's origin
     Point map_position();
+    void show_on_screen();                                      // moves the view to him
     Node* node() { return figure() ? figure()->node().get() : nullptr; }
     Cell* cell();                                               // on which he stands
     void redraw();                                              // the area he covered

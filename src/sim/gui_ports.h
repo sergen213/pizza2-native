@@ -54,6 +54,9 @@ public:
     virtual void fill(Context&, const Rect&, Colour) = 0;
     virtual void copy_area(Context& to, const Rect& place, Context& from, int32_t x, int32_t y) = 0; // right and bottom of place: its size
     virtual Pixel pixel(Context&, Colour) = 0;
+    virtual void draw_on_screen(Context&) = 0;              // from now on
+    virtual void show(Context&) = 0;                        // the picture on the screen is complete
+    virtual void show_part(Context&, const Rect&) = 0;      // of the picture on the screen
 
     virtual Sprite* load_sprite(const char* file, Context&, Archives&, bool& found) = 0; // an unusable sprite when it is not found
     virtual Sprite* new_sprite(int32_t width, int32_t height, uint32_t key, bool has_key = false, bool has_position = false) = 0;
@@ -118,10 +121,16 @@ public:
     virtual uint32_t list_vtable() = 0;
     virtual uint32_t element_vtable(int32_t kind) = 0;
     virtual uint32_t window_vtable() = 0;
+    virtual uint32_t menu_vtable() = 0;
+    virtual uint32_t tooltip_vtable() = 0;
     virtual Lock& lists_lock() = 0;
+    virtual void create_lock(Lock&, const char* name) = 0;  // null: without a name
+    virtual void destroy_lock(Lock&) = 0;
 
     virtual uint32_t milliseconds() = 0;
     virtual int64_t counter() = 0;                          // MenuSystem::counts_per_second
+    virtual int64_t counts_per_second() = 0;
+    virtual void nap() = 0;
     virtual void wait_for_input(uint32_t ms) = 0;           // or until there is some
     virtual bool is_ending() = 0;                           // the whole program
     virtual void end_program() = 0;
@@ -136,17 +145,17 @@ public:
     virtual void show_frame(struct PictureElement&) = 0;    // decodes a film's frame, shows it and goes to the next one
     virtual bool erase_cursor(struct Cursor&, Context&, Rect& place) = 0;                   // Cursor::erase()
     virtual void draw_cursor(struct Cursor&, Context&) = 0; // Cursor::draw()
+    virtual bool draw_cursor(struct Cursor&, Context&, Point mouse, Rect& changed) = 0;
     virtual void process(MenuSystem&, const struct InputMessage&) = 0;                      // MenuSystem::process()
     virtual void draw_if_changed(MenuSystem&) = 0;          // MenuSystem::draw_if_changed()
 
     // The screen
-    virtual void present(MenuSystem&) = 0;                  // calls MenuSystem::draw() and shows the result
-    virtual bool begin_picture(MenuSystem&) = 0;            // the menu system's context can be used
-    virtual void move_cursor_now(MenuSystem&, Point) = 0;   // without waiting for the next picture
-    virtual void change_mode(MenuSystem&) = 0;              // full screen or a window
+    virtual void present(MenuSystem&) = 0;                  // MenuSystem::present()
+    virtual bool begin_picture(MenuSystem&) = 0;            // MenuSystem::begin_picture()
+    virtual void receive_messages(MenuSystem*) = 0;         // of the system, from now on: MenuSystem::receive(). null: nobody
     virtual void put_mouse(MenuSystem&, Point) = 0;
     virtual Point to_window(MenuSystem&, Point screen) = 0;
-    virtual bool has_focus() = 0;
+    virtual int32_t& has_focus() = 0;                       // the user works with the game and not with another program
     virtual bool merges_only_moves() = 0;                   // of the mouse; the original lost presses of buttons
 
     // Memory that original code can read

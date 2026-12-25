@@ -115,6 +115,12 @@ void Person::set_bubble(Bubble b) {
 void Person::show_bubble_picture(int picture) {
     if (figure()) figure()->bubble() = int16_t(picture);
 }
+void Person::show_on_screen() {
+    if (!map() || !figure() || !figure()->animations()) return;
+    const Point p = position();
+    const Point corner = map()->corner_of_view({p.x + kFeet.x, p.y + kFeet.y});
+    people_ports().move_view(*map(), corner);
+}
 void Person::clear_bubble_picture() { show_bubble_picture(-1); }
 void Person::show_health() {
     if (figure() && !is_dead()) figure()->bubble() = bar(health());

@@ -9,6 +9,10 @@ void Cursor::create(MenuSystem& m) {
     x = kKeep;
     is_shown = is_drawn = is_checkered = 0;
 }
+void Cursor::destroy() {
+    is_shown = 0;
+    drawing().destroy(behind.get());
+}
 void Cursor::changed_here() {
     const Size s = sprite->picture();
     menu->changed_part({x, y, s.width + x, s.height + y});

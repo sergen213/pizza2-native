@@ -37,6 +37,7 @@ public:
 
     // Figures and maps
     virtual AnimationSet& bubbles() = 0;
+    virtual void move_view(Map&, Point corner) = 0;
     virtual void redraw(const Rect&) = 0;                           // on the screen
     virtual bool is_reachable(Map&, Node* from, Node* to) = 0;
 

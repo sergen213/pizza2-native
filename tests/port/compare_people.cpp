@@ -408,6 +408,13 @@ uint32_t ask_everybody(uint32_t seed) {
         if (p.is_guest() && !p.inside() && dice() % 8 == 0) thiscall(0x50e4e0, at);
         if (p.is_guest() && !p.inside() && dice() % 8 == 0) thiscall(0x50e520, at);
     });
+    each([&](Person& p, addr at) {
+        answers << thiscall(0x50dbd0, at);
+        constexpr uint32_t kGaits[] = {0, 8, 0x10};
+        if (dice() % 4 == 0) thiscall(0x50e4c0, at, {kGaits[dice() % 3]});
+        if (dice() % 4 == 0) thiscall(0x509220, at);
+        if (p.map() == sim::game().played_city().map() && dice() % 16 == 0) thiscall(0x508070, at); // the view moves to him
+    });
     return answers.value ^ host().random_state();
 }
 TEST_P(PeopleLive, EverybodyIsAsked) {

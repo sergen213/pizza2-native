@@ -29,6 +29,8 @@ void install_company();
 void install_company_ports();   // always, as install_host()
 void connect_toolkit();     // called by install_host()
 void install_toolkit();
+void install_screen();
+void install_start();
 void install_sound();
 void install_films();
 void install_screen_parts();

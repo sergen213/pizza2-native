@@ -26,7 +26,7 @@ constexpr addr kViewWidth = 0x571950, kViewHeight = 0x571954, kZoom = 0x580a50, 
 constexpr addr kPersonShadow = 0x580730, kInnerDots = 0x5806ec, kOuterDots = 0x58070c, kCityName = 0x57bb44;
 constexpr addr kSurfaceVtable = 0x55c818, kSpriteVtable = 0x55c82c, kImageVtable = 0x55c828, kPictureVtable = 0x55c814, kLibraryVtable = 0x55c5d0;
 // Original code
-constexpr addr kUnlock = 0x539220, kReleaseDisplay = 0x5387d0, kRecolour = 0x48ce70, kColourOf = 0x4e2250, kDrawRanges = 0x4899d0, kLeftCorner = 0x4eda60, kRightCorner = 0x4edaf0;
+constexpr addr kRecolour = 0x48ce70, kColourOf = 0x4e2250, kDrawRanges = 0x4899d0, kLeftCorner = 0x4eda60, kRightCorner = 0x4edaf0;
 constexpr addr kDecorationChance = 0x4ee308, kDrawRoomGround = 0x4efc73;  // inside of the function that draws a map: src/game changes them
 constexpr addr kOpen = 0x54dfe0, kClose = 0x54dee4, kWriteBlock = 0x54fb27, kWriteMode = 0x563114;
 constexpr addr kNew = 0x54e221, kLoadingWindow = 0x57c5f4, kWindows = 0x57c5e0, kSetProgressRange = 0x52fd00, kSetProgress = 0x52fd70, kHandleMessages = 0x525a10;
@@ -75,8 +75,6 @@ Seam g_draw(0x53a780), g_draw_in_view(0x53b300), g_draw_figure(0x53b8f0), g_draw
 struct Adapter final : sim::DrawingPorts {
     sim::Surface& display_surface() override { return ref<sim::Surface>(ref<addr>(kDisplay)); }
     sim::Size screen() override { return {ref<int32_t>(kScreenWidth), ref<int32_t>(kScreenHeight)}; }
-    void unlock_display(sim::Surface& s) override { thiscall(kUnlock, at(s)); }
-    void release_display(sim::Surface& s) override { thiscall(kReleaseDisplay, at(s)); }
     sim::Lock& sprite_lock() override { return ref<sim::Lock>(kSpriteLock); }
     int32_t& daylight() override { return ref<int32_t>(kDaylight); }
 
