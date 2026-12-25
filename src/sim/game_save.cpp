@@ -1,0 +1,360 @@
+#include <cstring>
+#include "sim/car.h"
+#include "sim/city.h"
+#include "sim/company.h"
+#include "sim/employee.h"
+#include "sim/game.h"
+#include "sim/game_ports.h"
+#include "sim/host.h"
+#include "sim/items.h"
+#include "sim/lock.h"
+#include "sim/map.h"
+#include "sim/map_ports.h"
+#include "sim/person.h"
+#include "sim/player.h"
+#include "sim/recipe.h"
+#include "sim/restaurant.h"
+#include "sim/rivals.h"
+#include "sim/sprite_library.h"
+
+// Saved games: docs/save-compatibility.md describes the files.
+namespace pc2::sim {
+namespace {
+constexpr int32_t kVersion = 46, kOldestVersion = 41, kEndMark = 0x2a;
+constexpr int32_t kMostStaff = 999'999, kMostPeople = 100'000;  // more means a damaged file
+
+// Where in the file the sections end.
+struct Directory { int32_t cities, maps, staff, players, cars, companies, people, file; };
+
+struct Header {                                                 // for the list of saved games
+    char title[64], company[64], player[64];
+    uint8_t companies, places[kCompanies], reserved;            // places: 0 nobody, 1 the user, 2 somebody else
+    int32_t hour, minute, quarter, year;
+    uint8_t saved_at[16];
+    uint32_t unknown, magic;
+};
+static_assert(sizeof(Header) == 0xf0);
+
+struct Part { uint32_t offset, bytes; };
+// Fields of the game in the order of the file: the pages of all views, what is shown, and settings of the user.
+constexpr Part kParts[] = {{0x298, 32}, {0x2b8, 32}, {0x2d8, 4}, {0x2dc, 4}, {0x2ec, 4}, {0x2f0, 4}, {0x2f4, 4}, {0x2e8, 4}, {0x2f8, 4}, {0x33c, 4}, {0x348, 4},
+                           {0x34c, 4}, {0x350, 4}, {0x344, 4}, {0x354, 4}, {0x340, 4}, {0x364, 4}, {0x368, 4}, {0x360, 4}, {0x358, 4}, {0x35c, 4}, {0x2d90, 4}};
+
+template <class T> T* allocate(uint32_t bytes = T::kBytes) { return static_cast<T*>(host().allocate(bytes)); }
+bool flies(AnimationSet& planes, int32_t plane) { return plane >= 0 && plane < planes.capacity() && planes.animations()[plane].running; }
+
+template <class T, class Write> void save_list(Writer& out, const List& l, Write write) {
+    const int32_t count = l.count;
+    out.put(count);
+    for (int32_t i = 0; i < count; ++i) {
+        int32_t id = 0;
+        T* const o = from_address<T>(l.find(i, &id));
+        out.put(id);
+        write(o);
+    }
+}
+template <class T> void delete_items(List& l) {
+    for (int32_t i = 0, n = l.count; i < n; ++i) if (T* const o = l.at<T>(i)) game_ports().destroy(o);
+    l.clear();
+}
+} // namespace
+
+void Game::save(Writer& out) {
+    GamePorts& ports = game_ports();
+    const int32_t begin = ports.position(out);
+    Directory directory{};
+    out.put(directory);
+    out.put(kVersion);
+    out.write(ports.settings(), GamePorts::kSettingsBytes);
+    for (const Part p : kParts) out.write(&field<uint8_t>(p.offset), p.bytes);
+    ports.save_pages(out);
+    ports.save_clock(out);
+    ports.save_news(out);
+    SpriteLibrary& library = map_ports().library();
+    library.write_names(out);
+    const int32_t count = library.maps().count;
+    out.put(count);
+    for (int32_t i = 0; i < count; ++i) {
+        Map* const m = library.maps().at<Map>(i);
+        out.put(library.maps().id_of(address_of(m)));
+        m->save(out);
+    }
+    directory.maps = ports.position(out);
+    save_list<Employee>(out, staff(), [&](Employee* e) { e->save(out); });
+    directory.staff = ports.position(out);
+    const int32_t towns = cities().count;
+    out.put(towns);
+    for (int32_t i = 0; i < towns; ++i) cities().at<City>(i)->save(out);
+    directory.cities = ports.position(out);
+    save_list<Person>(out, people(), [&](Person* p) { ports.save(*p, out); });
+    directory.people = ports.position(out);
+    save_list<Car>(out, cars(), [&](Car* c) { c->save(out); });
+    directory.cars = ports.position(out);
+    for (int32_t i = 0; i < kCompanies; ++i) {
+        out.put(int32_t(bool(player(i))));
+        if (player(i)) ports.save(*player(i), out);
+    }
+    directory.players = ports.position(out);
+    for (int32_t i = 0; i < kCompanies; ++i) {
+        out.put(int32_t(bool(company(i))));
+        if (company(i)) company(i)->save(out);
+    }
+    directory.companies = ports.position(out);
+    rivals()->save(out);
+    out.put(int32_t(bool(shown_restaurant())));
+    if (shown_restaurant()) {
+        out.put(shown_restaurant()->company());
+        out.put(shown_restaurant()->number());
+    }
+    save_planes(out);
+    out.put(kEndMark);
+    directory.file = ports.position(out);
+    ports.go_to(out, begin);
+    out.put(directory);
+    ports.go_to(out, directory.file);
+}
+
+bool Game::load(Reader& in, LoadStage& reached) {
+    GamePorts& ports = game_ports();
+    int32_t& clock_is_loaded = field<int32_t>(0x2e24);
+    clock_is_loaded = 0;
+    reached = LoadStage::Begin;
+    clear();
+    const auto directory = in.get<Directory>();
+    if (directory.file == 0) return false;                      // the save was never finished
+    const auto progress = [&] { ports.show_progress(directory.file > 0 ? ports.position(in) * 80 / directory.file + 20 : 20); };
+    // Objects after each other. id: how the others know it, or nullptr when they do not.
+    const auto load_each = [&](int32_t count, bool shows_progress, auto load_one) {
+        for (int32_t i = 0; i < count; ++i) {
+            load_one();
+            if (ports.has_failed(in)) return false;
+            if (shows_progress) progress();
+        }
+        return true;
+    };
+    in.read(&ports.save_version(), 4);
+    reached = LoadStage::Version;
+    if (ports.save_version() < kOldestVersion) return false;
+    reached = LoadStage::Data;
+    in.read(ports.settings(), GamePorts::kSettingsBytes);
+    for (const Part p : kParts) in.read(&field<uint8_t>(p.offset), p.bytes);
+    ports.load_pages(in);
+    clock_is_loaded = 1;
+    ports.load_clock(in);
+    ports.load_news(in);
+    SpriteLibrary& library = map_ports().library();
+    library.read_renumbering(in);
+    for (int32_t left = in.get<int32_t>(); left > 0; --left) {
+        const int32_t id = in.get<int32_t>();
+        Map* const m = allocate<Map>();
+        m->vtable() = host().vtable(Class::Map);
+        m->create(library, in);
+        id == -1 ? library.maps().add(m) : library.maps().add(address_of(m), id);
+        progress();
+    }
+
+    reached = LoadStage::Staff;
+    if (ports.position(in) != directory.maps) return false;
+    int32_t count = in.get<int32_t>();
+    if (count > kMostStaff || count < 0) return false;
+    if (!load_each(count, true, [&] {
+        const int32_t id = in.get<int32_t>();
+        Employee* const e = allocate<Employee>();
+        e->vtable() = host().vtable(Class::Employee);
+        e->load(in);
+        staff().add(address_of(e), id);
+    })) return false;
+
+    if (ports.position(in) != directory.staff) return false;
+    reached = LoadStage::Cities;
+    count = in.get<int32_t>();
+    if (!load_each(count, true, [&] { cities().add(ports.load_city(in)); })) return false;
+
+    if (ports.position(in) != directory.cities) return false;
+    reached = LoadStage::People;
+    count = in.get<int32_t>();
+    if (count > kMostPeople || count < 0) return false;
+    if (!load_each(count, true, [&] {
+        const int32_t id = in.get<int32_t>();
+        Person* const p = static_cast<Person*>(host().allocate(Person::kBytes));
+        p->create(in);
+        people().add(address_of(p), id);
+        p->id() = id;
+    })) return false;
+
+    if (ports.position(in) != directory.people) return false;
+    reached = LoadStage::Cars;
+    count = in.get<int32_t>();
+    if (count > kMostPeople || count < 0) return false;
+    if (!load_each(count, false, [&] {
+        const int32_t id = in.get<int32_t>();
+        Car* const c = allocate<Car>();
+        c->load(in);
+        cars().add(address_of(c), id);
+    })) return false;
+    progress();
+
+    if (ports.position(in) != directory.cars) return false;
+    reached = LoadStage::Players;
+    int32_t n = 0;
+    if (!load_each(kCompanies, true, [&] {
+        const bool there = in.get<int32_t>() != 0;
+        player(n++) = there ? ports.load_player(in) : nullptr;
+    })) return false;
+
+    if (ports.position(in) != directory.players) return false;
+    reached = LoadStage::Companies;
+    n = 0;
+    if (!load_each(kCompanies, true, [&] {
+        const bool there = in.get<int32_t>() == 1;
+        Company* const c = there ? allocate<Company>()->load(in) : nullptr;     // it is in the game only when it is complete
+        company(n++) = c;
+    })) return false;
+
+    reached = LoadStage::ComputerPlayers;
+    rivals()->load(in);
+    if (in.get<int32_t>() == 1) {
+        const int32_t owner = in.get<int32_t>(), number = in.get<int32_t>();
+        shown_restaurant() = company_or_none(owner)->restaurants().at<Restaurant>(number);
+    } else shown_restaurant() = nullptr;
+    load_planes(in);
+    const int32_t mark = in.get<int32_t>();
+    progress();
+    if (mark != kEndMark) {
+        reached = LoadStage::FileSize;
+        return false;
+    }
+
+    for (int32_t i = 0; i < kCompanies; ++i) {
+        Company* const c = company(i).get();
+        if (!c) continue;
+        for (Restaurant* r : items<Restaurant>(c->restaurants())) {
+            r->update_company_sign();
+            r->check_menu();
+            r->check_staff();
+            r->check_stock();
+            r->check_equipment();
+            r->staff_changed();
+        }
+        c->show_posters();
+    }
+    if (!player(0)->tasks()->is_over()) ports.show_tasks();
+    else ports.close_tasks();
+    rivals()->find_companies();
+    ports.load_sounds();
+    ports.show_labels();
+    ports.redraw_small_map();
+    ports.finish_visitors(played_city());
+    return true;
+}
+
+bool Game::save_to(const char* title, int32_t number) {
+    constexpr uint32_t kUnknown = 0x11, kMagic = 0x13738317;
+    GamePorts& ports = game_ports();
+    const bool was_running = !paused();
+    if (was_running) pause();
+    lock(false);
+    Header header{};
+    ports.show_waiting(true);
+    header.hour = clock().hour;
+    header.minute = clock().shown_step * 5;
+    header.quarter = clock().shown_quarter;
+    header.year = clock().year;
+    ports.write_now(title ? nullptr : header.title, header.saved_at);
+    if (title) std::strcpy(header.title, title);
+    header.unknown = kUnknown;
+    header.magic = kMagic;
+    for (int32_t i = 0; i < kCompanies; ++i) {
+        Company* const c = company_or_none(i);
+        if (!c) continue;
+        header.places[i] = is_own(c) ? 1 : 2;
+        ++header.companies;
+        if (!is_own(c)) continue;
+        std::strcpy(header.company, c->name());
+        std::strcpy(header.player, c->leader()->name());
+    }
+    bool saved = false;
+    if (Writer* const out = ports.create_save(!title, number)) {
+        out->put(header);
+        save(*out);
+        saved = ports.close(out);
+    }
+    ports.show_waiting(false);
+    unlock();
+    if (was_running) resume();
+    return saved;
+}
+
+void Game::clear() {
+    GamePorts& ports = game_ports();
+    {
+        const Locked l(figures_lock());
+        shown_map() = nullptr;
+        ports.destroy(background().get());
+        background() = nullptr;
+        stop_planes();
+    }
+    ports.clear_news();
+    field<int32_t>(0x98) = 0;
+    shown_restaurant() = nullptr;
+    field<int32_t>(0x360) = -1;
+    ports.close_tasks();
+    ports.shown_recipe() = nullptr;
+    for (int32_t i = 0; i < kCompanies; ++i) {
+        ports.destroy(player(i).get());
+        player(i) = nullptr;
+    }
+    delete_items<Person>(people());
+    for (int32_t i = 0; i < kCompanies; ++i) {
+        ports.destroy(company(i).get());
+        company(i) = nullptr;
+    }
+    delete_items<City>(cities());
+    delete_items<Car>(cars());
+    delete_items<Employee>(staff());
+    map_ports().library().maps().clear();                       // cities and restaurants have deleted them
+    if (!ports.clear_labels()) return;                          // the game is not paused then
+    paused() = 1;
+    ports.destroy(background().get());
+    background() = nullptr;
+}
+
+// Planes that tow advertising, at most one for every company.
+void Game::save_planes(Writer& out) {
+    SpriteLibrary& library = map_ports().library();
+    AnimationSet& planes = *library.planes();
+    for (int32_t i = 0; i < kCompanies; ++i) {
+        const int32_t plane = library.company_planes()[i];
+        out.put(int32_t(flies(planes, plane)));
+        if (!flies(planes, plane)) continue;
+        int32_t x = 0, y = 0;
+        planes.any_position(plane, x, y);
+        out.put(x);
+        out.put(y);
+        out.put(planes.named_sequence(plane));
+        out.put(plane_origins()[i]);
+    }
+}
+void Game::stop_planes() {
+    SpriteLibrary& library = map_ports().library();
+    for (int32_t i = 0; i < kCompanies; ++i) {
+        const int32_t plane = library.company_planes()[i];
+        if (!flies(*library.planes(), plane)) continue;
+        library.planes()->stop(plane);
+        plane_origins()[i] = -1;
+    }
+}
+void Game::load_planes(Reader& in) {
+    stop_planes();
+    SpriteLibrary& library = map_ports().library();
+    AnimationSet& planes = *library.planes();
+    for (int32_t i = 0; i < kCompanies; ++i) {
+        const int32_t plane = library.company_planes()[i];
+        if (in.get<int32_t>() != 1) continue;
+        const int32_t x = in.get<int32_t>(), y = in.get<int32_t>();
+        planes.set_position(plane, x, y);
+        planes.start(plane, in.get<int32_t>());
+        in.get(plane_origins()[i]);
+    }
+}
+} // namespace pc2::sim

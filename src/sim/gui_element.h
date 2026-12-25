@@ -51,7 +51,7 @@ enum class Note : int32_t {
     GraphicRightPress, GraphicRightRelease, Hotkey, Hover, HoverLeave, Key, LeftButtonDown, LeftButtonUp, LeftClick, MouseMove,
     MovieStopped, RightButtonDown, RightButtonUp, RightClick, Shutdown, Slider, SliderChanged, SliderStart, Static,
     StaticRightClick, Timer, WindowHide, WindowShow, WindowUpdate, LastNormalMessage, User,
-    Answer                                                  // between the game's own windows; the id says which
+    Answer                                                  // between the game's own windows; the id says which: see window_events.h
 };
 
 struct Format {

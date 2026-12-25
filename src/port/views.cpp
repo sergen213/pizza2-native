@@ -1,0 +1,130 @@
+// What the windows of the game do: dialogs, pages and their shared parts.
+#include "port/views.h"
+#include <vector>
+#include "port/guest_io.h"
+#include "port/port.h"
+#include "sim/archives.h"
+#include "sim/building.h"
+#include "sim/company.h"
+#include "sim/game.h"
+#include "sim/game_queries.h"
+#include "sim/game_windows.h"
+#include "sim/gui_menu.h"
+#include "sim/map.h"
+#include "sim/restaurant.h"
+#include "sim/sound.h"
+#include "sim/texts.h"
+#include "sim/window_ports.h"
+
+namespace pc2::port {
+using namespace guest;
+namespace {
+using namespace sim;
+constexpr addr kGame = 0x57c670, kMenu = 0x57c5e0, kSound = 0x57ba0c, kArchives = 0x57c5d8, kTexts = 0x580ad0;
+addr at(const void* p) { return to_guest(p); }
+addr game_at() { return ref<addr>(kGame); }
+
+struct Ports final : WindowPorts {
+    gui::MenuSystem& menu() override { return ref<gui::MenuSystem>(ref<addr>(kMenu)); }
+    Sound& sound() override { return ref<Sound>(ref<addr>(kSound)); }
+    Archives& archives() override { return ref<Archives>(ref<addr>(kArchives)); }
+    gui::Window* open(Window w, uint32_t& number) override { return ptr<gui::Window>(build_window(w, number)); }
+    void remove(Object* o) override { thiscall(ref<addr>(o->vtable()), at(o), {1}); }
+
+    void fill(Window w, gui::Window& window) override {
+        const addr to = at(&window);
+        switch (w) {
+        case Window::BranchInformation: call(0x491ea0, {to}); break;
+        case Window::BranchStaff: call(0x493110, {to, 0, 0}); break;
+        case Window::BranchFurnishing: call(0x490b00, {to}); break;
+        case Window::BranchMenu: call(0x4962e0, {to, 1}); break;
+        case Window::BranchBalance: call(0x48fad0, {to}); break;
+        case Window::BranchAdvertising: call(0x497180, {to}); break;
+        case Window::BranchDecorator: call(0x492440, {to}); break;
+        case Window::BranchManager: call(0x492b20, {to}); break;
+        case Window::BranchExpansion: call(0x48f860, {to}); break;
+        case Window::UnderConstruction: call(0x4c03c0, {to}); break;
+        case Window::HireStaff: call(0x4951f0, {to, 0}); break;
+        case Window::TownInformation: call(0x4a6c20, {to}); break;
+        case Window::TownCharacters: call(0x4a6990, {to}); break;
+        case Window::ConstructBuilding: call(0x4a5420, {to}); break;
+        case Window::RentBuilding: call(0x4a7180, {to, 1}); break;
+        case Window::TownAims: call(0x4a7c30, {to, 1}); break;
+        case Window::TownBalance: call(0x4a5bb0, {to}); break;
+        case Window::TownAdvertising: call(0x4a81f0, {to}); break;
+        case Window::WarehouseDeliveries: call(0x4c2000, {to}); break;
+        case Window::WarehouseExpansion: call(0x4c16e0, {to}); break;
+        default: break;                                     // no other page is opened this way
+        }
+    }
+    void mark_tab(int32_t view, gui::Window* tabs) override { call(view == 1 ? 0x4cec60 : view == 2 ? 0x4cefe0 : 0x4cf380, {at(tabs)}); }
+    uint32_t open_selected(int32_t what) override { return thiscall(0x483740, game_at(), {uint32_t(what)}); }
+    void show_person(Person& p) override { thiscall(0x483fd0, game_at(), {0, at(&p), 0, 1}); }
+    void take_away_placed_furniture(Map& m) override { thiscall(0x4f58e0, at(&m)); }
+    int32_t furniture_button() override { return ref<int32_t>(0x568404); }
+
+    int32_t colour_number(Company& c) override { return int32_t(thiscall(0x4e2250, at(&c))); }
+    int32_t headquarters_level(Company& c) override { return int32_t(thiscall(0x4e2280, at(&c))); }
+    int32_t& asked_letter() override { return ref<int32_t>(0x567da0); }
+    void leave_program() override { ref<int32_t>(0x57c5c0) = 1; }
+    void save_options() override { call(0x406cd0); }
+} g_ports;
+
+
+const std::vector<Replacement>& functions() {
+    static const std::vector<Replacement> all{
+        // Dialogs
+        method<close_dialog>(0x482890, "close dialog", {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
+        method<sim::dialog_owner>(0x482910, "owner of dialog", {0x8b, 0x81, 0x70, 0x02, 0x00}),
+        method<show_offer>(0x482930, "show offer of a mission", {0x81, 0xec, 0x04, 0x02, 0x00}),
+        method<show_message>(0x482b70, "show message", {0x51, 0x56, 0x8b, 0xf1, 0x8b}),
+        method<ask>(0x482c40, "ask", {0x51, 0x56, 0x8b, 0xf1, 0x8b}),
+        method<show_help>(0x482d70, "show help", {0xb8, 0x04, 0x20, 0x00, 0x00}),
+        method<show_tutorial>(0x482f40, "show tutorial", {0x81, 0xec, 0x04, 0x01, 0x00}),
+        method<close_tutorial>(0x4830e0, "close tutorial", {0x8b, 0x81, 0x6c, 0x02, 0x00}),
+        method<set_dialog_position>(0x483110, "set position of dialog", {0x8b, 0x44, 0x24, 0x04, 0x89}),
+        method<show_lines>(0x483150, "show lines of a list", {0x51, 0x56, 0x8b, 0xf1, 0xc7}),
+        method<choose_from_list>(0x483210, "choose from list", {0x51, 0x56, 0x8b, 0xf1, 0x8b}),
+        method<ask_for_text>(0x4833b0, "ask for text", {0x51, 0x56, 0x8b, 0xf1, 0x8b}),
+        method<show_towns>(0x483530, "show towns", {0x56, 0x57, 0x8b, 0xf9, 0x8b}),
+        method<choose_town>(0x4835c0, "choose town", {0x51, 0x56, 0x8b, 0xf1, 0x8b}),
+        method<open_letter>(0x48b9b0, "open letter", {0x8b, 0x44, 0x24, 0x04, 0x53}),
+        method<show_or_hide_tutorial>(0x48cae0, "show or hide tutorial", {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
+        // Pages
+        method<close_page>(0x482880, "close page", {0x8d, 0x81, 0x64, 0x02, 0x00}),
+        method<open_restaurant_page>(0x484270, "open page of restaurant", {0x51, 0x56, 0x57, 0x8b, 0xf9}),
+        method<open_town_page>(0x484650, "open page of town", {0x51, 0x56, 0x8b, 0xf1, 0x8b}),
+        method<change_view>(0x4850a0, "change view", {0x56, 0x57, 0x8b, 0x7c, 0x24}),
+        method<show_person>(0x48bef0, "show person", {0x56, 0x57, 0x8b, 0x7c, 0x24}),
+        method<show_own_restaurant>(0x48cbb0, "show own restaurant", {0x56, 0x8b, 0xf1, 0x57, 0x8b}),
+        method<stop_placing>(0x48cfa0, "stop placing furniture", {0x56, 0x8b, 0xf1, 0x57, 0x8b}),
+        // Parts
+        plain<show_stars>(0x48e6d0, "show stars", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
+        plain<show_logo>(0x4a66d0, "show logo", {0x8b, 0x4c, 0x24, 0x0c, 0x81}),
+        plain<show_mood>(0x4a80e0, "show mood", {0x81, 0xec, 0x00, 0x01, 0x00}),
+        // Questions about the game
+        method<find_furniture_type>(0x489750, "find type of furniture", {0x53, 0x55, 0x8b, 0xe9, 0x56}),
+        method<restaurant_of>(0x489820, "restaurant of a company", {0x8b, 0x44, 0x24, 0x04, 0x50}),
+        method<count_at_work>(0x48a090, "count people at work", {0x83, 0xec, 0x08, 0x8b, 0x51}),
+        method<count_on_the_way>(0x48a130, "count people on the way", {0x83, 0xec, 0x08, 0x53, 0x57}),
+        method<count_unemployed>(0x48a200, "count unemployed", {0x51, 0x53, 0x8b, 0xd9, 0x57}),
+        method<find_unemployed>(0x48a270, "find unemployed", {0x53, 0x55, 0x8b, 0xe9, 0x56}),
+        method<satisfaction>(0x48c7b0, "satisfaction with goods", {0x83, 0xec, 0x20, 0x8b, 0x44}),
+        method<may_be_attacked>(0x48e1a0, "may be attacked", {0x8b, 0x44, 0x24, 0x08, 0x56}),
+        {0x48e720, "restaurant before", {0xa1, 0x70, 0xc6, 0x57, 0x00}, [](Call& c) { c.r.eax = uint32_t(restaurant_before(game(), int32_t(c.args[0]), c.args[1] != 0)); }, 0, true},
+        {0x48e790, "restaurant after", {0xa1, 0x70, 0xc6, 0x57, 0x00}, [](Call& c) { c.r.eax = uint32_t(restaurant_after(game(), int32_t(c.args[0]), c.args[1] != 0)); }, 0, true},
+        // What happens in the windows
+        events<on_help_event>(Window::HelpTopic, "events of help", {0x8b, 0x44, 0x24, 0x0c, 0x83}),
+        events<on_message_event>(Window::Message, "events of a message", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+        events<on_sound_options_event>(Window::SoundOptions, "events of the sound options", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    };
+    return all;
+}
+} // namespace
+
+std::span<const Replacement> view_functions() { return functions(); }
+void connect_views() {
+    set_window_ports(g_ports);
+}
+void install_views() { install(functions()); }
+} // namespace pc2::port

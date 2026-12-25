@@ -82,6 +82,7 @@ protected:
             auto* const drawn = static_cast<std::atomic<uint32_t>*>(mmap(nullptr, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0)); // from the copies
             size_t ignored = 0, windows = 0, empty = 0;
             for (const port::WindowFunction& f : port::window_functions()) {
+                if (f.window == sim::Window::HeadquartersScreen) continue;  // needs a running game: compare_windows
                 if (only && int(f.window) != std::atoi(only)) continue;
                 const auto run = [&] {
                     Hash h;
@@ -93,11 +94,11 @@ protected:
                     return h.value();
                 };
                 CompareOptions o = options();
-                std::ranges::copy(unset_fields(run, {kPicture}), std::back_inserter(o.ignore));
+                o.unset = {kPicture};
                 const Comparison c = native.compare(run, o);
-                EXPECT_LE(o.ignore.size(), 110 + 40 * pictures(sim::layout_of(f.window))) << "too much is unset to prove anything, window " << int(f.window);
-                EXPECT_TRUE(c) << "window " << int(f.window) << ", " << o.ignore.size() << " ignored: " << c << first_difference();
-                ignored += o.ignore.size();
+                EXPECT_LE(c.unset_fields, 100 + 40 * pictures(sim::layout_of(f.window))) << "too much is unset to prove anything, window " << int(f.window);
+                EXPECT_TRUE(c) << "window " << int(f.window) << ", " << c.unset_fields << " ignored: " << c << first_difference();
+                ignored += c.unset_fields;
                 ++windows;
                 empty += *drawn < 100;
             }

@@ -247,6 +247,7 @@ Sprite* new_sprite(Surface& display, Archives& archives, const char* file) {
     s->vtable() = host().vtable(Class::Sprite);
     if (s->create(display, archives, file, false, false) == Sprite::Error::None) return s;
     s->destroy();
+    s->vtable() = host().vtable(Class::SpriteBase);     // what the original leaves behind, too
     host().release(s);
     return nullptr;
 }

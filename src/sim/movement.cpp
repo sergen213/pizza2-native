@@ -37,7 +37,7 @@ void move_people(Game& g, int32_t phase) {
     }
     if (!outside_too) return;
     if (!g_ports->is_free_game())
-        if (Player::Tasks& t = *g.player(0)->tasks(); !t.tutorial_is_over()) g_ports->tell_tutorial(t.tutorial_step());
+        if (Player::Tasks& t = *g.player(0)->tasks(); !t.is_over()) g_ports->tell_tutorial(t.tutorial_step());
     if (!g.dialog() && g.page()) g.page()->notify(kPeopleMoved, gui::Note::Answer);
 }
 void move_cars(Game& g) {

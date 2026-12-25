@@ -1,5 +1,5 @@
 // Symbols on the small map, clicks into a city, steps of people and cars, tabs, the worth of furniture and corners of the view, on saved games.
-#include "installed.h"
+#include "installed_parts.h"
 #include <algorithm>
 #include <set>
 #include "port/city_screen.h"
@@ -23,19 +23,6 @@ sim::City& city() { return sim::game().played_city(); }
 addr game_at() { return to_guest(&sim::game()); }
 uint32_t arg(int32_t v) { return uint32_t(v); }
 
-// Nobody is in the middle of a step while this exists, and nobody begins one. See compare_city_life.cpp.
-struct NoStep {
-    sim::Lock& lock = sim::game().rivals_lock();
-    NoStep() {
-        for (;; Game::pause(1)) {
-            lock.enter();
-            if (!ref<int32_t>(game_at() + 0x24c) && !ref<int32_t>(game_at() + 0x250)) break;
-            lock.leave();
-        }
-    }
-    ~NoStep() { lock.leave(); }
-    NoStep(const NoStep&) = delete;
-};
 constexpr addr kCorners[] = {0x4eda60, 0x4edaf0};
 void install() {
     port::set_system_ports();
@@ -102,9 +89,10 @@ TEST_P(CityScreen, SymbolsOnTheSmallMap) {
         std::set<uint32_t> counts;
         for (const bool all_types : {false, true}) for (const bool removes : {false, true}) {
             CompareOptions o;
-            o.ignore = unset_fields(run(all_types, removes), {{0x531850, 0x10, 6}});
-            EXPECT_LE(o.ignore.size(), 300u);
-            counts.insert(same(std::string(all_types ? "all types" : "as they are") + (removes ? ", removed" : ""), run(all_types, removes), o).original_result);
+            o.unset = {{0x531850, 0x10, 6}};
+            const Comparison c = same(std::string(all_types ? "all types" : "as they are") + (removes ? ", removed" : ""), run(all_types, removes), o);
+            EXPECT_LE(c.unset_fields, 300u);
+            counts.insert(c.original_result);
         }
         EXPECT_GT(counts.size(), 2u);
         // The map is closed.
@@ -169,7 +157,7 @@ TEST_P(CityScreen, Steps) {
                 sim::game().dialog() = nullptr;
                 if (run % 4 == 0) sim::game().page() = nullptr;
                 auto& tasks = *sim::game().player(0)->tasks();
-                if (run % 2) tasks.tutorial_is_over() = 0;
+                if (run % 2) tasks.is_over() = 0;
                 for (int32_t i = 0; i < 25; ++i) {
                     thiscall(0x40b900, game_at(), {arg(i % 5)});
                     if (i % 5 == 0) thiscall(0x40bab0, game_at());
@@ -180,59 +168,6 @@ TEST_P(CityScreen, Steps) {
             };
             same("run " + std::to_string(run), steps);
         }
-    });
-}
-
-// The rows of tabs. What the pages do is recorded.
-namespace {
-uint32_t* g_calls;                                      // count, then the calls
-void record(uint32_t v) { if (*g_calls < 60) g_calls[++*g_calls] = v; }
-template <addr Function> void recorder(guest::Call& c) {
-    record(Function);
-    record(Function == 0x4cfc80 || Function == 0x4d0040 || Function == 0x4d01c0 ? c.args[0] : c.r.ecx);
-    if (Function == 0x482f40) record(uint8_t(c.args[0]));
-    c.r.eax = Function == 0x484c50 || Function == 0x484de0 || Function == 0x484f60 ? 0x7000'0000 + Function : 0;    // no window has this number
-}
-} // namespace
-TEST_P(CityScreen, Tabs) {
-    g_calls = ptr<uint32_t>(guest::alloc(256));
-    replace(0x482880, recorder<0x482880>, 0);
-    replace(0x4cfc80, recorder<0x4cfc80>, 0);
-    replace(0x4d0040, recorder<0x4d0040>, 0);
-    replace(0x4d01c0, recorder<0x4d01c0>, 0);
-    replace(0x484c50, recorder<0x484c50>, 0);
-    replace(0x484de0, recorder<0x484de0>, 0);
-    replace(0x484f60, recorder<0x484f60>, 0);
-    replace(0x482f10, recorder<0x482f10>, 0);
-    replace(0x482f40, recorder<0x482f40>, 4);
-    on_guest([] {
-        const NoStep now;
-        std::set<uint32_t> results;
-        for (const addr handler : {0x4d14d0u, 0x4d1830u, 0x4d19d0u}) for (int32_t variant = 0; variant < 4; ++variant) {
-            const Comparison c = same("handler " + std::to_string(handler) + ", variant " + std::to_string(variant), [=] {
-                auto& g = sim::game();
-                auto& tasks = *g.player(0)->tasks();
-                tasks.tutorial_is_over() = variant == 1;
-                tasks.tutorial_step() = 5 - (variant == 2);
-                ref<uint8_t>(0x57c5e4) = uint8_t(variant % 2);
-                g.tabs() = g.main_window();
-                Hash h;
-                for (int32_t view = 1; view < 7; ++view) for (uint32_t note = 0; note < 36; ++note) for (int32_t id = 998; id < 1032; ++id) {
-                    if (note != 1 && id > 1000) break;
-                    g.view() = view;
-                    g.page_number(view) = view * 10;
-                    *g_calls = 0;
-                    call(handler, {to_guest(g.tabs().get()), arg(id), note, 0});
-                    h.add_bytes(g_calls, (1 + *g_calls) * 4);
-                    h.add_bytes(&g.page_number(0), 0x40);
-                    h.add(uint32_t(ref<uint8_t>(0x57c5e5)));
-                    if (id == 1022 && handler == 0x4d14d0 && variant == 0) tasks.tutorial_step() = 5;
-                }
-                return h.value();
-            });
-            results.insert(c.original_result);
-        }
-        EXPECT_GE(results.size(), 5u);
     });
 }
 

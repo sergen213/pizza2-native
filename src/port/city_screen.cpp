@@ -12,7 +12,7 @@
 namespace pc2::port {
 using namespace guest;
 namespace {
-constexpr addr kMenu = 0x57c5e0, kSettings = 0x57bb20, kSound = 0x57ba0c, kTalks = 0x57c5c0, kClickTarget = 0x57dfb0, kPointerIsIngredient = 0x57c5e4, kPointerIsOverTabs = 0x57c5e5;
+constexpr addr kSettings = 0x57bb20, kSound = 0x57ba0c, kTalks = 0x57c5c0, kClickTarget = 0x57dfb0, kPointerIsIngredient = 0x57c5e4, kPointerIsOverTabs = 0x57c5e5;
 template <class T> uint32_t at(T& object) { return to_guest(&object); }
 addr game_at() { return at(sim::game()); }
 
@@ -27,12 +27,9 @@ struct Movement final : sim::MovementPorts {
 } g_movement;
 
 struct Tabs final : sim::TabPorts {
-    sim::gui::MenuSystem& menu() override { return ref<sim::gui::MenuSystem>(ref<addr>(kMenu)); }
-    void close_page() override { thiscall(0x482880, game_at()); }
     void mark_tab(Row r, sim::gui::Window& tabs) override { call(by_row(r, 0x4cfc80, 0x4d0040, 0x4d01c0), {at(tabs)}); }
     uint32_t open_page(Row r) override { return thiscall(by_row(r, 0x484c50, 0x484de0, 0x484f60), game_at()); }
     void show_tutorial() override { thiscall(0x482f10, game_at()); }
-    void next_tutorial_text() override { thiscall(0x482f40, game_at(), {0}); }
     bool pointer_is_ingredient() override { return ref<uint8_t>(kPointerIsIngredient); }
     uint8_t& pointer_is_over_tabs() override { return ref<uint8_t>(kPointerIsOverTabs); }
 private:

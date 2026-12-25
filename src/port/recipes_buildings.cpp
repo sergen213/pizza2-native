@@ -4,7 +4,6 @@
 #include "sim/city.h"
 #include "sim/company.h"
 #include "sim/game.h"
-#include "sim/gui_menu.h"
 #include "sim/host.h"
 #include "sim/restaurant.h"
 #include "sim/warehouse.h"
@@ -13,32 +12,19 @@ namespace pc2::port {
 using namespace guest;
 namespace {
 constexpr uint32_t kWarehouseView = 0x264;      // window, in the game
-constexpr uint32_t kAdvertisingBytes = 0x20, kAll = uint32_t(-1);
+constexpr uint32_t kAll = uint32_t(-1);
 template <class T> uint32_t at(T& object) { return to_guest(&object); }
 template <class T> uint32_t at(T* object) { return to_guest(object); }
 addr game_at() { return at(sim::game()); }
 
 struct BuildingAdapter final : sim::BuildingPorts {
-    sim::Advertising* new_advertising(int32_t kind) override { return ptr<sim::Advertising>(thiscall(0x4e4340, at(sim::host().allocate(kAdvertisingBytes)), {uint32_t(kind)})); }
-    sim::Advertising* load_advertising(sim::Reader& r) override {
-        return ptr<sim::Advertising>(thiscall(0x4e4370, at(sim::host().allocate(kAdvertisingBytes)), {static_cast<FileReader&>(r).stream()}));
-    }
-    void save_advertising(sim::Advertising& a, sim::Writer& w) override { thiscall(0x4e43f0, at(a), {static_cast<FileWriter&>(w).stream()}); }
-    void delete_advertising(sim::Advertising& a) override { thiscall(ref<addr>(ref<addr>(at(a))), at(a), {1}); }
-    int32_t colour_of(sim::Company& c) override { return int32_t(thiscall(0x4e2250, at(c))); }
-    void show_colour(sim::Map& m, int32_t place, int32_t colour) override { thiscall(0x4f5770, at(m), {uint32_t(place), uint32_t(colour)}); }
-    void light(sim::Map& m, int32_t place, uint8_t lights) override { thiscall(0x4f57a0, at(m), {uint32_t(place), lights}); }
     void redraw(sim::Map& m, sim::Cell& c) override { thiscall(0x4ee370, at(m), {at(c), 1}); }
-    sim::Rect cell_area(sim::Map& m, sim::Cell& c) override { sim::Rect& r = scratch<sim::Rect>(); thiscall(0x4f5990, at(m), {at(c), at(r)}); return r; }
-    sim::Rect visible_part(sim::Map& m) override { sim::Rect& r = scratch<sim::Rect>(); thiscall(0x4f5c20, at(m), {at(r)}); return r; }
     void show_place(sim::Map& m, int32_t x, int32_t y) override {
         const sim::Point corner = m.corner_of_view({x, y});
         thiscall(0x48b8a0, game_at(), {at(m), uint32_t(corner.x), uint32_t(corner.y)});
     }
-    sim::gui::MenuSystem& menu() override { return ref<sim::gui::MenuSystem>(ref<addr>(0x57c5e0)); }
     bool is_gone(sim::Person* p) override { return thiscall(0x50dbd0, at(p)); }
     void set_bubble(sim::Person& p, sim::Bubble b) override { thiscall(0x507550, at(p), {uint32_t(b)}); }
-    void end_search(sim::Person& p) override { thiscall(0x504a90, at(p), {0}); }
     void follow_plan(sim::Person& p, sim::Building* b) override { thiscall(0x507e20, at(p), {6, at(b)}); }
     void replace_in_plans(sim::Building& b) override { thiscall(0x48b420, game_at(), {at(b)}); }
     void send_visitors_away(sim::Building& b) override { thiscall(0x48b500, game_at(), {at(b)}); }
@@ -50,11 +36,8 @@ struct WarehouseAdapter final : sim::WarehousePorts {
         send(0xfffe79e4);
         if (n == Notice::Supplier) send(0xfffe79a7);
     }
-    float stock_price(sim::Company& c, sim::City& city, sim::Supplier& s) override { thiscall(0x4e2410, at(c), {at(city), at(s)}); return float(take_float()); }
     double value_of(sim::Stock& s, sim::Company& c) override { thiscall(0x48c060, game_at(), {at(s), at(c)}); return take_float(); }
     void pay(sim::Restaurant& r, sim::Warehouse::Cost kind, float amount) override { thiscall(0x477e40, at(r), {uint32_t(kind), bits(amount), 0, kAll}); }
-    void pay(sim::Company& c, sim::Warehouse::Cost kind, float amount) override { thiscall(0x4e0b60, at(c), {uint32_t(kind), bits(amount), 0, kAll}); }
-    void earn_from_stock(sim::Company& c, float amount) override { thiscall(0x4e0b60, at(c), {12, bits(amount), 0, kAll}); }
     bool is_delivery_on_its_way(sim::Building& to) override { return int32_t(thiscall(0x48a130, game_at(), {uint32_t(sim::Job::DeliverStock), uint32_t(sim::Role::Supplier), at(to), kAll})) > 0; }
 } g_warehouses;
 
@@ -112,7 +95,7 @@ constexpr Replacement kFunctions[] = {
     native<&sim::Building::enter>(0x4d28f0, "enter building", {0x53, 0x55, 0x8b, 0x6c, 0x24}),
     native<&sim::Building::leave>(0x4d2960, "leave building", {0x53, 0x56, 0x57, 0x8b, 0x7c}),
     native<&sim::Building::strike_off>(0x4d29d0, "strike off visitor", {0x56, 0x8b, 0x74, 0x24, 0x08}),
-    native<&sim::Building::create_advertising>(0x4d2a00, "create advertising", {0x6a, 0xff, 0x68, 0x6b, 0x8d}),
+    native<&sim::Building::create_influence>(0x4d2a00, "create influence of building", {0x6a, 0xff, 0x68, 0x6b, 0x8d}),
     native<&sim::Building::visitor>(0x4d2a60, "visitor", {0x8b, 0x44, 0x24, 0x04, 0x6a}, false),
     {0x4d2a90, "remove visitor", {0x8b, 0x44, 0x24, 0x04, 0x83}, [](Call& c) { c.r.eax = building(c).visitors().remove(int32_t(c.args[0])); }, 4, false},
     native<&sim::Building::visitor_with>(0x4d2aa0, "visitor with role", {0x53, 0x56, 0x57, 0x8b, 0xf9}),

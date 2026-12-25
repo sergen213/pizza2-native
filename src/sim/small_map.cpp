@@ -10,6 +10,7 @@
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
 #include "sim/texts.h"
+#include "sim/window_ports.h"
 
 namespace pc2::sim {
 namespace {
@@ -18,7 +19,7 @@ constexpr int32_t kHalfSymbol = 7;
 constexpr int32_t kNoSymbol = -1;
 constexpr int32_t kBuildingWord = 618;                  // phrase
 
-gui::Window* small_map() { return building_ports().menu().find(game().small_map_number()); }
+gui::Window* small_map() { return window_ports().menu().find(game().small_map_number()); }
 // A frame of Game::building_symbols(): for every kind of business one in each colour of a company.
 int32_t symbol_of(BuildingType type, int32_t colour) {
     constexpr int32_t kWarehouses = 8, kHeadquarters = 16, kJail = 24, kAdministration = 25, kPolice = 26;
@@ -48,14 +49,14 @@ void Building::show_on_small_map() {
     gui::Window* const window = small_map();
     if (!window) return;
     Company* const owner = game().company_or_none(company());
-    const int32_t colour = owner ? building_ports().colour_of(*owner) : 0;
+    const int32_t colour = owner ? owner->colour_index() : 0;
     // The symbol has the number of the door. A building without an address has none.
     const BuildingType shown = door() == -1 ? BuildingType::Any : type() == BuildingType::BuildingSite ? next_type() : type();
     const int32_t symbol = symbol_of(shown, colour);
     if (window->find(door())) window->remove(door());
     if (symbol == kNoSymbol) return;
 
-    const Rect part = building_ports().visible_part(*home()->map());
+    const Rect part = home()->map()->visible_part();
     const auto place = [](int32_t at, int32_t first, int32_t last) { return truncate((at - first) * (double(kSize) / (last - first)) - kHalfSymbol); };
     AnimationSet& symbols = game().building_symbols();
     if (!window->add_animation(door(), place(x(), part.left, part.right), place(y(), part.top, part.bottom), symbols)) return;

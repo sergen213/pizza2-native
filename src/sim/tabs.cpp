@@ -2,9 +2,11 @@
 #include <algorithm>
 #include <span>
 #include "sim/game.h"
+#include "sim/game_windows.h"
 #include "sim/gui_menu.h"
 #include "sim/gui_window.h"
 #include "sim/player.h"
+#include "sim/window_ports.h"
 
 namespace pc2::sim {
 namespace {
@@ -25,7 +27,7 @@ void choose_page(Game& g, int32_t page) {
 }
 void show_pointer(bool shown) {
     constexpr int32_t kUnchanged = -9999;
-    g_ports->menu().show_cursor(shown, kUnchanged, kUnchanged);
+    window_ports().menu().show_cursor(shown, kUnchanged, kUnchanged);
 }
 } // namespace
 void set_tab_ports(TabPorts& p) { g_ports = &p; }
@@ -48,15 +50,15 @@ void on_recipe_tabs_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
         if (!tab) return;
         Game& g = game();
         if (id == kCreateRecipe)
-            if (Player::Tasks& t = *g.player(0)->tasks(); !t.tutorial_is_over() && t.tutorial_step() == kTutorialCreatesRecipe) {
+            if (Player::Tasks& t = *g.player(0)->tasks(); !t.is_over() && t.tutorial_step() == kTutorialCreatesRecipe) {
                 ++t.tutorial_step();
-                g_ports->next_tutorial_text();
+                show_tutorial(g, false);
             }
         g.main_window()->tell(kMainButton, gui::Kind::Button, gui::Message::SetState, 1);
         choose_page(g, tab->page);
-        g_ports->close_page();
+        close_page(g);
         g_ports->mark_tab(Row::Recipes, *g.tabs());
-        g_ports->menu().show(int32_t(g_ports->open_page(Row::Recipes)));
+        window_ports().menu().show(int32_t(g_ports->open_page(Row::Recipes)));
         break;
     }
     default: break;
@@ -68,10 +70,10 @@ void on_statistics_tabs_event(gui::Window&, int32_t id, gui::Note note, uint32_t
     Game& g = game();
     if (const Tab* const tab = tab_of(kStatisticsTabs, id)) choose_page(g, tab->page);
     g_ports->mark_tab(Row::Statistics, *g.tabs());      // the button for the manager, too, opens the page again that is there already
-    g_ports->close_page();
+    close_page(g);
     const uint32_t page = g_ports->open_page(Row::Statistics);
     g_ports->show_tutorial();
-    g_ports->menu().show(int32_t(page));
+    window_ports().menu().show(int32_t(page));
 }
 void on_option_tabs_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
     using Row = TabPorts::Row;
@@ -81,7 +83,7 @@ void on_option_tabs_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
     Game& g = game();
     choose_page(g, tab->page);
     g_ports->mark_tab(Row::Options, *g.tabs());
-    g_ports->close_page();
-    g_ports->menu().show(int32_t(g_ports->open_page(Row::Options)));
+    close_page(g);
+    window_ports().menu().show(int32_t(g_ports->open_page(Row::Options)));
 }
 } // namespace pc2::sim

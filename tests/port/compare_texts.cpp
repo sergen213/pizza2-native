@@ -151,11 +151,11 @@ TEST_F(TextsCompare, Boxes) {
         const Installed native([] { port::set_system_ports(); install_all(port::preferences_functions()); });
         const auto check = [&](const char* what, const std::function<uint32_t()>& run) {
             CompareOptions o;
-            o.ignore = unset_fields(run, {{0x531850, 0x10, 6}});    // makes a picture; see compare_windows.cpp
+            o.unset = {{0x531850, 0x10, 6}};    // makes a picture; see compare_windows.cpp
             o.ignore.emplace_back(0x5841f4, 4);                     // when the last picture was; native code has its own, see toolkit.h
-            std::cout << what << ": " << o.ignore.size() << " fields ignored\n";
             const Comparison c = native.compare(run, o);
             EXPECT_TRUE(c) << what << ": " << c;
+            EXPECT_LE(c.unset_fields, 20u) << what;
             EXPECT_NE(c.original_result, 0u) << what;
         };
         constexpr addr kBox = 0x57c5f4;

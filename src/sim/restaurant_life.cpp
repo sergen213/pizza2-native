@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstring>
 #include <strings.h>
+#include "sim/influence.h"
 #include "sim/restaurant_internal.h"
 
 namespace pc2::sim {
@@ -90,16 +91,16 @@ void Restaurant::construct(int size, int company, int city) {
     maps().add(map().get());
     const Clock& now = game().clock();
     opened_on() = now.days;
-    accounts().add(ports().create_account(now.days, now.year));
+    accounts().add(new_account(now.days, now.year));
     create_stocks();
     staff_changed();
 }
 void Restaurant::destroy() {
     vtable() = host().vtable(Class::Restaurant);
     building()->destroyed() = 0;
-    if (Advertising* const signs = building()->advertising().get()) {
-        building()->advertising() = nullptr;
-        ports().destroy(signs);
+    if (Influence* const influence = building()->influence().get()) {
+        building()->influence() = nullptr;
+        host().release(influence);
     }
     release_all(&staff());
     ports().destroy(map().get());
@@ -141,12 +142,14 @@ void Restaurant::choose_name() {
 void Restaurant::move_into(Building* house) {
     building() = house;
     house->destroyed() = 0;
-    Advertising* signs = house->advertising().get();
-    if (!signs) house->advertising() = signs = ports().construct_advertising(host().allocate(Advertising::kBytes), size(), company());
-    else ports().renew_advertising(*signs, size(), company());
-    signs->effect() = 0;
-    signs->field<int32_t>(0x10) = 0;
-    signs->field<int32_t>(0x14) = 0;
+    Influence* influence = house->influence().get();
+    if (!influence) house->influence() = influence = static_cast<Influence*>(host().allocate(Influence::kBytes))->create(size(), company());
+    else {
+        influence->set_size(size());
+        influence->set_company(company());
+    }
+    influence->medals() = 0;
+    influence->advertising() = 0;
     forget_rivals();
 }
 
@@ -154,7 +157,7 @@ void Restaurant::show_flooring(int kind, int pattern) {
     char file[128];
     if (kind == kBare) std::snprintf(file, sizeof file, "FILIALE_%s_BODENROH00.spr", kSizes[size()]);
     else std::snprintf(file, sizeof file, "FILIALE_%s_BODEN%s%02d.spr", kSizes[size()], kFloors[kind], pattern + 1);
-    ports().load_floor(*map(), file);
+    map()->load_floor(file);
 }
 void Restaurant::show_style(int kind) {
     map()->apply_style(Map::RoomSize(size()), Map::Style(kind));
@@ -184,7 +187,7 @@ void Restaurant::enlarge() {
     forget_reports();
     Map* const larger = load_empty_room(*this, size() + 1);
     maps().add(larger);
-    ports().lock_views();
+    game().lock(false);
     ++size();
     maps().remove_item(address_of(map().get()));
     ports().destroy(map().get());
@@ -193,8 +196,8 @@ void Restaurant::enlarge() {
     if (game().view() == kInside && !game().shown_map() && game().shown_restaurant().get() == this) ports().show_map(larger);
     show_flooring(kBare, wallpaper());
     show_style(kBare);
-    ports().resize_advertising(*building()->advertising(), size());
-    ports().unlock_views();
+    building()->influence()->set_size(size());
+    game().unlock();
     create_stocks();
     game().city(city())->start_work(*building(), Work::Restaurant, company(), BuildingType::Any, -1);
     check_menu();
@@ -213,7 +216,7 @@ void Restaurant::save(Writer& out) {
     if (own_pizza()) out.put(company_of(*this).recipes().position_of(address_of(own_pizza().get())));
     out.put(maps().id_of(address_of(map().get())));
     out.put(accounts().count);
-    for (int i = 0; i < accounts().count; ++i) ports().save_account(*accounts().at<Account>(i), out);
+    for (int i = 0; i < accounts().count; ++i) accounts().at<Account>(i)->save(out);
     out.put(c.buildings().position_of(address_of(building().get())));
     out.put(staff().count);
     for (int i = 0; i < staff().count; ++i) {
@@ -261,7 +264,7 @@ void Restaurant::load(Reader& in, Company& owner) {
     map() = maps().at<Map>(in.get<int32_t>());
     show_flooring(flooring(), wallpaper());
     show_style(style_of_room());
-    for (int left = in.get<int32_t>(); left > 0; --left) accounts().add(ports().load_account(host().allocate(Account::kBytes), in));
+    for (int left = in.get<int32_t>(); left > 0; --left) accounts().add(static_cast<Account*>(host().allocate(Account::kBytes))->load(in));
     const int house = in.get<int32_t>();
     building() = house == -1 ? nullptr : c.buildings().at<Building>(house);
     for (int left = in.get<int32_t>(); left > 0; --left) {

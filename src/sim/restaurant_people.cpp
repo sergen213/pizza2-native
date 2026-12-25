@@ -155,7 +155,7 @@ void Restaurant::switch_on(int yes) {
 namespace {
 void leave_table(Restaurant& r, Person& p) {
     constexpr Bubble kEats{9};
-    if (p.bubble() == kEats) if (Cell* const t = ports().leave_seat(p)) ports().redraw_table(*r.map(), *t);
+    if (p.bubble() == kEats) if (Cell* const t = ports().leave_seat(p)) r.map()->redraw_table(*t);
 }
 } // namespace
 // Everybody runs away who is a guest or works here.
@@ -192,7 +192,7 @@ void Restaurant::lose_chair(Furniture& chair) {
         leave_table(*this, p);
         p.sent_away() = 1;
         ports().show_bubble(p, kAnger);
-        ports().set_patience(p, 7);
+        p.start_countdown(Countdown::ShowComplaint);
         ports().remember_visit(p, *this, 0);
         p.last_rating(company()) = 20;
     }

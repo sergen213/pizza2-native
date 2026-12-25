@@ -1,7 +1,7 @@
 #pragma once
 #include <string>
 #include <string_view>
-#include "compare.h"
+#include "installed.h"
 #include "port/bind.h"
 #include "port/sound.h"
 #include "sim/sound.h"

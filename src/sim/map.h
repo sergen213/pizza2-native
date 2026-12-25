@@ -75,6 +75,7 @@ struct NumberList { int32_t count, numbers[1]; };
 
 struct Furniture;
 struct FurnitureType;
+struct Person;
 struct Picture;
 struct Surface;
 struct Restaurant;
@@ -295,7 +296,25 @@ struct Map : Object {
     void claim_start(const Node&, Figure&);                 // for a car that is put there
     void give_up_claims(Figure&);
     bool claimed_by_other(Cell&, const Figure&, int32_t& number, bool* taken_over = nullptr); // a car that waited long takes it over
+
+    // ---- requests of people, buildings and views (map_requests.cpp)
+    // Floor of a room where somebody can stand: that of the guests, and more on demand. Null when there is none.
+    Node* random_floor(bool only_clean, bool also_kitchen, bool also_store);
+    Node* random_store_floor();
+    // For somebody who wants to break it. The tile is that of the furniture, the direction leads there.
+    Node* beside_nearest_furniture(Person&, Restaurant&, int32_t& tile, int32_t& direction);
+    static constexpr int32_t kMostStorePlaces = 81;
+    int32_t store_places(Point* to);                // for boxes: columns and rows; returns how many
+    void load_floor(const char* file);
+    void show_colour(int32_t place, uint8_t colour);        // of the company in a building, 0: none
+    void show_lights(int32_t place, uint8_t lights);        // 1: nobody is inside, 2: somebody
+    Rect object_area(const Cell&);                  // that the picture on the cell covers, in the view
+    void redraw_object(const Cell&);
+    void redraw_ghost();
+    void redraw_table(const Cell&);
+    Rect visible_part();                            // of the map
 private:
+    template <class Test> std::vector<Node*> walkable_nodes(Test);
     void begin(SpriteLibrary&);
     template <class Visit> void for_cells(Rect& area, int32_t lines, Visit&&);
     Rect view_area();                               // with a border for large pictures
@@ -327,6 +346,7 @@ private:
 };
 
 void drop_animations(Layer&);
+void clear_marks(Cell&);
 int32_t map_distance(int32_t x1, int32_t y1, int32_t x2, int32_t y2); // rows count more than columns
 // Kinds of cells in rooms, by their ground sprite.
 bool is_floor(int32_t sprite);

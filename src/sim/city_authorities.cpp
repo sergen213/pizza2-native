@@ -58,7 +58,7 @@ void City::pay_mayor_donations() {
     for (int i = 0; i < kCompanies; ++i) {
         Company* const c = game().company_or_none(i);
         uint32_t& donation = mayor_donations()[i];
-        if (!c || !donation || city_work_ports().pay_mayor(*c, float(donation))) continue;
+        if (!c || !donation || c->pay(Expense::MayorDonation, float(donation), true, kAll)) continue;
         donation = 0;
         mayor_favour()[i] = 0;
         add_percent(mayor_favour()[i], politician(*c) * 3);
@@ -139,7 +139,7 @@ void City::finish_inspection(Office office, Restaurant& r, int32_t order, int32_
         ++statistics.with_violation;
         if (r.company() == game().own_player_company()) ++violations()[violation - 1].own;
         ++violations()[violation - 1].all;
-        ports.lose_official_favour(*game().company_or_none(r.company()));
+        game().company_or_none(r.company())->lose_official_favour();
         if (consent) *consent = std::max(0, *consent * 5 / 10 + skill * 3);
     } else if (consent) *consent = std::min(100, *consent * 18 / 10);
     if (&r == game().shown_restaurant().get()) ports.say(violation ? CityWorkPorts::Comment::ViolationFound : CityWorkPorts::Comment::NothingFound);
@@ -198,7 +198,7 @@ void City::finish_contest() {
     }
     Company& winner = *game().company_or_none(best);
     ++winner.contests_won();
-    ports.earn_prize(winner, float(contest_prize()));
+    winner.earn(Income::ContestPrize, float(contest_prize()), kAll, false);
     if (game().is_own(&winner)) {
         ports.start_mission(Mission::MedalWon);
         ports.count_mission(Mission::MedalWon);

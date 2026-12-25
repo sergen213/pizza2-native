@@ -292,7 +292,7 @@ Outcome Rivals::check_guards(int32_t player) {
     Company& c = *rival.company();
     RivalPorts& ports = rival_ports();
     if (ports.level(c) < 2) return Outcome::Done;
-    if (c.guard_weight() < kMostTraining && ports.level(c) - c.guard_weight() - 1 > 0) ports.buy_guard_training(c);
+    if (c.guard_level() < kMostTraining && ports.level(c) - c.guard_level() - 1 > 0) ports.buy_guard_training(c);
 
     // Meant is the level of the strongest competitor, but the original asks for its own.
     Game& g = game();
@@ -339,7 +339,7 @@ bool Rivals::place_guard(Company& c, Restaurant& r) {
 bool Rivals::withdraw_guard(Company& c, Restaurant& r) {
     RivalPorts& ports = rival_ports();
     if (!ports.guards_of(c, r)) return false;
-    Hireling* guard = ports.guard_of(c, r, false);
+    Henchman* guard = ports.guard_of(c, r, false);
     if (!guard) guard = ports.guard_of(c, r, true);
     if (!guard) return false;
     Person& p = *game().person(guard->person);

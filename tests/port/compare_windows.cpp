@@ -26,12 +26,12 @@ TEST_F(WindowCompare, EveryWindowIsTheSame) {
             if (f.window == sim::Window::HeadquartersScreen) continue;  // only exists in a running game
             const auto original = [&] { return guest::call(f.builder, {number}); };
             CompareOptions options;
-            options.ignore = unset_fields(original, {kPicture});
-            unset += options.ignore.size();
+            options.unset = {kPicture};
             const Comparison c = compare(original, [&] { return port::build_window(f.window, guest::ref<uint32_t>(number)); }, options);
+            unset += c.unset_fields;
             EXPECT_TRUE(c) << "window " << int(f.window) << std::hex << ", original " << f.builder << ": " << c;
             EXPECT_GT(c.original_result, 0x10000u) << "no window " << int(f.window);
-            EXPECT_LE(options.ignore.size(), 100 + 40 * pictures(sim::layout_of(f.window))) << "too much is unset to prove anything, window " << int(f.window);
+            EXPECT_LE(c.unset_fields, 100 + 40 * pictures(sim::layout_of(f.window))) << "too much is unset to prove anything, window " << int(f.window);
         }
         std::cout << unset << " fields ignored\n";
     });
@@ -49,11 +49,11 @@ TEST_F(WindowCompare, WindowsOfEveryTown) {
             const port::WindowFunction& f = port::window_functions()[size_t(w)];
             const auto original = [&] { return guest::call(f.builder, {number}); };
             CompareOptions options;
-            options.ignore = unset_fields(original, {kPicture});
+            options.unset = {kPicture};
             const Comparison c = compare(original, [&] { return port::build_window(f.window, ref<uint32_t>(number)); }, options);
             EXPECT_TRUE(c) << town << ", window " << int(w) << ": " << c;
             EXPECT_GT(c.original_result, 0x10000u) << town;
-            EXPECT_LE(options.ignore.size(), 100 + 40 * pictures(sim::layout_of(w)));
+            EXPECT_LE(c.unset_fields, 100 + 40 * pictures(sim::layout_of(w)));
         };
         constexpr const char* kTowns[] = {"ber", "lon", "mad", "mos", "par", "rio", "rom", "syd", "tok", "yor"};
         char* const played = sim::game().played_city().file().short_name;

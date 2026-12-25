@@ -5,7 +5,7 @@
 #include "port/port.h"
 #include "port/rivals.h"
 #include "sim/ad_campaign.h"
-#include "sim/advertising.h"
+#include "sim/influence.h"
 #include "sim/building.h"
 #include "sim/company.h"
 #include "sim/game.h"
@@ -78,7 +78,7 @@ inline void hire_people(Dice& d) {
             p->partner() = r.number();
             p->inside() = d.one_in(2);
         } else if (d.one_in(8)) p->job() = d.one_of({Job::Abduct, Job::FrightenGuests, Job::SmashFurniture});
-        auto* const h = guest::ptr<sim::Hireling>(guest::alloc(sizeof(sim::Hireling)));
+        auto* const h = guest::ptr<sim::Henchman>(guest::alloc(sizeof(sim::Henchman)));
         *h = {id, p->role()};
         c.staff().add(h);
     }
@@ -105,7 +105,7 @@ inline void vary_companies(Dice& d) {
         city.headquarters_level()[n] = c->headquarters() ? d.number(0, 6) : 0;     // without a building the original crashes when it hires
         city.mayor_donations()[n] = uint32_t(d.number(0, 3) * 5'000);
         for (int32_t& percent : city.official_consent()[n]) percent = d.number(0, 100);
-        c->guard_weight() = d.number(1, 3); c->thug_level() = d.number(1, 3); c->gangster_level() = d.number(1, 3);
+        c->guard_level() = d.number(1, 3); c->thug_level() = d.number(1, 3); c->gangster_level() = d.number(1, 3);
         for (int32_t i = 0; i < sim::kCompanies; ++i) {
             c->protects()[i] = g.company(i) && i != n && d.one_in(4);
             c->protection_price()[i] = d.one_in(2) ? 0 : d.number(0, 9'000);
@@ -130,7 +130,7 @@ inline void vary_restaurants(Dice& d) {
         if (d.one_in(4)) r->own_pizza() = nullptr;
         if (d.one_in(3)) for (int32_t i = 0; i < r->building()->visitors().count; ++i)
             if (Person* const p = sim::game().person(int32_t(r->building()->visitors().find(i))); p && p->role() <= sim::Role::LastGuest && d.one_in(3)) p->role() = d.one_of({sim::Role::Vermin1, sim::Role::Vermin2, sim::Role::Vermin3});
-        if (sim::Advertising* const i = r->building()->advertising().get()) i->base() = d.one_of({100, 150, 500});
+        if (sim::Influence* const i = r->building()->influence().get()) i->base() = d.one_of({100, 150, 500});
         const bool whole_day = !d.one_in(4);
         for (sim::SlotReport& s : std::span(r->reports(), sim::kSlots)) {
             s.pressure = d.number(-300, 300);
