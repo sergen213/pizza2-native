@@ -304,7 +304,7 @@ TEST_F(ViewPages, People) {
         std::set<std::pair<sim::Role, int>> seen;
         for (int32_t i = 0; i < g.people().count; ++i) {
             sim::Person& p = *g.person(i);
-            if (p.is_outside() || !can_be_clicked(p) || !seen.insert({p.role(), p.hired_by() == g.own_player_company() ? 0 : p.hired_by() == -1 ? 1 : 2}).second) continue;
+            if (p.is_dead() || !can_be_clicked(p) || !seen.insert({p.role(), p.hired_by() == g.own_player_company() ? 0 : p.hired_by() == -1 ? 1 : 2}).second) continue;
             for (const int32_t view : {1, 3}) click(view, 0, to_guest(&p), 0);
             record(method(0x483c90, uint32_t(p.role()), 0));
             record(method(0x483c90, uint32_t(p.role()), 1));
@@ -526,9 +526,9 @@ TEST_F(ViewPages, Search) {
         std::set<sim::Role> seen;
         for (int32_t i = 0; i < g.people().count; ++i) {
             sim::Person& p = *g.person(i);
-            if (p.is_outside() || !seen.insert(p.role()).second) continue;
+            if (p.is_dead() || !seen.insert(p.role()).second) continue;
             for (const int32_t condition : {0, 1}) {
-                p.condition() = condition;
+                p.condition() = sim::Condition(condition);
                 g.view() = 1;
                 g.dialog_value() = i;
                 method(0x48bda0);
@@ -541,7 +541,7 @@ TEST_F(ViewPages, Search) {
         record(uint32_t(seen.size()));
         for (const int32_t view : {4, 1}) {
             g.view() = view;
-            method(0x48a4c0);
+            method(0x48a4c0, 0);
             for (int32_t i = 0; g.dialog_list() && i < g.dialog_list()->count; ++i) record(g.dialog_list()->at<sim::ListEntry>(i)->place);
             record_state(g.dialog().get());
             method(0x482890);

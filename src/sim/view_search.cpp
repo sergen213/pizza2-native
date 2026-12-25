@@ -77,7 +77,7 @@ void show_person_or_his_place(Game& g, Person& p) {
         g.person_was_chosen() = 1;
         window_ports().sound().say(int32_t(p.role()), 0, p.is_man());
     } else if (p.role() == Role::JobSeeker && !g.company(g.own_company())->restaurants().count) show_message(g, kHelpWasRead, texts()[22], texts()[396], nullptr);
-    else if (p.condition() == 1) show_message(g, kHelpWasRead, texts()[22], texts()[155], nullptr);
+    else if (p.condition() == Condition::Abducted) show_message(g, kHelpWasRead, texts()[22], texts()[155], nullptr);
     else show_subject(g, nullptr, &p, nullptr, false);
 }
 void choose_place(Game& g) {

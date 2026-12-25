@@ -19,11 +19,11 @@ enum Answer : int32_t {
     kManagerHasChanged = answer(13),
     kRestaurantWasRenamed = answer(54),
     kRestaurantWasChosen = answer(81),          // from the list
-    kShowRecipe = answer(102),                  // the value is the recipe
+    kRecipeChosen = answer(102),                // the value is the recipe
     kShowBuilding = answer(120), kShowBuilding2 = answer(121),      // the value is the building
     kPersonIsGone = answer(124),                // the one that a page is about
     kVisitBuilding = answer(130),
-    kTabsHaveChanged = answer(137),
+    kRestaurantHasChanged = answer(137),
     kStarsHaveChanged = answer(140),
     kExtensionBegins = answer(154),
     // To its pages

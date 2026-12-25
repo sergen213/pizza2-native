@@ -97,9 +97,9 @@ Subject subject_of(Game& g, Person& p) {
     case Role::Punk: return Subject::Criminal;
     case Role::Guard: return p.hired_by() == -1 ? Subject::UnemployedGuard : p.hired_by() == own ? Subject::Guard : Subject::RivalGuard;
     case Role::Mayor: return Subject::Mayor;
-    case Role::Vermin1:
-    case Role::Vermin2:
-    case Role::Vermin3: return Subject::Vermin;
+    case Role::Rat:
+    case Role::Cockroach:
+    case Role::Woodworm: return Subject::Vermin;
     case Role::Gangster:
     case Role::Thug:
     case Role::Courier: return p.hired_by() == own ? Subject::OwnCriminal : Subject::Criminal;

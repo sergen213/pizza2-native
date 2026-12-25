@@ -187,7 +187,7 @@ const std::vector<Replacement>& functions() {
         method<search_person>(0x48bb70, "search person", {0x6a, 0xff, 0x68, 0xd6, 0x83}),
         method<show_chosen_person>(0x48bda0, "show chosen person", {0x56, 0x8b, 0xf1, 0x6a, 0x00}),
         method<show_person_or_his_place>(0x48bdd0, "show person or his place", {0x56, 0x57, 0x8b, 0x7c, 0x24}),
-        method<choose_place>(0x48a4c0, "choose place", {0x6a, 0xff, 0x68, 0xab, 0x83}),
+        {0x48a4c0, "choose place", {0x6a, 0xff, 0x68, 0xab, 0x83}, [](Call& c) { choose_place(self(c)); }, 4, true},    // it does not read the argument
         method<become_company>(0x48c160, "become another company", {0x56, 0x57, 0x8b, 0x7c, 0x24}),
         // Pages
         method<close_page>(0x482880, "close page", {0x8d, 0x81, 0x64, 0x02, 0x00}),
@@ -221,9 +221,9 @@ const std::vector<Replacement>& functions() {
         {0x489c50, "is in the way", {0x83, 0xec, 0x1c, 0x8b, 0x81}, [](Call& c) { c.r.eax = is_in_the_way(self(c), ref<List>(c.args[0])); }, 4, true},
         {0x489e20, "blocks people", {0x8b, 0x81, 0x9c, 0x00, 0x00}, [](Call& c) { c.r.eax = blocks_people(self(c), ref<List>(c.args[0])); }, 4, true},
         method<turn_placed>(0x489b60, "turn furniture", {0x56, 0x8b, 0xf1, 0x6a, 0x00}),
-        method<press_while_furnishing>(0x4893a0, "press while furnishing", {0x8b, 0x44, 0x24, 0x04, 0x56}),
+        {0x4893a0, "press while furnishing", {0x8b, 0x44, 0x24, 0x04, 0x56}, [](Call& c) { c.r.eax = press_while_furnishing(self(c), ref<int32_t>(c.args[0])); }, 8, true},   // nor the second one here
         {0x489bc0, "take furniture away", {0x8b, 0x44, 0x24, 0x04, 0x53}, [](Call& c) { c.r.eax = take_away(self(c), ref<Restaurant>(c.args[0]), ref<Furniture>(c.args[1])); }, 8, true},
-        {0x489ea0, "is furniture in use", {0x53, 0x55, 0x56, 0x8b, 0x74}, [](Call& c) { c.r.eax = is_in_use(ref<Restaurant>(c.args[0]), ref<Furniture>(c.args[1])); }, 0, true},
+        {0x489ea0, "is furniture in use", {0x53, 0x55, 0x56, 0x8b, 0x74}, [](Call& c) { c.r.eax = is_in_use(ref<Restaurant>(c.args[0]), ref<Furniture>(c.args[1])); }, 8, true},
         // Parts
         plain<show_stars>(0x48e6d0, "show stars", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
         plain<show_logo>(0x4a66d0, "show logo", {0x8b, 0x4c, 0x24, 0x0c, 0x81}),
@@ -262,7 +262,7 @@ const std::vector<Replacement>& functions() {
         {0x48d110, "name of a role", {0x8b, 0x44, 0x24, 0x04, 0x83}, [](Call& c) {
             const char* const name = role_name(Role(c.args[0]));
             c.r.eax = *name == '?' ? kUnknownRole : at(name);
-        }, 0, true},
+        }, 4, true},
         // Many people at once
         method<list_free_guests>(0x48c340, "free guests", {0x6a, 0xff, 0x68, 0xeb, 0x83}),
         method<replace_in_plans>(0x48b420, "replace building in plans", {0x83, 0xec, 0x0c, 0x53, 0x55}),
