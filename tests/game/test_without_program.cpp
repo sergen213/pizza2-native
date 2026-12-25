@@ -1,11 +1,13 @@
 // The whole game without fastfood2.exe: the program is not in the installation, only what the installer kept of it.
-#include "live_game.h"
+#include "user.h"
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <unistd.h>
 #include <vector>
 #include "game/save_format.h"
 #include "installer/installer.h"
+#include "sim/clock.h"
+#include "sim/map.h"
 
 using namespace pc2;
 using namespace pc2::live;
@@ -67,8 +69,46 @@ protected:
         EXPECT_EQ(code, 0u) << guest::missing_function();
     }
 };
+sim::Map& town() { return *running_game()->played_city().map(); }
+void change_view(int32_t view) { guest::thiscall(0x4850a0, sim::address_of(running_game()), {uint32_t(view), 0}); }
+bool shows(int32_t view) {
+    return User::wait([&] { sim::Game* const g = running_game(); return g->view() == view && !g->next_view(); }, 500);
+}
 } // namespace
 
+// Found by long_play: the view was beside the map afterwards, and the picture of the town crashed.
+TEST_F(WithoutProgram, LeavingTheTownBeforeItsNewHeightIsShown) {
+    constexpr int32_t kFar = 2, kNear = 0;
+    MainThread::install();
+    for (const int32_t other : {sim::Game::PizzaView, sim::Game::RestaurantView, sim::Game::StatisticsView}) {
+        if (other == sim::Game::RestaurantView && !MainThread::get([] { return running_game()->company(1)->restaurants().count; })) continue;
+        SCOPED_TRACE(other);
+        MainThread::run([] { guest::thiscall(0x485a80, sim::address_of(running_game()), {uint32_t(kNear)}); });
+        game::set_redraw_period(16);
+        game->pause(1000);                                      // some pictures
+        game::set_redraw_period(1000);                          // so none comes between the two
+        game->pause(100);
+        MainThread::run([&] {
+            sim::Game& g = *running_game();
+            constexpr uint32_t kCorner = 100'000;
+            guest::thiscall(0x48b8a0, sim::address_of(&g), {sim::address_of(&town()), kCorner, kCorner});
+            guest::thiscall(0x485a80, sim::address_of(&g), {uint32_t(kFar)});
+            if (other == sim::Game::RestaurantView) g.shown_restaurant() = g.company(1)->restaurants().at<Restaurant>(0);
+            change_view(other);
+        });
+        ASSERT_TRUE(shows(other));
+        MainThread::run([] { change_view(sim::Game::CityView); });
+        ASSERT_TRUE(shows(sim::Game::CityView));
+        game->pause(1500);
+        ASSERT_FALSE(guest::has_exited());
+        MainThread::run([] {
+            sim::Map& m = town();
+            EXPECT_LE(m.view_x(), m.view_max_x());
+            EXPECT_LE(m.view_y(), m.view_max_y() + m.view_margin_bottom());
+        });
+    }
+    quit();
+}
 TEST_F(WithoutProgram, ANewGameUntilTheNextDay) {
     constexpr int kStepsOfADay = 288;
     play(kStepsOfADay + 3);

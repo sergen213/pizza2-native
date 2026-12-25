@@ -21,7 +21,7 @@ constexpr addr kVtable = 0x55c564, kStartYear = 0x57dfbc, kSaveVersion = 0x57c66
 constexpr addr kThread = 0x4dd2d0, kBeginThread = 0x54f167, kPost = 0x528190, kStepDone = 0x488a10, kRead = 0x54cbc1, kWrite = 0x54cc2b; // original code
 
 sim::Clock& clock_of(const Call& c) { return ref<sim::Clock>(c.r.ecx + kFields); }
-void nap() { std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+void nap() { call(ref<addr>(0x55c08c), {10}); }                       // Sleep()
 
 struct GuestBuffer { // the original's streams can only reach guest memory
     addr at;

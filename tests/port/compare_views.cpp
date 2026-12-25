@@ -759,6 +759,16 @@ TEST_F(ViewPages, MapView) {
             method(0x48d2b0, to_guest(g.played_city().buildings().at<void>(i)), distance, counts);
             for (uint32_t k = 0; k < 8; ++k) record(guest::ref<uint32_t>(counts + 4 * k));
         }
+        // Somebody who just goes into a restaurant has no figure for a moment.
+        for (const int32_t each : {1, 2, 3, 7}) {
+            std::vector<std::pair<sim::Person*, sim::Ptr<sim::Figure>>> hidden;
+            for (int32_t i = 0; i < g.people().count; i += each) hidden.emplace_back(g.person(i), std::exchange(g.person(i)->figure(), nullptr));
+            for (int32_t i = 0; i < g.played_city().buildings().count; i += 23) {
+                method(0x48d2b0, to_guest(g.played_city().buildings().at<void>(i)), 900, counts);
+                for (uint32_t k = 0; k < 8; ++k) record(guest::ref<uint32_t>(counts + 4 * k));
+            }
+            for (auto& [person, figure] : hidden) person->figure() = figure;
+        }
         method(0x48d0c0);
         method(0x48d0c0);
         record(uint32_t(g.steps_timer()));
