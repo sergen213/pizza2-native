@@ -18,7 +18,10 @@ Host* g_host = nullptr;
 
 namespace {
 int64_t monotonic_ns() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1'000'000'000LL + t.tv_nsec; }
-const int64_t g_epoch = monotonic_ns();
+// The time begins with the computer, as on Windows, and not with the program: the game seeds its random numbers with it, so otherwise chance would be
+// nearly the same after every start. It begins again before a program could run into the end of 31 bits.
+constexpr int64_t kPeriodNs = (1LL << 30) * 1'000'000;
+const int64_t g_epoch = monotonic_ns() / kPeriodNs * kPeriodNs;
 
 // ---- process and environment --------------------------------------------------------------------------
 uint32_t GetVersion() { return 0x08930005; }                    // Windows 2000: the CRT then uses HeapAlloc directly

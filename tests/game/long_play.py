@@ -132,19 +132,24 @@ def values(days):
     return v
 
 
-def paired_test(differences):
-    """Wilcoxon's signed-rank test with ties, two-sided p by the normal approximation. 1 when nothing differs."""
-    d = sorted((x for x in differences if x), key=abs)
-    n, up, spread, i = len(d), 0.0, 0.0, 0
-    if n < 6: return 1.0                                                                       # too few to say anything
-    while i < n:
-        j = i
-        while j < n and abs(d[j]) == abs(d[i]): j += 1
-        rank = (i + j + 1) / 2
-        up += rank * sum(x > 0 for x in d[i:j])
-        spread += rank * rank * (j - i)
-        i = j
-    return math.erfc(max(abs(up - n * (n + 1) / 4) - 0.5, 0) / math.sqrt(spread / 4) / math.sqrt(2))
+def rank_test(strata):
+    """Rank sums of two groups in every saved game, added up (van Elteren): two-sided p by the normal approximation, and how often native is the larger one."""
+    score = spread = larger = weights = 0.0
+    for a, b in strata:
+        both, n, m, i, ranks, ties = sorted([(x, 0) for x in a] + [(x, 1) for x in b]), len(a), len(b), 0, 0.0, 0
+        if both[0][0] == both[-1][0]: continue                                                 # all the same
+        while i < n + m:
+            j = i
+            while j < n + m and both[j][0] == both[i][0]: j += 1
+            ranks += (i + j + 1) / 2 * sum(k for _, k in both[i:j])
+            ties += (j - i) ** 3 - (j - i)
+            i = j
+        u, weight = ranks - m * (m + 1) / 2, 1 / (n + m + 1)
+        score += weight * (u - n * m / 2)
+        spread += weight ** 2 * n * m / 12 * (n + m + 1 - ties / ((n + m) * (n + m - 1)))
+        larger += u / (n * m)
+        weights += 1
+    return (math.erfc(abs(score) / math.sqrt(spread) / math.sqrt(2)), larger / weights) if spread else (1.0, 0.5)
 
 
 def comparison_runs(options):
@@ -163,33 +168,22 @@ def compare(options):
 
 
 def report(options):
-    """Runs with the same seed belong together: they stay alike until the threads take turns in another order. Over all saved games, the differences between
-    native and original are compared with chance, in units of the spread in their game. Bonferroni for the number of values."""
+    """Compares every value over all saved games. Bonferroni for the number of values."""
     runs = {}
     for f in sorted(os.listdir(options.out)):
         parts = f.split(".")
         if len(parts) != 4 or parts[3] != "jsonl": continue
         r = read(os.path.join(options.out, f))
-        if len(r["days"]) >= options.days - 1: runs[parts[0], "original" if parts[1] == options.against else "native", parts[2]] = values(r["days"][:options.days - 1])
-    pairs = [(g, runs[g, "original", s], runs[g, "native", s]) for g, code, s in sorted(runs) if code == "original" and (g, "native", s) in runs]
-    names = sorted(set().union(*(a.keys() | b.keys() for _, a, b in pairs)))
-    games = sorted({g for g, _, _ in pairs})
-    print(", ".join(f"{g}: {sum(p[0] == g for p in pairs)} pairs" for g in games))
+        if len(r["days"]) >= options.days - 1: runs.setdefault(parts[0], ([], []))[parts[1] != options.against].append(values(r["days"][:options.days - 1]))
+    runs = {g: r for g, r in runs.items() if all(r)}
+    print(", ".join(f"{g}: {len(a)} and {len(b)} runs" for g, (a, b) in runs.items()))
     rows = []
-    for name in names:
-        differences, first, second = [], [], []
-        for g in games:
-            a, b = ([p[i].get(name, 0) for p in pairs if p[0] == g] for i in (1, 2))
-            scale = statistics.pstdev(a + b)
-            differences += [(y - x) / scale for x, y in zip(a, b)] if scale else []
-            first += a
-            second += b
-        rows.append((paired_test(differences), name, first, second, sum(x != 0 for x in differences), statistics.fmean(differences) if differences else 0))
+    for name in sorted(set().union(*(v.keys() for r in runs.values() for side in r for v in side))):
+        strata = [tuple([v.get(name, 0) for v in side] for side in r) for r in runs.values()]
+        rows.append((*rank_test(strata), name, *(statistics.fmean(statistics.fmean(s[i]) for s in strata) for i in (0, 1))))
     limit = 0.01 / max(len(rows), 1)
-    print(f"{len(rows)} values, {sum(r[4] == 0 for r in rows)} of them equal in all pairs; a difference counts below p = {limit:.1e}")
-    print(f"{'p':>8}  {'value':44} {'original':>14} {'native':>14} {'pairs that differ':>18} {'mean, in spreads':>17}")
-    for p, name, a, b, n, size in sorted(rows, key=lambda r: r[0])[:options.lines]:
-        print(f"{p:8.1e}{'*' if p < limit else ' '} {name:44} {statistics.fmean(a):14.1f} {statistics.fmean(b):14.1f} {n:9} of {len(a):4} {size:17.2f}")
+    print(f"{len(rows)} values; a difference counts below p = {limit:.1e}\n{'p':>8}  {'value':44} {'original':>14} {'native':>14} {'native larger':>14}")
+    for p, larger, name, a, b in sorted(rows)[:options.lines]: print(f"{p:8.1e}{'*' if p < limit else ' '} {name:44} {a:14.1f} {b:14.1f} {larger:14.0%}")
     return sum(r[0] < limit for r in rows)
 
 
