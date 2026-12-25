@@ -58,6 +58,9 @@ void show_map(Game& g, Map& map, bool is_room) {
         g.shows_room() = is_room;
         g.shown_map() = &map;
         window_ports().set_view_limits(map);
+        // The original forgets this. When the user leaves the town before the next picture shows its new height, and comes back, it looks for cells
+        // beside the map and crashes.
+        if (!is_room) map.move_view(map.wanted_view_x(), map.wanted_view_y());
         map.changed() = 1;
     }
     draw_small_map(g);
@@ -71,6 +74,8 @@ void show_inside(Game& g, Restaurant& r) {
         r.building()->show();
         draw_small_map(g);
     }
+    // The original lets a picture come between these two. It is one of the room from the height of the town, for which it looks beside the map and crashes.
+    const Locked figures(g.figures_lock());
     show_map(g, *r.map(), true);
     window_ports().set_height(0);
 }
@@ -147,6 +152,7 @@ void count_guests_near(Game& g, Building& place, int32_t distance, int32_t (&cou
     std::ranges::fill(counts, 0);
     Map& map = *g.played_city().map();
     const Point middle = map.middle(*map.cell(place.place()));
+    const Locked figures(g.figures_lock());                 // they come and go on another thread; the original does without it
     for (int32_t i = 0, n = g.people().count; i < n; ++i) {
         Person& p = *g.person(i);
         if (!p.is_guest() || p.inside() || p.is_dead()) continue;
