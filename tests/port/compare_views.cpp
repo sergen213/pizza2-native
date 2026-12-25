@@ -1,9 +1,13 @@
 // The windows' shared code: dialogs, pages, and the questions about the game that they ask.
 #include "views.h"
+#include "runtime/internal.h"
+#include "sim/gui_text.h"
+#include <bit>
 #include <random>
 #include <set>
 #include "sim/building.h"
 #include "sim/city.h"
+#include "sim/clock.h"
 #include "sim/company.h"
 #include "sim/furniture.h"
 #include "sim/map.h"
@@ -51,6 +55,22 @@ protected:
     static void every_page(guest::addr f, int32_t view, Window tabs, std::initializer_list<int32_t> pages);
     static bool can_be_clicked(sim::Person& p) {                // a criminal without an employer is not on the map
         return p.hired_by() != -1 || (p.role() != sim::Role::Gangster && p.role() != sim::Role::Thug && p.role() != sim::Role::Courier);
+    }
+    static void record_windows() {
+        const auto& m = guest::ref<gui::MenuSystem>(menu);
+        for (int32_t i = 0; i < m.count; ++i) {
+            const gui::Window* const w = m.windows[i].get();
+            if (!w) continue;
+            Hash h;
+            for (const int32_t v : {w->number, w->area.left, w->area.top, w->area.right, w->area.bottom, w->shown, w->count, int32_t(w->handler)}) h.add(uint32_t(v));
+            for (int32_t k = 0; k < w->count; ++k) {
+                gui::Element& e = *w->in_order[k].element;
+                for (const int32_t v : {e.id, int32_t(e.kind), e.visible, e.locked, e.area.left, e.area.top, e.area.right, e.area.bottom}) h.add(uint32_t(v));
+                if (e.kind == gui::Kind::Text) if (const char* const t = static_cast<gui::Text&>(e).text.get()) h.add_bytes(t, std::strlen(t));
+                if (e.kind == gui::Kind::Picture) if (const auto* const p = const_cast<gui::Window*>(w)->picture(e.id)) h.add_bytes(p->name, std::strlen(p->name));
+            }
+            record(h.value());
+        }
     }
     static void click(int32_t view, uint32_t building, uint32_t person, uint32_t furniture) {
         sim::Game& g = sim::game();
@@ -664,6 +684,128 @@ TEST_F(ViewPages, PlacingFurniture) {
     });
 }
 
+// The map in the main window of the running game.
+TEST_F(ViewPages, MapView) {
+    start(kSaves[0]);
+    same("views", [] {
+        sim::Game& g = sim::game();
+        sim::Map& town = *g.played_city().map();
+        const auto look = [&] {
+            sim::Map* const m = g.shown_map().get();
+            for (const int32_t v : {g.view_height(), g.town_height(), g.shows_room(), int32_t(bool(g.background())), m ? m->wanted_view_x() : 0, m ? m->wanted_view_y() : 0, m ? m->changed() : 0}) record(uint32_t(v));
+        };
+        const guest::addr w = guest::call(port::window_functions()[size_t(Window::TownScreen)].builder, {words("")});
+        method(0x4859c0, w);
+        const guest::addr small = guest::thiscall(0x528040, menu, {uint32_t(g.small_map_number()), 0});
+        record(small != 0);
+        const auto pixels_of_small_map = [&] {
+            auto* const canvas = guest::ref<gui::Window>(small).canvas(99'999);
+            Hash h;
+            const guest::addr sprite = canvas->sprite.value;
+            h.add_bytes(guest::ptr(guest::ref<guest::addr>(sprite + 0x2c)), 128 * 128 * 2);
+            record(h.value());
+        };
+        for (const int32_t height : {0, 1, 2, 3, -1}) {
+            method(0x485a80, height);
+            look();
+            method(0x488db0, to_guest(&town));
+            look();
+            pixels_of_small_map();
+        }
+        for (const int32_t hides : {0, 1}) for (const int32_t x : {-9'999, 0, 700, 1'800, 99'999}) for (const int32_t y : {-9'999, 0, 900, 99'999}) {
+            g.small_map_is_plain() = hides;
+            method(0x48b8a0, to_guest(&town), x, y);
+            look();
+            pixels_of_small_map();
+        }
+        for (int32_t c = 0; c < 3; ++c) if (sim::Company* const company = g.company_or_none(c); company && company->restaurants().count) for (const uint8_t closed : {0, 1}) for (const int32_t size : {0, 2}) {
+            sim::Restaurant& r = *company->restaurants().at<sim::Restaurant>(0);
+            const int32_t was = r.size();
+            r.closed() = closed;
+            r.size() = size;
+            g.shown_restaurant() = &r;
+            method(0x488de0, to_guest(&r));
+            look();
+            record(method(0x485820, to_guest(r.map().get())));
+            r.size() = was;
+        }
+        for (const float least : {0.0f, 0.3f, 0.777f, 1.0f}) {
+            method(0x485700, std::bit_cast<uint32_t>(least));
+            for (uint8_t hour = 0; hour < 24; ++hour) {
+                g.clock().hour = hour;
+                g.clock().shown_step = uint8_t(hour % 12);
+                record(method(0x485820, to_guest(&town)));
+                record(guest::ref<uint32_t>(0x585518));
+                record(uint32_t(g.light(hour)));
+            }
+        }
+        for (const int32_t memory : {32, 64, 65, 128}) for (const int32_t video : {7, 8}) {
+            g.memory_mb() = memory;
+            g.video_memory_mb() = video;
+            record(method(0x485ac0));
+        }
+        method(0x4858a0, 0);
+        look();
+        method(0x4858a0, to_guest(&town));
+        method(0x48cb30);
+        record(uint32_t(guest::ref<gui::Window>(small).count));
+        const guest::addr counts = guest::alloc(32);
+        for (int32_t i = 0; i < g.played_city().buildings().count; i += 23) for (const int32_t distance : {60, 300, 900}) {
+            method(0x48d2b0, to_guest(g.played_city().buildings().at<void>(i)), distance, counts);
+            for (uint32_t k = 0; k < 8; ++k) record(guest::ref<uint32_t>(counts + 4 * k));
+        }
+        method(0x48d0c0);
+        method(0x48d0c0);
+        record(uint32_t(g.steps_timer()));
+        record(uint32_t(g.drawing_timer()));
+    });
+    same("backgrounds", [] {
+        method(0x4858d0, 0);
+        record(uint32_t(bool(sim::game().background())));
+        method(0x4858d0, words("no such file.tga"));
+        record(uint32_t(bool(sim::game().background())));
+    });
+    same("automatic saves", [] {
+        sim::Game& g = sim::game();
+        method(0x48d0c0);
+        auto* const saves = guest::ptr<int32_t>(0x57b9f0);
+        for (const int32_t minutes : {-1, 5}) for (int32_t i = 0; i < 11; ++i) { // saves twice
+            saves[0] = minutes;
+            saves[2] = 2;
+            g.view() = i == 7 ? 7 : 1;
+            method(0x48b570);
+            record(uint32_t(saves[1]));
+            record(uint32_t(saves[3]));
+        }
+    // Saving natively leaves another freed block in the heap. That the files are equal is the matter of compare_company_game;
+    // here only the times count: the answers and all variables outside the heap.
+    }, {.ignore = {{guest::kArenaBase, guest::kArenaEnd - guest::kArenaBase}}});
+}
+
+// From every view to the next one, as the main loop does it. Native code reads maps and pictures without copies on the game's heap, so everything
+// that is made afterwards lies somewhere else. The windows are compared by what is in them instead.
+TEST_F(ViewPages, ChangeOfViews) {
+    start(kSaves[0]);
+    struct Change { int32_t view, option, page; };
+    static constexpr Change kChanges[] = {{1, 0, 1}, {2, 0, 5}, {3, 0, 2}, {2, 0, 2}, {4, 0, 1}, {4, 0, 10}, {2, 0, 1}, {1, 0, 10}, {1, 0, 3}, {5, 0, 1}, {6, 0, 4}, {7, 0, 3}, {3, 0, 1}, {1, 1, 1}, {4, 1, 1}, {1, 2, 1}, {0, 5, 1}, {9, 0, 1}};
+    for (const bool own : {true, false}) same(own ? "views, own restaurant" : "views, restaurant of a rival", [own] {
+        sim::Game& g = sim::game();
+        g.shown_restaurant() = g.company(own ? g.own_company() : 1)->restaurants().at<sim::Restaurant>(0);
+        for (const Change& c : kChanges) {
+            g.next_view() = c.view;
+            g.next_view_option() = c.option;
+            if (c.view && c.view < 8) g.page_number(c.view) = c.page;
+            g.shown_person() = c.option == 1 ? g.person(3) : nullptr;
+            g.shown_building() = c.option == 2 ? g.played_city().buildings().at<sim::Building>(0) : nullptr;
+            method(0x485bb0);
+            for (const int32_t v : {g.view(), g.next_view(), g.next_view_option(), g.subject(), int32_t(g.shows_city()), g.shows_room(), int32_t(bool(g.main_window())), int32_t(bool(g.tabs()))}) record(uint32_t(v));
+            record(uint32_t(guest::ref<gui::MenuSystem>(menu).count));
+            record_state(g.page().get());
+            record_windows();
+        }
+    }, {.ignore = {{0x563000, 0x24000}, {guest::kArenaBase, guest::kArenaEnd - guest::kArenaBase}}, .timeout_ms = 60'000});
+}
+
 // ---- parts and questions -------------------------------------------------------------------------------------------------
 TEST_F(ViewCompare, Parts) {
     start(kSaves[0]);
@@ -818,6 +960,14 @@ TEST_F(ViewCompare, MoreQuestions) {
         }
         targets();
         for (uint32_t role = 0; role < 40; ++role) record(guest::call(0x48d110, {role}));
+        for (uint32_t line = 0; line < 21; ++line) record(guest::call(0x482710, {line}));
+        for (int32_t i = 0; i < g.people().count; i += 31) {   // once more, which gives him another number
+            sim::Person& p = *g.person(i);
+            if (p.inside() || !p.home()) continue;
+            record(method(0x482790, to_guest(&p)));
+            record(uint32_t(p.id()));
+            record(uint32_t(p.state()));
+        }
         for (int32_t i = 0; i < 60; i += 7) {
             method(0x48c040, i % 4, i);
             record(method(0x48c000, i));

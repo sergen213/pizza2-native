@@ -27,6 +27,23 @@ void travel(Game& g, Person& p) {
 }
 } // namespace
 
+int32_t add_person(Game& g, Person& p) {
+    p.id() = g.people().add(&p);
+    switch (p.role()) {
+    case Role::Cleaner:
+    case Role::Vermin1:
+    case Role::Vermin2:
+    case Role::Vermin3:
+    case Role::FlyerBoy:
+    case Role::Killer1:
+    case Role::Killer2:
+    case Role::Bomber:
+    case Role::Explosion:
+    case Role::Saboteur: break;
+    default: window_ports().hide_in(p, p.home().get());
+    }
+    return p.id();
+}
 List* list_free_guests(Game& g) {
     List* const all = new_list();
     for_everybody(g, [all](Person& p) { if (p.is_guest() && p.job() == Job::None && p.errand() != Errand::LeaveCity) all->add(&p); });

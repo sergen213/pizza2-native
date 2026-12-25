@@ -18,6 +18,7 @@ struct Group {
 static_assert(sizeof(Group) == 0x18);
 struct Hotkey { int32_t id, key; };                         // the key clicks the element
 
+struct Canvas;                                              // not the one of the layouts
 struct Window {
     static constexpr int32_t kNoElement = -1;               // as id in a message about the window itself
     static constexpr Colour kNoColour = 0xff000000;
@@ -98,6 +99,7 @@ struct Window {
     int32_t lines_of(int32_t id) { return int32_t(tell(id, Kind::Text, Message::GetLines)); }
     int32_t visible_lines_of(int32_t id) { return int32_t(tell(id, Kind::Text, Message::GetHeight)); }
     void set_first_line(int32_t id, int32_t line) { tell(id, Kind::Text, Message::SetFirstLine, line); }
+    Canvas* canvas(int32_t id) { return pointer<Canvas>(tell(id, Kind::Canvas, Message::GetContent)); }
     PictureRef* picture(int32_t id) { return pointer<PictureRef>(tell(id, Kind::Picture, Message::GetPicture)); } // null: it is an animation
     void press(int32_t id, bool down) { tell(id, Kind::Button, Message::SetState, down); }
     void press_text_button(int32_t id, bool down) { tell(id, Kind::TextButton, Message::SetState, down); }

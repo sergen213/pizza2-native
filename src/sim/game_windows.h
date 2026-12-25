@@ -53,6 +53,8 @@ enum View : int32_t { kTownView = 1, kHeadquartersView, kAdministrationView, kRe
 constexpr int32_t kSubjectPage = 10;                    // in the views of the town and of a restaurant: about what was clicked
 void close_page(Game&);
 void close_tabs(Game&);
+void close_main_window(Game&);
+void change_to_next_view(Game&);                        // when change_view() has asked for one; view_changes.cpp
 void close_all_windows(Game&, int32_t before_view);     // nothing when this is the current view
 // The page of the current view that its page_number() says. All return the number of the window, which is not shown yet.
 uint32_t open_restaurant_page(Game&);

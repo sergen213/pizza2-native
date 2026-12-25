@@ -103,6 +103,10 @@ bool finished(const std::atomic<int>& state, pid_t pid, int timeout_ms) {
         if (state) return state == kFinished;
         if (waitpid(pid, nullptr, WNOHANG) == pid) return false;
     }
+    if (!state) {                                           // hangs: the crash report says where
+        kill(pid, SIGSEGV);
+        for (int i = 0; i < 1000 && !state; ++i) usleep(500);
+    }
     return state == kFinished;
 }
 // Leaves a pattern on the guest's stack below the caller.
