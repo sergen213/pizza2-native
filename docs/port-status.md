@@ -6,10 +6,10 @@
 | | Functions | Code |
 |---|---|---|
 | Game and engine code in `fastfood2.exe` (below 0x54CB80) | 3,031 | 1,310,251 bytes |
-| Rewritten | 1,686 | 806,241 bytes (62 %) |
-| Of these, compared with the original by running both | 1,675 | 805,601 bytes |
+| Rewritten | 1,765 | 883,537 bytes (67 %) |
+| Of these, compared with the original by running both | 1,754 | 882,897 bytes |
 | Replaced by a library or another design, not rewritten one by one | 162 | 32,872 bytes |
-| Still original | 1,183 | 471,138 bytes |
+| Still original | 1,104 | 393,842 bytes |
 
 The counts come from Ghidra's function list. They include small compiler-made functions, and a few functions it missed are absent. The other
 1,172 functions are mostly the C and C++ library and clean-up code of the compiler; they are not rewritten but become unnecessary.
@@ -37,9 +37,11 @@ Films and sound are native: `binkw32.dll` and the original's sound library are n
 | Campaign goals, creation of people, requests to maps | 33 functions between 0x4D87F0 and 0x504E90 | `src/sim/goals`, `person_creation`, `map_requests`, `city_places` | `compare_goals`: 15 tests; each of the 44 goals both reached and missed (one cannot be missed) |
 | Texts of every language, animation files, the start of the sprite library, stored choices of the player, boxes over the game, tabs, small map, clicks into a city, steps of all people and cars, locks, three more windows | 34 functions; 0x5146D0 alone has 40,832 bytes, 0x4E64C0 14,505 | `src/sim/texts`, `animation_file`, `sprite_library_start`, `preferences`, `boxes*`, `tabs`, `small_map`, `city_click`, `movement`, `lock` | `compare_texts` (six forms of the language file), `compare_animation_files` (328 files, and twelve made ones of versions that the game does not have), `compare_city_screen` (three saved games), `compare_tabs`, `compare_windows` (120 windows, two of them in ten towns) |
 
-The bytes overstate the window layouts: they are 50 % of the rewritten code, but simple. Without them
-435,721 of 874,948 bytes (50 %) are rewritten. Still original: what the windows do when they are used
-(their handlers), missions, people, the start of the program and its main loops. The 196 placeholder texts of the layouts are read
+| Missions and medals | 45 functions between 0x5019D0 and 0x504430 | `src/sim/missions*`, `medal` | `compare_missions`: 21 tests; all 36 missions, every reward and punishment |
+| Texts and languages, animation files, stored preferences, tabs, symbols and clicks in the city | 34 functions, listed in `src/port` | `src/sim/texts`, `animation*`, and others | `compare_texts`, `compare_animation_files`, `compare_city_screen`, `compare_tabs`. Other languages than English were tested with made-up files only |
+The bytes overstate the window layouts: they are 49 % of the rewritten code, but simple. Without them
+446,641 of 873,355 bytes (51 %) are rewritten. Still original: what the windows do when they are used
+(their handlers), people, the start of the program and its main loops. The 196 placeholder texts of the layouts are read
 from the user's program at the import, see [decision 0](architecture-decisions.md).
 
 Not compared: the clock's message once per real minute, which starts automatic saves, and its exact waiting times. The live test
@@ -49,7 +51,7 @@ Not compared: the clock's message once per real minute, which starts automatic s
 
 ## Order
 
-1. People, players, advertising, missions: under way on branches.
+1. People, players, advertising: under way on a branch.
 2. What the windows do (0x482000 to 0x485FFF, 0x489000 to 0x4D0FFF), about 700 functions.
 3. Start of the program, main loops, input, screen.
 4. Start without `fastfood2.exe`; then the program loader and the Win32 layer leave the shipped program.
