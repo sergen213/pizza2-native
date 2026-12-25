@@ -21,7 +21,6 @@
 #include "sim/object_windows.h"
 #include "sim/person.h"
 #include "sim/player.h"
-#include "sim/program.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
 #include "sim/rivals.h"
@@ -161,7 +160,7 @@ bool Game::load(Reader& in, LoadStage& reached) {
     clear();
     const auto directory = in.get<Directory>();
     if (directory.file == 0) return false;                      // the save was never finished
-    const auto progress = [&] { show_loading_progress(directory.file > 0 ? ports.position(in) * 80 / directory.file + 20 : 20); };
+    const auto progress = [&] { ports.show_progress(directory.file > 0 ? ports.position(in) * 80 / directory.file + 20 : 20); };
     // Objects after each other. id: how the others know it, or nullptr when they do not.
     const auto load_each = [&](int32_t count, bool shows_progress, auto load_one) {
         for (int32_t i = 0; i < count; ++i) {

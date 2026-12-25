@@ -9,6 +9,7 @@
 #include "sim/game.h"
 #include "sim/game_ports.h"
 #include "sim/host.h"
+#include "sim/program.h"
 #include "sim/restaurant.h"
 
 namespace pc2::port {
@@ -37,6 +38,7 @@ struct Ports final : sim::GamePorts {
     bool has_failed(sim::Reader& r) override { return port::has_failed(stream_of(r)); }
     sim::Ptr<sim::Recipe>& shown_recipe() override { return ref<sim::Ptr<sim::Recipe>>(kShownRecipe); }
 
+    void show_progress(int32_t percent) override { sim::show_loading_progress(percent); }
     void show_waiting(bool on) override {
         constexpr uint32_t kArrow = 0x7f00, kHourglass = 0x7f02, kCursorOfClass = uint32_t(-12), kCursorChanged = 0x400;
         const uint32_t cursor = import(windows::LoadCursorA, 0, on ? kHourglass : kArrow);

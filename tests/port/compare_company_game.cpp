@@ -4,6 +4,7 @@
 #include <fstream>
 #include <span>
 #include "sim/animation.h"
+#include "sim/game_ports.h"
 #include "sim/map_ports.h"
 #include "sim/rivals.h"
 #include "sim/sprite_library.h"
@@ -158,19 +159,8 @@ TEST_F(CompanyCompare, Lock) {
     });
 }
 
-namespace {
-// The window of a page has fields that nobody sets: they keep what lay on the stack. So both copies build it at the same place of a
-// stack full of zeros, and every byte of it can be compared. Only in a copy.
-void open_pages_on_clean_stack() {
-    static guest::addr open_page;
-    open_page = guest::hook(0x484650, "open page", [](guest::Call& c) {
-        const guest::addr bottom = guest::current()->stack_base, place = bottom + 0x40000;
-        const port::StackMemory here(0), fixed(here.at() - place);
-        std::memset(guest::ptr(bottom), 0, fixed.at() - bottom);
-        c.r.eax = guest::thiscall(open_page, c.r.ecx, {c.args[0]});
-    }, 4, 10);
-}
-} // namespace
+// They leave parts of an element as they were, and native windows are made without them.
+const std::vector<InnerFunction> kPictureMakers{{0x531850, 0x10, 6}, {0x531910, 8, 7}, {0x5317b0, 0x14, 7}};
 TEST_P(GameTest, HousesThatAreGivenUp) {
     on(GetParam(), [](FunctionTest& test) {
         sim::Game& game = sim::game();
@@ -181,13 +171,16 @@ TEST_P(GameTest, HousesThatAreGivenUp) {
                 const int32_t page = shown ? 0x15 : change ? 0x1a : 3;
                 const auto prepare = [=] {
                     sim::Game& g = sim::game();
-                    open_pages_on_clean_stack();
                     r->pending_change() = change;
                     g.view() = view;
                     g.shown_restaurant() = shown ? r : nullptr;
                     g.page_state() = page;
                 };
-                test.compare(steps, prepare);
+                CompareOptions options;
+                options.unset = kPictureMakers;         // the page that opens has fields that nobody sets
+                test.most_unset = 1000;                 // about 970 of them, in the pictures of one page; compare_views.cpp opens it as well
+                test.compare(steps, prepare, options);
+                test.most_unset = 40;
             }
             for (Restaurant* r : all<Restaurant>(c->restaurants())) test.compare({does(0x486f20, nullptr, {at(r)})});
             for (sim::Warehouse* w : all<sim::Warehouse>(c->warehouses())) for (const int32_t shown : {0, 1})
@@ -253,7 +246,33 @@ struct Progress {
         show = guest::make_thunk("progress", [](guest::Call& c) { ++guest::ref<int32_t>(calls); guest::ref<uint32_t>(sum) = (guest::ref<uint32_t>(sum) ^ c.args[0] ^ c.args[1] << 16) * 16777619; }, 12);
         pump = guest::make_thunk("handle messages", [](guest::Call&) { ++guest::ref<int32_t>(calls); }, 4);
     }
-    void use() const { put_in_place(0x52fd70, show); put_in_place(0x525a10, pump); }       // only in a copy: the game needs them
+    void use() const {                                          // only in a copy: the game needs them
+        put_in_place(0x52fd70, show);
+        put_in_place(0x525a10, pump);
+        static Ports ports;
+        sim::set_game_ports(ports);
+    }
+private:
+    // The rest is that of the game.
+    struct Ports final : sim::GamePorts {
+        sim::GamePorts& real = sim::game_ports();
+        void show_progress(int32_t percent) override {
+            guest::thiscall(0x52fd70, guest::ref<guest::addr>(0x57c5f4), {0x3f7, uint32_t(percent), 0});
+            guest::thiscall(0x525a10, guest::ref<guest::addr>(0x57c5e0), {0});
+        }
+        void sleep(uint32_t ms) override { real.sleep(ms); }
+        int32_t& save_version() override { return real.save_version(); }
+        uint32_t& start_year() override { return real.start_year(); }
+        int32_t position(sim::Reader& r) override { return real.position(r); }
+        int32_t position(sim::Writer& w) override { return real.position(w); }
+        void go_to(sim::Writer& w, int32_t position) override { real.go_to(w, position); }
+        bool has_failed(sim::Reader& r) override { return real.has_failed(r); }
+        sim::Ptr<sim::Recipe>& shown_recipe() override { return real.shown_recipe(); }
+        void show_waiting(bool on) override { real.show_waiting(on); }
+        void write_now(char* text, void* time) override { real.write_now(text, time); }
+        sim::Writer* create_save(bool automatic, int32_t number) override { return real.create_save(automatic, number); }
+        bool close(sim::Writer* w) override { return real.close(w); }
+    };
 };
 } // namespace
 
@@ -261,6 +280,7 @@ struct Progress {
 TEST_P(GameTest, SavedGame) {
     on(GetParam(), [](FunctionTest& test) {
         const MemoryFile file;
+        test.most_unset = 60;                           // with the parts of pictures in the windows that change
         const Progress progress;
         const auto stage = guest::alloc(4);
         sim::Game& game = sim::game();
@@ -272,7 +292,7 @@ TEST_P(GameTest, SavedGame) {
         // Some objects keep a field that nobody sets when they are loaded. There are few of them.
         const auto compare_loading = [&](const std::vector<Step>& steps, const std::function<void()>& prepare) {
             CompareOptions options = kRatesMenus;
-            options.unset.emplace();
+            options.unset = kPictureMakers;
             options.ignore.emplace_back(stage, 4);      // the name of the damaged part: ours are other words at another place
             test.compare(steps, prepare, options);
         };

@@ -44,6 +44,7 @@ private:
 class FunctionTest {
 public:
     FunctionTest(const Installed& native, std::span<const port::Replacement> functions) : native_(native), functions_(functions) {}
+    size_t most_unset = 40;                             // fields, see CompareOptions::unset; with more nothing would be proven
     bool against_itself = false;                        // to see whether a test is sound: the original has to equal itself
     static void run(const Step& s, uint32_t* result) {
         const uint32_t eax = call(s);
@@ -68,7 +69,7 @@ public:
         const GameStandsStill lock;
         const Comparison c = live::compare([&] { return play(false); }, [&] { return play(!against_itself); }, options);
         EXPECT_TRUE(c) << describe(steps[0]) << ": " << c;
-        EXPECT_LE(c.unset_fields, 40u) << describe(steps[0]) << ": too much is unset to prove anything";
+        EXPECT_LE(c.unset_fields, most_unset) << describe(steps[0]) << ": too much is unset to prove anything";
         for (const Difference& d : c.differences)
             if (d.at >= results && d.at < results + 8 * steps.size()) ADD_FAILURE() << "result of step " << (d.at - results) / 8 << ": " << describe(steps[(d.at - results) / 8]);
         for (size_t i = 0; i < steps.size(); ++i) {
