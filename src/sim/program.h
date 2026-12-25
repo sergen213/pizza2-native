@@ -53,7 +53,7 @@ struct ProgramState {
     Ptr<gui::Window>& loading_window;                   // "please wait"
     int32_t& notice_is_read;                            // in such a window
     int32_t& is_busy;                                   // a film, or loading: music does not change
-    int32_t& game_is_left;                              // by the user; reasons: GameStartPorts::leave_game()
+    int32_t& game_is_left;                              // by the user; reasons: GameEnd
     UserOptions& options;
     SoundOptions& sound_options;
     GameSettings& settings;                             // of the next game
@@ -86,22 +86,14 @@ public:
     virtual bool program_ends() = 0;
     virtual bool wait_in_main_menu() = 0;               // not longer than a picture; true: the program ends
     virtual bool plays_opening() = 0;
-    virtual void play_film(const char* file) = 0;       // the whole screen
 
     virtual Portraits* create_portraits(Surface&, Archives&) = 0;
     virtual int32_t portrait_count(int32_t part) = 0;
     virtual NameTable* load_names(Archives&, const char* file) = 0;
-    virtual SpriteLibrary* create_library(Archives&) = 0;
     virtual void destroy(Object*) = 0;                  // through its virtual destructor; nullptr is allowed
-    virtual const char* company_name(int32_t number) = 0;
-    static constexpr int32_t kCompanyNames = 42;
     virtual uint32_t game_event() = 0;                  // addresses of sim::game_event() and play_element_sound()
     virtual uint32_t element_sound() = 0;
 
-    // Windows of the main menu, hidden and filled with what belongs in them
-    virtual gui::Window* open_page(MenuPage) = 0;
-    virtual gui::Window* open_loading_window() = 0;
-    virtual gui::Window* open_notice() = 0;
     // These three are functions of this file that others watch or replace.
     virtual void read_options() = 0;
     virtual void show_loading(bool grey) = 0;           // the wide screen
@@ -118,6 +110,10 @@ void open_archives();
 void create_menu();                                     // the window system, in the way the game wants it
 void run_main_menu();                                   // until the program ends
 void close_upper_page();
+// Hidden windows, filled with what belongs in them: view_menu.cpp
+gui::Window* open_menu_page(MenuPage);
+gui::Window* open_loading_window();
+gui::Window* open_notice();
 void end_drawing();                                     // and sound
 
 void choose_defaults(GameSettings&);                    // of a new game, much of it by chance

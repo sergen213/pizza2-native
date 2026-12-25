@@ -173,12 +173,7 @@ std::array<addr, std::size(kStages)> g_stages;
 sim::Game& game(const Call& c) { return ref<sim::Game>(c.r.ecx); }
 void step(Call& c) { game(c).step(ref<int32_t>(0x57c68c)); }
 void save(Call& c) { FileWriter out(c.args[0]); game(c).save(out); }
-void load(Call& c) {
-    FileReader in(c.args[0]);
-    sim::Game::LoadStage reached{};
-    c.r.eax = game(c).load(in, reached);
-    ref<addr>(c.args[1]) = g_stages[size_t(reached)];
-}
+void load(Call& c) { c.r.eax = load_game(game(c), c.args[0], ref<sim::Ptr<const char>>(c.args[1])); }
 void save_planes(Call& c) { FileWriter out(c.args[0]); game(c).save_planes(out); }
 void load_planes(Call& c) { FileReader in(c.args[0]); game(c).load_planes(in); }
 void ask_to_wait(Call& c) { ref<sim::Restaurant>(c.args[0]).request_change(sim::Restaurant::Hold); }
@@ -216,6 +211,13 @@ constexpr Replacement kFunctions[] = {
 };
 } // namespace
 
+bool load_game(sim::Game& g, addr stream, sim::Ptr<const char>& reached) {
+    FileReader in(stream);
+    sim::Game::LoadStage stage{};
+    const bool loaded = g.load(in, stage);
+    reached = ptr<char>(g_stages[size_t(stage)]);
+    return loaded;
+}
 std::span<const Replacement> game_functions() { return kFunctions; }
 void install_game_ports() {
     std::ranges::transform(kStages, g_stages.begin(), [](const char* s) { return guest::strdup(s); });

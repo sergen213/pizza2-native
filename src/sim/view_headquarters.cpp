@@ -147,7 +147,6 @@ static void show_training(gui::Window& w, int32_t (&ids)[3], int32_t price, Pric
     show_price(w, ids[1], rule.applied_to(price));
 }
 static void show_people(Game& g, gui::Window& w) {
-    TownViewPorts& ports = town_view_ports();
     Company& own = own_company(g);
     int32_t thugs[] = {kThugs, kThugPrice, kTrainThugs}, gangsters[] = {kGangsters, kGangsterPrice, kTrainGangsters};
     show_training(w, thugs, own.thug_training_price(), thug_rule(g), 160, own.thug_level() + 1);
@@ -155,7 +154,7 @@ static void show_people(Game& g, gui::Window& w) {
     constexpr struct { int32_t id; Role role; Trait trait; } kTraits[] = {{8055, Role::Thug, Trait::Success}, {8054, Role::Thug, Trait::Strength}, {8056, Role::Thug, Trait::Health},
         {8061, Role::Gangster, Trait::Success}, {8060, Role::Gangster, Trait::Strength}, {8062, Role::Gangster, Trait::Health}};
     for (const auto& t : kTraits) show_number(w, t.id, own.trait(t.role, t.trait));
-    ports.show_own_people(w);
+    show_hired_criminals(w);
     show_target(g, w);
 }
 static void show_neighbour(Game& g, gui::Window& w, int32_t step) { // the next target, or the one before
@@ -176,7 +175,7 @@ static void show_neighbour(Game& g, gui::Window& w, int32_t step) { // the next 
             t.place = kPlaces - 1;
             if (--t.company == -1) t.company = kCompanies - 1;
         }
-    } while (!town_view_ports().is_target(g, t.place, t.company) && tried < kEverywhere);
+    } while (!is_attack_target(g, t.place, t.company) && tried < kEverywhere);
     if (tried == kEverywhere) fill_syndicate(w);                   // they are all gone
     else show_target(g, w);
 }
@@ -193,14 +192,13 @@ void fill_syndicate(gui::Window& w) {
     auto& t = town_view_state().target;
     t.place = t.company = -1;
     t.restaurant = nullptr;
-    t.count = town_view_ports().first_target(g, t.place, t.company);
+    t.count = count_attack_targets(g, t.place, t.company);
     t.number = 1;
     syndicate::show_people(g, w);
 }
 void on_syndicate_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     using namespace syndicate;
     Game& g = game();
-    TownViewPorts& ports = town_view_ports();
     const auto& t = town_view_state().target;
     if (note == gui::Note::Button) switch (id) {
     case kHelp: help(g, "hq_syndikat.txt", 367); break;
@@ -213,7 +211,7 @@ void on_syndicate_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     default: break;
     } else if (note == gui::Note::Answer) {
         if (id == kPeopleMoved) {
-            if (ports.is_target(g, t.place, t.company)) show_people(g, w);
+            if (is_attack_target(g, t.place, t.company)) show_people(g, w);
             else fill_syndicate(w);
         } else if (id == kPageLeft && g.main_window()) tell_main_window(g, kPageLeft);
     }

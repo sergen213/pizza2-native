@@ -69,10 +69,22 @@ protected:
     // Takes away what a copy cannot do. In the script, so that both copies have it.
     static void begin_script() {
         only_menus_differ();
+        clear_new_memory();
         ref<addr>(0x55c094) = guest::stdcall_thunk<+[](uint32_t e) { record(e); return 1u; }>("SetEvent");
-        replace(0x406d70, record_arguments<2>, 0);          // a notice, which waits for the user
-        replace(0x4ce9d0, [](guest::Call& c) { record(c.args[0]); for (const char* s = guest::ptr<char>(c.args[1]); *s; ++s) record(uint32_t(*s)); }, 0);      // a film
+        // The program ends, so notices and films do not wait for the user.
+        ref<addr>(0x55c090) = guest::stdcall_thunk<+[](uint32_t e, uint32_t) { return e == ref<uint32_t>(0x57c0d8) ? 0u : 0x102u; }>("WaitForSingleObject");
         write_records(1 << 30, 1 << 30, 1 << 30);           // the original crashes when the user becomes the second
+    }
+    // The original takes memory for every setting that it reads and frees it again; native code does not. The next owners of that memory leave
+    // some of it as it was, so new memory is always cleared here, also what lies behind a text.
+    static void clear_new_memory() {
+        static addr make;
+        make = guest::hook(0x551f9d, "malloc", [](guest::Call& c) {
+            c.r.eax = guest::call(make, {c.args[0], c.args[1]});
+            constexpr uint32_t kLargestSmall = 0x3f8;               // these are multiples of 16 bytes, with 8 for the size before and behind them
+            const uint32_t n = c.args[0];
+            if (c.r.eax) std::memset(guest::ptr(c.r.eax), 0, n <= kLargestSmall ? ((n + 8 + 15) & ~15u) - 8 : n);
+        }, 0, 5);
     }
     static void press_end_buttons(Window kind, const std::function<void()>& open_it, int32_t first, std::span<const int32_t> ends) {
         for (const int32_t end : ends) for (const int32_t button : {first, first + 1}) {
@@ -334,7 +346,6 @@ TEST_F(MenuCompare, EndOfMission) {
 }
 TEST_F(MenuCompare, ComputerPlayers) {
     start("third-quarter.piz");
-    on_guest([] { replace(0x48c160, record_arguments<1>, 4); });
     script("status", [] {
         sim::Game& g = sim::game();
         g.dialog() = &open(Window::ComputerPlayerStatus);

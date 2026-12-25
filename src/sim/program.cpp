@@ -6,6 +6,7 @@
 #include <utility>
 #include "sim/archives.h"
 #include "sim/employee.h"
+#include "sim/film_screen.h"
 #include "sim/gui_menu.h"
 #include "sim/gui_tooltip.h"
 #include "sim/gui_window.h"
@@ -17,6 +18,7 @@
 #include "sim/sound.h"
 #include "sim/sprite_library.h"
 #include "sim/surface.h"
+#include "sim/texts.h"
 
 namespace pc2::sim {
 namespace {
@@ -34,6 +36,13 @@ template <class T> void destroy(Ptr<T>& p) {
 int32_t draw(int32_t low, int32_t high) { return int32_t(random().in_range(low, uint32_t(high))); }
 void seed_random() { host().random_state() = gui::ports().milliseconds(); }     // of this thread
 
+SpriteLibrary* new_library(Archives& files) {
+    constexpr uint32_t kBytes = 0x2f890;
+    auto* const l = allocate<SpriteLibrary>(kBytes);
+    l->create(files);
+    l->vtable() = host().vtable(Class::SpriteLibrary);
+    return l;
+}
 } // namespace
 
 void set_program_ports(ProgramPorts& p) { g_ports = &p; }
@@ -124,14 +133,14 @@ void run_program() {
     while (!shared(s.window_is_ready)) g_ports->wait_for_window();
 
     constexpr const char* kOpenings[] = {"intro_bombe_s.bik", "intro_feuer_s.bik", "intro_haw_s.bik", "intro_money_s.bik", "intro_nix_s.bik", "intro_pistole_s.bik", "intro_pizza_s.bik"};
-    if (g_ports->plays_opening()) g_ports->play_film("s2000_s.bik");
+    if (g_ports->plays_opening()) play_film(0, "s2000_s.bik");
     const char* const opening = kOpenings[random().below(std::size(kOpenings))];
-    if (g_ports->plays_opening()) g_ports->play_film(opening);
+    if (g_ports->plays_opening()) play_film(0, opening);
 
     s.is_busy = 1;
     s.menu->set_background(new_picture(*s.display, *s.files, "Pe_loading.tga"));
     g_ports->show_loading(false);
-    s.library = g_ports->create_library(*s.map_files);
+    s.library = new_library(*s.map_files);
     if (g_ports->program_ends()) return end_drawing();
     s.library->load();
     if (g_ports->program_ends()) return end_drawing();
@@ -190,12 +199,12 @@ void run_main_menu() {
             [[fallthrough]];
         case MenuPage::Campaigns: case MenuPage::FreeGame: case MenuPage::Character:
             close();
-            window = g_ports->open_page(next);
+            window = open_menu_page(next);
             show(*window);
             break;
         case MenuPage::LoadGame: case MenuPage::Options:
             if (s.upper_page) break;                    // until it is closed
-            s.upper_page = g_ports->open_page(next);
+            s.upper_page = open_menu_page(next);
             show(*s.upper_page);
             break;
         case MenuPage::Play:                            // the game decides what comes afterwards
@@ -243,7 +252,7 @@ void choose_defaults(GameSettings& to) {
         c.colour = s.colours[i];
         c.money = 100;
         s.names->full_name(c.look, c.player_name, " ");
-        std::snprintf(c.company_name, sizeof c.company_name, "%s", g_ports->company_name(draw(0, ProgramPorts::kCompanyNames - 1)));
+        std::snprintf(c.company_name, sizeof c.company_name, "%s", phrases::kCompanyNames[draw(0, phrases::kCompanyNames.count - 1)]);
     }
     to.companies[1].takes_part = 1;
 }
@@ -297,7 +306,7 @@ void show_loading(bool grey) {
         }
         s.menu->set_background(picture);
     }
-    s.loading_window = g_ports->open_loading_window();
+    s.loading_window = open_loading_window();
     s.menu->show(s.loading_window->number);
     s.menu->modal = s.loading_window;
     s.menu->run_once(false);
@@ -316,7 +325,7 @@ void show_loading_progress(int32_t now) {
 }
 void show_notice(const char* button, const char* text) {
     ProgramState& s = program();
-    s.loading_window = g_ports->open_notice();
+    s.loading_window = open_notice();
     gui::Window& w = *s.loading_window;
     w.tell(kNoticeButton, gui::Kind::TextButton, gui::Message::SetText, 0, gui::ports().share_text(button));
     w.tell(kNoticeText, gui::Kind::Text, gui::Message::SetText, 0, gui::ports().share_text(text));

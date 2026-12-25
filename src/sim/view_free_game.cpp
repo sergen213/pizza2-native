@@ -10,6 +10,7 @@
 #include "sim/menu_windows.h"
 #include "sim/names.h"
 #include "sim/new_list.h"
+#include "sim/portraits.h"
 #include "sim/sound.h"
 #include "sim/texts.h"
 #include "sim/window_ports.h"
@@ -49,7 +50,7 @@ const char* goal_name(int32_t goal) {
 void set_number(gui::Window& w, int32_t id, int32_t v) { print(w, id, "%d", v); }
 
 // ---- parts of the page ----------------------------------------------------------------------------------------------------------------------
-void show_portrait(gui::Window& w, const CompanyChoice& c, int32_t id) { menu_ports().show_portrait(w, id, c.look, c.portrait); }
+void show_portrait(gui::Window& w, const CompanyChoice& c, int32_t id) { program().portraits->show(address_of(&w), id, c.look, c.portrait); }
 void show_rival(gui::Window& w, int32_t rival, bool shown) {
     constexpr int32_t kPictures[][kRivals] = {{1236, 1238, 1237, 1241, 1242}, {1255, 1259, 1257, 1261, 1263}, {1256, 1260, 1258, 1262, 1264}};
     const int32_t i = rival - 1;
@@ -321,7 +322,7 @@ void start_game() {
     menu_ports().next_page() = MenuPage::Play;
     if (page().list_is_open) close_choices();
     keep_settings();
-    menu_ports().write_options();
+    write_options();
     GameSettings& s = menu_ports().settings();
     if (std::ranges::any_of(s.companies + 1, s.companies + GameSettings::kCompanies, [](const CompanyChoice& c) { return c.takes_part != 0; })) return;
     std::ranges::fill(s.goals, kNoGoal);

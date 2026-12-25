@@ -68,6 +68,7 @@ void MenuSystem::close(Window* w) {
     if (w->shown) {
         w->set_shown(0);
         deliver();
+        if (!has(w)) return;                                // one of the handlers has closed it. The original deletes it a second time
     }
     {
         const Locked all(*lock);

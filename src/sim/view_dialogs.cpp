@@ -64,7 +64,7 @@ void show_player_status(Game& g) {
     uint32_t number;
     gui::Window* const w = open(g, Window::ComputerPlayerStatus, number);
     if (!w) return;
-    window_ports().fill(Window::ComputerPlayerStatus, *w);
+    fill_page(Window::ComputerPlayerStatus, *w);
     show(number);
 }
 

@@ -1,6 +1,6 @@
 #pragma once
-// What the windows of the town, the headquarters, the options, the statistics and the glossary need: functions that are not native in
-// this part yet, and what their pages remember.
+// What the windows of the town, the headquarters, the options, the statistics and the glossary need from the program, and what their pages
+// remember.
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -42,33 +42,7 @@ static_assert(sizeof(SaveHead) == 0xf0);
 
 class TownViewPorts {
 public:
-    virtual uint32_t recipe_colour(int32_t menu_position) = 0;
-    // Guards and crime
-    virtual int32_t first_target(Game&, int32_t& place, int32_t& company) = 0;      // of the user's people; returns how many there are
-    virtual bool is_target(Game&, int32_t place, int32_t company) = 0;
-    virtual void show_own_people(gui::Window&) = 0;                                 // part of the page of the syndicate
-    // Advertising
-    // The game
-    virtual int32_t count_guests(Game&) = 0;                                        // who live in the city at the moment
-    virtual void count_scores(Game&, Ptr<struct Score> (&now)[kCompanies]) = 0;     // new objects
-    virtual void show_time(Game&, gui::Window*) = 0;                                // null: in the main window
-    virtual void count_neighbours(Game&, Building&, int32_t radius, int32_t (&counts)[kGuestGroups]) = 0;
-    virtual void show_neighbours(gui::Window&, int32_t id, const int32_t (&counts)[kGuestGroups]) = 0;
-    virtual void show_building(gui::Window&, int32_t id, Building&) = 0;
-    struct Picked { uint8_t kind; uint8_t reserved[3]; Ptr<Object> what; };         // kind 0: nothing, 1: a person, 2: a building
-    virtual const Picked& pick(City&, int32_t x, int32_t y) = 0;                    // on the shown part of the map
-    virtual int32_t select_building(Game&, Building&) = 0;                          // shows the page about it; returns what kind of page
-    virtual void show_portrait(gui::Window&, int32_t id, Employee&) = 0;
-    virtual void set_zoom(Game&, int32_t) = 0;
-    virtual int32_t zoom_steps(Game&) = 0;
-    virtual void limit_view(Map&) = 0;
-    virtual void refresh_small_map(Game&) = 0;
-    // Windows
     virtual bool position(gui::Window&, int32_t id, int32_t& x, int32_t& y) = 0;    // on a page of 800 x 600, also when the screen is wider
-    virtual uint32_t open_statistics_page(Game&) = 0;                               // both: of the current view; return the number of the window
-    virtual uint32_t open_options_page(Game&) = 0;
-    virtual void show_police(gui::Window&) = 0;
-    virtual void on_police_event(gui::Window&, int32_t id, int32_t note, uint32_t value) = 0;
     enum class Page { LoadGame, SaveGame, OptionsScreen, RentBuilding, TownScreen, Balance, Branches, Companies, Staff, Recipes, StatisticsScreen };
     virtual void at_end(gui::Window&, Page) = 0;                                    // what the page has to clean up
     // Saved games
@@ -87,12 +61,12 @@ public:
     protected:
         ~Loading() = default;
     };
-    virtual void show_loading(bool) = 0;                                            // the window that asks to wait, with the hourglass
+    virtual void show_loading() = 0;                                                // sim::show_loading(), which the wide screen replaces
+    virtual void show_hourglass(bool) = 0;                                          // or the arrow
     virtual Loading& open_save(const char* path) = 0;                               // one at a time
     virtual void close_save() = 0;
     // Graphics
-    virtual void set_darkness(Game&, float) = 0;                                    // of the night, 0 to 0.5
-    virtual float darkness() = 0;
+    virtual float darkness() = 0;                                                   // of the night, 0 to 0.5
     virtual SpriteLibrary& library() = 0;
     virtual Surface& display() = 0;
 protected:

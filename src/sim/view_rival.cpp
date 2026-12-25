@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <iterator>
 #include "sim/ad_campaign.h"
+#include "sim/branch_views.h"
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/company.h"
@@ -12,6 +13,7 @@
 #include "sim/gui_menu.h"
 #include "sim/list.h"
 #include "sim/map_picture.h"
+#include "sim/map_view.h"
 #include "sim/menu_windows.h"
 #include "sim/messages.h"
 #include "sim/new_list.h"
@@ -85,7 +87,7 @@ void send_courier_with(Restaurant& r, Job load, const SpecialPrice& special, int
 void on_rival_annoyances_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     enum { kLabourOfficial = 8001, kHygieneOfficial, kTradeOfficial = 8024, kPolice, kPunk = 8038, kPaintingPunk, kStinkBomb = 8060, kRats, kWoodworms = 8090, kCockroaches };
     if (note == gui::Note::Answer) {
-        if ((id == kOtherRival || id == kHourHasPassed || id == kPeopleHaveMoved) && shown_rival()) object_window_ports().show_annoyances(w);
+        if ((id == kOtherRival || id == kHourHasPassed || id == kPeopleHaveMoved) && shown_rival()) fill_rival_annoyances(w);
         return;
     }
     if (note != gui::Note::Button) return;
@@ -305,7 +307,7 @@ void show_rival_information(gui::Window& w, bool of_building) {
     }
     w.set_text(kName, state.rival->name());
     show_logo(w, of_building ? kLogoOfBuilding : kLogo, state.rival.get());
-    object_window_ports().show_lost_guests(w, kLostGuests, state.rival->number(), r);
+    show_guests(w, kLostGuests, state.rival->number(), r);
     show_ratings(w, kFaces, texts()[1667], [&](int32_t group) { return r->rating(group, true); });
 }
 void on_rival_information_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
@@ -314,7 +316,7 @@ void on_rival_information_event(gui::Window& w, int32_t id, gui::Note note, uint
         if (id == kHelp) help("ff_info.txt", 340);
     } else if (note == gui::Note::Answer) {
         if (id == kOtherRival) show_rival_information(w, false);
-        else if (id == kPeopleHaveMoved && shown_rival()) object_window_ports().show_lost_guests(w, kLostGuests, object_windows().rival->number(), shown_rival());
+        else if (id == kPeopleHaveMoved && shown_rival()) show_guests(w, kLostGuests, object_windows().rival->number(), shown_rival());
     }
 }
 void show_rival_manager(gui::Window& w) {
@@ -623,7 +625,7 @@ void show_shown_rival(gui::Window& w) {
     w.set_text(kName, r.name());
     g.shown_restaurant() = &r;
     sound.choose_music();
-    object_window_ports().show_room(r);
+    show_inside(g, r);
     sound.change_restaurant(&r);
     if (g.shown_person()) {
         g.shown_person() = nullptr;

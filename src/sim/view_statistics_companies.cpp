@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <numeric>
+#include "sim/game_queries.h"
 #include "sim/score.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_internal.h"
@@ -58,9 +59,8 @@ void choose_subject(Game& g, gui::Window& w, int32_t subject) {
 
 void fill_companies(gui::Window& w) {
     Game& g = game();
-    TownViewPorts& ports = town_view_ports();
-    ports.count_scores(g, state().scores);
-    ports.at_end(w, TownViewPorts::Page::Companies);
+    count_best_scores(g, state().scores);
+    town_view_ports().at_end(w, TownViewPorts::Page::Companies);
     load_graph_font(state().font);
     for (int32_t i = 0; i < kCompanies; ++i) {
         const int32_t name = name_of(i), sign = name + 1, score = name + 2;

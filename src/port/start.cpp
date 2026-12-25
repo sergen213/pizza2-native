@@ -7,9 +7,14 @@
 #include <map>
 #include <string>
 #include "game/internal.h"
+#include "port/company.h"
+#include "port/films.h"
 #include "port/guest_io.h"
 #include "port/port.h"
 #include "port/screen.h"
+#include "port/screen_parts.h"
+#include "port/texts.h"
+#include "sim/film_screen.h"
 #include "sim/archives.h"
 #include "sim/building.h"
 #include "sim/city.h"
@@ -85,7 +90,7 @@ struct Program final : sim::ProgramPorts {
             std::filesystem::create_directory(win32::host_path(name, true), ignored);
         }
     }
-    void load_texts() override { call(0x5145a0); }
+    void load_texts() override { port::load_texts(); }
     const char* language() override { return sim::texts()[0]; }
     const char* keep(const char* text) override {
         static std::map<std::string, addr> kept;
@@ -110,32 +115,19 @@ struct Program final : sim::ProgramPorts {
     bool program_ends() override { return sim::gui::ports().is_ending(); }
     bool wait_in_main_menu() override { return game::wait_in_main_menu(); }
     bool plays_opening() override { return game::plays_opening(); }
-    void play_film(const char* file) override { call(0x4ce9d0, {0, at(keep(file))}); }
 
-    sim::Portraits* create_portraits(sim::Surface& s, sim::Archives& a) override { return construct<sim::Portraits>(0x54b460, 0xec, at(&s), at(&a)); }
+    sim::Portraits* create_portraits(sim::Surface& s, sim::Archives& a) override {
+        auto& p = *static_cast<sim::Portraits*>(sim::host().allocate(0xec));
+        port::create_portraits(p, s, a);
+        return &p;
+    }
     int32_t portrait_count(int32_t part) override { return ref<int32_t>(0x58557c + u(part) * 4); }
     sim::NameTable* load_names(sim::Archives& a, const char* file) override { return construct<sim::NameTable>(0x402cf0, 0x18, at(&a), at(keep(file)), 0); }
-    sim::SpriteLibrary* create_library(sim::Archives& a) override { return construct<sim::SpriteLibrary>(0x4e64c0, 0x2f890, at(&a)); }
     void destroy(sim::Object* o) override { destroy_object(o); }
-    const char* company_name(int32_t number) override { return sim::phrases::kCompanyNames[number]; }
     uint32_t game_event() override { return kGameEvent; }
     uint32_t element_sound() override { return kElementSound; }
 
-    static Window* open(addr function) { return ptr<Window>(call(function, {at(&scratch<int32_t>())})); }
-    Window* open_page(sim::MenuPage page) override {
-        struct Page { sim::MenuPage page; addr open, prepare; };
-        using enum sim::MenuPage;
-        constexpr Page kPages[] = {{Main, 0x476920, 0}, {Campaigns, 0x474df0, 0x4cdac0}, {FreeGame, 0x472da0, 0x4cbcd0}, {LoadGame, 0x4750b0, 0x4cded0}, {Options, 0x46e960, 0x4c7d80}, {Character, 0x46dbd0, 0x4c7110}};
-        for (const Page& p : kPages) {
-            if (p.page != page) continue;
-            Window* const w = open(p.open);
-            if (p.prepare) call(p.prepare, {at(w)});
-            return w;
-        }
-        return nullptr;
-    }
-    Window* open_loading_window() override { return open(0x474b90); }
-    Window* open_notice() override { return open(0x474c70); }
+    // By number: src/game watches the first and the last, src/game/widescreen.cpp the second.
     void read_options() override { call(kReadOptions); }
     void show_loading(bool grey) override { call(kShowLoading, {grey}); }
     void run_game() override { call(kRunGame); }
@@ -143,32 +135,21 @@ struct Program final : sim::ProgramPorts {
 
 // ---- a game ---------------------------------------------------------------------------------------------------------------------
 struct Start final : sim::GameStartPorts {
-    static uint32_t on(sim::Game& g, addr method, std::initializer_list<uint32_t> arguments = {}) { return thiscall(method, at(&g), arguments); }
-
     sim::Ptr<sim::Game>& game_slot() override { return ref<sim::Ptr<sim::Game>>(kGame); }
 
     uint32_t game_vtable() override { return kGameVtable; }
     void destroy(sim::Object* o) override { destroy_object(o); }
-    void create_messages(sim::Messages& m) override { thiscall(0x54a880, at(&m)); }
-    void create_ingredients(sim::Game& g) override { on(g, 0x4e4930); }
-    void create_furniture_types(sim::Game& g) override { on(g, 0x4e41c0); }
-    bool has_saved_games() override { return call(0x4a1450) != 0; }
-    void set_brightness(sim::Game& g, float v) override { on(g, 0x485700, {bits(v)}); }
-    sim::Object* create_clock() override { return construct<sim::Object>(0x4dd270, 0x28, 0); }
-    sim::Rivals* create_rivals() override { return construct<sim::Rivals>(0x4f6d30, 0x8ac); }
+    sim::Object* create_clock() override {
+        auto* const clock = static_cast<sim::Object*>(sim::host().allocate(0x28));
+        port::create_clock(at(clock), 0);
+        return clock;
+    }
     uint32_t drawing_function() override { return kDrawGame; }
     uint32_t step_function() override { return kStepGame; }
     uint32_t small_map_handler() override { return kSmallMapEvent; }
-
-    sim::City* create_city(const char* name) override { return construct<sim::City>(0x4d44e0, 0x1158, at(name), 0); }
-    int32_t start_money(sim::Game& g) override { return int32_t(on(g, 0x48d3a0)); }
-    sim::Company* create_company(int32_t number) override { return construct<sim::Company>(0x4dd6b0, 0x1f0, number); }
-    sim::Employee* create_manager() override { return construct<sim::Employee>(0x4d3730, sim::Employee::kBytes, -1, 1); }
-    void set_year(sim::Object& clock, int32_t year) override { thiscall(0x4dd650, at(&clock), {u(year)}); }
+    void set_year(sim::Object& clock, int32_t year) override { port::set_year(at(&clock), u(year)); }
     int32_t campaign_year() override { return ref<int32_t>(0x57c24c); }
     int32_t& campaign_money() override { return ref<int32_t>(0x57c254); }
-    uint32_t company_colour(int32_t number) override { return sim::kCompanyColours[number]; }
-    void show_labels(sim::Game& g) override { on(g, 0x48cb30); }
 
     // The original's file stream: its virtual base is behind an offset
     static addr base_of(uint32_t stream) { return stream + ref<uint32_t>(ref<addr>(stream) + 4); }
@@ -183,50 +164,18 @@ struct Start final : sim::GameStartPorts {
         return stream;
     }
     const char* load(sim::Game& g, uint32_t file) override {
-        const StackMemory part(4);
-        return on(g, 0x488110, {file, part.at()}) ? nullptr : ptr<char>(ref<addr>(part.at()));
+        sim::Ptr<const char> part;
+        return load_game(g, file, part) ? nullptr : part.get();
     }
     void close_saved_game(uint32_t file) override { destroy_object(ptr<sim::Object>(base_of(file))); }
-    void tell_damaged(const char* part) override { call(0x526870, {at(sim::program().menu.get()), at(g_program.keep("Invalid savegame !\nErrorpos:%s")), at(part)}); }
 
     void show_loading() override { g_program.show_loading(true); }
     bool wait_in_game() override { return game::wait_in_game(); }
     sim::Point& drag_distance() override { return ref<sim::Point>(0x57c660); }
     bool is_key_down(int32_t key) override { return system(0x55c258, {u(key)}) & 0x8000; }
     void wake_up() override { system(0x55c094, {ref<uint32_t>(kWakesLoop)}); }
-    void end_program() override { sim::gui::ports().end_program(); }
-    void change_scene(sim::Game& g) override { on(g, 0x485bb0); }
-    void stop_timers(sim::Game& g) override { on(g, 0x48d0c0); }
-    void close_page(sim::Game& g) override { on(g, 0x483c40, {u(-1)}); }
-
-    void move_figures(sim::Game& g) override { on(g, 0x488c00); }
-    void save_now_and_then(sim::Game& g) override { on(g, 0x48b570); }
-    void open_building(sim::Building& b, int32_t option) override { call(0x4a9320, {at(&b), u(option)}); }
-    void move_view(sim::Game& g, sim::Map& m, int32_t x, int32_t y) override { on(g, 0x48b8a0, {at(&m), u(x), u(y)}); }
-
-    const char* text(Text t) override {
-        constexpr int32_t kTexts[] = {16, 1695, 1649, 1702, 146};
-        return sim::texts()[kTexts[size_t(t)]];
-    }
-    void tell_end(sim::Game& g, const char* title, const char* text) override { on(g, 0x48d420, {at(title), at(text)}); }
-    void show_pause(sim::Game& g, const char* title, const char* text) override { on(g, 0x48d4c0, {at(title), at(text)}); }
-    void leave_game(int32_t why) override { sim::program().game_is_left = why; }
-    void find_person(sim::Game& g, const char* name) override { on(g, 0x48bb70, {at(name)}); }
-    void show_chosen_person(sim::Game& g) override { on(g, 0x48bda0); }
-    void play_other_company(sim::Game& g) override { on(g, 0x48c160, {u(-1)}); }
-    void list_buildings(sim::Game& g) override { on(g, 0x48a4c0, {0}); }
-    void ask_for_name(sim::Game& g) override { on(g, 0x48bae0); }
-    void show_rivals(sim::Game& g) override { on(g, 0x482b30); }
-    void quick_options() override { call(0x4a21a0); }
-    void offer_mission(sim::Missions& m) override {
-        constexpr uint32_t kAny = uint32_t(-1);
-        thiscall(0x502ce0, at(&m), {kAny, kAny, kAny, kAny, kAny, kAny, kAny});
-    }
-    int32_t announce_mission(sim::Missions&) override {
-        constexpr uint32_t kStatement = 33, kNone = uint32_t(-1);
-        return int32_t(call(0x54aa10, {at(&game_slot()->messages()), kStatement, uint32_t(sim::MessageKind::Mission), kNone, kNone, 0, phrase(51), phrase(16)}));
-    }
-    void finish_mission(sim::Missions& m) override { thiscall(0x502f10, at(&m), {u(-1), u(-1), 0}); }
+    void change_scene(sim::Game& g) override { thiscall(0x485bb0, at(&g)); }     // src/game/widescreen.cpp has a hook here
+    int32_t& step_phase() override { return ref<int32_t>(0x57c68c); }
     bool ask_about_key(Window& w, int32_t key) override {
         constexpr uint32_t kDoYouTakeKey = 0xfffe79a9;
         const StackMemory answer(4);
@@ -242,12 +191,10 @@ struct Start final : sim::GameStartPorts {
     }
 
     bool can_place(sim::Game& g, int32_t x, int32_t y, bool commits, bool is_cell, int32_t view_x, int32_t view_y) override {
-        return on(g, 0x489180, {u(x), u(y), commits, is_cell, u(view_x), u(view_y)}) != 0;
+        return thiscall(0x489180, at(&g), {u(x), u(y), commits, is_cell, u(view_x), u(view_y)}) != 0;     // src/game/fixes.cpp and widescreen.cpp have hooks here
     }
-    double furniture_price(sim::Furniture& f, sim::Player& leader) override { thiscall(0x4e63f0, at(&f), {at(&leader)}); return take_float(); }
-    void tell_figures(sim::Game& g, sim::Restaurant& r, sim::Furniture& f) override { on(g, 0x489bc0, {at(&r), at(&f)}); }
     bool lies_on_dough(sim::Game& g, sim::Sprite& s, sim::Point p) override {
-        return thiscall(0x53d720, at(&s), {u(p.x), u(p.y), static_cast<sim::Picture&>(g.pizza_view()).data().value}) != 0;
+        return thiscall(0x53d720, at(&s), {u(p.x), u(p.y), static_cast<sim::Picture&>(g.pizza_view()).data().value}) != 0;     // so has widescreen.cpp here
     }
     int32_t extra_width() override { return game::extra_pizza_width(); }
     uint8_t& shows_ingredient() override { return ref<uint8_t>(0x57c5e4); }
@@ -312,6 +259,7 @@ constexpr Replacement kFunctions[] = {
 
 std::span<const Replacement> start_functions() { return kFunctions; }
 void connect_start() {
+    sim::set_film_screen_ports(film_screen_ports());
     sim::set_program_ports(g_program);
     sim::set_game_start_ports(g_start);
 }

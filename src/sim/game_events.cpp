@@ -18,12 +18,19 @@
 #include "sim/host.h"
 #include "sim/lock.h"
 #include "sim/map.h"
+#include "sim/map_view.h"
+#include "sim/menu_windows.h"
+#include "sim/messages.h"
 #include "sim/picture.h"
+#include "sim/placing.h"
 #include "sim/player.h"
 #include "sim/program.h"
 #include "sim/restaurant.h"
 #include "sim/sound.h"
 #include "sim/sprite.h"
+#include "sim/texts.h"
+#include "sim/view_pages_town.h"
+#include "sim/view_saves.h"
 
 namespace pc2::sim {
 namespace {
@@ -32,6 +39,7 @@ constexpr gui::Note kGameNote = Note(int32_t(Note::User) + 1);      // the game 
 constexpr int32_t kIngredientPlaced = -0x1866c;                     // such a message; value: address of the place
 constexpr int32_t kPizzaPage = 2, kPizzaContestPage = 7, kFurniturePage = 3;    // of their views
 constexpr int32_t kPlacingWarehouseFurniture = 11;                  // Game::page_state()
+constexpr int32_t kSpace = 16, kPause = 1695, kTimeIsUp = 1649, kAimMissed = 1702, kBankrupt = 146;     // phrases
 
 GameStartPorts& ports() { return game_start_ports(); }
 Sound& sound() { return *program().sound; }
@@ -41,7 +49,7 @@ bool is_town_view(int32_t v) { return v >= Game::CityView && v <= Game::OfficeVi
 // ---- buildings -----------------------------------------------------------------------------------------------------------
 void open_in_town(Game& g, Building& b) {
     g.shown_building() = nullptr;                                   // so that its page is opened again
-    ports().open_building(b, 0);
+    show_building_page(b, false);
     g.shown_building() = &b;
     b.show();
 }
@@ -95,8 +103,9 @@ void offer_mission(Game& g) {
     Missions& m = *g.player(0)->missions();
     uint8_t& has_message = m.field<uint8_t>(0x04);
     if (has_message) return;
-    ports().offer_mission(m);
-    m.field<int32_t>(0x64) = ports().announce_mission(m);
+    constexpr int32_t kStatement = 33, kTitle = 51;
+    m.offer(Missions::kChoose, Missions::kChoose, Mission::None, Missions::kChoose, Missions::kChoose, Reward::None, Punishment::None);
+    m.field<int32_t>(0x64) = g.messages().tell(kStatement, MessageKind::Mission, -1, -1, nullptr, true, texts()[kTitle], texts()[kSpace]);
     has_message = 1;
 }
 void press_key(Game& g, int32_t pressed) {
@@ -104,13 +113,13 @@ void press_key(Game& g, int32_t pressed) {
     const bool cheats = ports().has_cheats() != 0;
     const auto go_to = [&](int32_t view) { if (g.view() < kViews && g.view() != view) change_view(g, view, 0); };
     switch (pressed) {
-    case key::kBuildings: ports().list_buildings(g); break;
-    case key::kFindPerson: ports().ask_for_name(g); break;
-    case key::kRivals: if (cheats) ports().show_rivals(g); break;
+    case key::kBuildings: choose_place(g); break;
+    case key::kFindPerson: ask_for_person(g); break;
+    case key::kRivals: if (cheats) show_player_status(g); break;
     case key::kGoals: if (cheats) g.player(0)->tasks()->check(0, true); break;
-    case key::kOptions: ports().quick_options(); break;
+    case key::kOptions: save_again(); break;
     case key::kSpace: if (g.view() == Game::RestaurantView && g.page_number(Game::RestaurantView) == kFurniturePage) stop_placing(g, true); break;
-    case 'g': if (cheats) ports().finish_mission(*g.player(0)->missions()); break;
+    case 'g': if (cheats) g.player(0)->missions()->check(Mission::None, -1, 0); break;
     case 'm': if (cheats) offer_mission(g); break;
     case key::kLeft: case key::kRight: show_own_restaurant_in_town(g); break;
     case key::kF1: go_to(Game::CityView); break;
@@ -123,8 +132,8 @@ void press_key(Game& g, int32_t pressed) {
         if (!cheats) {
             if (g.paused()) break;
             g.pause();
-            ports().leave_game(GameStartPorts::kAfterPause);
-            ports().show_pause(g, ports().text(GameStartPorts::Text::Space), ports().text(GameStartPorts::Text::Pause));
+            program().game_is_left = int32_t(GameEnd::Pause);
+            show_failure_in_menu(texts()[kSpace], texts()[kPause]);
         } else if (g.paused()) g.resume();
         else g.pause();
         break;
@@ -159,12 +168,12 @@ void place_furniture(Game& g, Point mouse) {
     Restaurant& r = *g.shown_restaurant();
     if (g.page_state() != kPlacingWarehouseFurniture) {             // that has been paid for
         constexpr int kFurnishing = 4;
-        r.spend(kFurnishing, float(ports().furniture_price(f, *g.company(g.own_company())->leader())), false, -1);
+        r.spend(kFurnishing, float(f.price(*g.company(g.own_company())->leader())), false, -1);
     }
     r.add_furniture(&f, cell.x, cell.y);
     map.put_sprite(*map.cell(cell.x, cell.y), map.ghost_sprite(), 1);
     map.mark_furniture(r);
-    ports().tell_figures(g, r, f);
+    take_away(g, r, f);                                             // from the way of the figures
     if (g.page_state() != kPlacingWarehouseFurniture) return;
     g.placed_type() = -1;                                           // there was only one
     map.field_60() = 0;
@@ -232,8 +241,8 @@ void mouse_pressed(Game& g, uint32_t place) {
 }
 
 // ---- news of the game ------------------------------------------------------------------------------------------------------
-void tell_end(Game& g, GameStartPorts::Text title, GameStartPorts::Text text, int32_t statement) {
-    ports().tell_end(g, ports().text(title), ports().text(text));
+void tell_end(Game& g, int32_t text, int32_t title, int32_t statement) {    // both: numbers of phrases
+    show_failure(g, texts()[text], texts()[title]);
     sound().play_statement(statement);
 }
 // One of the animations beside the city moves now and then.
@@ -245,18 +254,17 @@ void play_decoration(Game* g) {
     if (w.find(id)) w.tell(id, gui::Kind::Picture, gui::Message::StartAnimation, 1);
 }
 bool tell(Game& g, GameNote note, uint32_t value) {
-    using Text = GameStartPorts::Text;
     switch (note) {
-    case GameNote::TimeIsUp: tell_end(g, Text::Space, g.player(0)->tasks()->hours_left() ? Text::AimMissed : Text::TimeIsUp, 40); break;
-    case GameNote::Bankrupt: tell_end(g, Text::Bankrupt, Text::Space, 43); break;
+    case GameNote::TimeIsUp: tell_end(g, kSpace, g.player(0)->tasks()->hours_left() ? kAimMissed : kTimeIsUp, 40); break;
+    case GameNote::Bankrupt: tell_end(g, kBankrupt, kSpace, 43); break;
     case GameNote::BuildingChosen:
         if (Building* const b = g.found_building().get()) is_town_view(g.view()) ? open_in_town(g, *b) : show_in_city(g, *b);
         break;
-    case GameNote::MinutePassed: ports().save_now_and_then(g); break;
+    case GameNote::MinutePassed: save_from_time_to_time(g); break;
     case GameNote::HourPassed: g.end_hour(); break;
-    case GameNote::NameEntered: ports().find_person(g, from_address<const char>(value)); break;
-    case GameNote::PersonChosen: ports().show_chosen_person(g); break;
-    case GameNote::CompanyChosen: ports().play_other_company(g); break;
+    case GameNote::NameEntered: search_person(g, from_address<char>(value)); break;
+    case GameNote::PersonChosen: show_chosen_person(g); break;
+    case GameNote::CompanyChosen: become_company(g, -1); break;
     case GameNote::GoOn: g.resume(); break;
     case GameNote::ShowRestaurant: change_view(g, Game::RestaurantView, 1); break;
     case GameNote::ShowCity: change_view(g, Game::CityView, 1); break;
@@ -277,7 +285,7 @@ void game_event(gui::Window* window, int32_t, Note note, uint32_t value) {
     case Note::LeftButtonDown: if (g) mouse_pressed(*g, value); return;
     case Note::MouseMove: if (g) mouse_moved(*g, *from_address<Point>(value)); return;
     case Note::RightButtonUp: if (g) turn_ingredient(*g); return;
-    case Note::Shutdown: return ports().end_program();
+    case Note::Shutdown: return gui::ports().end_program();
     case Note::WindowUpdate: if (!program().is_busy) sound().choose_music(); return;
     default: break;
     }
@@ -336,7 +344,7 @@ void go_to_place(Game& g, gui::Window& w, Point mouse) {
     w.to_inside(mouse);
     const auto place = [](int32_t at, int32_t first, int32_t last, int32_t shown) { return (last + shown - first) * at / kSize - (shown >> 1) + first; };
     const int32_t y = place(mouse.y, map.view_min_y(), map.view_max_y(), view.height);
-    ports().move_view(g, map, place(mouse.x, map.view_min_x(), map.view_max_x(), view.width), y);
+    move_view(g, map, place(mouse.x, map.view_min_x(), map.view_max_x(), view.width), y);
 }
 void press_map(Game& g, gui::Window& w, uint32_t place) {
     g.shown_person() = nullptr;

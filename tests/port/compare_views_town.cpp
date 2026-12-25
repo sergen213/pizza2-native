@@ -524,6 +524,32 @@ uint32_t make_stream(guest::addr at, bool good) {
     guest::ref<uint32_t>(at + 0x28) = good ? 0 : 4;
     return at;
 }
+// The files have no games in them: nothing is loaded, and the page hears that a part was missing.
+struct FilesWithoutGames final : sim::TownViewPorts {
+    struct Loaded final : Loading {
+        Loading* file;
+        bool good() override { return file->good(); }
+        void skip(uint32_t bytes) override { file->skip(bytes); }
+        bool load(sim::Game&, sim::Ptr<const char>& error) override { return error = sim::texts()[22], true; }
+    } loaded;
+    sim::TownViewPorts& real = sim::town_view_ports();
+    bool position(gui::Window& w, int32_t id, int32_t& x, int32_t& y) override { return real.position(w, id, x, y); }
+    void at_end(gui::Window& w, Page p) override { real.at_end(w, p); }
+    bool load_game(const char* path) override { return real.load_game(path); }
+    sim::Ptr<const char>& load_error() override { return real.load_error(); }
+    std::vector<std::string> saved_games(const char* pattern) override { return real.saved_games(pattern); }
+    bool read_head(const char* path, sim::SaveHead& head) override { return real.read_head(path, head); }
+    bool file_exists(const char* path) override { return real.file_exists(path); }
+    bool remove_file(const char* path) override { return real.remove_file(path); }
+    void format_date(const sim::SaveHead::Time& t, char (&date)[64], char (&time)[64]) override { real.format_date(t, date, time); }
+    Loading& open_save(const char* path) override { return loaded.file = &real.open_save(path), loaded; }
+    void close_save() override { real.close_save(); }
+    void show_loading() override { real.show_loading(); }
+    void show_hourglass(bool on) override { real.show_hourglass(on); }
+    float darkness() override { return real.darkness(); }
+    sim::SpriteLibrary& library() override { return real.library(); }
+    sim::Surface& display() override { return real.display(); }
+};
 } // namespace
 class SavedGames : public TownViews {
 protected:
@@ -541,8 +567,10 @@ protected:
         guest::ref<guest::addr>(0x55c278) = guest::stdcall_thunk<+[](uint32_t, uint32_t which) { return which; }>("LoadCursorA");
         guest::ref<guest::addr>(0x55c254) = guest::stdcall_thunk<+[](uint32_t, uint32_t what, uint32_t cursor) { record(what); record(cursor); return 0u; }>("SetClassLongA");
         guest::ref<guest::addr>(0x55c264) = guest::stdcall_thunk<+[](uint32_t, uint32_t message, uint32_t, uint32_t cursor) { record(message); record(cursor); return 1u; }>("PostMessageA");
-        replace(0x406910, record_arguments<1>, 0);
-        replace(0x406a60, record_arguments<0>, 0);
+        replace(0x406910, [](guest::Call& c) {              // without the picture behind the window
+            record(c.args[0]);
+            guest::ref<guest::addr>(0x57c5f4) = guest::call(0x474b90, {words("")});
+        }, 0);
         // Files that are written, and what is read of one that is loaded.
         g_stream_table = guest::alloc(8);
         g_stream_destructors = guest::alloc(4);
@@ -557,6 +585,10 @@ protected:
         replace(0x54cc99, [](guest::Call& c) { const SavedFile* const f = find_file(guest::ptr<char>(c.args[0])); record(f != nullptr); c.r.eax = make_stream(c.r.ecx, f != nullptr); }, 0x10);
         replace(0x54cbc1, [](guest::Call& c) { record(c.args[1]); c.r.eax = c.r.ecx; }, 8);
         replace(0x488110, [](guest::Call& c) { guest::ref<uint32_t>(c.args[1]) = to_guest(sim::texts()[22]); c.r.eax = 1; }, 8);
+        if (&mine() == records[1]) {                        // native code loads directly
+            static FilesWithoutGames ports;
+            sim::set_town_view_ports(ports);
+        }
     }
     // What native code gives to Windows while it writes a file comes from here, too.
     static CompareOptions saving() {
