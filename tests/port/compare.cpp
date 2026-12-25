@@ -27,6 +27,7 @@ struct Shared { // between this process and the copies
     uint32_t result[2];
     Comparison::Outcome outcome;
     size_t different_bytes, shown, unset_fields;
+    bool hangs;                         // a copy; its report is not one of a crash
     char crash[1024];
     struct { guest::addr at; uint32_t original, native; char where[64]; } list[kKept];
 };
@@ -98,12 +99,14 @@ pid_t start_copy(Shared& s, int which, const std::function<uint32_t()>& run) {
     s.state[which] = kFinished;
     for (;;) pause();
 }
-bool finished(const std::atomic<int>& state, pid_t pid, int timeout_ms) {
+bool finished(Shared& s, int which, pid_t pid, int timeout_ms) {
+    const std::atomic<int>& state = s.state[which];
     for (const auto end = clock::now() + ms(timeout_ms); clock::now() < end; usleep(200)) {
         if (state) return state == kFinished;
         if (waitpid(pid, nullptr, WNOHANG) == pid) return false;
     }
     if (!state) {                                           // hangs: the crash report says where
+        s.hangs = true;
         kill(pid, SIGSEGV);
         for (int i = 0; i < 1000 && !state; ++i) usleep(500);
     }
@@ -163,8 +166,8 @@ void run_both(Shared& s, const std::function<uint32_t()>& first, const std::func
     std::memset(static_cast<void*>(&s), 0, sizeof s);
     s.unset_fields = unset_fields;
     const pid_t a = start_copy(s, 0, first), b = start_copy(s, 1, second);
-    s.outcome = !finished(s.state[0], a, timeout_ms) ? Comparison::Outcome::OriginalFailed :
-                !finished(s.state[1], b, timeout_ms) ? Comparison::Outcome::NativeFailed : Comparison::Outcome::Equal;
+    s.outcome = !finished(s, 0, a, timeout_ms) ? Comparison::Outcome::OriginalFailed :
+                !finished(s, 1, b, timeout_ms) ? Comparison::Outcome::NativeFailed : Comparison::Outcome::Equal;
     if (s.outcome == Comparison::Outcome::Equal) { // both have finished; now the results count
         std::vector<guest::addr> pages = present_pages(a), more = present_pages(b), all;
         std::ranges::set_union(pages, more, std::back_inserter(all));
@@ -231,7 +234,7 @@ Comparison compare(const std::function<uint32_t()>& original, const std::functio
         if (judge_pid == 0) { judge(*s, original, native, now); _exit(0); }
         waitpid(judge_pid, nullptr, 0);
         c.outcome = s->outcome;
-        if (c.outcome == Comparison::Outcome::Equal || c.outcome == Comparison::Outcome::Different || *s->crash) break;
+        if (c.outcome == Comparison::Outcome::Equal || c.outcome == Comparison::Outcome::Different || (*s->crash && !s->hangs)) break;
     }
     c.original_result = s->result[0]; c.native_result = s->result[1]; c.different_bytes = s->different_bytes; c.unset_fields = s->unset_fields;
     c.crash = s->crash;

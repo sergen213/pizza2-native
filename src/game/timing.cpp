@@ -5,6 +5,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <utility>
@@ -135,7 +136,11 @@ template <size_t N> void patch_bytes(addr at, const uint8_t (&from)[N], const ui
 } // namespace
 
 int64_t game_time_ns() { std::lock_guard l(g_clock_mutex); return g_base + int64_t(double(real_ns() - g_since) * g_speed); }
-void stop_game_time(int64_t ns) { std::lock_guard l(g_clock_mutex); g_base = ns; g_speed = 0; }
+void stop_game_time(int64_t ns) {
+    std::construct_at(&g_clock_mutex);          // a thread that is not in this copy of the process may have held it
+    g_base = ns;
+    g_speed = 0;
+}
 double speed() { std::lock_guard l(g_clock_mutex); return g_speed; }
 void set_speed(double multiplier) {
     multiplier = std::clamp(multiplier, 0.25, 8.0);

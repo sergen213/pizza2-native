@@ -291,6 +291,7 @@ TEST_F(RunningCompare, News) {
                         g.view() = view;
                         ref<int32_t>(0x56b40c) = round % 2;
                         g.player(0)->tasks()->hours_left() = round % 2;
+                        g.missions().hours_to_offer() = 100;                    // offers are silenced only in the original
                         g.found_building() = round % 3 ? g.played_city().buildings().at<sim::Building>(round * 5) : nullptr;
                         std::strcpy(ptr<char>(buffer), "somebody");
                         if (in_menu && n != -0x18609) ref<addr>(kGame) = 0;
