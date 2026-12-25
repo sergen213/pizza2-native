@@ -37,12 +37,11 @@ protected:
     // Both copies write files, so each one has a directory of its own.
     void same_pages(const std::string& what, const std::function<void()>& script) {
         CompareOptions o;
-        o.ignore = {{0x57c6fc, 4},                                 // a number that the original only keeps for its sort
-                    {0x579b04, 8}, {0x585798, 8}};                  // how often two locks were taken: the original asks for every price rating twice
+        o.ignore = {{0x579b04, 8}, {0x585798, 8}};                  // how often two locks were taken: the original asks for every price rating twice
         o.timeout_ms = 200'000;
         same(what, [&] {
             namespace fs = std::filesystem;
-            const fs::path own = dir / (guest::ref<uint8_t>(0x48f860) == 0xe9 ? "native" : "original");
+            const fs::path own = dir / std::to_string(getpid());
             fs::remove_all(own);
             for (const char* sub : {"save/piz", "save/menu"}) fs::create_directories(own / sub);
             win32::g_options.overlay_dir = own;
