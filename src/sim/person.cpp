@@ -3,18 +3,16 @@
 #include <cmath>
 #include <iterator>
 #include "sim/host.h"
-#include "sim/people_ports.h"
+#include "sim/map_view.h"
+#include "sim/people_internal.h"
 
 namespace pc2::sim {
 namespace {
-PeoplePorts* g_ports;
 // A bar of 18 pictures shows a value of 0..100.
 constexpr int kFullBar = 0x88, kEmptyBar = 0x99;
 constexpr float kBarPictures = 0.18f;
 int16_t bar(int value) { return int16_t(std::max(kEmptyBar - int(value * double(kBarPictures)), kFullBar)); }
 } // namespace
-void set_people_ports(PeoplePorts& p) { g_ports = &p; }
-PeoplePorts& people_ports() { return *g_ports; }
 
 namespace {
 const Animation* animation_of(Figure& f) {
@@ -119,7 +117,7 @@ void Person::show_on_screen() {
     if (!map() || !figure() || !figure()->animations()) return;
     const Point p = position();
     const Point corner = map()->corner_of_view({p.x + kFeet.x, p.y + kFeet.y});
-    people_ports().move_view(*map(), corner);
+    move_view(game(), *map(), corner.x, corner.y);
 }
 void Person::clear_bubble_picture() { show_bubble_picture(-1); }
 void Person::show_health() {
@@ -137,11 +135,10 @@ void Person::show_strength() {
 // ---- the figure ----------------------------------------------------------------------------------------------------
 bool Person::remove_figure() {
     if (!figure()) return false;
-    auto& ports = people_ports();
     Figure& s = *figure();
     const bool was_on_map = map()->remove_figure(s);
     if (s.animations()) s.animations()->remove(s.animation());
-    ports.bubbles().remove(s.person());
+    map_ports().library().signs()->remove(s.person());
     s.path().destroy();
     host().release(&s);
     figure() = nullptr;
@@ -171,7 +168,7 @@ void Person::redraw() {
     Rect& r = figure()->drawn();
     r.left -= map()->view_x(); r.right -= map()->view_x();
     r.top -= map()->view_y(); r.bottom -= map()->view_y();
-    people_ports().redraw(r);
+    map_ports().changed_area().add(r);
 }
 void Person::set_gait(int32_t g) { if (figure()) figure()->first_sequence() = g; }
 int32_t Person::gait() { return figure() ? figure()->first_sequence() : 0; }

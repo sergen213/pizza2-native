@@ -1,11 +1,35 @@
+#include <cstdio>
 #include "sim/restaurant_internal.h"
 
 namespace pc2::sim {
 namespace {
 constexpr int next_hour(int hour) { return hour >= 23 ? 0 : hour + 1; }
 constexpr int kAging[] = {35, 30, 23};              // of ingredients, by size of the restaurant
+void tell_of_stars(Restaurant& r, bool more) {
+    const char* const text = texts()[more ? 64 : 62];
+    char full[256];
+    std::snprintf(full, sizeof full, text, r.name());
+    game().messages().tell(more ? 19 : 20, MessageKind::General, 4, 1, r.building().get(), false, text, full);
+}
 constexpr int8_t kLeastWarmth[kGuestGroups] = {14, 16, 20, 13, 20, 20, 24, 17};
 } // namespace
+
+void raise(Alarm a, Building& b) {
+    struct Text { int32_t statement; MessageKind kind; int32_t page, title, text; };
+    const auto text = [a]() -> Text {
+        switch (a) {
+        case Alarm::Victims: return {-1, MessageKind::Warning, 10, 1697, 1689};
+        case Alarm::Vermin: return {-1, MessageKind::Warning, 10, 1696, 1688};
+        case Alarm::NoGuard: return {-1, MessageKind::Warning, 10, 1698, 1690};
+        case Alarm::Fright: return {3, MessageKind::Attack, 1, 116, 1692};
+        }
+        return {};
+    }();
+    const auto number = int32_t(a);                 // one message of each kind; about fright one for each building
+    Messages& all = game().messages();
+    if (a == Alarm::Fright ? all.with_tag(number, &b) : all.with_tag(number)) return;
+    all.set_tag(all.tell(text.statement, text.kind, 4, text.page, &b, false, texts()[text.title], texts()[text.text]), number);
+}
 
 void Restaurant::pass_hour(int hour) {
     if (hour % 3 == 0) pass_slot(hour);
@@ -20,7 +44,7 @@ void Restaurant::pass_hour(int hour) {
             std::ranges::fill(reinterpret_cast<int32_t (&)[kGuestGroups * kCompanies]>(guests_lost_to()), 0);
         }
         const int next = next_hour(hour);
-        if (!open[hour] && !open[next] && !open[next_hour(next)]) ports().plan_while_closed(*this);
+        if (!open[hour] && !open[next] && !open[next_hour(next)]) game().rivals()->work_hour(*this);
         drop_litter();
         repair_by_manager();
         // A cleaner comes when nobody is at work.
@@ -32,8 +56,8 @@ void Restaurant::pass_hour(int hour) {
     hours_with_victims() = victims() ? hours_with_victims() + 1 : 0;
     hours_with_vermin() = count_vermin() ? hours_with_vermin() + 1 : 0;
     if (is_users(*this)) {
-        if (hours_with_victims() == 24) ports().raise(RestaurantPorts::Alarm::Victims, *building());
-        if (hours_with_vermin() == 24) ports().raise(RestaurantPorts::Alarm::Vermin, *building());
+        if (hours_with_victims() == 24) raise(Alarm::Victims, *building());
+        if (hours_with_vermin() == 24) raise(Alarm::Vermin, *building());
     }
     staff_changed();
 }
@@ -73,7 +97,7 @@ void Restaurant::pass_day(int with_warnings) {
     accounts().add(new_account(now.days, now.year));
     if (with_warnings && is_users(*this)) {
         Company& c = company_of(*this);
-        if (c.level() >= 2 && !c.guards_of(this, Role::Guard)) ports().raise(RestaurantPorts::Alarm::NoGuard, *building());
+        if (c.level() >= 2 && !c.guards_of(this, Role::Guard)) raise(Alarm::NoGuard, *building());
     }
     const int day = now.days;
     wear_out();
@@ -120,11 +144,11 @@ bool Restaurant::update_stars() {
     if (more && stars() == 5) return false;
     stars() += more ? 1 : -1;
     // Compares the number of the restaurant, not that of the company: only one of the user's restaurants gets the message.
-    if (number() == game().own_player_company()) ports().stars_changed(*this, more);
+    if (number() == game().own_player_company()) tell_of_stars(*this, more);
     return more;
 }
 void Restaurant::add_victim() {
-    ports().change_reputation(company(), victims() ? 1 : 5);
+    game().rivals()->change_anger_of(company(), victims() ? 1 : 5);
     ++victims();
 }
 

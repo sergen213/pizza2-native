@@ -6,7 +6,7 @@
 #include "port/port.h"
 #include "sim/ad_campaign.h"
 #include "sim/host.h"
-#include "sim/people_ports.h"
+#include "sim/people_internal.h"
 #include "sim/player_ports.h"
 
 // Players with their hours, advertising, and people in saved games.

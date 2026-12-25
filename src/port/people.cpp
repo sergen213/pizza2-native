@@ -1,91 +1,19 @@
-#include "game/internal.h"
 #include "port/guest_io.h"
 #include "port/internal.h"
 #include "port/port.h"
-#include "port/screen_parts.h"
 #include "runtime/internal.h"
 #include "sim/duties.h"
 #include "sim/fights.h"
 #include "sim/meals.h"
-#include "sim/people_ports.h"
+#include "sim/people_internal.h"
 #include "sim/visits.h"
 
 namespace pc2::port {
 using namespace guest;
 namespace {
 using namespace sim;
-constexpr addr kIso = 0x57c5cc, kSound = 0x57ba0c, kNames = 0x57ba10, kScreen = 0x58072c;
-
 addr at(const void* p) { return to_guest(p); }
 template <class T> T* object(uint32_t a) { return ptr<T>(a); }
-// Functions that return a floating point number leave it in the x87's first register, which the way back does not touch.
-double x87_result() {
-    double d;
-    asm volatile("fstpl %0" : "=m"(d) : : "st");
-    return d;
-}
-// Room for results that original functions write through pointers. The far end of the thread's stack is never in use.
-template <class T, size_t N = 1> class Out {
-public:
-    Out() : at_(current()->stack_base + used_) { used_ += kBytes; }
-    ~Out() { used_ -= kBytes; }
-    Out(const Out&) = delete;
-    addr operator[](uint32_t i) const { return at_ + i * uint32_t(sizeof(T)); }
-    T& value(uint32_t i = 0) const { return ref<T>((*this)[i]); }
-private:
-    static constexpr uint32_t kBytes = uint32_t(sizeof(T) * N + 15) & ~15u;
-    static inline thread_local uint32_t used_ = 0;
-    addr at_;
-};
-
-struct Ports final : PeoplePorts {
-    uint32_t game_ms() override { return uint32_t(game::game_time_ns() / 1'000'000); }
-    addr g() { return ref<addr>(game::kGame); }
-
-    AnimationSet& bubbles() override { return ref<AnimationSet>(ref<addr>(ref<addr>(kIso) + 0x2c3b4)); }
-    void move_view(Map& m, Point corner) override { thiscall(0x48b8a0, g(), {at(&m), uint32_t(corner.x), uint32_t(corner.y)}); }
-    void redraw(const Rect& r) override { thiscall(0x534e20, ref<addr>(kScreen), {at(&r)}); }
-    bool is_reachable(Map& m, Node* from, Node* to) override {
-        const Out<uint8_t, 0x310> way;
-        return thiscall(0x4f14a0, at(&m), {at(from), at(to), way[0]});
-    }
-
-    int chair_direction(int32_t thing, Furniture& f) override { return int(thiscall(0x489b20, g(), {uint32_t(thing), uint32_t(f.type()), uint32_t(f.variant())})); }
-
-    void call_off_attacks(Building& b, bool all, Person& except) override { thiscall(0x48c220, g(), {at(&b), all, at(&except)}); }
-    void add_person(Person& p) override { thiscall(0x482790, g(), {at(&p)}); }
-    Person& create_gangster(Role r, int32_t city) override {
-        constexpr uint32_t kPersonBytes = 0x16c;
-        const addr p = thiscall(0x504610, call(0x54e221, {kPersonBytes}), {uint32_t(r), uint32_t(city), 0, 0, ~0u});
-        const int32_t title = r == Role::Thug ? 1201 : r == Role::Gangster ? 1196 : 1206;
-        thiscall(0x4030f0, ref<addr>(kNames), {0, p + 4, phrase(title)});
-        return ref<Person>(p);
-    }
-    float stock_price(Company* c, City& city) override { thiscall(0x4e2410, at(c), {at(&city), 0}); return float(x87_result()); }
-
-    void play(Restaurant& r, Sound s) override { thiscall(0x548210, ref<addr>(kSound), {at(&r), uint32_t(s)}); }
-    void play(CitySound s, bool only_when_city_is_shown) override { thiscall(only_when_city_is_shown ? 0x548300 : 0x5482e0, ref<addr>(kSound), {uint32_t(s)}); }
-    void play_doorbell(Restaurant* r) override { thiscall(0x548480, ref<addr>(kSound), {at(r)}); }
-    void say(int speaker, int sentence) override { thiscall(0x5499f0, ref<addr>(kSound), {uint32_t(speaker), uint32_t(sentence), 1}); }
-    void say(Restaurant* r, Role role, int sentence) override { thiscall(0x549970, ref<addr>(kSound), {at(r), uint32_t(role), uint32_t(sentence), 1}); }
-    void report_ambush(Building& b) override { tell_of_attack(b, 4, 2, 10); }
-    void report_explosion(Building& b) override { tell_of_attack(b, 5, -1, -1); }
-    bool notify(WindowNews n) override {
-        constexpr uint32_t kRestaurantWindow = 0x25c, kCityWindow = 0x264;
-        const auto send = [&](uint32_t window, uint32_t message) {
-            const addr w = ref<addr>(g() + window);
-            if (w) thiscall(0x5301c0, w, {message, 0x23, 0});
-            return w != 0;
-        };
-        switch (n) {
-        case WindowNews::PersonGone: return send(kRestaurantWindow, 0xfffe79d7);
-        case WindowNews::RestaurantRated: return send(kRestaurantWindow, 0xfffe79ec);
-        case WindowNews::HeadquartersChanged: return send(kCityWindow, 0xfffe79d7);
-        case WindowNews::WarehouseGone: return send(kCityWindow, 0xfffe79ed);
-        }
-        return false;
-    }
-} g_ports;
 
 Person& self(Call& c) { return ref<Person>(c.r.ecx); }
 template <class T> T& arg(Call& c, int i) { return ref<T>(c.args[i]); }
@@ -165,7 +93,6 @@ const Entry kPeople[] = {
 };
 } // namespace
 
-void connect_people() { sim::set_people_ports(g_ports); }
 void install_people() {
     for (const Entry& e : kPeople) replace(e.function, e.name, e.begins, e.handler, e.arg_bytes);
 }

@@ -7,11 +7,13 @@
 #include "sim/city_work_ports.h"
 #include "sim/company.h"
 #include "sim/game.h"
+#include "sim/game_people.h"
 #include "sim/host.h"
 #include "sim/influence.h"
 #include "sim/items.h"
 #include "sim/lock.h"
 #include "sim/map.h"
+#include "sim/map_view.h"
 #include "sim/new_list.h"
 #include "sim/original_sort.h"
 #include "sim/restaurant.h"
@@ -26,7 +28,6 @@ int32_t distance_squared(int32_t dx, int32_t dy) { return square(dx) + square(dy
 int32_t limit_squared(int32_t radius) { return square(radius) * 4; }
 int32_t distance_squared(Point a, Point b) { return distance_squared(a.x - b.x, a.y - b.y); }
 Point middle_of(Building& b) { return {b.x(), b.y()}; }
-int32_t advertising_radius(Building& b) { return b.influence() ? b.influence()->radius() : -1; }
 
 bool is_empty_restaurant(BuildingType t) { return t >= BuildingType::EmptyRestaurant && t <= BuildingType::EmptyRestaurant3; }
 
@@ -88,7 +89,7 @@ List* City::buildings_near(Map&, BuildingType type, Node& centre, int32_t radius
         if (b->facing() == -1 || (for_sale && (!b->can_be_bought() || b->hours_of_work() > 0))) continue;
         if (b->type() != type && type != BuildingType::Any) continue;
         // Without advertising the radius is -1, which reaches exactly as far as 1.
-        if (distance_squared(middle_of(*b), {centre.x, centre.y}) < limit_squared(radius ? radius : advertising_radius(*b))) found->add(b);
+        if (distance_squared(middle_of(*b), {centre.x, centre.y}) < limit_squared(radius ? radius : b->advertising_radius())) found->add(b);
     }
     return found;
 }
@@ -223,7 +224,7 @@ int32_t City::start_work(Building& b, Work work, int32_t company, BuildingType t
     if (now == BuildingType::BuildingSite) b.set_owner(its_map, company);
     else set_owner(b, company);
     b.change_to(now, sprite);
-    city_work_ports().refresh_small_map();
+    draw_small_map(game());
     its_map.changed() = 1;
     return taken_size;
 }
@@ -281,7 +282,7 @@ void City::develop(int32_t company, bool better) {
     host().release(visits);
 }
 void City::move_guests() {
-    const WorkList guests(city_work_ports().free_guests());
+    const WorkList guests(list_free_guests(game()));
     for (Person* p : items<Person>(*guests)) {
         if (random().in_range(1, 100) <= 80) continue;
         for (int i = 0; i < Person::kTimeZones - 1; ++i) { // the last one stays, as homes do

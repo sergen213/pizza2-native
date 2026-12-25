@@ -12,6 +12,7 @@ class Host {
 public:
     virtual void* allocate(uint32_t bytes) = 0;         // game memory, not cleared
     virtual void release(void*) = 0;                    // nullptr is allowed
+    virtual void destroy(void* object) = 0;             // through its virtual destructor, with its memory; nullptr is allowed
     virtual void create_section(void*) = 0;             // 24 bytes; for Lock
     virtual void destroy_section(void*) = 0;
     virtual void enter(void* section) = 0;              // recursive

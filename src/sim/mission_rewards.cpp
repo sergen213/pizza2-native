@@ -5,11 +5,13 @@
 #include "sim/company.h"
 #include "sim/employee.h"
 #include "sim/game.h"
+#include "sim/game_people.h"
 #include "sim/host.h"
 #include "sim/items.h"
 #include "sim/missions.h"
 #include "sim/player.h"
 #include "sim/restaurant.h"
+#include "sim/window_events.h"
 
 namespace pc2::sim {
 namespace {
@@ -38,7 +40,7 @@ void change_character(Profession profession, int32_t percent) {
 void change_stars(int32_t change) {
     constexpr int32_t kMostStars = 5;
     for (Restaurant* r : items<Restaurant>(user().restaurants())) r->stars() = std::clamp(r->stars() + change, 0, kMostStars);
-    mission_ports().refresh(MissionPorts::News::Stars);
+    tell_window(game().main_window(), kStarsHaveChanged);
 }
 void remember_supplier(int32_t& effect) {
     if (effect) ++effect;                                       // also a later one keeps the first supplier
@@ -66,7 +68,6 @@ Punishment Missions::choose_punishment(Kind of) {
 }
 
 void Missions::give_reward() {
-    MissionPorts& ports = mission_ports();
     int32_t& effect = rewards()[std::max(int32_t(reward()), 0)];        // not used for Reward::None
     const int32_t company = game().own_player_company();
     City& city = game().played_city();
@@ -107,18 +108,17 @@ void Missions::give_reward() {
         break;
     case Reward::FavouriteIngredients: city.adopt_favourites(company); break;
     case Reward::CheapSupplier: remember_supplier(effect); break;
-    case Reward::Popularity: ports.change_opinion(company, +20, kAll); break;
+    case Reward::Popularity: change_opinions(game(), company, 20, kAll); break;
     case Reward::NewTrend: city.new_trend(company); break;
-    case Reward::MoreGuests: ports.move_guests(10, company, true); break;
+    case Reward::MoreGuests: send_travelling(game(), 10, company, 1); break;
     default: ++effect; break;
     }
     ++user().missions_achieved();
     ++game().player_of(user()).missions_ended();
-    ports.refresh(MissionPorts::News::Success);
+    tell_window(game().page(), kRewarded);
 }
 
 void Missions::punish() {
-    MissionPorts& ports = mission_ports();
     int32_t& effect = punishments()[std::max(int32_t(punishment()), 0)];
     const int32_t company = game().own_player_company();
     const int32_t day = game().clock().days;
@@ -158,16 +158,16 @@ void Missions::punish() {
     case Punishment::FewerStars: change_stars(-1); break;
     case Punishment::MissedTrend:
     case Punishment::MissedTrend2:
-        for (const Role group : {Role::Yuppie, Role::Teen}) ports.change_opinion(company, -40, int32_t(group));
+        for (const Role group : {Role::Yuppie, Role::Teen}) change_opinions(game(), company, -40, int32_t(group));
         break;
     case Punishment::DearSupplier: remember_supplier(effect); break;
-    case Punishment::Unpopularity: ports.change_opinion(company, -20, kAll); break;
-    case Punishment::FewerGuests: ports.move_guests(10, company, false); break;
+    case Punishment::Unpopularity: change_opinions(game(), company, -20, kAll); break;
+    case Punishment::FewerGuests: send_travelling(game(), 10, company, -1); break;
     default: ++effect; break;
     }
     ++user().missions_failed();
     ++game().player_of(user()).missions_ended();
-    ports.refresh(MissionPorts::News::Failure);
+    tell_window(game().page(), kPunished);
 }
 void Missions::count_down(int32_t effect, bool of_rewards) {
     int32_t& hours = (of_rewards ? rewards() : punishments())[effect];

@@ -4,14 +4,15 @@
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/company.h"
-#include "sim/company_ports.h"
 #include "sim/game.h"
+#include "sim/game_people.h"
 #include "sim/host.h"
 #include "sim/influence.h"
 #include "sim/items.h"
 #include "sim/player.h"
 #include "sim/restaurant.h"
 #include "sim/warehouse.h"
+#include "sim/window_events.h"
 
 namespace pc2::sim {
 // Every restaurant gets its own advertising, which does not run yet.
@@ -25,8 +26,7 @@ int32_t Company::add_restaurant(Restaurant* r) {
     return id;
 }
 void Company::remove_restaurant(Restaurant* r) {
-    CompanyPorts& ports = company_ports();
-    ports.send_everybody_out(r->building().get());
+    give_up_jobs_at(game(), r->building().get(), true, nullptr);
     for (int32_t i = campaigns().count - 1; i >= 0; --i)
         if (AdCampaign* const a = campaigns().at<AdCampaign>(i); a->restaurant() == r->number()) stop_advertising(a, true);
     restaurants().remove_item(address_of(r));
@@ -68,7 +68,7 @@ Warehouse* Company::warehouse_for(Restaurant* r) {
 void Company::supply_from(Restaurant* r, Warehouse* from) {
     for (Warehouse* w : items<Warehouse>(warehouses())) w->remove_customer(*r);
     from->add_customer(r->number());
-    company_ports().notify(Window::Info, Notice::SupplyChanged);
+    tell_window(game().page(), kPricesHaveChanged);
 }
 void Company::collect_warehouses(List& to, int32_t supplier) {
     for (Warehouse* w : items<Warehouse>(warehouses())) if (w->supplier() == supplier) to.add(w);
@@ -113,7 +113,6 @@ AdCampaign* Company::poster_on(Building* b) {
     return nullptr;
 }
 void Company::stop_advertising(AdCampaign* a, bool remove) {
-    CompanyPorts& ports = company_ports();
     if (a->running()) {
         City& city = game().played_city();
         if (a->kind() == AdCampaign::Kind::Poster) {
@@ -130,7 +129,7 @@ void Company::stop_advertising(AdCampaign* a, bool remove) {
     }
     if (!remove && a->kind() != AdCampaign::Kind::Poster) return;
     campaigns().remove_item(address_of(a));
-    ports.destroy(a);
+    host().destroy(a);
 }
 void Company::show_posters() {
     City& city = game().played_city();

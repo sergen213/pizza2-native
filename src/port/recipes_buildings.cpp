@@ -11,33 +11,6 @@
 namespace pc2::port {
 using namespace guest;
 namespace {
-constexpr uint32_t kWarehouseView = 0x264;      // window, in the game
-constexpr uint32_t kAll = uint32_t(-1);
-template <class T> uint32_t at(T& object) { return to_guest(&object); }
-template <class T> uint32_t at(T* object) { return to_guest(object); }
-addr game_at() { return at(sim::game()); }
-
-struct BuildingAdapter final : sim::BuildingPorts {
-    void redraw(sim::Map& m, sim::Cell& c) override { thiscall(0x4ee370, at(m), {at(c), 1}); }
-    void show_place(sim::Map& m, int32_t x, int32_t y) override {
-        const sim::Point corner = m.corner_of_view({x, y});
-        thiscall(0x48b8a0, game_at(), {at(m), uint32_t(corner.x), uint32_t(corner.y)});
-    }
-    void replace_in_plans(sim::Building& b) override { thiscall(0x48b420, game_at(), {at(b)}); }
-    void send_visitors_away(sim::Building& b) override { thiscall(0x48b500, game_at(), {at(b)}); }
-} g_buildings;
-
-struct WarehouseAdapter final : sim::WarehousePorts {
-    static void send(uint32_t message) { if (const addr view = ref<addr>(game_at() + kWarehouseView)) thiscall(0x5301c0, view, {message, 0x23, 0}); }
-    void notify(Notice n) override {
-        send(0xfffe79e4);
-        if (n == Notice::Supplier) send(0xfffe79a7);
-    }
-    double value_of(sim::Stock& s, sim::Company& c) override { thiscall(0x48c060, game_at(), {at(s), at(c)}); return take_float(); }
-    void pay(sim::Restaurant& r, sim::Warehouse::Cost kind, float amount) override { thiscall(0x477e40, at(r), {uint32_t(kind), bits(amount), 0, kAll}); }
-    bool is_delivery_on_its_way(sim::Building& to) override { return int32_t(thiscall(0x48a130, game_at(), {uint32_t(sim::Job::DeliverStock), uint32_t(sim::Role::Supplier), at(to), kAll})) > 0; }
-} g_warehouses;
-
 sim::Building& building(const Call& c) { return ref<sim::Building>(c.r.ecx); }
 sim::City& city(const Call& c) { return ref<sim::City>(c.r.ecx); }
 sim::Warehouse& warehouse(const Call& c) { return ref<sim::Warehouse>(c.r.ecx); }
@@ -56,12 +29,8 @@ void create_warehouse(Call& c) {
     c.r.eax = c.r.ecx;
 }
 void create_saved_city(Call& c) {
-    city(c).buildings().create(0);
-    city(c).applicants().create(0);
-    city(c).vtable() = sim::host().vtable(sim::Class::City);
     FileReader r(c.args[0]);
-    city(c).load(r);
-    city(c).load_small_picture();               // the small picture a second time, as the original does
+    city(c).create(r);
     c.r.eax = c.r.ecx;
 }
 void neighbourhood(Call& c) {
@@ -146,8 +115,4 @@ constexpr Replacement kFunctions[] = {
 };
 } // namespace
 std::span<const Replacement> building_functions() { return kFunctions; }
-void set_building_ports() {
-    sim::set_building_ports(g_buildings);
-    sim::set_warehouse_ports(g_warehouses);
-}
 } // namespace pc2::port

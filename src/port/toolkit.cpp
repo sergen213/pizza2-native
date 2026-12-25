@@ -73,6 +73,19 @@ struct OriginalPorts final : Ports {
     uint32_t open_window(MenuSystem& m, int32_t x, int32_t y, const char* file, uint32_t handler) override { return thiscall(kOpen, at(&m), {u(x), u(y), at(file), handler}); }
     void add(Window& w, Element* e, int32_t id) override { thiscall(0x530f80, at(&w), {at(e), u(id)}); }
     bool move(Window& w, int32_t id, int32_t x, int32_t y) override { return thiscall(0x531400, at(&w), {u(id), u(x), u(y)}) != 0; }
+    bool position(Window& w, int32_t id, int32_t& x, int32_t& y) override {
+        Point& p = scratch<Point>(kPoint) = {x, y};
+        const bool found = thiscall(0x5314a0, at(&w), {u(id), at(&p.x), at(&p.y)}) != 0;
+        x = p.x;
+        y = p.y;
+        return found;
+    }
+    bool area_of(Window& w, int32_t id, Rect& area) override {
+        Rect& r = scratch<Rect>(kPoint) = area;
+        const bool found = thiscall(0x5314f0, at(&w), {u(id), at(&r)}) != 0;
+        area = r;
+        return found;
+    }
     void bake(Slider& s) override { thiscall(0x52a440, at(&s)); }
     void draw_line(Canvas& c, Point from, Point to, const Brush& b) override {
         const addr brush = reinterpret_cast<uintptr_t>(&b) < kArenaEnd ? at(&b) : share(b);

@@ -31,7 +31,7 @@ protected:
         ASSERT_GE(buildings.size(), 50u);
         out = guest::alloc(64);
     }
-    static void install() { port::set_employee_ports(); port::set_building_ports(); port::set_city_ports(); install_all(port::building_functions()); }
+    static void install() { install_all(port::building_functions()); }
     static sim::Building& building(addr a) { return ref<sim::Building>(a); }
     // Results that are lists.
     static void add_list(Hash& h, addr list) { const auto& l = ref<sim::List>(list); h.add(uint32_t(l.count)); for (int i = 0; i < l.count; ++i) h.add(l.find(i)); }

@@ -1,10 +1,12 @@
 // How good a pizza is: its look, its taste, and how well its ingredients go together.
 #include "sim/recipe.h"
+#include "sim/game_queries.h"
 #include <algorithm>
 #include <cstdlib>
 #include <iterator>
 #include "sim/city.h"
 #include "sim/company.h"
+#include "sim/map_ports.h"
 #include "sim/new_list.h"
 #include "sim/player.h"
 #include "sim/restaurant.h"
@@ -128,7 +130,7 @@ void Recipe::cover(Topping& t) {
     int32_t row = y < 0 ? -y : 0;
     if (y > kLastY) row = y - kLastY;
     const uint8_t* const mask = game().pizza_view().field<Ptr<uint8_t>>(0x18).get();
-    const int32_t* const circle = recipe_ports().circle();
+    const int32_t* const circle = map_ports().library().circle_widths();
     int32_t pixels[kSectors]{};
     const auto count_row = [&](int32_t at, int32_t half) {
         if (at < 0 || at >= kLastY) return;
@@ -305,7 +307,7 @@ void Recipe::compute_price_effect(Restaurant& restaurant, float price) {
     constexpr int32_t kMostBonus[kGuestGroups] = {40, 10, 20, 30, 5, 0, 40, 20};
     City& city = *game().city(restaurant.city());
     float expected[kGuestGroups];
-    for (int32_t g = 0; g < kGuestGroups; ++g) { price_effect(g) = 0; expected[g] = recipe_ports().expected_price(city, g); }
+    for (int32_t g = 0; g < kGuestGroups; ++g) { price_effect(g) = 0; expected[g] = float(accepted_price(city, g)); }
     const double comfort = restaurant.size() == 1 ? 2 : restaurant.size() == 2 ? 4 : 0;
     for (int32_t g = 0; g < kGuestGroups; ++g) {
         if (comfort > 0) expected[g] = float(city.wealth() * comfort + expected[g]);
@@ -330,7 +332,7 @@ int32_t Recipe::rating_in_city(Restaurant& restaurant, int32_t group, float pric
     for (int32_t i = 0; i < kIngredients; ++i) {
         if (!contains(i)) continue;
         int32_t popularity, favourite;
-        recipe_ports().preference(city, false, group, *game().ingredient(i), popularity, favourite);
+        city.appeal(false, uint8_t(group), *game().ingredient(i), popularity, favourite);
         if (i != 0) { popularities += popularity; ++used; } // tomatoes belong to every pizza
         favourites += favourite;
     }

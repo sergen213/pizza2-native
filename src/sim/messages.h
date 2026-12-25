@@ -6,7 +6,6 @@
 namespace pc2::sim {
 struct Building;
 struct Messages;
-struct Sound;
 // What the game tells the user: a small letter at the lower edge of the city, which opens when he clicks it.
 enum class MessageKind : int32_t { General, Mission, Branch, Town, Attack, Warning, Victory };
 struct Message {
@@ -31,13 +30,7 @@ static_assert(offsetof(Message, text) == 0x78);
 
 class MessagePorts {
 public:
-    virtual Sound& sound() = 0;
-    virtual bool has_element(uint32_t window, int32_t id) = 0;
-    virtual void add_button(uint32_t window, int32_t id, int32_t x, int32_t y, const char* picture) = 0;
-    virtual void remove_element(uint32_t window, int32_t id) = 0;
-    virtual void set_hint(uint32_t window, int32_t id, const char* title) = 0;      // in lines that are not too long
-    virtual void slide(uint32_t window, int32_t id, Message&) = 0;                  // from now on Messages::move() is called for every picture
-    virtual void move_element(uint32_t element, int32_t x, int32_t y) = 0;
+    virtual uint32_t move_function() = 0;           // address of Messages::move(), for the timer of an element
 protected:
     ~MessagePorts() = default;
 };
@@ -77,4 +70,6 @@ private:
     int32_t free_element(int32_t& x);
     bool remove_oldest();
 };
+// One letter for each building until the user has read it. The numbers are those of Message.
+void tell_of_attack(Building&, int32_t statement, int32_t view, int32_t page);
 } // namespace pc2::sim

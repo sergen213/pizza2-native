@@ -82,7 +82,7 @@ void Restaurant::dismiss(Shift* s, int keep_view) {
         p.until_slot() = Person::kNoSlot;
         if (e.profession() == Profession::ErrandBoy && p.job() == Job::FillStock) p.return_stock(*this);
         staff().remove(id);
-        if (!keep_view && game().shown_person().get() == &p) ports().notify(RestaurantPorts::Notice::StaffLeft);
+        if (!keep_view && game().shown_person().get() == &p) tell_window(game().main_window(), kShowFirstPage2);
         p.set_job(Job::None);
         p.goal() = -1;
         staff_changed();
@@ -98,7 +98,8 @@ void Restaurant::staff_changed() {
         // For a cook without a shift, slot -1, the first three writes hit style_of_room() in front of the table.
         for (int hour = s.slot * 3, left = 9; left; --left, hour = hour >= 23 ? 0 : hour + 1) open_hours()[hour] = 1;
     }
-    ports().notify(RestaurantPorts::Notice::StaffHours);
+    tell_window(game().page(), kStaffHasChanged);
+    tell_window(game().main_window(), kStaffHasChanged);
     rate_staff();
 }
 
@@ -158,7 +159,7 @@ void Restaurant::menu_changed() {
 void Restaurant::set_own_pizza(Recipe* p) {
     own_pizza() = p;
     company_of(*this).menu_changed();
-    ports().notify(RestaurantPorts::Notice::Menu);
+    tell_window(game().page(), kMenuHasChanged);
     check_menu();
 }
 void Restaurant::remove_own_pizza() { set_own_pizza(nullptr); }
@@ -241,7 +242,7 @@ void Restaurant::send_staff(int hour) {
             p.end_shift(this, true);
             p.until_slot() = (slot + 1) % 8;
             constexpr int kGoodbye = 5;
-            ports().say(*this, p.role(), kGoodbye, p.is_man());
+            window_ports().sound().say_in_restaurant(this, int32_t(p.role()), kGoodbye, p.is_man());
             continue;
         }
         if (p.until_slot() == slot) {

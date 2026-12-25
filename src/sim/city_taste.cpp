@@ -1,10 +1,10 @@
 #include <algorithm>
 #include <utility>
 #include "sim/city.h"
-#include "sim/city_work_ports.h"
 #include "sim/company.h"
 #include "sim/furniture.h"
 #include "sim/game.h"
+#include "sim/game_queries.h"
 #include "sim/host.h"
 #include "sim/ingredient.h"
 
@@ -49,7 +49,7 @@ int32_t City::appeal(bool completely, uint8_t group, Ingredient& i, int32_t& tre
     default: break;
     }
     constexpr int32_t kPercentOfPrice[kGuestGroups] = {500, 500, 500, 500, 300, 200, 300, 500}; // what a kilogram may cost
-    if (city_work_ports().best_pizza_price(*this, group) / (kPercentOfPrice[group] * 0.01) < i.price()) sum -= 1000;
+    if (accepted_price(*this, group) / (kPercentOfPrice[group] * 0.01) < i.price()) sum -= 1000;
     return sum;
 }
 int32_t City::kind_appeal(int32_t group, int32_t kind) {

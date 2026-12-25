@@ -1,21 +1,35 @@
 #include <cstring>
+#include "sim/branch_views.h"
 #include "sim/car.h"
 #include "sim/city.h"
+#include "sim/city_work_ports.h"
 #include "sim/company.h"
 #include "sim/employee.h"
 #include "sim/game.h"
 #include "sim/game_ports.h"
+#include "sim/game_start.h"
+#include "sim/game_windows.h"
+#include "sim/gui_canvas.h"
+#include "sim/gui_menu.h"
 #include "sim/host.h"
 #include "sim/items.h"
 #include "sim/lock.h"
 #include "sim/map.h"
 #include "sim/map_ports.h"
+#include "sim/map_view.h"
+#include "sim/messages.h"
+#include "sim/object_windows.h"
 #include "sim/person.h"
 #include "sim/player.h"
+#include "sim/program.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
 #include "sim/rivals.h"
+#include "sim/settings.h"
+#include "sim/sound.h"
 #include "sim/sprite_library.h"
+#include "sim/view_pages_town.h"
+#include "sim/window_ports.h"
 
 // Saved games: docs/save-compatibility.md describes the files.
 namespace pc2::sim {
@@ -54,8 +68,33 @@ template <class T, class Write> void save_list(Writer& out, const List& l, Write
     }
 }
 template <class T> void delete_items(List& l) {
-    for (int32_t i = 0, n = l.count; i < n; ++i) if (T* const o = l.at<T>(i)) game_ports().destroy(o);
+    for (int32_t i = 0, n = l.count; i < n; ++i) if (T* const o = l.at<T>(i)) host().destroy(o);
     l.clear();
+}
+City* load_city(Reader& in) {
+    City* const c = allocate<City>();
+    c->create(in);
+    return c;
+}
+// What the user has chosen on the pages of the menus.
+constexpr void (*kSavePage[])(Writer&) = {save_create_recipe_view, save_recipe_book_view, save_automatic_recipes_view, save_menu_card_view, save_recipe_statistics, save_balance,
+                                          save_branches, save_staff_statistics, save_information_view, save_decorator_view, save_furnishing_view, save_chosen_supplier};
+constexpr void (*kLoadPage[])(Reader&) = {load_create_recipe_view, load_recipe_book_view, load_automatic_recipes_view, load_menu_card_view, load_recipe_statistics, load_balance,
+                                          load_branches, load_staff_statistics, load_information_view, load_decorator_view, load_furnishing_view, load_chosen_supplier};
+// Of the houses, on the small map. False: its window has no map.
+bool clear_labels(Game& g) {
+    gui::Window* const w = window_ports().menu().find(g.small_map_number());
+    if (!w) return true;
+    for (int32_t i = w->count - 1; i >= 0; --i) {
+        int32_t id = 0;
+        w->at(i, id);
+        if (id != kMapElement) w->remove(id);
+    }
+    gui::Canvas* const map = w->canvas(kMapElement);
+    if (!map) return false;
+    map->clear();
+    w->changed_all = 1;
+    return true;
 }
 } // namespace
 
@@ -65,11 +104,11 @@ void Game::save(Writer& out) {
     Directory directory{};
     out.put(directory);
     out.put(kVersion);
-    out.write(ports.settings(), GamePorts::kSettingsBytes);
+    out.write(&city_work_ports().settings(), sizeof(GameSettings));
     for (const Part p : kParts) out.write(&field<uint8_t>(p.offset), p.bytes);
-    ports.save_pages(out);
-    ports.save_clock(out);
-    ports.save_news(out);
+    for (const auto save_page : kSavePage) save_page(out);
+    save_clock(clock(), ports.start_year(), out);
+    messages().save(out);
     SpriteLibrary& library = map_ports().library();
     library.write_names(out);
     const int32_t count = library.maps().count;
@@ -122,7 +161,7 @@ bool Game::load(Reader& in, LoadStage& reached) {
     clear();
     const auto directory = in.get<Directory>();
     if (directory.file == 0) return false;                      // the save was never finished
-    const auto progress = [&] { ports.show_progress(directory.file > 0 ? ports.position(in) * 80 / directory.file + 20 : 20); };
+    const auto progress = [&] { show_loading_progress(directory.file > 0 ? ports.position(in) * 80 / directory.file + 20 : 20); };
     // Objects after each other. id: how the others know it, or nullptr when they do not.
     const auto load_each = [&](int32_t count, bool shows_progress, auto load_one) {
         for (int32_t i = 0; i < count; ++i) {
@@ -136,12 +175,12 @@ bool Game::load(Reader& in, LoadStage& reached) {
     reached = LoadStage::Version;
     if (ports.save_version() < kOldestVersion) return false;
     reached = LoadStage::Data;
-    in.read(ports.settings(), GamePorts::kSettingsBytes);
+    in.read(&city_work_ports().settings(), sizeof(GameSettings));
     for (const Part p : kParts) in.read(&field<uint8_t>(p.offset), p.bytes);
-    ports.load_pages(in);
+    for (const auto load_page : kLoadPage) load_page(in);
     clock_is_loaded = 1;
-    ports.load_clock(in);
-    ports.load_news(in);
+    load_clock(clock(), ports.save_version(), ports.start_year(), in);
+    messages().load(in);
     SpriteLibrary& library = map_ports().library();
     library.read_renumbering(in);
     for (int32_t left = in.get<int32_t>(); left > 0; --left) {
@@ -168,7 +207,7 @@ bool Game::load(Reader& in, LoadStage& reached) {
     if (ports.position(in) != directory.staff) return false;
     reached = LoadStage::Cities;
     count = in.get<int32_t>();
-    if (!load_each(count, true, [&] { cities().add(ports.load_city(in)); })) return false;
+    if (!load_each(count, true, [&] { cities().add(load_city(in)); })) return false;
 
     if (ports.position(in) != directory.cities) return false;
     reached = LoadStage::People;
@@ -240,12 +279,12 @@ bool Game::load(Reader& in, LoadStage& reached) {
         }
         c->show_posters();
     }
-    if (!player(0)->tasks()->is_over()) ports.show_tasks();
-    else ports.close_tasks();
+    if (!player(0)->tasks()->is_over()) show_tutorial(*this, true);
+    else close_tutorial(*this);
     rivals()->find_companies();
-    ports.load_sounds();
-    ports.show_labels();
-    ports.redraw_small_map();
+    window_ports().sound().enter_town();
+    show_small_labels(*this);
+    draw_small_map(*this);
     played_city().list_visitors();
     return true;
 }
@@ -292,32 +331,32 @@ void Game::clear() {
     {
         const Locked l(figures_lock());
         shown_map() = nullptr;
-        ports.destroy(background().get());
+        host().destroy(background().get());
         background() = nullptr;
         stop_planes();
     }
-    ports.clear_news();
+    messages().clear();
     field<int32_t>(0x98) = 0;
     shown_restaurant() = nullptr;
     field<int32_t>(0x360) = -1;
-    ports.close_tasks();
+    close_tutorial(*this);
     ports.shown_recipe() = nullptr;
     for (int32_t i = 0; i < kCompanies; ++i) {
-        ports.destroy(player(i).get());
+        host().destroy(player(i).get());
         player(i) = nullptr;
     }
     delete_items<Person>(people());
     for (int32_t i = 0; i < kCompanies; ++i) {
-        ports.destroy(company(i).get());
+        host().destroy(company(i).get());
         company(i) = nullptr;
     }
     delete_items<City>(cities());
     delete_items<Car>(cars());
     delete_items<Employee>(staff());
     map_ports().library().maps().clear();                       // cities and restaurants have deleted them
-    if (!ports.clear_labels()) return;                          // the game is not paused then
+    if (!clear_labels(*this)) return;                          // the game is not paused then
     paused() = 1;
-    ports.destroy(background().get());
+    host().destroy(background().get());
     background() = nullptr;
 }
 

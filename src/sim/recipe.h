@@ -128,26 +128,4 @@ private:
     void rate_total(int32_t company);
     void compute_price_effect(Restaurant& restaurant, float price);
 };
-
-enum class RecipeText { NoName, Pizza, Margherita, Salami, Ham };
-
-// What recipes need from other parts of the game.
-class RecipePorts {
-public:
-    virtual const char* text(RecipeText) = 0;
-    virtual const char* group_name(int32_t group) = 0;
-    virtual void set_unique_name(Recipe&, int32_t company, const char* wish) = 0;   // adds a number when the name is taken
-    // How much a group of guests in this city likes an ingredient. popularity and favourite are parts of the result.
-    virtual int32_t preference(City&, bool with_price, int32_t group, Ingredient&, int32_t& popularity, int32_t& favourite) = 0;
-    virtual float expected_price(City&, int32_t group) = 0;
-    virtual double price_level(Restaurant& restaurant) = 0;                             // of the ingredients it buys
-    virtual uint32_t open_placements() = 0;                                         // daten/ingredients.tab
-    virtual void read_placement(uint32_t file, int32_t index, int16_t& x, int16_t& y) = 0;
-    virtual void close_placements(uint32_t file) = 0;
-    virtual const int32_t* circle() = 0;                                            // half chords of a circle with radius 2048
-protected:
-    ~RecipePorts() = default;
-};
-void set_recipe_ports(RecipePorts&);
-RecipePorts& recipe_ports();
 } // namespace pc2::sim

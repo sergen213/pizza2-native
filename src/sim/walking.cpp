@@ -1,20 +1,25 @@
 // How people get from one place to another, and what they do when they reach a building.
 #include "sim/host.h"
 #include "sim/local_list.h"
-#include "sim/people_ports.h"
+#include "sim/people_internal.h"
 
 namespace pc2::sim {
+namespace {
+bool is_reachable(Map& m, const Node& from, const Node& to) {
+    uint16_t way[Map::kLongestPath];            // without room for it there is another answer for a way that ends where it begins
+    return m.distance(from, to, way) != 0;
+}
+} // namespace
+
 // ---- on the map ----------------------------------------------------------------------------------------------------
 bool Person::move(Node* from, Node* to) {
     if (!figure()) return false;
-    auto& ports = people_ports();
     const bool on_the_way = map()->plan_path(Graph::Footpaths, *figure(), *from, *to);
-    map()->move_figure(*figure(), ports.game_ms());
+    map()->move_figure(*figure(), map_ports().game_ms());
     return on_the_way;
 }
 // The step to the next node is finished first; from there a new way begins.
 bool Person::turn_to(Node* to) {
-    auto& ports = people_ports();
     Figure& found = *static_cast<Figure*>(host().allocate(Figure::kBytes));
     found.path().create();
     Figure& s = *figure();
@@ -28,13 +33,12 @@ bool Person::turn_to(Node* to) {
     s.path_position() = 0;
     found.path().destroy();
     host().release(&found);
-    map()->move_figure(s, ports.game_ms());
+    map()->move_figure(s, map_ports().game_ms());
     return ok;
 }
 void Person::stop_walking() {
     Figure& s = *figure();
     if (s.path_position() < 0) return;
-    auto& ports = people_ports();
     Node* const behind = s.path().at(s.path_position());
     Node* const ahead = s.path().at(s.path_position() + 1);
     const Locked lock(game().figures_lock());
@@ -42,7 +46,7 @@ void Person::stop_walking() {
     s.path().add(behind);
     s.path().add(ahead);
     s.path_position() = 0;
-    map()->move_figure(s, ports.game_ms());
+    map()->move_figure(s, map_ports().game_ms());
 }
 bool Person::walk_to(Node* to) {
     if (!figure()) return false;
@@ -90,13 +94,12 @@ void Person::avoid_obstacles() {
 // Would he be unable to finish his walk if something stood on these tiles?
 bool Person::loses_way(List& tiles) {
     if (!figure() || !is_moving() || figure()->path_position() == -1) return false;
-    auto& ports = people_ports();
     Node* const end = walk_end();
     for (int i = 0; i < tiles.count; ++i)
         if (footpath(*map(), tiles.at<Cell>(i)->state->node) == end) return true;
     map()->close_isolated_nodes();
     map()->block(tiles);
-    const bool lost = !ports.is_reachable(*map(), node(), end);
+    const bool lost = !is_reachable(*map(), *node(), *end);
     map()->unblock(tiles);
     map()->open_nodes(Graph::Footpaths);
     return lost;
@@ -104,12 +107,11 @@ bool Person::loses_way(List& tiles) {
 // Would he be locked in, now or at the end of his walk? Says no for somebody who neither walks nor plays a motion.
 bool Person::loses_exit(List& tiles) {
     if (!figure() || !is_moving()) return false;
-    auto& ports = people_ports();
     Node* const exit = map()->random_exit();
     map()->block(tiles);
-    bool lost = !ports.is_reachable(*map(), node(), exit);
+    bool lost = !is_reachable(*map(), *node(), *exit);
     if (figure()->path_position() != -1)
-        if (Node* const end = walk_end(); end != exit) lost |= !ports.is_reachable(*map(), end, exit);
+        if (Node* const end = walk_end(); end != exit) lost |= !is_reachable(*map(), *end, *exit);
     map()->unblock(tiles);
     return lost;
 }

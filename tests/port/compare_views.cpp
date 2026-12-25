@@ -1216,6 +1216,6 @@ TEST_F(ViewCompare, ManyPeople) {
         if (turn < 2) method(0x48c400, 15, -1, 0);
         else method(0x48c400, 15, turn % 4, turn % 2 ? 5 : -5);
         for (int32_t i = 0; i < g.people().count; ++i) record(uint32_t(g.person(i)->errand()));
-    }, {.ignore = {{0x57c638, 8}}});
+    });
 }
 } // namespace pc2::live

@@ -2,14 +2,17 @@
 #include <cstring>
 #include <numeric>
 #include "sim/city.h"
-#include "sim/city_work_ports.h"
 #include "sim/company.h"
+#include "sim/employee.h"
 #include "sim/game.h"
+#include "sim/game_people.h"
 #include "sim/items.h"
 #include "sim/lock.h"
 #include "sim/new_list.h"
 #include "sim/original_sort.h"
 #include "sim/restaurant.h"
+#include "sim/sound.h"
+#include "sim/window_ports.h"
 
 namespace pc2::sim {
 namespace {
@@ -92,7 +95,7 @@ bool City::start_raid(Restaurant& r, Job job) {
         if (b->station() == number) break;
     }
     send_police(job, *station, *r.building(), number);
-    if (job == Job::RaidGangsters) city_work_ports().play_siren();
+    if (job == Job::RaidGangsters) window_ports().sound().play_siren();
     return true;
 }
 void City::raid_for_gangsters(Restaurant& r) { start_raid(r, Job::RaidGangsters); }
@@ -107,7 +110,6 @@ void City::end_raid(RaidResult, int32_t squad) {
     // does: the original compares the counter of its loop with the end, which it has always reached.
 }
 void City::send_police(Job job, Building& station, Building& target, int32_t squad) {
-    CityWorkPorts& ports = city_work_ports();
     const Locked figures(game().figures_lock()), drawing(game().drawing_lock());
     int32_t with_weapon[3] = {};
     const int32_t officers = police_strength(with_weapon[0], with_weapon[1], with_weapon[2]);
@@ -116,7 +118,7 @@ void City::send_police(Job job, Building& station, Building& target, int32_t squ
         std::strcpy(p.name(), "Police");
         p.assignment() = &target;
         p.squad() = squad;
-        ports.add(p);
+        add_person(game(), p);
         p.appear_at(station, true);
         p.home() = &station;
         p.counter() = i; // they leave one after the other

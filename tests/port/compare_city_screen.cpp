@@ -26,8 +26,6 @@ uint32_t arg(int32_t v) { return uint32_t(v); }
 constexpr addr kCorners[] = {0x4eda60, 0x4edaf0};
 void install() {
     port::set_system_ports();
-    port::set_building_ports();
-    port::set_city_ports();
     for (const port::Replacement& f : port::city_screen_functions()) {
         if (std::ranges::contains(kCorners, f.function)) guest::hook(f.function, f.name, f.handler, f.arg_bytes, 5);
         else port::replace(f.function, f.name, f.expected, f.handler, f.arg_bytes);

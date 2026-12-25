@@ -4,110 +4,14 @@
 #include "port/guest_io.h"
 #include "port/internal.h"
 #include "port/port.h"
-#include "sim/furnishing.h"
 #include "sim/game.h"
 #include "sim/host.h"
-#include "sim/rivals.h"
-#include "sim/messages.h"
-#include "sim/texts.h"
 
 namespace pc2::port {
 using namespace guest;
 namespace {
-// The original's code and data that the restaurants still need. Nearly all of it lies outside their part of the program.
-constexpr addr kMessages = 0x304;                                           // an object in the game object
-constexpr addr kSound = 0x57ba0c;                                           // an object behind this pointer
-
-uint32_t at(const void* p) { return to_guest(p); }
-
 struct Ports final : sim::RestaurantPorts {
-    addr game_field(uint32_t offset) { return sim::game().field<addr>(offset); }
-    sim::Rivals& players() { return *sim::game().rivals(); }
-
-    void notify(Notice n) override {
-        struct Message { Notice notice; uint32_t view, number; };
-        constexpr Message kSent[] = {{Notice::Money, 0x264, 0xfffe79b8}, {Notice::Menu, 0x264, 0xfffe79a8}, {Notice::StaffHours, 0x264, 0xfffe796d}, {Notice::StaffHours, 0x25c, 0xfffe796d},
-                                     {Notice::StaffLeft, 0x25c, 0xfffe79d7}, {Notice::Stock, 0x264, 0xfffe79f4}, {Notice::Rebuilt, 0x260, 0xfffe79f5}, {Notice::Rebuilt, 0x264, 0xfffe79fa}};
-        for (const Message& m : kSent) if (const addr view = game_field(m.view); m.notice == n && view) thiscall(0x5301c0, view, {m.number, 0x23, 0});
-    }
-    void show_money(int64_t before, int64_t change) override {
-        const addr display = game_field(0x2d9c);
-        if (!display) return;
-        const auto show = [&](int64_t v, uint32_t which) { thiscall(0x54bf70, display, {uint32_t(v), uint32_t(v >> 32), which}); };
-        show(before, 0);
-        show(ref<int64_t>(display + 0x1b0) + change, 1);
-    }
-    void raise(Alarm a, sim::Building& b) override {
-        struct Text { int32_t statement; sim::MessageKind kind; int32_t view, page; int32_t title, text; };
-        const auto text = [a]() -> Text {
-            switch (a) {
-            case Alarm::Victims: return {-1, sim::MessageKind::Warning, 4, 10, 1697, 1689};
-            case Alarm::Vermin: return {-1, sim::MessageKind::Warning, 4, 10, 1696, 1688};
-            case Alarm::NoGuard: return {-1, sim::MessageKind::Warning, 4, 10, 1698, 1690};
-            case Alarm::Fright: return {3, sim::MessageKind::Attack, 4, 1, 116, 1692};
-            }
-            return {};
-        }();
-        const auto number = int32_t(a);                     // one message of each kind; about fright one for each building
-        sim::Messages& all = sim::game().messages();
-        if (a == Alarm::Fright ? all.with_tag(number, &b) : all.with_tag(number)) return;
-        all.set_tag(all.tell(text.statement, text.kind, text.view, text.page, &b, false, sim::texts()[text.title], sim::texts()[text.text]), number);
-    }
-    void stars_changed(sim::Restaurant& r, bool more) override {
-        const addr text = phrase(more ? 64 : 62);
-        call(0x54a980, {at(&sim::game()) + kMessages, more ? 0x13u : 0x14u, 0, 4, 1, at(r.building().get()), text, text, at(r.name())});
-    }
-    void change_reputation(int company, int amount) override { players().change_anger_of(company, amount); }
-    void play_sound(sim::Restaurant& r, int sound) override { thiscall(0x548210, ref<addr>(kSound), {at(&r), uint32_t(sound)}); }
-    void say(sim::Restaurant& r, sim::Role role, int phrase, bool man) override { thiscall(0x549970, ref<addr>(kSound), {at(&r), uint32_t(role), uint32_t(phrase), man}); }
-    void destroy(sim::Object* o) override { if (o) thiscall(ref<addr>(o->vtable()), at(o), {1}); }
-
-    double accepted_price(sim::City& c, int type) override { thiscall(0x489070, at(&sim::game()), {at(&c), uint32_t(type)}); return take_float(); }
-    double empty_stock(sim::Stock& s, sim::Company& c) override { thiscall(0x48c060, at(&sim::game()), {at(&s), at(&c)}); return take_float(); }
-
-    void draw_floor_plan(sim::Map& map, sim::FloorPlan& plan) override {
-        const StackMemory copy(sizeof plan);    // the native stack is out of reach for original code
-        std::memset(ptr(copy.at()), 0, sizeof plan);
-        thiscall(0x4fbae0, at(&players()), {at(&map), copy.at()});
-        std::memcpy(&plan, ptr(copy.at()), sizeof plan);
-    }
-    void plan_to_map(sim::Map& map, int column, int row, int& map_column, int& map_row) override {
-        const sim::MapPosition p = sim::map_position(map, column, row);
-        map_column = p.column;
-        map_row = p.row;
-    }
-    int direction_of(sim::Furniture& f, int sprite) override { return int(thiscall(0x489b20, at(&sim::game()), {uint32_t(sprite), uint32_t(f.type()), uint32_t(f.variant())})); }
-    void end_rebuilding_view() override { thiscall(0x4858d0, at(&sim::game()), {0}); }
-    sim::FurnitureType* furniture_type(sim::FurnitureKind kind, int style, int grade, int32_t& number) override {
-        const StackMemory out(4);
-        ref<int32_t>(out.at()) = number;
-        auto* const type = ptr<sim::FurnitureType>(thiscall(0x489750, at(&sim::game()), {uint32_t(kind), uint32_t(style), uint32_t(grade), out.at()}));
-        number = ref<int32_t>(out.at());
-        return type;
-    }
-    void show_map(sim::Map* m) override { thiscall(0x4858a0, at(&sim::game()), {at(m)}); }
-    void show_background(const char* file) override {
-        const StackMemory name(64);
-        std::strncpy(ptr<char>(name.at()), file, 63)[63] = 0;
-        thiscall(0x4858d0, at(&sim::game()), {name.at()});
-    }
-
-    const char* restaurant_name(int i) override { return sim::phrases::kRestaurantNames[i]; }
-
-    bool covers(sim::Sprite& s, int x, int y) override {
-        const addr sprite = at(&s);
-        if (!ref<uint8_t>(sprite + 0x39)) thiscall(0x53cea0, sprite);       // loads it
-        return thiscall(0x53a3f0, sprite, {ref<uint32_t>(sprite + 0x2c), uint32_t(x), uint32_t(y), 0}) != 0;
-    }
     sim::Hit& picked() override { return ref<sim::Hit>(0x57c618); }
-
-    void plan_while_closed(sim::Restaurant& r) override { players().work_hour(r); }
-    void stop_planning() override { players().stop_thinking(); }
-    void go_on_planning() override { players().go_on_thinking(); }
-    void furnish_by_size(sim::Restaurant& r) override { players().add_ovens(r, 1); }
-    void furnish(sim::Restaurant& r, int player, int style, int floor, int walls, int money) override {
-        players().furnish(player, r, {style, floor, walls, money});
-    }
 } g_ports;
 
 template <auto Fn> void install(addr function, const char* name, std::array<uint8_t, 5> expected) {

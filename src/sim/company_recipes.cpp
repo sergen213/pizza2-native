@@ -1,15 +1,17 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include "sim/branch_views.h"
 #include "sim/city.h"
 #include "sim/company.h"
-#include "sim/company_ports.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/items.h"
 #include "sim/original_sort.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
+#include "sim/texts.h"
+#include "sim/window_events.h"
 
 namespace pc2::sim {
 int32_t Company::recipes_on_menu() {
@@ -31,10 +33,10 @@ int32_t Company::menu_position_of(Recipe* wanted) {
     return -1;
 }
 void Company::remove_recipe(Recipe* r) {
-    company_ports().forget_recipe(r);
+    forget_recipe(r);
     if (const int32_t position = position_of_recipe(r); position >= 0) {
         recipes().remove(position);
-        company_ports().destroy(r);
+        host().destroy(r);
     }
     menu_changed();
 }
@@ -42,7 +44,7 @@ void Company::put_on_menu(Recipe* r, bool on) {
     if (!r) return;
     r->on_menu() = on;
     menu_changed();
-    company_ports().notify(Window::Info, Notice::MenuChanged);
+    tell_window(game().page(), kMenuHasChanged);
 }
 bool Company::uses(Recipe* r) { return r->on_menu() || is_special(r); }
 bool Company::is_special(Recipe* recipe) {
@@ -152,14 +154,13 @@ int32_t Company::all_sold(int32_t quarter) {
 
 // The player starts with an empty recipe with the name of the contest, everybody else with a finished one.
 void Company::prepare_contest_recipe() {
-    CompanyPorts& ports = company_ports();
     City& city = game().played_city();
-    if (contest_recipe()) ports.destroy(contest_recipe().get());
+    host().destroy(contest_recipe().get());
     const auto allocate = [] { return static_cast<Recipe*>(host().allocate(Recipe::kBytes)); };
     if (number() == game().own_player_company()) {
         Recipe* const r = allocate();
         r->create(false);
-        std::strcpy(r->name(), recipe_ports().group_name(city.contest_group()));
+        std::strcpy(r->name(), phrases::kGuestGroups[city.contest_group()]);
         contest_recipe() = r;
     } else {
         const int32_t group = city.contest_group();

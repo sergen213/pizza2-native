@@ -226,18 +226,4 @@ struct Rivals : Object {
     bool send_gangster(Company&, Building& headquarters);
     bool send_thug(Company&, Restaurant&);
 };
-
-class RivalsLifePorts {
-public:
-    virtual Object* open_drawing() = 0;
-    virtual void close_drawing(Object&) = 0;
-    virtual void create_section(void*) = 0;
-    virtual void destroy_section(void*) = 0;
-    virtual void start_thread(Rivals&) = 0;
-    virtual void sleep(uint32_t ms) = 0;
-    virtual void thread_hangs(int32_t position) = 0;            // for the log
-protected:
-    ~RivalsLifePorts() = default;
-};
-void set_rivals_life_ports(RivalsLifePorts&);
 } // namespace pc2::sim

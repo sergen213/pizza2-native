@@ -63,15 +63,11 @@ protected:
         silence<0x48d420, 2>(); silence<0x48d4c0, 2>(); silence<0x48bb70, 1>(); silence<0x48bda0, 0>();
         silence<0x48c160, 1>(); silence<0x48a4c0, 1>(); silence<0x48bae0, 0>(); silence<0x482b30, 0>(); silence<0x4a21a0, 0, false>();
         silence<0x54aa10, 8, false>(); silence<0x489bc0, 2>();
-        silence<0x4a9320, 2, false>(); silence<0x48b8a0, 3>(); silence<0x48b570, 0>();
+        silence<0x4a9320, 2, false>(); silence<0x48b570, 0>();
         replace(0x489180, [](Call& c) { note<0x489180, 6>(c); c.r.eax = can_place; }, 24);
     }
     // Only the functions of this part. They call native functions of others directly, which then need their surroundings.
     static void install() {
-        port::connect_recipes();
-        port::set_employee_ports();
-        port::set_building_ports();
-        port::set_city_ports();
         port::set_system_ports();
         port::connect_screen_parts();
         port::connect_screen();

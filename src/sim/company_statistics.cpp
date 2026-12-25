@@ -1,6 +1,5 @@
 #include <algorithm>
 #include "sim/company.h"
-#include "sim/company_ports.h"
 #include "sim/game.h"
 #include "sim/items.h"
 #include "sim/recipe.h"

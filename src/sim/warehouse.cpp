@@ -5,13 +5,12 @@
 #include "sim/city.h"
 #include "sim/company.h"
 #include "sim/game.h"
+#include "sim/game_queries.h"
 #include "sim/host.h"
 #include "sim/restaurant.h"
+#include "sim/window_events.h"
 
 namespace pc2::sim {
-namespace { WarehousePorts* g_ports = nullptr; }
-void set_warehouse_ports(WarehousePorts& p) { g_ports = &p; }
-
 void Warehouse::create() {
     stock().create(0);
     vtable() = host().vtable(Class::Warehouse);
@@ -81,16 +80,18 @@ void Warehouse::restock() {
         stock().add(s);
     }
     charge(c.price_level() * 100, Cost::Delivery);
-    g_ports->notify(WarehousePorts::Notice::Stock);
+    tell_window(game().page(), kCustomersHaveChanged);
 }
 void Warehouse::order_if_empty() {
-    if (fill_percent() > 33 || g_ports->is_delivery_on_its_way(*building()) || building()->hours_of_work() || supplier() == kNone) return;
+    const auto is_on_its_way = [this] { return count_on_the_way(game(), Job::DeliverStock, Role::Supplier, building().get(), kAnyCompany) > 0; };
+    if (fill_percent() > 33 || is_on_its_way() || building()->hours_of_work() || supplier() == kNone) return;
     City& c = *game().city(city());
     c.send_suppliers(*this, *c.building_at(c.supplier(supplier())->place));
 }
 void Warehouse::choose_supplier(int32_t index) {
     supplier() = index;
-    g_ports->notify(WarehousePorts::Notice::Supplier);
+    tell_window(game().page(), kCustomersHaveChanged);
+    tell_window(game().page(), kPricesHaveChanged);
     if (index != kNone) order_if_empty();
 }
 Stock* Warehouse::take(int32_t restaurant) {
@@ -107,7 +108,7 @@ void Warehouse::sell_stock() {
     float value = 0;
     for (int32_t i = 0; i < stock().count; ++i) {
         Stock* const s = stock().at<Stock>(i);
-        value = float(value + g_ports->value_of(*s, owner));
+        value = float(value + empty_stock(game(), *s, owner));
         host().release(s);
     }
     stock().clear();
@@ -143,6 +144,6 @@ void Warehouse::charge(float amount, Cost kind) {
     const int32_t payers = count_customers();
     if (!payers) return void(owner.pay(Expense(kind), amount, false, kAll));
     const auto part = float(double(amount) / payers);
-    for (const Customer& c : std::span(customers(), kCustomers)) if (c.used) g_ports->pay(*owner.restaurants().at<Restaurant>(c.restaurant), kind, part);
+    for (const Customer& c : std::span(customers(), kCustomers)) if (c.used) owner.restaurants().at<Restaurant>(c.restaurant)->spend(int(kind), part, false, kAll);
 }
 } // namespace pc2::sim

@@ -48,8 +48,7 @@ enum ObjectAnswer : int32_t {
     kStockHasChanged = answer(82),
     kOtherRival = answer(94),              // chosen in the list, or with the arrows
     kPeopleHaveMoved = answer(103),
-    kCustomersHaveChanged = answer(132), kConditionHasChanged = answer(133), kCriminalsHaveChanged = answer(138), kJailHasChanged = answer(139),
-    kWarehouseIsGone = answer(141), kMayorHasChanged = answer(142), kStockWasDelivered = answer(148),
+    kCriminalsHaveChanged = answer(138), kJailHasChanged = answer(139), kMayorHasChanged = answer(142),
     // answers to questions and lists of the pages
     kSellEverything = answer(14), kChoosePosterStyle = answer(15), kChoosePosterIngredient = answer(16), kChooseCompetitor = answer(17), kChooseAdvertised = answer(20),
     kChooseBranch = answer(81), kEntice = answer(93), kBribeSkill = answer(95), kBribeSpeed = answer(96), kBribeMotivation = answer(97), kBeatUp = answer(98),

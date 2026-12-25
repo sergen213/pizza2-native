@@ -1,6 +1,8 @@
 #include "sim/rivals.h"
+#include "sim/settings.h"
 #include <algorithm>
 #include "sim/building.h"
+#include "sim/city_work_ports.h"
 #include "sim/company.h"
 #include "sim/game.h"
 #include "sim/host.h"
@@ -42,7 +44,7 @@ void Rivals::start_game() {
         r.company() = g.company_or_none(player->company());
         r.company_number() = g.company_of(i);
         r.reserve() = kStartReserve;
-        const int32_t difficulty = rival_ports().settings().difficulty;
+        const int32_t difficulty = city_work_ports().settings().difficulty;
         r.boldness() = int16_t(random().in_range(difficulty * 6, uint32_t(difficulty * 9)));
         r.forget_intentions();
         r.state() = Plan::Anything;
@@ -61,7 +63,7 @@ void Rivals::find_companies() {
     }
 }
 void Rivals::sleep_at_start() {
-    for (int32_t i = 0; i < kPlayers; ++i) if (rival(i).exists()) sleep_for(i, 10 - rival_ports().settings().difficulty);
+    for (int32_t i = 0; i < kPlayers; ++i) if (rival(i).exists()) sleep_for(i, 10 - city_work_ports().settings().difficulty);
 }
 
 void Rivals::stop_thinking() {
@@ -101,7 +103,7 @@ void change_empty_restaurants() {
         Company* const c = g.company_or_none(i);
         if (!c) continue;
         for (int32_t n = c->restaurants().count; n-- > 0;)
-            if (Restaurant* const r = c->restaurants().at<Restaurant>(n); r && r->wait_for_empty_room()) rival_ports().change_now(*r);
+            if (Restaurant* const r = c->restaurants().at<Restaurant>(n); r && r->wait_for_empty_room()) game().remove_restaurant(*r);
     }
 }
 } // namespace
@@ -157,7 +159,7 @@ void Rivals::run() {
 void Rivals::restart(Company& c) {
     constexpr int32_t kUsualCash = 50'000;
     Rival& r = rival_of(c);
-    c.money() = rival_ports().start_cash_percent(r.company_number()) * kUsualCash / 100;
+    c.money() = city_work_ports().settings().companies[r.company_number()].money * kUsualCash / 100;
     r.forget_intentions();
     r.state() = Plan::Anything;
 }

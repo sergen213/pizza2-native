@@ -43,13 +43,10 @@ void connect_screen_parts(); // called by install_host()
 void install_screen_parts();
 void connect_city();        // called by install_host()
 void install_city();
-void connect_people();      // called by install_host()
 void install_people();
 void connect_players();     // called by install_host()
 void install_players();
-void connect_goals();       // called by install_host()
 void install_goals();
 void install_rivals();
-void connect_missions();    // called by install_host()
 void install_missions();
 } // namespace pc2::port

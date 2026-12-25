@@ -64,23 +64,4 @@ private:
 };
 Goals& users_goals();
 void lose_campaign();                                           // leaves the running game
-
-class GoalPorts {
-public:
-    // Of companies
-    virtual int32_t headquarters_level(Company&) = 0;
-    virtual int32_t built_restaurants(Company&) = 0;
-    virtual int32_t most_sold(Company&, int32_t day) = 0;       // of one pizza
-    virtual int32_t all_sold(Company&, int32_t day) = 0;
-    virtual int32_t average_worker(Company&) = 0;
-    virtual int32_t share_of_visits(int32_t group, int32_t company) = 0; // kAll: all groups
-    virtual int32_t share_of_sales(int32_t company) = 0;
-    // For the player
-    virtual void announce_victory() = 0;
-    enum class Screen : int32_t { MissionLost = 3, GameLost = 5 };
-    virtual void leave_game(Screen) = 0;
-protected:
-    ~GoalPorts() = default;
-};
-void set_goal_ports(GoalPorts&);
 } // namespace pc2::sim

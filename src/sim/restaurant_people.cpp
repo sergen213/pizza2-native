@@ -159,7 +159,7 @@ void leave_table(Restaurant& r, Person& p) {
 // Everybody runs away who is a guest or works here.
 void Restaurant::frighten_guests(Bubble bubble) {
     const int count = building()->visitors().count;
-    if (is_users(*this)) ports().raise(RestaurantPorts::Alarm::Fright, *building());
+    if (is_users(*this)) raise(Alarm::Fright, *building());
     bool any = false;
     for (int i = 0; i < count; ++i) {
         Person& p = *person(i);
@@ -178,8 +178,8 @@ void Restaurant::frighten_guests(Bubble bubble) {
     }
     if (!any) return;
     constexpr int kScreams = 0x25;
-    ports().play_sound(*this, kScreams);
-    ports().change_reputation(company(), 1);
+    window_ports().sound().play_in_restaurant(this, kScreams);
+    game().rivals()->change_anger_of(company(), 1);
 }
 // The chair breaks under a guest.
 void Restaurant::lose_chair(Furniture& chair) {
@@ -244,24 +244,26 @@ int Restaurant::wait_for_empty_room() {
 void Restaurant::do_pending_change() {
     const int change = pending_change();
     const auto furnish = [this](int style, int floor, int walls, int money) {
-        ports().stop_planning();
+        game().rivals()->stop_thinking();
         clear_room(0);
-        ports().furnish(*this, company_of(*this).player(), style, floor, walls, money);
-        ports().go_on_planning();
+        game().rivals()->furnish(company_of(*this).player(), *this, {style, floor, walls, money});
+        game().rivals()->go_on_thinking();
     };
     set_pending_change(NoChange);
     switch (change) {
     case Clear: clear_room(0); break;
-    case FurnishBySize: ports().furnish_by_size(*this); break;
+    case FurnishBySize: game().rivals()->add_ovens(*this, 1); break;
     case Furnish: furnish(-1, -1, -1, -1); break;
     case FurnishAs: furnish(furnish_style(), furnish_floor(), furnish_walls(), furnish_money()); break;
     case Enlarge: enlarge(); break;
     }
     set_locked(0);
-    if (game().shown_restaurant().get() == this) ports().notify(RestaurantPorts::Notice::Rebuilt);
+    if (game().shown_restaurant().get() != this) return;
+    tell_window(game().tabs(), kRestaurantTabsHaveChanged);
+    tell_window(game().page(), kExtensionBegins);
 }
 void Restaurant::finish_rebuilding() {
-    if (game().shown_map() == map()) ports().end_rebuilding_view();
+    if (game().shown_map() == map()) set_background(game(), nullptr);
     closed() = 0;
 }
 

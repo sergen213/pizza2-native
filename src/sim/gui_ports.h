@@ -139,6 +139,8 @@ public:
     virtual uint32_t open_window(MenuSystem&, int32_t x, int32_t y, const char* sprite_file, uint32_t handler) = 0; // MenuSystem::open()
     virtual void add(Window&, Element*, int32_t id) = 0;    // Window::add()
     virtual bool move(Window&, int32_t id, int32_t x, int32_t y) = 0; // Window::move()
+    virtual bool position(Window&, int32_t id, int32_t& x, int32_t& y) = 0; // Window::position(); the wide screen moves elements
+    virtual bool area_of(Window&, int32_t id, Rect&) = 0;   // Window::area_of()
     virtual void bake(struct Slider&) = 0;                  // Slider::bake()
     virtual void draw_line(struct Canvas&, Point from, Point to, const struct Brush&) = 0; // Canvas::line()
     virtual void draw_bullet(Context&, int32_t x, int32_t y, int32_t radius, Colour) = 0; // draw_bullet()

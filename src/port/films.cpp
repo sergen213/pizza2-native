@@ -4,7 +4,10 @@
 #include "port/replacement.h"
 #include "sim/film_playback.h"
 #include "sim/film_screen.h"
+#include "sim/gui_menu.h"
+#include "sim/gui_window.h"
 #include "sim/sound.h"
+#include "sim/window_ports.h"
 #include "video/film.h"
 #include "win32/files.h"
 #include "win32/internal.h"
@@ -12,8 +15,7 @@
 namespace pc2::port {
 using namespace guest;
 namespace {
-constexpr addr kSound = 0x57ba0c, kTellWindow = 0x5301c0;
-constexpr uint32_t kFilmEnded = 0x13;                       // event
+constexpr addr kSound = 0x57ba0c;
 // Flags of a copy
 constexpr uint32_t kPixelFormat = 0xff, k565 = 10, kDoubled = 0x40000000;
 
@@ -80,7 +82,7 @@ struct Frames final : sim::FilmFrames {
     }
     void advance(sim::OpenFilm& f) override { library("_BinkNextFrame@4", {to_guest(&f)}); }
     void rewind(sim::OpenFilm& f) override { library("_BinkGoto@12", {to_guest(&f), 1, 0}); }
-    void ended() override { thiscall(kTellWindow, element.window(), {element.id(), kFilmEnded, 0}); }
+    void ended() override { ref<sim::gui::Window>(element.window()).notify(int32_t(element.id()), sim::gui::Note::MovieStopped); }
 private:
     static void library(const char* function, std::initializer_list<uint32_t> args) { call(find_export("binkw32", function), args); }
 };
@@ -90,35 +92,16 @@ void show_frame(Call& c) { // (screen, film)
 }
 
 // ---- the whole screen ------------------------------------------------------------------------------------------
-constexpr addr kMenu = 0x57c5e0, kPlaying = 0x56b40c, kFilmWindow = 0x57df90, kFilmEvent = 0x4ce950, kQuit = 0x57c0d8;
+constexpr addr kPlaying = 0x56b40c, kFilmWindow = 0x57df90, kFilmEvent = 0x4ce950, kQuit = 0x57c0d8;
 constexpr addr kSleep = 0x55c08c, kWaitForSingleObject = 0x55c090;      // imports
 struct Screen final : sim::FilmScreenPorts {
-    template <class... A> static uint32_t menu(addr method, A... args) { return thiscall(method, ref<addr>(kMenu), {uint32_t(args)...}); }
-    static uint32_t text(const char* s) { return to_guest(std::strcpy(&scratch<char>(), s)); }
-    sim::Sound& sound() override { return ref<sim::Sound>(ref<addr>(kSound)); }
     int32_t& playing() override { return ref<int32_t>(kPlaying); }
     uint32_t& film_window() override { return ref<uint32_t>(kFilmWindow); }
-    uint32_t black_picture() override {
-        const addr p = thiscall(0x537230, call(0x54e221, {0x11c}), {800, 600, 16});
-        thiscall(0x5374b0, p);
-        return p;
-    }
-    uint32_t open_window() override { return menu(0x523bb0, 0, 100, text("clipsprite.spr"), kFilmEvent); }
-    uint32_t window(uint32_t number) override { return menu(0x528040, number, 0); }
-    uint32_t number(uint32_t w) override { return menu(0x5260e0, w); }
-    void show(uint32_t number) override { menu(0x523d60, number); }
-    void hide(uint32_t number) override { menu(0x523f10, number); }
-    void close(uint32_t w) override { menu(0x526700, w); }
-    void add_film(uint32_t w, int32_t id, int32_t x, int32_t y, const char* file) override { thiscall(0x531bb0, w, {uint32_t(id), uint32_t(x), uint32_t(y), in_program(file), 1}); }
-    void start_film(uint32_t w, int32_t id) override { thiscall(0x531c40, w, {uint32_t(id), 0}); }
-    void set_background(uint32_t picture) override { menu(0x523900, picture); }
-    void drop_background() override { menu(0x5238c0); }
-    void run_windows() override { menu(0x525a10, 0); }
+    uint32_t handler() override { return kFilmEvent; }
+    void run_windows() override { sim::window_ports().menu().run_once(false); }
     void nap() override { call(ref<addr>(kSleep), {1}); }
     bool program_ends() override { return !call(ref<addr>(kWaitForSingleObject), {ref<addr>(kQuit), 0}); }
-    void show_pointer(bool on) override { menu(0x527d10, on); }
-private:
-    static uint32_t in_program(const char* s) { return reinterpret_cast<uintptr_t>(s) < kArenaEnd ? to_guest(s) : text(s); }
+    void show_pointer(bool on) override { sim::window_ports().menu().show_pointer(on); }
 } g_screen;
 
 constexpr Replacement kFunctions[] = {

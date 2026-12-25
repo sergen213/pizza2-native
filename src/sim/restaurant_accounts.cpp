@@ -1,6 +1,11 @@
 #include "sim/restaurant_internal.h"
 
 namespace pc2::sim {
+namespace {
+// The money on the screen counts from this sum to the new one.
+void show_money(int64_t before, int64_t change) { if (NumberDisplay* const d = game().money_display().get()) d->roll(before, change); }
+} // namespace
+
 // Without an account of that day this is the last one as well.
 Account* Restaurant::account(int day) {
     const int count = accounts().count;
@@ -67,8 +72,8 @@ void Restaurant::earn(int kind, float amount, int day) {
         sales = float(double(amount) + sales);
     }
     if (game().loading()) return;
-    if (is_users(*this)) ports().show_money(int64_t(company_of(*this).money() - amount), int64_t(amount));
-    ports().notify(RestaurantPorts::Notice::Money);
+    if (is_users(*this)) show_money(int64_t(company_of(*this).money() - amount), int64_t(amount));
+    tell_window(game().page(), kMoneyHasChanged);
 }
 bool Restaurant::spend(int kind, float amount, bool only_if_affordable, int day) {
     if (only_if_affordable && company_of(*this).money() - amount < 0) return false;
@@ -77,8 +82,8 @@ bool Restaurant::spend(int kind, float amount, bool only_if_affordable, int day)
         company_of(*this).money() -= amount;
     }
     if (game().loading()) return true;
-    if (is_users(*this)) ports().show_money(int64_t(company_of(*this).money() + amount), -int64_t(amount));
-    ports().notify(RestaurantPorts::Notice::Money);
+    if (is_users(*this)) show_money(int64_t(company_of(*this).money() + amount), -int64_t(amount));
+    tell_window(game().page(), kMoneyHasChanged);
     return true;
 }
 
