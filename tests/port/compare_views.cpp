@@ -111,12 +111,12 @@ TEST_F(ViewCompare, Letters) {
     same("offers", [] {
         sim::Missions& m = *sim::game().player(0)->missions();
         for (int32_t i = 0; i < 48; ++i) {
-            m.offered_level() = i % 4;
-            m.offered_reward() = i % 36;
-            m.offered_hours() = i * 11;
-            m.offered_punishment() = 1 + i;
-            m.offered_task() = i % 13;
-            m.must_be_accepted() = uint8_t(i % 2);
+            m.level() = i % 4;
+            m.mission() = sim::Mission(i % 36);
+            m.hours_left() = i * 11;
+            m.reward() = sim::Reward(1 + i);
+            m.giver() = i % 13;
+            m.accepted() = uint8_t(i % 2);
             method(0x482930, i);
             record_state(sim::game().dialog().get());
             method(0x482890);

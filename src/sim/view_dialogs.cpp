@@ -255,18 +255,18 @@ void ask_for_text(Game& g, bool first_field, int32_t yes, const char* title, con
 
 // ---- missions, and the tutorial --------------------------------------------------------------------------------------------------
 void show_offer(Game& g, int32_t letter) {
-    enum { kTitle = 1069, kTask = 1071, kNo, kYes, kNoPicture = 1077, kReward, kPunishment, kUntil = 1081 };
-    constexpr int kTasks = 773, kLevels = 4, kRewards = 825, kPunishments = 861;    // phrases
+    enum { kTitle = 1069, kGreeting = 1071, kNo, kYes, kNoPicture = 1077, kMission, kReward, kUntil = 1081 };
+    constexpr int kGreetings = 773, kLevels = 4, kMissions = 825, kRewards = 861;   // phrases: a greeting for every giver and level
     if (g.dialog()) return;
     Missions& m = *g.player(0)->missions();
     uint32_t number;
     gui::Window* const w = open(g, Window::MissionOffer, number);
     w->set_text(kTitle, texts()[49]);
-    w->set_text(kTask, texts()[kTasks + m.offered_task() * kLevels + m.offered_level()]);
-    w->set_text(kReward, texts()[kRewards + m.offered_reward()]);
-    w->set_text(kPunishment, texts()[kPunishments + m.offered_punishment() - 1]);
+    w->set_text(kGreeting, texts()[kGreetings + m.giver() * kLevels + m.level()]);
+    w->set_text(kMission, texts()[kMissions + int32_t(m.mission())]);
+    w->set_text(kReward, texts()[kRewards + int32_t(m.reward()) - 1]);
     const Clock& now = g.clock();
-    int32_t hour = now.hour + m.offered_hours(), quarter = now.shown_quarter, year = now.year;
+    int32_t hour = now.hour + m.hours_left(), quarter = now.shown_quarter, year = now.year;
     if (hour > 24) for (int32_t days = (hour - 1) / 24; days; --days) {
         hour -= 24;
         if (++quarter > 3) {
@@ -277,9 +277,9 @@ void show_offer(Game& g, int32_t letter) {
     char until[512];
     std::snprintf(until, sizeof until, "%d. %s %d %02d.00 %s", quarter + 1, texts()[289], year, hour, texts()[57]);
     w->set_text(kUntil, until);
-    m.offer_letter() = letter;
+    m.letter() = letter;
     expect(g, letter, kOffer, nullptr);
-    if (m.must_be_accepted()) {
+    if (m.accepted()) {
         w->hide_now(kNo);
         w->hide_now(kNoPicture);
     }

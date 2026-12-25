@@ -5,6 +5,7 @@
 #include "sim/car.h"
 #include "sim/city.h"
 #include "sim/city_ports.h"
+#include "sim/drawing_ports.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/ingredient.h"
@@ -12,6 +13,7 @@
 #include "sim/names.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
+#include "sim/sprite.h"
 
 namespace pc2::sim {
 namespace {
@@ -58,9 +60,12 @@ void City::create(char* file_name) {
     for (int g = 0; g < kGuestGroups; ++g) for (int i = 0; i < kFavourites; ++i) favourites()[g][i] = draw(0, kIngredients - 1);
     map() = city_ports().load_map((std::string(file_name) + ".iso").c_str());
     city_ports().load_names(("names_" + std::string(short_name()) + ".txt").c_str());
-    city_ports().load_small_picture(*this);
+    load_small_picture();
 }
 
+void City::load_small_picture() {
+    small_picture() = new_sprite(drawing_ports().display_surface(), city_ports().archives(), ("Maps\\" + std::string(short_name()) + ".spr").c_str());
+}
 void City::create_buildings() {
     if (!map()) return;
     Map& m = *map();
@@ -89,7 +94,8 @@ void City::create_buildings() {
         if (type == BuildingType::Poster) b.create_influence(3);
         buildings().add(&b);
     }
-    city_ports().centre_view(m, start.x, start.y);
+    const Point corner = m.corner_of_view(start);
+    m.move_view(corner.x, corner.y);
 }
 
 void City::populate(int32_t count, int32_t gangsters) {

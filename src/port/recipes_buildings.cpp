@@ -20,13 +20,9 @@ addr game_at() { return at(sim::game()); }
 struct BuildingAdapter final : sim::BuildingPorts {
     void redraw(sim::Map& m, sim::Cell& c) override { thiscall(0x4ee370, at(m), {at(c), 1}); }
     void show_place(sim::Map& m, int32_t x, int32_t y) override {
-        int32_t* const p = &scratch<int32_t>();
-        p[0] = x;
-        p[1] = y;
-        thiscall(0x4f3490, at(m), {at(p), at(p + 1)});          // from the middle of the view to its corner
-        thiscall(0x48b8a0, game_at(), {at(m), uint32_t(p[0]), uint32_t(p[1])});
+        const sim::Point corner = m.corner_of_view({x, y});
+        thiscall(0x48b8a0, game_at(), {at(m), uint32_t(corner.x), uint32_t(corner.y)});
     }
-    void update_label(sim::Building& b) override { thiscall(0x4d2600, at(b)); }
     bool is_gone(sim::Person* p) override { return thiscall(0x50dbd0, at(p)); }
     void set_bubble(sim::Person& p, sim::Bubble b) override { thiscall(0x507550, at(p), {uint32_t(b)}); }
     void follow_plan(sim::Person& p, sim::Building* b) override { thiscall(0x507e20, at(p), {6, at(b)}); }
@@ -68,7 +64,7 @@ void create_saved_city(Call& c) {
     city(c).vtable() = sim::host().vtable(sim::Class::City);
     FileReader r(c.args[0]);
     city(c).load(r);
-    thiscall(0x4d4880, c.r.ecx);                // the small picture a second time, as the original does
+    city(c).load_small_picture();               // the small picture a second time, as the original does
     c.r.eax = c.r.ecx;
 }
 void neighbourhood(Call& c) {

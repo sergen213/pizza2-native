@@ -75,5 +75,10 @@ Result register_directory(const Paths&, const std::filesystem::path& game_dir);
 // Deletes what interrupted imports left behind; true if there was anything. Safe at every start: a staging
 // directory in use by a running import is locked and skipped.
 bool remove_stale_staging(const Paths&);
+// The texts that the game has in its program and in no file: words that its authors left in the layouts of the windows. They belong to the
+// game, so they are read from the user's own copy and kept in Paths::program_texts(). Imports and registrations do that, and every start of the game
+// repeats it as long as the program is there; without it the kept file is read. Empty when there is neither.
+inline constexpr int kProgramTexts = 196;
+std::vector<std::string> program_texts(const Paths&, const std::filesystem::path& game_dir);
 std::optional<std::filesystem::path> find_innoextract(); // bundled beside the binary first, then PATH
 } // namespace pc2::installer

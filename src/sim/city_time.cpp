@@ -14,7 +14,6 @@
 
 namespace pc2::sim {
 namespace {
-using Mission = CityWorkPorts::Mission;
 constexpr int32_t kUsualApplicants = 10;    // of every profession
 constexpr Profession kProfessions[] = {Profession::Cook, Profession::Manager, Profession::Waiter, Profession::ErrandBoy};
 
@@ -127,14 +126,14 @@ void City::finish_work(Building& b) {
             Restaurant* const r = c.restaurants().at<Restaurant>(ports.open_restaurant(*this, b, c));
             if (!r) return;
             r->rent() = int32_t(double(file().prices) * 200);
-            if (own) ports.count_mission(Mission::RestaurantBuilt);
+            if (own) game().missions().check(Mission::BuildRestaurant);
             return;
         }
-        if (own) ports.count_mission(Mission::RestaurantChanged);
+        if (own) game().missions().check(Mission::ExtendRestaurant);
         extended = c.restaurants().at<Restaurant>(b.premises());
         extended->finish_rebuilding();
         extended->check_all();
-        if (extended->size() == 2 && extended->company() == game().own_player_company()) ports.count_mission(Mission::LargestRestaurant);
+        if (extended->size() == 2 && extended->company() == game().own_player_company()) game().missions().check(Mission::LargestRestaurant);
         ports.extension_done(*extended);
         break;
     }
@@ -142,22 +141,22 @@ void City::finish_work(Building& b) {
         Company& c = *game().company_or_none(owner);
         if (b.premises() == -1) {
             c.warehouses().at<Warehouse>(ports.open_warehouse(*this, b, c))->is_built() = 1;
-            if (own) ports.count_mission(Mission::WarehouseBuilt);
+            if (own) game().missions().check(Mission::BuildWarehouse);
             break;
         }
         for (Warehouse* w : items<Warehouse>(c.warehouses()))
             if (w->building().get() == &b) { w->level() = (b.next_sprite() - building_sprite::kWarehouse) >> 2; break; }
-        if (own) ports.count_mission(Mission::WarehouseExtended);
+        if (own) game().missions().check(Mission::ExtendWarehouse);
         break;
     }
     case BuildingType::Police:
         add_station(b);
-        if (own) ports.count_mission(Mission::PoliceStationBuilt);
+        if (own) game().missions().check(Mission::BuildPoliceStation);
         break;
     case BuildingType::Headquarters: {
         game().company_or_none(owner)->headquarters() = &b;
         City& city = *game().city(game().current_city());
-        if (own) ports.count_mission(city.headquarters_level()[owner] ? Mission::HeadquartersExtended : Mission::HeadquartersBuilt);
+        if (own) game().missions().check(city.headquarters_level()[owner] ? Mission::ExtendHeadquarters : Mission::BuildHeadquarters);
         city.headquarters_finished(owner);
         if (own) ports.refresh(CityWorkPorts::Page::Headquarters);
         break;

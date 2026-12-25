@@ -54,6 +54,10 @@ struct OriginalDrawing final : Drawing {
     void copy_area(Context& to, const Rect& r, Context& from, int32_t x, int32_t y) override {
         thiscall(0x539380, at(&to), {u(r.left), u(r.top), u(r.right), u(r.bottom), at(&from), u(x), u(y)});
     }
+    // The wide screen watches the second one.
+    void draw_on_screen(Context& c) override { thiscall(0x538f60, at(&c)); }
+    void show(Context& c) override { thiscall(0x539860, at(&c)); }
+    void show_part(Context& c, const Rect& r) override { thiscall(0x538da0, at(&c), {u(r.left), u(r.top), u(r.right - r.left), u(r.bottom - r.top), 0, 0}); }
     Pixel pixel(Context& c, Colour colour) override { return Pixel(thiscall(0x539840, at(&c), {colour})); }
 
     Sprite* load_sprite(const char* file, Context& c, Archives& archives, bool& found) override {

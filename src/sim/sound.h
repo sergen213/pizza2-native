@@ -61,8 +61,6 @@ public:
     virtual SoundOptions& options() = 0;
     virtual const char* language() = 0;                                 // directory of the user's language, "deu"
     virtual uint32_t time_ms() = 0;
-    virtual void create_lock(Lock&) = 0;
-    virtual void destroy_lock(Lock&) = 0;
 protected:
     ~SoundPorts() = default;
 };

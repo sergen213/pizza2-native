@@ -12,4 +12,5 @@ template <sim::WindowEvent Fn> Replacement events(sim::Window w, const char* nam
 }
 std::span<const Replacement> view_functions();
 std::span<const Replacement> object_view_functions();        // competitors, people, buildings and furniture
+std::span<const Replacement> menu_view_functions();     // views_menus.cpp
 } // namespace pc2::port

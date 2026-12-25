@@ -115,7 +115,8 @@ private:
         case 3: return guest::thiscall(s.function, s.self, {a[0], a[1], a[2]});
         case 4: return guest::thiscall(s.function, s.self, {a[0], a[1], a[2], a[3]});
         case 5: return guest::thiscall(s.function, s.self, {a[0], a[1], a[2], a[3], a[4]});
-        default: return guest::thiscall(s.function, s.self, {a[0], a[1], a[2], a[3], a[4], a[5]});
+        case 6: return guest::thiscall(s.function, s.self, {a[0], a[1], a[2], a[3], a[4], a[5]});
+        default: return guest::thiscall(s.function, s.self, {a[0], a[1], a[2], a[3], a[4], a[5], a[6]});
         }
     }
     const Installed& native_;

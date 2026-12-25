@@ -14,6 +14,7 @@ struct Cursor {
     int32_t is_checkered;
 
     void create(MenuSystem&);
+    void destroy();
     void show(Sprite&, int32_t dx, int32_t dy);
     void hide();
     bool erase(Context&, Rect& place);

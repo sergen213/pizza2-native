@@ -82,6 +82,7 @@ protected:
             auto* const drawn = static_cast<std::atomic<uint32_t>*>(mmap(nullptr, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0)); // from the copies
             size_t ignored = 0, windows = 0, empty = 0;
             for (const port::WindowFunction& f : port::window_functions()) {
+                if (f.window == sim::Window::HeadquartersScreen) continue;  // needs a running game: compare_windows
                 if (only && int(f.window) != std::atoi(only)) continue;
                 const auto run = [&] {
                     Hash h;
