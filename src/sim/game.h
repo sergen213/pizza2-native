@@ -13,6 +13,7 @@ struct Map;
 struct Person;
 struct Player;
 struct Restaurant;
+struct Rivals;
 constexpr int32_t kCompanies = 6, kIngredients = 86;
 
 // The running game.
@@ -22,6 +23,7 @@ struct Game : Object {
     List& people() { return field<List>(0x3c); }
     List& cars() { return field<List>(0x58); }
     List& furniture_types() { return field<List>(0x74); }
+    Ptr<Rivals>& rivals() { return field<Ptr<Rivals>>(0x90); }                  // the computer players
     Clock& clock() { return *reinterpret_cast<Clock*>(field<Ptr<std::byte>>(0x94).get() + 4); } // behind a vtable
     Ptr<Restaurant>& shown_restaurant() { return field<Ptr<Restaurant>>(0x9c); }
     Object& pizza_view() { return *field<Ptr<Object>>(0xa0); }
@@ -31,9 +33,11 @@ struct Game : Object {
     Ptr<Person>& shown_person() { return field<Ptr<Person>>(0x21c); }
     Ptr<Furniture>& shown_furniture() { return field<Ptr<Furniture>>(0x220); }
     Ptr<Player>& player(int32_t number) { return field<Ptr<Player>>(0x224 + size_t(number) * 4); }
+    Lock& rivals_lock() { return *field<Ptr<Lock>>(0x23c); }                    // for rivals_act()
     Lock& figures_lock() { return *field<Ptr<Lock>>(0x240); }
     Lock& drawing_lock() { return *field<Ptr<Lock>>(0x244); }
     Lock& map_lock() { return *field<Ptr<Lock>>(0x248); }
+    int32_t& rivals_act() { return field<int32_t>(0x250); }                     // a computer player is changing the game: others wait
     int32_t& loading() { return field<int32_t>(0x258); }                        // the views must not be touched
     int32_t& view() { return field<int32_t>(0x290); }
     int32_t& own_company() { return field<int32_t>(0x2ec); }                    // number
@@ -50,11 +54,15 @@ struct Game : Object {
     Company* company_or_none(int32_t number) { return number < 0 || number >= kCompanies ? nullptr : company(number).get(); }
     int32_t three_hours() { return clock().hour / 3; }                          // 0..7
     City* city(int32_t id) { return cities().at<City>(id); }
+    Person* person(int32_t id) { return people().at<Person>(id); }
+    City& played_city() { return *city(current_city()); }
     bool is_own(const Company* c) { return c == company(own_company()).get(); }
+    int32_t company_of(int32_t player);                                         // number, or -1
     int32_t own_player_company();                                               // number, or -1
     int32_t company_count();
     Player& player_of(Company&);
     Restaurant* restaurant(int32_t company, int32_t id);
+    int32_t quarter() { return clock().days; }                                  // since the start: a played day is a quarter
 };
 Game& game();
 bool has_game();                        // false in the main menu

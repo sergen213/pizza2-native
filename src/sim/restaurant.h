@@ -54,11 +54,12 @@ struct Order {
 static_assert(sizeof(Order) == 0x30);
 
 struct Restaurant : Object {
-    enum Warning : int32_t { StaffMissing = 0x02, EquipmentMissing = 0x04, PizzaMissing = 0x20 };
+    enum Warning : int32_t { StaffMissing = 0x02, EquipmentMissing = 0x04, StoreChecked = 0x08, OwnPizzaChecked = 0x10, PizzaMissing = 0x20 };
     enum Sign : int32_t { NoCook = 0x02, NoWaiter = 0x04, NoHelper = 0x08, NoEquipment = 0x10, NoPizza = 0x20, NoStock = 0x40, AllSigns = -1 }; // on the city map
     // Waits until all guests have left. A later one replaces those before it.
     enum Change : int32_t { NoChange = 0, Clear = 1, FurnishBySize = 2, Furnish = 3, FurnishAs = 4, Enlarge = 5, Hold = 6, BlowUp = 7 };
     char* name() { return &field<char>(0x04); }
+    int32_t& style() { return field<int32_t>(0x24); }           // of the furniture that a computer player chose, 0..3; kBare: only walls and floor
     int32_t& warnings() { return field<int32_t>(0x28); }
     int32_t& pending_change() { return field<int32_t>(0x2c); }
     int32_t& company() { return field<int32_t>(0x30); }
@@ -102,6 +103,7 @@ struct Restaurant : Object {
     SlotReport* reports() { return &field<SlotReport>(0x151c); }    // [kSlots], of the last day
     SlotReport& report() { return field<SlotReport>(0x16bc); }      // of the running slot
     Ptr<Building>& building() { return field<Ptr<Building>>(0x16f0); }
+    uint8_t& bought() { return field<uint8_t>(0x16f4); }        // 0: rented
     uint8_t& closed() { return field<uint8_t>(0x16f5); }        // for rebuilding
     List& furniture() { return field<List>(0x16f8); }
     int32_t& menu_rated() { return field<int32_t>(0x1714); }    // menu_ratings and price_ratings are up to date
@@ -135,7 +137,9 @@ struct Restaurant : Object {
     GuestsBySex& guests_by_sex() { return field<GuestsBySex>(0x1898); }     // since the opening
     using LostTo = int32_t[kGuestGroups][kCompanies];
     LostTo& guests_lost_to() { return field<LostTo>(0x18d8); }
+    uint8_t* official_expected() { return &field<uint8_t>(0x1880); } // by office
     int32_t& computer_plans() { return field<int32_t>(0x1894); }
+    static constexpr int32_t kPlansStaff = 0x02, kPlansPrices = 0x20;
     List& stocks() { return field<List>(0x1998); }
     List& served() { return field<List>(0x19c4); }              // Order
     List& litter() { return field<List>(0x19e0); }              // Furniture

@@ -3,10 +3,10 @@
 #include <cstdint>
 
 namespace pc2::sim {
-// What the player chose before the game began. Only the fields that the city proposes or reads.
+// What the player chose before the game began.
 struct GameSettings {
     uint8_t free_game, unknown_01[3];               // 0: mission or campaign
-    int32_t difficulty;
+    int32_t difficulty;                             // 1..5
     int32_t population;
     int32_t play_time;
     int32_t start_headquarters;

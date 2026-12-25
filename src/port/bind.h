@@ -34,7 +34,7 @@ template <class T> struct Argument {
         if constexpr (std::is_reference_v<T>) return guest::ref<std::remove_reference_t<T>>(*at);
         else if constexpr (std::is_pointer_v<T>) return reinterpret_cast<T>(uintptr_t(*at));
         else if constexpr (std::is_same_v<T, bool>) return uint8_t(*at) != 0;
-        else { T v; std::memcpy(&v, at, sizeof v); return v; }
+        else { T v; std::memcpy(static_cast<void*>(&v), at, sizeof v); return v; }
     }
 };
 template <class R> void give(guest::Call& c, R&& v) {

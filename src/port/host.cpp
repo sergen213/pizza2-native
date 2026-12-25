@@ -73,5 +73,6 @@ void install() {
     install_films();
     install_screen_parts();
     install_city();
+    install_rivals();
 }
 } // namespace pc2::port

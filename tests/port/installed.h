@@ -31,10 +31,13 @@ public:
             guest::ref<uint8_t>(a) = old;
         }
     }
-    void use() const { for (const auto& c : changes_) guest::ref<uint8_t>(c.at) = c.value; }
-    Comparison compare(const std::function<uint32_t()>& run, CompareOptions o = {}) const {
+    void ignore_scratch(CompareOptions& o) const {
         o.ignore.emplace_back(ports_->scratch(), ports_->kScratchBytes);    // the original has these things on its stack
         o.ignore.emplace_back(ports_->stream_buffer(), 1u << 16);
+    }
+    void use() const { for (const auto& c : changes_) guest::ref<uint8_t>(c.at) = c.value; }
+    Comparison compare(const std::function<uint32_t()>& run, CompareOptions o = {}) const {
+        ignore_scratch(o);
         // No other thread may be inside these when the copies start: they would wait for ever.
         std::vector<sim::Lock*> locks{&guest::ref<sim::Lock>(guest::ref<guest::addr>(guest::ref<guest::addr>(0x57c5e0) + 0x1c8))}; // of all windows
         if (guest::ref<guest::addr>(0x57c670)) locks.insert(locks.end(), {&sim::game().figures_lock(), &sim::game().drawing_lock(), &ports_->map_lock()}); // not in the main menu

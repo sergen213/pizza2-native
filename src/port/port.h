@@ -20,4 +20,5 @@ void install_films();
 void install_screen_parts();
 void connect_city();        // called by install_host()
 void install_city();
+void install_rivals();
 } // namespace pc2::port
