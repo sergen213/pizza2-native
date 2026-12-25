@@ -300,13 +300,12 @@ Table ratings(const Score& s) {                             // the original show
 } // namespace
 
 namespace point_table {
-enum { kToCurves = 1445, kFirst = 1443, kSecond, kThisWindow = 1446, kPortraits = 1437 /* by company */, kCompanyLogos = 1417, kOtherLogos = 1448, kTitles = 1233, kCells = 1238 };
+enum { kToCurves = 1445, kFirst = 1443, kSecond, kThisWindow = 1446, kStripes = 1437 /* one for each company */, kCompanyLogos = 1417, kOtherLogos = 1448, kTitles = 1233, kCells = 1238 };
 constexpr int32_t kCellsOfCompany = 2 * kLines, kCellsOfTopic = kCellsOfCompany * kCompanies;
 constexpr Buttons kButtons = {1196, 1447, 1198, 1195, 1200, 1201, 1199, 1194};
 int32_t first_cell(int32_t topic, int32_t company) { return kCells + topic * kCellsOfTopic + company * kCellsOfCompany; }
 
-void show_line(gui::Window& w, int32_t name, int32_t value, const Line& l) {
-    w.set_text(name, texts()[l.phrase]);
+void show_value(gui::Window& w, int32_t value, const Line& l) {
     switch (l.kind) {
     case Line::Nothing: w.set_text(value, texts()[kSpace]); break;
     case Line::Number: print(w, value, "%d", l.value); break;
@@ -327,9 +326,15 @@ void show_subject(gui::Window& w) {
             for (int32_t i = 0; i < kTopics; ++i) w.set_text(kTitles + 1 + i, texts()[t.topics[i]]);
             has_titles = true;
         }
-        for (int32_t topic = 0; topic < kTopics; ++topic) for (int32_t l = 0; l < kLines; ++l) {
-            const int32_t first = first_cell(topic, c);
-            show_line(w, first + l, first + kCellsOfCompany - 1 - l, t.lines[topic][size_t(l)]);
+        for (int32_t l = 0; l < kLines; ++l) {
+            const auto name = [&](int32_t topic) { w.set_text(first_cell(topic, c) + l, texts()[t.lines[topic][size_t(l)].phrase]); };
+            const auto value = [&](int32_t topic) { show_value(w, first_cell(topic, c) + kCellsOfCompany - 1 - l, t.lines[topic][size_t(l)]); };
+            // The order of the original, which decides where the texts lie in memory.
+            for (int32_t topic = 0; topic < kTopics; ++topic) {
+                name(topic);
+                if (subject == kEveryPoint) value(topic);
+            }
+            if (subject != kEveryPoint) for (int32_t topic = 0; topic < kTopics; ++topic) value(topic);
         }
     }
 }
@@ -350,7 +355,7 @@ void fill_result_points(gui::Window& w) {
         Company* const company = g.company_or_none(c);
         if (!company) {
             w.hide_now(kOtherLogos + c);
-            w.hide_now(kPortraits + c);
+            w.hide_now(kStripes + c);
             for (int32_t topic = 0; topic < kTopics; ++topic) for (int32_t i = 0; i < kCellsOfCompany; ++i) w.hide_now(first_cell(topic, c) + i);
             totals[c] = nullptr;
             w.hide_now(name + 1);
@@ -361,7 +366,7 @@ void fill_result_points(gui::Window& w) {
         }
         w.set_text(name, company->name());
         print(w, total, "%d", totals[c]->sums.total);
-        show_company_logo(w, kOtherLogos + c, company->logo(), window_ports().colour_number(*company));
+        show_company_logo(w, kOtherLogos + c, company->logo(), company->colour_index());
         set_logo(w, kCompanyLogos + c, *company);
         set_company_colour(w, c, company->colour());
     }

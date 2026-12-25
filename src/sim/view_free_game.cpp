@@ -82,7 +82,7 @@ void show_advantages(gui::Window& w) {
         set_number(w, row(c) + kTalent, talent);
     }
 }
-void show_population(gui::Window& w) { print(w, kPopulationText, "%d", menu_ports().settings().population); }
+void show_population(gui::Window& w) { print(w, kPopulationText, "%d %s", menu_ports().settings().population, texts()[438]); }
 void show_years(gui::Window& w) {
     constexpr int kYear = 439, kManyYears = 440, kNoEnd = 441;
     const int32_t years = menu_ports().settings().play_time;

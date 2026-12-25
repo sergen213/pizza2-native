@@ -10,7 +10,6 @@
 #include "sim/window_events.h"
 
 namespace pc2::sim {
-struct Company;
 struct Game;
 struct NameTable;
 struct Recipe;
@@ -107,15 +106,11 @@ public:
     virtual void keep_chosen_line(Game&) = 0;               // of the dialog's list: its value, when the list is gone
     virtual uint32_t open_headquarters_page(Game&) = 0;
     virtual uint32_t open_administration_page(Game&) = 0;
-    virtual void resume(Game&) = 0;                         // after a pause
     virtual void play_company(Game&, int32_t player) = 0;   // the user changes to another company
     virtual void total_scores(Game&, Ptr<Score> (&)[6]) = 0; // makes them
     virtual void enter_record(Game&) = 0;                   // of the city, if the user is good enough
     virtual void keep_player(Game&) = 0;                    // and his company, for the next attempt at the mission
     virtual void forget_mission(Game&) = 0;                 // the offered one
-    virtual void pay_other(Company&, float) = 0;
-    virtual void earn_other(Company&, float) = 0;
-    virtual bool owns_recipe(Company&, Recipe*) = 0;
     virtual uint8_t& holds_ingredient() = 0;                // the mouse, on the pages of the recipes
 protected:
     ~MenuPorts() = default;

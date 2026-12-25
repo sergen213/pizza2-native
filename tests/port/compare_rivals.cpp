@@ -1,7 +1,7 @@
 #include "compare_rivals.h"
 #include <cstdlib>
 #include "sim/ad_campaign.h"
-#include "sim/advertising.h"
+#include "sim/ad_campaign.h"
 #include "sim/furnishing.h"
 
 using namespace pc2;

@@ -17,6 +17,8 @@ void connect_views();       // called by install_host()
 void install_views();
 void connect_menu_views();  // called by install_host()
 void install_menu_views();
+void install_company();
+void install_company_ports();   // always, as install_host()
 void connect_toolkit();     // called by install_host()
 void install_toolkit();
 void install_sound();
@@ -24,5 +26,7 @@ void install_films();
 void install_screen_parts();
 void connect_city();        // called by install_host()
 void install_city();
+void connect_goals();       // called by install_host()
+void install_goals();
 void install_rivals();
 } // namespace pc2::port

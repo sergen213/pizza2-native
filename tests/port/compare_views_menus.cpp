@@ -1,6 +1,7 @@
 // The windows of the main menu, the results of a game, the tabs of the views and the dialogs.
 #include "views.h"
 #include <fstream>
+#include <gtest/gtest-spi.h>
 #include <set>
 #include "sim/building.h"
 #include "sim/city.h"
@@ -49,13 +50,32 @@ protected:
         for (int32_t i = m.count - 1; i >= 0; --i) if (m.windows[i] && m.windows[i]->handler == handler) return m.windows[i].get();
         return nullptr;
     }
+    // Everything but the functions of these windows is native in both copies: native code reads files in other portions than the original, which
+    // changes the places of everything in the heap.
+    static void only_menus_differ() {
+        if (&mine() != records[0]) return;
+        records[1] = records[0];
+        part->use();
+        for (const port::Replacement& f : port::menu_view_functions()) std::ranges::copy(f.expected, guest::ptr<uint8_t>(f.function));
+    }
     // Takes away what a copy cannot do. In the script, so that both copies have it.
     static void begin_script() {
+        only_menus_differ();
         ref<addr>(0x55c094) = guest::stdcall_thunk<+[](uint32_t e) { record(e); return 1u; }>("SetEvent");
         replace(0x406d70, record_arguments<2>, 0);          // a notice, which waits for the user
-        replace(0x4ce9d0, record_arguments<2>, 0);          // a film
+        replace(0x4ce9d0, [](guest::Call& c) { record(c.args[0]); for (const char* s = guest::ptr<char>(c.args[1]); *s; ++s) record(uint32_t(*s)); }, 0);      // a film
+        replace(0x48e270, record_arguments<0>, 0);          // the record of the user: the original crashes when he is second
+    }
+    // With PC2_FIRST_STEP a failed script is run again to find the first step after which something is different.
+    struct Enough {};
+    static inline int steps, last_step = 1 << 30;
+    static void step() { if (++steps > last_step) throw Enough{}; }
+    static void fill(addr function, gui::Window& w) {
+        step();
+        guest::call(function, {to_guest(&w)});
     }
     static gui::Window& open(addr builder) {
+        step();
         const addr room = text("", 0x1f00);
         auto& w = ref<gui::Window>(guest::call(builder, {room}));
         call(0x523d60, {ref<uint32_t>(room)});
@@ -69,18 +89,24 @@ protected:
         for (const int32_t v : {game_end(), next_page(), state().notice_is_read, int32_t(sim::game().goes_on())}) record(uint32_t(v));
     }
     static void send(gui::Window& w, const Event& e) {
+        step();
         const addr handler = w.handler;
         record(uint32_t(e.id));
         record(uint32_t(e.note));
         guest::call(handler, {to_guest(&w), uint32_t(e.id), uint32_t(e.note), e.value});
         write_down(find_event(handler));
     }
+    // By the user: hidden elements, and buttons that are locked.
+    static bool cannot_be_reached(gui::Window& w, const Event& e) {
+        const gui::Element* const element = w.position_of(e.id) >= 0 ? w.find(e.id) : nullptr;
+        return element && (!element->visible || (e.note == Note::Button && element->locked));
+    }
     static std::vector<Event> notes_of(gui::Window& w) {
         std::vector<Event> all = every_event(w);
         for (Event& e : all) if (e.note == Note::Hover || e.note == Note::Edit || e.note == Note::EditCancel) e.value = e.value ? other() : help();
         return all;
     }
-    static void send_all(addr handler, const std::function<void()>& open_it, const std::vector<Event>& more = {}, const std::function<void()>& before = {}) {
+    static void send_all(addr handler, const std::function<void()>& open_it, const std::vector<Event>& more = {}, const std::function<void()>& before = {}, bool closes = false) {
         gui::Window* w = find_event(handler);
         if (!w) {
             open_it();
@@ -95,14 +121,34 @@ protected:
                 w = find_event(handler);
             }
             if (before) before();
+            if (cannot_be_reached(*w, e)) continue;
             send(*w, e);
+            if (e.note == Note::WindowHide && closes && (w = find_event(handler))) call(0x526700, {to_guest(w)});
         }
     }
     static void script(const std::string& what, const std::function<void()>& s, CompareOptions o = {}) {
-        same(what, [&] {
-            begin_script();
-            s();
-        }, o);
+        const auto run = [&](int last) {
+            same(what, [&] {
+                begin_script();
+                steps = 0;
+                record(uint32_t(sim::game().view()));
+                last_step = last;
+                try { s(); } catch (Enough) {}
+            }, o);
+        };
+        if (!std::getenv("PC2_FIRST_STEP")) return run(1 << 30);
+        const auto fails = [&](int last) {
+            testing::TestPartResultArray results;
+            testing::ScopedFakeTestPartResultReporter reporter(testing::ScopedFakeTestPartResultReporter::INTERCEPT_ALL_THREADS, &results);
+            run(last);
+            return results.size() > 0;
+        };
+        if (!fails(1 << 30)) return;
+        int good = 0, bad = 1;
+        while (bad < 1 << 20 && !fails(bad)) good = bad, bad *= 2;
+        while (bad - good > 1) (fails((good + bad) / 2) ? bad : good) = (good + bad) / 2;
+        std::cout << what << ": different after step " << bad << "\n";
+        run(bad);
     }
     void save_games(int count) {                            // files in the list
         namespace fs = std::filesystem;
@@ -133,6 +179,7 @@ TEST_F(MenuCompare, Lists) {
             send_all(handler_of(Window::ChooseFromList), open_it);
             const addr answer = text("", 0x1a00);
             for (const int32_t marked : {-1, 0, 1, 4, 11, 12}) for (const int32_t key : {303, 304, 309, 310, 13, 65}) {
+                if (key == 13 && marked >= count) continue;    // the marked line can always be seen
                 if (!sim::game().dialog()) open_it();
                 ref<int32_t>(0x56b154) = marked;
                 ref<uint32_t>(answer) = 0;
@@ -165,6 +212,7 @@ TEST_F(MenuCompare, Questions) {
         }
         record(uint32_t(restaurant));
         record(uint32_t(headquarters));
+        guest::call(0x54aa10, {to_guest(&g.messages()), 0, 0, uint32_t(-1), uint32_t(-1), 0, words("A letter"), words("Its text")});
         const int32_t element = g.messages().all().at<sim::Message>(0)->element;
         auto& letter = *g.messages().all().at<sim::Message>(0);
         letter.kind = sim::MessageKind::General;
@@ -186,14 +234,17 @@ TEST_F(MenuCompare, Tutorial) {
         int32_t& step = g.player(0)->tasks()->tutorial_step();
         step = 0;
         method(0x482f40, 1);
-        gui::Window& w = *g.tutorial();
         for (const int32_t page : {1, 11}) for (int32_t s = 0; s < 10; ++s) {
             step = s;
             g.view() = 1;
             g.page_number(1) = page;
-            send(w, {1075, Note::Button, 1});
+            if (!g.tutorial()) method(0x482f40, 1);
+            send(*g.tutorial(), {1075, Note::Button, 1});
             for (const int32_t v : {step, g.next_view(), g.page_number(1), g.page_number(3), g.page_number(5), int32_t(to_guest(g.shown_building().get()))}) record(uint32_t(v));
         }
+        step = 1;
+        method(0x482f40, 1);
+        gui::Window& w = *g.tutorial();
         for (const Event& e : notes_of(w)) if (e.id != 1075 || e.note != Note::Button) send(w, e);
     });
 }
@@ -273,6 +324,16 @@ sim::Building* first_of(sim::BuildingType type, bool own) {
     for (int32_t i = 0; i < all.count; ++i) if (auto* const b = all.at<sim::Building>(i); b->type() == type && (!own || b->company() == g.own_player_company())) return b;
     return nullptr;
 }
+// The user gets headquarters and a warehouse.
+void build() {
+    sim::Game& g = sim::game();
+    sim::Company& own = *g.company(g.own_company());
+    sim::City& city = g.played_city();
+    const addr rivals = to_guest(g.rivals().get());
+    if (!own.headquarters()) guest::thiscall(0x4fd0a0, rivals, {to_guest(&own), to_guest(&city), 5});
+    auto& empty = ref<sim::List>(guest::thiscall(0x4d5c40, to_guest(&city)));
+    if (!own.warehouses().count && empty.count) guest::thiscall(0x4f7710, rivals, {uint32_t(city.number()), empty.items[0], uint32_t(own.number()), 0, 1});
+}
 void change_state(int turn) {                               // one that the tabs depend on
     using sim::BuildingType;
     sim::Game& g = sim::game();
@@ -287,11 +348,11 @@ void change_state(int turn) {                               // one that the tabs
 }
 } // namespace
 TEST_F(MenuCompare, Tabs) {
-    for (const char* const save : {"third-quarter.piz"}) {
-        start(save);
+    {
+        start("third-quarter.piz");
         on_guest([] {
-            sim::List& own = sim::game().company(sim::game().own_company())->restaurants();
-            if (own.count) sim::game().shown_restaurant() = own.at<sim::Restaurant>(0);
+            build();
+            sim::game().shown_restaurant() = sim::game().company(sim::game().own_company())->restaurants().at<sim::Restaurant>(0);
         });
         for (const TabWindow& t : kTabWindows) script(std::format("tabs {}", int(t.kind)), [&t] {
             sim::Game& g = sim::game();
@@ -306,7 +367,7 @@ TEST_F(MenuCompare, Tabs) {
                 for (const int32_t page : t.pages) {
                     g.view() = t.view;
                     g.page_number(t.view) = page;
-                    guest::call(t.mark, {to_guest(&w)});
+                    fill(t.mark, w);
                     record_state(&w);
                     record(uint32_t(g.page_number(t.view)));
                     record(uint32_t(g.last_page_number(t.view)));
@@ -314,7 +375,7 @@ TEST_F(MenuCompare, Tabs) {
             }
             if (t.mark == 0x4cfa20) {
                 g.shown_restaurant() = nullptr;
-                guest::call(t.mark, {to_guest(&w)});
+                fill(t.mark, w);
                 record_state(&w);
             }
         });
@@ -331,7 +392,7 @@ TEST_F(MenuCompare, Tabs) {
                 g.view() = 5;
                 g.page_number(5) = page;
                 ref<uint8_t>(0x57ca2c) = 1;
-                guest::call(0x4cfc80, {to_guest(&w)});
+                fill(0x4cfc80, w);
                 record_state(&w);
                 record_state(&main);
                 record(ref<uint8_t>(0x57ca2c));
@@ -341,23 +402,27 @@ TEST_F(MenuCompare, Tabs) {
 }
 TEST_F(MenuCompare, TabEvents) {
     start("third-quarter.piz");
-    on_guest([] { sim::game().shown_restaurant() = sim::game().company(sim::game().own_company())->restaurants().at<sim::Restaurant>(0); });
+    on_guest([] {
+        build();
+        sim::game().shown_restaurant() = sim::game().company(sim::game().own_company())->restaurants().at<sim::Restaurant>(0); });
     for (const TabWindow& t : kTabWindows) {
         if (t.kind == Window::RivalTabs) break;             // the events of the others are elsewhere
         script(std::format("events of tabs {}", int(t.kind)), [&t] {
             using sim::BuildingType;
             sim::Game& g = sim::game();
+            for (const auto type : {BuildingType::Warehouse, BuildingType::Headquarters, BuildingType::Administration}) record(to_guest(first_of(type, type != BuildingType::Administration)));
             g.view() = t.view;
             g.page_number(t.view) = 1;
             g.tabs() = &open(t.kind);
             const BuildingType about = t.view == 1 ? BuildingType::Warehouse : t.view == 2 ? BuildingType::Headquarters : BuildingType::Administration;
             const auto before = [&] {
-                g.shown_building() = first_of(about, false);
+                g.shown_building() = first_of(about, about != BuildingType::Administration);
                 g.company(g.own_company())->headquarters() = first_of(BuildingType::Headquarters, false);
                 g.played_city().headquarters_level()[g.own_player_company()] = 4;
             };
             gui::Window& w = *g.tabs();
             for (const Event& e : notes_of(w)) {
+                if (cannot_be_reached(w, e)) continue;
                 if (!g.shown_building()) before();
                 send(w, e);
                 for (const int32_t v : {g.page_number(t.view), g.last_page_number(t.view), int32_t(to_guest(g.shown_building().get())), g.selected_page(), int32_t(bool(g.shown_person())), int32_t(bool(g.shown_furniture()))}) record(uint32_t(v));
@@ -400,7 +465,7 @@ TEST_F(MenuCompare, ResultCurves) {
         start("third-quarter.piz");
         const auto open_it = [] {
             gui::Window& w = open(kind);
-            guest::call(fill, {to_guest(&w)});
+            MenuCompare::fill(fill, w);
             sim::game().page() = &w;
         };
         script(std::format("results {}", int(kind)), [&] {
@@ -417,7 +482,7 @@ TEST_F(MenuCompare, ResultCurves) {
                 game_end() = 0;
                 open_it();
             };
-            send_all(handler_of(kind), play);
+            send_all(handler_of(kind), play, {}, {}, true);
             for (const int32_t end : kGameEnds) for (const int32_t button : {first, first + 1}) {
                 game_end() = end;
                 sim::game().goes_on() = 1;
@@ -450,12 +515,12 @@ TEST_F(MenuCompare, ResultPoints) {
     const Window kind = Window::ResultPoints;
     const auto open_it = [=] {
         gui::Window& w = open(kind);
-        guest::call(0x4ca880, {to_guest(&w)});
+        MenuCompare::fill(0x4ca880, w);
         sim::game().page() = &w;
     };
     script("points", [&] {
         game_end() = 0;
-        send_all(handler_of(kind), open_it);
+        send_all(handler_of(kind), open_it, {}, {}, true);
         for (const int32_t end : kGameEnds) for (const int32_t button : {1443, 1444}) {
             game_end() = end;
             sim::game().goes_on() = 1;
@@ -495,7 +560,7 @@ TEST_F(MenuCompare, MainMenu) {
             settings().mission = mission;
             const auto open_it = [=] {
                 game_end() = end;
-                guest::call(0x4cdac0, {to_guest(&open(kBriefing))});
+                fill(0x4cdac0, open(kBriefing));
             };
             open_it();
             write_down(find_event(kBriefingEvent));
@@ -509,7 +574,7 @@ TEST_F(MenuCompare, Options) {
     for (const int32_t detail : {-1, 2, 9}) for (const int32_t minutes : {1, 5, 120, 7}) script(std::format("options {} {}", detail, minutes), [=] {
         options_of_user().map_detail = detail;
         options_of_user().autosave_minutes = minutes;
-        send_all(handler_of(Window::StartOptions), [] { guest::call(0x4c7d80, {to_guest(&open(Window::StartOptions))}); }, {{sim::kLeaveProgram, Note::Answer, 0}, {5, Note::Answer, 0}});
+        send_all(handler_of(Window::StartOptions), [] { fill(0x4c7d80, open(Window::StartOptions)); }, {{sim::kLeaveProgram, Note::Answer, 0}, {5, Note::Answer, 0}});
     });
 }
 TEST_F(MenuCompare, Character) {
@@ -521,7 +586,7 @@ TEST_F(MenuCompare, Character) {
         std::strcpy(o.player_name, variant ? "Somebody" : "");
         std::strcpy(o.company_name, variant ? "His company" : "");
         settings().free_game = uint8_t(variant % 2);
-        const auto open_it = [] { guest::call(0x4c7110, {to_guest(&open(Window::CharacterSelection))}); };
+        const auto open_it = [] { fill(0x4c7110, open(Window::CharacterSelection)); };
         send_all(handler_of(Window::CharacterSelection), open_it);
         gui::Window& w = *find(Window::CharacterSelection);
         for (int turn = 0; turn < 9; ++turn) for (int32_t id = 1006; id <= 1017; ++id) send(w, {id, Note::Button, 1});
@@ -538,7 +603,7 @@ TEST_F(MenuCompare, FreeGame) {
     std::filesystem::create_directories(dir / "daten");
     for (const char* const name : {"mine", "again"})
         std::ofstream(dir / std::format("daten/{}.ini", name)) << "Name Loose\nShort " << (name[0] == 'm' ? "loo" : "BER") << "\nLand Nowhere\n";
-    const auto open_it = [] { guest::call(0x4cbcd0, {to_guest(&open(Window::FreeGame))}); };
+    const auto open_it = [] { fill(0x4cbcd0, open(Window::FreeGame)); };
     for (const int variant : {0, 1, 2}) script(std::format("free game {}", variant), [=] {
         seed(uint32_t(variant + 5));
         sim::UserOptions& o = options_of_user();
@@ -624,7 +689,7 @@ TEST_F(MenuCompare, SavedGames) {
         save_games(count);
         script(std::format("in the menu, {}", count), [] {
             replace(0x54f613, [](guest::Call& c) { record(c.args[0]); c.r.eax = 0; }, 0);  // deleting
-            const auto open_it = [] { guest::call(0x4cded0, {to_guest(&open(Window::StartLoadGame))}); };
+            const auto open_it = [] { fill(0x4cded0, open(Window::StartLoadGame)); };
             open_it();
             write_down(find(Window::StartLoadGame));
             send_all(handler_of(Window::StartLoadGame), open_it, {{0, Note(sim::kDeleteGame), 0}, {1, Note(sim::kDeleteGame), 0}, {1122, Note::Slider, 200}, {1122, Note::SliderChanged, 300}});
@@ -642,7 +707,7 @@ TEST_F(MenuCompare, SavedGames) {
             record(to_guest(state().games.get()));
         });
         script(std::format("in the game, {}", count), [] {
-            const auto open_it = [] { guest::call(0x4ce450, {to_guest(&open(Window::LoadGameScreen))}); };
+            const auto open_it = [] { fill(0x4ce450, open(Window::LoadGameScreen)); };
             open_it();
             write_down(find(Window::LoadGameScreen));
             send_all(handler_of(Window::LoadGameScreen), open_it, {{1122, Note::Slider, 100}, {1122, Note::SliderChanged, 300}});

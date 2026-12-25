@@ -84,7 +84,7 @@ numbers. Functions with random draws need many runs with different seeds. A test
 
 `compare()` does not notice a wrong number of argument bytes; `compare_installed` checks that for all replaced functions. Before a comparison in a running
 game, take the locks of the game (`tests/port/installed.h`, `map_objects.h`), or a copy may wait for ever for a lock that another thread held.
-Fields that the original never sets are found by `unset_fields()`.
+Fields that the original never sets are found and ignored with `CompareOptions::unset`, in the same frozen copy of the game that is then compared.
 
 Ignoring memory needs a reason in the test. Functions that post to other threads or call the system may need a recorder
 (`Compare::replace`). A function counts as **proven** only if such a test ran it. "Read from the machine code" is a

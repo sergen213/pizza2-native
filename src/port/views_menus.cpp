@@ -107,15 +107,11 @@ struct Ports final : MenuPorts {
     void keep_chosen_line(Game& g) override { on(g, 0x483120); }
     uint32_t open_headquarters_page(Game& g) override { return on(g, 0x4848b0); }
     uint32_t open_administration_page(Game& g) override { return on(g, 0x484a90); }
-    void resume(Game& g) override { on(g, 0x488d20); }
     void play_company(Game& g, int32_t player) override { on(g, 0x48c160, {uint32_t(player)}); }
     void total_scores(Game& g, sim::Ptr<Score> (&to)[6]) override { on(g, 0x48d530, {at(to)}); }
     void enter_record(Game& g) override { on(g, 0x48e270); }
     void keep_player(Game& g) override { on(g, 0x48e0b0); }
     void forget_mission(Game& g) override { thiscall(0x503280, at(g.player(0)->missions().get())); }
-    void pay_other(Company& c, float amount) override { thiscall(0x4e0b60, at(&c), {23, bits(amount), 0, uint32_t(-1)}); }
-    void earn_other(Company& c, float amount) override { thiscall(0x4e0c40, at(&c), {25, bits(amount), uint32_t(-1), 0}); }
-    bool owns_recipe(Company& c, Recipe* r) override { return int32_t(thiscall(0x4dde70, at(&c), {at(r)})) != -1; }
     uint8_t& holds_ingredient() override { return ref<uint8_t>(0x57ca2c); }
 } g_ports;
 

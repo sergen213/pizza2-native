@@ -8,7 +8,6 @@ struct Archives;
 class CityPorts {
 public:
     virtual int32_t visits_planned(Building&) = 0;                          // by guests, on all time zones of a day
-    virtual int32_t player_company() = 0;
     virtual void load_small_picture(City&) = 0;
     virtual Archives& archives() = 0;
     virtual void unknown_word(const char*) = 0;                             // in a city's text file

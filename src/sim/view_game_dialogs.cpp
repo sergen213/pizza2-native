@@ -34,6 +34,10 @@ constexpr int32_t kLine = 100;                              // scroll bars count
 namespace player_status {
 enum { kName = 8012, kLogo = 8015, kPrevious, kNext, kIsComputer = 8019, kBoldness = 8021, kMoney, kLessMoney, kMoreMoney, kLife = 8026, kPlay, kNumber = 8030, kCompanyNumber, kClose, kAnger = 8034 };
 constexpr float kStep = 5000;
+constexpr int32_t kThisQuarter = -1;
+// The authors book the money under crime.
+void pay(Company& c, float amount) { c.pay(Expense::Crime, amount, false, kThisQuarter); }
+void earn(Company& c, float amount) { c.earn(Income::ProtectionMoney, amount, kThisQuarter, false); }
 constexpr double kRich = 10'000'000;                        // with more the buttons do nothing
 int32_t& shown() { return menu_ports().state().shown_player; }
 Company& company(Game& g) { return *g.company_or_none(g.player(shown())->company()); }
@@ -70,8 +74,8 @@ void on_player_status_event(gui::Window& w, int32_t id, gui::Note note, uint32_t
     } else if (note == gui::Note::Edit && id == kMoney) {
         Company& c = company(g);
         const auto change = float(std::atof(w.input(kMoney)) - c.money());
-        if (change > 0) menu_ports().earn_other(c, change);
-        else if (change < 0) menu_ports().pay_other(c, -change);
+        if (change > 0) earn(c, change);
+        else if (change < 0) pay(c, -change);
         show_money(w, c);
     }
     if (note != gui::Note::Button) return;
@@ -89,8 +93,8 @@ void on_player_status_event(gui::Window& w, int32_t id, gui::Note note, uint32_t
     case kMoreMoney: {
         Company& c = company(g);
         if (c.money() >= kRich) break;
-        if (id == kLessMoney) menu_ports().pay_other(c, kStep);
-        else menu_ports().earn_other(c, kStep);
+        if (id == kLessMoney) pay(c, kStep);
+        else earn(c, kStep);
         show_money(w, c);
         break;
     }
@@ -112,7 +116,7 @@ void on_not_fulfilled_event(gui::Window&, int32_t id, gui::Note note, uint32_t) 
     Game& g = game();
     close_dialog(g);
     switch (menu_ports().game_end()) {
-    case GameEnd::Pause: menu_ports().resume(g); break;
+    case GameEnd::Pause: g.resume(); break;
     case GameEnd::FreeGameLost: change_view(g, result_view::kLost, 0); break;
     default: change_view(g, result_view::kNotFulfilled, 0); break;
     }
@@ -121,7 +125,7 @@ void on_pause_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     constexpr int32_t kOk = 1016;
     if (note != gui::Note::Button || id != kOk) return;
     window_ports().menu().close(&w);
-    menu_ports().resume(game());
+    game().resume();
 }
 void on_mission_failed_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     enum { kFilm = 100, kGiveUp = 1000, kGoOn };

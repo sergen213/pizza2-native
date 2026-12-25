@@ -65,7 +65,7 @@ int32_t City::style_taste(int32_t group, int32_t style) {
 
 void City::adopt_favourites(int32_t company) {
     int32_t first, second;
-    city_work_ports().favourite_ingredients(*game().company_or_none(company), first, second);
+    game().company_or_none(company)->favourite_ingredients(first, second);
     for (auto& group : favourites()) {
         group[0] = group[2];
         group[1] = first;
@@ -85,7 +85,7 @@ void City::raise_favourite(int32_t group, int32_t ingredient) {
 }
 
 void City::new_trend(int32_t company) {
-    const int32_t kind = company == kNobody ? int32_t(random().in_range(0, kKinds - 1)) : city_work_ports().favourite_kind(*game().company_or_none(company));
+    const int32_t kind = company == kNobody ? int32_t(random().in_range(0, kKinds - 1)) : game().company_or_none(company)->favourite_kind();
     int32_t* trends[kKinds];
     for (int i = 0; i < kKinds; ++i) trends[i] = &file().trend[i];
     set_fashion(trends, trend_of(kind));

@@ -45,7 +45,7 @@ struct Tabs {
         w.hide_now(id);
     }
     void mark_advertising(Tab t) {
-        if (window_ports().headquarters_level(*g.company(g.own_company())) < kAdvertisingLevel) take_away(t.id);
+        if (g.company(g.own_company())->level() < kAdvertisingLevel) take_away(t.id);
         else mark(t, level > 0);
     }
 };
@@ -341,7 +341,7 @@ void mark_rival_tabs(gui::Window& w) {
 void mark_recipe_tabs(gui::Window& w) {
     constexpr Tab kBook{1012, 1}, kCreate{1022, 2}, kContestIngredients{1023, 3}, kMenu{1024, 4}, kAutomatic{1025, 5}, kContestTask{1027, 6}, kContestRecipe{1028, 7}, kIngredients{1029, 8}, kSubject{1026, 10};
     enum { kDelete = 1070, kRedo, kUndo, kPizza = 1080, kPizzaPicture = 1082 };      // of the main window
-    constexpr int32_t kNoContest = -1;
+    constexpr int32_t kNoContest = -1, kNotOurs = -1;
     Tabs t{w};
     t.begin({kBook.id, kCreate.id, kContestIngredients.id, kMenu.id, kAutomatic.id, kContestTask.id, kContestRecipe.id, kIngredients.id, kSubject.id});
     Company& own = *t.g.company(t.g.own_company());
@@ -353,7 +353,7 @@ void mark_recipe_tabs(gui::Window& w) {
 
     gui::Window& main = *t.g.main_window();
     const bool is_about_contest = t.page >= kContestTask.page && t.page <= kIngredients.page;
-    if (t.page != kSubject.page && !menu_ports().owns_recipe(own, t.g.shown_recipe().get()) && !is_about_contest) main.notify(kShowRecipe, gui::Note::Answer, uint32_t(-1));
+    if (t.page != kSubject.page && own.position_of_recipe(t.g.shown_recipe().get()) == kNotOurs && !is_about_contest) main.notify(kShowRecipe, gui::Note::Answer, uint32_t(-1));
     const bool creates = t.page == kCreate.page || t.page == kContestRecipe.page;
     if (creates) for (const Tab& tab : {kBook, kCreate, kContestIngredients, kMenu, kAutomatic, kContestTask, kContestRecipe, kIngredients}) w.set_help(tab.id, 1, nullptr);
     for (const int32_t id : {kDelete, kRedo, kUndo}) {

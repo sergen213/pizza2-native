@@ -78,7 +78,8 @@ void fill_briefing(gui::Window& w) {
     using namespace briefing;
     constexpr int kStatistics = 1651, kReturn = 1652;
     const GameEnd end = menu_ports().game_end();
-    if (end != GameEnd::None) w.set_button_text(kBack, texts()[end == GameEnd::MissionLost ? kReturn : kStatistics]);
+    if (end != GameEnd::None) w.set_button_text(kBack, texts()[kStatistics]);
+    if (end == GameEnd::MissionLost) w.set_button_text(kBack, texts()[kReturn]);
     const int32_t mission = menu_ports().settings().mission;
     char file[64];
     std::snprintf(file, sizeof file, "%s.ini", menu_ports().campaign_cities().at<char>(mission));
