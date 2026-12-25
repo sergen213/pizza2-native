@@ -1,5 +1,6 @@
 #include "compare_rivals.h"
 #include <cstdlib>
+#include "port/recipes.h"
 #include "sim/ad_campaign.h"
 #include "sim/ad_campaign.h"
 #include "sim/furnishing.h"
@@ -342,6 +343,9 @@ TEST_P(RivalsSave, Thread) {
                 for (const uint32_t p : players()) rivals().rival(int32_t(p)).sleeps_until() = 0;
                 rivals().pause_wanted() = rivals().stop_wanted() = 0;
                 guest::ref<guest::addr>(0x55c08c) = sleep;
+                // Between turns native players wait in game time. Here that time is the original's, and their waits are recorded like its own.
+                port::game_ms = [] { return guest::call(guest::ref<guest::addr>(0x55c294)); };
+                port::wait_game_ms = [](uint32_t, uint32_t ms) { guest::call(guest::ref<guest::addr>(0x55c08c), {ms}); };
             };
             const std::vector<Step> run{{0x4f7090, at(&rivals()), {}, Result::Nothing}};
             test.compare(run, prepare, with_native_neighbours());

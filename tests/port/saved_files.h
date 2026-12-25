@@ -66,4 +66,14 @@ inline void serve_files(int32_t count) {
     guest::ref<guest::addr>(0x55c06c) = guest::stdcall_thunk<+[](uint32_t, uint32_t d) { return next_found(d); }>("FindNextFileA");
     guest::ref<guest::addr>(0x55c0b0) = guest::stdcall_thunk<+[](uint32_t) { return 1u; }>("FindClose");
 }
+// The same for files that a script writes itself: the real ones, only without times. In both copies, at the begin of a script.
+inline void hide_file_times() {
+    static constexpr uint32_t kTimes = 0x04, kTimesBytes = 0x18;                        // WIN32_FIND_DATA: created, read, written
+    static guest::addr first, next;
+    guest::addr &first_import = guest::ref<guest::addr>(0x55c070), &next_import = guest::ref<guest::addr>(0x55c06c);
+    first = first_import, next = next_import;
+    static constexpr auto forget = [](uint32_t data) { std::memset(guest::ptr(data + kTimes), 0, kTimesBytes); };
+    first_import = guest::stdcall_thunk<+[](uint32_t pattern, uint32_t data) { const uint32_t r = guest::call(first, {pattern, data}); if (r != 0xffffffff) forget(data); return r; }>("FindFirstFileA");
+    next_import = guest::stdcall_thunk<+[](uint32_t search, uint32_t data) { const uint32_t r = guest::call(next, {search, data}); if (r) forget(data); return r; }>("FindNextFileA");
+}
 } // namespace pc2::live

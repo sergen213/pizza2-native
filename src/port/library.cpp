@@ -180,7 +180,7 @@ void print(addr to, addr text, const uint32_t* arguments) { std::strcpy(ptr<char
 
 constexpr std::array<uint8_t, 5> kNothing{};                // there is no original to check
 constexpr Replacement kFunctions[] = {
-    {0x54e221, "new", kNothing, [](Call& c) { c.r.eax = alloc(c.args[0], false); }, 0, true},
+    {0x54e221, "new", kNothing, [](Call& c) { c.r.eax = alloc(c.args[0]); }, 0, true},      // cleared: the original never sets some fields
     {0x54dd78, "delete", kNothing, [](Call& c) { guest::free(c.args[0]); }, 0, true},
     {0x552398, "data of the thread", kNothing, [](Call& c) { c.r.eax = thread_data(); }, 0, true},
     {0x54f167, "start thread", kNothing, [](Call& c) { c.r.eax = create_thread(c.args[0], c.args[2], c.args[1], false, nullptr); }, 0, true},
