@@ -1,5 +1,4 @@
 // Recipes: ingredients on a pizza, ratings, sales.
-#include "sim/archives.h"
 #include "sim/recipe.h"
 #include "port/guest_io.h"
 #include "port/internal.h"
@@ -10,53 +9,8 @@
 namespace pc2::port {
 using namespace guest;
 namespace {
-constexpr addr kSaveVersion = 0x57c668, kArchives = 0x57c5d8, kIsoEngine = 0x57c5cc, kCircle = 0x2c4f4;
+constexpr addr kSaveVersion = 0x57c668;
 constexpr uint32_t kOrderSale = 0x14;           // the sale inside a guest's order
-// original code
-constexpr addr kUniqueName = 0x499f30, kPreference = 0x4d7640,
-               kExpectedPrice = 0x489070, kPriceLevel = 0x47fd90, kOpen = 0x402290, kRead = 0x402750, kClose = 0x402990;
-
-struct Ports final : sim::RecipePorts {
-    static addr game() { return to_guest(&sim::game()); }
-    const char* text(sim::RecipeText t) override {
-        switch (t) {
-        case sim::RecipeText::NoName: return sim::texts()[232];
-        case sim::RecipeText::Pizza: return sim::texts()[2359];
-        case sim::RecipeText::Margherita: return sim::texts()[2356];
-        case sim::RecipeText::Salami: return sim::texts()[2357];
-        case sim::RecipeText::Ham: return sim::texts()[2358];
-        }
-        return "";
-    }
-    const char* group_name(int32_t group) override { return sim::phrases::kGuestGroups[group]; }
-    void set_unique_name(sim::Recipe& r, int32_t company, const char* wish) override {
-        char* const text = &scratch<char>();
-        std::strcpy(text, wish);
-        call(kUniqueName, {uint32_t(company), to_guest(&r), to_guest(text)});
-    }
-    int32_t preference(sim::City& city, bool with_price, int32_t group, sim::Ingredient& i, int32_t& popularity, int32_t& favourite) override {
-        int32_t* const out = &scratch<int32_t>();
-        const auto liked = int32_t(thiscall(kPreference, to_guest(&city), {with_price, uint32_t(group), to_guest(&i), to_guest(out), to_guest(out + 1)}));
-        popularity = out[0];
-        favourite = out[1];
-        return liked;
-    }
-    float expected_price(sim::City& city, int32_t group) override {
-        thiscall(kExpectedPrice, game(), {to_guest(&city), uint32_t(group)});
-        return float(take_float());
-    }
-    double price_level(sim::Restaurant& r) override { thiscall(kPriceLevel, to_guest(&r)); return take_float(); }
-    uint32_t open_placements() override { return thiscall(kOpen, ref<addr>(kArchives), {to_guest(std::strcpy(&scratch<char>(), "Ingredients.tab")), 0}); }
-    void read_placement(uint32_t file, int32_t index, int16_t& x, int16_t& y) override {
-        int16_t* const at = &scratch<int16_t>();
-        ref<sim::OpenFile>(file).seek(index * 4, sim::OpenFile::From::Begin);
-        for (int i = 0; i < 2; ++i) thiscall(kRead, ref<addr>(kArchives), {to_guest(at + i), 2, file});
-        x = at[0];
-        y = at[1];
-    }
-    void close_placements(uint32_t file) override { thiscall(kClose, ref<addr>(kArchives), {file}); }
-    const int32_t* circle() override { return ptr<int32_t>(ref<addr>(kIsoEngine) + kCircle); }
-} g_ports;
 
 sim::Recipe& recipe(const Call& c) { return ref<sim::Recipe>(c.r.ecx); }
 sim::Topping& topping(const Call& c) { return ref<sim::Topping>(c.r.ecx); }
@@ -92,14 +46,9 @@ void price_parts(Call& c) {
 }
 } // namespace
 
-void connect_recipes() { sim::set_recipe_ports(g_ports); }
 void install_recipes() {
-    connect_recipes();
-    set_employee_ports();
     install(employee_functions());
-    set_building_ports();
     install(building_functions());
-    set_city_ports();
     install(city_functions());
     set_system_ports();
     install(system_functions());

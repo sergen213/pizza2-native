@@ -4,7 +4,7 @@
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/missions.h"
-#include "sim/rival_ports.h"
+#include "sim/rival_news.h"
 #include "sim/rivals.h"
 
 namespace pc2::sim {
@@ -25,7 +25,6 @@ int32_t planning_price(int32_t style, const FurnishingOrder& order, Missions& mi
 // Anew, from the walls to the plants. Without enough money only with what is needed.
 Outcome Rivals::furnish(int32_t player, Restaurant& r, FurnishingOrder order) {
     constexpr uint32_t kPieces = 40;
-    RivalPorts& ports = rival_ports();
     Rival& rival = this->rival(player);
     if (r.pending_change() != Restaurant::NoChange && r.pending_change() != Restaurant::Furnish) return Outcome::Done;
     Building& b = *r.building();
@@ -61,7 +60,7 @@ Outcome Rivals::furnish(int32_t player, Restaurant& r, FurnishingOrder order) {
     else if (pay(costs.essential)) room.put_in_place(false);
     else furnished = false;                         // the original forgets to free the plan here, and so in add_ovens()
     r.forget_reports();
-    if (!furnished) { ports.cannot_furnish(r); return Outcome::NoMoney; }
+    if (!furnished) { tell_no_money_for_furniture(r); return Outcome::NoMoney; }
 
     r.check_equipment();
     r.map()->mark_furniture(r);

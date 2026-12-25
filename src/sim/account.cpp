@@ -2,11 +2,11 @@
 #include <algorithm>
 #include <cstring>
 #include "sim/company.h"
-#include "sim/company_ports.h"
 #include "sim/host.h"
 #include "sim/items.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
+#include "sim/texts.h"
 
 namespace pc2::sim {
 namespace {
@@ -26,7 +26,7 @@ Account* Account::create(int32_t on_day, int32_t in_year) {
     vtable() = host().vtable(Class::Account);
     std::fill_n(expenses(), kExpenses, 0.0f);
     std::fill_n(income(), kIncomes, 0.0f);
-    for (int i = 0; i < kNames; ++i) std::strcpy(name(i), company_ports().text(Text::Blank));
+    for (int i = 0; i < kNames; ++i) std::strcpy(name(i), texts()[16]);
     restaurants() = -1;
     day() = on_day;
     year() = in_year;

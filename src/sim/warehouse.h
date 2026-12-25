@@ -76,16 +76,4 @@ struct Warehouse : Object {
     void charge(float amount, Cost);                                // equally to all customers, or to the company
     void pay_rent() { if (!is_built()) charge(float(rent()), Cost::Rent); }
 };
-
-class WarehousePorts {
-public:
-    enum class Notice { Stock, Supplier };
-    virtual void notify(Notice) = 0;                                // redraws a view that is open
-    virtual double value_of(Stock&, Company&) = 0;                  // empties the pile
-    virtual void pay(Restaurant&, Warehouse::Cost, float amount) = 0;
-    virtual bool is_delivery_on_its_way(Building& to) = 0;
-protected:
-    ~WarehousePorts() = default;
-};
-void set_warehouse_ports(WarehousePorts&);
 } // namespace pc2::sim

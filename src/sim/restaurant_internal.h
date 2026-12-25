@@ -1,20 +1,33 @@
 #pragma once
 // Helpers of the restaurant_*.cpp files.
 #include <algorithm>
+#include "sim/furnishing.h"
+#include "sim/game_queries.h"
 #include "sim/host.h"
 #include "sim/map_ports.h"
-#include "sim/new_list.h"
+#include "sim/map_view.h"
 #include "sim/meals.h"
-#include "sim/people_ports.h"
+#include "sim/messages.h"
+#include "sim/new_list.h"
+#include "sim/number_display.h"
+#include "sim/people_internal.h"
 #include "sim/restaurant.h"
+#include "sim/rivals.h"
 #include "sim/rounding.h"
+#include "sim/sound.h"
+#include "sim/sprite.h"
+#include "sim/texts.h"
+#include "sim/window_events.h"
+#include "sim/window_ports.h"
 
 namespace pc2::sim {
-inline RestaurantPorts& ports() { return restaurant_ports(); }
 inline Company& company_of(Restaurant& r) { return *game().company_or_none(r.company()); }
 inline Player& player_of(Company& c) { return *game().player(c.player()); }
 inline bool is_users(Restaurant& r) { return r.company() == game().own_player_company(); }
 inline FurnitureKind kind_of(Furniture& f) { return FurnitureKind(f.kind()); }
+// Warnings for the user.
+enum class Alarm { Victims = 3, Vermin = 4, NoGuard = 5, Fright = 7 };
+void raise(Alarm, Building&);                       // unless that message is still open
 // The number of days that have a place in the chart.
 inline int charted_days() { return std::min<int>(game().clock().days, Restaurant::kChartDays); }
 constexpr int kObjects = 1;                         // layer of a cell: furniture, litter, boxes

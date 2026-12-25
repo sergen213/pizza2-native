@@ -6,13 +6,16 @@
 #include "sim/building.h"
 #include "sim/company.h"
 #include "sim/game.h"
+#include "sim/game_queries.h"
 #include "sim/host.h"
 #include "sim/influence.h"
 #include "sim/new_list.h"
 #include "sim/recipe.h"
-#include "sim/rival_ports.h"
 #include "sim/rivals.h"
 #include "sim/rounding.h"
+#include "sim/sound.h"
+#include "sim/window_events.h"
+#include "sim/window_ports.h"
 
 namespace pc2::sim {
 namespace {
@@ -24,7 +27,6 @@ bool Rivals::bribe_mayor(int32_t player) {
     constexpr int32_t kPercent = 17, kStep = 5'000, kDays = 4;
     Rival& r = rival(player);
     City& city = game().played_city();
-    RivalPorts& ports = rival_ports();
     int32_t profits = 0;
     for (int32_t i = 0, count = r.company()->restaurants().count; i < count; ++i) {
         Restaurant* const place = restaurant(player, i, true);
@@ -40,7 +42,7 @@ bool Rivals::bribe_mayor(int32_t player) {
         return false;
     }
     if (city.best_sponsor() == company) return true;
-    if (now + kStep > limit || !ports.pay(*r.company(), Expense::MayorDonation, float(kStep), true)) return false;
+    if (now + kStep > limit || !r.company()->pay(Expense::MayorDonation, float(kStep), true, kAll)) return false;
     city.donate_to_mayor(company, uint32_t(now + kStep));
     return true;
 }
@@ -86,7 +88,7 @@ void Rivals::choose_music(Restaurant& r, SlotReport* reports) {
     }
     if (r.music() == best) return;
     r.music() = best;
-    rival_ports().choose_music();
+    window_ports().sound().choose_music();
 }
 
 // Moves the extra charge until four fifths of the guests are satisfied.
@@ -144,7 +146,6 @@ Recipe* invent(Company& c, int32_t company, int32_t group, int32_t city) {
 Outcome Rivals::invent_recipe(int32_t player, Restaurant& place) {
     constexpr int32_t kBigShots = 5;
     Company& c = *rival(player).company();
-    RivalPorts& ports = rival_ports();
     if (!place.own_pizza()) {
         step_aside(true);
         Recipe* const r = invent(c, place.company(), kBigShots, place.city());
@@ -154,8 +155,8 @@ Outcome Rivals::invent_recipe(int32_t player, Restaurant& place) {
         place.set_own_pizza(r);
         return Outcome::GoOn;
     }
-    const int32_t group = ports.rarest_group(c, kTooFew);
-    if (group == kNoGroup || ports.recipes_on_menu(c) >= menu_size(c)) {
+    const int32_t group = c.rarest_group(kTooFew);
+    if (group == kNoGroup || c.recipes_on_menu() >= menu_size(c)) {
         place.warnings() &= 0xff & ~Restaurant::OwnPizzaChecked;    // together with the higher ones, which are not used
         return Outcome::Done;
     }
@@ -164,20 +165,19 @@ Outcome Rivals::invent_recipe(int32_t player, Restaurant& place) {
     r->target_group() = group;
     step_aside(false);
     c.recipes().add(r);
-    ports.put_on_menu(c, *r, true);
+    c.put_on_menu(r, true);
     return Outcome::GoOn;
 }
 // The same as a service for the user, who pays for it.
 Outcome Rivals::invent_missing_recipe(int32_t player) {
     constexpr float kPrice = 500;
     Company& c = *rival(player).company();
-    RivalPorts& ports = rival_ports();
-    const int32_t group = ports.rarest_group(c, kTooFew);
-    if (group == kNoGroup || ports.recipes_on_menu(c) >= menu_size(c)) return Outcome::Done;
+    const int32_t group = c.rarest_group(kTooFew);
+    if (group == kNoGroup || c.recipes_on_menu() >= menu_size(c)) return Outcome::Done;
     Recipe* const r = invent(c, c.number(), group, game().current_city());
     r->target_group() = group;
     c.recipes().add(r);
-    ports.pay(c, Expense::Planning, kPrice, false);
+    c.pay(Expense::Planning, kPrice, false, kAll);
     return Outcome::GoOn;
 }
 
@@ -185,16 +185,15 @@ Outcome Rivals::invent_missing_recipe(int32_t player) {
 bool Rivals::choose_menu(int32_t player) {
     constexpr int32_t kGroups = 7, kLeast = 8;
     Company& c = *rival(player).company();
-    RivalPorts& ports = rival_ports();
     const int32_t count = c.recipes().count;
     if (!count) return true;
-    for (int32_t i = 0; i < count; ++i) ports.put_on_menu(c, *c.recipes().at<Recipe>(i), false);
-    for (int32_t group = 0; group < kGroups; ++group) if (Recipe* const r = ports.best_unused_for(c, group)) ports.put_on_menu(c, *r, true);
-    int32_t missing = kLeast - ports.recipes_on_menu(c);
+    for (int32_t i = 0; i < count; ++i) c.put_on_menu(&*c.recipes().at<Recipe>(i), false);
+    for (int32_t group = 0; group < kGroups; ++group) if (Recipe* const r = c.best_unused_for(group)) c.put_on_menu(r, true);
+    int32_t missing = kLeast - c.recipes_on_menu();
     for (int32_t i = 0; i < count && missing > 0; ++i) {
         Recipe& r = *c.recipes().at<Recipe>(i);
         if (r.on_menu()) continue;
-        ports.put_on_menu(c, r, true);
+        c.put_on_menu(&r, true);
         --missing;
     }
     return true;
@@ -203,18 +202,17 @@ bool Rivals::review_menu(int32_t player) {
     constexpr int32_t kMostQuarters = 99;       // that a recipe remembers
     Rival& rival = this->rival(player);
     Company& c = *rival.company();
-    RivalPorts& ports = rival_ports();
-    ports.forget_sales(c);
+    c.forget_sales();
     int32_t quarter = game().quarter();
-    for (int32_t i = 0; i < ports.recipes_on_menu(c); ++i) {
-        Recipe& r = *ports.recipe_on_menu(c, i);
+    for (int32_t i = 0; i < c.recipes_on_menu(); ++i) {
+        Recipe& r = *c.recipe_on_menu(i);
         quarter = std::min(quarter, kMostQuarters);
         r.recently_sold() += truncate(r.profit(quarter - 1, nullptr, kAll));
     }
     if (rival.automatic() & Company::kInventsRecipes) {
-        const WorkList slow(ports.slow_sellers(c));
+        const WorkList slow(c.slow_sellers());
         for (int32_t i = 0; i < slow->count; ++i)
-            if (Recipe& r = *slow->at<Recipe>(i); ports.uses(c, r)) ports.put_on_menu(c, r, false);
+            if (Recipe& r = *slow->at<Recipe>(i); c.uses(&r)) c.put_on_menu(&r, false);
     }
     return true;
 }
@@ -233,7 +231,7 @@ void Rivals::remove_unused_recipes() {
         if (!r.exists() || !r.is_computer()) continue;
         Company& c = *r.company();
         for (int32_t i = c.recipes().count; i-- > 0;)
-            if (Recipe& recipe = *c.recipes().at<Recipe>(i); !rival_ports().uses(c, recipe)) rival_ports().remove_recipe(c, recipe);
+            if (Recipe& recipe = *c.recipes().at<Recipe>(i); !c.uses(&recipe)) c.remove_recipe(&recipe);
     }
 }
 
@@ -262,13 +260,12 @@ Outcome Rivals::check_restaurants(int32_t player) {
 }
 void Rivals::fight_vermin(int32_t player) {
     constexpr double kRich = 30'000;            // then with the better method
-    RivalPorts& ports = rival_ports();
     Company& c = *rival(player).company();
     for (int32_t i = 0; i < c.restaurants().count; ++i) {
         Restaurant* const r = restaurant(player, i, true);
         if (!r || r->count_vermin() <= 0 || r->building()->count_visitors(Role::Exterminator) > 0) continue;
         const int32_t method = c.money() > kRich ? 2 : 1;
-        if (ports.on_the_way(Job(method), Role::Exterminator, *r->building(), kNobody) <= 0) game().city(r->city())->send_exterminator(method, *r);
+        if (count_on_the_way(game(), Job(method), Role::Exterminator, r->building().get(), kNobody) <= 0) game().city(r->city())->send_exterminator(method, *r);
     }
 }
 
@@ -276,13 +273,12 @@ void Rivals::fight_vermin(int32_t player) {
 void Rivals::work_hour(Restaurant& r) {
     constexpr float kStaffPrice = 750, kPricesPrice = 350;
     constexpr int kLeastHours = 3;
-    RivalPorts& ports = rival_ports();
     Company& c = *game().company_or_none(r.company());
     SlotReport day[kSlots];
     r.copy_reports(day);
     if (!rival_of(c).is_computer()) {           // the user can buy the same service
-        if (r.computer_plans() & Restaurant::kPlansStaff) { plan_shifts(r, day); ports.pay(c, Expense::Planning, kStaffPrice, false); }
-        if (r.computer_plans() & Restaurant::kPlansPrices) { set_prices(r); ports.pay(c, Expense::Planning, kPricesPrice, false); }
+        if (r.computer_plans() & Restaurant::kPlansStaff) { plan_shifts(r, day); c.pay(Expense::Planning, kStaffPrice, false, kAll); }
+        if (r.computer_plans() & Restaurant::kPlansPrices) { set_prices(r); c.pay(Expense::Planning, kPricesPrice, false, kAll); }
         r.forget_reports();
         return;
     }
@@ -299,7 +295,7 @@ void Rivals::work_hour(Restaurant& r) {
 Outcome Rivals::advertise(int32_t player) {
     put_up_posters(player);
     Company& c = *rival(player).company();
-    if (rival_ports().level(c) < 1) return Outcome::Done;
+    if (c.level() < 1) return Outcome::Done;
     for (int32_t i = 0, count = c.campaigns().count; i < count; ++i) improve_advertising(player, *c.campaigns().at<AdCampaign>(i));
     share_advertising_money(player);
     return Outcome::Done;
@@ -312,11 +308,10 @@ bool Rivals::improve_advertising(int32_t player, AdCampaign& a) {
     constexpr int32_t kLeastLevel = 3, kLeastRestaurants = 3, kSlogans = 12, kMeans = 4;
     Company& c = *rival(player).company();
     const int32_t company = rival(player).company_number();
-    RivalPorts& ports = rival_ports();
-    if (a.kind() != AdCampaign::Kind::Poster) ports.stop(c, a);
+    if (a.kind() != AdCampaign::Kind::Poster) c.stop_advertising(&a, false);
     switch (a.kind()) {
     case AdCampaign::Kind::Company:
-        if (ports.level(c) < kLeastLevel || c.restaurants().count < kLeastRestaurants) return false;
+        if (c.level() < kLeastLevel || c.restaurants().count < kLeastRestaurants) return false;
         a.daily_cost() = kCompanyAdvertising;
         break;
     case AdCampaign::Kind::Restaurant: a.daily_cost() = kRestaurantAdvertising; break;
@@ -368,8 +363,7 @@ void Rivals::share_advertising_money(int32_t player) {
     Entry entries[kMost];
     Company& c = *rival(player).company();
     const int32_t company = rival(player).company_number();
-    RivalPorts& ports = rival_ports();
-    int32_t money = truncate(ports.profit_of_last_year(c)) >> 5;
+    int32_t money = truncate(c.profit_of_last_year()) >> 5;
     money += truncate(c.money() * kShareOfCash);
     const int32_t count = c.campaigns().count;
     int32_t sum = 0;
@@ -407,11 +401,10 @@ void Rivals::put_up_posters(int32_t player) {
     constexpr int32_t kMore = 75;
     City& city = game().played_city();
     Company& c = *rival(player).company();
-    RivalPorts& ports = rival_ports();
-    if (ports.level(c) < 2) return;
+    if (c.level() < 2) return;
     for (int32_t i = 0, count = c.restaurants().count; i < count; ++i) {
         Restaurant& r = *c.restaurants().at<Restaurant>(i);
-        const double reach = ports.radius(*r.building()) + kMore;
+        const double reach = r.building()->advertising_radius() + kMore;
         for (int32_t n = 0, walls = r.count_rivals(); n < walls; ++n) {
             const NearbyWall& b = *r.rivals()->at<NearbyWall>(n);
             Building& wall = *city.buildings().at<Building>(b.building);
@@ -427,15 +420,14 @@ bool Rivals::put_up_poster(int32_t player, Building& wall, int32_t restaurant) {
     constexpr float kTimes = 10;                // the daily costs of the old poster
     Game& g = game();
     Company& c = *rival(player).company();
-    RivalPorts& ports = rival_ports();
     if (wall.company() != kNobody) {
         if (wall.company() == rival(player).company_number()) return true;
         if (wall.company() != g.own_player_company()) return false;
         Company& owner = *g.company_or_none(wall.company());
         AdCampaign& old = *owner.poster_on(&wall);
-        if (!ports.pay(c, Expense::Crime, float(old.daily_cost() * kTimes), true)) return false;
+        if (!c.pay(Expense::Crime, float(old.daily_cost() * kTimes), true, kAll)) return false;
         change_anger(player, kAnger);
-        ports.stop(owner, old);
+        owner.stop_advertising(&old, false);
     }
     City& city = *g.city(wall.city());
     AdCampaign* a = c.poster_on(&wall);
@@ -454,7 +446,7 @@ bool Rivals::put_up_poster(int32_t player, Building& wall, int32_t restaurant) {
     city.set_owner(wall, rival(player).company_number());
     city.show_poster(true, wall, c);
     signs->base() = kRadius;
-    if (g.shown_building().get() == &wall && ports.city_map_is_open()) ports.shown_building_changed();
+    if (g.shown_building().get() == &wall) tell_window(game().main_window(), kPosterPutUp, 1);
     return true;
 }
 } // namespace pc2::sim

@@ -37,10 +37,10 @@ constexpr int kPoorCookMalus[kGuestGroups][9] = {{15, 10, 5, 0, 0, 0, 0, 0, 0}, 
                                                 {40, 30, 20, 10, 5, 0, 0, 0, 0}, {35, 25, 15, 5, 0, 0, 0, 0, 0}};
 
 // What the people in the house are worth to the guests.
-struct Effect { Role role; ByType points; };
-constexpr Effect kPeople[] = {{Role::Guard, {0, -3, -5, 0, 4, 5, 3, 2}}, {Role::Punk, {-7, 0, -5, -3, -17, -20, -15, -11}},
+struct PresenceEffect { Role role; ByType points; };
+constexpr PresenceEffect kPeople[] = {{Role::Guard, {0, -3, -5, 0, 4, 5, 3, 2}}, {Role::Punk, {-7, 0, -5, -3, -17, -20, -15, -11}},
                               {Role::Celebrity, {4, 16, 12, 8, 28, 32, 24, 20}}, {Role::CelebrityGuest, {4, 16, 12, 8, 28, 32, 24, 20}}};
-constexpr Effect kVermin[] = {{Role::Rat, {-1, -2, -2, -3, -6, -7, -5, -4}}, {Role::Cockroach, {-1, -3, -2, -4, -7, -8, -6, -5}}, {Role::Woodworm, {-1, -1, -1, -1, -2, -3, -2, -2}}};
+constexpr PresenceEffect kVermin[] = {{Role::Rat, {-1, -2, -2, -3, -6, -7, -5, -4}}, {Role::Cockroach, {-1, -3, -2, -4, -7, -8, -6, -5}}, {Role::Woodworm, {-1, -1, -1, -1, -2, -3, -2, -2}}};
 constexpr ByType kStars = {1, 1, 2, 2, 4, 5, 3, 3};
 
 int with_malus(Restaurant& r, int rating) {
@@ -97,7 +97,7 @@ void Restaurant::rate_menu() {
     City& c = *game().city(city());
     Company& owner = company_of(*this);
     ByType accepted, taste = {};
-    for (int t = 0; t < kGuestGroups; ++t) accepted[t] = truncate(ports().accepted_price(c, t));
+    for (int t = 0; t < kGuestGroups; ++t) accepted[t] = truncate(accepted_price(c, t));
     menu_rated() = 1;
     int pizzas = 0;
     float price = 0;                        // sum, then mean
@@ -196,7 +196,7 @@ int Restaurant::room_rating(int type) {
 void Restaurant::rate_room() {
     FloorPlan plan{};
     room_rated() = 1;
-    ports().draw_floor_plan(*map(), plan);
+    describe_room(*map(), reinterpret_cast<RoomCells&>(plan));
     measure_styles();
     measure_uniformity();
     measure_style_purity();
@@ -248,9 +248,9 @@ int Restaurant::people_bonus(int type) {
     int bonus = 0;
     for (int t = 0; t < kGuestGroups; ++t) {
         if (!matches(type, t)) continue;
-        for (const Effect& e : kPeople) bonus += house->count_visitors(e.role) * e.points[t];
+        for (const PresenceEffect& e : kPeople) bonus += house->count_visitors(e.role) * e.points[t];
         if (house->influence()) bonus += (house->influence()->medals() / 60 + stars()) * kStars[t];
-        for (const Effect& e : kVermin) bonus += level(e.role) * e.points[t];
+        for (const PresenceEffect& e : kVermin) bonus += level(e.role) * e.points[t];
     }
     return type == kAll ? bonus / kGuestGroups : bonus;
 }

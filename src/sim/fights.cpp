@@ -6,7 +6,7 @@
 #include "sim/host.h"
 #include "sim/local_list.h"
 #include "sim/missions.h"
-#include "sim/people_ports.h"
+#include "sim/people_internal.h"
 #include "sim/rivals.h"
 
 namespace pc2::sim {
@@ -286,26 +286,24 @@ bool is_in_reach(Person& p, int32_t victim) {
     return p.is(Role::Thug) && p.is_near(*person(victim), kArmsLength);
 }
 int32_t strike_motion(Person& p, Person& victim) {
-    auto& ports = people_ports();
     const int direction = p.direction_to(victim);
     Restaurant& r = *game().restaurant_in(*p.pizzeria());
-    const auto with = [&](Sound s, int32_t motion) { ports.play(r, s); return motion + direction; };
-    if (p.is(Role::Thug)) return with(Sound::HitByThug, 0x10);
+    const auto with = [&](Noise s, int32_t motion) { play(r, s); return motion + direction; };
+    if (p.is(Role::Thug)) return with(Noise::HitByThug, 0x10);
     switch (weapon_of(p)) {
-    case Weapon::Light: return with(Sound::HitLight, 0x30);
-    case Weapon::Medium: return with(Sound::HitMedium, 0x40);
-    case Weapon::Heavy: return with(Sound::HitHeavy, 0x38);
+    case Weapon::Light: return with(Noise::HitLight, 0x30);
+    case Weapon::Medium: return with(Noise::HitMedium, 0x40);
+    case Weapon::Heavy: return with(Noise::HitHeavy, 0x38);
     }
     return Person::kNoMotion;
 }
 namespace {
 void play_strike_outside(Person& p) {
-    auto& ports = people_ports();
-    if (p.is(Role::Thug)) return ports.play(CitySound::HitByThug, false);
+    if (p.is(Role::Thug)) return window_ports().sound().play_once_more(int32_t(CitySound::HitByThug));
     switch (weapon_of(p)) {
-    case Weapon::Light: return ports.play(CitySound::HitLight, true);
-    case Weapon::Medium: return ports.play(CitySound::HitMedium, true);
-    case Weapon::Heavy: return ports.play(CitySound::HitHeavy, true);
+    case Weapon::Light: return window_ports().sound().play_in_shown_city(int32_t(CitySound::HitLight));
+    case Weapon::Medium: return window_ports().sound().play_in_shown_city(int32_t(CitySound::HitMedium));
+    case Weapon::Heavy: return window_ports().sound().play_in_shown_city(int32_t(CitySound::HitHeavy));
     }
 }
 int32_t hurt_motion(Person& p, Person& by) {
@@ -319,7 +317,7 @@ int32_t hurt_motion(Person& p, Person& by) {
     case Weapon::Heavy: motion += 0x50; break;
     }
     constexpr int kOuch = 8;
-    people_ports().say(game().restaurant_in(*p.pizzeria()), p.role(), kOuch);
+    window_ports().sound().say_in_restaurant(game().restaurant_in(*p.pizzeria()), int32_t(p.role()), kOuch, true);
     return motion;
 }
 bool hits(Person& p, Person& victim, bool outside) {
@@ -360,7 +358,6 @@ void hurt(Person& p, Person& by, bool outside) {
     if (!outside) p.show_health();
 }
 void die(Person& p, Person* killer, bool outside) {
-    auto& ports = people_ports();
     if (killer && killer->is(Role::Guard))
         if (Company* const c = company_of(*killer)) {
             ++game().player_of(*c).crimes();
@@ -387,8 +384,8 @@ void die(Person& p, Person* killer, bool outside) {
         p.set_state(State::Dying);
         p.create_figure(true, p.role(), Profession::Any); // for the dead there is another picture
         constexpr int kLastWords = 9;
-        ports.say(r, p.role(), kLastWords);
-        ports.play(*r, p.is(Role::Gangster) || p.is(Role::Thug) ? Sound::GangsterDies : Sound::Death);
+        window_ports().sound().say_in_restaurant(r, int32_t(p.role()), kLastWords, true);
+        play(*r, p.is(Role::Gangster) || p.is(Role::Thug) ? Noise::GangsterDies : Noise::Death);
     } else {
         p.set_state(State::Gone);
         game().people_left() = true;
@@ -405,7 +402,7 @@ void die(Person& p, Person* killer, bool outside) {
         p.counter() = p.position().y;
         p.start_motion(direction);
     }
-    if (game().shown_person().get() == &p && ports.notify(WindowNews::PersonGone)) {
+    if (game().shown_person().get() == &p && tell_window(game().main_window(), kShowFirstPage2)) {
         game().shown_person() = nullptr;
         game().person_was_chosen() = true;
     }

@@ -156,7 +156,7 @@ void run_program() {
 
     char file[260];
     std::snprintf(file, sizeof file, "Names_%s.txt", g_ports->language());
-    s.names = g_ports->load_names(*s.files, file);
+    s.names = load_names(*s.files, file);
     run_main_menu();
     shared(s.window_ends) = 1;
     write_options();

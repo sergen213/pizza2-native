@@ -122,7 +122,6 @@ struct Program final : sim::ProgramPorts {
         return &p;
     }
     int32_t portrait_count(int32_t part) override { return ref<int32_t>(0x58557c + u(part) * 4); }
-    sim::NameTable* load_names(sim::Archives& a, const char* file) override { return construct<sim::NameTable>(0x402cf0, 0x18, at(&a), at(keep(file)), 0); }
     void destroy(sim::Object* o) override { destroy_object(o); }
     uint32_t game_event() override { return kGameEvent; }
     uint32_t element_sound() override { return kElementSound; }

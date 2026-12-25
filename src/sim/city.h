@@ -37,6 +37,7 @@ struct ClickTarget {
 static_assert(sizeof(ClickTarget) == 8);
 
 struct City : Object {
+    static constexpr uint32_t kBytes = 0x1158;
     static constexpr int kCompanies = 6, kSuppliers = 5, kSquads = 5, kFavourites = 6, kGuestGroups = 8;
     static constexpr int32_t kNobody = -1;
 
@@ -93,6 +94,7 @@ struct City : Object {
 
     // --- Beginning: city_beginning.cpp
     void create(char* file_name);                                           // without extension
+    void create(Reader& saved);                                             // from a saved game
     void create_buildings();                                                // from the pictures on the map
     void populate(int32_t population, int32_t gangsters);
     void load(Reader&);                                                     // city_load.cpp

@@ -4,9 +4,13 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include "sim/archives.h"
+#include "sim/branch_views.h"
 #include "sim/city.h"
 #include "sim/new_list.h"
+#include "sim/program.h"
 #include "sim/rounding.h"
+#include "sim/texts.h"
 
 namespace pc2::sim {
 namespace {
@@ -48,7 +52,7 @@ List* favourites(City& city, int32_t group, uint8_t kind) {
     for (int32_t i = 0; i < count; ++i) {
         Ingredient* const ingredient = all->at<Ingredient>(i);
         int32_t popularity, favourite;
-        candidates[i] = {ingredient, recipe_ports().preference(city, true, group, *ingredient, popularity, favourite)};
+        candidates[i] = {ingredient, city.appeal(true, uint8_t(group), *ingredient, popularity, favourite)};
     }
     for (int32_t end = count - 2; end > 0; --end)
         for (int32_t i = 0; i < end; ++i) if (candidates[i].liked < candidates[i + 1].liked) std::swap(candidates[i], candidates[i + 1]);
@@ -78,18 +82,18 @@ void Recipe::invent(int32_t company, int32_t group, int32_t precision, int32_t c
     sales() = nullptr;
     on_menu() = flag_1dd() = 0;
     target_group() = group;
-    RecipePorts& ports = recipe_ports();
+    constexpr int32_t kMargheritaName = 2356, kSalamiName = 2357, kHamName = 2358, kPizza = 2359;    // phrases
     switch (famous) {
-    case Margherita: std::strcpy(name(), ports.text(RecipeText::Margherita)); break;
-    case Salami: std::strcpy(name(), ports.text(RecipeText::Salami)); break;
-    case Ham: std::strcpy(name(), ports.text(RecipeText::Ham)); break;
-    default: std::snprintf(name(), kMostNameBytes, "%s %s", ports.text(RecipeText::Pizza), ports.group_name(group)); break;
+    case Margherita: std::strcpy(name(), texts()[kMargheritaName]); break;
+    case Salami: std::strcpy(name(), texts()[kSalamiName]); break;
+    case Ham: std::strcpy(name(), texts()[kHamName]); break;
+    default: std::snprintf(name(), kMostNameBytes, "%s %s", texts()[kPizza], phrases::kGuestGroups[group]); break;
     }
-    ports.set_unique_name(*this, company, name());
+    make_name_unique(company, name(), name());
     start_empty();
     City& city = *game().city(city_id);
     const int32_t percent = precision == 0 ? 20 : precision == 1 ? 50 : 100;
-    placement_file() = ports.open_placements();
+    placement_file() = address_of(program().files->open("Ingredients.tab"));
 
     Range parts[kIngredientKinds]{};
     Plan plan = famous == Margherita ? kMargherita : kSalamiOrHam;
@@ -144,7 +148,7 @@ void Recipe::invent(int32_t company, int32_t group, int32_t precision, int32_t c
     constexpr struct { uint8_t kind; uint32_t most; } kOrder[] = {{kind::Meat, 3}, {kind::Fish, 3}, {kind::Fruit, 3}, {kind::Vegetable, 2}, {kind::Cheese, 2}, {kind::Spice, 2}};
     for (const auto& o : kOrder) if (planned(o.kind) > 0) place_kind(city, group, percent, o.most, o.kind, famous);
     rate(company);
-    ports.close_placements(placement_file());
+    program().files->close(*from_address<OpenFile>(placement_file()));
     sum_up();
     cost() = float(ingredient_cost());
 }
@@ -223,7 +227,9 @@ float Recipe::place(int32_t ring, Ingredient& ingredient, int32_t start, int32_t
         int16_t x, y;
         // The table has a position for every ingredient, cut, direction, ring and place.
         const int32_t row = ((number * kCuts + cut) * kDirections + directions[i]) * kCentreRing + ring - 1;
-        recipe_ports().read_placement(placement_file(), row * kPlaces + start - 1, x, y);
+        OpenFile& placements = *from_address<OpenFile>(placement_file());
+        placements.seek((row * kPlaces + start - 1) * 4, OpenFile::From::Begin);
+        for (int16_t* const v : {&x, &y}) program().files->read(reinterpret_cast<uint8_t*>(v), sizeof *v, placements);
         t->left() = x;
         t->top() = y;
         locate(*t);

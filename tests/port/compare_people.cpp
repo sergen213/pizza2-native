@@ -1,6 +1,7 @@
 #include "compare_functions.h"
 #include "coverage.h"
 #include "installed.h"
+#include "sound_recorder.h"
 #include <csignal>
 #include <cstring>
 #include <fstream>
@@ -11,7 +12,7 @@
 #include "game/internal.h"
 #include "port/port.h"
 #include "sim/host.h"
-#include "sim/people_ports.h"
+#include "sim/people_internal.h"
 
 using namespace pc2;
 using namespace pc2::live;
@@ -32,26 +33,6 @@ constexpr addr kMovementScratch = 0x580a58; // time of the last movement; only t
 constexpr addr kListLockCount = 0x579b04, kHeapLockCount = 0x585798;
 constexpr addr kPlanScratch = 0x580ac8;   // the eight places of a day plan while it is made
 
-// What is heard depends on how far the last sounds have been played, and that on the real time. In the copies the sound functions
-// only take notes, which become part of the result.
-uint32_t g_heard;
-template <uint32_t Function, uint32_t Arguments> void take_note(guest::Call& c) {
-    for (uint32_t i = 0; i < Arguments; ++i) g_heard = (g_heard ^ Function ^ c.args[i]) * 16'777'619;
-}
-template <uint32_t Function, uint32_t Arguments> void mute() {
-    const uint32_t distance = guest::make_thunk("sound", take_note<Function, Arguments>, Arguments * 4) - (Function + 5);
-    ref<uint8_t>(Function) = 0xe9;
-    std::memcpy(guest::ptr<uint8_t>(Function + 1), &distance, 4);
-}
-void mute_all() {
-    mute<0x548210, 2>();        // in a restaurant
-    mute<0x5482e0, 1>();        // in the city
-    mute<0x548300, 1>();        // in the city, when it is shown
-    mute<0x548480, 1>();        // doorbell
-    mute<0x5499f0, 3>();        // speech
-    mute<0x549970, 4>();        // speech in a restaurant
-    mute<0x548780, 2>();        // background noise
-}
 CompareOptions options() {
     CompareOptions o;
     o.ignore = {{kNeverRead, 4}, {kPlanScratch, 8}, {kMovementScratch, 8}, {kListLockCount, 8}, {kHeapLockCount, 8}};
@@ -67,7 +48,7 @@ protected:
         if (IsSkipped() || HasFatalFailure()) return;
         read_blocks();
         // People use the native maps, buildings, employees and recipes, so these belong to the native copy.
-        people = new Installed([] { port::install_map(); port::install_recipes(); port::install_city(); port::install_restaurant(); port::install_people(); });
+        people = new Installed([] { port::install_map(); port::install_recipes(); port::install_city(); port::install_restaurant(); port::install_people(); sim::set_sound_ports(g_ports); });
     }
     void TearDown() override {
         write_coverage();
@@ -87,10 +68,8 @@ protected:
             ref<addr>(kTimeGetTime) = guest::stdcall_thunk<test_time>("timeGetTime");
             game::stop_game_time(int64_t(g_now) * 1'000'000);
             host().random_state() = seed;
-            mute_all();
-            g_heard = 0;
             const uint32_t result = work();
-            return result ^ g_heard;
+            return result ^ g_record.hash.value();      // with everything that is heard
         }, options());
         if (c) count_as_proven();
         return c;

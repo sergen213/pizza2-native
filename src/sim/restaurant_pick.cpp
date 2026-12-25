@@ -63,7 +63,7 @@ void Restaurant::pick_furniture(List* hits, int x, int y) {
 }
 // The one that stands nearest to the viewer. Furniture has to be hit exactly, people only roughly.
 Hit* Restaurant::pick(int x, int y) {
-    Hit& picked = ports().picked();
+    Hit& picked = restaurant_ports().picked();
     picked.kind = Hit::Nothing;
     picked.what = nullptr;
     List* const hits = static_cast<List*>(host().allocate(sizeof(List)));
@@ -81,7 +81,7 @@ Hit* Restaurant::pick(int x, int y) {
             Furniture& f = static_cast<Furniture&>(*hit.what);
             if (Sprite* const sprite = sprite_of(f, *map())) {
                 const Point corner = map()->place_in_view(*map()->cell(f.tile()), *sprite);
-                if (ports().covers(*sprite, x - corner.x, y - corner.y)) tile = f.tile();
+                if (sprite->pixel(sprite->pixels(), x - corner.x, y - corner.y, 0)) tile = f.tile();
             }
         }
         if (tile <= front) continue;

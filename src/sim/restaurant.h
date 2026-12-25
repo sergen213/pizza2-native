@@ -384,47 +384,10 @@ int count_crowding(const FloorPlan&);
 // Empties the list and releases what it holds.
 void release_all(List*);
 
-// Functions of the original outside this part, until they are native.
+// What restaurants need from the program around them.
 class RestaurantPorts {
 public:
-    enum class Notice { Money, Menu, StaffHours, StaffLeft, Stock, Rebuilt };
-    enum class Alarm { Victims = 3, Vermin = 4, NoGuard = 5, Fright = 7 };
-    virtual void notify(Notice) = 0;                            // redraws a view that is open
-    virtual void show_money(int64_t before, int64_t change) = 0;
-    virtual void raise(Alarm, Building&) = 0;                   // tells the user, unless that message is still open
-    virtual void stars_changed(Restaurant&, bool more) = 0;
-    virtual void change_reputation(int company, int amount) = 0;
-    virtual void play_sound(Restaurant&, int sound) = 0;
-    virtual void say(Restaurant&, Role, int phrase, bool man) = 0;
-    virtual void destroy(Object*) = 0;                          // through its virtual destructor
-
-    // Pizzas, companies, cities
-    virtual double accepted_price(City&, int type) = 0;
-    virtual double empty_stock(Stock&, Company&) = 0;       // returns what the ingredients were worth
-
-    // Maps and furniture
-    virtual void draw_floor_plan(Map&, FloorPlan&) = 0;         // the plan has to be empty
-    virtual void plan_to_map(Map&, int column, int row, int& map_column, int& map_row) = 0;
-    virtual int direction_of(Furniture&, int sprite) = 0;      // -1: this is not one of its pictures
-    virtual void end_rebuilding_view() = 0;
-    virtual FurnitureType* furniture_type(FurnitureKind, int style, int grade, int32_t& number) = 0;
-
-    virtual void show_map(Map*) = 0;                            // nullptr: none
-    virtual void show_background(const char* file) = 0;
-
-    // Beginning, end and saved games
-    virtual const char* restaurant_name(int) = 0;               // 0..69
-
-    // People
-    virtual bool covers(Sprite&, int x, int y) = 0;             // a point of its canvas
-    virtual Hit& picked() = 0;
-
-    // Computer players, who also furnish for the user
-    virtual void plan_while_closed(Restaurant&) = 0;
-    virtual void stop_planning() = 0;                           // waits for the thread of the computer players
-    virtual void go_on_planning() = 0;
-    virtual void furnish_by_size(Restaurant&) = 0;
-    virtual void furnish(Restaurant&, int player, int style, int floor, int walls, int money) = 0;
+    virtual Hit& picked() = 0;                                  // the one that pick() returned last
 protected:
     ~RestaurantPorts() = default;
 };

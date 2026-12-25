@@ -204,23 +204,6 @@ private:
     void fail();
 };
 
-// Functions of the original that missions use, until they are native.
-class MissionPorts {
-public:
-    // The city
-    static constexpr int32_t kEverybody = -1;
-    virtual void change_opinion(int32_t company, int32_t percent, int32_t group) = 0;
-    virtual void move_guests(int32_t count, int32_t company, bool come) = 0;    // or go: from the group that visits the company most
-    // What the user sees
-    virtual void remove_letter(int32_t id) = 0;
-    virtual void close_letter() = 0;                                            // if a mission is on the screen
-    virtual void tell_success(Reward) = 0;
-    virtual void tell_failure(Punishment) = 0;
-    enum class News { Success, Failure, Stars };
-    virtual void refresh(News) = 0;
-protected:
-    ~MissionPorts() = default;
-};
-void set_mission_ports(MissionPorts&);
-MissionPorts& mission_ports();
+void close_mission_letter();                    // if it is on the screen
+void tell_of_punishment(Punishment);
 } // namespace pc2::sim

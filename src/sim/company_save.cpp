@@ -3,8 +3,8 @@
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/company.h"
-#include "sim/company_ports.h"
 #include "sim/game.h"
+#include "sim/game_ports.h"
 #include "sim/host.h"
 #include "sim/items.h"
 #include "sim/recipe.h"
@@ -63,11 +63,10 @@ void Company::save(Writer& out) {
 }
 
 void Company::read(Reader& in) {
-    CompanyPorts& ports = company_ports();
     for (const Part p : kHead) in.read(&field<uint8_t>(p.offset), p.bytes);
     in.get<uint8_t>();
     for (const Part p : kBody) in.read(&field<uint8_t>(p.offset), p.bytes);
-    if (ports.save_version() < kFirstVersionWithMissionCounts) missions_achieved() = missions_failed() = 0;
+    if (game_ports().save_version() < kFirstVersionWithMissionCounts) missions_achieved() = missions_failed() = 0;
     else {
         in.read(&missions_achieved(), 4);
         in.read(&missions_failed(), 4);
@@ -80,7 +79,7 @@ void Company::read(Reader& in) {
         auto* const r = allocate<Recipe>(Recipe::kBytes);
         r->toppings().create(0);
         r->vtable() = host().vtable(Class::Recipe);
-        r->load(in, ports.save_version());
+        r->load(in, game_ports().save_version());
         return r;
     };
     const int32_t count = in.get<int32_t>();

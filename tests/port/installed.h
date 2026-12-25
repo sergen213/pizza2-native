@@ -37,6 +37,7 @@ public:
         return guest::ref<uint8_t>(function) == kJump || (collected_ && std::ranges::contains(*collected_, function, &guest::CodeChange::at));
     }
     void ignore_scratch(CompareOptions& o) const {
+        o.ignore.emplace_back(0x57c638, 8);         // count_on_the_way(), 0x48c400, keeps two arguments here, for itself alone
         o.ignore.emplace_back(0x58073c, 16);        // Map::find_view_limits(): the original also stores the limits here, where nobody reads them
         for (port::MapPorts* const p : {static_cast<port::MapPorts*>(ports_), &port::map_ports()}) {    // the original has these things on its stack
             o.ignore.emplace_back(p->scratch(), p->kScratchBytes);

@@ -4,7 +4,6 @@
 #include "sim/company.h"
 #include "sim/game.h"
 #include "sim/host.h"
-#include "sim/rival_ports.h"
 #include "sim/rivals.h"
 
 namespace pc2::sim {

@@ -37,10 +37,10 @@ constexpr int32_t kObjects = 1;                     // the layer
 void SpriteLibrary::create_view(Surface& parent, int32_t width, int32_t height, Surface* new_target, int32_t x, int32_t y) {
     constexpr int32_t kSpans = 15, kPixelBytes = 3;
     // The original would keep a buffer of the same size, but compares its bytes with pixels.
-    if (view_buffer()) map_ports().destroy(*view_buffer());
+    host().destroy(view_buffer().get());
     Ptr<ChangedArea>& changed = drawing_ports().changed_area();
     if (changed && (changed->width() != width || changed->height() != height)) {
-        map_ports().destroy(*changed);
+        host().destroy(changed.get());
         changed = nullptr;
     }
     width += width & 1;

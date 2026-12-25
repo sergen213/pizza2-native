@@ -24,7 +24,7 @@ protected:
         for (int i = 0; i < all.count; ++i) staff.push_back(all.find(i));
         ASSERT_GE(staff.size(), 10u);
     }
-    static void install() { port::set_employee_ports(); install_all(port::employee_functions()); }
+    static void install() { install_all(port::employee_functions()); }
     static sim::Employee& employee(addr a) { return ref<sim::Employee>(a); }
 };
 } // namespace

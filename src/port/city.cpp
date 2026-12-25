@@ -1,16 +1,9 @@
-#include "sim/ad_campaign.h"
 #include "sim/archives.h"
 #include "sim/city.h"
 #include "sim/city_work_ports.h"
-#include "sim/company.h"
-#include "sim/game.h"
-#include "sim/ingredient.h"
-#include "sim/messages.h"
-#include "sim/restaurant.h"
-#include "sim/rivals.h"
 #include "sim/settings.h"
 #include "sim/stream.h"
-#include "sim/texts.h"
+#include "core/log.h"
 #include "port/bind.h"
 #include "port/guest_io.h"
 #include "port/internal.h"
@@ -20,86 +13,12 @@ namespace pc2::port {
 using namespace guest;
 namespace {
 using namespace sim;
-template <class T> addr at(T& object) { return to_guest(&object); }
-template <class T> T& global(addr a) { return *ref<sim::Ptr<T>>(a); }
 
-constexpr addr kGame = 0x57c670, kMenu = 0x57c5e0, kSound = 0x57ba0c, kSettings = 0x57bb20;
-
-addr game_at() { return ref<addr>(kGame); }
-Rivals& computer_players() { return *game().rivals(); }
+constexpr addr kSettings = 0x57bb20;
 
 struct Ports final : CityWorkPorts {
-    // Buildings
-    void share_guests(Building& b) override { thiscall(0x48c6d0, game_at(), {at(b)}); }
-    void leave_page_of(Building& b) override {
-        constexpr int32_t kBuildingPage = 0x14;
-        constexpr uint32_t kSizeButton = 0x3fd;
-        const addr g = game_at();
-        if (ref<int32_t>(g + 0x2d8) != kBuildingPage || !thiscall(0x482910, g) || ref<addr>(g + 0x218) != at(b)) return;
-        thiscall(0x482880, g);
-        ref<addr>(g + 0x218) = 0;
-        int32_t* const views = ptr<int32_t>(g + 0x298);
-        int32_t* const last_views = ptr<int32_t>(g + 0x2b8);
-        const int32_t view = ref<int32_t>(g + 0x290);
-        last_views[view] = views[view];
-        views[view] = 1;
-        thiscall(0x523d60, ref<addr>(kMenu), {thiscall(0x484650, g, {0})});
-        const addr buttons = ref<addr>(g + 0x260);
-        for (const addr change : {0x52ff50u, 0x531620u, 0x5316f0u}) thiscall(change, buttons, {kSizeButton, 0});
-    }
-    void refresh_small_map() override { thiscall(0x48b600, game_at()); }
-    // Advertising
-    // Restaurants, warehouses and companies
-    int32_t open_restaurant(City& city, Building& b, Company& c) override {
-        return computer_players().open_restaurant(city.number(), b, c.player(), 0, true);
-    }
-    int32_t open_warehouse(City& city, Building& b, Company& c) override {
-        return computer_players().open_warehouse(city.number(), b, c.number(), 0, true);
-    }
-    double best_pizza_price(City& city, int32_t group) override {
-        thiscall(0x489070, game_at(), {at(city), uint32_t(group)});
-        return take_float();
-    }
-    // Computer players
-    void was_inspected(int32_t company) override { computer_players().anger_by_loss(company); }
-    void extension_done(Restaurant& r) override { computer_players().enlarge_if_worthwhile(r, nullptr); }
-    void give_headquarters(Company& c, City& city, int32_t level) override { computer_players().give_headquarters(c, city, level); }
-    void give_restaurant(int32_t company, int32_t size, int32_t is_built, int32_t interior) override {
-        computer_players().give_first_restaurant(company, size, is_built != 0, interior);
-    }
-    // People
-    void add(Person& p) override { thiscall(0x482790, game_at(), {at(p)}); }
-    int32_t unemployed(Role role) override { return int32_t(thiscall(0x48a200, game_at(), {uint32_t(role)})); }
-    List* free_guests() override { return ptr<List>(thiscall(0x48c340, game_at())); }
-    void send_travelling(int32_t guests) override { thiscall(0x48c400, game_at(), {uint32_t(guests), uint32_t(-1), 0}); }
-    // Texts, messages, windows and sound
-    const char* supplier_name(int32_t index) override { return sim::phrases::kSupplierNames[index]; }
-    const char* event_name(int32_t event) override { return sim::phrases::kEvents[event]; }
-    const char* name_of(BuildingType t) override { return sim::phrases::kBuildings[int32_t(t)]; }
-    const char* word_for_store() override { return sim::texts()[608]; }
-    const char* word_for_site() override { return sim::texts()[618]; }
     GameSettings& settings() override { return ref<GameSettings>(kSettings); }
-    void announce_medal(MedalKind kind, Restaurant& r) override {
-        const uint32_t picture = kind == MedalKind::BestRestaurant ? 0x11 : 0x12;
-        call(0x54a980, {game_at() + 0x304, picture, 0, 4, 1, r.building().value, phrase(139), phrase(140)});
-    }
-    void announce_contest_winner(Company& c) override {
-        char text[256];
-        std::snprintf(text, sizeof text, sim::texts()[1684], c.name());
-        game().messages().tell(-1, MessageKind::Town, 1, 2, nullptr, false, sim::texts()[1683], text);
-    }
-    void refresh(Page page) override {
-        constexpr struct { uint32_t window, message; } kPages[] = {{0x264, 0xfffe79ee}, {0x25c, 0xfffe79e9}, {0x25c, 0xfffe79f3}};
-        const auto [window, message] = kPages[int(page)];
-        if (const addr w = ref<addr>(game_at() + window)) thiscall(0x5301c0, w, {message, 0x23, 0});
-    }
-    void say(Comment c) override {
-        const addr sound = ref<addr>(kSound);
-        if (c == Comment::BuildingDone) thiscall(0x548e00, sound, {0x16});
-        else thiscall(0x5499f0, sound, {10, c == Comment::ViolationFound ? 0x0bu : 0x0cu, 1});
-    }
-    void play_siren() override { thiscall(0x548d90, ref<addr>(kSound)); }
-    void destroy(Object& o) override { thiscall(ref<addr>(o.vtable()), at(o), {1}); }
+    void unknown_word(const char* word) override { log::warn(log::Cat::App, "unknown word in the file of a city: {}", word); }
 } g_ports;
 
 void save(Call& c) {

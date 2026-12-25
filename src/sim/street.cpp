@@ -5,7 +5,7 @@
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/meals.h"
-#include "sim/people_ports.h"
+#include "sim/people_internal.h"
 #include "sim/visits.h"
 
 namespace pc2::sim {
@@ -77,14 +77,13 @@ void step_guest_outside(Person& p, int time_zone) {
 namespace {
 // The cloud of an explosion; home() is the building. In its middle the building disappears behind it.
 void explosion(Person& p) {
-    auto& ports = people_ports();
     Game& g = game();
     constexpr int kDuration = 6, kMiddle = 4;
     if (p.counter() > 0) --p.counter();
     if (p.is(State::Arrived)) {
         if (p.counter()) return;
         p.start_motion(0);
-        ports.play(CitySound::Explosion, false);
+        window_ports().sound().play_once_more(int32_t(CitySound::Explosion));
         p.counter() = kDuration;
         return p.set_state(State::Bursting);
     }
@@ -100,12 +99,12 @@ void explosion(Person& p) {
         case Blast::Ruin: ruin(); break;
         case Blast::Headquarters:
             g.company_or_none(b.company())->go_bankrupt(true);
-            ports.notify(WindowNews::HeadquartersChanged);
+            tell_window(game().page(), kShowFirstPage2);
             break;
         case Blast::Warehouse:
             if (Warehouse* const w = g.warehouse(b.company(), b.premises())) game().remove_warehouse(*w);
             ruin();
-            ports.notify(WindowNews::WarehouseGone);
+            tell_window(game().page(), kWarehouseIsGone);
             break;
         default: break;
         }

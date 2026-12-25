@@ -1,20 +1,26 @@
 #include "sim/employee.h"
 #include <algorithm>
 #include "sim/city.h"
+#include "sim/city_work_ports.h"
 #include "sim/company.h"
 #include "sim/game.h"
+#include "sim/game_people.h"
+#include "sim/game_queries.h"
 #include "sim/host.h"
 #include "sim/lock.h"
 #include "sim/names.h"
 #include "sim/new_list.h"
 #include "sim/person.h"
 #include "sim/player.h"
+#include "sim/portraits.h"
+#include "sim/program.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
+#include "sim/texts.h"
 
 namespace pc2::sim {
 namespace {
-EmployeePorts* g_ports = nullptr;
+constexpr int32_t kSpace = 16;                  // a phrase
 constexpr int32_t kPoor = 20;                   // of motivation and health: shown above the head
 int32_t draw(int32_t low, int32_t high) { return int32_t(random().in_range(low, uint32_t(high))); }
 
@@ -30,8 +36,6 @@ template <class Visit> void visit_saved(Employee& e, Visit visit) {
     visit(&e.pending(Employee::Skill), 16);
 }
 } // namespace
-void set_employee_ports(EmployeePorts& p) { g_ports = &p; }
-EmployeePorts& employee_ports() { return *g_ports; }
 Person& new_person(Role role, int32_t city, int32_t sex, Restaurant* at, Profession job) {
     Person& p = *static_cast<Person*>(host().allocate(Person::kBytes));
     p.create(role, city, sex, at, job);
@@ -58,8 +62,8 @@ void Employee::create(int32_t city_id, Profession p) {
     history(HealthThen, 0) = health();
     if (city_id != -1) {
         Person& figure = new_person(Role::JobSeeker, city_id, p == Profession::ErrandBoy ? 0 : random().next() & 1, nullptr, p);
-        g_ports->names().full_name(figure.look(), figure.name(), g_ports->space());
-        const int32_t id = g_ports->add_person(figure);
+        program().names->full_name(figure.look(), figure.name(), texts()[kSpace]);
+        const int32_t id = add_person(game(), figure);
         set_portrait(figure.look());
         const int32_t number = game().staff().add(this);
         city() = city_id;
@@ -75,7 +79,7 @@ void Employee::load(Reader& r) { visit_saved(*this, [&](void* v, uint32_t bytes)
 void Employee::set_portrait(int32_t new_look) {
     look() = new_look;
     const int32_t values[kPortraitParts] = {motivation(), base_skill(), base_speed(), base_health()};
-    for (int part = 0; part < kPortraitParts; ++part) portrait(part) = (g_ports->portrait_pictures(part) - 1) * values[part] / 100;
+    for (int part = 0; part < kPortraitParts; ++part) portrait(part) = (portrait_count(part) - 1) * values[part] / 100;
 }
 Person* Employee::person() { return game().people().at<Person>(person_id()); }
 int32_t Employee::history_or_sum(int32_t which, int32_t quarter) {
@@ -118,7 +122,7 @@ int32_t Employee::usual_wage(Player* employer) {
     }
     return truncate(double(percent) * full * 0.01);
 }
-void Employee::values_changed() { if (Restaurant* const r = g_ports->restaurant(company(), restaurant())) g_ports->staff_changed(*r); }
+void Employee::values_changed() { if (Restaurant* const r = restaurant_of(game(), company(), restaurant())) r->staff_changed(); }
 void Employee::set_motivation(int32_t v) { motivation() = v; values_changed(); }
 void Employee::set_base_skill(int32_t v) { base_skill() = v; values_changed(); }
 void Employee::set_base_speed(int32_t v) { base_speed() = v; values_changed(); }
@@ -178,7 +182,7 @@ void Employee::apply(Measure m) {
     p->set_bubble(in_training() ? Bubble::InTraining : Bubble::InTreatment);
     if (!p->inside() || !p->pizzeria()) return;
     Building& b = *p->pizzeria();
-    if (Restaurant* const r = g_ports->restaurant(b.company(), b.premises())) g_ports->update_speeds(*r);
+    if (Restaurant* const r = restaurant_of(game(), b.company(), b.premises())) r->update_speeds();
 }
 
 // ---- work ---------------------------------------------------------------------------------------------------------------
@@ -188,7 +192,8 @@ void Employee::leave_restaurant() {
     if (Restaurant* const r = game().company_or_none(company())->restaurants().at<Restaurant>(restaurant())) {
         city() = r->city();
         home = game().city(r->city());
-        if (profession() < Profession::Count) g_ports->pay_wage(*r, profession(), float(wage()));
+        constexpr Expense kKinds[] = {Expense::Cooks, Expense::Managers, Expense::Waiters, Expense::Helpers};
+        if (profession() < Profession::Count) r->spend(int(kKinds[size_t(profession())]), float(wage()), false, kAll);
     }
     company() = restaurant() = kNobody;
     set_wage(usual_wage(nullptr));
@@ -205,8 +210,8 @@ void Employee::leave_restaurant() {
 }
 void Employee::leave_labour_market() {
     if (restaurant() != kNobody) {
-        Restaurant* const r = g_ports->restaurant(company(), restaurant());
-        if (Shift* const shift = r ? g_ports->shift_of(*r, *this) : nullptr) g_ports->dismiss(*r, *shift);
+        Restaurant* const r = restaurant_of(game(), company(), restaurant());
+        if (const int32_t shift = r ? r->shift_of(this) : kNobody; shift != kNobody) r->dismiss(r->staff().at<Shift>(shift), false);
     }
     if (City* const home = game().city(city())) {
         if (Applicant* const a = home->find_applicant(this)) {
@@ -227,7 +232,7 @@ Applicant* City::add_new_applicant(Profession p) {
     if (p == Profession::Any) p = Profession(random().in_range(0, uint32_t(Profession::Count) - 1));
     auto& e = *static_cast<Employee*>(host().allocate(Employee::kBytes));
     e.create(number(), p);
-    if (!g_ports->is_free_game() && special() == kLazyCity) e.set_motivation(draw(5, 20));
+    if (!city_work_ports().settings().free_game && special() == kLazyCity) e.set_motivation(draw(5, 20));
     auto* const a = static_cast<Applicant*>(host().allocate(sizeof(Applicant)));
     *a = {&e, -1};
     e.person()->show_strength();

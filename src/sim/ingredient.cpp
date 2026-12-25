@@ -1,8 +1,10 @@
 #include "sim/ingredient.h"
 #include <cstring>
-#include "sim/company_ports.h"
+#include "sim/archives.h"
 #include "sim/game.h"
 #include "sim/host.h"
+#include "sim/program.h"
+#include "sim/texts.h"
 
 namespace pc2::sim {
 namespace {
@@ -72,23 +74,24 @@ uint8_t Ingredient::any_cut() {
 }
 
 void create_ingredients(Game& game) {
-    CompanyPorts& ports = company_ports();
-    ports.read_data_file("Size.tab", [&](Reader& sizes) {
-        for (int32_t n = 0; n < kIngredients; ++n) {
-            auto& i = *static_cast<Ingredient*>(host().allocate(Ingredient::kBytes));
-            i.vtable() = host().vtable(Class::Ingredient);
-            set(i, "default", kUnknown);
-            i.kind() = kind::None;
-            i.number() = n + 1;
-            for (int32_t cut = 0; cut < kCuts; ++cut) {
-                for (int32_t direction = 0; direction < kDirections; ++direction) {
-                    sizes.get(i.width(cut, direction));
-                    sizes.get(i.height(cut, direction));
-                }
+    Archives& files = *program().files;
+    OpenFile& sizes = *files.open("Size.tab");
+    const auto read = [&](auto& to) { files.read(reinterpret_cast<uint8_t*>(&to), sizeof to, sizes); };
+    for (int32_t n = 0; n < kIngredients; ++n) {
+        auto& i = *static_cast<Ingredient*>(host().allocate(Ingredient::kBytes));
+        i.vtable() = host().vtable(Class::Ingredient);
+        set(i, "default", kUnknown);
+        i.kind() = kind::None;
+        i.number() = n + 1;
+        for (int32_t cut = 0; cut < kCuts; ++cut) {
+            for (int32_t direction = 0; direction < kDirections; ++direction) {
+                read(i.width(cut, direction));
+                read(i.height(cut, direction));
             }
-            game.ingredient(n) = &i;
         }
-    });
-    for (int32_t n = 0; n < kIngredients; ++n) set(*game.ingredient(n), ports.ingredient_name(n), kValues[n]);
+        game.ingredient(n) = &i;
+    }
+    files.close(sizes);
+    for (int32_t n = 0; n < kIngredients; ++n) set(*game.ingredient(n), phrases::kIngredients[n], kValues[n]);
 }
 } // namespace pc2::sim

@@ -3,6 +3,7 @@
 #include <cstring>
 #include <string>
 #include <string_view>
+#include "sim/archives.h"
 #include "sim/host.h"
 #include "sim/original_sort.h"
 
@@ -40,13 +41,19 @@ void NameTable::add(Ptr<Name>& names, int16_t& count, const char* line) {
     to[length] = 0;
     ++count;
 }
-NameTable::Error NameTable::create(TextLines* file) {
+NameTable::Error NameTable::create(Archives& archives, const char* name) {
+    OpenFile* const file = archives.open(name);
     vtable = host().vtable(Class::NameTable);
     first_male = first_female = family = nullptr;
     first_male_count = first_female_count = family_count = 0;
     if (!file) return Error::NoFile;
+    const Error error = read(archives, *file);
+    archives.close(*file);
+    return error;
+}
+NameTable::Error NameTable::read(Archives& archives, OpenFile& file) {
     enum { None, FirstFemale, FirstMale, Family } section = None;
-    for (char line[256]; file->next(line, sizeof line);) {
+    for (char line[256]; archives.read_line(line, sizeof line, file) != Archives::kNone;) {
         const std::string_view text = line;
         if (text.empty() || text[0] == '\\' || text[0] == '/') continue;
         if (text == "[SURNAME-FEMALE]") section = FirstFemale;          // the file calls first names "surname"
@@ -64,5 +71,10 @@ NameTable::Error NameTable::create(TextLines* file) {
 void NameTable::destroy() {
     vtable = host().vtable(Class::NameTable);
     for (const auto& names : {first_male, first_female, family}) if (names) host().release(names.get());
+}
+NameTable* load_names(Archives& archives, const char* file) {
+    auto* const names = static_cast<NameTable*>(host().allocate(sizeof(NameTable)));
+    names->create(archives, file);
+    return names;
 }
 } // namespace pc2::sim

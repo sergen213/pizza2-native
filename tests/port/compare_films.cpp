@@ -8,6 +8,10 @@
 #include "port/sound.h"
 #include "sim/film_screen.h"
 #include "sim/film_playback.h"
+#include "sim/gui_menu.h"
+#include "sim/gui_ports.h"
+#include "sim/gui_window.h"
+#include "sim/window_ports.h"
 #include "win32/internal.h"
 
 using namespace pc2;
@@ -201,10 +205,13 @@ TEST_F(FilmCompare, NextFrame) {
         const addr recorders[] = {guest::make_thunk("decode", [](Call& c) { write(c, 1, 1); }, 4), guest::make_thunk("copy", [](Call& c) { write(c, 2, 7); }, 28),
                                   guest::make_thunk("next", [](Call& c) { write(c, 3, 1); ++ref<uint32_t>(c.args[0] + 12); }, 4), guest::make_thunk("goto", [](Call& c) { write(c, 4, 3); ref<uint32_t>(c.args[0] + 12) = 1; }, 12)};
         for (size_t i = 0; i < 4; ++i) { ref<addr>(kSlots[i].first) = recorders[i]; guest::export_symbol("binkw32", kSlots[i].second, recorders[i]); }
-        replace(0x5301c0, [](Call& c) { ref<uint32_t>(record + 0x800) = c.r.ecx; write(c, 5, 3); }, 12);
+        const addr window = guest::alloc(sizeof(sim::gui::Window));     // the end of the film is an event of its window
+        std::memset(ptr(window), 0, sizeof(sim::gui::Window));
+        ref<sim::gui::Window>(window).menu = ptr<sim::gui::MenuSystem>(ref<addr>(0x57c5e0));
+        ref<sim::gui::Window>(window).handler = 0x4ce950;
         for (int i = 0; i < 48; ++i) {
             const Comparison c = installed.compare([&] {
-                ref<uint32_t>(element + 4) = 1234; ref<addr>(element + 8) = image; ref<addr>(element + 0x54) = image; ref<addr>(element + 0xb8) = playback;
+                ref<uint32_t>(element + 4) = 1234; ref<addr>(element + 8) = window; ref<addr>(element + 0x54) = image; ref<addr>(element + 0xb8) = playback;
                 ref<uint32_t>(image + 4) = 640; ref<addr>(image + 0x18) = 0x12345678;
                 ref<uint8_t>(screen + 0x18) = i % 2;
                 ref<sim::FilmPlayback>(playback) = {ptr<sim::OpenFilm>(film), 0, 0, 0, i / 2 % 2, i / 4 % 4 == 3, i / 16 % 2};
@@ -222,9 +229,19 @@ TEST_F(FilmCompare, NextFrame) {
 // windows, because the time does not move in the copies; everything else runs.
 TEST_F(FilmCompare, WholeScreen) {
     on_guest([&] {
+        static struct Ports final : sim::FilmScreenPorts {
+            sim::FilmScreenPorts& real = port::film_screen_ports();
+            int32_t& playing() override { return real.playing(); }
+            uint32_t& film_window() override { return real.film_window(); }
+            uint32_t handler() override { return real.handler(); }
+            void run_windows() override { thiscall(0x525a10, ref<addr>(0x57c5e0), {0}); }
+            void nap() override { real.nap(); }
+            bool program_ends() override { return real.program_ends(); }
+            void show_pointer(bool on) override { thiscall(0x527d10, ref<addr>(0x57c5e0), {on}); }
+        } ports;
         const Installed installed([] {
             sim::set_sound_ports(g_ports);
-            sim::set_film_screen_ports(port::film_screen_ports());
+            sim::set_film_screen_ports(ports);                  // for the recorders below
             install_all(port::film_functions());
         });
         original_engine();
@@ -240,10 +257,11 @@ TEST_F(FilmCompare, WholeScreen) {
         replace(0x527d10, [](Call& c) { ref<uint32_t>(sounds + 0x100) = ref<uint32_t>(sounds + 0x100) * 3 + c.args[0] + 1; }, 4); // the mouse pointer waits for another thread
         sounds = guest::alloc(0x200);
         film = name;
-        auto& screen = port::film_screen_ports();
-        const uint32_t number = screen.open_window();           // some window to lie behind the film
-        const addr behind = screen.window(number);
-        screen.show(number);
+        sim::gui::MenuSystem& menu = sim::window_ports().menu();
+        std::strcpy(ptr<char>(name), "clipsprite.spr");         // some window to lie behind the film
+        const auto number = int32_t(sim::gui::ports().open_window(menu, 0, 100, ptr<char>(name), 0x4ce950));
+        const addr behind = to_guest(menu.find(number));
+        menu.show(number);
         for (const char* file : {"stat_bank.bik", "intro_nix_s.bik", "no such film.bik"}) for (const int event : {0x0e, 0x11, 0x13, 0x16, 0x1b}) for (const bool over : {false, true}) {
             if (over && event != 0x13) continue;
             std::strcpy(ptr<char>(film), file);

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include "sim/stream.h"
 
 namespace pc2::sim {
 // The calendar of a game. A year has four quarters of one played day each, a day 96 quarter hours, a quarter hour three
@@ -50,4 +51,6 @@ constexpr size_t kClockBytes = 21, kStartYearBytes = 4;
 constexpr int kFirstVersionWithStartYear = 46;
 std::array<uint8_t, kClockBytes + kStartYearBytes> save_clock(const Clock&, uint32_t start_year);
 void load_clock(Clock&, std::span<const uint8_t, kClockBytes>); // the step length is not taken from the file
+void save_clock(const Clock&, uint32_t start_year, Writer&);
+void load_clock(Clock&, int32_t version, uint32_t& start_year, Reader&);
 } // namespace pc2::sim

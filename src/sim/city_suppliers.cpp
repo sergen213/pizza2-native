@@ -1,13 +1,15 @@
 #include <algorithm>
 #include <cstring>
 #include "sim/city.h"
-#include "sim/city_work_ports.h"
 #include "sim/company.h"
+#include "sim/employee.h"
 #include "sim/game.h"
+#include "sim/game_people.h"
 #include "sim/host.h"
 #include "sim/items.h"
 #include "sim/lock.h"
 #include "sim/new_list.h"
+#include "sim/texts.h"
 
 namespace pc2::sim {
 void City::create_suppliers() {
@@ -27,7 +29,7 @@ void City::create_suppliers() {
         s->place = b->place();
         std::ranges::fill(s->delivered_today, 0);
         std::ranges::fill(s->delivered_yesterday, 0);
-        std::strcpy(s->name, city_work_ports().supplier_name(int32_t(dice.in_range(0, 2)) + grade * 3));
+        std::strcpy(s->name, phrases::kSupplierNames[int32_t(dice.in_range(0, 2)) + grade * 3]);
         ++s;
     }
 }
@@ -39,13 +41,12 @@ int32_t City::index_of(const Supplier* s) {
 }
 
 void City::send_suppliers(Warehouse& w, Building& from) {
-    CityWorkPorts& ports = city_work_ports();
     Building* const warehouse = w.building().get();
     const Locked figures(game().figures_lock()), drawing(game().drawing_lock());
     for (int32_t i = 0; i < w.level() + 1; ++i) {
         Person& p = new_person(Role::Supplier, number());
         std::strcat(std::strcpy(p.name(), "Sup "), w.name());
-        ports.add(p);
+        add_person(game(), p);
         p.appear_at(from, true);
         p.home() = &from;
         p.counter() = int32_t(random().in_range(4, 7)) * i + 1; // one after the other

@@ -4,6 +4,8 @@
 #include <random>
 #include "port/port.h"
 #include "port/rivals.h"
+#include "sim/city_work_ports.h"
+#include "sim/settings.h"
 #include "sim/ad_campaign.h"
 #include "sim/influence.h"
 #include "sim/building.h"
@@ -87,7 +89,7 @@ inline void vary_companies(Dice& d) {
     using sim::Plan;
     sim::Game& g = sim::game();
     sim::City& city = g.played_city();
-    auto& settings = const_cast<sim::GameSettings&>(sim::rival_ports().settings());
+    auto& settings = const_cast<sim::GameSettings&>(sim::city_work_ports().settings());
     settings.difficulty = d.number(1, 3);
     settings.most_headquarters = d.one_of({6, 6, 3});
     g.clock().total_hours += uint32_t(d.number(0, 500));

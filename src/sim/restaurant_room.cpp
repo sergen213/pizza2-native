@@ -33,7 +33,7 @@ Furniture* Restaurant::litter_on(int tile) { return first(litter(), [tile](Furni
 bool Restaurant::stands_at_table(Furniture& chair) {
     if (kind_of(chair) != FurnitureKind::Chair) return false;
     const auto usable = [&](int column, int row) { Furniture* const f = furniture_at(chair.column() + column, chair.row() + row); return f && f->condition() > 0; };
-    switch (ports().direction_of(chair, map()->cell(chair.tile())->state->object.sprite)) {
+    switch (direction_of(game(), map()->cell(chair.tile())->state->object.sprite, chair.type(), chair.variant())) {
     case 0: return usable(0, 4) || usable(1, 4) || usable(2, 4);
     case 1: return usable(4, 0) || usable(4, 1) || usable(4, 2);
     case 2: return usable(0, -2) || usable(1, -2) || usable(2, -2);
@@ -106,7 +106,7 @@ bool Restaurant::repair_all(int really, int below, float* price) {
         if (f.condition()) f.set_condition(Furniture::kNew);
         else { f.repair(*map()); replaced = true; }
     }
-    if (replaced) ports().change_reputation(company(), 5);
+    if (replaced) game().rivals()->change_anger_of(company(), 5);
     return true;
 }
 void Restaurant::repair_by_manager() {
@@ -128,7 +128,7 @@ void Restaurant::sell(Furniture* f) {
     float value;
     repair_price(*f, &value);
     earn(int(Income::Furniture), value, kAll);
-    ports().destroy(f);
+    host().destroy(f);
 }
 // People can walk where it stood.
 void Restaurant::sell_from_room(Furniture* f) {
@@ -168,7 +168,7 @@ void Restaurant::clear_room(int keep_money) {
         remove_sprite(m, cell);
         remove_furniture(f);
         value = float(double(f->worth(p).value) + value);
-        ports().destroy(f);
+        host().destroy(f);
     }
     m.mark_furniture(*this);
     if (!keep_money) earn(int(Income::Furniture), value, kAll);
@@ -183,7 +183,7 @@ void Restaurant::clear_room(int keep_money) {
 void Restaurant::drop_litter() {
     if (!is_open(0)) return;
     int32_t type;
-    FurnitureType* const t = ports().furniture_type(FurnitureKind::Litter, kNoStyle, 3, type);
+    FurnitureType* const t = find_furniture_type(game(), int32_t(FurnitureKind::Litter), kNoStyle, 3, &type);
     Node* const where = map()->random_floor(true, false, false);
     if (!where) return;
     Furniture& f = *new_furniture(type, int(random().in_range(0, 7)));
@@ -212,7 +212,7 @@ void Restaurant::remove_all_litter() {
         cell.state->marks = -1;
         remove_sprite(*map(), cell);
         litter().remove_item(address_of(f));
-        ports().destroy(f);
+        host().destroy(f);
     }
     room_rated() = 0;
 }

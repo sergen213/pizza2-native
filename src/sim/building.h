@@ -51,6 +51,7 @@ struct Building : Object {
     int32_t& door() { return field<int32_t>(0x54); }                // node of the footpaths or -1
     List& more_doors() { return field<List>(0x58); }                // nodes, of large buildings
     Ptr<Influence>& influence() { return field<Ptr<Influence>>(0x74); }
+    int32_t advertising_radius();                                       // of the influence, -1: none
     List& visitors() { return field<List>(0x78); }                  // ids of people
     int32_t& destroyed() { return field<int32_t>(0x94); }           // or about to be
     int32_t& counter() { return field<int32_t>(0x98); }             // for work
@@ -109,15 +110,4 @@ struct Building : Object {
 private:
     Cell* cell(Map& m) { return m.cell(place()); }
 };
-
-class BuildingPorts {
-public:
-    virtual void redraw(Map&, Cell&) = 0;
-    virtual void show_place(Map&, int32_t x, int32_t y) = 0;
-    virtual void replace_in_plans(Building&) = 0;                   // by another one of the type
-    virtual void send_visitors_away(Building&) = 0;
-protected:
-    ~BuildingPorts() = default;
-};
-void set_building_ports(BuildingPorts&);
 } // namespace pc2::sim
