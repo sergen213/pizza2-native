@@ -103,7 +103,7 @@ void create_game(Game& g) {
     g.person_was_chosen() = 0;
     clear({0x150c, 0x384});
     unset({0x2d90});
-    g.small_map_shows() = program().options.small_map_shows;
+    g.small_map_is_plain() = program().options.small_map_is_plain;
     g.field<Ptr<Lock>>(0x23c) = new_lock("Game");
     g.field<Ptr<Lock>>(0x240) = new_lock("IsoRedraw");
     g.field<Ptr<Lock>>(0x244) = new_lock("PersonAnim");
@@ -113,7 +113,7 @@ void create_game(Game& g) {
     g_ports->drag_distance() = {0, 0};
     choose_pages(g);
     g.field<Ptr<Picture>>(0xa0) = load_picture("MASK.PCX");     // where the dough is
-    g.map_signs() = gui::drawing().load_animation("MINSYM.ani", reinterpret_cast<gui::Context&>(*program().display), *program().files);
+    g.building_symbols() = gui::drawing().load_animation("MINSYM.ani", reinterpret_cast<gui::Context&>(*program().display), *program().files);
     find_pizza_places(g);
 
     g.view() = g.next_view() = Game::CityView;
@@ -153,7 +153,7 @@ void destroy_game(Game& g) {
     destroy(g.clock_object());
     destroy(drawing_ports().changed_area());
     menu().close(menu().find(g.small_map_number()));
-    g_ports->destroy(g.map_signs().get());
+    g_ports->destroy(g.building_symbols().get());
     g_ports->destroy(&g.pizza_view());
     if (NumberDisplay* const d = g.money_display().get()) {
         d->destroy();

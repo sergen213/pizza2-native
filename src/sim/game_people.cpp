@@ -12,7 +12,6 @@
 
 namespace pc2::sim {
 namespace {
-constexpr int32_t kTravelling = 7;                          // Errand
 
 template <class Do> void for_everybody(Game& g, Do act) {
     for (int32_t i = 0; i < g.people().count; ++i) act(*g.person(i));
@@ -20,17 +19,34 @@ template <class Do> void for_everybody(Game& g, Do act) {
 void travel(Game& g, Person& p) {
     if (p.inside()) {
         p.sent_away() = 1;
-        window_ports().set_job(p, Job(0x13));
+        window_ports().set_job(p, Job::LeaveCity);
     } else {
-        window_ports().go_to(p, kTravelling, g.played_city().random_building(BuildingType::TrainStation, nullptr, false));
+        window_ports().go_to(p, int32_t(Errand::LeaveCity), g.played_city().random_building(BuildingType::TrainStation, nullptr, false));
         window_ports().set_bubble(p, 0xffff);
     }
 }
 } // namespace
 
+int32_t add_person(Game& g, Person& p) {
+    p.id() = g.people().add(&p);
+    switch (p.role()) {
+    case Role::Cleaner:
+    case Role::Rat:
+    case Role::Cockroach:
+    case Role::Woodworm:
+    case Role::FlyerBoy:
+    case Role::Graffiti:
+    case Role::Graffiti2:
+    case Role::StinkBomb:
+    case Role::Explosion:
+    case Role::Bomb: break;
+    default: window_ports().hide_in(p, p.home().get());
+    }
+    return p.id();
+}
 List* list_free_guests(Game& g) {
     List* const all = new_list();
-    for_everybody(g, [all](Person& p) { if (p.is_guest() && p.job() == Job::None && p.errand() != kTravelling) all->add(&p); });
+    for_everybody(g, [all](Person& p) { if (p.is_guest() && p.job() == Job::None && p.errand() != Errand::LeaveCity) all->add(&p); });
     return all;
 }
 
@@ -111,8 +127,7 @@ void change_opinions(Game& g, int32_t company, int32_t percent, int32_t guest_gr
 }
 
 void give_up_job_at(Person& p, Building* place, bool everybody) {
-    constexpr Job kEscapes1{0x19}, kEscapes2{0x1a};
-    if (p.is_outside() || (!everybody && (p.job() == kEscapes1 || p.job() == kEscapes2)) || p.whereabouts() != place) return;
+    if (p.is_dead() || (!everybody && (p.job() == Job::DemandProtectionMoney || p.job() == Job::CollectProtectionMoney)) || p.whereabouts() != place) return;
     window_ports().give_up_job(p);
     if (p.inside()) p.sent_away() = 1;
 }

@@ -93,7 +93,7 @@ static Person* next_applicant(Game& g, Person& from, int32_t step) {
     List all{};
     all.create(0);
     for (int32_t i = 0; i < g.people().count; ++i)
-        if (Person* const p = g.person(i); !p->is_outside() && p->role() == from.role() && !p->inside() && p->hired_by() == -1) all.add(p);
+        if (Person* const p = g.person(i); !p->is_dead() && p->role() == from.role() && !p->inside() && p->hired_by() == -1) all.add(p);
     const int32_t n = all.count;
     int32_t i = 0;
     while (i < n && all.at<Person>(i) != &from) ++i;
@@ -108,7 +108,7 @@ Person* applicant_before(Game& g, Person& p) { return next_applicant(g, p, -1); 
 Person* applicant_after(Game& g, Person& p) { return next_applicant(g, p, 1); }
 Person* find_person(Game& g, Role role, bool only_free) {
     for (int32_t i = 0; i < g.people().count; ++i)
-        if (Person* const p = g.person(i); p->role() == role && (!only_free || (p->hired_by() == -1 && !p->is_outside() && !p->inside()))) return p;
+        if (Person* const p = g.person(i); p->role() == role && (!only_free || (p->hired_by() == -1 && !p->is_dead() && !p->inside()))) return p;
     return nullptr;
 }
 int32_t company_of_player(Game& g, int32_t player) {
@@ -200,6 +200,11 @@ bool is_attack_target(Game& g, int32_t place, int32_t company) {
     return b && has_criminals_at(g, b);
 }
 
+uint32_t line_colour(int32_t number) {
+    constexpr uint32_t kColours[] = {0x3300ff, 0xcc0000, 0x00cc00, 0x33ffff, 0xff66ff, 0xffff00, 0x0066ff, 0x990066, 0x99cc33, 0x66ff99, 0xcc6666,
+                                     0x009966, 0x505214, 0x5eb2ff, 0xff9900, 0x000066, 0x660000, 0x003300, 0x00ccff, 0xc1ff00, 0x000000};
+    return kColours[number];
+}
 const char* role_name(Role role) {
     if (role <= Role::LastGuest) return texts()[475 + int32_t(role)];
     switch (role) {
@@ -218,9 +223,9 @@ const char* role_name(Role role) {
     case Role::Punk: return texts()[1304];
     case Role::Guard: return texts()[1303];
     case Role::Mayor: return texts()[1310];
-    case Role::Vermin1: return texts()[1315];
-    case Role::Vermin2: return texts()[1317];
-    case Role::Vermin3: return texts()[1316];
+    case Role::Rat: return texts()[1315];
+    case Role::Cockroach: return texts()[1317];
+    case Role::Woodworm: return texts()[1316];
     case Role::Gangster: return texts()[1307];
     case Role::Thug: return texts()[1306];
     case Role::Courier: return texts()[1305];

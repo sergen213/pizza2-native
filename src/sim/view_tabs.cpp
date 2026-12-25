@@ -58,7 +58,7 @@ bool has_empty_building(City& c) {
 bool is_type(const Ptr<Building>& b, BuildingType t) { return b && b->type() == t; }
 bool shows_building_site(Game& g) {
     constexpr int32_t kBuildingSite = 20;                   // what was clicked
-    return g.selected_page() == kBuildingSite;
+    return g.subject() == kBuildingSite;
 }
 
 void go_to_page(Game& g, int32_t page) {
@@ -194,7 +194,7 @@ void on_headquarters_tabs_event(gui::Window& w, int32_t id, gui::Note note, uint
     if (const Tab* const t = find(kGeneral, id)) {
         change(t->page);
         g.shown_building() = nullptr;
-        g.selected_page() = 0;
+        g.subject() = 0;
         mark_headquarters_tabs(*g.tabs());
         show_headquarters_page(g);
         return;
@@ -249,7 +249,7 @@ void on_administration_tabs_event(gui::Window& w, int32_t id, gui::Note note, ui
         go_to_page(g, t->page);
         forget_person(g);
         g.shown_building() = nullptr;
-        g.selected_page() = 0;
+        g.subject() = 0;
         mark_administration_tabs(*g.tabs());
         show_administration_page(g);
     } else if (id == kSubject.id) {

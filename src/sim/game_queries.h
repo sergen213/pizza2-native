@@ -43,6 +43,7 @@ int32_t start_money(int32_t difficulty);
 int32_t count_attack_targets(Game&, int32_t& first_place, int32_t& first_company);
 bool is_attack_target(Game&, int32_t place, int32_t company);
 const char* role_name(Role);
+uint32_t line_colour(int32_t number);                   // of a curve in the statistics, 0 to 20
 bool may_be_attacked(Game&, Building*, Person* guard);  // his employer, or the owner of the building: neither side pays the other for protection
 int32_t restaurant_before(Game&, int32_t id, bool largest_too);             // of the user, by number, for the arrows of a page; 0: none
 int32_t restaurant_after(Game&, int32_t id, bool largest_too);

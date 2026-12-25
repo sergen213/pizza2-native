@@ -58,7 +58,7 @@ void Building::show_on_small_map() {
 
     const Rect part = home()->map()->visible_part();
     const auto place = [](int32_t at, int32_t first, int32_t last) { return truncate((at - first) * (double(kSize) / (last - first)) - kHalfSymbol); };
-    AnimationSet& symbols = game().building_symbols();
+    AnimationSet& symbols = *game().building_symbols();
     if (!window->add_animation(door(), place(x(), part.left, part.right), place(y(), part.top, part.bottom), symbols)) return;
     const uint32_t number = gui::ports().share(int32_t{});  // of the animation in symbols
     window->tell(door(), gui::Kind::Picture, gui::Message::GetContent, 0, number);

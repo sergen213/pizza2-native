@@ -138,7 +138,7 @@ void on_floor_clicked(Game& g, const int32_t* mouse) {
     const Hit& hit = *g.shown_restaurant()->pick(mouse[0], mouse[1]);
     if (hit.kind == Hit::PersonHit && hit.what) {
         auto& p = *static_cast<Person*>(hit.what.get());
-        if (p.condition() == 1) show_message(g, kHelpWasRead, texts()[22], texts()[155], nullptr);
+        if (p.condition() == Condition::Abducted) show_message(g, kHelpWasRead, texts()[22], texts()[155], nullptr);
         else show_subject(g, nullptr, &p, nullptr, false);
     } else if (hit.kind == Hit::FurnitureHit) {
         using Tool = WindowPorts::FurnitureTool;
@@ -182,7 +182,7 @@ void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
             if (g.shown_person()) leave_person(g);
         }
         break;
-    case kShowRecipe:
+    case kRecipeChosen:
         set_page(g, kRecipeView, 1);
         g.shown_recipe() = gui::pointer<Recipe>(value);
         change_view(g, kRecipeView, 0);
@@ -202,7 +202,7 @@ void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
         forget_person(g);
         window_ports().visit(*gui::pointer<Building>(value), true);
         break;
-    case kTabsHaveChanged: mark_tabs(g); break;
+    case kRestaurantHasChanged: mark_tabs(g); break;
     case kStarsHaveChanged: show_stars(w); break;
     case kExtensionBegins: show_other_page(kExtensionPage); break;
     default: break;
