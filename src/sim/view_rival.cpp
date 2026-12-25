@@ -250,9 +250,9 @@ void show_rival_furnishing(gui::Window& w) {
     w.set_text(kName, c->name());
     w.set_range(kCold, 0, 100, true);
     show_logo(w, kLogo, c);
-    show_number(w, 1316, r.building()->count_visitors(Role::Vermin1));
-    show_number(w, 1317, r.building()->count_visitors(Role::Vermin2));
-    show_number(w, 1318, r.building()->count_visitors(Role::Vermin3));
+    show_number(w, 1316, r.building()->count_visitors(Role::Rat));
+    show_number(w, 1317, r.building()->count_visitors(Role::Cockroach));
+    show_number(w, 1318, r.building()->count_visitors(Role::Woodworm));
     w.set_text(kMusic, texts()[r.music() < 0 ? kNoMusic : kFirstMusic + r.music()]);
     const int32_t degrees = r.temperature();
     w.set_value(kCold, degrees < kComfortable ? (degrees * 5 - 50) * 2 : 0);
@@ -291,14 +291,14 @@ void show_rival_information(gui::Window& w, bool of_building) {
         struct { int32_t bit, phrase; } constexpr kMeans[] = {{8, 201}, {4, 202}, {2, 203}, {1, 204}};
         const char* used[std::size(kMeans)] = {nothing, nothing, nothing, nothing};
         int count = 0;
-        for (const auto& m : kMeans) if (campaign->means() & m.bit) used[count++] = texts()[m.phrase];
+        for (const auto& m : kMeans) if (campaign->praises() & m.bit) used[count++] = texts()[m.phrase];
         char lines[2][0x100];                               // two in each
         for (int i = 0; i < 2; ++i) {
             const char* const first = used[2 * i];
             if (count >= 2 * i + 2) std::snprintf(lines[i], sizeof lines[i], "%s,%s", first, used[2 * i + 1]);
             else std::snprintf(lines[i], sizeof lines[i], "%s", first);
         }
-        w.set_text(kPraises, campaign->means() ? lines[0] : texts()[kNoStrengths]);
+        w.set_text(kPraises, campaign->praises() ? lines[0] : texts()[kNoStrengths]);
         w.set_text(kMorePraises, lines[1]);
     }
     w.set_text(kName, state.rival->name());
@@ -493,7 +493,7 @@ void on_rival_menu_event(gui::Window& w, int32_t id, gui::Note note, uint32_t va
     int32_t& first = object_windows().first_recipe;
     switch (note) {
     case gui::Note::Button:
-        if (id >= kRecipeButtons && id < kRecipeButtons + kMenuRows) game().main_window()->notify(kShowRecipe, gui::Note::Answer, address_of(recipe_in_line(first + id - kRecipeButtons)));
+        if (id >= kRecipeButtons && id < kRecipeButtons + kMenuRows) game().main_window()->notify(kShowRivalRecipe, gui::Note::Answer, address_of(recipe_in_line(first + id - kRecipeButtons)));
         else if (id == kHelp) help("ff_speisekarte.txt", 343);
         break;
     case gui::Note::Slider: if (id == kMenuScrollBar) first = int32_t(value) / kPixels; break;
@@ -570,8 +570,7 @@ void on_rival_contest_event(gui::Window& w, int32_t id, gui::Note note, uint32_t
 
 // ---- the screen ------------------------------------------------------------------------------------------------------------------------
 namespace {
-constexpr int32_t kFirstPage = 1, kManagerPage = 8, kSubjectPage = 10;
-enum View : int32_t { kCityView = 1, kRestaurantView = 4, kRecipeView = 5, kAdministrationView = 6, kStatisticsView = 7, kProgramView = 9 };
+constexpr int32_t kFirstPage = 1, kManagerPage = 8, kLeavingView = 9;
 
 void end_displays() {
     window_ports().sound().leave_restaurant();
@@ -676,13 +675,13 @@ void on_rival_screen_answer(gui::Window& w, int32_t id, uint32_t value) {
             show_first_page();
         }
         break;
-    case kLeaveProgram: change_view(g, kProgramView, 0); break;
+    case kLeaveProgram: change_view(g, kLeavingView, 0); break;
     case kContestBegins:
         g.last_page_number(kRecipeView) = g.page_number(kRecipeView);
         g.page_number(kRecipeView) = 6;                     // the task of the contest
         change_view(g, kRecipeView, 0);
         break;
-    case kShowRecipe:
+    case kShowRivalRecipe:
         g.last_page_number(kRecipeView) = g.page_number(kRecipeView);
         g.page_number(kRecipeView) = kSubjectPage;
         change_view(g, kRecipeView, 0);
@@ -709,7 +708,7 @@ void on_rival_screen_answer(gui::Window& w, int32_t id, uint32_t value) {
         go_to_first_page(g);
         menu.show(int32_t(open_rival_page(g)));
         break;
-    case kTabsHaveChanged: object_window_ports().mark_rival_tab(g.tabs().get()); break;
+    case kRivalTabsHaveChanged: object_window_ports().mark_rival_tab(g.tabs().get()); break;
     case kStarsHaveChanged: show_stars(w); break;
     default: break;
     }
@@ -739,7 +738,7 @@ void open_rival_screen(gui::Window& w) {
     if (!g.player(0)->tasks()->is_over()) show_tutorial(g, true);
 }
 void on_rival_screen_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
-    enum { kPicture = 45, kFirstLetter = 7000, kLetters = 11, kBefore = 1013, kAfter, kCity = 1018, kRecipes = 1020, kAdministration, kStatistics, kChoose = 1036 };
+    enum { kPicture = 45, kFirstLetter = 7000, kLetters = 11, kBefore = 1013, kAfter, kCity = 1018, kRecipes = 1020, kStatistics, kOptions, kChoose = 1036 };
     Game& g = game();
     if (id >= kFirstLetter && id < kFirstLetter + kLetters) return open_letter(g, int32_t(note), id);
     switch (note) {
@@ -748,10 +747,10 @@ void on_rival_screen_event(gui::Window& w, int32_t id, gui::Note note, uint32_t 
         switch (id) {
         case kBefore: step_through_rivals(-1); show_shown_rival(w); break;
         case kAfter: step_through_rivals(1); show_shown_rival(w); break;
-        case kCity: leave_for(g, kCityView); break;
+        case kCity: leave_for(g, kTownView); break;
         case kRecipes: leave_for(g, kRecipeView); break;
-        case kAdministration: leave_for(g, kAdministrationView); break;
         case kStatistics: leave_for(g, kStatisticsView); break;
+        case kOptions: leave_for(g, kOptionView); break;
         case kChoose: choose_rival(g, w); break;
         default: break;
         }

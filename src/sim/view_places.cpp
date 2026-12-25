@@ -269,7 +269,7 @@ static void show_stadium_state(gui::Window& w) {
     Game& g = game();
     for (int32_t i = 0; i < g.people().count; ++i) {
         Person& p = *g.person(i);
-        if (p.condition() != Condition::AtEvent) continue;
+        if (p.condition() != Condition::OnHoliday) continue;
         spectators.add(&p);
         if (p.is_guest()) ++counts[size_t(p.role())];
     }

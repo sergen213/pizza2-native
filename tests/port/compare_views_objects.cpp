@@ -55,7 +55,7 @@ protected:
         p.building() = c.headquarters();
         c.headquarters()->visitors().add(guest::ptr<void>(uint32_t(p.id())));
         p.inside() = 0;
-        p.waits_for_shift() = 1;
+        p.hidden() = 1;
     }
     // The user takes over the warehouses of the others.
     static void give_warehouses() {
@@ -354,7 +354,7 @@ TEST_F(ObjectViews, RivalScreen) {
         call(0x523d60, {guest::ref<uint32_t>(number)});
     };
     same("clicks", [&] {
-        click_all(Window::RivalScreen, open, answers({sim::kRestaurantWasChanged, sim::kTabsHaveChanged, sim::kStarsHaveChanged, sim::kObjectIsGone, sim::kRivalIsGone, sim::kLeaveProgram, sim::kContestBegins, sim::kSubjectIsGone}));
+        click_all(Window::RivalScreen, open, answers({sim::kRestaurantWasChanged, sim::kRivalTabsHaveChanged, sim::kStarsHaveChanged, sim::kObjectIsGone, sim::kRivalIsGone, sim::kLeaveProgram, sim::kContestBegins, sim::kSubjectIsGone}));
     });
     same("choosing", [&] {
         open();
@@ -366,7 +366,7 @@ TEST_F(ObjectViews, RivalScreen) {
             send(Window::RivalScreen, open, {sim::kStaffHasChanged, gui::Note::Answer, 1});
             for (const int32_t id : {1014, 1013, 1013}) send(Window::RivalScreen, open, {id, gui::Note::Button, 1});
         }
-        send(Window::RivalScreen, open, {sim::kShowRecipe, gui::Note::Answer, to_guest(own().recipes().at<sim::Recipe>(0))});
+        send(Window::RivalScreen, open, {sim::kShowRivalRecipe, gui::Note::Answer, to_guest(own().recipes().at<sim::Recipe>(0))});
     });
     same("arrows", [&] {
         open();
@@ -493,6 +493,15 @@ TEST_F(ObjectViews, RivalEmployee) {
             for (const Event& e : {Event{9008, gui::Note::Button, 1}, Event{9008, gui::Note::Button, 1}}) send(Window::SelectedRivalEmployee, open, e);
         }
     });
+}
+TEST_F(ObjectViews, OwnEmployee) {                          // the same page as that of the restaurants
+    start(kMain);
+    const auto open = [] {
+        show_own_restaurant();
+        g().shown_person() = g().shown_restaurant()->staff().at<sim::Shift>(0)->employee->person();
+        open_page(Window::SelectedEmployee, 0x493110, {1, 1});
+    };
+    same("own employee", [&] { click_all(Window::SelectedEmployee, open, answers({sim::kPeopleHaveMoved, sim::kHourHasPassed})); });
 }
 TEST_F(ObjectViews, Guests) {
     start(kMain);

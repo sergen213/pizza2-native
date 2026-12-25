@@ -166,7 +166,7 @@ void on_rival_employee_event(gui::Window& w, int32_t id, gui::Note note, uint32_
             Employee& e = file_of(p);
             own_company().pay(Expense::Crime, float(e.price_to_entice()), false, -1);
             Restaurant& r = p.inside() ? *g.shown_restaurant() : *place_of(e);
-            p.condition() = Condition::Dismissal;
+            p.condition() = Condition::Unavailable;
             g.rivals()->replace_victim(r, p);
             p.condition() = Condition::None;
             tell_about(p, 351);

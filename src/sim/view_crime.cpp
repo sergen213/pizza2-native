@@ -383,7 +383,7 @@ void show_rival_headquarters(gui::Window& w) {
     w.set_text(kCompany, c->name());
     show_logo(w, kLogo, c);
     Player& leader = *c->leader();
-    show_portrait(w, kFace, *leader.file());
+    show_portrait(w, kFace, *leader.record());
     w.set_text(kName, leader.name());
     int32_t medals[3] = {};
     for (int32_t i = 0, n = leader.medals().count; i < n; ++i) if (const auto kind = uint32_t(leader.medals().at<Medal>(i)->kind); kind < 3) ++medals[kind];

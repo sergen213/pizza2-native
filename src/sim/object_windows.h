@@ -14,7 +14,7 @@
 
 namespace pc2::sim {
 struct Building;
-struct Campaign;
+struct AdCampaign;
 struct City;
 struct Company;
 struct Employee;
@@ -36,7 +36,7 @@ enum ObjectAnswer : int32_t {
     kVisitRival = answer(86),                   // value: Restaurant*
     kVisitWarehouse = answer(87),               // value: Building*; so are the next ones without a remark
     kContestBegins = answer(91),
-    kShowRecipe = answer(92),                   // value: Recipe*
+    kShowRivalRecipe = answer(92),             // value: Recipe*
     kVisitSupplier = answer(106),
     kBuildHere = answer(118),
     kObjectIsGone = answer(119),                // back to the first page
@@ -44,7 +44,7 @@ enum ObjectAnswer : int32_t {
     kRivalIsGone = answer(124),
     kExpansionBegins = answer(128),
     kVisitHeadquarters = answer(130),
-    kTabsHaveChanged = answer(137),
+    kRivalTabsHaveChanged = answer(137),
     kStarsHaveChanged = answer(140),
     // to a page: something may look different now
     kStaffHasChanged = answer(13), kStockHasChanged = answer(82),
@@ -95,11 +95,11 @@ struct ObjectWindows {
     Ptr<List> ovens;
     int32_t poster_ingredients[kNames], poster_styles[kNames];  // in the order of their lists
     Ptr<Restaurant> poster_restaurant;                      // the nearest one
-    Ptr<Campaign> poster;
+    Ptr<AdCampaign> poster;
     int32_t advertised;                                     // id of the restaurant
     int32_t poster_ingredient;                              // position in the list
     int32_t rival_poster_ingredients[kNames], rival_poster_styles[kNames];
-    Ptr<Campaign> rival_poster;
+    Ptr<AdCampaign> rival_poster;
     Ptr<City> police_city;
     Ptr<Company> police_company;
     Ptr<Person> guest;

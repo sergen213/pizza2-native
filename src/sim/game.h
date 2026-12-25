@@ -86,16 +86,12 @@ struct Game : Object {
     Ptr<Object>& background() { return field<Ptr<Object>>(0x300); }              // picture around a room
     Messages& messages() { return field<Messages>(0x304); }
     int32_t& ticks_of_slot() { return field<int32_t>(0x340); }                  // of the running three hours
-    Ptr<Recipe>& shown_recipe() { return field<Ptr<Recipe>>(0x98); }             // on its page
     int32_t& placed_type() { return field<int32_t>(0x344); }                    // of furniture, -1: none
     int32_t& placed_column() { return field<int32_t>(0x348); }                  // where a piece of furniture would be put, -1: nowhere
     int32_t& placed_row() { return field<int32_t>(0x34c); }
     int32_t& can_be_placed() { return field<int32_t>(0x358); }
     int32_t* plane_origins() { return &field<int32_t>(0x36c); }                 // by company, see PlaneOrigin
     int32_t& placed_direction() { return field<int32_t>(0x350); }
-    int32_t& placed_variant() { return field<int32_t>(0x354); }                 // of furniture
-    int32_t& ignores_click() { return field<int32_t>(0x35c); }                  // the next one, while furniture is being placed
-    Ptr<NumberDisplay>& money_display() { return field<Ptr<NumberDisplay>>(0x2d9c); }
     // Where an ingredient can lie on a pizza when somebody else than the user makes it. The two halves lie opposite to each other.
     struct Ring { int32_t half, reserved; Point places[39]; };                  // half: places on it; the other half begins at kOpposite
     static constexpr int32_t kRings = 14, kOpposite = 16;

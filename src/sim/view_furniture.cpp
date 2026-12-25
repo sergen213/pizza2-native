@@ -228,9 +228,9 @@ void show_pests(gui::Window& w) {
     Building& b = *game().shown_restaurant()->building();
     set_text_of_button(w, kCallCheap, kCall);
     set_text_of_button(w, kCallExpensive, kCall);
-    show_number(w, 8021, b.count_visitors(Role::Vermin1));
-    show_number(w, 8028, b.count_visitors(Role::Vermin3));
-    show_number(w, 8029, b.count_visitors(Role::Vermin2));
+    show_number(w, 8021, b.count_visitors(Role::Rat));
+    show_number(w, 8028, b.count_visitors(Role::Woodworm));
+    show_number(w, 8029, b.count_visitors(Role::Cockroach));
     show_money(w, 8053, 1'000);
     show_money(w, 8015, 10'000);
 }
