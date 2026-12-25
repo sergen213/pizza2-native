@@ -414,7 +414,9 @@ TEST_F(MapDrawing, LoadLibrary) {
 }
 
 // How long a complete picture takes, in both ways. The numbers depend on what else the computer does, so the test only refuses much more.
+// Only on request: other tests that run at the same time would be measured, too.
 TEST_F(MapDrawing, Speed) {
+    if (!std::getenv("PC2_MEASURE_SPEED")) GTEST_SKIP() << "PC2_MEASURE_SPEED is not set";
     ASSERT_NO_FATAL_FAILURE(open("third-quarter.piz"));
     on_guest([&] {
         const Installed native(install);

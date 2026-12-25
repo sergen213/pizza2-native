@@ -63,7 +63,13 @@ public:
     static void check(const char* what, uint32_t at_least, const std::function<void()>& work, CompareOptions options = {}) {
         for (const auto* const m : {&port::map_ports(), static_cast<port::MapPorts*>(&sim::map_ports())}) // memory of native maps only
             options.ignore.insert(options.ignore.end(), {{m->scratch(), m->kScratchBytes}, {m->stream_buffer(), 1u << 16}});
-        const auto run = [&work] { used = 0; work(); return used; };
+        ArchiveLocks::ignore(options);                                  // the pages about a restaurant load pictures
+        const auto run = [&work] {
+            used = 0;
+            work();
+            note(uint32_t(ArchiveLocks::are_free()), "every lock of the archives was left");
+            return used;
+        };
         std::memset(labels, 0, size_t(kMostResults) * kLabel);
         // While this thread holds the locks no other can hold one at the moment of the fork and block the copies for ever.
         std::vector<sim::Lock*> locks;
@@ -82,7 +88,7 @@ public:
         const Comparison c = compare(run, [&] { port::install_restaurant(); return run(); }, options);
         for (sim::Lock* const l : locks) l->leave();
         EXPECT_TRUE(c) << what << ": " << c;
-        EXPECT_GE(c.original_result, at_least) << what;
+        EXPECT_GE(c.original_result, at_least + 1) << what;
         if (c.outcome == Comparison::Outcome::OriginalFailed || c.outcome == Comparison::Outcome::NativeFailed) {
             uint32_t last = 0;
             while (last + 1 < kMostResults && labels[last + 1][0]) ++last;

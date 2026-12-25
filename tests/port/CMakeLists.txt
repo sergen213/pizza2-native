@@ -12,10 +12,7 @@ foreach(source ${compare_sources})
     get_filename_component(name ${source} NAME_WE)
     add_executable(${name} ${source})
     target_link_libraries(${name} PRIVATE pc2_compare)
-    # Every test has its own process, folder and copies of the game. Only those that measure real time need the computer for themselves.
-    set(alone FALSE)
-    if(name MATCHES "^compare_(clock|sound_output|drawing_mirror)$")
-        set(alone TRUE)
-    endif()
-    gtest_discover_tests(${name} PROPERTIES TIMEOUT 600 LABELS "live" RUN_SERIAL ${alone})
+    # Every test has its own process, folder and copies of the game, so all can run together. The clock, the sound output and the live tests
+    # measure real time: when one of them fails on a busy computer, it has to be repeated alone.
+    gtest_discover_tests(${name} PROPERTIES TIMEOUT 600 LABELS "live")
 endforeach()

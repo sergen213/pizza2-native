@@ -75,7 +75,7 @@ protected:
                 script();
                 record(g_record.hash.value());
                 record_settings();
-                record_locks();
+                record(ArchiveLocks::are_free());
                 return h.value();
             };
             constexpr InnerFunction kPicture{0x531850, 0x10, 6}, kSetPicture{0x531910, 8, 7}, kAddSprite{0x5317b0, 0x14, 7}; // leave parts of what they make as they were
@@ -85,12 +85,7 @@ protected:
             o.ignore.insert(o.ignore.end(), {{0x57c634, 1}, {0x57c654, 4}, {0x57c678, 4}, {0x57c620, 20}, {0x57c648, 12}, {0x57c690, 4}, {0x580a40, 8}, {0x580a5c, 4}});
             o.unset = {kPicture, kSetPicture, kAddSprite};
             o.ignore.emplace_back(0x57c6fc, 4);                     // a number that the original only keeps to sort the menu of a restaurant
-            // Native code reads pictures in other portions, so it takes the locks of the archives and of their files another number of times.
-            // That every lock was also left is in the record: record_locks().
-            auto& archives = guest::ref<sim::Archives>(guest::ref<guest::addr>(0x57c5d8));
-            o.ignore.emplace_back(guest::ref<guest::addr>(0x586c20), 0x480); // the C library's table of open files, with a lock for each
-            o.ignore.emplace_back(guest::to_guest(archives.lock.section), uint32_t(sizeof archives.lock.section));
-            for (int32_t i = 0; i < archives.count; ++i) if (archives.archives[i].is_file) o.ignore.emplace_back(lock_of_file(archives.archives[i].file), uint32_t(sizeof archives.lock.section));
+            ArchiveLocks::ignore(o);                                // that every one was also left is in the record
             const sim::Locked timers(sim::game().timers().lock); // a copy has no timer thread that could leave it
             const Comparison c = part->compare(run, o);
             std::cout << what << ": " << c.unset_fields << " fields ignored\n";
@@ -161,19 +156,6 @@ private:
             h.add_bytes(value.data(), value.size());
             record(h.value());
         }
-    }
-    // A lock gives out numbers and serves them in order: when both counters are equal, nobody holds it.
-    static void record_locks() {
-        const auto is_free = [](const uint32_t* section) { return section[4] == section[5]; };
-        auto& archives = guest::ref<sim::Archives>(guest::ref<guest::addr>(0x57c5d8));
-        record(is_free(archives.lock.section));
-        for (int32_t i = 0; i < archives.count; ++i) if (archives.archives[i].is_file) record(is_free(guest::ptr<uint32_t>(lock_of_file(archives.archives[i].file))));
-    }
-    // The C library has 20 files of its own, with locks in a table.
-    static guest::addr lock_of_file(guest::addr file) {
-        constexpr guest::addr kFiles = 0x576788, kLocks = 0x576e70;
-        constexpr uint32_t kFileBytes = 0x20, kFirstLock = 0x1c;
-        return guest::ref<guest::addr>(kLocks + 4 * (kFirstLock + (file - kFiles) / kFileBytes));
     }
     static inline uint32_t next_text_;
 };
