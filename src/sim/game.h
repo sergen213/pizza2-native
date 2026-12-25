@@ -91,7 +91,6 @@ struct Game : Object {
     int32_t& placed_type() { return field<int32_t>(0x344); }                    // of furniture, -1: none
     int32_t& placed_column() { return field<int32_t>(0x348); }                  // where a piece of furniture would be put, -1: nowhere
     int32_t& placed_row() { return field<int32_t>(0x34c); }
-    int32_t& placed_direction() { return field<int32_t>(0x350); }
     int32_t& placed_variant() { return field<int32_t>(0x354); }
     int32_t& can_be_placed() { return field<int32_t>(0x358); }
     int32_t& people_left() { return field<int32_t>(0x368); }                    // somebody has to be removed from the lists

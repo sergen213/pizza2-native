@@ -83,7 +83,7 @@ void send_courier_with(Restaurant& r, Job load, const SpecialPrice& special, int
 void on_rival_annoyances_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     enum { kLabourOfficial = 8001, kHygieneOfficial, kTradeOfficial = 8024, kPolice, kPunk = 8038, kPaintingPunk, kStinkBomb = 8060, kRats, kWoodworms = 8090, kCockroaches };
     if (note == gui::Note::Answer) {
-        if ((id == kOtherRestaurant || id == kHourHasPassed || id == kPeopleHaveMoved) && shown_rival()) object_window_ports().show_annoyances(w);
+        if ((id == kOtherRival || id == kHourHasPassed || id == kPeopleHaveMoved) && shown_rival()) object_window_ports().show_annoyances(w);
         return;
     }
     if (note != gui::Note::Button) return;
@@ -183,7 +183,7 @@ void on_rival_attacks_event(gui::Window& w, int32_t id, gui::Note note, uint32_t
         return;
     }
     if (note == gui::Note::Answer) {
-        if (id == kOtherRestaurant) show_rival_attacks(w);
+        if (id == kOtherRival) show_rival_attacks(w);
         else if (id == kPeopleHaveMoved && shown_rival()) show_attack_state(w);
         return;
     }
@@ -263,7 +263,7 @@ void show_rival_furnishing(gui::Window& w) {
 }
 void on_rival_furnishing_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     if (note == gui::Note::Button && id == kHelp) help("ff_einrichtung.txt", 339);
-    else if (note == gui::Note::Answer && id == kOtherRestaurant) show_rival_furnishing(w);
+    else if (note == gui::Note::Answer && id == kOtherRival) show_rival_furnishing(w);
 }
 void show_rival_information(gui::Window& w, bool of_building) {
     enum { kFaces = 1135, kRestaurant = 1155, kName = 1160, kSlogan = 1173, kPraises, kLostGuests = 1184, kMorePraises = 1194, kLogo = 8017, kLogoOfBuilding = 8019 };
@@ -311,7 +311,7 @@ void on_rival_information_event(gui::Window& w, int32_t id, gui::Note note, uint
     if (note == gui::Note::Button) {
         if (id == kHelp) help("ff_info.txt", 340);
     } else if (note == gui::Note::Answer) {
-        if (id == kOtherRestaurant) show_rival_information(w, false);
+        if (id == kOtherRival) show_rival_information(w, false);
         else if (id == kPeopleHaveMoved && shown_rival()) object_window_ports().show_lost_guests(w, kLostGuests, object_windows().rival->number(), shown_rival());
     }
 }
@@ -336,7 +336,7 @@ void show_rival_manager(gui::Window& w) {
 }
 void on_rival_manager_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     if (note == gui::Note::Button && id == kHelp) help("ff_manager.txt", 341);
-    else if (note == gui::Note::Answer && (id == kOtherRestaurant || id == kDayHasPassed || id == kHourHasPassed)) show_rival_manager(w);
+    else if (note == gui::Note::Answer && (id == kOtherRival || id == kDayHasPassed || id == kHourHasPassed)) show_rival_manager(w);
 }
 
 // ---- staff ---------------------------------------------------------------------------------------------------------------------------
@@ -399,7 +399,7 @@ void on_rival_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) 
     } else if (note == gui::Note::Answer) {
         switch (id) {
         case kStaffHasChanged: if (shown_rival()) show_rival_staff(w); break;
-        case kOtherRestaurant: show_rival_staff(w); break;
+        case kOtherRival: show_rival_staff(w); break;
         case kEntice: {
             Employee& e = *shown_shift()->employee;
             const int32_t price = e.price_to_entice();
@@ -498,7 +498,7 @@ void on_rival_menu_event(gui::Window& w, int32_t id, gui::Note note, uint32_t va
         break;
     case gui::Note::Slider: if (id == kMenuScrollBar) first = int32_t(value) / kPixels; break;
     case gui::Note::SliderChanged: if (id == kMenuScrollBar) show_menu_from(w, int32_t(value) / kPixels); break;
-    case gui::Note::Answer: if (id == kOtherRestaurant) show_rival_menu(w); break;
+    case gui::Note::Answer: if (id == kOtherRival) show_rival_menu(w); break;
     default: break;
     }
 }
@@ -634,7 +634,7 @@ void show_shown_rival(gui::Window& w) {
     if (r.count_staff(uint32_t(Profession::Manager)) == 0 && g.page_number(g.view()) == kManagerPage) w.notify(kSubjectIsGone, gui::Note::Answer);
     else object_window_ports().mark_rival_tab(g.tabs().get());
     show_stars(w);
-    g.page()->notify(kOtherRestaurant, gui::Note::Answer, uint32_t(r.number()));
+    g.page()->notify(kOtherRival, gui::Note::Answer, uint32_t(r.number()));
 }
 void leave_for(Game& g, int32_t view) {
     g.person_was_chosen() = 0;
@@ -649,7 +649,7 @@ void choose_rival(Game& g, gui::Window& w) {
         add_line(*lines, r.name(), address_of(&r), g.company_or_none(r.company())->colour());
     }
     delete_list(all);
-    choose_from_list(g, kOtherRestaurant, texts()[353], texts()[276], lines, 0, &w);
+    choose_from_list(g, kOtherRival, texts()[353], texts()[276], lines, 0, &w);
 }
 void on_rival_screen_answer(gui::Window& w, int32_t id, uint32_t value) {
     Game& g = game();
@@ -687,7 +687,7 @@ void on_rival_screen_answer(gui::Window& w, int32_t id, uint32_t value) {
         change_view(g, kRecipeView, 0);
         g.shown_recipe() = from_address<Recipe>(value);
         break;
-    case kOtherRestaurant: {
+    case kOtherRival: {
         auto* const chosen = from_address<Restaurant>(uint32_t(g.dialog_value()));
         if (!g.company_or_none(chosen->company())) return;
         object_windows().rival_restaurant = chosen;

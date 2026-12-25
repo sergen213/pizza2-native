@@ -45,10 +45,9 @@ enum ObjectAnswer : int32_t {
     kExpansionBegins = answer(128),
     kVisitHeadquarters = answer(130),
     kRivalTabsHaveChanged = answer(137),
-    kStarsHaveChanged = answer(140),
     // to a page: something may look different now
     kStaffHasChanged = answer(13), kStockHasChanged = answer(82),
-    kOtherRestaurant = answer(94),              // chosen in the list, or with the arrows
+    kOtherRival = answer(94),              // chosen in the list, or with the arrows
     kDayHasPassed = answer(100), kHourHasPassed = answer(101), kPeopleHaveMoved = answer(103),
     kCustomersHaveChanged = answer(132), kConditionHasChanged = answer(133), kCriminalsHaveChanged = answer(138), kJailHasChanged = answer(139),
     kWarehouseIsGone = answer(141), kMayorHasChanged = answer(142), kStockWasDelivered = answer(148),

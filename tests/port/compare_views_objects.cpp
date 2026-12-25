@@ -230,7 +230,7 @@ protected:
 constexpr const char* kMain = "third-quarter.piz";
 
 // ---- competitors ----------------------------------------------------------------------------------------------------------------------------------
-TEST_F(ObjectViews, RivalAnnoyances) { start(kMain); rival_page(Window::RivalAnnoyances, 0x4b63f0, {}, answers({sim::kOtherRestaurant, sim::kHourHasPassed, sim::kPeopleHaveMoved}), true);
+TEST_F(ObjectViews, RivalAnnoyances) { start(kMain); rival_page(Window::RivalAnnoyances, 0x4b63f0, {}, answers({sim::kOtherRival, sim::kHourHasPassed, sim::kPeopleHaveMoved}), true);
     for (const int32_t consent : {-1, 100}) same(std::format("officials, consent {}", consent), [=] {
         set_state(Rich | Headquarters);
         for (int32_t& c : g().played_city().official_consent()[own().number()]) c = consent;
@@ -239,7 +239,7 @@ TEST_F(ObjectViews, RivalAnnoyances) { start(kMain); rival_page(Window::RivalAnn
 }
 TEST_F(ObjectViews, RivalAttacks) {
     start(kMain);
-    auto more = answers({sim::kOtherRestaurant, sim::kPeopleHaveMoved});
+    auto more = answers({sim::kOtherRival, sim::kPeopleHaveMoved});
     more.push_back({8110, gui::Note::Slider, 3000});
     more.push_back({8139, gui::Note::Button, 1});
     more.push_back({sim::kPeopleHaveMoved, gui::Note::Answer, 1});
@@ -248,7 +248,7 @@ TEST_F(ObjectViews, RivalAttacks) {
 }
 TEST_F(ObjectViews, RivalStaff) {
     start(kMain);
-    rival_page(Window::RivalStaff, 0x4b8da0, {}, answers({sim::kStaffHasChanged, sim::kBribeSkill, sim::kBribeSpeed, sim::kBribeMotivation, sim::kEntice, sim::kBribeSkill, sim::kHourHasPassed, sim::kPeopleHaveMoved, sim::kOtherRestaurant}));
+    rival_page(Window::RivalStaff, 0x4b8da0, {}, answers({sim::kStaffHasChanged, sim::kBribeSkill, sim::kBribeSpeed, sim::kBribeMotivation, sim::kEntice, sim::kBribeSkill, sim::kHourHasPassed, sim::kPeopleHaveMoved, sim::kOtherRival}));
     same("beating, and nobody at work", [] {
         set_state(Rich | Criminals);
         show_rival_restaurant();
@@ -265,7 +265,7 @@ TEST_F(ObjectViews, RivalStaff) {
 TEST_F(ObjectViews, RivalPages) {
     start(kMain);
     struct { Window kind; addr fill; } constexpr kPages[] = {{Window::RivalFurnishing, 0x4b81e0}, {Window::RivalInformation, 0x4b83f0}, {Window::RivalManager, 0x4b8870}, {Window::RivalMenu, 0x4b9a40}, {Window::RivalContest, 0x4b9c90}};
-    for (const auto& p : kPages) every_note(p.kind, p.fill, {}, show_rival_restaurant, answers({sim::kOtherRestaurant, sim::kPeopleHaveMoved}));
+    for (const auto& p : kPages) every_note(p.kind, p.fill, {}, show_rival_restaurant, answers({sim::kOtherRival, sim::kPeopleHaveMoved}));
     same("all of them for every restaurant", [&] {
         for (int n = 0; sim::Company* const c = rival(n); ++n) for (int32_t i = 0; i < c->restaurants().count; ++i) {
             g().shown_restaurant() = restaurant(c, i);
@@ -362,7 +362,7 @@ TEST_F(ObjectViews, RivalScreen) {
             g().dialog_value() = int32_t(to_guest(restaurant(c, i)));
             g().page_number(4) = i % 2 ? 8 : 1;
             g().shown_person() = i % 3 ? nullptr : g().person(0);
-            send(Window::RivalScreen, open, {sim::kOtherRestaurant, gui::Note::Answer, 1});
+            send(Window::RivalScreen, open, {sim::kOtherRival, gui::Note::Answer, 1});
             send(Window::RivalScreen, open, {sim::kStaffHasChanged, gui::Note::Answer, 1});
             for (const int32_t id : {1014, 1013, 1013}) send(Window::RivalScreen, open, {id, gui::Note::Button, 1});
         }
@@ -405,7 +405,7 @@ TEST_F(ObjectViews, RivalScreen) {
         g().shown_restaurant()->staff().clear();
         for (const int32_t page : {1, 2, 3, 4, 5, 6, 7, 8}) {
             g().page_number(4) = page;
-            for (const int32_t id : {sim::kOtherRestaurant, sim::kStaffHasChanged}) {
+            for (const int32_t id : {sim::kOtherRival, sim::kStaffHasChanged}) {
                 g().dialog_value() = int32_t(to_guest(g().shown_restaurant().get()));
                 send(Window::RivalScreen, open, {id, gui::Note::Answer, 1});
             }
