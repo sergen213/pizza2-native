@@ -307,8 +307,4 @@ void show_extension(gui::Window& w) {
     std::snprintf(text, sizeof text, "%d $", price);
     w.set_text(kPrice, text);
 }
-void fill_extension_page(gui::Window& w) {
-    show_extension(w);
-    for (int32_t group = 0; group < kGuestGroups; ++group) show_mood(w, 1250, group, game().shown_restaurant()->room_rating(group), texts()[1666]);
-}
 } // namespace pc2::sim

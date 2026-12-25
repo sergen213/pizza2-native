@@ -94,7 +94,8 @@ def check_layout(g, base, check, shots):
 def ingredients(g):
     """What the open recipe stores: [(x, y)] on the original screen."""
     recipe = g.u32(0x57CDA0)
-    items = [g.call(0x4017F0, recipe + 0x48, i, 0) for i in range(g.i32(recipe + 0x5C))]
+    items, count = g.u32(recipe + 0x48 + 4), g.i32(recipe + 0x48 + 0xC)
+    items = g.peek(items, count) if count else []
     return [(g.i32(p + 8), g.i32(p + 12)) for p in items]
 
 
@@ -356,7 +357,7 @@ def run(options, width, part, base):
     if shots: os.makedirs(shots, exist_ok=True)
     log = os.path.join(shots, f"{part}.log") if shots else None
     kind, _, index = part.partition("#")
-    g = Game(options.driver, options.game, width, log=log)
+    g = Game(options.driver, options.game, width, log=log, without_program=options.without_program)
     try:
         g.menu()
         if kind == "campaign": g.campaign()
@@ -388,6 +389,7 @@ def main():
     p.add_argument("--widths", default="960,1066,1400,2234")
     p.add_argument("--only", default="layout,pizza,cities,rooms,windows,campaign")
     p.add_argument("--shots", default="")
+    p.add_argument("--without-program", action="store_true", help="play without fastfood2.exe; the reference still has it")
     p.add_argument("--minutes", type=float, default=10)
     p.add_argument("--cities", type=int, default=1)
     p.add_argument("--jobs", type=int, default=min(12, os.cpu_count() or 1))

@@ -6,3 +6,7 @@ gtest_discover_tests(test_save_format)
 add_executable(test_live_game test_live_game.cpp)
 target_link_libraries(test_live_game PRIVATE pc2_app GTest::gtest)
 gtest_discover_tests(test_live_game PROPERTIES TIMEOUT 120 LABELS "live" RUN_SERIAL TRUE)
+
+add_executable(test_without_program test_without_program.cpp)
+target_link_libraries(test_without_program PRIVATE pc2_app GTest::gtest)
+gtest_discover_tests(test_without_program PROPERTIES TIMEOUT 400 LABELS "live" RUN_SERIAL TRUE)

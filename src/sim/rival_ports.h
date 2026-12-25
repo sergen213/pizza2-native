@@ -23,8 +23,9 @@ class RivalPorts {
 public:
     virtual const GameSettings& settings() = 0;
     virtual int32_t start_cash_percent(int32_t company) = 0;            // of the company's profile
-    virtual uint32_t now_ms() = 0;                                      // real time, and so are these two
-    virtual void sleep(uint32_t ms) = 0;
+    virtual uint32_t game_ms() = 0;                                     // runs with the speed of the game, and so does this
+    virtual void wait_game_ms(uint32_t ms) = 0;
+    virtual void sleep(uint32_t ms) = 0;                                // real time
     virtual bool program_ends() = 0;
     virtual void lock_game() = 0;
     virtual void unlock_game() = 0;

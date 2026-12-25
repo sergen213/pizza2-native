@@ -93,13 +93,14 @@ struct Ports final : BranchPorts {
     void sort_ingredients(int32_t* by_name, int32_t* unsorted) override { call(0x4a8030, {at(by_name), at(unsorted)}); }
 
     std::vector<std::string> files(SavedKind kind) override {
-        constexpr uint32_t kFound = kScratchBytes / 2, kName = 0x14;    // the answer of _findfirst()
+        constexpr addr kFindFirst = 0x55c070, kFindNext = 0x55c06c, kFindClose = 0x55c0b0; // imports
+        constexpr uint32_t kFound = kScratchBytes / 2, kName = 0x2c;    // WIN32_FIND_DATA
         const addr found = at(&scratch<uint8_t>(kFound));
         std::vector<std::string> all;
-        const uint32_t search = call(0x54f3d0, {path(kind, named(kind, "*")), found});
+        const uint32_t search = call(ref<addr>(kFindFirst), {path(kind, named(kind, "*")), found});
         if (search == uint32_t(-1)) return all;
-        do all.emplace_back(ptr<char>(found + kName)); while (call(0x54f49d, {search, found}) != uint32_t(-1));
-        call(0x54f565, {search});
+        do all.emplace_back(ptr<char>(found + kName)); while (call(ref<addr>(kFindNext), {search, found}));
+        call(ref<addr>(kFindClose), {search});
         return all;
     }
     bool exists(SavedKind kind, const char* name) override {
