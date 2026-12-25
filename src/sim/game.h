@@ -55,9 +55,9 @@ struct Game : Object {
     Lock& drawing_lock() { return *field<Ptr<Lock>>(0x244); }
     Lock& map_lock() { return *field<Ptr<Lock>>(0x248); }
     // Who is changing the game at the moment; who wants to begin is at 0x2d10. See lock().
-    int32_t& windows_act() { return field<int32_t>(0x24c); }
-    int32_t& rivals_act() { return field<int32_t>(0x250); }                     // a computer player
-    int32_t& figures_act() { return field<int32_t>(0x254); }
+    Shared<int32_t>& windows_act() { return field<Shared<int32_t>>(0x24c); }
+    Shared<int32_t>& rivals_act() { return field<Shared<int32_t>>(0x250); }                     // a computer player
+    Shared<int32_t>& figures_act() { return field<Shared<int32_t>>(0x254); }
     int32_t& loading() { return field<int32_t>(0x258); }                        // the views must not be touched
     // The windows, see game_windows.h
     Ptr<gui::Window>& main_window() { return field<Ptr<gui::Window>>(0x25c); }
@@ -127,9 +127,9 @@ struct Game : Object {
     int32_t& load_destroyed_it() { return field<int32_t>(0x2e24); }             // a damaged file, noticed after the old game was gone
 
     int32_t& paused() { return field<int32_t>(0x1508); }
-    int32_t& rivals_wait() { return field<int32_t>(0x2d10); }
-    int32_t& windows_wait() { return field<int32_t>(0x2d14); }
-    int32_t& figures_wait() { return field<int32_t>(0x2d18); }
+    Shared<int32_t>& rivals_wait() { return field<Shared<int32_t>>(0x2d10); }
+    Shared<int32_t>& windows_wait() { return field<Shared<int32_t>>(0x2d14); }
+    Shared<int32_t>& figures_wait() { return field<Shared<int32_t>>(0x2d18); }
 
     Company* company_or_none(int32_t number) { return number < 0 || number >= kCompanies ? nullptr : company(number).get(); }
     int32_t three_hours() { return clock().hour / 3; }                          // 0..7

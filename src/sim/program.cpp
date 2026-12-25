@@ -100,7 +100,7 @@ void run_window() {
     s.window_thread = host().thread_id();
     s.window = g_ports->open_window();
     if (!s.window) {
-        s.window_ends = s.window_is_ready = 1;
+        shared(s.window_ends) = shared(s.window_is_ready) = 1;
         return;
     }
     s.sound = allocate<Sound>(kSoundBytes);
@@ -111,9 +111,9 @@ void run_window() {
     s.display->create_for_screen(s.window);
     create_menu();
     s.portraits = g_ports->create_portraits(*s.display, *s.files);
-    s.window_is_ready = 1;
+    shared(s.window_is_ready) = 1;
     seed_random();
-    while (!s.window_ends && g_ports->handle_message()) {}
+    while (!shared(s.window_ends) && g_ports->handle_message()) {}
     g_ports->close_window();
 }
 void run_program() {
@@ -127,7 +127,7 @@ void run_program() {
     ProgramState& s = program();
     s.window_ends = 0;
     g_ports->start_window_thread();
-    while (!s.window_is_ready) g_ports->wait_for_window();
+    while (!shared(s.window_is_ready)) g_ports->wait_for_window();
 
     constexpr const char* kOpenings[] = {"intro_bombe_s.bik", "intro_feuer_s.bik", "intro_haw_s.bik", "intro_money_s.bik", "intro_nix_s.bik", "intro_pistole_s.bik", "intro_pizza_s.bik"};
     if (g_ports->plays_opening()) g_ports->play_film("s2000_s.bik");
@@ -149,7 +149,7 @@ void run_program() {
     std::snprintf(file, sizeof file, "Names_%s.txt", g_ports->language());
     s.names = g_ports->load_names(*s.files, file);
     run_main_menu();
-    s.window_ends = 1;
+    shared(s.window_ends) = 1;
     write_options();
     g_ports->destroy(reinterpret_cast<Object*>(s.files.get()));    // the pointers stay: other threads still run
     g_ports->destroy(reinterpret_cast<Object*>(s.map_files.get()));

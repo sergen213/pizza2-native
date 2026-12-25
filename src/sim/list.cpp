@@ -45,10 +45,10 @@ void List::make_room() {
         std::copy_n(items.get(), capacity, more_items);
         int32_t* const more_ids = allocate<int32_t>(uint32_t(capacity + kGrowth));
         std::copy_n(ids.get(), capacity, more_ids);
-        host().release(items.get());
-        items = more_items;
-        host().release(ids.get());
-        ids = more_ids;
+        host().release_later(items.get());
+        host().release_later(ids.get());
+        shared(ids.value) = address_of(more_ids);
+        shared(items.value) = address_of(more_items);
     }
     capacity += kGrowth;
 }
@@ -58,7 +58,8 @@ int32_t List::add(uint32_t item) {
         make_room();
         items[count] = item;
         ids[count] = next_id;
-        ++next_id; ++count; ++live;
+        ++next_id; ++live;
+        shared(count) = count + 1;
     }
     return next_id - 1;
 }
@@ -67,7 +68,8 @@ int32_t List::add(uint32_t item, int32_t id) {
     make_room();
     items[count] = item;
     ids[count] = id;
-    ++count; ++live;
+    ++live;
+    shared(count) = count + 1;
     if (id >= next_id) next_id = id + 1;
     return id;
 }
@@ -101,13 +103,15 @@ bool List::remove_item(uint32_t item) {
 
 uint32_t List::find(int32_t position_or_id, int32_t* other) const {
     if (position_or_id < kFirstId) {
-        if (position_or_id < 0 || position_or_id >= count) return 0;
+        if (position_or_id < 0 || position_or_id >= shared(count)) return 0;    // the number before the table, which may just grow
         if (other) *other = ids[position_or_id];
-        return items[position_or_id];
+        return from_address<const uint32_t>(shared(items.value))[position_or_id];
     }
-    if (!count) return 0;
-    const auto found = [&](int32_t position) { if (other) *other = position; return items[position]; };
-    int32_t low = 0, high = count - 1;
+    const int32_t entries = shared(count);
+    if (!entries) return 0;
+    const auto* const ids = from_address<const int32_t>(shared(this->ids.value));
+    const auto found = [&](int32_t position) { if (other) *other = position; return from_address<const uint32_t>(shared(items.value))[position]; };
+    int32_t low = 0, high = entries - 1;
     while (low < high - 1) {
         const int32_t middle = (low + high) >> 1;
         if (ids[middle] == position_or_id) return found(middle);

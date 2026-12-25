@@ -103,10 +103,11 @@ void Window::destroy() {
     hotkeys.destroy();
     groups.destroy();
 }
+// Other threads send windows of the game news, and can hold the address of one that is closed at the same moment.
 void delete_window(Window* w) {
     if (!w) return;
     w->destroy();
-    host().release(w);
+    host().release_later(w);
 }
 
 // ---- the background of boxes -------------------------------------------------------------------------------------

@@ -268,7 +268,11 @@ bool tell(Game& g, GameNote note, uint32_t value) {
 }
 } // namespace
 
+static bool g_ignores_events = false;                               // only the thread of the main loop uses it
+void ignore_game_events(bool ignored) { g_ignores_events = ignored; }
+
 void game_event(gui::Window* window, int32_t, Note note, uint32_t value) {
+    if (g_ignores_events && note != Note::Shutdown) return;
     Game* const g = running_game();
     switch (note) {
     case Note::Key: return key_pressed(window, int32_t(value));

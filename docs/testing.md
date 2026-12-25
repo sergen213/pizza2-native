@@ -21,6 +21,37 @@ scripts/headless.sh shot out.png        # inside a session: picture of the whole
 Checked with Vulkan and OpenGL clients over Wayland and Xwayland on KWin 6.8.4, NVIDIA 580.196.11.
 `SDL_RestoreWindow` does not bring a minimised window back under Wayland, there or on a real desktop.
 
+## Sanitizers
+
+Without `fastfood2.exe` everything is C++, so AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer see the whole game.
+
+```
+export PC2_GAME_DIR=.../extracted PC2_SAVE_DIR=.../saves
+cmake --preset linux-asan && cmake --build --preset linux-asan
+ctest --preset linux-asan                                       # everything but the renderer
+ctest --preset linux-asan-game                                  # only the game: WithoutProgram and widescreen.sanitized
+cmake --preset linux-tsan && cmake --build --preset linux-tsan --target widescreen_driver test_without_program
+ctest --preset linux-tsan-game
+```
+
+`widescreen.sanitized` is `tests/widescreen/sanitize.py`: the main menu, every page and button of every saved game, saving, loading, the results, and
+random clicks at eight times the speed, also in the wide view. By hand it plays longer and with other clicks:
+
+```
+tests/widescreen/sanitize.py --driver build/linux-asan/tests/widescreen/widescreen_driver --out DIR --only days,wide --minutes 10 --seeds 3 [--first-seed N]
+```
+
+It goes on after a report, and in the end names every kind of report once, with its number and a log. Without `PC2_GAME_DIR` and `PC2_SAVE_DIR` it is skipped.
+
+- The game's objects are not in `malloc`'s heap but in the one of `src/runtime/memory.cpp`. Under AddressSanitizer that heap is checked, too (`heap_check.h`):
+  the space around blocks and freed blocks are closed, freed memory waits for 128 MB of others before it is used again, and a report (`use-after-poison`) says
+  where the block was allocated and freed. Arguments that a caller did not pass are closed as well. A table or window that another thread may
+  just be using is given back ten seconds later (`Host::release_later`).
+- ThreadSanitizer knows the critical sections of the game as locks, so it also finds two that are taken in different order. The original shares many
+  numbers between its threads without a lock. Races that can only show an old number, or half a picture, stay; `tests/widescreen/tsan.supp` names every
+  one with its reason. Those that could crash or lose something are repaired, with a comment where they were.
+- The runtime's tests with 32-bit code do not work under ThreadSanitizer.
+
 ## Renderer tests
 
 `ctest --test-dir <build> -R '^renderer\.'` runs every case through `headless.sh`:

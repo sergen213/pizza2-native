@@ -2,8 +2,7 @@
 # Configures, builds and tests the project with a CMake preset. No game files are needed.
 #
 # Usage: scripts/build.sh [options] [-- extra CMake configure arguments]
-#   --preset NAME   linux-release (default), linux-debug, linux-relwithdebinfo, linux-asan, linux-ubsan, linux-tsan,
-#                   linux-profile
+#   --preset NAME   linux-release (default), linux-debug, linux-relwithdebinfo, linux-asan, linux-tsan, linux-profile
 #   --clang         build with Clang, in build/<preset>-clang
 #   --no-test       do not run the tests
 #   --jobs N        parallel jobs

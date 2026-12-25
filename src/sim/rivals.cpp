@@ -170,7 +170,7 @@ void Rivals::give_from_reserve(Company& c) {
     if (reserve < 1) return;
     if (c.money() < 0) {
         const double amount = std::min(double(reserve), kReserveStep);
-        c.money() += amount;
+        change_shared(c.money(), [&](double m) { return m + amount; });
         reserve -= truncate(amount);
     } else reserve = std::max(reserve - kReserveLoss, 0);
 }

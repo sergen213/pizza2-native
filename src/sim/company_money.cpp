@@ -71,7 +71,7 @@ bool Company::pay(Expense what, float amount, bool only_with_cover, int32_t quar
     if (quarter == kAll) quarter = game().quarter();
     if (only_with_cover && money() - amount < 0) return false;
     if (Account* const s = account(quarter)) {
-        money() -= amount;
+        change_shared(money(), [&](double m) { return m - amount; });
         s->expenses()[size_t(what)] += amount;
     }
     if (!game().loading() && game().own_player_company() == number()) show_money(amount + money(), -int64_t(amount));
@@ -83,8 +83,7 @@ void Company::earn(Income what, float amount, int32_t quarter, bool silent) {
         if (number() == game().own_player_company() && !silent) game().missions().count_income(int32_t(int64_t(amount)));
     }
     if (Account* const s = account(quarter)) {
-        money() += amount;
-        if (money() > kMostMoney) money() = kMostMoney;
+        change_shared(money(), [&](double m) { return std::min(m + amount, double(kMostMoney)); });
         s->income()[size_t(what)] += amount;
         if (money() >= 0) forget_overdraft();
     }

@@ -26,12 +26,13 @@ int32_t NumberList::add(uint32_t item) {
         auto* const more = static_cast<uint32_t*>(host().allocate(uint32_t(room + kMoreRoom) * 4));
         if (items) {
             std::copy_n(items.get(), room, more);
-            host().release(items.get());
+            host().release_later(items.get());
         }
-        items = more;
+        shared(items.value) = address_of(more);
         room += kMoreRoom;
     }
-    items[count++] = item;
+    items[count] = item;
+    shared(count) = count + 1;
     ++entries;
     return count - 1;
 }

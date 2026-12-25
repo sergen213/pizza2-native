@@ -5,6 +5,9 @@
 #include <span>
 #include "sim/animation.h"
 #include "sim/game_ports.h"
+#include "sim/gui_menu.h"
+#include "sim/gui_picture.h"
+#include "sim/gui_window.h"
 #include "sim/map_ports.h"
 #include "sim/rivals.h"
 #include "sim/sprite_library.h"
@@ -159,8 +162,6 @@ TEST_F(CompanyCompare, Lock) {
     });
 }
 
-// They leave parts of an element as they were, and native windows are made without them.
-const std::vector<InnerFunction> kPictureMakers{{0x531850, 0x10, 6}, {0x531910, 8, 7}, {0x5317b0, 0x14, 7}};
 TEST_P(GameTest, HousesThatAreGivenUp) {
     on(GetParam(), [](FunctionTest& test) {
         sim::Game& game = sim::game();
@@ -168,7 +169,8 @@ TEST_P(GameTest, HousesThatAreGivenUp) {
             for (Restaurant* r : all<Restaurant>(c->restaurants())) for (const int32_t change : {0, 7}) for (const int32_t view : {1, 4}) for (const int32_t shown : {0, 1}) {
                 SCOPED_TRACE(std::format("company {}, restaurant {}, change {}, view {}, shown {}", c->number(), r->number(), change, view, shown));
                 const std::vector<Step> steps{does(0x486f30, &game, {at(r)})};
-                const int32_t page = shown ? 0x15 : change ? 0x1a : 3;
+                // Over a town no page about restaurants is open: the next one would open, which compare_views.cpp, RestaurantGivenUp, compares.
+                const int32_t page = view == 1 ? 0 : shown ? 0x15 : change ? 0x1a : 3;
                 const auto prepare = [=] {
                     sim::Game& g = sim::game();
                     r->pending_change() = change;
@@ -176,11 +178,7 @@ TEST_P(GameTest, HousesThatAreGivenUp) {
                     g.shown_restaurant() = shown ? r : nullptr;
                     g.page_state() = page;
                 };
-                CompareOptions options;
-                options.unset = kPictureMakers;         // the page that opens has fields that nobody sets
-                test.most_unset = 1000;                 // about 970 of them, in the pictures of one page; compare_views.cpp opens it as well
-                test.compare(steps, prepare, options);
-                test.most_unset = 40;
+                test.compare(steps, prepare);
             }
             for (Restaurant* r : all<Restaurant>(c->restaurants())) test.compare({does(0x486f20, nullptr, {at(r)})});
             for (sim::Warehouse* w : all<sim::Warehouse>(c->warehouses())) for (const int32_t shown : {0, 1})
@@ -276,11 +274,20 @@ private:
 };
 } // namespace
 
+// The same for the names of the pictures in windows, those of the small map's labels: what the original leaves behind them comes from its stack.
+static void clear_behind_picture_names() {
+    const auto& menu = guest::ref<sim::gui::MenuSystem>(guest::ref<guest::addr>(0x57c5e0));
+    for (int32_t i = 0; i < menu.count; ++i) for (int32_t k = 0; k < menu.windows[i]->count; ++k) {
+        sim::gui::Element& e = *menu.windows[i]->in_order[k].element;
+        if (e.kind != sim::gui::Kind::Picture) continue;
+        auto& p = static_cast<sim::gui::PictureElement&>(e);
+        if (p.shows == sim::gui::PictureElement::Shows::Sprite) std::ranges::fill(std::ranges::find(p.picture.name, 0), std::end(p.picture.name), char(0));
+    }
+}
 // The whole game, written, deleted, read and written again. The files are compared byte by byte, and all memory.
 TEST_P(GameTest, SavedGame) {
     on(GetParam(), [](FunctionTest& test) {
         const MemoryFile file;
-        test.most_unset = 60;                           // with the parts of pictures in the windows that change
         const Progress progress;
         const auto stage = guest::alloc(4);
         sim::Game& game = sim::game();
@@ -290,9 +297,11 @@ TEST_P(GameTest, SavedGame) {
         test.compare({save, names}, {}, kRatesMenus);
         test.compare({save, names, does(0x487310, &game)}, {}, kRatesMenus);
         // Some objects keep a field that nobody sets when they are loaded. There are few of them.
-        const auto compare_loading = [&](const std::vector<Step>& steps, const std::function<void()>& prepare) {
+        static const guest::addr clear_pictures = guest::make_thunk("clear behind names of pictures", [](guest::Call&) { clear_behind_picture_names(); }, 0);
+        const auto compare_loading = [&](std::vector<Step> steps, const std::function<void()>& prepare) {
+            steps.push_back({clear_pictures, 0, {}, Result::Nothing, "names of pictures"});
             CompareOptions options = kRatesMenus;
-            options.unset = kPictureMakers;
+            options.unset.emplace();
             options.ignore.emplace_back(stage, 4);      // the name of the damaged part: ours are other words at another place
             test.compare(steps, prepare, options);
         };

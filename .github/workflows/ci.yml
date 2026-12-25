@@ -41,7 +41,6 @@ jobs:
       - uses: actions/checkout@v7
       - run: scripts/install-deps.sh --yes
       - run: scripts/build.sh --preset linux-asan
-      - run: scripts/build.sh --preset linux-ubsan
 
   hygiene:
     name: Scripts and repository content

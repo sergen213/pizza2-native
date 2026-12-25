@@ -2,7 +2,9 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include "sim/game.h"
 #include "sim/host.h"
+#include "sim/lock.h"
 #include "sim/map_view.h"
 #include "sim/people_internal.h"
 
@@ -134,6 +136,9 @@ void Person::show_strength() {
 
 // ---- the figure ----------------------------------------------------------------------------------------------------
 bool Person::remove_figure() {
+    if (!figure()) return false;
+    // The original deletes the figure without a lock, while the thread that draws the map may just go through all of them.
+    const Locked lock(game().figures_lock());
     if (!figure()) return false;
     Figure& s = *figure();
     const bool was_on_map = map()->remove_figure(s);

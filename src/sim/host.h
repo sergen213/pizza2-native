@@ -13,6 +13,9 @@ public:
     virtual void* allocate(uint32_t bytes) = 0;         // game memory, not cleared
     virtual void release(void*) = 0;                    // nullptr is allowed
     virtual void destroy(void* object) = 0;             // through its virtual destructor, with its memory; nullptr is allowed
+    // For memory that another thread may just be reading without a lock, as in the original: a table that a larger one has replaced, or a window
+    // that is closed while somebody sends it news. It stays for a time that is much longer than any such use.
+    virtual void release_later(void*) = 0;
     virtual void create_section(void*) = 0;             // 24 bytes; for Lock
     virtual void destroy_section(void*) = 0;
     virtual void enter(void* section) = 0;              // recursive

@@ -265,6 +265,30 @@ void ViewPages::every_page(guest::addr f, int32_t view, Window tabs, std::initia
         method(0x482890);
     }
 }
+// The page about the restaurant closes, and the first one of the town opens. What else happens then is compared in compare_company_game.cpp.
+TEST_F(ViewCompare, RestaurantGivenUp) {
+    start(kSaves[0]);
+    for (const int32_t page : {3, 0x15, 0x1a}) for (const bool shown : {false, true})
+        same(std::format("restaurant given up, page {}, shown {}", page, shown), [=] {
+            sim::Game& g = sim::game();
+            sim::Company& c = *g.company(g.own_player_company());
+            record(uint32_t(c.restaurants().count));
+            auto* const r = c.restaurants().at<sim::Restaurant>(0);
+            g.view() = 1;
+            g.shown_restaurant() = shown ? r : nullptr;
+            g.page_state() = page;
+            method(0x486f30, guest::to_guest(r));
+            gui::Window* const w = g.page().get();
+            record_state(w);
+            record(uint32_t(g.page_number(1)));
+            record(uint32_t(g.last_page_number(1)));
+            if (!w) return;
+            for (int32_t i = 0; i < w->count; ++i) {
+                const gui::Element& e = *w->in_order[i].element;
+                for (const int32_t n : {e.id, int32_t(e.kind), e.x, e.y}) record(uint32_t(n));
+            }
+        });
+}
 TEST_F(ViewPages, Rival) {
     start(kSaves[0]);
     same("pages of a rival", [] {
@@ -759,6 +783,16 @@ TEST_F(ViewPages, MapView) {
             method(0x48d2b0, to_guest(g.played_city().buildings().at<void>(i)), distance, counts);
             for (uint32_t k = 0; k < 8; ++k) record(guest::ref<uint32_t>(counts + 4 * k));
         }
+        // Somebody who just goes into a restaurant has no figure for a moment.
+        for (const int32_t each : {1, 2, 3, 7}) {
+            std::vector<std::pair<sim::Person*, sim::Ptr<sim::Figure>>> hidden;
+            for (int32_t i = 0; i < g.people().count; i += each) hidden.emplace_back(g.person(i), std::exchange(g.person(i)->figure(), nullptr));
+            for (int32_t i = 0; i < g.played_city().buildings().count; i += 23) {
+                method(0x48d2b0, to_guest(g.played_city().buildings().at<void>(i)), 900, counts);
+                for (uint32_t k = 0; k < 8; ++k) record(guest::ref<uint32_t>(counts + 4 * k));
+            }
+            for (auto& [person, figure] : hidden) person->figure() = figure;
+        }
         method(0x48d0c0);
         method(0x48d0c0);
         record(uint32_t(g.steps_timer()));
@@ -827,7 +861,7 @@ protected:
                                 int32_t(g.drag()), g.person_was_chosen(), g.next_view(), g.page_number(4), g.last_page_number(4), w.find(8014)->visible, w.find(8015)->visible}) record(uint32_t(v));
         record(to_guest(g.shown_restaurant().get()));
         const auto& m2 = guest::ref<gui::MenuSystem>(menu);
-        for (const int32_t v : {m2.changed.left, m2.changed.top, m2.changed.right, m2.changed.bottom, m2.event_end}) record(uint32_t(v));
+        for (const int32_t v : {m2.changed.left, m2.changed.top, m2.changed.right, m2.changed.bottom, int32_t(m2.event_end)}) record(uint32_t(v));
         const auto* const canvas = w.canvas(42);
         Hash h;
         const guest::addr sprite = canvas->sprite.value;

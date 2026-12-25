@@ -152,7 +152,16 @@ void Game::save(Writer& out) {
     ports.go_to(out, directory.file);
 }
 
+namespace {
+// Showing the progress delivers messages. The clock ends the step in which it was stopped, and with it perhaps an hour: up to three seconds after
+// the user has opened the page with the saved games. The original then works that hour with companies that are already deleted.
+struct EventsIgnored {
+    EventsIgnored() { ignore_game_events(true); }
+    ~EventsIgnored() { ignore_game_events(false); }
+};
+} // namespace
 bool Game::load(Reader& in, LoadStage& reached) {
+    const EventsIgnored until_the_end;
     GamePorts& ports = game_ports();
     int32_t& clock_is_loaded = field<int32_t>(0x2e24);
     clock_is_loaded = 0;

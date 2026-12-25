@@ -26,7 +26,7 @@ constexpr addr kVtable = 0x55c564, kStartYear = 0x57dfbc, kSaveVersion = 0x57c66
 constexpr addr kThread = 0x4dd2d0, kBeginThread = 0x54f167; // the library starts it by its address
 
 sim::Clock& clock_of(const Call& c) { return ref<sim::Clock>(c.r.ecx + kFields); }
-void nap() { std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+void nap() { call(ref<addr>(0x55c08c), {10}); }                       // Sleep()
 
 struct Ports final : sim::ClockPorts {
     uint32_t game_ms() override { return uint32_t(game::game_time_ns() / 1'000'000); }
