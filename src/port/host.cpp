@@ -90,6 +90,7 @@ void install_host() {
     connect_players();
     connect_views();
     connect_branch_views();
+    connect_town_views();
     connect_menu_views();
     sim::set_game_slot(ptr<sim::Ptr<sim::Game>>(0x57c670));
     install_company_ports();
@@ -111,6 +112,7 @@ void install() {
     install_screen();
     install_views();
     install_branch_views();
+    install_town_views();
     install_start();
     install_menu_views();
     install_sound();
