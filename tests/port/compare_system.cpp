@@ -63,6 +63,31 @@ TEST_F(SystemCompare, Locks) {
         }
     });
 }
+// Too small to be installed: original code keeps these two, and native code calls its own.
+TEST_F(SystemCompare, EnterAndLeaveLocks) {
+    on_guest([&] {
+        const Installed native(install);
+        const addr lock = buffer;
+        enum class Way { Original, Native, Nothing };
+        const auto run = [&](Way way) {
+            std::memset(ptr(lock), 0x5a, sizeof(sim::Lock));
+            thiscall(0x401280, lock, {0});
+            auto& l = ref<sim::Lock>(lock);
+            l.owner = 7;
+            l.depth = 5;
+            Hash h;
+            for (const bool enters : {true, true, false, true, false, false}) {
+                if (way == Way::Original) thiscall(enters ? 0x401320 : 0x401340, lock);
+                else if (way == Way::Native) enters ? l.enter() : l.leave();
+                h.add_bytes(&l, sizeof l);
+            }
+            return h.value();
+        };
+        const Comparison c = compare([&] { return run(Way::Original); }, [&] { return run(Way::Native); });
+        EXPECT_TRUE(c) << c;
+        EXPECT_EQ(compare([&] { return run(Way::Original); }, [&] { return run(Way::Nothing); }).outcome, Comparison::Outcome::Different);
+    });
+}
 TEST_F(SystemCompare, Files) {
     on_guest([&] {
         const Installed native(install);
@@ -157,6 +182,25 @@ TEST_F(SystemCompare, Archives) {
     });
 }
 
+TEST_F(SystemCompare, NewTimers) {
+    replace(0x54f167, [](guest::Call& c) { g_log.insert(g_log.end(), {c.args[0], c.args[1], c.args[2]}); c.r.eax = 1; }, 0);    // instead of a thread
+    on_guest([&] {
+        const Installed native(install);
+        const auto run = [&] {
+            const addr timers = call(kNew, {sizeof(sim::Timers)});
+            std::memset(ptr(timers), 0x5a, sizeof(sim::Timers));
+            Hash h;
+            h.add(thiscall(0x4039d0, timers));
+            for (const uint32_t v : g_log) h.add(v);
+            h.add(uint32_t(g_log.size()));
+            h.add(call(ref<addr>(kWaitForSingleObject), {ref<sim::Timers>(timers).event, 0}));      // nobody has set it
+            return h.value();
+        };
+        const Comparison c = native.compare(run);
+        EXPECT_TRUE(c) << c;
+        EXPECT_FALSE(native.compare_with_nothing(run));
+    });
+}
 TEST_F(SystemCompare, Timers) {
     const addr function = guest::make_thunk("timer", timer_function, 0), clock = guest::make_thunk("now", now, 0), waiting = guest::make_thunk("wait", wait, 8);
     on_guest([&] {

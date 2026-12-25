@@ -131,7 +131,7 @@ private:
 
 enum class RecipeText { NoName, Pizza, Margherita, Salami, Ham };
 
-// What recipes need from parts that are still original code.
+// What recipes need from other parts of the game.
 class RecipePorts {
 public:
     virtual const char* text(RecipeText) = 0;
