@@ -1,3 +1,4 @@
+#include "compare_functions.h"
 #include "coverage.h"
 #include "installed.h"
 #include <csignal>
@@ -81,8 +82,7 @@ protected:
             if (g_coverage && ref<uint8_t>(0x406e90) != kJump) watch_original_code();
             // Other threads may have announced work and wait for a lock. They are not in the copy, where the hourly work would wait for
             // them for ever.
-            constexpr uint32_t kMainWorks = 0x24c, kRivalsWork = 0x250, kPeopleAct = 0x254;
-            for (const uint32_t flag : {kMainWorks, kRivalsWork, kPeopleAct}) ref<int32_t>(ref<addr>(kGameObject) + flag) = 0;
+            GameStandsStill::forget_other_threads();
             ref<addr>(kTimeGetTime) = guest::stdcall_thunk<test_time>("timeGetTime");
             game::stop_game_time(int64_t(g_now) * 1'000'000);
             host().random_state() = seed;
