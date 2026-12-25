@@ -98,6 +98,7 @@ struct Window {
     int32_t lines_of(int32_t id) { return int32_t(tell(id, Kind::Text, Message::GetLines)); }
     int32_t visible_lines_of(int32_t id) { return int32_t(tell(id, Kind::Text, Message::GetHeight)); }
     void set_first_line(int32_t id, int32_t line) { tell(id, Kind::Text, Message::SetFirstLine, line); }
+    PictureRef* picture(int32_t id) { return pointer<PictureRef>(tell(id, Kind::Picture, Message::GetPicture)); } // null: it is an animation
     void press(int32_t id, bool down) { tell(id, Kind::Button, Message::SetState, down); }
     void press_text_button(int32_t id, bool down) { tell(id, Kind::TextButton, Message::SetState, down); }
     void set_button_text(int32_t id, const char* text) { tell(id, Kind::TextButton, Message::SetText, 0, ports().share_text(text)); }
