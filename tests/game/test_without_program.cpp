@@ -2,12 +2,20 @@
 #include "user.h"
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <atomic>
 #include <unistd.h>
 #include <vector>
 #include "game/save_format.h"
 #include "installer/installer.h"
+#include "sim/city.h"
 #include "sim/clock.h"
+#include "sim/game.h"
+#include "sim/game_start.h"
+#include "sim/gui_menu.h"
+#include "sim/lock.h"
 #include "sim/map.h"
+#include "sim/placing.h"
+#include "sim/program.h"
 #include "sim/restaurant.h"
 
 using namespace pc2;
@@ -186,6 +194,52 @@ TEST_F(WithoutProgram, EverySavedGame) {
         ASSERT_NO_FATAL_FAILURE(save());
         ASSERT_FALSE(guest::has_exited()) << guest::missing_function();
     }
+    quit();
+}
+
+// The clock can end an hour when the old game is already deleted and the new one not yet complete.
+TEST_F(WithoutProgram, HoursThatEndDuringLoadingDoNotCount) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    uint32_t hours[2];
+    for (const bool end : {false, true}) {
+        if (end) game->host.on_picture = [] {
+            const sim::ProgramState& p = sim::program();
+            if (p.menu->modal && p.menu->modal == p.loading_window) p.menu->tell_game(sim::gui::Note(sim::GameNote::HourPassed), 0);
+        };
+        ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "one-restaurant.piz"));
+        hours[end] = sim::game().clock().total_hours;
+    }
+    EXPECT_LE(hours[1] - hours[0], 1u);                         // the last one may come when everything is complete
+    ASSERT_FALSE(guest::has_exited()) << guest::missing_function();
+    quit();
+}
+// Where the original crashes, because two threads are at work or the mouse moves while a view is closed.
+TEST_F(WithoutProgram, NothingWhereSomethingIsExpected) {
+    static std::atomic<int> state{0};
+    game->host.on_picture = [] {
+        if (!guest::on_guest_thread() || state.exchange(1)) return;
+        sim::Game& g = sim::game();
+        {
+            const sim::Locked figures(g.figures_lock());
+            const auto map = g.shown_map();
+            const int32_t type = std::exchange(g.placed_type(), 0);
+            g.shown_map() = nullptr;
+            EXPECT_FALSE(sim::can_stand(g, {100, 100, false}, true));
+            g.shown_map() = map;
+            g.placed_type() = type;
+        }
+        int32_t column = -1, row = -1;
+        sim::Map& m = *g.played_city().map();
+        m.right_corner({200'000, 200'000, 200'100, 200'100}, column, row);      // of a view that lies beside the map
+        EXPECT_TRUE(m.cell(column, row));
+        constexpr uint32_t kNoFunction = 0x401001, kClosedWindow = 0x10;
+        sim::program().menu->post(kNoFunction, kClosedWindow, 1, sim::gui::Note::Button, 0);
+        state = 2;
+    };
+    ASSERT_TRUE(game->wait([] { return state == 2; }, 10'000));
+    game->pause(500);
+    ASSERT_FALSE(guest::has_exited()) << guest::missing_function();
     quit();
 }
 

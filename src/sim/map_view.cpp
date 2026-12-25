@@ -37,6 +37,7 @@ void add_map_canvas(Game& g, gui::Window& w) {
     w.put_at(kMapCanvas, 0);
     window_ports().menu().put_to_back(w.number);
     w.set_feels_mouse(kMapCanvas, true);
+    const Locked figures(g.figures_lock());                     // so that nobody draws the map at the same time, as he can in the original
     window_ports().create_map_view(&canvas, g.view_height());
 }
 void set_shown_map(Game& g, Map* map) {
@@ -118,6 +119,7 @@ bool update_light(Game& g, Map& map) {
 // The part that is seen and, for every building that advertises, how far that reaches, in the colour of its company.
 void draw_small_map(Game& g) {
     Map* const map = g.played_city().map().get();
+    const Locked windows(*window_ports().menu().lock);          // the thread that draws the map comes here, too. The original goes without it
     gui::Window* const w = window_ports().menu().find(g.small_map_number());
     if (!w || !map) return;
     gui::Canvas* const canvas = w->canvas(kSmallMap);

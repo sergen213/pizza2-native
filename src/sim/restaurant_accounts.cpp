@@ -59,7 +59,7 @@ void Restaurant::earn(int kind, float amount, int day) {
     if (a) {
         a->income()[kind] = float(double(amount) + a->income()[kind]);
         Company& c = company_of(*this);
-        c.money() = std::min(c.money() + amount, Company::kMostMoney);
+        change_shared(c.money(), [&](double m) { return std::min(m + amount, Company::kMostMoney); });
         if (c.money() >= 0) c.forget_overdraft();
     }
     if (kind < 9) {
@@ -74,7 +74,7 @@ bool Restaurant::spend(int kind, float amount, bool only_if_affordable, int day)
     if (only_if_affordable && company_of(*this).money() - amount < 0) return false;
     if (Account* const a = account(day)) {
         a->expenses()[kind] = float(double(amount) + a->expenses()[kind]);
-        company_of(*this).money() -= amount;
+        change_shared(company_of(*this).money(), [&](double m) { return m - amount; });
     }
     if (game().loading()) return true;
     if (is_users(*this)) ports().show_money(int64_t(company_of(*this).money() + amount), -int64_t(amount));

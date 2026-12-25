@@ -110,7 +110,10 @@ void draw_map(Game& g, Map& map) {
     const Size view = window_ports().map_view();
     const Rect all{0, 0, view.width, view.height};
     window_ports().draw_map(map, all);
-    if (has_new_height && g.view() >= Game::CityView && g.view() <= Game::OfficeView) for (const int32_t id : {kBarBelowMap, kTextBelowMap}) g.main_window()->show(id, window_ports().zoom() == 2);
+    if (has_new_height && g.view() >= Game::CityView && g.view() <= Game::OfficeView) {
+        const Locked windows(*window_ports().menu().lock);  // the original goes without it, and the window can be closed at the same time
+        if (gui::Window* const w = g.main_window().get()) for (const int32_t id : {kBarBelowMap, kTextBelowMap}) w->show(id, window_ports().zoom() == 2);
+    }
     window_ports().menu().changed_part(all);
 }
 } // namespace
@@ -122,7 +125,11 @@ void draw_map_picture(Game& g) {
             List& maps = map_ports().library().maps();
             for (int32_t i = 0; i < maps.live; ++i) maps.at<Map>(i)->move_figures();
         }
-        if (gui::Window* const w = window_ports().map_window().get(); w && g.background()) return draw_background(g, *w);
+        if (gui::Window* const w = window_ports().map_window().get(); w && g.background()) {
+            const Locked windows(*window_ports().menu().lock);
+            if (window_ports().menu().has(w)) draw_background(g, *w);   // in the original a window that was closed just now crashes it
+            return;
+        }
         if (Map* const map = g.shown_map().get()) draw_map(g, *map);
     }
     game_start_ports().wake_up();

@@ -19,9 +19,6 @@
 namespace pc2::sim {
 namespace {
 constexpr uint32_t kNapMs = 10;
-// A flag that another thread changes.
-bool seen(int32_t& flag) { return std::atomic_ref(flag).load() != 0; }
-void set(int32_t& flag, int32_t value) { std::atomic_ref(flag).store(value); }
 } // namespace
 
 void Game::lock(bool also_planning) {
@@ -32,33 +29,33 @@ void Game::lock(bool also_planning) {
         rivals_lock().enter();
     };
     // Waits for somebody's work, unless he waits for this lock himself.
-    const auto wait_for = [&](int32_t& work, int32_t& waits) {
-        while (seen(work)) {
+    const auto wait_for = [&](const Shared<int32_t>& work, const Shared<int32_t>& waits) {
+        while (work) {
             ports.sleep(kNapMs);
-            if (seen(waits)) break;
+            if (waits) break;
         }
     };
-    const auto players_work = [&] { return seen(rivals_act()) || (also_planning && seen(rivals()->is_thinking())); };
+    const auto players_work = [&] { return rivals_act() || (also_planning && rivals()->is_thinking()); };
     switch (ports.thread()) {
     case GamePorts::Thread::ComputerPlayers:
-        set(rivals_wait(), 1);
+        rivals_wait() = 1;
         rivals_lock().enter();
         wait_for(windows_act(), windows_wait());
         wait_for(figures_act(), figures_wait());
-        set(rivals_wait(), 0);
+        rivals_wait() = 0;
         break;
     case GamePorts::Thread::Windows:
-        set(windows_wait(), 1);
+        windows_wait() = 1;
         rivals_lock().enter();
         wait_for(figures_act(), figures_wait());
-        while (players_work()) seen(rivals_wait()) ? let_others_in() : std::this_thread::yield();
-        set(windows_wait(), 0);
+        while (players_work()) rivals_wait() ? let_others_in() : std::this_thread::yield();
+        windows_wait() = 0;
         break;
     case GamePorts::Thread::Figures:
-        set(figures_wait(), 1);
+        figures_wait() = 1;
         rivals_lock().enter();
-        while (players_work() || seen(windows_act())) seen(rivals_wait()) || seen(windows_wait()) ? let_others_in() : std::this_thread::yield();
-        set(figures_wait(), 0);
+        while (players_work() || windows_act()) rivals_wait() || windows_wait() ? let_others_in() : std::this_thread::yield();
+        figures_wait() = 0;
         break;
     }
 }
@@ -71,9 +68,9 @@ void Game::pause() {
     GamePorts& ports = game_ports();
     paused() = 1;
     if (ports.thread() != GamePorts::Thread::ComputerPlayers) {
-        set(windows_wait(), 1);
+        windows_wait() = 1;
         if (rivals()) rivals()->stop_thinking();
-        set(windows_wait(), 0);
+        windows_wait() = 0;
     }
     if (clock_object()) clock().pause();
     ports.show_clock();

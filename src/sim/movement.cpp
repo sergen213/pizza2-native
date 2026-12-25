@@ -40,7 +40,8 @@ void move_people(Game& g, int32_t phase) {
     if (!outside_too) return;
     if (!g_ports->is_free_game())
         if (Player::Tasks& t = *g.player(0)->tasks(); !t.is_over()) g_ports->tell_tutorial(t.tutorial_step());
-    if (!g.dialog() && g.page()) g.page()->notify(kPeopleMoved, gui::Note::Answer);
+    // Another thread can close the page at the same time, so its place is read only once. MenuSystem::deliver() drops news to a closed window.
+    if (gui::Window* const page = g.page().get(); !g.dialog() && page) page->notify(kPeopleMoved, gui::Note::Answer);
 }
 void move_cars(Game& g) {
     for (int32_t i = 0; i < g.cars().live; ++i)
