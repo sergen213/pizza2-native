@@ -6,10 +6,10 @@
 | | Functions | Code |
 |---|---|---|
 | Game and engine code in `fastfood2.exe` (below 0x54CB80) | 3,031 | 1,310,251 bytes |
-| Rewritten | 1,800 | 904,342 bytes (69 %) |
-| Of these, compared with the original by running both | 1,782 | 898,782 bytes |
+| Rewritten | 1,889 | 946,412 bytes (72 %) |
+| Of these, compared with the original by running both | 1,871 | 940,852 bytes |
 | Replaced by a library or another design, not rewritten one by one | 190 | 40,681 bytes |
-| Still original | 1,041 | 365,228 bytes |
+| Still original | 952 | 323,158 bytes |
 
 The counts come from Ghidra's function list. They include small compiler-made functions, and a few functions it missed are absent. The other
 1,172 functions are mostly the C and C++ library and clean-up code of the compiler; they are not rewritten but become unnecessary.
@@ -38,9 +38,11 @@ Films and sound are native: `binkw32.dll` and the original's sound library are n
 | Texts of every language, animation files, the start of the sprite library, stored choices of the player, boxes over the game, tabs, small map, clicks into a city, steps of all people and cars, locks, three more windows | 34 functions; 0x5146D0 alone has 40,832 bytes, 0x4E64C0 14,505 | `src/sim/texts`, `animation_file`, `sprite_library_start`, `preferences`, `boxes*`, `tabs`, `small_map`, `city_click`, `movement`, `lock` | `compare_texts` (six forms of the language file), `compare_animation_files` (328 files, and twelve made ones of versions that the game does not have), `compare_city_screen` (three saved games), `compare_tabs`, `compare_windows` (120 windows, two of them in ten towns) |
 | Missions and medals | 45 functions between 0x5019D0 and 0x504430 | `src/sim/missions*`, `medal` | `compare_missions`: 21 tests; all 36 missions, every reward and punishment |
 | Start of the program, settings, main menu, loading window, a game from its creation to its end, events of the game, small map, screen, messages of the window | 0x403D90 to 0x406D70, 0x481190 to 0x481D90, 0x488E20, 0x523100 to 0x526E80; DirectDraw and the window of Windows are replaced ([how](architecture-decisions.md#start-loops-input-and-pictures)) | `src/sim/program`, `game_start`, `game_events`, `gui_screen`, `screen` | `compare_start`, `compare_screen`. The program's start, its main menu loop and the frame of a game's loop are read from the machine code and run in every live test |
+| Windows, foundation: opening, dialogs, pages, tutorial, questions | functions of the game object from 0x482820 to 0x484A90 and helpers | `src/sim/view_dialogs`, `view_pages`, `view_parts`, `game_queries` | `compare_views`: 11 tests |
+| Menu windows: main menu pages, free game, saved games, characters, results, missions, tabs | 92 functions from 0x4C5F00 to 0x4D10FF and four that Ghidra missed | `src/sim/view_menu`, `view_free_game`, `view_game_dialogs`, `view_results`, `view_saved_games`, `view_tabs` | `compare_views_menus`: 17 tests; only guards for impossible states were not reached |
 
-The bytes overstate the window layouts: they are 48 % of the rewritten code, but simple. Without them
-467,446 of 873,355 bytes (54 %) are rewritten. Still original: what the windows do when they are used
+The bytes overstate the window layouts: they are 46 % of the rewritten code, but simple. Without them
+509,516 of 873,355 bytes (58 %) are rewritten. Still original: what the windows do when they are used
 (their handlers) and people. The 196 placeholder texts of the layouts are read
 from the user's program at the import, see [decision 0](architecture-decisions.md).
 
