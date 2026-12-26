@@ -47,8 +47,9 @@ struct Options {
     int autosave = 0;                                           // minutes; 0: as the game wants it
     double speed = 0;                                           // 0: as fast as possible
     uint32_t seed = 1;
-    std::string llm, thinking, players = "all";                 // address of a language model for the computer players; its key is in PC2_LLM_KEY
-    int patient = 1, requests_a_day = 12;                       // patient: the computer players wait for the answers, as if the game ran at normal speed
+    std::string llm, thinking, model, players = "all";          // "claude", "codex", or address of a language model for the computer players; its key is in PC2_LLM_KEY
+    int context = 0;                                            // of a conversation; -1: every question is a new one
+    int patient = 1, requests_a_day = -1;                      // patient: the computer players wait for the answers, as if the game ran at normal speed
 };
 
 bool read_options(int argc, char** argv, Options& o) {
@@ -60,7 +61,7 @@ bool read_options(int argc, char** argv, Options& o) {
     const auto path = [&](const char* name, fs::path& to) { known[name] = [&to](const std::string& v) { to = v; }; };
     const auto number = [&](const char* name, int& to) { known[name] = [&to](const std::string& v) { to = std::stoi(v); }; };
     path("--work", o.work); path("--load", o.load); path("--save-to", o.save_to); path("--out", o.out);
-    text("--llm", o.llm); text("--thinking", o.thinking); text("--players", o.players); number("--patient", o.patient); number("--requests", o.requests_a_day);
+    text("--llm", o.llm); text("--thinking", o.thinking); text("--model", o.model); number("--context", o.context); text("--players", o.players); number("--patient", o.patient); number("--requests", o.requests_a_day);
     text("--code", o.code); text("--city", o.city); text("--user", o.user); text("--end", o.end);
     number("--mission", o.mission); number("--missions", o.missions); number("--rivals", o.rivals); number("--headquarters", o.headquarters);
     number("--difficulty", o.difficulty); number("--population", o.population); number("--has-missions", o.has_missions); number("--days", o.days);
@@ -675,9 +676,14 @@ class Run {
     }
     void hire_mind() {
         Settings s;
-        s.llm = true; s.llm_address = options_.llm; s.llm_thinking = options_.thinking; s.llm_players = options_.players; s.llm_requests_a_day = options_.requests_a_day; s.llm_pause = 0;
-        llm::Config c = llm::config_from(s, {});
+        s.llm = true; s.llm_context = std::max(options_.context, 0); s.llm_partner = options_.llm == "claude" || options_.llm == "codex" ? options_.llm : "server"; s.llm_address = options_.llm;
+        s.llm_model = s.llm_claude_model = s.llm_codex_model = options_.model; s.llm_thinking = options_.thinking; s.llm_players = options_.players; s.llm_requests_a_day = options_.requests_a_day; s.llm_pause = 0;
+        Paths paths;
+        paths.state = fs::absolute(options_.out.string() + ".state");
+        paths.data = paths.state;
+        llm::Config c = llm::config_from(s, paths);
         c.log = options_.out.string() + ".llm";
+        c.once = options_.context < 0;
         static Patient* const mind = new Patient(std::move(c), [this](const std::string& who, const std::string& text) { event("remark", who + ": " + text); });
         mind->waits = options_.patient != 0;
         mind->patience = std::chrono::seconds(60);

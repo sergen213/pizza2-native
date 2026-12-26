@@ -130,7 +130,7 @@ Answer Server::ask(const sim::MindView& view, const Memory& memory, const std::s
             next.messages.push_back({{"role", "user"}, {"content", std::move(text)}});
         };
         next = talk;
-        bool goes_on = talk.begun() && talk.with == with;
+        bool goes_on = !config_.once && talk.begun() && talk.with == with;
         if (goes_on) {
             size_t added = 0;
             for (const auto& o : talk.outcomes)

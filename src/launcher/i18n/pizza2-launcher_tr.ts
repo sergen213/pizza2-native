@@ -404,10 +404,6 @@ The earlier folder is no longer there: %2</source>
         <translation>Rakipler</translation>
     </message>
     <message>
-        <source>A language model on a computer of your own can play computer players against you. It never helps you.</source>
-        <translation>Kendi bilgisayarlarından birindeki bir dil modeli, bilgisayar oyuncularını sana karşı oynayabilir. Sana asla yardım etmez.</translation>
-    </message>
-    <message>
         <source>Language model</source>
         <translation>Dil modeli</translation>
     </message>
@@ -452,10 +448,6 @@ The earlier folder is no longer there: %2</source>
         <translation>Azı daha hızlı, çoğu daha akıllıdır. Bazı modeller seçim sunmaz.</translation>
     </message>
     <message>
-        <source>As the server likes</source>
-        <translation>Sunucunun istediği gibi</translation>
-    </message>
-    <message>
         <source>None</source>
         <comment>thinking</comment>
         <translation>Yok</translation>
@@ -480,8 +472,60 @@ The earlier folder is no longer there: %2</source>
         <translation>Anahtar</translation>
     </message>
     <message>
+        <source>A language model can play computer players against you. It never helps you.</source>
+        <translation>Bir dil modeli sana karşı bilgisayar oyuncularını oynayabilir. Sana asla yardım etmez.</translation>
+    </message>
+    <message>
+        <source>Model server</source>
+        <translation>Model sunucusu</translation>
+    </message>
+    <message>
+        <source>Claude Code</source>
+        <translation>Claude Code</translation>
+    </message>
+    <message>
+        <source>Codex</source>
+        <translation>Codex</translation>
+    </message>
+    <message>
+        <source>Own command</source>
+        <translation>Kendi komutun</translation>
+    </message>
+    <message>
+        <source>Who decides</source>
+        <translation>Kim karar verir</translation>
+    </message>
+    <message>
+        <source>A server in your network, or a program on this computer that you have installed and logged in to yourself.</source>
+        <translation>Ağındaki bir sunucu ya da bu bilgisayarda kendin kurduğun ve kendin giriş yaptığın bir program.</translation>
+    </message>
+    <message>
         <source>Only for servers that want one. It is stored in the settings file, which nobody but you can read then.</source>
         <translation>Yalnızca isteyen sunucular için. Ayar dosyasında saklanır; bu dosyayı o zaman senden başka kimse okuyamaz.</translation>
+    </message>
+    <message>
+        <source>The game starts your own %1 for every decision, with all its tools switched off. Each decision counts against your plan with its provider. Install it and log in to it yourself: run “%2” in a terminal. The game never sees your login.</source>
+        <translation>Oyun her karar için senin %1 programını tüm araçları kapalı olarak başlatır. Her karar sağlayıcıdaki aboneliğinden düşer. Programı kendin kur ve kendin giriş yap: terminalde “%2” çalıştır. Oyun giriş bilgilerini asla görmez.</translation>
+    </message>
+    <message>
+        <source>A small one</source>
+        <translation>Küçük bir model</translation>
+    </message>
+    <message>
+        <source>A name that %1 knows, such as %2. Bigger models use up your plan sooner.</source>
+        <translation>%1 programının bildiği bir ad, örneğin %2. Büyük modeller aboneliğini daha çabuk tüketir.</translation>
+    </message>
+    <message>
+        <source>Command</source>
+        <translation>Komut</translation>
+    </message>
+    <message>
+        <source>Any program that reads the question from its input and writes JSON to its output. It is started without a shell. The guide shows the form.</source>
+        <translation>Soruyu girdisinden okuyan ve çıktısına JSON yazan herhangi bir program. Kabuk olmadan başlatılır. Biçimi kılavuzda gösterilir.</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Otomatik</translation>
     </message>
     <message>
         <source>Test the connection</source>
@@ -540,8 +584,12 @@ The earlier folder is no longer there: %2</source>
         <translation>Oyundaki bir gün için istek sayısı</translation>
     </message>
     <message>
-        <source>For each computer player. A day takes 15 minutes at normal speed.</source>
-        <translation>Her bilgisayar oyuncusu için. Normal hızda bir gün 15 dakika sürer.</translation>
+        <source>For each computer player. A day takes 15 minutes at normal speed. Automatic: 12 for a server, 6 for a program that uses up your plan.</source>
+        <translation>Her bilgisayar oyuncusu için. Bir gün normal hızda 15 dakika sürer. Otomatik: sunucu için 12, aboneliğini tüketen bir program için 6.</translation>
+    </message>
+    <message>
+        <source>The server or program gets the situation in the game: companies, restaurants, money, and the names of the players, also yours. It gets no files and nothing else about you or this computer. Claude Code sends it to Anthropic, Codex to OpenAI. Nothing is sent while this is switched off.</source>
+        <translation>Sunucu ya da program oyundaki durumu alır: şirketler, restoranlar, para ve seninki dahil oyuncu adları. Dosya almaz, sen veya bu bilgisayar hakkında başka bir şey de almaz. Claude Code bunu Anthropic’e, Codex OpenAI’ye gönderir. Bu kapalıyken hiçbir şey gönderilmez.</translation>
     </message>
     <message>
         <source>Requests altogether</source>
@@ -552,12 +600,20 @@ The earlier folder is no longer there: %2</source>
         <translation>Oyundan çıkana kadar.</translation>
     </message>
     <message>
-        <source>What is sent</source>
-        <translation>Neler gönderilir</translation>
+        <source>%1 tokens</source>
+        <translation>%1 token</translation>
     </message>
     <message>
-        <source>The server gets the situation in the game: companies, restaurants, money, and the names of the players, also yours. It gets no files and nothing else about you or this computer. Nothing is sent while this is switched off.</source>
-        <translation>Sunucuya oyundaki durum gider: şirketler, restoranlar, para ve seninki dahil oyuncu adları. Dosya gitmez; senin veya bu bilgisayarın hakkında başka hiçbir şey de gitmez. Bu özellik kapalıyken hiçbir şey gönderilmez.</translation>
+        <source>Length of a conversation</source>
+        <translation>Bir konuşmanın uzunluğu</translation>
+    </message>
+    <message>
+        <source>Every game has its own one with each computer player. When it is full, a new one begins with the notes of the model.</source>
+        <translation>Her oyunun her bilgisayar oyuncusuyla kendi konuşması vardır. Dolunca modelin notlarıyla yenisi başlar.</translation>
+    </message>
+    <message>
+        <source>What is sent</source>
+        <translation>Neler gönderilir</translation>
     </message>
     <message>
         <source>Write down requests and answers</source>
@@ -576,12 +632,40 @@ The earlier folder is no longer there: %2</source>
         <translation>Sunucunun modeli yüklemesi gerektiği için ilk yanıt uzun sürebilir.</translation>
     </message>
     <message>
+        <source>Asking the program…</source>
+        <translation>Programa soruluyor…</translation>
+    </message>
+    <message>
         <source>Models: %1</source>
         <translation>Modeller: %1</translation>
     </message>
     <message>
+        <source>Found: %1</source>
+        <translation>Bulundu: %1</translation>
+    </message>
+    <message>
+        <source>One conversation has up to %1 tokens.</source>
+        <translation>Bir konuşma en fazla %1 token olur.</translation>
+    </message>
+    <message>
+        <source>The server does not say how much it can read. If it can read more, choose a longer conversation below.</source>
+        <translation>Sunucu ne kadar okuyabildiğini söylemiyor. Daha fazla okuyabiliyorsa aşağıdan daha uzun bir konuşma seç.</translation>
+    </message>
+    <message>
+        <source>This question: %1 tokens read, %2 written.</source>
+        <translation>Bu soru: %1 token okundu, %2 yazıldı.</translation>
+    </message>
+    <message>
+        <source>%1 is set in the environment. The program may bill this key instead of your plan.</source>
+        <translation>Ortamda %1 ayarlı. Program aboneliğin yerine bu anahtarı faturalandırabilir.</translation>
+    </message>
+    <message>
         <source>%1 chose: %2</source>
         <translation>%1 şunu seçti: %2</translation>
+    </message>
+    <message>
+        <source>The model</source>
+        <translation>Model</translation>
     </message>
     <message>
         <source>It cannot call tools and is asked for JSON instead. Other models may play better.</source>
@@ -594,6 +678,26 @@ The earlier folder is no longer there: %2</source>
     <message>
         <source>This address cannot be used</source>
         <translation>Bu adres kullanılamıyor</translation>
+    </message>
+    <message>
+        <source>The program cannot be used</source>
+        <translation>Program kullanılamıyor</translation>
+    </message>
+    <message>
+        <source>You have to log in</source>
+        <translation>Giriş yapman gerekiyor</translation>
+    </message>
+    <message>
+        <source>Open a terminal and run “%1”.</source>
+        <translation>Bir terminal aç ve “%1” çalıştır.</translation>
+    </message>
+    <message>
+        <source>The limit of your plan is reached</source>
+        <translation>Aboneliğinin sınırına ulaşıldı</translation>
+    </message>
+    <message>
+        <source>The game would play the computer players itself until it is over.</source>
+        <translation>Süre dolana kadar bilgisayar oyuncularını oyun kendisi oynar.</translation>
     </message>
     <message>
         <source>Nobody answers at this address</source>

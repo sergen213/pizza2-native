@@ -67,6 +67,7 @@ struct Settings {
     int llm_timeout = 120, llm_pause = 5;          // seconds: for an answer, and at least between two requests
     int llm_requests_a_day = -1;                  // of each computer player for one played day; 0 = no limit, -1 = 12 for a server and 6 for a program
     int llm_requests = 0;                         // from start to end of the program; 0 = no limit
+    std::string llm_claude_model, llm_codex_model; // of the programs; empty = a small one
     int llm_context = 0;                          // most tokens of one conversation; 0 = automatic
     int llm_parallel = 1;                         // requests at the same time
     bool llm_log = false;                         // requests and answers in the state folder

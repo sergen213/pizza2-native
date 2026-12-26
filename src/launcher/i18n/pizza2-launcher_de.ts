@@ -408,10 +408,6 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Gegner</translation>
     </message>
     <message>
-        <source>A language model on a computer of your own can play computer players against you. It never helps you.</source>
-        <translation>Ein Sprachmodell auf einem eigenen Computer kann Computergegner spielen. Es hilft dir nie.</translation>
-    </message>
-    <message>
         <source>Language model</source>
         <translation>Sprachmodell</translation>
     </message>
@@ -456,10 +452,6 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Weniger ist schneller, mehr ist klüger. Manche Modelle haben keine Wahl.</translation>
     </message>
     <message>
-        <source>As the server likes</source>
-        <translation>Wie der Server möchte</translation>
-    </message>
-    <message>
         <source>None</source>
         <comment>thinking</comment>
         <translation>Keins</translation>
@@ -484,8 +476,60 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Schlüssel</translation>
     </message>
     <message>
+        <source>A language model can play computer players against you. It never helps you.</source>
+        <translation>Ein Sprachmodell kann Computergegner gegen dich spielen. Es hilft dir nie.</translation>
+    </message>
+    <message>
+        <source>Model server</source>
+        <translation>Modellserver</translation>
+    </message>
+    <message>
+        <source>Claude Code</source>
+        <translation>Claude Code</translation>
+    </message>
+    <message>
+        <source>Codex</source>
+        <translation>Codex</translation>
+    </message>
+    <message>
+        <source>Own command</source>
+        <translation>Eigener Befehl</translation>
+    </message>
+    <message>
+        <source>Who decides</source>
+        <translation>Wer entscheidet</translation>
+    </message>
+    <message>
+        <source>A server in your network, or a program on this computer that you have installed and logged in to yourself.</source>
+        <translation>Ein Server in deinem Netzwerk oder ein Programm auf diesem Computer, das du selbst installiert und bei dem du dich selbst angemeldet hast.</translation>
+    </message>
+    <message>
         <source>Only for servers that want one. It is stored in the settings file, which nobody but you can read then.</source>
         <translation>Nur für Server, die einen verlangen. Er steht in der Einstellungsdatei, die dann nur du lesen kannst.</translation>
+    </message>
+    <message>
+        <source>The game starts your own %1 for every decision, with all its tools switched off. Each decision counts against your plan with its provider. Install it and log in to it yourself: run “%2” in a terminal. The game never sees your login.</source>
+        <translation>Das Spiel startet für jede Entscheidung dein eigenes %1, mit allen Werkzeugen abgeschaltet. Jede Entscheidung zählt zu deinem Tarif beim Anbieter. Installiere es und melde dich selbst an: Führe „%2“ in einem Terminal aus. Das Spiel sieht deine Anmeldung nie.</translation>
+    </message>
+    <message>
+        <source>A small one</source>
+        <translation>Ein kleines</translation>
+    </message>
+    <message>
+        <source>A name that %1 knows, such as %2. Bigger models use up your plan sooner.</source>
+        <translation>Ein Name, den %1 kennt, zum Beispiel %2. Größere Modelle verbrauchen deinen Tarif schneller.</translation>
+    </message>
+    <message>
+        <source>Command</source>
+        <translation>Befehl</translation>
+    </message>
+    <message>
+        <source>Any program that reads the question from its input and writes JSON to its output. It is started without a shell. The guide shows the form.</source>
+        <translation>Ein beliebiges Programm, das die Frage von der Eingabe liest und JSON ausgibt. Es wird ohne Shell gestartet. Die Anleitung zeigt die Form.</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Automatisch</translation>
     </message>
     <message>
         <source>Test the connection</source>
@@ -544,8 +588,12 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Anfragen je Spieltag</translation>
     </message>
     <message>
-        <source>For each computer player. A day takes 15 minutes at normal speed.</source>
-        <translation>Für jeden Computergegner. Ein Tag dauert bei normaler Geschwindigkeit 15 Minuten.</translation>
+        <source>For each computer player. A day takes 15 minutes at normal speed. Automatic: 12 for a server, 6 for a program that uses up your plan.</source>
+        <translation>Für jeden Computergegner. Ein Tag dauert bei normaler Geschwindigkeit 15 Minuten. Automatisch: 12 bei einem Server, 6 bei einem Programm, das deinen Tarif verbraucht.</translation>
+    </message>
+    <message>
+        <source>The server or program gets the situation in the game: companies, restaurants, money, and the names of the players, also yours. It gets no files and nothing else about you or this computer. Claude Code sends it to Anthropic, Codex to OpenAI. Nothing is sent while this is switched off.</source>
+        <translation>Der Server oder das Programm bekommt die Lage im Spiel: Firmen, Restaurants, Geld und die Namen der Spieler, auch deinen. Keine Dateien und nichts anderes über dich oder diesen Computer. Claude Code schickt sie an Anthropic, Codex an OpenAI. Solange dies ausgeschaltet ist, wird nichts gesendet.</translation>
     </message>
     <message>
         <source>Requests altogether</source>
@@ -556,12 +604,20 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Bis du das Spiel verlässt.</translation>
     </message>
     <message>
-        <source>What is sent</source>
-        <translation>Was gesendet wird</translation>
+        <source>%1 tokens</source>
+        <translation>%1 Token</translation>
     </message>
     <message>
-        <source>The server gets the situation in the game: companies, restaurants, money, and the names of the players, also yours. It gets no files and nothing else about you or this computer. Nothing is sent while this is switched off.</source>
-        <translation>Der Server bekommt die Lage im Spiel: Firmen, Restaurants, Geld und die Namen der Spieler, auch deinen. Er bekommt keine Dateien und nichts weiter über dich oder diesen Computer. Ist die Funktion ausgeschaltet, wird nichts gesendet.</translation>
+        <source>Length of a conversation</source>
+        <translation>Länge eines Gesprächs</translation>
+    </message>
+    <message>
+        <source>Every game has its own one with each computer player. When it is full, a new one begins with the notes of the model.</source>
+        <translation>Jedes Spiel hat mit jedem Computergegner ein eigenes. Ist es voll, beginnt ein neues mit den Notizen des Modells.</translation>
+    </message>
+    <message>
+        <source>What is sent</source>
+        <translation>Was gesendet wird</translation>
     </message>
     <message>
         <source>Write down requests and answers</source>
@@ -580,12 +636,40 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Die erste Antwort kann lange dauern, weil der Server das Modell laden muss.</translation>
     </message>
     <message>
+        <source>Asking the program…</source>
+        <translation>Das Programm wird gefragt …</translation>
+    </message>
+    <message>
         <source>Models: %1</source>
         <translation>Modelle: %1</translation>
     </message>
     <message>
+        <source>Found: %1</source>
+        <translation>Gefunden: %1</translation>
+    </message>
+    <message>
+        <source>One conversation has up to %1 tokens.</source>
+        <translation>Ein Gespräch hat bis zu %1 Token.</translation>
+    </message>
+    <message>
+        <source>The server does not say how much it can read. If it can read more, choose a longer conversation below.</source>
+        <translation>Der Server sagt nicht, wie viel er lesen kann. Wenn er mehr lesen kann, wähle unten ein längeres Gespräch.</translation>
+    </message>
+    <message>
+        <source>This question: %1 tokens read, %2 written.</source>
+        <translation>Diese Frage: %1 Token gelesen, %2 geschrieben.</translation>
+    </message>
+    <message>
+        <source>%1 is set in the environment. The program may bill this key instead of your plan.</source>
+        <translation>%1 ist in der Umgebung gesetzt. Das Programm rechnet vielleicht über diesen Schlüssel ab statt über deinen Tarif.</translation>
+    </message>
+    <message>
         <source>%1 chose: %2</source>
         <translation>%1 hat gewählt: %2</translation>
+    </message>
+    <message>
+        <source>The model</source>
+        <translation>Das Modell</translation>
     </message>
     <message>
         <source>It cannot call tools and is asked for JSON instead. Other models may play better.</source>
@@ -598,6 +682,26 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
     <message>
         <source>This address cannot be used</source>
         <translation>Diese Adresse ist nicht verwendbar</translation>
+    </message>
+    <message>
+        <source>The program cannot be used</source>
+        <translation>Das Programm kann nicht benutzt werden</translation>
+    </message>
+    <message>
+        <source>You have to log in</source>
+        <translation>Du musst dich anmelden</translation>
+    </message>
+    <message>
+        <source>Open a terminal and run “%1”.</source>
+        <translation>Öffne ein Terminal und führe „%1“ aus.</translation>
+    </message>
+    <message>
+        <source>The limit of your plan is reached</source>
+        <translation>Das Limit deines Tarifs ist erreicht</translation>
+    </message>
+    <message>
+        <source>The game would play the computer players itself until it is over.</source>
+        <translation>Bis es vorbei ist, spielt das Spiel die Computergegner selbst.</translation>
     </message>
     <message>
         <source>Nobody answers at this address</source>

@@ -82,6 +82,7 @@ CommandLine parse(int argc, char** argv, Paths& paths, Settings& s) {
         for (const auto k : installer_commands)
             if (a == k) { c.installer_args = args; return c; }
 
+    std::string model;                          // of whoever is chosen, also when that comes later
     for (size_t i = 0; i < args.size() && c.error.empty(); ++i) {
         const std::string& a = args[i];
         if (a == "--config-dir" || a == "--data-dir") ++i;
@@ -127,7 +128,7 @@ CommandLine parse(int argc, char** argv, Paths& paths, Settings& s) {
         } else if (a == "--no-llm") s.llm = false;
         else if (a == "--llm-command") { s.llm_partner = "command"; s.llm_command = value(i); }
         else if (a == "--llm-context") number(value(i), s.llm_context);
-        else if (a == "--llm-model") s.llm_model = value(i);
+        else if (a == "--llm-model") model = value(i);
         else if (a == "--llm-thinking") s.llm_thinking = value(i);
         else if (a == "--llm-players") s.llm_players = value(i);
         else if (a == "--llm-log") s.llm_log = true;
@@ -140,6 +141,7 @@ CommandLine parse(int argc, char** argv, Paths& paths, Settings& s) {
         else if (a == "--headless") c.headless = true;
         else c.error = "unknown option: " + a;
     }
+    if (!model.empty()) (s.llm_partner == "claude" ? s.llm_claude_model : s.llm_partner == "codex" ? s.llm_codex_model : s.llm_model) = model;
     if (!log::set_level(s.log_level)) c.error = "unknown log level: " + s.log_level;
     if (c.safe_mode) {
         s.apply_classic();

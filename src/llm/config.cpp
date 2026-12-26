@@ -43,7 +43,7 @@ Config config_from(const Settings& s, const Paths& paths) {
     c.folder = paths.state / "opponent";
     c.saves = s.save_dir.empty() ? paths.saves() : s.save_dir;
     c.address = full_address(s.llm_address);
-    c.model = s.llm_model;
+    c.model = c.kind == Who::Claude ? s.llm_claude_model : c.kind == Who::Codex ? s.llm_codex_model : c.kind == Who::Server ? s.llm_model : "";
     c.thinking = s.llm_thinking;
     const char* key = std::getenv("PC2_LLM_KEY");
     c.key = key && *key ? key : s.llm_key;
