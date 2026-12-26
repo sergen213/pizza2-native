@@ -17,7 +17,7 @@ constexpr Tool kTools[] = {                     // in the order of Move::Kind
     {"open_restaurant", "Buy or rent a site and open a furnished restaurant there.", Site | Style | Grade},
     {"close_restaurant", "Give up a restaurant for good.", Own},
     {"enlarge_restaurant", "Make a restaurant bigger.", Own},
-    {"furnish_restaurant", "Replace all furniture of a restaurant.", Own | Style | Grade},
+    {"furnish_restaurant", "Replace all furniture of a restaurant, for 15000 to 40000. Leave out style and grade for what suits most guests.", Own | Style | Grade},
     {"set_prices", "Set the profit on each pizza in percent of the usual one. 100 is the usual one. Possible once a day.", OwnOrAll | Percent},
     {"invent_recipe", "Create a new pizza that a group of guests likes, for the menu of all your restaurants.", OwnOrAll | Guests},
     {"advertise", "Set how much money is spent every day on advertising; 0 stops it.", OwnOrAll | Money},

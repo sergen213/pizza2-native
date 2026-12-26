@@ -242,8 +242,9 @@ MindView Rivals::view_for(int32_t player) {
     v.company = text(own.name());
     v.name = text(own.leader()->name());
     v.goal = "have the highest score of all companies: money, many good restaurants, satisfied guests";
-    v.money = std::max(own.money(), 0.0);
-    v.debts = std::max(-own.money(), 0.0);
+    const double money = shared(own.money());               // the other thread pays wages from it
+    v.money = std::max(money, 0.0);
+    v.debts = std::max(-money, 0.0);
     v.costs_a_day = costs_a_day(own);
     if (AdCampaign* const a = own.company_advertising(); a && a->running()) v.advertising = a->daily_cost();
     v.mayor_money = int32_t(city.mayor_donations()[own.number()]);
@@ -345,7 +346,7 @@ MindView Rivals::view_for(int32_t player) {
                 c.quote = city.quote(*c.b, Work::Restaurant, own.number());
                 const int32_t cost = rents ? c.quote.rent : c.quote.price;
                 const int32_t number = city.position_of(c.b);
-                if (cost <= 0 || cost > own.money() || std::ranges::contains(v.sites, number, &MindView::Site::number)) continue;
+                if (cost <= 0 || cost > money || std::ranges::contains(v.sites, number, &MindView::Site::number)) continue;
                 MindView::Site s;
                 s.number = number;
                 s.city = city_name;

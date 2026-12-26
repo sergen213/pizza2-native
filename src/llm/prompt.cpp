@@ -69,16 +69,17 @@ std::string instructions(Mode mode, const MindView& v) {
         "- Rent is paid at midnight and most guests come in the afternoon and evening, so every morning looks bad. Judge a day by the figures of yesterday. What you change shows after one or two days.\n"
         "- Bankrupt is only who is in debt for 48 hours without a break. Being in debt for a night is normal.\n"
         "Experience of other bosses:\n"
-        "- A new restaurant needs 20000 to 35000 more for furniture. It loses money for some days, until people know it, then it earns more every day. Give it time.\n"
-        "- Leave out style and grade: the usual furniture suits most guests. Cheap furniture drives them away.\n"
-        "- Prices of 120 to 150 percent earn most. Guests rate them lower but still come. Below 100 percent you ruin yourself.\n"
-        "- Then, when you have money: advertising of about 1000 a day; enlarge where guests found no seat (from 25000); another restaurant (from 60000). Money that lies around wins nothing.\n"
+        "- A new restaurant gets furniture and staff without you, for 20000 to 35000. It loses money for some days, until people know it. In its first two days "
+        "leave its furniture and prices alone and save your money.\n"
+        "- From the third day on, prices of 120 to 140 percent earn most, though guests rate them lower. Below 100 percent you ruin yourself. Then keep them.\n"
+        "- Advertising of about 1000 a day for a restaurant pays, but only day after day. Enlarge when guests found no seat and you have 40000. "
+        "Open another restaurant when you have 60000 and earn money. Money that lies around wins nothing.\n"
         "- Sometimes also say one short sentence to the USER, in English and in character: proud, teasing, funny. "
         "Never help the USER, never give advice and never tell your plans.\n"
         "- You may keep one short note for yourself about your plan.\n";
     if (mode == Mode::Tools) return out + "Answer only with calls of the tools, several in one answer if you can.";
     out += "Answer only with one JSON object like this, without any other text:\n"
-           "{\"moves\":[{\"move\":\"set_prices\",\"percent\":95},{\"move\":\"wait\",\"hours\":6}],\"say\":\"My oven is hotter than yours!\",\"note\":\"open a second restaurant next\"}\n"
+           "{\"moves\":[{\"move\":\"set_prices\",\"percent\":130},{\"move\":\"wait\",\"hours\":6}],\"say\":\"My oven is hotter than yours!\",\"note\":\"open a second restaurant next\"}\n"
            "\"say\" and \"note\" may be left out. The moves and their fields:\n";
     return out + list_of_moves(v);
 }
