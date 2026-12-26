@@ -59,6 +59,21 @@ licence ffmpeg 8.1.4 LGPL-2.1-or-later
 cp ffmpeg/COPYING.LGPLv2.1 ffmpeg/LICENSE.md /opt/licences/ffmpeg/
 printf 'Configured with:\n%s\n' "${ffmpeg_options[*]}" >/opt/licences/ffmpeg/configuration.txt
 
+# curl only for the language model: HTTP and HTTPS. Ubuntu's own brings twenty further libraries. Not in /usr/local, where the
+# curl program of the system would take it.
+get https://github.com/curl/curl/releases/download/curl-8_24_0/curl-8.24.0.tar.xz \
+    fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174 curl.tar.xz
+mkdir curl && tar -xJf curl.tar.xz -C curl --strip-components=1 --no-same-owner
+curl_options=(-DBUILD_CURL_EXE=OFF -DBUILD_STATIC_LIBS=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF -DENABLE_CURL_MANUAL=OFF
+    -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBSSH2=OFF -DUSE_NGHTTP2=OFF -DUSE_LIBIDN2=OFF
+    -DCURL_ZLIB=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF -DCURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt -DCURL_CA_PATH=none)
+for protocol in DICT FILE FTP GOPHER IMAP IPFS LDAP MQTT POP3 RTSP SMTP TELNET TFTP WEBSOCKETS; do curl_options+=(-DCURL_DISABLE_$protocol=ON); done
+cmake -S curl -B curl/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/curl -DCMAKE_INSTALL_LIBDIR=lib "${curl_options[@]}" >/dev/null
+cmake --build curl/build >/dev/null
+cmake --install curl/build >/dev/null
+licence curl 8.24.0 curl
+cp curl/COPYING /opt/licences/curl/
+
 # Official Qt binaries (built on RHEL 8, so they need less than 24.04 has).
 qt=https://download.qt.io/online/qtsdkrepository/linux_x64/desktop/qt6_683/qt6_683/qt.qt6.683.linux_gcc_64/6.8.3-0-202503201345
 rhel=Linux-RHEL_8_10-GCC-Linux-RHEL_8_10-X86_64.7z

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- A language model can play computer players against you: any server with an OpenAI-style interface in your own network, such as Ollama, llama.cpp,
+  LM Studio or vLLM. Off by default; new page "Opponents" in the launcher, with a test of the connection; `--llm` and `--test-llm` on the
+  command line. How to: [docs/llm-opponent.md](docs/llm-opponent.md)
+- The settings file can be read only by you while a key is stored in it
+
 ## 0.1.0
 
 - Runs Pizza Connection 2 (GOG 1.004) natively on 64-bit Linux, with sound, music and videos

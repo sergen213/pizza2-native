@@ -12,6 +12,7 @@ versions.
 - The GOG installer is never executed. innoextract unpacks it as a separate process. Names that lead outside the
   destination are refused, and every file is checked before the import is completed.
 - Saved games are read in the way of 2001, with few checks. The format was not made for hostile files: **open only saves that you trust.**
-- The program does not use the network. `scripts/install-deps.sh` and the packaging scripts download pinned files and check
+- The program does not use the network, unless you let a language model play computer players ([docs/llm-opponent.md](docs/llm-opponent.md)). Then it
+  talks only to the server that you entered; its answers can only choose among moves that the game offers, and each is checked. `scripts/install-deps.sh` and the packaging scripts download pinned files and check
   their SHA-256.
 - `packaging/content_gate.py` and `packaging/check_repository.py` keep game files out of packages and the repository.

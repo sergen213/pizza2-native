@@ -54,6 +54,7 @@ zlib: zlib|zlib-ng-compat
 PNG: libpng
 FFmpeg (films): ffmpeg
 JSON: nlohmann-json
+HTTP (language model): curl
 Vulkan headers: vulkan-headers
 Vulkan memory allocator: vulkan-memory-allocator
 shader compiler: shaderc|glslang
@@ -88,6 +89,7 @@ FFmpeg (films): libavformat-dev
 FFmpeg (films): libavcodec-dev
 FFmpeg (films): libavutil-dev
 JSON: nlohmann-json3-dev
+HTTP (language model): libcurl4-openssl-dev|libcurl4-gnutls-dev
 Vulkan headers: libvulkan-dev
 Vulkan memory allocator: libvulkan-memory-allocator-dev
 shader compiler: glslc|glslang-tools
@@ -122,6 +124,7 @@ zlib: zlib-ng-compat-devel|zlib-devel
 PNG: libpng-devel
 FFmpeg (films): ffmpeg-free-devel|ffmpeg-devel
 JSON: json-devel
+HTTP (language model): libcurl-devel
 Vulkan headers: vulkan-headers
 Vulkan memory allocator: VulkanMemoryAllocator-devel
 shader compiler: glslc|glslang

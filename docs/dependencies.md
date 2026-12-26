@@ -32,16 +32,17 @@ Run time:
 | Qt 6.5+ (Widgets, Svg, Concurrent) | launcher | LGPL-3.0 |
 | FFmpeg 6.1+ (libavformat, libavcodec, libavutil) | films (`src/video`): Bink picture and sound decoders | LGPL-2.1+ |
 | OpenSSL libcrypto | SHA-256 of game files and installer; MD5 for GOG's published checksums | Apache-2.0 |
+| libcurl 7.87+ | connection to a language model (`src/llm`), only while one is switched on | curl (like MIT) |
 | zlib | asset tool and formats (`src/formats`) | zlib |
 | libpng | replacement art | libpng-2.0 |
 | Vulkan loader or OpenGL | renderer | system |
 | innoextract 1.9 | child process, only for import and repair | zlib |
 
 Build only: CMake 3.30, Ninja, pkg-config (finds FFmpeg), a C++26 compiler (GCC 14 or newer, or Clang), nlohmann-json 3.9+ (MIT, headers only: manifest, Heroic and Minigalaxy
-files), GoogleTest, Qt LinguistTools.
+files, language model), GoogleTest, Qt LinguistTools.
 
 `scripts/install-deps.sh` holds the package names for Arch/CachyOS, Debian/Ubuntu and Fedora and installs what is missing.
-Packages that the import and the films need:
+Packages that the import, the films and the language model need:
 
 | | Arch, CachyOS | Debian, Ubuntu | Fedora |
 |---|---|---|---|
@@ -49,6 +50,7 @@ Packages that the import and the films need:
 | JSON | `nlohmann-json` | `nlohmann-json3-dev` | `json-devel` |
 | extractor | `innoextract` | `innoextract` | `innoextract` |
 | films | `ffmpeg` | `libavformat-dev`, `libavcodec-dev`, `libavutil-dev` | `ffmpeg-free-devel` or `ffmpeg-devel` |
+| language model | `curl` | `libcurl4-openssl-dev` | `libcurl-devel` |
 
 innoextract is looked for beside the program, in `../libexec/pizza2-native` and `../lib/pizza2-native`, then in `PATH`. The
 AppImage carries the official static build.
@@ -62,4 +64,6 @@ AppImage carries the official static build.
   crash on a damaged installer cannot take the launcher down.
 * **OpenSSL** instead of own hash code: uses the CPU's SHA instructions (450 MB in 0.27 s) and is present on every
   distribution.
+* **libcurl** for the language model: on every distribution, HTTPS included, and a request can be cancelled at any time. The AppImage
+  carries a small build with only HTTP and HTTPS, because the one of Ubuntu needs twenty further libraries.
 * **nlohmann-json** instead of an own parser: the files of other launchers are untrusted input.
