@@ -3,7 +3,7 @@
 #include "launcher/widgets.h"
 
 namespace pc2::launcher {
-enum PageId { PlayPage, InstallationPage, DisplayPage, AudioPage, InputPage, GameplayPage, SavesPage, DiagnosticsPage, PageCount };
+enum PageId { PlayPage, InstallationPage, DisplayPage, AudioPage, InputPage, GameplayPage, OpponentsPage, SavesPage, DiagnosticsPage, PageCount };
 struct PageInfo { QString name; const char* icon; };
 PageInfo page_info(PageId);
 QWidget* make_page(PageId, Context&);
@@ -14,6 +14,7 @@ QWidget* make_display_page(Context&);
 QWidget* make_audio_page(Context&);
 QWidget* make_input_page(Context&);
 QWidget* make_gameplay_page(Context&);
+QWidget* make_opponents_page(Context&);
 QWidget* make_saves_page(Context&);
 QWidget* make_diagnostics_page(Context&);
 

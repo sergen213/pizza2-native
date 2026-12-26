@@ -62,7 +62,7 @@ exit 1)");
         MainWindow window(world.services());
         window.resize(size);
         window.show();
-        const char* names[] = {"play", "installation", "display", "audio", "input", "gameplay", "saves", "diagnostics"};
+        const char* names[] = {"play", "installation", "display", "audio", "input", "gameplay", "opponents", "saves", "diagnostics"};
         for (int i = 0; i < PageCount; ++i) {
             window.open_page(PageId(i));
             shot(window, QString("%1-%2").arg(i + 1, 2, 10, QChar('0')).arg(names[i]));
@@ -75,11 +75,11 @@ exit 1)");
         QTest::mouseClick(window.centralWidget()->findChild<QPushButton*>("self_test"), Qt::LeftButton);
         idle(window);
         qobject_cast<QScrollArea*>(window.centralWidget()->findChildren<QStackedWidget*>().first()->currentWidget())->verticalScrollBar()->setValue(0);
-        shot(window, "09-diagnostics-results");
+        shot(window, "10-diagnostics-results");
         window.open_page(InstallationPage);
         QTest::mouseClick(window.centralWidget()->findChild<QPushButton*>("verify"), Qt::LeftButton);
         idle(window);
-        shot(window, "10-installation-verified");
+        shot(window, "11-installation-verified");
     }
     {
         World world;
@@ -87,30 +87,30 @@ exit 1)");
         MainWindow window(world.services());
         window.resize(size);
         window.show();
-        shot(window, "11-wizard-choose");
+        shot(window, "12-wizard-choose");
         window.wizard()->open_setup("/home/ada/Downloads/setup_pizza_connection_2_1.004.exe");
         idle(window);
-        shot(window, "12-wizard-check");
+        shot(window, "13-wizard-check");
         world.installer.hold = true;
         QTest::mouseClick(window.centralWidget()->findChild<QPushButton*>("import"), Qt::LeftButton);
         QTest::qWait(150);
-        shot(window, "13-wizard-progress");
+        shot(window, "14-wizard-progress");
         world.installer.import_error = installer::Error::ExtractFailed;
         world.installer.hold = false;
         idle(window);
-        shot(window, "14-wizard-error");
+        shot(window, "15-wizard-error");
         world.installer.import_error = installer::Error::None;
         QTest::mouseClick(window.centralWidget()->findChild<QPushButton*>("retry"), Qt::LeftButton);
         idle(window);
         QTest::mouseClick(window.centralWidget()->findChild<QPushButton*>("import"), Qt::LeftButton);
         idle(window);
-        shot(window, "15-wizard-done");
+        shot(window, "16-wizard-done");
         world.installer.info.code = installer::Error::NotInno;
         world.installer.info.error = "other.exe is not an Inno Setup program.";
         window.open_wizard();
         window.wizard()->open_setup("/home/ada/Downloads/other.exe");
         idle(window);
-        shot(window, "16-wizard-wrong-file");
+        shot(window, "17-wizard-wrong-file");
     }
     {
         World world;
@@ -122,9 +122,9 @@ exit 1)");
         MainWindow window(world.services());
         window.resize(size);
         window.show();
-        shot(window, "17-installation-damaged");
+        shot(window, "18-installation-damaged");
         window.open_page(PlayPage);
-        shot(window, "18-play-damaged");
+        shot(window, "19-play-damaged");
     }
     return failures ? 1 : 0;
 }

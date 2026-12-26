@@ -7,11 +7,13 @@
 #include <QSlider>
 #include <QTableWidget>
 #include <QTest>
+#include <QThreadPool>
 #include <gtest/gtest.h>
 #include "fixture.h"
 #include "launcher/diagnostics.h"
 #include "launcher/import_wizard.h"
 #include "launcher/main_window.h"
+#include "../llm/fake_server.h"
 
 using namespace pc2;
 using namespace pc2::launcher;
@@ -267,6 +269,7 @@ TEST_F(Ui, OpeningEveryPageKeepsUnusualSettings) {
         s.game_dir = world.install();
         s.width = 1234; s.height = 777; s.fps_limit = 75; s.background_fps = 7; s.display = 5; s.audio_device = "Gone";
         s.mouse_sensitivity = 5.5; s.scroll_speed = 900; s.autosave_minutes = 7; s.log_level = "off";
+        s.llm_players = "2,4"; s.llm_timeout = 77; s.llm_pause = 3; s.llm_requests_a_day = 7; s.llm_requests = 33; s.llm_model = "own"; s.llm_key = "k"; s.llm_parallel = 2;
     });
     std::ofstream(world.paths.config_file(), std::ios::app) << "[future]\noption = 1\n";
     const auto before = Settings::load(world.paths.config_file());
@@ -278,6 +281,8 @@ TEST_F(Ui, OpeningEveryPageKeepsUnusualSettings) {
     EXPECT_FALSE(after.vsync);
     EXPECT_EQ(std::tie(after.width, after.height, after.fps_limit, after.background_fps, after.display, after.audio_device, after.mouse_sensitivity, after.scroll_speed, after.autosave_minutes, after.log_level),
               std::tie(before.width, before.height, before.fps_limit, before.background_fps, before.display, before.audio_device, before.mouse_sensitivity, before.scroll_speed, before.autosave_minutes, before.log_level));
+    EXPECT_EQ(std::tie(after.llm_players, after.llm_timeout, after.llm_pause, after.llm_requests_a_day, after.llm_requests, after.llm_model, after.llm_key, after.llm_parallel),
+              std::tie(before.llm_players, before.llm_timeout, before.llm_pause, before.llm_requests_a_day, before.llm_requests, before.llm_model, before.llm_key, before.llm_parallel));
     IniFile ini;
     ini.load(world.paths.config_file());
     EXPECT_EQ(ini.get("future.option"), "1");
@@ -352,6 +357,45 @@ TEST_F(Ui, ResolutionBelongsToWindowedMode) {
         window->context().settings.change([&](Settings& s) { s.window_mode = mode; });
         EXPECT_EQ(find("resolution")->isEnabled(), enabled);
     }
+}
+
+// ---- opponents page ----
+TEST_F(Ui, ConnectionToALanguageModelCanBeTested) {
+    namespace fake = pc2::llm::test;
+    world.install();
+    fake::FakeServer server(fake::good), silent(fake::ways().at("silent"));
+    open();
+    window->open_page(OpponentsPage);
+    EXPECT_FALSE(find<QAbstractButton>("llm")->isChecked());
+    click("llm_test"); // without an address
+    ASSERT_TRUE(idle());
+    EXPECT_TRUE(banners().contains("cannot be used")) << banners().toStdString();
+
+    find<QLineEdit>("llm_address")->setText(QString::fromStdString(" " + server.address() + " "));
+    find<QLineEdit>("llm_key")->setText("secret");
+    click("llm");
+    click("llm_test");
+    ASSERT_TRUE(idle());
+    EXPECT_TRUE(banners().contains("The model can play")) << banners().toStdString();
+    EXPECT_TRUE(banners().contains("small-model, big-model"));
+    EXPECT_TRUE(server.requests().at(0).headers.contains("Bearer secret"));
+    window->context().settings.flush();
+    EXPECT_TRUE(saved().llm);
+    EXPECT_EQ(saved().llm_address, server.address());
+
+    find<QLineEdit>("llm_address")->setText(QString::fromStdString(silent.address()));
+    silent.models_status = 500;
+    click("llm_test");
+    ASSERT_TRUE(idle());
+    EXPECT_TRUE(banners().contains("refused the request")) << banners().toStdString();
+    silent.models_status = 200;
+    click("llm_test"); // never answers
+    ASSERT_TRUE(QTest::qWaitFor([&] { return silent.count() > 0; }));
+    EXPECT_TRUE(window->context().busy());
+    const auto begin = std::chrono::steady_clock::now();
+    window.reset();
+    QThreadPool::globalInstance()->waitForDone();
+    EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::seconds(1));
 }
 
 // ---- saves page ----

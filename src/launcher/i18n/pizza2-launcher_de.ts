@@ -402,6 +402,201 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
     </message>
 </context>
 <context>
+    <name>OpponentsPage</name>
+    <message>
+        <source>Opponents</source>
+        <translation>Gegner</translation>
+    </message>
+    <message>
+        <source>A language model on a computer of your own can play computer players against you. It never helps you.</source>
+        <translation>Ein Sprachmodell auf einem eigenen Computer kann Computergegner spielen. Es hilft dir nie.</translation>
+    </message>
+    <message>
+        <source>Language model</source>
+        <translation>Sprachmodell</translation>
+    </message>
+    <message>
+        <source>Play against a language model</source>
+        <translation>Gegen ein Sprachmodell spielen</translation>
+    </message>
+    <message>
+        <source>When it does not answer, the game plays the computer players as usual.</source>
+        <translation>Antwortet es nicht, spielt das Spiel die Computergegner wie gewohnt.</translation>
+    </message>
+    <message>
+        <source>Address of the server</source>
+        <translation>Adresse des Servers</translation>
+    </message>
+    <message>
+        <source>Ollama, llama.cpp, LM Studio, vLLM or another server with an OpenAI-style interface.</source>
+        <translation>Ollama, llama.cpp, LM Studio, vLLM oder ein anderer Server mit einer Schnittstelle wie bei OpenAI.</translation>
+    </message>
+    <message>
+        <source>The first one of the server</source>
+        <translation>Das erste des Servers</translation>
+    </message>
+    <message>
+        <source>Models of the server</source>
+        <translation>Modelle des Servers</translation>
+    </message>
+    <message>
+        <source>Model</source>
+        <translation>Modell</translation>
+    </message>
+    <message>
+        <source>The test shows which ones there are.</source>
+        <translation>Der Test zeigt, welche es gibt.</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>Schlüssel</translation>
+    </message>
+    <message>
+        <source>Only for servers that want one. It is stored in the settings file, which nobody but you can read then.</source>
+        <translation>Nur für Server, die einen verlangen. Er steht in der Einstellungsdatei, die dann nur du lesen kannst.</translation>
+    </message>
+    <message>
+        <source>Test the connection</source>
+        <translation>Verbindung testen</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Players and limits</source>
+        <translation>Spieler und Grenzen</translation>
+    </message>
+    <message>
+        <source>All computer players</source>
+        <translation>Alle Computergegner</translation>
+    </message>
+    <message>
+        <source>Only computer player %1</source>
+        <translation>Nur Computergegner %1</translation>
+    </message>
+    <message>
+        <source>The model plays</source>
+        <translation>Das Modell spielt</translation>
+    </message>
+    <message>
+        <source>Computer players %1</source>
+        <translation>Computergegner %1</translation>
+    </message>
+    <message>
+        <source>%1 seconds</source>
+        <translation>%1 Sekunden</translation>
+    </message>
+    <message>
+        <source>Longest wait for an answer</source>
+        <translation>Längste Wartezeit auf eine Antwort</translation>
+    </message>
+    <message>
+        <source>The game goes on meanwhile. Slow computers and models that think need more.</source>
+        <translation>Das Spiel läuft inzwischen weiter. Langsame Computer und Modelle, die nachdenken, brauchen mehr.</translation>
+    </message>
+    <message>
+        <source>Pause between requests</source>
+        <translation>Pause zwischen Anfragen</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Keine</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>Unbegrenzt</translation>
+    </message>
+    <message>
+        <source>Requests for a day of the game</source>
+        <translation>Anfragen je Spieltag</translation>
+    </message>
+    <message>
+        <source>For each computer player. A day takes 15 minutes at normal speed.</source>
+        <translation>Für jeden Computergegner. Ein Tag dauert bei normaler Geschwindigkeit 15 Minuten.</translation>
+    </message>
+    <message>
+        <source>Requests altogether</source>
+        <translation>Anfragen insgesamt</translation>
+    </message>
+    <message>
+        <source>Until you leave the game.</source>
+        <translation>Bis du das Spiel verlässt.</translation>
+    </message>
+    <message>
+        <source>What is sent</source>
+        <translation>Was gesendet wird</translation>
+    </message>
+    <message>
+        <source>The server gets the situation in the game: companies, restaurants, money, and the names of the players, also yours. It gets no files and nothing else about you or this computer. Nothing is sent while this is switched off.</source>
+        <translation>Der Server bekommt die Lage im Spiel: Firmen, Restaurants, Geld und die Namen der Spieler, auch deinen. Er bekommt keine Dateien und nichts weiter über dich oder diesen Computer. Ist die Funktion ausgeschaltet, wird nichts gesendet.</translation>
+    </message>
+    <message>
+        <source>Write down requests and answers</source>
+        <translation>Anfragen und Antworten mitschreiben</translation>
+    </message>
+    <message>
+        <source>In llm.log in the log folder, to see what the model does.</source>
+        <translation>In llm.log im Protokollordner, um zu sehen, was das Modell tut.</translation>
+    </message>
+    <message>
+        <source>Asking the server…</source>
+        <translation>Der Server wird gefragt …</translation>
+    </message>
+    <message>
+        <source>The first answer can take long, because the server has to load the model.</source>
+        <translation>Die erste Antwort kann lange dauern, weil der Server das Modell laden muss.</translation>
+    </message>
+    <message>
+        <source>Models: %1</source>
+        <translation>Modelle: %1</translation>
+    </message>
+    <message>
+        <source>%1 chose: %2</source>
+        <translation>%1 hat gewählt: %2</translation>
+    </message>
+    <message>
+        <source>It cannot call tools and is asked for JSON instead. Other models may play better.</source>
+        <translation>Es kann keine Werkzeuge aufrufen und wird stattdessen um JSON gebeten. Andere Modelle spielen vielleicht besser.</translation>
+    </message>
+    <message>
+        <source>The model can play. It answered after %1 seconds.</source>
+        <translation>Das Modell kann spielen. Es hat nach %1 Sekunden geantwortet.</translation>
+    </message>
+    <message>
+        <source>This address cannot be used</source>
+        <translation>Diese Adresse ist nicht verwendbar</translation>
+    </message>
+    <message>
+        <source>Nobody answers at this address</source>
+        <translation>Unter dieser Adresse antwortet niemand</translation>
+    </message>
+    <message>
+        <source>The answer took too long</source>
+        <translation>Die Antwort hat zu lange gedauert</translation>
+    </message>
+    <message>
+        <source>The server refused the request</source>
+        <translation>Der Server hat die Anfrage abgelehnt</translation>
+    </message>
+    <message>
+        <source>The server has no model</source>
+        <translation>Der Server hat kein Modell</translation>
+    </message>
+    <message>
+        <source>The answer cannot be used</source>
+        <translation>Die Antwort ist nicht verwendbar</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Abgebrochen</translation>
+    </message>
+    <message>
+        <source>There is no result.</source>
+        <translation>Es gibt kein Ergebnis.</translation>
+    </message>
+</context>
+<context>
     <name>PlayPage</name>
     <message>
         <source>How it looks</source>
@@ -1342,6 +1537,10 @@ Schließe das Laufwerk an und starte neu oder importiere das Spiel unten.</trans
     <message>
         <source>Gameplay</source>
         <translation>Spiel</translation>
+    </message>
+    <message>
+        <source>Opponents</source>
+        <translation>Gegner</translation>
     </message>
     <message>
         <source>Saves</source>
