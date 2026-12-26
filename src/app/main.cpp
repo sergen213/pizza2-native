@@ -137,7 +137,11 @@ int main(int argc, char** argv) {
     }
     const auto say = [d = display.get()](const std::string& who, const std::string& text) {
         log::info(log::Cat::Simulation, "{}: {}", who, text);
-        if (d) d->show_remark(who + ": " + text);
+        static std::atomic<std::chrono::steady_clock::time_point> next{};   // some models talk with every move
+        const auto now = std::chrono::steady_clock::now();
+        if (!d || now < next.load()) return;
+        next = now + std::chrono::seconds(30);
+        d->show_remark(who + ": " + text);
     };
     std::unique_ptr<llm::LlmMind> mind = llm::make_mind(settings, paths, say);
     sim::set_rival_mind(mind.get());

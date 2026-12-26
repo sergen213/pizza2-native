@@ -218,7 +218,7 @@ void Display::draw() {
             std::format("mouse {:.0f},{:.0f}  speed {}x", guest_x_, guest_y_, game::speed()),
             std::format("draws {}  upload {} KiB  textures {} MiB", s.draws, s.uploaded_bytes / 1024, s.texture_bytes >> 20)};
         if (player_) { const auto m = player_->stats(); lines.push_back(std::format("mirror x{} draws {} hd {} uploads {}", player_->scale(), m.draws, m.replaced, m.uploads)); }
-        if (more_lines_) for (auto& line : more_lines_()) lines.push_back(std::move(line));
+        if (more_lines_) for (const auto& text : more_lines_()) for (auto& line : wrap(text, size_t(overlay_.width() / Overlay::kLetter - 1))) lines.push_back(std::move(line));
         overlay_.update(*canvas_, lines, iv);
         const double scale = std::max(1.0, std::round(win_h_ / 900.0));
         quads.push_back(overlay_.quad(8 * scale, 8 * scale, scale));

@@ -8,6 +8,7 @@
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <poll.h>
+#include <sstream>
 #include <string>
 #include <sys/socket.h>
 #include <thread>
@@ -137,6 +138,55 @@ inline Response good(const Request& r) {
     out.push_back(call("remember", {{"text", "prices are low now"}}));
     return {200, calls(out)};
 }
+// Plays by simple rules and knows only the text of the request: it opens restaurants, sets prices, advertises, builds, and harms the USER.
+inline Response player(const Request& r) {
+    const json body = json::parse(r.body, nullptr, false);
+    const std::string state = body["messages"][1]["content"];
+    std::map<std::string, json> can;            // name of the tool -> its parameters
+    for (const auto& t : body.value("tools", json::array())) can[t["function"]["name"]] = t["function"]["parameters"]["properties"];
+    // The lines between a heading and the next empty line, cut at the semicolons.
+    const auto section = [&](const std::string& heading) {
+        std::vector<std::vector<std::string>> out;
+        size_t at = state.find("\n" + heading);
+        if (at == state.npos) return out;
+        std::istringstream in(state.substr(at + 1, state.find("\n\n", at + 1) - at - 1));
+        std::string line;
+        std::getline(in, line);
+        while (std::getline(in, line)) {
+            std::istringstream fields(line);
+            for (out.emplace_back(); std::getline(fields >> std::ws, line, ';');) out.back().push_back(line);
+        }
+        return out;
+    };
+    const auto number_after = [](const std::string& text, const std::string& word) { const auto at = text.find(word); return at == text.npos ? 0 : std::atoi(text.c_str() + at + word.size()); };
+    const auto own = section("Your restaurants"), sites = section("Sites"), others = section("Other companies");
+    const int money = number_after(state, "\nMoney ");
+    std::vector<json> out;
+    if (can.contains("open_restaurant") && own.size() < 6)
+        for (const auto& s : sites) {
+            const int rent = number_after(s.at(2), "rent "), price = number_after(s.at(2), "buy ");
+            if (rent * 3 + price > money * 3 / 4) continue;
+            out.push_back(call("open_restaurant", {{"site", std::atoi(s[0].c_str())}, {"style", can["open_restaurant"]["style"]["enum"][own.size() % 2]}}));
+            break;
+        }
+    for (const auto& p : own)
+        if (out.size() < 2 && !p.back().contains("being built")) {
+            if (std::atoi(p.at(5).c_str()) != 90) { out.push_back(call("set_prices", {{"restaurant", std::atoi(p[0].c_str())}, {"percent", 90}})); break; }
+        }
+    if (can.contains("advertise") && !own.empty() && !own[0].back().contains("being") && !state.contains("advertising 500 a day")) out.push_back(call("advertise", {{"restaurant", std::atoi(own[0][0].c_str())}, {"money", 500}}));
+    if (can.contains("sabotage"))
+        for (bool users = false; const auto& o : others) {
+            if (o[0].starts_with("USER:")) { users = true; continue; }
+            if (!users) continue;
+            if (std::atoi(o[0].c_str()) > 0) out.push_back(call("sabotage", {{"restaurant", std::atoi(o[0].c_str())}, {"kind", can["sabotage"]["kind"]["enum"].back()}}));
+            break;
+        }
+    if (can.contains("build_headquarters") && money > 150'000) out.push_back(call("build_headquarters", json::object()));
+    if (out.size() < 4) out.push_back(call("wait", {{"hours", 1}}));
+    out.push_back(call("say", {{"text", "I have " + std::to_string(own.size()) + " restaurants. And you?"}}));
+    out.push_back(call("remember", {{"text", "I had " + std::to_string(own.size()) + " restaurants"}}));
+    return {200, calls(out)};
+}
 inline Response no_tools(const Request& r) { // like Ollama with a model that has no tools
     if (json::parse(r.body).contains("tools")) return {400, R"({"error":{"message":"registry.ollama.ai/library/small-model does not support tools","type":"api_error"}})"};
     return {200, text(R"({"moves":[{"move":"set_prices","percent":90}],"say":"Ha!"})")};
@@ -144,6 +194,7 @@ inline Response no_tools(const Request& r) { // like Ollama with a model that ha
 inline const std::map<std::string, FakeServer::Handler>& ways() {
     static const std::map<std::string, FakeServer::Handler> all{
         {"good", good},
+        {"player", player},
         {"slow", [](const Request& r) { Response a = good(r); a.delay = milliseconds(5000); return a; }},
         {"broken_json", [](const Request&) { return Response{200, R"({"choices":[{"message":{"content")"}; }},
         {"wrong_arguments", [](const Request&) { return Response{200, calls({call("set_prices", {{"percent", "very cheap"}})})}; }},

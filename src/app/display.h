@@ -86,7 +86,7 @@ private:
     LayerId layer_ = 0;
     Picture picture_;
     FrameStore frames_;
-    Overlay overlay_{400, 200}, remark_box_{400, 75};
+    Overlay overlay_{400, 240}, remark_box_{400, 75};
     std::string remark_;
     std::chrono::steady_clock::time_point remark_ends_{};
     std::function<std::vector<std::string>()> more_lines_;

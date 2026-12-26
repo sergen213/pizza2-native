@@ -4,7 +4,7 @@
 
 - A language model can play computer players against you: any server with an OpenAI-style interface in your own network, such as Ollama, llama.cpp,
   LM Studio or vLLM. Off by default; new page "Opponents" in the launcher, with a test of the connection; `--llm` and `--test-llm` on the
-  command line. How to: [docs/llm-opponent.md](docs/llm-opponent.md)
+  command line. It remembers its plans in a file beside the saved game. How to: [docs/llm-opponent.md](docs/llm-opponent.md)
 - The settings file can be read only by you while a key is stored in it
 
 ## 0.1.0

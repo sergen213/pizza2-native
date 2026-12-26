@@ -10,7 +10,7 @@ asks again later. The game never waits.
 ## Start a server
 
 You need a program that runs the model, on this or another computer of your network. Any server with an OpenAI-style interface
-(`/v1/chat/completions`) will do. Models that can **call tools** play best; 8,000 tokens of context are enough. A request has about 2,000 to 3,000 tokens.
+(`/v1/chat/completions`) will do. Models that can **call tools** play best; 8,000 tokens of context are enough. A request has about 2,000 to 3,000 tokens, an answer usually less than 300.
 
 These programs listen only to their own computer at first. The commands below open them to your network. They ask for no password, so do this only in a
 network that you trust, and allow the port in the firewall.
@@ -56,7 +56,23 @@ pizza2-native --llm --llm-players 1,3                          # address and the
 pizza2-native --no-llm                                         # not this time
 ```
 
+## How fast it must be
+
+A day of the game takes 15 minutes at normal speed, and each computer player may ask 12 times a day: every 75 seconds. The server works on one request at a time.
+A model that needs 10 seconds for an answer has time enough for five computer players. An answer contains up to five moves.
+
+At eight times the speed a day takes less than two minutes. The same model then manages about 8 answers a day for one computer player, but only 2 for each of five,
+and its moves come some hours of the game late. They still work, because the game checks each move when it is made; the opponents are just less active. The number of
+requests does not grow with the speed. For fast games choose a small model, or let it play only one or two of the computer players.
+
+At the start of a new game all computer players rest for some hours of the game, so the first moves come late.
+
+## In the game
+
 F10 shows in the game whether the model is thinking, its last move, how long it took, and the last error.
+
+When you save, a small file is written beside the saved game, such as `save_000.piz.minds`: the notes of the model, its last moves and the prices it chose. Without
+it the game loads as well, and the model begins without memory. The saved game itself stays readable for the original program.
 
 ## Settings
 

@@ -8,6 +8,7 @@ using sim::MindView;
 namespace {
 // Bounds of the text, so that also a big game fits into a small context.
 constexpr size_t kPlaces = 12, kSites = 8, kUsersPlaces = 6, kOthersPlaces = 4, kNews = 8, kWords = 4, kName = 32, kSentence = 120;
+constexpr const char* kSizes[] = {"small", "middle", "large"};
 constexpr int kMostTokens = 4096;               // of an answer, with the thoughts of models that think
 
 std::string words(const std::vector<std::string>& all, size_t most = kWords) {
@@ -21,19 +22,19 @@ std::string where(const auto& p) { return p.district.empty() ? name(p.city) : na
 
 void add_places(std::string& out, const MindView& v) {
     if (v.places.empty()) { out += "\nYou have no restaurant yet.\n"; return; }
-    out += "\nYour restaurants (number name; place; style; seats; staff; price percent; guests yesterday; profit yesterday, last week):\n";
+    out += "\nYour restaurants (number name; place; style; seats; staff; price percent; guests today, yesterday; profit today, yesterday, last 7 days):\n";
     // Those with problems and the worst ones first, when there are too many.
     std::vector<const MindView::Place*> places;
     for (const auto& p : v.places) places.push_back(&p);
     if (places.size() > kPlaces) {
-        std::ranges::stable_sort(places, {}, [](const MindView::Place* p) { return std::pair(p->problems.empty() && !p->needs_furniture, p->profit_week); });
+        std::ranges::stable_sort(places, {}, [](const MindView::Place* p) { return std::pair(p->problems.empty(), p->profit_week); });
         places.resize(kPlaces);
         std::ranges::sort(places, {}, &MindView::Place::number);
     }
     for (const auto* p : places) {
-        out += std::format("{} {}; {}; {}; {} seats; {} staff; {}%; {} guests; {:.0f}, {:.0f}", p->number, name(p->name), where(*p), name(p->style), p->seats, p->staff, p->price_percent, p->guests_yesterday, p->profit_yesterday, p->profit_week);
-        if (!p->is_open) out += "; CLOSED";
-        if (p->needs_furniture) out += "; NEEDS FURNITURE";
+        out += std::format("{} {}; {}; {}; {} seats; {} staff; {}%; {}, {} guests; {:.0f}, {:.0f}, {:.0f}", p->number, name(p->name), where(*p), name(p->style), p->seats, p->staff, p->price_percent, p->guests_today, p->guests_yesterday, p->profit_today, p->profit_yesterday, p->profit_week);
+        if (p->advertising) out += std::format("; advertising {} a day", p->advertising);
+        if (!p->is_open && p->problems.empty()) out += "; CLOSED";
         if (!p->frequent_guests.empty()) out += "; guests: " + words(p->frequent_guests, 3);
         if (!p->problems.empty()) out += "; PROBLEMS: " + words(p->problems);
         out += '\n';
@@ -45,7 +46,7 @@ void add_others(std::string& out, const MindView& v) {
     for (const auto& o : v.others) {
         out += std::format("{}{} of {}, rank {}", o.is_user ? "USER: " : "", name(o.company), name(o.player), o.rank);
         if (o.places.empty()) { out += ", no restaurants\n"; continue; }
-        out += std::format(", {} restaurants:\n", o.places.size());
+        out += std::format(", restaurants: {}\n", o.places.size());
         std::vector<const MindView::OtherPlace*> best;
         for (const auto& p : o.places) best.push_back(&p);
         std::ranges::stable_sort(best, std::greater{}, &MindView::OtherPlace::rating);
@@ -65,6 +66,7 @@ std::string instructions(Mode mode, const MindView& v) {
         "- Use only numbers and names that you are shown.\n"
         "- Learn from the results of your last moves. Do not repeat what did not work.\n"
         "- Keep enough money for some days of costs. More good restaurants earn more; close those that lose money for long.\n"
+        "- Besides its price or rent, a new restaurant needs about 15000 for furniture and the first wages.\n"
         "- Sometimes also say one short sentence to the USER, in English and in character: proud, teasing, funny. "
         "Never help the USER, never give advice and never tell your plans.\n"
         "- You may keep one short note for yourself about your plan.\n";
@@ -76,14 +78,17 @@ std::string instructions(Mode mode, const MindView& v) {
 }
 
 std::string situation(const MindView& v, const Memory& memory) {
-    std::string out = std::format("Year {}, quarter {}, {} o'clock, day {} of the game.\nYou are {}, boss of {}, rank {} of {}.\n", v.year, v.quarter, v.hour, v.days_played, name(v.name), name(v.company), v.rank, v.others.size() + 1);
+    std::string out = std::format("Year {}, quarter {}, {} o'clock, day {} of the game (a quarter of a year is one day).\nYou are {}, boss of {}, rank {} of {}.\n", v.year, v.quarter, v.hour, v.days_played + 1, name(v.name), name(v.company), v.rank, v.others.size() + 1);
     if (!v.goal.empty()) out += "Goal of the game: " + one_line(v.goal, 300) + "\n";
     out += std::format("Money {:.0f}, debts {:.0f}, costs a day {:.0f}. Headquarters level {}, gangsters {}, your anger {} of 100.\n", v.money, v.debts, v.costs_a_day, v.headquarters_level, v.gangsters, v.anger);
+    if (v.advertising) out += std::format("Advertising for the whole company: {} a day.\n", v.advertising);
+    if (v.mayor_money) out += std::format("The mayor gets {} a day.\n", v.mayor_money);
+    if (v.most_pizzas) out += std::format("Your menu has {} of at most {} pizzas.\n", v.pizzas, v.most_pizzas);
     add_places(out, v);
     if (!v.sites.empty()) {
-        out += "\nSites for a new restaurant (number; place; price, or rent and size of the building; guests nearby; competitors nearby):\n";
+        out += "\nSites for a new restaurant (number; place; price, or rent and size of the building; guests expected; competitors nearby):\n";
         for (const auto& s : v.sites | std::views::take(kSites))
-            out += std::format("{}; {}; {}; {} guests; {}\n", s.number, where(s), s.rent ? std::format("rent {} a day, size {}", s.rent, s.size) : std::format("buy {}", s.price), s.guests_nearby, s.competitors_nearby.empty() ? "none" : words(s.competitors_nearby, 2));
+            out += std::format("{}; {}; {}; {} guests; {}\n", s.number, where(s), s.rent ? std::format("rent {} a day, {}", s.rent, kSizes[std::clamp(s.size, 0, 2)]) : std::format("buy {}", s.price), s.guests_nearby, s.competitors_nearby.empty() ? "none" : words(s.competitors_nearby, 2));
     }
     add_others(out, v);
     if (!v.news.empty()) {
