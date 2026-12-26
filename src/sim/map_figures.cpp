@@ -147,8 +147,11 @@ bool Map::way_is_blocked(Figure& figure, int32_t x, int32_t y) {
 bool Map::must_wait(Figure& figure) {
     // The last cell that is looked at decides. When one is free the figure starts, and stops again where the next one is not.
     bool wait = false;
+    // Who arrives in the moment in which the way becomes free still waits for it afterwards. The original then lets him go on without a way: he goes straight
+    // on until he leaves the map, and it crashes. A car would never get a new way again.
+    const auto start = [&] { if (figure.path_position() != Figure::kNoPath) figure.go_on(); };
     const auto go_on = [&] {
-        figure.go_on();
+        start();
         figure.waiting_side() = kNotWaiting;
         wait = false;
     };
@@ -174,7 +177,7 @@ bool Map::must_wait(Figure& figure) {
         bool taken_over;
         wait = claimed_by_other(c, figure, number, &taken_over);
         if (wait) return;
-        if (!taken_over) figure.go_on();
+        if (!taken_over) start();
         figure.waiting_side() = kNotWaiting;
     };
     if (blocked) look(*blocked, figure.blocked_cell());
@@ -228,6 +231,33 @@ void Map::turn_to_next_node(Figure& figure, const Node& from, const Node& to) {
 void Map::end_path(Figure& figure) {
     figure.sequence() = 0;
     figure.path_position() = Figure::kNoPath;
+}
+void Map::end_way(Figure& figure) {
+    leave_cells(figure);
+    figure.stop();
+    figure.path_position() = Figure::kNoPath;
+    figure.awaited_cell() = figure.awaited_next_cell() = kNoCell;
+    figure.waiting_side() = kNotWaiting;
+}
+bool Map::is_lost(Figure& figure) {
+    constexpr int32_t kNear = 200;                          // some stand beside their node
+    if (is_room() || !figure.node()) return false;
+    AnimationSet& set = *figure.animations();
+    if (!set.valid(figure.animation())) return false;
+    const bool has_way = figure.path_position() != Figure::kNoPath;
+    const Node* const from = has_way ? figure.path_node(0) : figure.node().get();
+    const Node* const to = has_way ? figure.path_node(1) : from;
+    if (!from || !to) return true;
+    if (!has_way && figure.moves()) {
+        const Sequence& steps = set.sequences()[set.animations()[figure.animation()].sequence];
+        if (steps.step_x != 0 || steps.step_y != 0) return true;
+    }
+    int32_t x = 0, y = 0;
+    set.position(figure.animation(), x, y);
+    x += figure.is_car() ? kWheelsX : feet_x();
+    y += figure.is_car() ? kWheelsY : feet_y();
+    const auto is_between = [](int32_t at, int32_t a, int32_t b) { return at >= std::min(a, b) - kNear && at <= std::max(a, b) + kNear; };
+    return !is_between(x, from->x, to->x) || !is_between(y, from->y, to->y);
 }
 void Map::move_figure(Figure& figure, uint32_t now) {
     if (figure.path_position() == Figure::kNoPath) {

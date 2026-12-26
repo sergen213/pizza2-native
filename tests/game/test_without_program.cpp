@@ -5,10 +5,12 @@
 #include <atomic>
 #include <cstring>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 #include "game/save_format.h"
 #include "installer/installer.h"
 #include "sim/branch_views.h"
+#include "sim/car.h"
 #include "sim/city.h"
 #include "sim/clock.h"
 #include "sim/game.h"
@@ -26,11 +28,16 @@
 #include "sim/score.h"
 #include "sim/duties.h"
 #include "sim/map.h"
+#include "sim/menu_windows.h"
 #include "sim/placing.h"
 #include "sim/program.h"
 #include "sim/restaurant.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_ports.h"
+#include "sim/sound.h"
+#include "sim/window_ports.h"
+#include "sim/people_internal.h"
+#include "sim/visits.h"
 #include "sim/window_events.h"
 
 using namespace pc2;
@@ -186,6 +193,214 @@ TEST_F(WithoutProgram, DismissingSomebodyAfterAVisitToARival) {
     user.answer(true);
     ASSERT_FALSE(guest::has_exited());
     EXPECT_EQ(workers(), before - 1);
+    quit();
+}
+// Found by long_play: crashed when an hour passed after a click on the small map, which lets go of the employee, while his page stays open.
+TEST_F(WithoutProgram, AnHourPassesOnThePageOfAnEmployeeWhoIsNotChosenAnyMore) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    MainThread::install();
+    enum { kDismiss = 1151 };
+    MainThread::run([] {
+        sim::Game& g = *running_game();
+        Person& p = *g.company(0)->restaurants().at<Restaurant>(0)->staff().at<sim::Shift>(0)->employee->person();
+        guest::thiscall(0x483fd0, sim::address_of(&g), {0, sim::address_of(&p), 0, 1});  // a click on him in the street
+    });
+    User user(1);
+    ASSERT_TRUE(user.wait([] { return running_game()->page() && running_game()->page()->find(kDismiss); }, 200));
+    MainThread::run([] {
+        sim::Game& g = *running_game();
+        g.shown_person() = nullptr;                             // as press_map() does it
+        g.person_was_chosen() = 1;
+        g.page()->notify(sim::kHourHasPassed, gui::Note::Answer);
+    });
+    game->pause(500);
+    ASSERT_FALSE(guest::has_exited());
+    EXPECT_TRUE(MainThread::get([] { return running_game()->page() && running_game()->page()->find(kDismiss); }));   // the page is still there
+    quit();
+}
+// Found by long_play: a click on somebody who took part in an older contest, or who has just left this one, crashed.
+TEST_F(WithoutProgram, EntrantsOfAnOlderContest) {
+    enum { kTaskTab = 1027, kFirstEntrant = 8001, kSecondEntrant = 1026 };
+    MainThread::install();
+    User user(1);
+    const auto take_part = [](int32_t companies) {
+        MainThread::run([=] {
+            sim::Game& g = *running_game();
+            g.played_city().contest_hours() = 24;
+            for (int32_t i = 0; i < sim::kCompanies; ++i) if (Company* const c = g.company(i).get()) {
+                c->contest_entry() = i < companies ? 0 : -1;
+                if (c->contest_recipe()) continue;
+                const guest::addr recipe = guest::call(0x54e221, {sim::Recipe::kBytes});
+                guest::thiscall(0x50fc20, recipe, {0, 0});
+                c->contest_recipe() = guest::ptr<sim::Recipe>(recipe);
+            }
+        });
+    };
+    const auto open_task = [&] { return user.go(sim::Game::CityView) && user.go(sim::Game::PizzaView) && user.open_tab(kTaskTab); };
+    take_part(2);
+    MainThread::run([] { sim::branch_views().contest.company = sim::kCompanies - 1; }); // as in the mission before; it is not in this game
+    ASSERT_TRUE(open_task());
+    EXPECT_TRUE(user.press_in_page(kSecondEntrant));
+    EXPECT_TRUE(user.press_in_page(kFirstEntrant));             // the button that is down cannot be pressed again
+    take_part(1);                                               // he leaves while the page is open
+    EXPECT_TRUE(user.press_in_page(kSecondEntrant));
+    ASSERT_FALSE(guest::has_exited());
+    ASSERT_TRUE(open_task());                                   // and is not there any more when it is opened again
+    EXPECT_FALSE(user.press_in_page(kSecondEntrant));
+    ASSERT_FALSE(guest::has_exited());
+    quit();
+}
+// The game ended here, because the function of the system was only in the tests.
+TEST_F(WithoutProgram, DeletesASavedGame) {
+    ASSERT_NO_FATAL_FAILURE(save());
+    MainThread::install();
+    const auto deletes = [](const char* name) {
+        return MainThread::get([=] {
+            constexpr uint32_t kDeleteFile = 0x54f613;
+            const guest::addr text = guest::alloc(64, false);
+            std::strcpy(guest::ptr<char>(text), name);
+            return guest::call(kDeleteFile, {text}) == 0;
+        });
+    };
+    EXPECT_TRUE(deletes("save\\games\\save_999.piz"));
+    ASSERT_FALSE(guest::has_exited()) << guest::missing_function();
+    EXPECT_FALSE(fs::exists(quick_file()));
+    EXPECT_FALSE(deletes("save\\games\\save_999.piz"));
+    quit();
+}
+// Found by long_play: a tab of the own restaurant was clicked, and a rival's one opened before the click was dealt with. The other way round as well.
+TEST_F(WithoutProgram, AClickOnTheTabsOfTheRestaurantBefore) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    MainThread::install();
+    User user(1);
+    constexpr int32_t kFurnishingOfBoth = 1014;
+    for (const int32_t company : {1, 0}) {
+        ASSERT_TRUE(user.enter(company, 0));
+        MainThread::run([&] {
+            gui::Window& other = *running_game()->page();       // any window that is not the bar with the tabs, as the one before is not any more
+            if (company) sim::on_restaurant_tabs_event(other, kFurnishingOfBoth, gui::Note::Button, 1);
+            else sim::on_rival_tabs_event(other, kFurnishingOfBoth, gui::Note::Button, 1);
+        });
+        game->pause(300);
+        ASSERT_FALSE(guest::has_exited()) << company;
+        EXPECT_EQ(MainThread::get([] { return running_game()->page_number(sim::Game::RestaurantView); }), 1);
+    }
+    quit();
+}
+// Found by long_play: a hired courier who is arrested was put in jail while he was on his way there, and then walked off the map.
+TEST_F(WithoutProgram, WhoIsPutInJailStaysThere) {
+    MainThread::install();
+    sim::Figure* figure = nullptr;
+    MainThread::run([&] {
+        sim::Game& g = *running_game();
+        sim::City& city = g.played_city();
+        sim::Building* const police = city.random_building(sim::BuildingType::Residence, nullptr, false);
+        ASSERT_TRUE(police && city.random_building(sim::BuildingType::Jail, nullptr, false));
+        police->type() = sim::BuildingType::Police;
+        Person& p = *city.add_people(1, sim::Role::Courier, 0);
+        p.home() = police;
+        p.appear_at(*police, false);
+        p.hired_by() = g.own_company();
+        p.condition() = sim::Condition::Arrested;
+        sim::do_errand(p, sim::Errand::GoHome);
+        figure = p.figure().get();
+        ASSERT_TRUE(figure);
+        EXPECT_EQ(p.home()->type(), sim::BuildingType::Jail);
+        EXPECT_EQ(figure->path_position(), sim::Figure::kNoPath);
+        g.played_city().map()->move_figures();
+        EXPECT_FALSE(figure->moves());
+    });
+    quit();
+}
+// Games that were saved while somebody was already lost. Everybody comes back to the map, and goes on with his day in the hours after it.
+TEST_F(WithoutProgram, WhoIsLostInASavedGameFindsBack) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    MainThread::install();
+    const auto lost = [](sim::Figure& f, sim::Map& m) { return m.is_lost(f); };
+    const auto count_lost = [&] {
+        return MainThread::get([&] {
+            sim::Game& g = *running_game();
+            int n = 0;
+            for (int32_t i = 0; i < g.people().count; ++i) if (Person* const p = g.people().at<Person>(i); p && p->figure() && p->map()) n += lost(*p->figure(), *p->map());
+            for (int32_t i = 0; i < g.cars().count; ++i) n += lost(*g.cars().at<sim::Car>(i)->figure(), *g.cars().at<sim::Car>(i)->map());
+            return n;
+        });
+    };
+    EXPECT_EQ(count_lost(), 0);                                 // nobody who is only somewhere in his day is taken for lost
+    std::vector<int32_t> people;
+    MainThread::run([&] {
+        sim::Game& g = *running_game();
+        const sim::Locked lock(g.figures_lock());
+        g.pause();
+        const auto lose = [&](sim::Figure& f, size_t how) {
+            if (how % 3 != 2) f.path_position() = sim::Figure::kNoPath;                 // walks on without a way
+            if (how % 3) f.animations()->set_position(f.animation(), -3000, 9000);      // is off the map
+            f.sequence() = f.first_sequence();
+            f.go_on();
+        };
+        for (int32_t i = 0; i < g.people().count && people.size() < 60; ++i)
+            if (Person* const p = g.people().at<Person>(i); p && p->is_guest() && p->has_plan() && p->figure() && !p->inside() && !p->hidden() && p->is_walking()) {
+                lose(*p->figure(), people.size());
+                people.push_back(p->id());
+            }
+        for (int32_t i = 0; i < 6; ++i) lose(*g.cars().at<sim::Car>(i)->figure(), size_t(i));
+    });
+    ASSERT_GT(people.size(), 5u);
+    const int before = count_lost();
+    EXPECT_GE(before, int(people.size()));
+    ASSERT_NO_FATAL_FAILURE(save());
+    const fs::path kept = dir / "lost.piz";
+    fs::copy_file(quick_file(), kept);
+    ASSERT_NO_FATAL_FAILURE(load(kept));
+    EXPECT_EQ(count_lost(), 0);
+    // Within four hours each of them has a new way, or has arrived somewhere.
+    std::vector<bool> goes_on(people.size()), drives(6);
+    for (int quarter = 0; quarter < 16; ++quarter) {
+        play(3);
+        MainThread::run([&] {
+            sim::Game& g = *running_game();
+            for (size_t i = 0; i < people.size(); ++i) {
+                Person* const p = g.person(people[i]);
+                if (!p || p->inside() || p->hidden() || (p->figure() && p->is_walking())) goes_on[i] = true;
+            }
+            for (int32_t i = 0; i < 6; ++i) if (g.cars().at<sim::Car>(i)->figure()->path_position() != sim::Figure::kNoPath) drives[size_t(i)] = true;
+        });
+    }
+    EXPECT_EQ(std::ranges::count(goes_on, true), std::ssize(goes_on));
+    EXPECT_EQ(std::ranges::count(drives, true), std::ssize(drives));
+    EXPECT_EQ(count_lost(), 0);
+    std::printf("%zu people, %d lost with the cars\n", people.size(), before);
+    quit();
+}
+// Found by long_play: a restaurant was closed while its page was open, and a mission ended while the user was in a restaurant.
+TEST_F(WithoutProgram, ARestaurantThatIsGoneWhileItIsShown) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    MainThread::install();
+    User user(1);
+    enum { kVisitItsWarehouse = 8003 };
+    sim::Building* const b = MainThread::get([] { return running_game()->company(0)->restaurants().at<Restaurant>(0)->building().get(); });
+    ASSERT_TRUE(user.look_at(*b));
+    MainThread::run([&] {
+        const int32_t owner = std::exchange(b->company(), -1);
+        sim::on_branch_event(*running_game()->page(), kVisitItsWarehouse, gui::Note::Button, 1);
+        b->company() = owner;
+    });
+    ASSERT_FALSE(guest::has_exited());
+    ASSERT_TRUE(user.enter(0, 0));
+    MainThread::run([&] {
+        sim::Game& g = *running_game();
+        g.shown_restaurant() = nullptr;
+        sim::window_ports().sound().adapt_ambience(nullptr);
+    });
+    EXPECT_FALSE(guest::has_exited());
     quit();
 }
 TEST_F(WithoutProgram, ANewGameUntilTheNextDay) {

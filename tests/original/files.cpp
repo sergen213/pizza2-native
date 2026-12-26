@@ -33,13 +33,6 @@ uint32_t GetStdHandle(uint32_t) { return 0; }
 uint32_t SetStdHandle(uint32_t, uint32_t) { return 1; }
 uint32_t SetHandleCount(uint32_t n) { return n; }
 
-bool is_in(const fs::path& file, const fs::path& folder) { return file.string().starts_with(folder.string() + "/"); }
-uint32_t DeleteFileA(const char* name) {
-    const fs::path file = host_path(name, false);
-    if (file.empty()) return fail(kNotFound);
-    if (!is_in(file, g_options.overlay_dir)) return fail(kNoAccess);
-    return ::unlink(file.c_str()) == 0 || fail(kGeneral);
-}
 // The start of the program goes into the folder "Save", makes others in it and comes back. It does nothing else there.
 std::string g_folder;           // empty, or with a backslash at its end
 uint32_t CreateDirectoryA(const char* name, uint32_t) {
@@ -86,7 +79,7 @@ void register_files() {
     constexpr const char* k = "kernel32";
     g_create_file = find_export(k, "CreateFileA");
     PC2_EXPORT(k, CreateFileA); PC2_EXPORT(k, SetEndOfFile); PC2_EXPORT(k, FlushFileBuffers); PC2_EXPORT(k, GetFileType); PC2_EXPORT(k, GetFileSize); PC2_EXPORT(k, GetStdHandle);
-    PC2_EXPORT(k, SetStdHandle); PC2_EXPORT(k, SetHandleCount); PC2_EXPORT(k, DeleteFileA); PC2_EXPORT(k, CreateDirectoryA); PC2_EXPORT(k, SetCurrentDirectoryA);
+    PC2_EXPORT(k, SetStdHandle); PC2_EXPORT(k, SetHandleCount); PC2_EXPORT(k, CreateDirectoryA); PC2_EXPORT(k, SetCurrentDirectoryA);
     PC2_EXPORT(k, GetCurrentDirectoryA); PC2_EXPORT(k, GetSystemDirectoryA); PC2_EXPORT(k, GetWindowsDirectoryA); PC2_EXPORT(k, FileTimeToLocalFileTime); PC2_EXPORT(k, FileTimeToSystemTime);
 }
 } // namespace pc2::win32

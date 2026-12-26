@@ -3,6 +3,7 @@
 #include "port/startup.h"
 #include "core/log.h"
 #include "port/port.h"
+#include "port/system.h"
 #include "sim/changed_area.h"
 #include "sim/host.h"
 #include "sim/list.h"
@@ -69,22 +70,6 @@ constexpr ClassTable kClasses[] = {
     {0x55cb44, 0x54b620},
 };
 
-// ---- functions of the system -----------------------------------------------------------------------------------------------------
-constexpr Import kImports[] = {
-    {0x55c06c, "kernel32", "FindNextFileA"}, {0x55c070, "kernel32", "FindFirstFileA"}, {0x55c0b0, "kernel32", "FindClose"},
-    {0x55c054, "kernel32", "QueryPerformanceCounter"}, {0x55c058, "kernel32", "SetFileAttributesA"}, {0x55c05c, "kernel32", "GetLocalTime"},
-    {0x55c060, "kernel32", "GetTimeFormatA"}, {0x55c064, "kernel32", "GetFileAttributesA"}, {0x55c078, "kernel32", "QueryPerformanceFrequency"},
-    {0x55c088, "kernel32", "WaitForMultipleObjects"}, {0x55c08c, "kernel32", "Sleep"}, {0x55c090, "kernel32", "WaitForSingleObject"},
-    {0x55c094, "kernel32", "SetEvent"}, {0x55c098, "kernel32", "CreateFileA"}, {0x55c09c, "kernel32", "CreateEventA"},
-    {0x55c0a4, "kernel32", "SetFilePointer"}, {0x55c0a8, "kernel32", "CloseHandle"}, {0x55c0ac, "kernel32", "GetDateFormatA"},
-    {0x55c174, "kernel32", "InitializeCriticalSection"}, {0x55c1c0, "kernel32", "DeleteCriticalSection"},
-    {0x55c1fc, "user32", "SetCursorPos"}, {0x55c228, "user32", "ClientToScreen"}, {0x55c24c, "user32", "ScreenToClient"},
-    {0x55c254, "user32", "SetClassLongA"}, {0x55c258, "user32", "GetAsyncKeyState"}, {0x55c25c, "user32", "MessageBeep"}, {0x55c264, "user32", "PostMessageA"},
-    {0x55c278, "user32", "LoadCursorA"}, {0x55c294, "winmm", "timeGetTime"}, {0x55c29c, "binkw32", "_BinkOpenDirectSound@4"},
-    {0x55c2ac, "binkw32", "_BinkWait@4"}, {0x55c2b4, "binkw32", "_BinkGoto@12"}, {0x55c2b8, "binkw32", "_BinkClose@4"},
-    {0x55c2bc, "binkw32", "_BinkSetSoundSystem@8"}, {0x55c2c0, "binkw32", "_BinkOpen@8"},
-};
-
 // ---- variables -------------------------------------------------------------------------------------------------------------------
 constexpr StartValue kValues[] = {
     {0x55cc38, 0x1a4},                                      // how files are shared; for the C library
@@ -120,7 +105,6 @@ void create_globals() {
 
 std::span<const Replacement> deleting_functions() { return kDeleting; }
 std::span<const ClassTable> class_tables() { return kClasses; }
-std::span<const Import> imports() { return kImports; }
 std::span<const StartValue> start_values() { return kValues; }
 
 bool begin(std::string& error) {

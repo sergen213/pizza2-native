@@ -137,6 +137,13 @@ void Person::walk_about() {
     }
     move(node(), at);
 }
+void Person::find_back() {
+    if (!figure() || !map() || !map()->is_lost(*figure())) return;
+    const Locked lock(game().figures_lock());
+    map()->end_way(*figure());
+    place_at(figure()->node().get());
+    if (destination() && errand() != Errand::None) walk_to(destination().get());    // otherwise his next step decides
+}
 void Person::stroll() {
     Node* const from = node();
     Node* const to = map()->random_plain_node(Graph::Footpaths);

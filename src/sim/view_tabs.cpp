@@ -318,6 +318,7 @@ void on_restaurant_tabs_event(gui::Window& w, int32_t id, gui::Note note, uint32
     const Tab* const t = note == gui::Note::Button ? find(kRestaurantTabs, id) : nullptr;
     if (!t) return;
     Game& g = game();
+    if (&w != g.tabs().get()) return;                       // a rival's restaurant was opened since the click; the original looks for these tabs there, and crashes
     g.shown_furniture() = nullptr;
     forget_person(g);
     go_to_page(g, t->page);
@@ -344,10 +345,11 @@ void mark_rival_tabs(gui::Window& w) {
     t.mark(kManager, t.level >= kManagerLevel && r && r->count_staff(uint32_t(Profession::Manager)) > 0);
     t.mark(kSubject, t.page == kSubject.page);
 }
-void on_rival_tabs_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
+void on_rival_tabs_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     const Tab* const t = note == gui::Note::Button ? find(kRivalTabs, id) : nullptr;
     if (!t) return;
     Game& g = game();
+    if (&w != g.tabs().get()) return;                       // the same the other way round
     go_to_page(g, t->page);
     mark_rival_tabs(*g.tabs());
     close_page(g);

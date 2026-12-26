@@ -6,6 +6,7 @@
 #include "port/bind.h"
 #include "port/company.h"
 #include "port/guest_io.h"
+#include "port/system.h"
 #include "sim/game.h"
 #include "sim/game_ports.h"
 #include "sim/host.h"
@@ -19,7 +20,7 @@ constexpr addr kProgramWindow = 0x57c5d0, kSaveVersion = 0x57c668, kStartYear = 
 // Functions of Windows, called through the program's table of imports.
 namespace windows { constexpr addr LoadCursorA = 0x55c278, SetClassLongA = 0x55c254, PostMessageA = 0x55c264, Sleep = 0x55c08c, GetLocalTime = 0x55c05c, GetDateFormatA = 0x55c0ac,
     GetTimeFormatA = 0x55c060, GetFileAttributesA = 0x55c064, SetFileAttributesA = 0x55c058; }
-template <class... A> uint32_t import(addr entry, A... args) { return thiscall(ref<addr>(entry), 0, {uint32_t(args)...}); }
+template <class... A> uint32_t import(SystemFunction f, A... args) { return system_call(f, {uint32_t(args)...}); }
 
 addr at(const void* p) { return to_guest(p); }
 // The original's file streams belong to its C++ library.

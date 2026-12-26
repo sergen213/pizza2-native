@@ -21,6 +21,32 @@ scripts/headless.sh shot out.png        # inside a session: picture of the whole
 Checked with Vulkan and OpenGL clients over Wayland and Xwayland on KWin 6.8.4, NVIDIA 580.196.11.
 `SDL_RestoreWindow` does not bring a minimised window back under Wayland, there or on a real desktop.
 
+## Long games
+
+`long_play` (`tests/game/long_play.cpp`) plays a game without a window as fast as the computer can and writes one line of JSON for every played day.
+`let_time_jump()` in `src/game/timing.cpp` lets the game's time stand still while one of its threads works and jump over all waiting, so every thread does the
+same work as in the real game. A day (15 minutes) takes about 3 seconds. A simulated user (`tests/game/user.h`) presses what is in the windows with the mouse:
+
+| `--user` | What he does |
+|---|---|
+| `owner` | rents, builds, furnishes, hires, invents and creates recipes, advertises, recruits criminals, makes trouble for others |
+| `visitor` | opens every page and presses anything, but not what ends the game |
+| `both`, `none` | both of them; nobody |
+
+Other options are at the top of the file. After a crash or when nothing goes on, the log has the stacks of all threads (needs `gdb`). A short run is in CTest
+(`ctest -R LongPlay`). Many long ones, on demand and with the environment variables `PC2_GAME_DIR` and `PC2_SAVE_DIR`:
+
+```
+tests/game/long_play.py play     --program <build>/tests/game/long_play --out DIR [--only mission,free-ber] [--days N] [--jobs N]
+tests/game/long_play.py compare  --program ... --out DIR --runs 12 --days 8     original against native, from the same saved games
+tests/game/long_play.py exchange --program ... --out DIR                         saved by one, played on by the other
+tests/game/long_play.py speed    --program ... --out DIR
+```
+
+`compare` cannot expect equal games, because of threads and random numbers. It compares about 160 values over several runs of each saved game with a rank test and
+marks what chance does not explain. `--code original-again` compares the original with itself and shows how much chance does. Do not hook the original's decisions
+for this: with a hook on 0x500EC0 its computer players never opened a restaurant. Winning, losing and debts are brought about by setting the goal, the clock or the money; what follows is the game's own.
+
 ## Sanitizers
 
 Everything in the game is C++, so AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer see the whole game.
