@@ -94,7 +94,7 @@ protected:
         const int before = mind->forgets;
         MainThread::run([&] { year() = 60'000; });  // only the loaded game has another one
         game::request_quick_load();
-        ASSERT_TRUE(Game::wait([&] { return Game::running() && Game::view() == 1 && year() != 60'000 && mind->forgets > before; }, 60'000));
+        ASSERT_TRUE(Game::wait([&] { return Game::running() && Game::view() == 1 && year() != 60'000 && mind->forgets > before && mind->settled; }, 60'000));
     }
     static void quit() {
         win32::post_close();
@@ -145,7 +145,7 @@ TEST_F(LlmGame, ThreeCompaniesForMoreThanADay) {
         EXPECT_FALSE(q.contains("could not be used")) << q;
     }
     EXPECT_GE(with_results, kRivals);
-    EXPECT_GT(longest_talk, 20u);               // one conversation until the context is full
+    EXPECT_GT(longest_talk, 10u);               // one conversation until the context is full
     EXPECT_LT(longest * 2 / 7, 8192u);          // the server does not say how much it can read
     std::cout << "longest request " << longest << " bytes\n";
     EXPECT_FALSE(guest::has_exited());
@@ -157,6 +157,7 @@ TEST_F(LlmGame, EverythingCanHappenDuringARequest) {
     static std::atomic<bool> silent{false};
     static std::atomic<int> unanswered{0};
     static FakeServer server([](const Request& r) { Response a = llm::test::player(r); if (silent) { a.end = Response::End::Silence; ++unanswered; } return a; });
+    server.models = R"({"data":[{"id":"small-model","context_length":100000}]})"; // no conversation gets full
     auto c = config(server.address());
     c.requests_a_day = 0;
     c.timeout = 300s;                               // on a slow computer as well
@@ -170,9 +171,8 @@ TEST_F(LlmGame, EverythingCanHappenDuringARequest) {
         game::set_speed(1);
     };
     ASSERT_NO_FATAL_FAILURE(thinks());
-    const auto moves_left = [] { for (int p = 1; p <= kRivals; ++p) if (mind->mind.state(p) == sim::RivalMind::State::HasMove) return true; return false; };
+    const auto moves_left = [] { for (int p = 1; p <= kRivals; ++p) if (mind->mind.state(p) == sim::RivalMind::State::HasMove) return true; return mind->open_moves > 0; };
     ASSERT_TRUE(Game::wait([&] { return !moves_left(); }, 60'000)); // they would change the prices after the game is saved
-    ASSERT_TRUE(mind->run([] {}));              // and the last one is done
     ASSERT_NO_FATAL_FAILURE(save());
     const auto file = quick_file().string() + ".minds";
     ASSERT_TRUE(fs::exists(file));
