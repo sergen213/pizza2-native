@@ -20,6 +20,7 @@
 #include "sim/program.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
+#include "sim/window_events.h"
 
 using namespace pc2;
 using namespace pc2::live;
@@ -174,6 +175,31 @@ TEST_F(WithoutProgram, DismissingSomebodyAfterAVisitToARival) {
     user.answer(true);
     ASSERT_FALSE(guest::has_exited());
     EXPECT_EQ(workers(), before - 1);
+    quit();
+}
+// Found by long_play: crashed when an hour passed after a click on the small map, which lets go of the employee, while his page stays open.
+TEST_F(WithoutProgram, AnHourPassesOnThePageOfAnEmployeeWhoIsNotChosenAnyMore) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    MainThread::install();
+    enum { kDismiss = 1151 };
+    MainThread::run([] {
+        sim::Game& g = *running_game();
+        Person& p = *g.company(0)->restaurants().at<Restaurant>(0)->staff().at<sim::Shift>(0)->employee->person();
+        guest::thiscall(0x483fd0, sim::address_of(&g), {0, sim::address_of(&p), 0, 1});  // a click on him in the street
+    });
+    User user(1);
+    ASSERT_TRUE(user.wait([] { return running_game()->page() && running_game()->page()->find(kDismiss); }, 200));
+    MainThread::run([] {
+        sim::Game& g = *running_game();
+        g.shown_person() = nullptr;                             // as press_map() does it
+        g.person_was_chosen() = 1;
+        g.page()->notify(sim::kHourHasPassed, gui::Note::Answer);
+    });
+    game->pause(500);
+    ASSERT_FALSE(guest::has_exited());
+    EXPECT_TRUE(MainThread::get([] { return running_game()->page() && running_game()->page()->find(kDismiss); }));   // the page is still there
     quit();
 }
 // Found by long_play: a click on somebody who took part in an older contest, or who has just left this one, crashed.
