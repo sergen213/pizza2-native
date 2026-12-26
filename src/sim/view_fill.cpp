@@ -1,15 +1,18 @@
 // Which function puts the present state of the game into a window that was just opened, and which one presses the tab of the shown page.
 #include "sim/branch_views.h"
 #include "sim/film_screen.h"
+#include "sim/game.h"
 #include "sim/game_windows.h"
 #include "sim/menu_windows.h"
 #include "sim/object_windows.h"
+#include "sim/page_subjects.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_saves.h"
 #include "sim/window_ports.h"
 
 namespace pc2::sim {
 void fill_page(Window kind, gui::Window& w) {
+    if (has_game() && !has_subject(kind)) return;           // it is gone; the message that closes the page is on its way. The original crashes
     switch (kind) {
     case Window::BranchInformation: return fill_branch_information(w);
     case Window::BranchStaff: return fill_branch_staff(w, false, false);

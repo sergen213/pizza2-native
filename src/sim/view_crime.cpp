@@ -288,6 +288,8 @@ void on_own_guard_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
         g.person_was_chosen() = 1;
         leave_page();
     };
+    Person* const guard = g.shown_person().get();           // he may be dead, or was dismissed with the headquarters; the original crashes
+    if (id != kHelp && (!guard || guard->is(State::Gone) || !own_company().henchman(guard))) return leave();
     switch (id) {
     case kHelp: help("In_Wache.txt", 411); break;
     case kSendHome:

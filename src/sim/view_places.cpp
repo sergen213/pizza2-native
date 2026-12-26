@@ -108,7 +108,7 @@ void on_branch_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
     ObjectWindows& state = object_windows();
     if (note == gui::Note::Answer) {
         if (id == kChooseBranch) {
-            Company* const owner = g.company_or_none(g.shown_building()->company());       // none: it was closed while the user chose
+            Company* const owner = g.shown_building() ? g.company_or_none(g.shown_building()->company()) : nullptr;       // none: it was closed while the user chose
             if (Restaurant* const r = owner ? owner->restaurants().at<Restaurant>(g.dialog_value()) : nullptr) go_to_branch(w, *r);
         } else if (id == kPeopleHaveMoved) show_guests(w, kLostGuestsOfBranch, g.own_player_company(), state.branch.get());
         return;
@@ -120,7 +120,7 @@ void on_branch_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
         return show_use_of_capacity(w);
     }
     if (id < kBranchBefore || id > kVisitItsWarehouse) return;
-    Company* const owner = g.company_or_none(g.shown_building()->company());
+    Company* const owner = g.shown_building() ? g.company_or_none(g.shown_building()->company()) : nullptr;
     if (!owner) return;                                     // the restaurant was given up while its page is open; the original crashes
     Company& c = *owner;
     const List& all = c.restaurants();
@@ -189,7 +189,8 @@ void show_public_building(gui::Window& w) {
 void on_public_building_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     constexpr int32_t kBuild = 8003;
     if (note == gui::Note::Button) {
-        if (id == kHelp) help("In_Geb\xe4ude.txt", kBuildingNames + int32_t(game().shown_building()->type()));
+        Building* const b = game().shown_building().get();
+        if (id == kHelp && b) help("In_Geb\xe4ude.txt", kBuildingNames + int32_t(b->type()));     // none: the original crashes
         else if (id == kBuild) game().main_window()->notify(kBuildHere, gui::Note::Answer);
     } else if (note == gui::Note::Answer && id == kPeopleHaveMoved && game().shown_building()) show_visitors(w);
 }

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "sim/branch_views.h"
 #include "sim/city.h"
 #include "sim/rivals.h"
 #include "sim/city_titles.h"
@@ -91,6 +92,7 @@ Applicant* City::applicant(int32_t position, int32_t* id) { return from_address<
 void City::dismiss_applicant(Applicant* a) {
     Employee& e = *a->employee;
     remove_applicant(&e);
+    forget_applicant(*a);
     host().release(a);
     e.leave_labour_market();
 }

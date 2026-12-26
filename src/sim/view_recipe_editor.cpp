@@ -278,6 +278,7 @@ void start_new_recipe(gui::Window& w, Game& g) {
 }
 void tell(Game& g, int title, int text) { show_message(g, kHelpWasRead, texts()[title], texts()[text], nullptr); }
 void ask_for_name(Game& g) {
+    if (!editor().recipe) return;                           // it was deleted; the original crashes
     char name[64];
     std::snprintf(name, sizeof name, "%s", editor().recipe->name());
     ask_for_text(g, false, kRecipeNamed, texts()[235], texts()[248], name, kNoAnswer, nullptr, 0);

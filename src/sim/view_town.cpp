@@ -10,6 +10,7 @@
 #include "sim/game_people.h"
 #include "sim/map_picture.h"
 #include "sim/map_view.h"
+#include "sim/page_subjects.h"
 #include "sim/messages.h"
 #include "sim/new_list.h"
 #include "sim/person.h"
@@ -107,7 +108,10 @@ static void look_at(Game& g, Building* b) {                 // also when its pag
 static void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
     switch (id) {
     case kPosterPutUp: open_selected_page(g, kPosterMade); break;
-    case kPosterChosen: open_selected_page(g, kPoster); break;
+    case kPosterChosen:
+        if (!own_company(g).restaurants().count && g.page_number(kTownView) == kSelectedPage) return on_answer(g, w, kPageLeft, 0); // nothing to advertise for; the original crashes
+        open_selected_page(g, kPoster);
+        break;
     case kPublicBuildingShown: open_selected_page(g, kPublicBuilding); break;
     case kWarehouseShown:
         close_page(g);
@@ -128,6 +132,8 @@ static void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
         break;
     case kWorkBegan: case kExtensionBegan: {
         const int32_t view = id == kWorkBegan ? int32_t(kTownView) : g.view();
+        if (!g.shown_building() && view == kHeadquartersView) g.shown_building() = own_company(g).headquarters();   // a click on a tab has made the user forget it
+        if (!g.shown_building()) return on_answer(g, w, kPageLeft, 0);      // the original crashes
         close_page(g);
         open_page_number(g, view, kSelectedPage);
         g.subject() = kUnderConstruction;
@@ -138,6 +144,7 @@ static void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
     case kTownChosen: w.set_text(kTownName, g.city(g.dialog_position())->file().name); break;
     case kCityLeft: leave_city(g); break;
     case kEnterRestaurant:
+        if (!is_open(from_address<Restaurant>(value))) break;   // was given up since the click; the original works on with it
         show_restaurant(g, *from_address<Restaurant>(value));
         change_view(g, kRestaurantView, 0);
         break;
@@ -154,6 +161,7 @@ static void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
     case kRecruitCriminals: visit(g, *g.played_city().random_building(BuildingType::Jail, nullptr, false), true); break;
     case kGuardPlace: visit(g, *from_address<Building>(value), true); break;
     case kBuildingCancelled: {
+        if (!g.shown_building()) return on_answer(g, w, kPageLeft, 0);  // the page had none any more; the original crashes
         Building& b = *g.shown_building();
         g.shown_building() = nullptr;
         show_building_page(b, false);

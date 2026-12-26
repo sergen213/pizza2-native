@@ -19,6 +19,7 @@
 #include "sim/new_list.h"
 #include "sim/number_display.h"
 #include "sim/object_windows.h"
+#include "sim/page_subjects.h"
 #include "sim/player.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
@@ -460,8 +461,9 @@ namespace {
 constexpr int32_t kMenuRows = 9, kPixels = 100;             // the scroll bar counts in hundredths of a line
 enum { kRecipeButtons = 1286, kMenuScrollBar = 1295, kRecipeNames = 1297, kRecipePrices = 1306 };
 // The pizza that only this restaurant has stands above the menu of the company.
-Recipe* recipe_in_line(int32_t line) { return line == 0 ? shown_rival()->own_pizza().get() : object_windows().menu_company->recipe_on_menu(line - 1); }
+Recipe* recipe_in_line(int32_t line) { return line == 0 ? shown_rival() ? shown_rival()->own_pizza().get() : nullptr : object_windows().menu_company->recipe_on_menu(line - 1); }
 void show_menu_from(gui::Window& w, int32_t first) {
+    if (!shown_rival()) return;                             // closed, and the message is on its way; the original crashes, also when its own pizza is clicked
     int32_t row = 0;
     for (int32_t i = 0, n = object_windows().menu_company->recipes_on_menu() + 1; i < n && row < kMenuRows; ++i) {
         Recipe* const recipe = recipe_in_line(first + i);
@@ -497,7 +499,10 @@ void on_rival_menu_event(gui::Window& w, int32_t id, gui::Note note, uint32_t va
     int32_t& first = object_windows().first_recipe;
     switch (note) {
     case gui::Note::Button:
-        if (id >= kRecipeButtons && id < kRecipeButtons + kMenuRows) game().main_window()->notify(kShowRivalRecipe, gui::Note::Answer, address_of(recipe_in_line(first + id - kRecipeButtons)));
+        if (id >= kRecipeButtons && id < kRecipeButtons + kMenuRows) {
+            Recipe* const clicked = recipe_in_line(first + id - kRecipeButtons);
+            if (clicked || shown_rival()) game().main_window()->notify(kShowRivalRecipe, gui::Note::Answer, address_of(clicked));
+        }
         else if (id == kHelp) help("ff_speisekarte.txt", 343);
         break;
     case gui::Note::Slider: if (id == kMenuScrollBar) first = int32_t(value) / kPixels; break;
@@ -674,7 +679,7 @@ void on_rival_screen_answer(gui::Window& w, int32_t id, uint32_t value) {
     case kStaffHasChanged:
         if (g.page_number(g.view()) != kManagerPage) {
             if (g.view() == kRestaurantView) mark_rival_tabs(*g.tabs());
-        } else if (!g.shown_restaurant()->count_staff(uint32_t(Profession::Manager))) {
+        } else if (g.shown_restaurant() && !g.shown_restaurant()->count_staff(uint32_t(Profession::Manager))) {
             forget_subject(g);
             show_first_page();
         }
@@ -693,7 +698,7 @@ void on_rival_screen_answer(gui::Window& w, int32_t id, uint32_t value) {
         break;
     case kOtherRival: {
         auto* const chosen = from_address<Restaurant>(uint32_t(g.dialog_value()));
-        if (!g.company_or_none(chosen->company())) return;
+        if (!is_open(chosen) || !g.company_or_none(chosen->company())) return;   // closed while the user chose
         object_windows().rival_restaurant = chosen;
         show_shown_rival(w);
         break;
@@ -749,8 +754,12 @@ void on_rival_screen_event(gui::Window& w, int32_t id, gui::Note note, uint32_t 
     case gui::Note::Button:
         if (g.dialog()) close_dialog(g);
         switch (id) {
-        case kBefore: step_through_rivals(-1); show_shown_rival(w); break;
-        case kAfter: step_through_rivals(1); show_shown_rival(w); break;
+        case kBefore:
+        case kAfter:
+            if (!is_open(object_windows().rival_restaurant.get())) break;   // closed, and the message is on its way; the original crashes, also below
+            step_through_rivals(id == kAfter ? 1 : -1);
+            show_shown_rival(w);
+            break;
         case kCity: leave_for(g, kTownView); break;
         case kRecipes: leave_for(g, kRecipeView); break;
         case kStatistics: leave_for(g, kStatisticsView); break;
@@ -761,7 +770,7 @@ void on_rival_screen_event(gui::Window& w, int32_t id, gui::Note note, uint32_t 
         break;
     case gui::Note::GraphicLeftPress: {
         if (id == kPicture) break;
-        if (g.placed_type() != -1) return;
+        if (g.placed_type() != -1 || !is_open(object_windows().rival_restaurant.get())) return;
         const Point& at = *from_address<Point>(value);
         const Hit& hit = *object_windows().rival_restaurant->pick(at.x, at.y);
         if (hit.kind != Hit::PersonHit || !hit.what) return;

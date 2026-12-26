@@ -207,7 +207,9 @@ void on_recipe_book_event(gui::Window& w, int32_t id, gui::Note note, uint32_t v
         if (id == kDelete) ask_for_deletion(g);
         else if (id == kLoad) ask_for_file(g);
         else if (id == kSave) {
-            const char* const name = own_company(g).recipes().at<Recipe>(s.order.marked)->name();
+            Recipe* const marked = own_company(g).recipes().at<Recipe>(s.order.marked);
+            if (!marked) break;                             // there is none any more; the original crashes
+            const char* const name = marked->name();
             if (branch_ports().exists(SavedKind::Recipe, name)) {
                 char question[256];
                 std::snprintf(question, sizeof question, texts()[234], name);

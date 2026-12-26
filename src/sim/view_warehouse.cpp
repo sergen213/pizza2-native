@@ -375,7 +375,7 @@ void show_deliveries_now(gui::Window& w) {
     if (count) show_customers(w, state.first_customer);
     show_visible(w, {kRentLabel, kRentOrValue}, !house.is_built());
     if (!house.is_built()) show_money(w, kRentOrValue, house.rent());
-    City& city = *game().city(game().shown_building()->city());
+    City& city = *game().city(house.building()->city());
     show_satisfaction(w, kFaces, city.supplier(house.supplier()), house.freshness());
     show_money(w, kRentOrValue, house.is_built() ? city.resale_value(*house.building(), house.level()) : house.rent());
 }

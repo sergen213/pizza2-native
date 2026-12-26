@@ -188,6 +188,7 @@ void drop_ingredient_in_editor(int32_t x, int32_t y);       // where the mouse i
 void drop_ingredient_in_contest(int32_t x, int32_t y);
 void remove_toppings(gui::Window&);                         // the pictures
 void forget_recipe(Recipe*);                                // it is going to be deleted
+void forget_applicant(Applicant&);                          // so is he, while the page about hiring may show him; the original works on with him
 void make_name_unique(int32_t company, char* name, const char* wish);   // among the recipes of the company
 
 // ---- the ends of the pages

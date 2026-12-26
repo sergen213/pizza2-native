@@ -247,6 +247,7 @@ uint32_t open_rival_page(Game& g) {
     g.page_state() = 0;
     return open_page(g, kRivalPages);
 }
+Window headquarters_page(Game& g) { return kind_of(kHeadquartersPages, g.page_number(kHeadquartersView)); }
 uint32_t open_headquarters_page(Game& g) {
     g.page_state() = 0;
     return open_page(g, kHeadquartersPages);

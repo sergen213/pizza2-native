@@ -8,6 +8,7 @@
 //
 // In both copies of the game the same calls go to the addresses of the original. Then all memory of the two is compared, and after
 // every event the state of the window, so that a failure names the first event that did something else.
+#include "every_event.h"
 #include "installed_parts.h"
 #include "port/start.h"
 #include "port/views.h"
@@ -26,7 +27,7 @@
 namespace pc2::live {
 class ViewCompare : public Toolkit {
 protected:
-    struct Event { int32_t id; gui::Note note; uint32_t value; };
+    using Event = WindowNote;
     static inline std::optional<Installed> part;
 
     // A method of the game object. A text that is needed at the same time as another needs its own place.
@@ -120,22 +121,6 @@ protected:
         auto& m = guest::ref<gui::MenuSystem>(menu);
         for (int32_t i = m.count - 1; i >= 0; --i) if (m.windows[i] && m.windows[i]->handler == handler) return m.windows[i].get();
         return nullptr;
-    }
-    // Every note for every element, with the values that such an element can send, and those of the window itself.
-    static std::vector<Event> every_event(gui::Window& w) {
-        std::vector<Event> all;
-        for (int32_t i = 0; i < w.count; ++i) {
-            gui::Element& e = *w.in_order[i].element;
-            for (int32_t n = 0; n < int32_t(gui::Note::LastNormalMessage); ++n) {
-                const auto note = gui::Note(n);
-                if (note >= gui::Note::Slider && note <= gui::Note::SliderStart && e.kind == gui::Kind::Slider) {
-                    const auto& s = static_cast<gui::Slider&>(e);
-                    for (const int32_t v : {s.first, s.last, (s.first + s.last) / 2}) all.push_back({e.id, note, uint32_t(v)});
-                } else for (const uint32_t v : {0u, 1u}) all.push_back({e.id, note, v});
-            }
-        }
-        for (const gui::Note n : {gui::Note::WindowShow, gui::Note::WindowUpdate, gui::Note::WindowHide, gui::Note::Shutdown}) all.push_back({gui::Window::kNoElement, n, 0});
-        return all;
     }
     static void record_state(gui::Window* w) {
         sim::Game& g = sim::game();

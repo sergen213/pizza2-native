@@ -37,6 +37,7 @@ void show_lines(gui::Window& w, IngredientTable& t, int32_t first) {
 }
 void sort_by(gui::Window& w, IngredientTable& t, bool weight) {
     t.by_weight = weight;
+    if (!t.recipe) return;                                  // it was deleted; the original crashes
     sort(t);
     show_lines(w, t, t.first);
 }

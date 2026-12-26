@@ -127,6 +127,7 @@ struct City : Object {
     int32_t count_applicants(Profession);
     List* applicants_for(Profession);                                       // the caller deletes the list; nullptr: nobody
     bool remove_applicant(Employee*);                                       // may bring another one
+    void dismiss_applicant(Applicant*);                                     // for ever, and deletes the entry
 
     // --- Buildings: city_buildings.cpp
     Building* random_building(BuildingType, Building* except, bool for_sale);
@@ -232,7 +233,6 @@ struct City : Object {
 private:
     int32_t& trend_of(int32_t kind);
     bool start_raid(Restaurant&, Job);
-    void dismiss_applicant(Applicant*);
     void balance_applicants();
     void attract_underworld();
     void finish_work(Building&);
