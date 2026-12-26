@@ -64,6 +64,7 @@ Validation validate(const fs::path& game_dir, bool full_hash, const ProgressFn& 
     for (const auto& f : expected.files) total += f.size;
     for (const auto& f : expected.files) {
         if (cancel && *cancel) break;
+        if (ascii_lower(f.path) == kFilmLibrary) { done += f.size; continue; }
         const auto report = [&](double fraction) { if (progress) progress({Stage::Verify, fraction, f.path}); };
         report(total ? double(done) / double(total) : 0);
         ++out.checked_files;

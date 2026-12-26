@@ -64,7 +64,7 @@ Result import_gog(const Paths&, const std::filesystem::path& setup_exe, const st
 // Refuses installations that are only referenced in place (managed == false): those are read-only to us.
 Result repair(const Paths&, const Installation&, const std::filesystem::path& setup_exe, const ProgressFn&, const std::atomic<bool>& cancel);
 // Never writes. full_hash == false checks presence, size and readability, and the content of the executable only. ok says the files are intact;
-// whether they can be played is version.supported. A missing executable is no problem.
+// whether they can be played is version.supported. A missing executable is no problem, and binkw32.dll is not looked at: the game needs neither.
 Validation validate(const std::filesystem::path& game_dir, bool full_hash);
 GameVersion identify(const std::filesystem::path& game_dir);
 // Imported ones (default and custom destinations) and registered directories that are reachable right now.

@@ -100,7 +100,10 @@ private:
         QStringList details;
         if (!names.isEmpty()) details << tr("Models: %1").arg(names.mid(0, 12).join(", ") + (names.size() > 12 ? ", …" : ""));
         const QString error = QString::fromStdString(c.error);
-        const auto bad = [&](const QString& headline) { if (!error.isEmpty()) details.prepend(error); banner_->show_message(Tone::Bad, headline, details.join("\n")); };
+        const auto bad = [&](const QString& headline, const QString& advice = {}) {
+            for (const auto& line : {error, advice}) if (!line.isEmpty()) details.prepend(line);
+            banner_->show_message(Tone::Bad, headline, details.join("\n"));
+        };
         switch (c.trouble) {
         case llm::Trouble::None:
             details.prepend(tr("%1 chose: %2").arg(QString::fromStdString(c.model), QString::fromStdString(c.moves)));
@@ -108,8 +111,12 @@ private:
             return banner_->show_message(Tone::Good, tr("The model can play. It answered after %1 seconds.").arg(QLocale().toString(c.seconds, 'f', 1)), details.join("\n"));
         case llm::Trouble::Address: return bad(tr("This address cannot be used"));
         case llm::Trouble::Connection: return bad(tr("Nobody answers at this address"));
+        case llm::Trouble::Certificate: return bad(tr("The certificate of the server was refused"), tr("https:// needs a certificate that this computer trusts. In your own network you can use http:// instead."));
+        case llm::Trouble::Encryption: return bad(tr("No encrypted connection to the server"), tr("The server may have no https://. In your own network you can use http:// instead."));
         case llm::Trouble::Timeout: return bad(tr("The answer took too long"));
+        case llm::Trouble::Key: return bad(tr("The key is missing or wrong"));
         case llm::Trouble::Refused: return bad(tr("The server refused the request"));
+        case llm::Trouble::Server: return bad(tr("The server reports an error of its own"));
         case llm::Trouble::NoModel: return bad(tr("The server has no model"));
         case llm::Trouble::Unusable: return bad(tr("The answer cannot be used"));
         case llm::Trouble::Cancelled: return banner_->show_message(Tone::Info, tr("Stopped"), tr("There is no result."));

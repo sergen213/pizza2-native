@@ -108,6 +108,11 @@ The key is sent only to that server and never written to a log. While one is sto
 
 - **Nobody answers at this address**: the server listens only to its own computer (see above), the port is wrong, or a firewall is in the way. From this computer,
   `curl http://ADDRESS:PORT/v1/models` must show a list.
+- **The certificate of the server was refused**: `https://` needs a certificate that this computer trusts. In your own network use `http://`, or add
+  the authority of the certificate to the trusted ones of the system. The system needs the package `ca-certificates`.
+- **No encrypted connection to the server**: the server has no `https://`. Ollama and llama.cpp have none by themselves; use `http://`.
+- **The key is missing or wrong**: enter the key that belongs to this server.
+- **The server reports an error of its own**: the line below says what is wrong there; often the model does not fit into the memory.
 - **The answer took too long**: allow more time, or choose a smaller model or one that does not think first.
 - **The answer cannot be used**: the model does not understand the task. Try another one, best one that can call tools. With `log` you see what it wrote.
 - **The computer players are too passive**: more requests a day, or a faster model.

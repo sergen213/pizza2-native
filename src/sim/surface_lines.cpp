@@ -4,7 +4,6 @@
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
-#include <optional>
 #include <utility>
 #include "sim/surface.h"
 
@@ -63,8 +62,8 @@ public:
         if (is_visible(y)) {
             line_ = s_.pixels().get() + y * s_.row();
             // The edge has no gaps where it is flat.
-            for (int32_t c = left_ && *left_ != left ? *left_ + 1 : left; c <= left; ++c) plot(c);
-            for (int32_t c = right_ && *right_ != right ? *right_ - 1 : right; c >= right; --c) plot(c);
+            for (int32_t c = has_row_ && left_ != left ? left_ + 1 : left; c <= left; ++c) plot(c);
+            for (int32_t c = has_row_ && right_ != right ? right_ - 1 : right; c >= right; --c) plot(c);
             if (y & 1) {                            // every fourth pixel of every second row, moved by two each time
                 int32_t c = (left & ~3) | (y & 2 ? 0 : 2);
                 if (c < left) c += 4;
@@ -73,11 +72,12 @@ public:
         }
         left_ = left;
         right_ = right;
+        has_row_ = true;
     }
     void close(int32_t y) {
-        if (!left_ || !is_visible(y)) return;
+        if (!has_row_ || !is_visible(y)) return;
         line_ = s_.pixels().get() + y * s_.row();
-        for (int32_t c = *left_ + 1; c <= *right_; ++c) plot(c);
+        for (int32_t c = left_ + 1; c <= right_; ++c) plot(c);
     }
 private:
     bool is_visible(int32_t y) { return y >= s_.clip_top() && y < s_.clip_bottom(); }
@@ -86,7 +86,8 @@ private:
     const int32_t x_;
     const uint16_t colour_;
     uint16_t* line_ = nullptr;
-    std::optional<int32_t> left_, right_;           // of the row before
+    int32_t left_ = 0, right_ = 0;                  // of the row before
+    bool has_row_ = false;
 };
 } // namespace
 void Surface::draw_disc(int32_t x, int32_t y, int32_t radius, uint16_t colour) {
