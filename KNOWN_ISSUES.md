@@ -2,7 +2,7 @@
 
 ## Not verified
 
-- A campaign played from start to end. The longest single sessions were 10 minutes, one of them at 8x speed.
+- A campaign played by hand from start to end. Scripts played missions, campaigns and free games of up to 50 days, see [TEST_RESULTS.md](TEST_RESULTS.md).
 - Suspend and resume, changing monitors while playing, and a system without any sound device.
 - Edge scrolling and controllers with real devices. Keyboard scrolling was tested.
 - AMD and Intel GPUs, Steam Deck, and any machine other than the one in [TEST_RESULTS.md](TEST_RESULTS.md).
@@ -34,7 +34,14 @@
 - Quitting from the main menu ends the game without a question.
 - Quick load always returns to the city view.
 - Damage inside a save that keeps all section sizes is not noticed: the format has no checksum.
-- One crash of the original is fixed: opening another page while furniture is on the pointer.
+- The faults of the original that are repaired are listed in the [port status](docs/port-status.md#faults-of-the-original-that-are-repaired).
+
+## Language model as opponent
+
+- With one opponent a model with 35 billion parameters was about as good as the computer player of the game, with three opponents it was worse. These were
+  few games of 10 days against a script. Other models, human players and longer games were not tried.
+- At high game speed a slow model makes few decisions; the daily business goes on without it.
+- Percentages of prices that the model has set are kept in a file beside the saved game. Without that file the usual prices apply.
 
 ## Limits by design
 
