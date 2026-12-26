@@ -14,6 +14,7 @@
 #include "launcher/import_wizard.h"
 #include "launcher/main_window.h"
 #include "../llm/fake_server.h"
+#include "../llm/tls_server.h"
 
 using namespace pc2;
 using namespace pc2::launcher;
@@ -387,7 +388,7 @@ TEST_F(Ui, ConnectionToALanguageModelCanBeTested) {
     silent.models_status = 500;
     click("llm_test");
     ASSERT_TRUE(idle());
-    EXPECT_TRUE(banners().contains("refused the request")) << banners().toStdString();
+    EXPECT_TRUE(banners().contains("The server reports an error of its own")) << banners().toStdString();
     silent.models_status = 200;
     click("llm_test"); // never answers
     ASSERT_TRUE(QTest::qWaitFor([&] { return silent.count() > 0; }));
@@ -396,6 +397,40 @@ TEST_F(Ui, ConnectionToALanguageModelCanBeTested) {
     window.reset();
     QThreadPool::globalInstance()->waitForDone();
     EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::seconds(1));
+}
+
+TEST_F(Ui, FailedConnectionsAreNamedInEveryLanguage) {
+    namespace fake = pc2::llm::test;
+    world.install();
+    fake::FakeServer key(fake::good), broken(fake::good), refusing(fake::good);
+    key.models_status = 401;
+    broken.models_status = 503;
+    refusing.models_status = 404;
+    const fake::HandshakeServer own_certificate(true), plain(false);
+    std::string nobody;
+    { const fake::FakeServer gone(fake::good); nobody = gone.address(); }
+    struct Case { std::string address; const char *en, *de, *tr; };
+    const Case cases[] = {
+        {own_certificate.address(), "The certificate of the server was refused", "Das Zertifikat des Servers wurde abgelehnt", "Sunucunun sertifikası reddedildi"},
+        {plain.address(), "No encrypted connection to the server", "Keine verschlüsselte Verbindung zum Server", "Sunucuya şifreli bağlantı kurulamadı"},
+        {key.address(), "The key is missing or wrong", "Der Schlüssel fehlt oder ist falsch", "Anahtar eksik veya yanlış"},
+        {broken.address(), "The server reports an error of its own", "Der Server meldet einen eigenen Fehler", "Sunucu kendi içinde bir hata bildiriyor"},
+        {refusing.address(), "The server refused the request", "Der Server hat die Anfrage abgelehnt", "Sunucu isteği reddetti"},
+        {nobody, "Nobody answers at this address", "Unter dieser Adresse antwortet niemand", "Bu adreste kimse yanıt vermiyor"},
+    };
+    for (const auto& [language, headline] : {std::pair{"en", &Case::en}, {"de", &Case::de}, {"tr", &Case::tr}}) {
+        edit_config([&](Settings& s) { s.launcher_language = language; });
+        open();
+        window->open_page(OpponentsPage);
+        for (const auto& c : cases) {
+            find<QLineEdit>("llm_address")->setText(QString::fromStdString(c.address));
+            click("llm_test");
+            ASSERT_TRUE(idle());
+            EXPECT_TRUE(banners().contains(QString::fromUtf8(c.*headline))) << language << ": " << banners().toStdString();
+            EXPECT_EQ(banners().contains("http://"), c.address.starts_with("https")) << banners().toStdString();
+        }
+        window.reset();
+    }
 }
 
 // ---- saves page ----

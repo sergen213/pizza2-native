@@ -45,7 +45,7 @@ Reply Server::send(const char* path, const Json* body, const std::atomic<bool>& 
         for (size_t at; (at = r.body.find(config_.key)) != r.body.npos;) r.body.replace(at, config_.key.size(), "(key)");
     if (!config_.log.empty()) write_down(config_.log, r.trouble == Trouble::None ? std::format("answer {} after {:.2f} s", r.status, std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) : "no answer: " + r.error, r.body);
     if (r.trouble == Trouble::None && (r.status < 200 || r.status > 299)) {
-        r.trouble = Trouble::Refused;
+        r.trouble = r.status == 401 || r.status == 403 ? Trouble::Key : r.status >= 500 ? Trouble::Server : Trouble::Refused;
         r.error = std::format("HTTP {}: {}", r.status, complaint(r.body));
     }
     return r;
@@ -81,7 +81,7 @@ Answer Server::ask(const sim::MindView& view, const Memory& memory, const std::s
         Json body = request(mode_, model_, view, memory, mistake);
         if (!thinking_.empty()) body["reasoning_effort"] = thinking_;
         r = send("/chat/completions", &body, cancelled);
-        if (r.trouble != Trouble::Refused || r.status == 401 || r.status == 403) break;
+        if (r.trouble != Trouble::Refused && r.trouble != Trouble::Server) break;   // some servers call an unknown field an error of their own
         if (!thinking_.empty() && mentions(r.body, {"reasoning", "effort", "think"})) thinking_.clear();
         else if (mode_ == Mode::Tools && mentions(r.body, {"tool", "function", "jinja"})) mode_ = Mode::Schema;
         else if (mode_ == Mode::Schema && mentions(r.body, {"response_format", "schema", "json", "grammar"})) mode_ = Mode::Text;

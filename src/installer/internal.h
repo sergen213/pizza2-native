@@ -15,6 +15,7 @@ namespace pc2::installer::detail {
 namespace fs = std::filesystem;
 
 inline constexpr std::string_view kExeName = "fastfood2.exe";
+inline constexpr std::string_view kFilmLibrary = "binkw32.dll";     // films are played without it, so nothing reads it
 inline constexpr std::string_view kMainArchive = "Resources/main.pak";
 inline constexpr std::string_view kManifestName = "manifest.json";
 inline constexpr std::string_view kStagingInfix = ".staging-";

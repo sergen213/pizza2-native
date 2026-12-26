@@ -18,7 +18,7 @@ release tag, otherwise `<version>-dev.<commit>`, with `-dirty` for uncommitted c
 - `pizza2-launcher`, `pizza2-native`, menu entry, AppStream data, icon
 - upstream's innoextract 1.9 binary, with boost, lzma, bzip2 and zlib linked in; it needs only glibc 2.6
 - FFmpeg 8.1.4 with nothing but its Bink reader and decoders, built as LGPL shared libraries
-- libcurl 8.24.0 with nothing but HTTP and HTTPS
+- libcurl 8.24.0 with nothing but HTTP and HTTPS, and Ubuntu's OpenSSL for it
 - SDL3, Qt 6 with the Wayland, xcb and offscreen platforms, and what these need
 - licence texts in `usr/share/licenses`; library versions in `usr/share/doc/pizza2-native/bundled-libraries.json`
 
@@ -26,6 +26,10 @@ Taken from the host: C and C++ runtime, GPU drivers and loaders, X11 and Wayland
 fontconfig and freetype.
 
 The C++ runtime of the host must offer GLIBCXX_3.4.32 (GCC 13 or newer).
+
+For `https://` addresses of a language model the certificates of the host are used, never some of our own: the program looks for the
+files of Debian, Ubuntu and Arch, Fedora and RHEL, and openSUSE (`src/llm/http.cpp`). Without the host's package `ca-certificates`
+every `https://` address is refused.
 
 Without arguments, or with `--launcher`, the image starts the launcher. Any other first argument goes with all others
 to `pizza2-native`. No library path is exported to child programs.
@@ -58,6 +62,18 @@ export APPIMAGE_EXTRACT_AND_RUN=1
 IMAGE.AppImage --data-dir T/data --config-dir T/config --import-gog setup_pizza_connection_2_….exe
 scripts/headless.sh IMAGE.AppImage --data-dir T/data --config-dir T/config --skip-launcher --windowed --script FILE --output T/pictures
 ```
+
+The game must also start after `fastfood2.exe` is deleted from the imported copy, and continue a game that an older image saved.
+
+The connection to a language model is checked without a model, with the server of the tests:
+
+```sh
+build/linux-release/tests/llm/fake_llm_server 18434 good &
+IMAGE.AppImage --test-llm 127.0.0.1:18434
+```
+
+For `https://`, put a TLS proxy with a certificate of your own in front of it. A self-signed certificate must be refused; one whose
+authority was added to the trusted ones of the system (`update-ca-certificates` or `update-ca-trust`) must be accepted.
 
 `src/app/script.h` lists the commands of a script; `scripts/path-to-script.py scripts/reference/paths/boot.json` makes one that shows
 the opening films and the main menu.
@@ -127,5 +143,7 @@ server does not answer it tries the `mirrors` of `sources.json`. Publish the arc
 |---|---|
 | "Cannot mount AppImage" | Install fuse3, or set `APPIMAGE_EXTRACT_AND_RUN=1` |
 | "version `GLIBC_…` not found" | The image was built directly on a newer system; use the container image |
+| "error adding trust anchors from file" with an `https://` model | Install the package `ca-certificates` |
+| "SSL certificate problem" with an `https://` model | The certificate of the server is self-signed or its authority is unknown to this system. Add the authority to the trusted ones of the system |
 
 Test results: [TEST_RESULTS.md](../TEST_RESULTS.md).

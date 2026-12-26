@@ -5,6 +5,7 @@
 #include "fake_server.h"
 #include "llm/check.h"
 #include "llm/llm_mind.h"
+#include "tls_server.h"
 #include "view.h"
 
 using namespace pc2;
@@ -493,12 +494,46 @@ TEST(Checking, NamesEveryTrouble) {
     EXPECT_EQ(check(c, never).trouble, Trouble::Refused);
     c.model = "known";
     EXPECT_EQ(check(c, never).trouble, Trouble::None); // no list is needed then
-    empty.models_status = 401;
-    EXPECT_EQ(check(c, never).trouble, Trouble::Refused);
+    for (const int status : {401, 403}) {
+        empty.models_status = status;
+        EXPECT_EQ(check(c, never).trouble, Trouble::Key);
+    }
+    FakeServer broken(ways().at("error_500"));
+    c.address = full_address(broken.address());
+    EXPECT_EQ(check(c, never).trouble, Trouble::Server);
+    {
+        const HandshakeServer own_certificate(true), plain(false);
+        ASSERT_TRUE(own_certificate.ok() && plain.ok());
+        c.address = full_address(own_certificate.address());
+        EXPECT_EQ(check(c, never).trouble, Trouble::Certificate);
+        c.address = full_address(plain.address());
+        EXPECT_EQ(check(c, never).trouble, Trouble::Encryption);
+    }
+    {
+        std::string address;
+        { const FakeServer gone(good); address = gone.address(); }
+        c.address = full_address(address);
+        EXPECT_EQ(check(c, never).trouble, Trouble::Connection);
+    }
     FakeServer page(ways().at("no_call"));
     page.models = "<html>router</html>";
     c.address = full_address(page.address());
     EXPECT_EQ(check(c, never).trouble, Trouble::Unusable);
     c.address.clear();
     EXPECT_EQ(check(c, never).trouble, Trouble::Address);
+}
+TEST(Checking, PrintsTheReasonAndWhatToDo) {
+    const auto printed = [](const std::string& address) {
+        auto c = quick(address);
+        testing::internal::CaptureStdout();
+        EXPECT_EQ(print_check(c), 1);
+        return testing::internal::GetCapturedStdout();
+    };
+    FakeServer server(good);
+    server.models_status = 401;
+    EXPECT_TRUE(printed(server.address()).contains("The key is missing or wrong: HTTP 401"));
+    const HandshakeServer own_certificate(true);
+    const std::string text = printed(own_certificate.address());
+    EXPECT_TRUE(text.contains("The certificate of the server was refused: ")) << text;
+    EXPECT_TRUE(text.contains("use http:// instead"));
 }

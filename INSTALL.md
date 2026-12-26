@@ -32,12 +32,16 @@ The same without the launcher:
 | `~/.local/share/pizza2-native/installations` | imported game |
 | `~/.local/share/pizza2-native/program-content.bin` | texts, pictures and tables read from your copy's program (`fastfood2.exe`) at the import; the game does not need that program again. When this file is missing, the next start makes it from the program |
 | `~/.local/share/pizza2-native/saves` | saved games |
-| `~/.config/pizza2-native/config.ini` | settings |
+| `~/.config/pizza2-native` | settings: `config.ini` for this program, `registry.ini` for the options inside the game |
 | `~/.local/state/pizza2-native/logs` | logs |
 
 ## Update and remove
 
-To update, replace the AppImage. To remove everything, delete the AppImage and the three `pizza2-native` directories
+To update, replace the AppImage. The imported game, settings and saved games stay; nothing has to be imported again. If your first
+version was 0.1.0, start the game once before you delete `fastfood2.exe` from the imported copy, because `program-content.bin` is only
+made then.
+
+To remove everything, delete the AppImage and the three `pizza2-native` directories
 above. **That includes your saved games**; copy `saves` first if you want to keep them.
 
 Something does not work: [TROUBLESHOOTING.md](TROUBLESHOOTING.md).

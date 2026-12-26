@@ -27,6 +27,19 @@ const char* certificates() {
     }();
     return found;
 }
+Trouble trouble_of(CURLcode c) {
+    switch (c) {
+    case CURLE_OPERATION_TIMEDOUT: return Trouble::Timeout;
+    case CURLE_URL_MALFORMAT:
+    case CURLE_UNSUPPORTED_PROTOCOL: return Trouble::Address;
+    case CURLE_WRITE_ERROR: return Trouble::Unusable;
+    case CURLE_PEER_FAILED_VERIFICATION:
+    case CURLE_SSL_ISSUER_ERROR:
+    case CURLE_SSL_CACERT_BADFILE: return Trouble::Certificate;
+    case CURLE_SSL_CONNECT_ERROR: return Trouble::Encryption;
+    default: return Trouble::Connection;
+    }
+}
 } // namespace
 
 Http::Http() {
@@ -79,7 +92,7 @@ Reply Http::request(const std::string& url, const std::string* body, const std::
     r.status = int(status);
     if (result == CURLE_OK) return r;
     r.error = *why ? why : curl_easy_strerror(result);
-    r.trouble = result == CURLE_OPERATION_TIMEDOUT ? Trouble::Timeout : result == CURLE_URL_MALFORMAT || result == CURLE_UNSUPPORTED_PROTOCOL ? Trouble::Address : result == CURLE_WRITE_ERROR ? Trouble::Unusable : Trouble::Connection;
+    r.trouble = trouble_of(result);
     if (result == CURLE_WRITE_ERROR) r.error = "the answer is too long";
     return r;
 }

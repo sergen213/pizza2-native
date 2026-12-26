@@ -8,8 +8,12 @@ enum class Trouble {
     None,
     Address,        // it is not one
     Connection,     // nobody answers there, or he hung up
+    Certificate,    // of the server: this computer does not trust it, or trusts nobody because it has no list of authorities
+    Encryption,     // https:// to a server without it
     Timeout,
-    Refused,        // the server answered with an error
+    Key,            // the server wants one, or another one
+    Refused,        // the server says that the request is wrong
+    Server,         // the server says that something is wrong with itself
     NoModel,        // the server offers none
     Unusable,       // an answer that is not a move
     Cancelled,
