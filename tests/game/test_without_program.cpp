@@ -17,10 +17,13 @@
 #include "sim/gui_window.h"
 #include "sim/lock.h"
 #include "sim/map.h"
+#include "sim/menu_windows.h"
 #include "sim/placing.h"
 #include "sim/program.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
+#include "sim/people_internal.h"
+#include "sim/visits.h"
 #include "sim/window_events.h"
 
 using namespace pc2;
@@ -250,6 +253,52 @@ TEST_F(WithoutProgram, DeletesASavedGame) {
     ASSERT_FALSE(guest::has_exited()) << guest::missing_function();
     EXPECT_FALSE(fs::exists(quick_file()));
     EXPECT_FALSE(deletes("save\\games\\save_999.piz"));
+    quit();
+}
+// Found by long_play: a tab of the own restaurant was clicked, and a rival's one opened before the click was dealt with. The other way round as well.
+TEST_F(WithoutProgram, AClickOnTheTabsOfTheRestaurantBefore) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    MainThread::install();
+    User user(1);
+    constexpr int32_t kFurnishingOfBoth = 1014;
+    for (const int32_t company : {1, 0}) {
+        ASSERT_TRUE(user.enter(company, 0));
+        MainThread::run([&] {
+            gui::Window& other = *running_game()->page();       // any window that is not the bar with the tabs, as the one before is not any more
+            if (company) sim::on_restaurant_tabs_event(other, kFurnishingOfBoth, gui::Note::Button, 1);
+            else sim::on_rival_tabs_event(other, kFurnishingOfBoth, gui::Note::Button, 1);
+        });
+        game->pause(300);
+        ASSERT_FALSE(guest::has_exited()) << company;
+        EXPECT_EQ(MainThread::get([] { return running_game()->page_number(sim::Game::RestaurantView); }), 1);
+    }
+    quit();
+}
+// Found by long_play: a hired courier who is arrested was put in jail while he was on his way there, and then walked off the map.
+TEST_F(WithoutProgram, WhoIsPutInJailStaysThere) {
+    MainThread::install();
+    sim::Figure* figure = nullptr;
+    MainThread::run([&] {
+        sim::Game& g = *running_game();
+        sim::City& city = g.played_city();
+        sim::Building* const police = city.random_building(sim::BuildingType::Residence, nullptr, false);
+        ASSERT_TRUE(police && city.random_building(sim::BuildingType::Jail, nullptr, false));
+        police->type() = sim::BuildingType::Police;
+        Person& p = *city.add_people(1, sim::Role::Courier, 0);
+        p.home() = police;
+        p.appear_at(*police, false);
+        p.hired_by() = g.own_company();
+        p.condition() = sim::Condition::Arrested;
+        sim::do_errand(p, sim::Errand::GoHome);
+        figure = p.figure().get();
+        ASSERT_TRUE(figure);
+        EXPECT_EQ(p.home()->type(), sim::BuildingType::Jail);
+        EXPECT_EQ(figure->path_position(), sim::Figure::kNoPath);
+        g.played_city().map()->move_figures();
+        EXPECT_FALSE(figure->moves());
+    });
     quit();
 }
 TEST_F(WithoutProgram, ANewGameUntilTheNextDay) {

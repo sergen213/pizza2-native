@@ -478,6 +478,8 @@ void arrive_at_home(Person& p) {
         p.make_plan();
         Building& jail = *city.random_building(BuildingType::Jail, nullptr, false);
         p.place_at(footpath(*city.map(), jail.door()));
+        // His dismissal has already sent him there on foot. The original keeps that way: he goes on with it from the wrong end, walks off the map, and it crashes.
+        if (p.figure()) p.figure()->path_position() = Figure::kNoPath;
         p.set_gait(kEmptyHands);
         p.wait_or_leave();
         p.stop_motion();
