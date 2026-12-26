@@ -10,27 +10,34 @@ namespace pc2::sim {
 
 struct Move {
     enum class Kind : int32_t {
-        OpenRestaurant,                         // site, size, style
+        OpenRestaurant,                         // site, style, grade
         CloseRestaurant,                        // restaurant
-        Furnish,                                // restaurant, style, grade
+        Enlarge,                                // restaurant
+        Furnish,                                // restaurant, style, grade: everything anew, when the last guest has left
         SetPrices,                              // restaurant (-1: all), percent
-        InventRecipe,                           // restaurant whose guests it is for, guests (-1: the most frequent ones)
-        Advertise,                              // restaurant (-1: the whole company), money for a day
+        InventRecipe,                           // restaurant whose guests it is for (-1: any), guests (-1: the most frequent ones there)
+        Advertise,                              // restaurant (-1: the whole company), money for a day (0: no more)
         BuildHeadquarters,                      // or the next level of them
         HireGangster,
-        ImproveSecurity,                        // restaurant (-1: where it is needed most)
-        BribeMayor,
-        Sabotage,                               // victim: a restaurant of somebody else; sabotage
-        Wait,                                   // hours
+        TrainGangsters,                         // all of them, for the next level
+        BuildPoliceStation,                     // near the own restaurants; keeps criminals away
+        BribeMayor,                             // money for a day (0: no more)
+        Sabotage,                               // restaurant of somebody else, sabotage
+        Wait,                                   // hours; no view is shown before
     };
-    enum class Sabotage : int32_t { Inspection, Punks, Cockroaches, Woodworms, Rats, StinkBomb, Thugs, Extortion, Kidnapping, Destruction };
+    // Punk: frightens guests; Graffiti: several punks paint walls. Extortion: offers to sell protection. DestroyHeadquarters: of the company that owns
+    // the restaurant.
+    enum class Sabotage : int32_t { Inspection, Punk, Graffiti, Cockroaches, Woodworms, Rats, StinkBomb, Extortion, Kidnapping, DestroyRestaurant, DestroyHeadquarters };
+    static constexpr int kKinds = 14, kSabotages = 11;
+    // Allowed values. Money is also limited by MindView::money.
+    static constexpr int32_t kLeastPercent = 50, kMostPercent = 200, kMostHours = 48, kMostGrade = 2;
+    static constexpr int32_t kMostForRestaurant = 5'000, kMostForCompany = 10'000, kMostForMayor = 100'000; // for a day: advertising, and the mayor
     Kind kind{};
-    int32_t restaurant = -1;                    // number, as in MindView
+    int32_t restaurant = -1;                    // number, as in MindView: no two restaurants have the same, whoever they belong to
     int32_t site = -1;                          // number, as in MindView
-    int32_t size = 0;                           // 0..2
-    int32_t style = -1, grade = -1;             // -1: the computer player's own choice
+    int32_t style = -1, grade = -1;             // number, as in MindView::styles; 0..2, cheap to expensive. -1: the computer player's own choice
     int32_t percent = 100;                      // of the price that the computer player would choose
-    int32_t guests = -1;
+    int32_t guests = -1;                        // number, as in MindView::guests
     int32_t money = 0;
     int32_t hours = 0;
     Sabotage sabotage{};
@@ -44,6 +51,7 @@ struct MoveResult {
     std::string reason;
 };
 
+// Texts are UTF-8; names of things are in the language of the game, everything else is English.
 struct MindView {
     struct Place {                              // one's own restaurant
         int32_t number = -1;
@@ -54,11 +62,13 @@ struct MindView {
         bool is_open = false, needs_furniture = false;
         std::vector<std::string> problems, frequent_guests;
     };
-    struct Site { int32_t number = -1; std::string city, district; int32_t price = 0, size = 0, guests_nearby = 0; std::vector<std::string> competitors_nearby; };
-    struct OtherPlace { int32_t number = -1; std::string name, city, district, style; int32_t rating = 0; };
+    // Either price (to buy, once) or rent (for a day) is 0.
+    struct Site { int32_t number = -1; std::string city, district; int32_t price = 0, rent = 0, size = 0, guests_nearby = 0; std::vector<std::string> competitors_nearby; };
+    struct OtherPlace { int32_t number = -1; std::string name, city, district, style; int32_t size = 0, rating = 0; };  // rating: percent, of all guests
     struct Other { std::string company, player; bool is_user = false; int32_t rank = 0; std::vector<OtherPlace> places; }; // only what every player can look up
     struct Kind { int32_t number = -1; std::string name; };     // of guests, styles...
-    int32_t player = 0, year = 0, month = 0, day = 0, hour = 0, days_played = 0;
+    static constexpr int32_t kPlayers = 6;      // numbers 0..5; one of them is the user, usually 0
+    int32_t player = 0, year = 0, quarter = 0, hour = 0, days_played = 0; // quarter 1..4: the game plays one day for each
     std::string company, name, goal;
     double money = 0, debts = 0, costs_a_day = 0;
     int32_t rank = 0, headquarters_level = 0, gangsters = 0, anger = 0;
@@ -68,7 +78,6 @@ struct MindView {
     std::vector<Kind> guests, styles;
     std::vector<Move::Kind> possible;           // now; every other kind would be refused
     std::vector<Move::Sabotage> possible_sabotage;
-    std::vector<MoveResult> results;            // of the last moves
     std::vector<std::string> news;              // since the last view: what happened to this company
 };
 
