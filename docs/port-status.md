@@ -75,6 +75,7 @@ code says so.
 | Crash: a game ends while the user is in a restaurant, and its noise is adapted | not compared | `Sound::change_ambience` | the same |
 | Crash: the contest page remembers a company from the mission before | not compared | `fill_contest_task` | `EntrantsOfAnOlderContest` |
 | Crash: click on an empty line of the recipe statistics | not compared | `on_recipe_statistics_event` | none |
+| Crash: a town has lost its only building of a kind, for example the jail, and somebody comes who lives there | read, 0x50489F | `Person::create`, `Person::move_home`, `arrive_at_home`: a residence instead | `ATownWithoutAJail` |
 | Crash: a restaurant is given up between the click on it and the change of the view | not compared | `change_to_next_view`: the town is shown | `ARestaurantIsGoneBeforeItIsEntered` |
 | Crash: click on the staff statistics of a restaurant that was given up while the page is open | not compared | `on_staff_statistics_event` | `StaffStatisticsOfARestaurantThatIsGone` |
 | Crash: an abducted employee leaves the restaurant after his kidnapper was shot, dismissed, or lost his headquarters | read in the code of the port, not run in the original | `Person::leave_restaurant`: he is free and looks for work; `report()` when the gang is gone on arrival | `WhoIsAbductedIsFreeWhenNobodyWaitsForHim` |

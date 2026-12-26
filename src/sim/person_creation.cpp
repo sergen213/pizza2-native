@@ -77,7 +77,9 @@ void Person::create(Role r, int32_t city_id, int32_t new_look, Restaurant* in, P
     start_countdown(Countdown::UntilHungry);
     bubble() = Bubble::None;                    // the mayor's badge stays visible
     for (int32_t i = 0; i < kCompanies; ++i) visits(i) = last_rating(i) = opinion(i) = 0;
-    if (const BuildingType q = quarters(r); q != BuildingType::Residence) home() = c.random_building(q, nullptr, false);
+    // A town can lose its only building of a kind. The original crashes then; he lives in a residence instead, as those do who lose their home.
+    if (const BuildingType q = quarters(r); q != BuildingType::Residence)
+        if (Building* const b = c.random_building(q, nullptr, false)) home() = b;
     if (in) {
         building() = pizzeria() = in->building();
         inside() = 1;

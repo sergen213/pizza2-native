@@ -494,7 +494,8 @@ void arrive_at_home(Person& p) {
         }
         p.condition() = Condition::None;
         p.make_plan();
-        Building& jail = *city.random_building(BuildingType::Jail, nullptr, false);
+        Building* const only = city.random_building(BuildingType::Jail, nullptr, false);
+        Building& jail = only ? *only : *p.home();
         // His dismissal has already sent him there on foot. The original keeps that way: he goes on with it from the wrong end, walks off the map, and it
         // crashes. Nobody else is put somewhere while he has a way.
         if (p.figure()) p.map()->end_way(*p.figure());

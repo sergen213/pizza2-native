@@ -25,6 +25,7 @@
 #include "sim/gui_window.h"
 #include "sim/lock.h"
 #include "sim/map.h"
+#include "sim/object_windows.h"
 #include "sim/menu_windows.h"
 #include "sim/placing.h"
 #include "sim/program.h"
@@ -392,6 +393,7 @@ TEST_F(WithoutProgram, ARestaurantThatIsGoneWhileItIsShown) {
     MainThread::run([&] {
         const int32_t owner = std::exchange(b->company(), -1);
         sim::on_branch_event(*running_game()->page(), kVisitItsWarehouse, gui::Note::Button, 1);
+        sim::on_branch_event(*running_game()->page(), sim::kChooseBranch, gui::Note::Answer, 0);
         b->company() = owner;
     });
     ASSERT_FALSE(guest::has_exited());
@@ -546,6 +548,25 @@ TEST_F(UsedUp, Boxes) {
         r.clear_stock(stock);
         return std::vector{box};
     });
+}
+// Found by long_play: a town had lost its only building of a kind, and somebody came who lives in one.
+TEST_F(WithoutProgram, ATownWithoutAJail) {
+    MainThread::install();
+    MainThread::run([] {
+        sim::Game& g = *running_game();
+        sim::City& city = g.played_city();
+        while (sim::Building* const jail = city.random_building(sim::BuildingType::Jail, nullptr, false)) jail->type() = sim::BuildingType::Ruin;
+        for (const auto role : {sim::Role::Thug, sim::Role::Gangster, sim::Role::Courier, sim::Role::Guard, sim::Role::Punk}) {
+            Person& p = *city.add_people(1, role, 0);
+            ASSERT_TRUE(p.home()) << int(role);
+            p.hired_by() = g.own_company();
+            g.company(g.own_company())->dismiss(p.id());
+            ASSERT_TRUE(p.home()) << int(role);
+        }
+    });
+    play(12);
+    EXPECT_FALSE(guest::has_exited());
+    quit();
 }
 // Found by long_play: the restaurant was given up between the click on it and the change of the view.
 TEST_F(WithoutProgram, ARestaurantIsGoneBeforeItIsEntered) {

@@ -193,6 +193,7 @@ void Person::settle_in(Building& b) {
 }
 void Person::move_home(int building_type, Building* b) {
     if (!b) b = game().played_city().random_building(BuildingType(building_type), nullptr, false);
+    if (!b) b = game().played_city().random_building(BuildingType::Residence, nullptr, false);     // the only one of its kind is gone
     home() = b;
     for (int zone = 0; zone < kTimeZones; ++zone) plan(zone) = b;
 }
