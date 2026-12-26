@@ -187,6 +187,13 @@ inline Response player(const Request& r) {
     out.push_back(call("remember", {{"text", "I had " + std::to_string(own.size()) + " restaurants"}}));
     return {200, calls(out)};
 }
+// Opens the first site when there is no restaurant, and does nothing else: what the daily business alone comes to.
+inline Response idle(const Request& r) {
+    const std::string state = json::parse(r.body)["messages"][1]["content"];
+    const size_t sites = state.find("\nSites");
+    if (state.contains("You have no restaurant yet") && sites != state.npos) return {200, calls({call("open_restaurant", {{"site", std::atoi(state.c_str() + state.find('\n', sites + 1) + 1)}})})};
+    return {200, calls({call("wait", {{"hours", 12}})})};
+}
 inline Response no_tools(const Request& r) { // like Ollama with a model that has no tools
     if (json::parse(r.body).contains("tools")) return {400, R"({"error":{"message":"registry.ollama.ai/library/small-model does not support tools","type":"api_error"}})"};
     return {200, text(R"({"moves":[{"move":"set_prices","percent":90}],"say":"Ha!"})")};
@@ -195,6 +202,7 @@ inline const std::map<std::string, FakeServer::Handler>& ways() {
     static const std::map<std::string, FakeServer::Handler> all{
         {"good", good},
         {"player", player},
+        {"idle", idle},
         {"slow", [](const Request& r) { Response a = good(r); a.delay = milliseconds(5000); return a; }},
         {"broken_json", [](const Request&) { return Response{200, R"({"choices":[{"message":{"content")"}; }},
         {"wrong_arguments", [](const Request&) { return Response{200, calls({call("set_prices", {{"percent", "very cheap"}})})}; }},

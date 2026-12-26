@@ -52,8 +52,8 @@ TEST(Moves, EveryKindIsUnderstood) {
     EXPECT_EQ(only(decide("build_police_station", "{}")).kind, Kind::BuildPoliceStation);
     m = only(decide("bribe_mayor", R"({"money":100000})"));
     EXPECT_EQ(std::tuple(m.kind, m.money), std::tuple(Kind::BribeMayor, 100'000));
-    m = only(decide("wait", R"({"hours":48})"));
-    EXPECT_EQ(std::tuple(m.kind, m.hours), std::tuple(Kind::Wait, 48));
+    m = only(decide("wait", R"({"hours":12})"));
+    EXPECT_EQ(std::tuple(m.kind, m.hours), std::tuple(Kind::Wait, 12));
 
     const auto kinds = tools(view()).back(); // the names of sabotage come from the description that the model gets
     const Json all = tools(view());
@@ -94,7 +94,7 @@ TEST(Moves, WrongArgumentsAreExplained) {
         {"sabotage", R"({"restaurant":100})", "kind is missing"},
         {"advertise", R"({"money":-5})", "from 0 to 10000"},
         {"advertise", R"({"money":7000,"restaurant":10})", "from 0 to 5000"},
-        {"wait", R"({"hours":0})", "from 1 to 48"},
+        {"wait", R"({"hours":0})", "from 1 to 12"},
         {"wait", R"([3])", "not a JSON object"},
         {"dance", "{}", "There is no move \"dance\""},
     };
@@ -155,7 +155,11 @@ TEST(Moves, OtherTextIsNoMove) {
     }
     EXPECT_TRUE(read_message({{"content", nullptr}}, view()).moves.empty());
     EXPECT_TRUE(read_message({{"tool_calls", {1, "x", {{"function", 3}}}}}, view()).moves.empty());
-    EXPECT_TRUE(decide("say", R"({"text":"Ha!"})").error.contains("only talked"));
+    EXPECT_EQ(only(decide("say", R"({"text":"Ha!"})")).kind, Kind::Wait); // nothing shall change
+    auto v = view(1);
+    v.possible = {Kind::Advertise};
+    EXPECT_TRUE(decide("say", R"({"text":"Ha!"})", v).error.contains("only talked"));
+    EXPECT_EQ(only(decide("advertise", R"({"money":900})", v)).restaurant, 10);
 }
 TEST(Moves, RemarksAreShortAndWhole) {
     std::string text;
@@ -174,7 +178,7 @@ TEST(Prompt, FitsIntoASmallContext) {
     if (std::getenv("PC2_SHOW_PROMPT")) std::cout << middle["messages"][0]["content"].get<std::string>() << "\n========\n" << middle["messages"][1]["content"].get<std::string>() << "\n========\n" << middle["tools"].dump() << "\n";
     RecordProperty("tokens_middle", int(tokens(middle)));
     std::cout << "middle-sized game: " << tokens(middle) << " tokens, " << middle.dump().size() << " bytes\n";
-    EXPECT_LT(tokens(middle), 3000u);
+    EXPECT_LT(tokens(middle), 3300u);
 
     auto huge = view(80, 5, 80, 60);
     for (auto& p : huge.places) { p.name = std::string(500, 'x'); p.problems.assign(40, std::string(500, 'y')); p.frequent_guests = p.problems; }

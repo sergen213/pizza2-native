@@ -5,6 +5,7 @@
 #include <cmath>
 #include <format>
 #include <numeric>
+#include "sim/account.h"
 #include "sim/ad_campaign.h"
 #include "sim/building.h"
 #include "sim/city.h"
@@ -17,6 +18,7 @@
 #include "sim/player.h"
 #include "sim/restaurant.h"
 #include "sim/rival_mind_state.h"
+#include "sim/rounding.h"
 #include "sim/score.h"
 #include "sim/texts.h"
 #include "sim/warehouse.h"
@@ -100,7 +102,7 @@ MindPrices::~MindPrices() {
     const auto found = m->prices.find(mind_number(r));
     if (found == m->prices.end()) return;
     MindMemory::Prices& p = found->second;
-    if (p.percent == 100 || !mind_decides(game().company_or_none(r.company())->player())) { m->prices.erase(found); return; }
+    if ((p.percent == 100 && p.next_change <= int32_t(game().clock().total_hours)) || !mind_decides(game().company_or_none(r.company())->player())) { m->prices.erase(found); return; }
     p.own_percent = r.margin_percent();
     p.own_fixed = r.margin_fixed();
     p.applied = true;
@@ -284,6 +286,15 @@ MindView Rivals::view_for(int32_t player) {
             last_profits(*r, sum, each, kWeek);
             p.profit_yesterday = each[0];
             p.profit_week = sum;
+            p.rating = rating_of(*r);
+            p.menu = r->menu_rating(kAll);
+            p.prices = r->price_rating(kAll);
+            p.room = r->room_rating(kAll);
+            p.service = r->staff_rating(kAll);
+            constexpr int kStaff = 1, kIngredients = 2;     // groups of expenses
+            for (int kind = 0; kind < kSales; ++kind) p.sales_yesterday += truncate(r->income(kind, kAll, g.quarter() - 1));
+            p.ingredients_yesterday = truncate(r->expense_group(kIngredients, g.quarter() - 1));
+            p.staff_yesterday = truncate(r->expense_group(kStaff, g.quarter() - 1));
             p.profit_today = r->income(kAll, kAll, g.quarter()) - r->expenses(kAll, kAll, g.quarter());
             if (AdCampaign* const a = own.advertising_of(r->number()); a && a->running()) p.advertising = a->daily_cost();
             v.costs_a_day += p.advertising;

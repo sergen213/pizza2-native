@@ -218,9 +218,11 @@ TEST_F(RivalMindTest, EveryMoveWorks) {
         rivals().set_prices(r);
         EXPECT_EQ(r.margin_percent(), own().own_percent * 2);
         EXPECT_LE(own().own_percent, 150);
+        EXPECT_EQ(make({.kind = Kind::SetPrices, .restaurant = number, .percent = 100}).kind, Impossible) << "twice in a day";
+        sim::mind_memory(player()).prices.at(number).next_change = 0;
         ASSERT_EQ(make({.kind = Kind::SetPrices, .percent = 100}).kind, Done);
         EXPECT_LE(r.margin_percent(), 150);
-        EXPECT_FALSE(sim::mind_memory(player()).prices.contains(number));
+        EXPECT_EQ(r.margin_percent(), own().own_percent);
         // Recipes
         for (int32_t i = c.recipes().count; i-- > 0;) if (c.recipes_on_menu() > 10) c.put_on_menu(c.recipes().at<sim::Recipe>(i), false);
         const int32_t menu = c.recipes_on_menu();
@@ -360,7 +362,7 @@ TEST_F(RivalMindTest, RefusesWhatBreaksARule) {
         refused("no site", {.kind = Kind::OpenRestaurant, .site = -1});
         refused("taken", {.kind = Kind::OpenRestaurant, .site = city().position_of(place().building().get())});
         refused("style", {.kind = Kind::OpenRestaurant, .site = 1, .style = 9});
-        for (const Kind k : {Kind::CloseRestaurant, Kind::Furnish, Kind::SetPrices, Kind::InventRecipe})
+        for (const Kind k : {Kind::Furnish, Kind::SetPrices, Kind::InventRecipe})
             for (const int32_t n : {theirs, 0, -7, 123'456}) refused("not one of yours", {.kind = k, .restaurant = n});
         refused("level 1", {.kind = Kind::Enlarge, .restaurant = own});
         refused("level 1", {.kind = Kind::Advertise, .restaurant = own, .money = 100});
@@ -374,7 +376,8 @@ TEST_F(RivalMindTest, RefusesWhatBreaksARule) {
         refused("1 to", {.kind = Kind::Wait, .hours = 0});
         refused("1 to", {.kind = Kind::Wait, .hours = 500});
         place().opened_on() = sim::game().quarter();
-        refused("new", {.kind = Kind::CloseRestaurant, .restaurant = own});
+        if (c.restaurants().count > 1) refused("new", {.kind = Kind::CloseRestaurant, .restaurant = own});
+        else refused("open another one", {.kind = Kind::CloseRestaurant, .restaurant = own});
         level(3);
         rivals().rival(player()).next_annoyance() = 0;
         refused("own", {.kind = Kind::Sabotage, .restaurant = own});

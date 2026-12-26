@@ -18,7 +18,7 @@ constexpr Tool kTools[] = {                     // in the order of Move::Kind
     {"close_restaurant", "Give up a restaurant for good.", Own},
     {"enlarge_restaurant", "Make a restaurant bigger.", Own},
     {"furnish_restaurant", "Replace all furniture of a restaurant.", Own | Style | Grade},
-    {"set_prices", "Set prices in percent of the usual price. Lower attracts guests, higher earns more for each.", OwnOrAll | Percent},
+    {"set_prices", "Set the profit on each pizza in percent of the usual one. 100 is the usual one. Possible once a day.", OwnOrAll | Percent},
     {"invent_recipe", "Create a new pizza that a group of guests likes, for the menu of all your restaurants.", OwnOrAll | Guests},
     {"advertise", "Set how much money is spent every day on advertising; 0 stops it.", OwnOrAll | Money},
     {"put_up_posters", "Posters on walls near a restaurant bring guests; each costs 3500 a day. Give the number wanted altogether; 0 removes them.", Own | Posters},
@@ -28,11 +28,12 @@ constexpr Tool kTools[] = {                     // in the order of Move::Kind
     {"build_police_station", "Keep criminals away from your restaurants.", 0},
     {"bribe_mayor", "Pay the mayor every day; 0 stops it.", Money},
     {"sabotage", "Attack a restaurant of another company with your gangsters.", Foreign | Crime},
-    {"wait", "Do nothing for some hours.", Hours},
+    {"wait", "Do nothing for some hours. You are asked again every two hours anyway.", Hours},
 };
 static_assert(std::size(kTools) == size_t(Move::kKinds));
 constexpr const char* kCrimes[] = {"inspection", "punk", "graffiti", "cockroaches", "woodworms", "rats", "stink_bomb", "extortion", "kidnapping", "destroy_restaurant", "destroy_headquarters"};
 static_assert(std::size(kCrimes) == size_t(Move::kSabotages));
+constexpr int32_t kHoursOfTalk = 2;
 constexpr const char* kGrades[] = {"cheap", "normal", "expensive"};
 static_assert(std::size(kGrades) == size_t(Move::kMostGrade) + 1);
 
@@ -164,6 +165,10 @@ std::optional<Planned> to_move(Kind kind, const Json& arguments, const MindView&
     if (p & Grade) a.choice("grade", m.grade, std::vector<std::string>(std::begin(kGrades), std::end(kGrades)), [](size_t i) { return int32_t(i); }, false);
     if (p & Percent) a.between("percent", m.percent, Move::kLeastPercent, Move::kMostPercent);
     if (p & Guests) a.choice("guests", m.guests, just_names(v.guests), [&](size_t i) { return v.guests[i].number; }, false);
+    if (kind == Kind::Advertise && m.restaurant == -1 && v.places.size() == 1) { // the whole company needs more of them
+        m.restaurant = v.places[0].number;
+        a.text = std::format(" restaurant={}", m.restaurant);
+    }
     if (p & Money) {
         a.between("money", m.money, 0, kind == Kind::Advertise && m.restaurant != -1 ? Move::kMostForRestaurant : most_money(kind));
         if (m.money > 0 && m.money > v.money) a.wrong(std::format("you do not have {}, only {:.0f}", m.money, v.money));
@@ -351,7 +356,11 @@ Decision read_message(const Json& message, const MindView& v) {
         if (!arguments.is_object()) { d.error += std::format("{}: the arguments are not a JSON object. ", t->name); continue; }
         if (auto move = to_move(kind, arguments, v, d.error); move && d.moves.size() < kMostMoves && std::ranges::find(d.moves, move->text, &Planned::text) == d.moves.end()) d.moves.push_back(std::move(*move));
     }
-    if (d.moves.empty() && d.error.empty()) d.error = "You only talked. Choose at least one move. ";
+    if (d.moves.empty() && d.error.empty()) { // he only talked: everything shall stay as it is
+        const Move wait{.kind = Kind::Wait, .hours = kHoursOfTalk};
+        if (std::ranges::find(v.possible, Kind::Wait) != v.possible.end()) d.moves.push_back({wait, std::format("wait hours={}", wait.hours)});
+        else d.error = "You only talked. Choose at least one move. ";
+    }
     d.error = one_line(d.error, 600);
     return d;
 }

@@ -444,6 +444,38 @@ The earlier folder is no longer there: %2</source>
         <translation>Hangilerinin bulunduğunu sınama gösterir.</translation>
     </message>
     <message>
+        <source>Thinking</source>
+        <translation>Düşünme</translation>
+    </message>
+    <message>
+        <source>Less is faster, more is smarter. Some models cannot choose.</source>
+        <translation>Azı daha hızlı, çoğu daha akıllıdır. Bazı modeller seçim sunmaz.</translation>
+    </message>
+    <message>
+        <source>As the server likes</source>
+        <translation>Sunucunun istediği gibi</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <comment>thinking</comment>
+        <translation>Yok</translation>
+    </message>
+    <message>
+        <source>Low</source>
+        <comment>thinking</comment>
+        <translation>Az</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <comment>thinking</comment>
+        <translation>Orta</translation>
+    </message>
+    <message>
+        <source>High</source>
+        <comment>thinking</comment>
+        <translation>Çok</translation>
+    </message>
+    <message>
         <source>Key</source>
         <translation>Anahtar</translation>
     </message>

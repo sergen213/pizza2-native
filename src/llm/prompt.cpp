@@ -22,7 +22,7 @@ std::string where(const auto& p) { return p.district.empty() ? name(p.city) : na
 
 void add_places(std::string& out, const MindView& v) {
     if (v.places.empty()) { out += "\nYou have no restaurant yet.\n"; return; }
-    out += "\nYour restaurants (number name; place; style; seats; staff; price percent; guests today, yesterday; profit today, yesterday, last 7 days):\n";
+    out += "\nYour restaurants (number name; place; style; seats; staff; price percent; guests today, yesterday; profit today, yesterday, last 7 days; sales, ingredients, staff yesterday; what guests think of 100: overall, menu, prices, room, service):\n";
     // Those with problems and the worst ones first, when there are too many.
     std::vector<const MindView::Place*> places;
     for (const auto& p : v.places) places.push_back(&p);
@@ -32,7 +32,7 @@ void add_places(std::string& out, const MindView& v) {
         std::ranges::sort(places, {}, &MindView::Place::number);
     }
     for (const auto* p : places) {
-        out += std::format("{} {}; {}; {}; {} seats; {} staff; {}%; {}, {} guests; {:.0f}, {:.0f}, {:.0f}", p->number, name(p->name), where(*p), name(p->style), p->seats, p->staff, p->price_percent, p->guests_today, p->guests_yesterday, p->profit_today, p->profit_yesterday, p->profit_week);
+        out += std::format("{} {}; {}; {}; {} seats; {} staff; {}%; {}, {} guests; {:.0f}, {:.0f}, {:.0f}; {}, -{}, -{}; {}, {}, {}, {}, {}", p->number, name(p->name), where(*p), name(p->style), p->seats, p->staff, p->price_percent, p->guests_today, p->guests_yesterday, p->profit_today, p->profit_yesterday, p->profit_week, p->sales_yesterday, p->ingredients_yesterday, p->staff_yesterday, p->rating, p->menu, p->prices, p->room, p->service);
         if (p->advertising) out += std::format("; advertising {} a day", p->advertising);
         if (p->posters || p->free_walls) out += std::format("; {} posters, {} free walls", p->posters, p->free_walls);
         if (!p->is_open && p->problems.empty()) out += "; CLOSED";
@@ -66,9 +66,13 @@ std::string instructions(Mode mode, const MindView& v) {
         "- Staff, deliveries and guards are managed for you. You decide the strategy.\n"
         "- Use only numbers and names that you are shown.\n"
         "- Learn from the results of your last moves. Do not repeat what did not work.\n"
-        "- A restaurant loses money in its first three or four days, until people know it. Then it can earn much. Without a restaurant you earn nothing.\n"
-        "- Guests come where the rating, the prices and the advertising are good. Too few seats: enlarge. Keep enough money for a day of costs.\n"
-        "- Besides its price or rent, a new restaurant needs about 15000 for furniture and the first wages.\n"
+        "- Rent is paid at midnight and most guests come in the afternoon and evening, so every morning looks bad. Judge a day by the figures of yesterday. What you change shows after one or two days.\n"
+        "- Bankrupt is only who is in debt for 48 hours without a break. Being in debt for a night is normal.\n"
+        "Experience of other bosses:\n"
+        "- A new restaurant needs 20000 to 35000 more for furniture. It loses money for some days, until people know it, then it earns more every day. Give it time.\n"
+        "- Leave out style and grade: the usual furniture suits most guests. Cheap furniture drives them away.\n"
+        "- Prices of 120 to 150 percent earn most. Guests rate them lower but still come. Below 100 percent you ruin yourself.\n"
+        "- Then, when you have money: advertising of about 1000 a day; enlarge where guests found no seat (from 25000); another restaurant (from 60000). Money that lies around wins nothing.\n"
         "- Sometimes also say one short sentence to the USER, in English and in character: proud, teasing, funny. "
         "Never help the USER, never give advice and never tell your plans.\n"
         "- You may keep one short note for yourself about your plan.\n";

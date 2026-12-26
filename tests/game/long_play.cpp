@@ -558,7 +558,7 @@ class Run {
                 user_.answer(user_.chance(50));
                 MainThread::run([] { if (sim::Game* const g = running_game(); g && g->paused() && !g->dialog()) guest::thiscall(resume_function(), sim::address_of(g)); });
             }
-            if (waits > (options_.speed > 0 ? 60 : 30)) throw Stuck("the clock stands still");
+            if (waits > (!options_.llm.empty() ? 400 : options_.speed > 0 ? 60 : 30)) throw Stuck("the clock stands still");
         }
         fast(false);
         return runs();

@@ -23,7 +23,7 @@ private:
 };
 
 struct MindMemory {
-    struct Prices { int32_t percent, own_percent, own_fixed; bool applied; };
+    struct Prices { int32_t percent, own_percent, own_fixed; bool applied; int32_t next_change = 0; };  // next_change: hour of the game
     struct Known { std::string name; int32_t stars, attackers, victims; bool vermin; };   // of a restaurant
     int32_t waits_until = 0;                    // counted since the start of the game
     std::map<int32_t, Prices> prices;           // these three by number of the restaurant

@@ -448,6 +448,38 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Der Test zeigt, welche es gibt.</translation>
     </message>
     <message>
+        <source>Thinking</source>
+        <translation>Nachdenken</translation>
+    </message>
+    <message>
+        <source>Less is faster, more is smarter. Some models cannot choose.</source>
+        <translation>Weniger ist schneller, mehr ist klüger. Manche Modelle haben keine Wahl.</translation>
+    </message>
+    <message>
+        <source>As the server likes</source>
+        <translation>Wie der Server möchte</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <comment>thinking</comment>
+        <translation>Keins</translation>
+    </message>
+    <message>
+        <source>Low</source>
+        <comment>thinking</comment>
+        <translation>Wenig</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <comment>thinking</comment>
+        <translation>Mittel</translation>
+    </message>
+    <message>
+        <source>High</source>
+        <comment>thinking</comment>
+        <translation>Viel</translation>
+    </message>
+    <message>
         <source>Key</source>
         <translation>Schlüssel</translation>
     </message>

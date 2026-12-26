@@ -31,13 +31,13 @@ struct Move {
     enum class Sabotage : int32_t { Inspection, Punk, Graffiti, Cockroaches, Woodworms, Rats, StinkBomb, Extortion, Kidnapping, DestroyRestaurant, DestroyHeadquarters };
     static constexpr int kKinds = 15, kSabotages = 11;
     // Allowed values. Money is also limited by MindView::money.
-    static constexpr int32_t kLeastPercent = 50, kMostPercent = 200, kMostHours = 48, kMostGrade = 2;
+    static constexpr int32_t kLeastPercent = 50, kMostPercent = 200, kMostHours = 12, kMostGrade = 2;
     static constexpr int32_t kMostForRestaurant = 5'000, kMostForCompany = 10'000, kMostForMayor = 100'000, kMostPosters = 10, kPosterMoney = 3'500; // for a day: advertising, and the mayor
     Kind kind{};
     int32_t restaurant = -1;                    // number, as in MindView: no two restaurants have the same, whoever they belong to
     int32_t site = -1;                          // number, as in MindView
     int32_t style = -1, grade = -1;             // number, as in MindView::styles; 0..2, cheap to expensive. -1: the computer player's own choice
-    int32_t percent = 100;                      // of the price that the computer player would choose
+    int32_t percent = 100;                      // of the profit on each pizza that the computer player would choose
     int32_t guests = -1;                        // number, as in MindView::guests
     int32_t money = 0;
     int32_t posters = 0;
@@ -60,7 +60,9 @@ struct MindView {
         std::string name, city, district, style;
         int32_t size = 0, seats = 0, guests_yesterday = 0, staff = 0;
         int32_t guests_today = 0, advertising = 0;          // money for a day, without posters
+        int32_t rating = 0, menu = 0, prices = 0, room = 0, service = 0;    // percent, by the guests
         int32_t posters = 0, free_walls = 0;                // near it
+        int32_t sales_yesterday = 0, ingredients_yesterday = 0, staff_yesterday = 0;    // money
         double profit_today = 0, profit_yesterday = 0, profit_week = 0;
         int32_t price_percent = 100;
         bool is_open = false, needs_furniture = false;

@@ -131,14 +131,25 @@ struct Mover {
             all.push_back(own_restaurant(m.restaurant, a));
             if (!all[0]) return a;
         } else for (int32_t i = 0; i < own.restaurants().count; ++i) all.push_back(own.restaurants().at<Restaurant>(i));
+        constexpr int32_t kHoursBetween = 24;               // guests take that long to show what they think of it
+        const auto hour = int32_t(game().clock().total_hours);
+        std::erase_if(all, [&](Restaurant* r) {
+            const std::lock_guard l(mind_lock());
+            const auto& prices = mind_memory(player).prices;
+            const auto found = prices.find(mind_number(*r));
+            return found != prices.end() && found->second.next_change > hour;
+        });
+        if (all.empty()) return impossible("the prices were changed less than a day ago; wait until guests have reacted");
         for (Restaurant* const r : all) {
             {
                 const std::lock_guard l(mind_lock());
-                mind_memory(player).prices.try_emplace(mind_number(*r), MindMemory::Prices{100, 0, 0, false}).first->second.percent = m.percent;
+                MindMemory::Prices& p = mind_memory(player).prices.try_emplace(mind_number(*r), MindMemory::Prices{100, 0, 0, false}).first->second;
+                p.percent = m.percent;
+                p.next_change = hour + kHoursBetween;
             }
             if (busy(*r).empty()) rivals.set_prices(*r);    // the others get theirs with the furniture
         }
-        return done(std::format("prices are {} percent of the usual ones", m.percent));
+        return done(std::format("the profit on each pizza is {} percent of the usual one", m.percent));
     }
     Answer invent(const Move& m) {
         Answer a;
@@ -183,7 +194,7 @@ struct Mover {
         rivals.improve_advertising(player, *campaign);      // finds the best words
         campaign->daily_cost() = m.money;
         campaign->start(true, own.number());
-        return done(std::format("advertising for {} a day, effect {} percent", m.money, campaign->effect()));
+        return done(std::format("advertising for {} a day; the effect grows from day to day", m.money));
     }
     Answer put_up_posters(const Move& m) {
         Answer a;
@@ -340,7 +351,8 @@ std::string Rivals::why_not(int32_t player, Move::Kind kind) {
     switch (kind) {
     using enum Move::Kind;
     case OpenRestaurant: return restaurants >= kMostRestaurants ? std::format("{} restaurants are the most", kMostRestaurants) : "";
-    case CloseRestaurant: case Furnish: case SetPrices: return restaurants ? "" : "there is no restaurant yet";
+    case CloseRestaurant: return restaurants > 1 ? "" : "without a restaurant you earn nothing; open another one first";
+    case Furnish: case SetPrices: return restaurants ? "" : "there is no restaurant yet";
     case Enlarge: return !restaurants ? "there is no restaurant yet" : own.level() < 1 ? needs_level(1, own) : "";
     case InventRecipe:
         if (!restaurants) return "there is no restaurant yet";

@@ -19,7 +19,7 @@ inline MindView view(int own = 5, int rivals = 3, int theirs = 5, int sites = 5)
         MindView::Place p;
         p.number = 10 + i; p.name = std::format("Mafiosa {}", i + 1); p.city = "Berlin"; p.district = districts[i % 5]; p.style = v.styles[size_t(i) % 6].name;
         p.size = 1; p.seats = 32 + i; p.guests_yesterday = 210 - 9 * i; p.staff = 6; p.profit_yesterday = 1450 - 400 * i; p.profit_week = 9'800 - 2'500 * i;
-        p.is_open = i != 3; p.needs_furniture = i == 3; p.guests_today = 90 - i; p.profit_today = 310 - 100 * i; p.advertising = i ? 0 : 800; p.posters = i == 1; p.free_walls = 3 - i / 2; p.frequent_guests = {"Students", "Families"};
+        p.is_open = i != 3; p.needs_furniture = i == 3; p.guests_today = 90 - i; p.profit_today = 310 - 100 * i; p.advertising = i ? 0 : 800; p.rating = 52 + i; p.menu = 71; p.prices = 96 - i; p.room = 40 + i; p.service = 47; p.sales_yesterday = 24'000 - 900 * i; p.ingredients_yesterday = 8'100; p.staff_yesterday = 6'900; p.posters = i == 1; p.free_walls = 3 - i / 2; p.frequent_guests = {"Students", "Families"};
         if (i == 3) p.problems = {"is being furnished, opens again soon"};
         else if (i % 2) p.problems = {"too few waiters", "guests find it too expensive"};
         v.places.push_back(p);
