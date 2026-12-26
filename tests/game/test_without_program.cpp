@@ -5,6 +5,7 @@
 #include <atomic>
 #include <unistd.h>
 #include <cstring>
+#include <utility>
 #include <vector>
 #include "game/save_format.h"
 #include "installer/installer.h"
@@ -23,6 +24,8 @@
 #include "sim/program.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
+#include "sim/sound.h"
+#include "sim/window_ports.h"
 #include "sim/people_internal.h"
 #include "sim/visits.h"
 #include "sim/window_events.h"
@@ -227,6 +230,7 @@ TEST_F(WithoutProgram, EntrantsOfAnOlderContest) {
     };
     const auto open_task = [&] { return user.go(sim::Game::CityView) && user.go(sim::Game::PizzaView) && user.open_tab(kTaskTab); };
     take_part(2);
+    MainThread::run([] { sim::branch_views().contest.company = sim::kCompanies - 1; }); // as in the mission before; it is not in this game
     ASSERT_TRUE(open_task());
     EXPECT_TRUE(user.press_in_page(kSecondEntrant));
     EXPECT_TRUE(user.press_in_page(kFirstEntrant));             // the button that is down cannot be pressed again
@@ -362,6 +366,31 @@ TEST_F(WithoutProgram, WhoIsLostInASavedGameFindsBack) {
     EXPECT_EQ(std::ranges::count(drives, true), std::ssize(drives));
     EXPECT_EQ(count_lost(), 0);
     std::printf("%zu people, %d lost with the cars\n", people.size(), before);
+    quit();
+}
+// Found by long_play: a restaurant was closed while its page was open, and a mission ended while the user was in a restaurant.
+TEST_F(WithoutProgram, ARestaurantThatIsGoneWhileItIsShown) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    MainThread::install();
+    User user(1);
+    enum { kVisitItsWarehouse = 8003 };
+    sim::Building* const b = MainThread::get([] { return running_game()->company(0)->restaurants().at<Restaurant>(0)->building().get(); });
+    ASSERT_TRUE(user.look_at(*b));
+    MainThread::run([&] {
+        const int32_t owner = std::exchange(b->company(), -1);
+        sim::on_branch_event(*running_game()->page(), kVisitItsWarehouse, gui::Note::Button, 1);
+        b->company() = owner;
+    });
+    ASSERT_FALSE(guest::has_exited());
+    ASSERT_TRUE(user.enter(0, 0));
+    MainThread::run([&] {
+        sim::Game& g = *running_game();
+        g.shown_restaurant() = nullptr;
+        sim::window_ports().sound().adapt_ambience(nullptr);
+    });
+    EXPECT_FALSE(guest::has_exited());
     quit();
 }
 TEST_F(WithoutProgram, ANewGameUntilTheNextDay) {

@@ -64,12 +64,30 @@ code says so.
 |---|---|---|---|
 | Crash: the town is left after zooming, before it is drawn in its new height | seen, 0x4EDB4A | `show_map` in `map_view.cpp` | `LeavingTheTownBeforeItsNewHeightIsShown` |
 | Crash: a restaurant is entered from far above | seen in 2 of 3 runs, 0x4EDB47 | `show_inside` in `map_view.cpp` | `EnteringRestaurantsFromAbove`; it depends on two threads, and failed without the repair in 2 of 4 runs |
-| Somebody waits for a car and arrives in the moment in which it leaves. Later he walks on without a way until he is off the map: crash | seen that he walks on, 0x4F1D32; the crash read | `Map::must_wait` | `WhoHasArrivedDoesNotGoOn` |
+| Somebody waits for a car, or a car for somebody, and arrives in the moment in which the way becomes free. Later they go on without a way until they are off the map: crash | seen that both go on, 0x4F1B60; the crash read | `Map::must_wait` | `WhoHasArrivedDoesNotGoOn` |
+| The same in a saved game: who was lost when it was saved stays lost | read | `Game::load`, `Person::find_back` | `WhoIsLostInASavedGameFindsBack`: 60 people and 6 cars are back on the map after loading, and all of them have gone on within four hours |
 | A hired courier who is arrested is put in jail while he is on his way there, and walks off the map: crash | read, 0x50AA47 | `arrive_at_home` in `visits.cpp` | `WhoIsPutInJailStaysThere` |
 | Crash: somebody is dismissed after a visit to a rival's restaurant | read, 0x493110 | `fill_branch_staff` | `DismissingSomebodyAfterAVisitToARival` |
 | Crash: the page of an employee is filled again after a click on the small map let go of him | read, 0x4931A7 | `fill_branch_staff` | `AnHourPassesOnThePageOfAnEmployeeWhoIsNotChosenAnyMore` |
 | Crash: click on an entrant of an older baking contest, or on one who has just left | read, 0x49CF61 | `view_recipe_ingredients.cpp` | `EntrantsOfAnOlderContest` |
 | Crash: click on a tab of a restaurant while one of somebody else is being opened | read, 0x4D0DFD | `on_restaurant_tabs_event`, `on_rival_tabs_event` | `AClickOnTheTabsOfTheRestaurantBefore` |
+| Crash: click on the page of a restaurant that was closed while its page is open | not compared | `on_branch_event` | `ARestaurantThatIsGoneWhileItIsShown` |
+| Crash: a game ends while the user is in a restaurant, and its noise is adapted | not compared | `Sound::change_ambience` | the same |
+| Crash: the contest page remembers a company from the mission before | not compared | `fill_contest_task` | `EntrantsOfAnOlderContest` |
+| Crash: click on an empty line of the recipe statistics | not compared | `on_recipe_statistics_event` | none |
+
+What was looked at because it waits for something, or follows something, that can disappear:
+
+| Who | What can disappear | Result |
+|---|---|---|
+| People and cars before a cell that is taken | the car or the person on it | they remember the number of the cell, not who is there; `must_wait` repaired for both |
+| Cars before a cell that another one has claimed | the claim | after 200 attempts a car takes it over, as in the original |
+| Cars themselves | sold or removed | does not happen in a game; they are only put elsewhere, or all removed with the game |
+| People who are put elsewhere while they have a way | their way | only the jail; repaired |
+| People on their way to a building that is closed or torn down | the building | the building and its door stay; `replace_in_plans` and `send_visitors_away` give them another one |
+| Waiters, cooks and errand boys with a guest | the guest | guests in a restaurant are never deleted; errand boys ask whether he is there |
+| An employee who is abducted | his kidnapper | open: `Person::leave_restaurant` asks who hired him, and does not look whether he was shot and deleted before. Never seen |
+| Everybody, when a game is loaded | everything | all are created anew from the file; who was lost is brought back |
 
 Not certain: `count_guests_near` takes the lock of the figures. A single crash was seen there and never again in over 40 attempts. That another thread changed the
 figures at that moment is read from the code only, and no test fails without the lock.

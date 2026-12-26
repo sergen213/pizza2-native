@@ -181,6 +181,7 @@ void fill_contest_task(gui::Window& w) {
     using namespace contest;
     Game& g = game();
     auto& s = contest::state();
+    if (!g.company_or_none(s.company)) s.company = g.own_company();     // the one from another mission does not have to be in this one; the original crashes
     s.recipe = g.company_or_none(s.company)->contest_recipe();
     g.main_window()->notify(kShowContestRecipe, gui::Note::Answer, address_of(s.recipe.get()));
     w.remove_groups();
