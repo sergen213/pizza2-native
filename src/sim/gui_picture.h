@@ -4,7 +4,7 @@
 namespace pc2::sim::gui {
 struct Film {                                               // of the film library
     uint32_t film;                                          // begins with width, height
-    uint32_t sound;                                         // DirectSound
+    uint32_t sound;                                         // 0: the films have their own (src/port/films.cpp)
     int32_t reserved_08;
     int32_t stopped, loops, paused, doubled;
 };
@@ -30,13 +30,13 @@ struct PictureElement : Element {
     void create_animation(int32_t id, int32_t x, int32_t y, AnimationSet&, const char* file, bool owns, Window&);
     void create_film(int32_t id, int32_t x, int32_t y, const char* file, bool doubled, Window&);
     void destroy();
-    void draw(Context&, int32_t dx, int32_t dy);
+    void draw(Surface&, int32_t dx, int32_t dy);
     uint32_t message(Message, int32_t value, uint32_t data);
     bool hit(int32_t dx, int32_t dy);
     void tick(uint32_t ms);
 
     AnimationSet* animations() { return reinterpret_cast<Ptr<AnimationSet>&>(picture).get(); }
-    Image* image() { return reinterpret_cast<Ptr<Image>&>(picture).get(); }     // also the film's
+    Picture* image() { return reinterpret_cast<Ptr<Picture>&>(picture).get(); }     // also the film's
 private:
     void begin(int32_t id, int32_t x, int32_t y, Shows, bool owns, Window&);
     void set_file(const char*);

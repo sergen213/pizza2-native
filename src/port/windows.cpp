@@ -143,47 +143,47 @@ static_assert(std::size(kFunctions) == sim::kWindows);
 constexpr const char* kFonts[] = {"VERDANA7.fnt", "VERDANA8.fnt", "VERDANA10.fnt", "VEDANA11.fnt", "VEDANA12.fnt", "VERDANA14.fnt", "VERDANA16.fnt",
                                   "TIMES14.fnt", "TIMESFONT.fnt"};
 
-const char* words(const sim::Words& w) {
+const char* words(const sim::windows::Words& w) {
     switch (w.kind) {
-    case sim::Words::Kind::Fixed: break;
-    case sim::Words::Kind::Phrase: return sim::texts()[w.number];
-    case sim::Words::Kind::Placeholder: return placeholder(size_t(w.number));
+    case sim::windows::Words::Kind::Fixed: break;
+    case sim::windows::Words::Kind::Phrase: return sim::texts()[w.number];
+    case sim::windows::Words::Kind::Placeholder: return placeholder(size_t(w.number));
     }
     return w.fixed;
 }
-const char* font(sim::Font f) { return kFonts[size_t(f)]; }
+const char* font(sim::windows::Font f) { return kFonts[size_t(f)]; }
 uint32_t u(int v) { return uint32_t(v); }
 
 struct Toolkit final : sim::WindowToolkit {
     sim::gui::Window* window = nullptr;
     static sim::gui::MenuSystem& menu() { return ref<sim::gui::MenuSystem>(ref<addr>(game::kMenu)); }
-    uint32_t open(Window w, const sim::Layout& l) override {
+    uint32_t open(Window w, const sim::windows::Layout& l) override {
         const addr handler = kFunctions[size_t(w)].handler, background = sim::gui::ports().share_text(l.background);
         // By address: the wide screen moves windows when they are created. See src/game/widescreen.cpp.
         constexpr addr kOpen = 0x523bb0, kOpenWholeScreen = 0x523c90;
-        return l.x == sim::kWholeScreen ? thiscall(kOpenWholeScreen, to_guest(&menu()), {background, handler}) : thiscall(kOpen, to_guest(&menu()), {u(l.x), u(l.y), background, handler});
+        return l.x == sim::windows::kWholeScreen ? thiscall(kOpenWholeScreen, to_guest(&menu()), {background, handler}) : thiscall(kOpen, to_guest(&menu()), {u(l.x), u(l.y), background, handler});
     }
     bool select(uint32_t number) override { return (window = menu().find(int32_t(number))) != nullptr; }
-    void add(const sim::Picture& p) override { window->add_picture(p.id, p.x, p.y, p.file); }
-    bool add(const sim::Text& t) override { return window->add_text(t.id, t.x, t.y, font(t.font), words(t.words)); }
-    void format(const sim::Text& t) override {
+    void add(const sim::windows::Picture& p) override { window->add_picture(p.id, p.x, p.y, p.file); }
+    bool add(const sim::windows::Text& t) override { return window->add_text(t.id, t.x, t.y, font(t.font), words(t.words)); }
+    void format(const sim::windows::Text& t) override {
         window->tell(t.id, Kind::Text, Message::SetColour, int32_t(t.colour));
         set_format(t.id, Kind::Text, {int16_t(t.width), int16_t(t.height), 0, 0, int32_t(t.align), int32_t(t.overflow)});
     }
-    void add(const sim::Button& b) override { window->add_button(b.id, b.x, b.y, b.file, b.has_fourth_picture, false); }
-    bool add(const sim::TextButton& b) override { return window->add_text_button(b.id, b.x, b.y, font(b.font), words(b.words), false, b.file); }
-    void format(const sim::TextButton& b) override {
+    void add(const sim::windows::Button& b) override { window->add_button(b.id, b.x, b.y, b.file, b.has_fourth_picture, false); }
+    bool add(const sim::windows::TextButton& b) override { return window->add_text_button(b.id, b.x, b.y, font(b.font), words(b.words), false, b.file); }
+    void format(const sim::windows::TextButton& b) override {
         window->tell(b.id, Kind::TextButton, Message::SetColour, int32_t(b.colour));
         window->tell(b.id, Kind::TextButton, Message::SetHoverColour, 0);
         window->tell(b.id, Kind::TextButton, Message::SetActiveColour, int32_t(b.active_colour));
         set_format(b.id, Kind::TextButton, {int16_t(b.width), 0, 0, int16_t(b.text_y), int32_t(b.align), 0});
     }
-    bool add(const sim::Slider& s) override { return window->add_slider(s.id, s.x, s.y, s.length, s.file, s.style, s.vertical); }
-    void format(const sim::Slider& s) override { window->tell(s.id, Kind::Slider, Message::SetColours, 0, sim::gui::ports().share(s.colours)); }
-    void add(const sim::Canvas& c) override { window->add_canvas(c.id, c.x, c.y, c.width, c.height); }
-    void add(const sim::Film& f) override { window->add_animation(f.id, f.x, f.y, f.file); }
-    bool add(const sim::Input& i) override { return window->add_input(i.id, i.x, i.y, font(i.font), words(i.words), i.width); }
-    void format(const sim::Input& i) override {
+    bool add(const sim::windows::Slider& s) override { return window->add_slider(s.id, s.x, s.y, s.length, s.file, s.style, s.vertical); }
+    void format(const sim::windows::Slider& s) override { window->tell(s.id, Kind::Slider, Message::SetColours, 0, sim::gui::ports().share(s.colours)); }
+    void add(const sim::windows::Canvas& c) override { window->add_canvas(c.id, c.x, c.y, c.width, c.height); }
+    void add(const sim::windows::Film& f) override { window->add_animation(f.id, f.x, f.y, f.file); }
+    bool add(const sim::windows::Input& i) override { return window->add_input(i.id, i.x, i.y, font(i.font), words(i.words), i.width); }
+    void format(const sim::windows::Input& i) override {
         constexpr Message kColours[] = {Message::SetColour, Message::SetActiveColour, Message::SetHoverColour, Message::SetCursorColour};
         for (size_t n = 0; n < 4; ++n) window->tell(i.id, Kind::Input, kColours[n], int32_t(i.colours[n]));
     }

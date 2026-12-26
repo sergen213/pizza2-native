@@ -33,12 +33,12 @@ Sprite* Button::picture() {
     const int32_t i = int32_t(state);
     return pictures[!pictures[i].sprite && i > 1 ? i - 2 : i].sprite.get();
 }
-void Button::draw(Context& to, int32_t dx, int32_t dy) {
-    if (Sprite* const s = picture()) drawing().draw(*s, to, x + dx, y + dy);
+void Button::draw(Surface& to, int32_t dx, int32_t dy) {
+    if (Sprite* const s = picture()) s->draw(to, x + dx, y + dy);
 }
 bool Button::hit(int32_t dx, int32_t dy) {
     Sprite* const s = picture();
-    return s && drawing().hit(*s, dx, dy);
+    return s && s->is_visible_at(dx, dy);
 }
 uint32_t Button::message(Message m, int32_t value, uint32_t data) {
     Pressing<Button> pressing{*this};

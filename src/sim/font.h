@@ -1,4 +1,5 @@
 #pragma once
+#include "sim/image.h"
 #include "sim/object.h"
 
 namespace pc2::sim {
@@ -7,6 +8,7 @@ struct Surface;
 
 // Letters of one size, and the place where the next one is drawn.
 struct Font : Object {
+    static constexpr uint32_t kBytes = 0x9c8;
     static constexpr int32_t kLetters = 224;        // from the space on; also the size of the tables
     static constexpr uint8_t kFirst = ' ';
     uint8_t* widths() { return &field<uint8_t>(0x000); }            // in half pixels
@@ -32,6 +34,8 @@ struct Font : Object {
     void destroy();
 
     void set_place(int32_t x, int32_t top, Align);  // the upper left corner of the first line, or its upper right corner or middle
+    Point pen() { return {x(), y()}; }
+    void set_pen(Point p) { x() = p.x; y() = p.y; }
     void set_place_on_baseline(int32_t x, int32_t y, Align how) { set_place(x, y - baseline(), how); }
 
     int32_t advance(uint8_t letter) { return advances()[has(letter) ? letter - kFirst : 0]; } // unknown letters are as wide as a space
@@ -47,4 +51,6 @@ struct Font : Object {
 private:
     bool has(uint8_t letter) { return letter >= kFirst && data()[letter - kFirst]; }
 };
+Font* new_font(Archives&, const char* file);         // on the game's heap; null: no such file
+void delete_font(Font*);                            // null is allowed
 } // namespace pc2::sim

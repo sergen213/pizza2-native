@@ -16,7 +16,7 @@ struct Shade {
         constexpr int8_t kPattern[4][4] = {{0, -2, 1, -1}, {-2, 2, -3, 3}, {2, 0, 1, -1}, {-4, 4, -3, 3}};
         const int32_t more = kPattern[row & 3][column & 3];
         const auto part = [more](double v) { return Colour(std::clamp(truncate(v) + more, 0, 255)); };
-        return drawing().pixel(drawing().screen(), part(blue) << 16 | part(green) << 8 | part(red));
+        return to_16_bits(part(blue) << 16 | part(green) << 8 | part(red));
     }
 };
 } // namespace pc2::sim::gui

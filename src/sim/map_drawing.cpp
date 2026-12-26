@@ -484,7 +484,7 @@ void Map::draw_planes() {
             set.set_frame(animation, frame);
             set.draw_in_view(*canvas(), changed_area(), animation, at.x, at.y, Image::Figure::Plain, 0);
         };
-        label(*library()->plane_shield(side), library()->plane_shield_animation(i, side), drawing_ports().colour_of(*company));
+        label(*library()->plane_shield(side), library()->plane_shield_animation(i, side), company->colour_index());
         label(*library()->plane_label(side), library()->plane_label_animation(i, side), company->field<int32_t>(0x1e0)); // the company's emblem
     }
 }

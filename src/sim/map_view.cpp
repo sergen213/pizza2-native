@@ -132,8 +132,8 @@ void draw_small_map(Game& g) {
     gui::Canvas* const canvas = w->canvas(kSmallMap);
     if (!canvas) return;
     City& city = g.played_city();
-    if (Object* const picture = g.small_map_is_plain() ? nullptr : city.small_picture().get()) gui::drawing().draw(static_cast<Sprite&>(*picture), *canvas->context, 0, 0);
-    else gui::drawing().fill(*canvas->context, {0, 0, kSmallMapSize, kSmallMapSize}, 0);
+    if (Object* const picture = g.small_map_is_plain() ? nullptr : city.small_picture().get()) static_cast<Sprite&>(*picture).draw(*canvas->context, 0, 0);
+    else canvas->context->fill({0, 0, kSmallMapSize, kSmallMapSize}, 0);
     const Rect seen = map->visible_part();
     const int32_t width = seen.right - seen.left, height = seen.bottom - seen.top;
     const double across = double(kSmallMapSize) / width, down = double(kSmallMapSize) / height;

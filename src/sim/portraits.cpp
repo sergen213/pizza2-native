@@ -53,7 +53,7 @@ bool Portraits::show(uint32_t window, int32_t id, bool woman, const int32_t (&nu
         const Size size = sprite->picture();
         int32_t x = 0, y = 0;
         gui::ports().position(w, id, x, y);
-        sprite = gui::drawing().new_sprite(size.width, size.height, 0);
+        sprite = new_sprite(size.width, size.height);
         w.remove(id);
         w.add_sprite(id, x, y, sprite, true);
     }

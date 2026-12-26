@@ -3,6 +3,7 @@
 #include "drawing_objects.h"
 #include "installed.h"
 #include "installer/installer.h"
+#include "memory_screen.h"
 #include "sound_recorder.h"
 #include <algorithm>
 #include <array>
@@ -135,6 +136,7 @@ TEST_F(StartCompare, Archives) {
 TEST_F(StartCompare, LoadingWindow) {
     on_guest([&] {
         prepare();
+        std::ranges::generate(MemoryScreen::use(replace).pixels(), [v = 0u]() mutable { return uint16_t(v += 977); });
         const Installed native(install);
         for (const uint32_t grey : {0u, 1u}) {
             const auto run = [grey] {
@@ -145,6 +147,7 @@ TEST_F(StartCompare, LoadingWindow) {
                 g_record.add("windows", u(menu.count), menu.modal.value);
             };
             CompareOptions o;
+            ignore_file_access(o);
             o.unset = kWindowMakers;
             expect_same(native, grey ? "grey" : "plain", run, o);
         }
@@ -229,6 +232,7 @@ TEST_F(LoopCompare, MainMenu) {
             g_record.add("left", s.library.value, s.names.value == stand_ins[3]);
         };
         CompareOptions o;
+        ignore_file_access(o);
         o.unset = kWindowMakers;
         o.unset->push_back({0x5317b0, 0x14, 7});                    // add sprite
         expect_same(native, "main menu", run, o);

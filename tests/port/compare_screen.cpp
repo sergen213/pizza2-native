@@ -1,4 +1,5 @@
 // The window system's beginning and end, its pictures on the screen, and the messages of the game's window.
+#include "file_access.h"
 #include "installed.h"
 #include "port/screen.h"
 #include "port/start.h"
@@ -83,6 +84,7 @@ TEST_F(ScreenCompare, MenuSystemFromBeginningToEnd) {
     on_guest([] {
         prepare();
         CompareOptions o = statics();
+        ignore_file_access(o);
         o.ignore.emplace_back(guest::to_guest(&menu().cursor_event), 4);        // the native code needs none
         o.ignore.emplace_back(guest::alloc(16), 0x200);                         // the native texts of the message box, which are made after this
         o.unset.emplace();

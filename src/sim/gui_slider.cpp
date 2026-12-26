@@ -44,7 +44,7 @@ void Slider::create(int32_t new_id, int32_t new_style, int32_t new_x, int32_t ne
     set_value(0, 1);
 
     const Size size = vertical ? Size{across, length} : Size{length, across};
-    bar = drawing().new_sprite(size.width, size.height, drawing().pixel(drawing().screen(), 0xff00), true);
+    bar = new_sprite(size.width, size.height, to_16_bits(0xff00), Sprite::kKeyed);
     colours[0] = 0x00ffff;
     colours[1] = 0xffffff;
     colours[2] = 0xff0000;
@@ -112,7 +112,7 @@ void Slider::destroy() {
     for (PictureRef& p : track_pictures) release(p);
     for (PictureRef& p : bar_pictures) release(p);
     for (auto& looks : thumbs) for (PictureRef& p : looks) release(p);
-    drawing().destroy(bar.get());
+    delete_sprite(bar.get());
     if (text_format) host().release(text_format.get());
     destroy_base();
 }
@@ -121,22 +121,21 @@ void Slider::destroy() {
 // Puts the bar's pictures together and gives every pixel that is not transparent its colour from the row of colours. The coloured
 // pixels decide which part of the track stands for values. (The original also writes the uncoloured bar to C:\test.spr.)
 void Slider::bake() {
-    Drawing& d = drawing();
-    Context& to = *d.copy(d.screen());
-    d.draw_on(to, *bar);
-    d.make_transparent(*bar);
-    d.draw(*bar_pictures[0].sprite, to, 0, 0);
+    Surface& to = *drawing_ports().display_surface().new_child();
+    bar->aim(to);
+    bar->fill(Sprite::kInvisible);
+    bar_pictures[0].sprite->draw(to, 0, 0);
     const Size begin = bar_pictures[0].sprite->picture(), middle = bar_pictures[1].sprite->picture(), end = bar_pictures[2].sprite->picture();
     if (vertical) {
-        d.draw(*bar_pictures[2].sprite, to, 0, bar_length - middle.height); // not: end.height
-        d.set_clip(to, {0, begin.height, middle.width, bar_length - end.height});
-        if (middle.height > 0) for (int32_t at = begin.height; at < bar_length - end.height; at += middle.height) d.draw(*bar_pictures[1].sprite, to, 0, at);
+        bar_pictures[2].sprite->draw(to, 0, bar_length - middle.height); // not: end.height
+        to.set_clip({0, begin.height, middle.width, bar_length - end.height});
+        if (middle.height > 0) for (int32_t at = begin.height; at < bar_length - end.height; at += middle.height) bar_pictures[1].sprite->draw(to, 0, at);
     } else {
-        d.draw(*bar_pictures[2].sprite, to, bar_length - middle.width, 0);
-        d.set_clip(to, {begin.width, 0, bar_length - end.width, middle.height});
-        if (middle.width > 0) for (int32_t at = begin.width; at < bar_length - end.width; at += middle.width) d.draw(*bar_pictures[1].sprite, to, at, 0);
+        bar_pictures[2].sprite->draw(to, bar_length - middle.width, 0);
+        to.set_clip({begin.width, 0, bar_length - end.width, middle.height});
+        if (middle.width > 0) for (int32_t at = begin.width; at < bar_length - end.width; at += middle.width) bar_pictures[1].sprite->draw(to, at, 0);
     }
-    d.destroy(&to);
+    delete_surface(&to);
 
     if (colours[1] == kBetween) {
         const auto between = [&](Colour mask) { return ((colours[0] & mask) + (colours[2] & mask)) >> 1 & mask; };
@@ -144,8 +143,8 @@ void Slider::bake() {
     }
     const Size s = bar->picture();
     const Size size = cross_and_length(s);
-    Pixel* const pixels = d.pixels(*bar);
-    const uint32_t transparent = d.transparent_pixel(*bar);
+    Pixel* const pixels = bar->wide_pixels();
+    const uint32_t transparent = uint32_t(bar->invisible());
     int32_t lowest_coloured = kNoColour, highest_coloured = 0;
     Shade colour{}, change{};
     for (int32_t i = 0; i < size.height; ++i, colour = colour + change) {
@@ -171,7 +170,7 @@ int32_t Slider::pixels_of(int32_t value) const {
     const double part = double(std::abs(value - first)) / double(std::abs(last - first));
     return std::max(std::min(truncate(part * colour_length), colour_length), 0);
 }
-void Slider::draw(Context& to, int32_t dx, int32_t dy) {
+void Slider::draw(Surface& to, int32_t dx, int32_t dy) {
     const int32_t pixels[2] = {pixels_of(values[0]), pixels_of(values[1])};
     if (track_x != x || track_y != y) place_track();
     draw_bar(to, dx, dy, pixels);
@@ -179,7 +178,7 @@ void Slider::draw(Context& to, int32_t dx, int32_t dy) {
     draw_thumbs(to, dx, dy, pixels);
 }
 // The colours are seen between the thumbs, or from one end to the only thumb.
-void Slider::draw_bar(Context& to, int32_t dx, int32_t dy, const int32_t (&pixels)[2]) {
+void Slider::draw_bar(Surface& to, int32_t dx, int32_t dy, const int32_t (&pixels)[2]) {
     const Rect clip = to.clip();
     if (!whole) {
         const int32_t begin = vertical ? track_y + dy + colour_start : track_x + dx + colour_start;
@@ -187,25 +186,24 @@ void Slider::draw_bar(Context& to, int32_t dx, int32_t dy, const int32_t (&pixel
         const bool two = has_two_thumbs(), begins_at_thumb = !reversed == bool(vertical);
         if (two || begins_at_thumb) from = std::max(from, begin + (two ? std::min(pixels[0], pixels[1]) : pixels[0]));
         if (two || !begins_at_thumb) until = std::min(until, begin + (two ? std::max(pixels[0], pixels[1]) : pixels[0]));
-        drawing().set_clip(to, vertical ? Rect{clip.left, from, clip.right, until} : Rect{from, clip.top, until, clip.bottom});
+        to.set_clip(vertical ? Rect{clip.left, from, clip.right, until} : Rect{from, clip.top, until, clip.bottom});
     }
-    drawing().draw(*bar, to, track_x + dx, track_y + dy);
-    drawing().set_clip(to, clip);
+    bar->draw(to, track_x + dx, track_y + dy);
+    to.set_clip(clip);
 }
-void Slider::draw_track(Context& to, int32_t dx, int32_t dy) {
-    Drawing& d = drawing();
-    d.draw(*track_pictures[0].sprite, to, track_x + dx, track_y + dy);
-    d.draw(*track_pictures[2].sprite, to, end_x + dx, end_y + dy);
+void Slider::draw_track(Surface& to, int32_t dx, int32_t dy) {
+    track_pictures[0].sprite->draw(to, track_x + dx, track_y + dy);
+    track_pictures[2].sprite->draw(to, end_x + dx, end_y + dy);
     const Rect clip = to.clip();
     const Size s = track_pictures[1].sprite->canvas();
     const int32_t left = middle_x + dx, top = middle_y + dy;
     const Rect middle{left, top, vertical ? left + s.width : end_x + dx, vertical ? end_y + dy : top + s.height};
-    d.set_clip(to, {std::max(clip.left, middle.left), std::max(clip.top, middle.top), std::min(clip.right, middle.right), std::min(clip.bottom, middle.bottom)});
-    if (vertical) for (int32_t at = top; at < middle.bottom; at += s.height) d.draw(*track_pictures[1].sprite, to, left, at);
-    else for (int32_t at = left; at < middle.right; at += s.width) d.draw(*track_pictures[1].sprite, to, at, top);
-    d.set_clip(to, clip);
+    to.set_clip({std::max(clip.left, middle.left), std::max(clip.top, middle.top), std::min(clip.right, middle.right), std::min(clip.bottom, middle.bottom)});
+    if (vertical) for (int32_t at = top; at < middle.bottom; at += s.height) track_pictures[1].sprite->draw(to, left, at);
+    else for (int32_t at = left; at < middle.right; at += s.width) track_pictures[1].sprite->draw(to, at, top);
+    to.set_clip(clip);
 }
-void Slider::draw_thumbs(Context& to, int32_t dx, int32_t dy, const int32_t (&pixels)[2]) {
+void Slider::draw_thumbs(Surface& to, int32_t dx, int32_t dy, const int32_t (&pixels)[2]) {
     // The one under the mouse comes first, so the other one lies on it.
     int32_t thumb = hovered_thumb == 2 || held_thumb == 2 || (!hovered_thumb && !vertical);
     for (int i = 0; i < 2; ++i, thumb ^= 1) {
@@ -213,7 +211,7 @@ void Slider::draw_thumbs(Context& to, int32_t dx, int32_t dy, const int32_t (&pi
         thumb_places_x[thumb] = track_x - thumb_x - x + (vertical ? 0 : pixels[thumb]);
         thumb_places_y[thumb] = track_y - thumb_y - y + (vertical ? pixels[thumb] : 0);
         const Look look = !hovered ? Look::Plain : held_thumb == thumb + 1 ? Look::Held : hovered_thumb == thumb + 1 ? Look::Hover : Look::Plain;
-        drawing().draw(*thumbs[thumb][int(look)].sprite, to, x + thumb_places_x[thumb] + dx, y + thumb_places_y[thumb] + dy);
+        thumbs[thumb][int(look)].sprite->draw(to, x + thumb_places_x[thumb] + dx, y + thumb_places_y[thumb] + dy);
     }
 }
 
@@ -298,7 +296,7 @@ bool Slider::hit(int32_t dx, int32_t dy) {
     const int32_t first_asked = has_two_thumbs() && !vertical ? 0 : 1;
     for (const int32_t thumb : {first_asked, first_asked ^ 1}) {
         Sprite* const s = thumbs[thumb][0].sprite.get();
-        if (!s || !drawing().hit(*s, dx - thumb_places_x[thumb], dy - thumb_places_y[thumb])) continue;
+        if (!s || !s->is_visible_at(dx - thumb_places_x[thumb], dy - thumb_places_y[thumb])) continue;
         if (hovered_thumb != thumb + 1) redraw();
         hovered_thumb = thumb + 1;
         return true;

@@ -3,6 +3,7 @@
 #include <cstring>
 #include <vector>
 #include "sim/archive_file.h"
+#include "sim/drawing_ports.h"
 #include "sim/host.h"
 #include "sim/stream.h"
 #include "sim/surface.h"
@@ -66,6 +67,25 @@ bool Picture::create(Surface& s, Archives& a, const char* file) {
 void Picture::destroy() {
     host().release(data().get());
     delete_palette(palette().get());
+}
+
+Picture* new_picture(int32_t width, int32_t height, int32_t kind) {
+    auto* const p = static_cast<Picture*>(host().allocate(Picture::kBytes));
+    p->vtable() = host().vtable(Class::Picture);
+    p->create(width, height, kind);
+    return p;
+}
+Picture* new_picture(Surface& display, Archives& archives, const char* file) {
+    auto* const p = static_cast<Picture*>(host().allocate(Picture::kBytes));
+    p->vtable() = host().vtable(Class::Picture);
+    if (p->create(display, archives, file)) return p;
+    delete_picture(p);
+    return nullptr;
+}
+void delete_picture(Picture* p) {
+    if (!p) return;
+    drawing_ports().destroy(*p);
+    host().release(p);
 }
 
 // ---- files -----------------------------------------------------------------------------------------------------
@@ -196,6 +216,9 @@ void Picture::clear() { std::memset(data().get(), 0, size_t(bits_per_pixel() >> 
 void Picture::aim(Surface& s) { s.aim_at(reinterpret_cast<uint16_t*>(data().get()), uint16_t(width()), uint16_t(height()), width() * 2, false); }
 
 void Picture::draw(Surface& s, int32_t x, int32_t y, int32_t shown_width, int32_t shown_height, int32_t from_x, int32_t from_y) {
+    drawing_ports().draw(*this, s, x, y, shown_width, shown_height, from_x, from_y);
+}
+void Picture::draw_pixels(Surface& s, int32_t x, int32_t y, int32_t shown_width, int32_t shown_height, int32_t from_x, int32_t from_y) {
     if (from_x < 0) { x -= from_x; from_x = 0; }
     if (from_y < 0) { y -= from_y; from_y = 0; }
     if (shown_width < 0) {
@@ -222,7 +245,8 @@ void Picture::draw(Surface& s, int32_t x, int32_t y, int32_t shown_width, int32_
         for (; shown_height > 0; --shown_height, to += s.row(), from += width()) std::memcpy(to, from, size_t(shown_width) * sizeof *to);
     }
 }
-bool Picture::capture(Surface& s, int32_t x, int32_t y) {
+bool Picture::capture(Surface& s, int32_t x, int32_t y) { return drawing_ports().capture(*this, s, x, y); }
+bool Picture::capture_pixels(Surface& s, int32_t x, int32_t y) {
     if (bits_per_pixel() != 15 && bits_per_pixel() != 16) return false;
     const int32_t first = std::max(-y, 0), last = std::min(height(), s.height() - y);
     if (last <= first) return false;

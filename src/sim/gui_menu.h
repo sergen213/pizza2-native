@@ -40,15 +40,15 @@ struct MenuSystem {
     uint32_t vtable;
     int32_t reserved_004;
     int32_t clears_screen;                                  // before every picture, for the authors
-    Ptr<Context> context;                                   // of the screen
+    Ptr<Surface> context;                                   // of the screen
     Ptr<Archives> archives;
     Ptr<Window> windows[kWindows];                          // from the back to the front
     Rect changed;                                           // on the screen; left = kNoWhere: nothing
     int32_t is_full_screen;
     int32_t draws_at_once;
-    Ptr<Image> screen_image;
+    Ptr<Picture> screen_image;
     uint32_t screen_surface;
-    Ptr<Image> background;                                  // behind all windows
+    Ptr<Picture> background;                                // behind all windows
     Ptr<Lock> lock;                                         // of all windows and pictures
     Lock queue_lock;
     Ptr<Window> mouse_window;                               // the one of mouse_element
@@ -117,7 +117,7 @@ struct MenuSystem {
     int32_t reserved_83e4;
 
     // Beginning and end: gui_screen.cpp
-    void create(Context& display, uint32_t system_window, Archives&, Size screen);
+    void create(Surface& display, uint32_t system_window, Archives&, Size screen);
     void destroy();
 
     // The screen: gui_screen.cpp
@@ -141,7 +141,7 @@ struct MenuSystem {
     void put_to_front(int32_t number);
     void forget_window(Window*);                            // nothing points to it any more
     void forget_element(Element*);
-    void set_background(Image*);                            // it belongs to the menu system from now on
+    void set_background(Picture*);                          // it belongs to the menu system from now on
     void drop_background();
     bool load_box_border(const char* name);
     int32_t ask(const char* text, std::span<const char* const> buttons); // a message box; returns the number of the button, -1: it is open already
@@ -185,14 +185,14 @@ struct MenuSystem {
     void changed_whole();
     void show_hint(const char* text, int32_t x = kNoWhere, int32_t y = kNoWhere); // kNoWhere: beside the mouse
     void hide_hint();
-    void draw(Context&);
+    void draw(Surface&);
     void draw_if_changed();
     int32_t run_once(bool measures);                        // one input message, all events, one picture; returns the ms that it took, or 0
     void tick();
     Sprite* load_cursor(const char* file);                  // null: no such file
     void show_cursor(bool, int32_t dx, int32_t dy);
     void drop_cursor();
-    void take_screen(Image&);
+    void take_screen(Picture&);
 private:
     static inline uint32_t g_last_tick = 0;
     static inline bool g_has_ticked = false;

@@ -2,6 +2,7 @@
 #include "sim/gui_menu.h"
 #include "sim/gui_ports.h"
 #include "sim/gui_window.h"
+#include "sim/picture.h"
 #include "sim/sound.h"
 #include "sim/window_ports.h"
 
@@ -25,9 +26,9 @@ void play_film(uint32_t window_behind, const char* file) {
     Sound& sound = window_ports().sound();
     const int32_t behind = window_behind ? from_address<gui::Window>(window_behind)->number : 0;
     p.playing() = 1;
-    gui::Image* const black = gui::drawing().new_image(800, 600);
-    gui::drawing().clear(*black);
-    const auto number = int32_t(gui::ports().open_window(menu, 0, 100, from_address<char>(gui::ports().share_text("clipsprite.spr")), p.handler())); // hidden at first
+    Picture* const black = new_picture(800, 600, 0x10);
+    black->clear();
+    const auto number = int32_t(menu.open(0, 100, from_address<char>(gui::ports().share_text("clipsprite.spr")), p.handler())); // hidden at first
     gui::Window* const window = menu.find(number);
     p.film_window() = address_of(window);
     start(*window, 0, file);

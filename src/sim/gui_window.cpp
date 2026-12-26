@@ -4,9 +4,10 @@
 #include "sim/gui_colour.h"
 #include "sim/gui_menu.h"
 #include "sim/host.h"
+#include "sim/picture.h"
 
 namespace pc2::sim::gui {
-void Window::begin(MenuSystem& m, Context& screen, uint32_t new_handler) {
+void Window::begin(MenuSystem& m, Surface& screen, uint32_t new_handler) {
     vtable = ports().window_vtable();
     groups.create();
     hotkeys.create();
@@ -17,7 +18,7 @@ void Window::begin(MenuSystem& m, Context& screen, uint32_t new_handler) {
     composed = {};
     background.name[0] = 0;
     background.sprite = reserved_98.sprite = {};
-    context = drawing().copy(screen);
+    context = screen.new_child();
     changed_all = is_filled = 1;
     by_id = in_order = {};
     count = room = 0;
@@ -42,19 +43,19 @@ void Window::finish(int32_t x, int32_t y, int32_t width, int32_t height) {
         if ((c & 0xff) < 8 && (c >> 16 & 0xff) < 8 && (c >> 8 & 0xff) >= 0xf8) c = 0xf700; // full green would be transparent
     }
     if (border[0]) {
-        composed = drawing().new_sprite(width, height, 0);
-        drawing().draw_on(*context, *composed);
+        composed = new_sprite(width, height);
+        composed->aim(*context);
         compose();
     }
     inside = area = {x, y, x + width, y + height};
 }
-void Window::create_plain(MenuSystem& m, Context& screen, const Rect& place, uint32_t new_handler) {
+void Window::create_plain(MenuSystem& m, Surface& screen, const Rect& place, uint32_t new_handler) {
     wanted = place;
     begin(m, screen, new_handler);
     colours[0] = 0;
     finish(place.left, place.top, place.right, place.bottom);
 }
-void Window::create_box(MenuSystem& m, Context& screen, const Rect& place, uint32_t new_handler, std::span<const Ptr<Sprite>, BorderParts> parts, std::span<const Colour, 4> new_colours) {
+void Window::create_box(MenuSystem& m, Surface& screen, const Rect& place, uint32_t new_handler, std::span<const Ptr<Sprite>, BorderParts> parts, std::span<const Colour, 4> new_colours) {
     wanted = place;
     begin(m, screen, new_handler);
     std::ranges::copy(new_colours, colours);
@@ -64,7 +65,7 @@ void Window::create_box(MenuSystem& m, Context& screen, const Rect& place, uint3
     inside = {area.left + left, area.top + top, area.right - right, area.bottom - bottom};
     reserved_2c4 = 0;
 }
-void Window::create_with_sprite(MenuSystem& m, Context& screen, const char* sprite_file, int32_t x, int32_t y, uint32_t new_handler) {
+void Window::create_with_sprite(MenuSystem& m, Surface& screen, const char* sprite_file, int32_t x, int32_t y, uint32_t new_handler) {
     wanted = {x, y, 0, 0};
     begin(m, screen, new_handler);
     m.load_picture(sprite_file, true, background);
@@ -72,12 +73,14 @@ void Window::create_with_sprite(MenuSystem& m, Context& screen, const char* spri
     finish(x, y, size.width, size.height);
     file = copy_text(sprite_file);
 }
-void Window::create_with_image(MenuSystem& m, Context& screen, const char* image_file, uint32_t new_handler) {
+void Window::create_with_image(MenuSystem& m, Surface& screen, const char* image_file, uint32_t new_handler) {
     wanted = {};
     begin(m, screen, new_handler);
-    image = drawing().load_image(image_file, screen, *menu->archives);
-    if (image) finish(0, 0, image->width(), image->height());
-    else {
+    image = new_picture(screen, *menu->archives, image_file);
+    if (image) {
+        image->convert_to_16_bits();
+        finish(0, 0, image->width(), image->height());
+    } else {
         ports().report("Unable to load requester background picture (%s) !", image_file);
         finish(0, 0, 320, 200);
     }
@@ -94,11 +97,11 @@ void Window::destroy() {
     if (in_order) host().release(in_order.get());
     if (background.sprite) {
         if (background.name[0]) menu->release_picture(background.name);
-        else drawing().destroy(background.sprite.get());
+        else delete_sprite(background.sprite.get());
     }
-    if (image) drawing().destroy(image.get());
-    if (composed) drawing().destroy(composed.get());
-    drawing().destroy(context.get());
+    delete_picture(image.get());
+    delete_sprite(composed.get());
+    delete_surface(context.get());
     if (file) host().release(file.get());
     hotkeys.destroy();
     groups.destroy();
@@ -128,7 +131,7 @@ void Window::fill_with_colours() {
         if (colours[2] == kNoColour) colours[2] = between(s.width);
         if (colours[3] == kNoColour) colours[3] = between(s.height);
     }
-    Pixel* pixel = drawing().pixels(*composed);
+    Pixel* pixel = composed->wide_pixels();
     Shade left = Shade::of(colours[0]), right = Shade::of(colours[2]);
     const Shade left_change = (Shade::of(colours[3]) - left) / s.height, right_change = (Shade::of(colours[1]) - right) / s.height;
     for (int32_t row = 0; row < s.height; ++row, left = left + left_change, right = right + right_change) {
@@ -138,11 +141,10 @@ void Window::fill_with_colours() {
     }
 }
 void Window::compose() {
-    Drawing& d = drawing();
-    if (colour_count == 1) d.fill(*composed, d.pixel(d.screen(), colours[0]));
+    if (colour_count == 1) composed->fill(to_16_bits(colours[0]));
     else fill_with_colours();
     const Size size = composed->picture(), corner = border[TopLeft]->canvas(), side = border[Top]->canvas();
-    const auto draw = [&](Border part, int32_t x, int32_t y) { d.draw(*border[part], *context, x, y); };
+    const auto draw = [&](Border part, int32_t x, int32_t y) { border[part]->draw(*context, x, y); };
     for (int32_t x = corner.width; x < size.width - 2 * side.width; x += side.width) {
         draw(Top, x, 0);
         draw(Bottom, x, size.height - side.height);
@@ -155,26 +157,28 @@ void Window::compose() {
     draw(TopRight, size.width - corner.width, 0);
     draw(BottomLeft, 0, size.height - corner.height);
     draw(BottomRight, size.width - corner.width, size.height - corner.height);
-    d.set_transparent_pixel(*composed, d.pixel(*context, 0xff00));
+    composed->set_key(to_16_bits(0xff00));
 }
 
 // ---- drawing ---------------------------------------------------------------------------------------------------------
 static Rect common(const Rect& a, const Rect& b) { return {std::max(a.left, b.left), std::max(a.top, b.top), std::min(a.right, b.right), std::min(a.bottom, b.bottom)}; }
-void Window::draw_background(Context& to, const Rect& part) {
-    drawing().set_clip(to, part);
-    if (composed) drawing().draw(*composed, to, area.left, area.top);
+void Window::draw_background(Surface& to, const Rect& part) {
+    to.set_clip(part);
+    if (composed) composed->draw(to, area.left, area.top);
     else if (background.sprite) {
         const Point p = background.sprite->position();
-        drawing().draw_background(*background.sprite, to, area.left - p.x, area.top - p.y);
-    } else if (image) drawing().draw_background(*image, to, area.left, area.top);
+        ports().draw_background(*background.sprite, to, area.left - p.x, area.top - p.y);
+    } else if (image) ports().draw_background(*image, to, area.left, area.top);
     else if (const int32_t width = area.right - area.left, height = area.bottom - area.top; width > 0 && height > 0) {
-        image = drawing().copy_part(to, {area.left, area.top, width, height}); // without a background it keeps what lies behind it
+        constexpr int32_t kTwoBytes = 2;
+        image = new_picture(width, height, kTwoBytes);      // without a background it keeps what lies behind it
+        image->capture(to, area.left, area.top);
         image_is_copy = 1;
     }
 }
-void Window::draw(Context& to) {
+void Window::draw(Surface& to) {
     draw_background(to, changed_all ? area : changed);
-    drawing().set_clip(to, changed_all ? inside : common(changed, inside));
+    to.set_clip(changed_all ? inside : common(changed, inside));
     for (int32_t i = 0; i < count; ++i)
         if (Element* const e = in_order[i].element.get(); e && e->visible) e->draw(to, inside.left, inside.top);
     changed_all = 0;
@@ -190,7 +194,7 @@ Rect Window::changed_area() const { return changed_all ? area : changed.left == 
 void Window::forget_copy() {
     if (!image_is_copy) return;
     image_is_copy = 0;
-    if (image) drawing().destroy(image.get());
+    delete_picture(image.get());
     image = {};
 }
 void Window::set_shown(int32_t now) {

@@ -35,11 +35,13 @@ void Surface::aim_at(uint16_t* new_pixels, uint16_t new_width, uint16_t new_heig
 }
 
 // ---- drawing ---------------------------------------------------------------------------------------------------
-void Surface::clear() {
+void Surface::clear() { drawing_ports().clear(*this); }
+void Surface::clear_pixels() {
     if (!pixels()) return;
     for (int32_t y = 0; y < height(); ++y) std::memset(pixels().get() + y * row(), 0, size_t(width()) * sizeof(uint16_t));
 }
-void Surface::fill(const Rect& r, uint16_t colour) {
+void Surface::fill(const Rect& r, uint16_t colour) { drawing_ports().fill(*this, r, colour); }
+void Surface::fill_pixels(const Rect& r, uint16_t colour) {
     const int32_t left = std::max(r.left, clip_left()), right = std::min(r.right, clip_right());
     const int32_t top = std::max(r.top, clip_top()), bottom = std::min(r.bottom, clip_bottom());
     if (left >= right) return;
@@ -132,6 +134,11 @@ Surface* Surface::new_child() {
     child->vtable() = host().vtable(Class::Surface);
     child->create(this);
     return child;
+}
+void delete_surface(Surface* s) {
+    if (!s) return;
+    s->destroy();
+    host().release(s);
 }
 void Surface::add_child(Surface& s) {
     auto* const c = static_cast<Child*>(host().allocate(sizeof(Child)));

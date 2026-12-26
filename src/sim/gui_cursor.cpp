@@ -11,7 +11,7 @@ void Cursor::create(MenuSystem& m) {
 }
 void Cursor::destroy() {
     is_shown = 0;
-    drawing().destroy(behind.get());
+    delete_sprite(behind.get());
 }
 void Cursor::changed_here() {
     const Size s = sprite->picture();
@@ -39,22 +39,22 @@ void Cursor::hide() {
     is_shown = 0;
     sprite = {};
 }
-bool Cursor::erase(Context& to, Rect& place) {
+bool Cursor::erase(Surface& to, Rect& place) {
     if (!behind) return false;
     if (is_drawn) {
         const Size s = behind->picture();
         if (x == kKeep) return false;
         place = {x, y, s.width + x, s.height + y};
-        drawing().draw(*behind, to, x, y);
+        behind->draw(to, x, y);
         is_drawn = 0;
     }
     if (!sprite) {
-        drawing().destroy(behind.get());
+        delete_sprite(behind.get());
         behind = {};
     }
     return true;
 }
-bool Cursor::draw(Context& to, const Point* mouse, Rect* changed) {
+bool Cursor::draw(Surface& to, const Point* mouse, Rect* changed) {
     if (!is_shown) return false;
     const Size size = sprite->picture(), old = behind ? behind->picture() : Size{0, 0};
     const Point p = sprite->position();
@@ -73,19 +73,19 @@ bool Cursor::draw(Context& to, const Point* mouse, Rect* changed) {
     const bool erased = x != kKeep && erases;
     if (erased) {
         if (changed) *changed = {x, y, old.width + x, old.height + y};
-        drawing().draw(*behind, to, x, y);
+        behind->draw(to, x, y);
         is_drawn = 0;
     }
     x = p.x + at.x;
     y = p.y + at.y;
     if (behind && !same_size) {
-        drawing().destroy(behind.get());
+        delete_sprite(behind.get());
         behind = {};
     }
-    if (!behind) behind = drawing().new_sprite(size.width, size.height, 0);
-    drawing().take_from(*behind, to, x, y);
+    if (!behind) behind = new_sprite(size.width, size.height);
+    behind->capture(to, x, y);
     is_drawn = 1;
-    drawing().draw(*sprite, to, at.x, at.y);
+    sprite->draw(to, at.x, at.y);
     if (!changed) return true;
     const Rect now{at.x, at.y, size.width + at.x, size.height + at.y};
     *changed = !erased || changed->left == kKeep ? now : Rect{std::min(changed->left, now.left), std::min(changed->top, now.top), std::max(changed->right, now.right), std::max(changed->bottom, now.bottom)};
@@ -98,9 +98,9 @@ void Cursor::turn(uint32_t eighths, bool checkered) {
     // Turning would do nothing when it already points there; another number for the same direction makes it draw the sprite again
     // without the pattern.
     if (is_checkered && !checkered) eighths += 8;
-    drawing().turn(*sprite, eighths);
+    sprite->turn_to(int32_t(eighths));
     is_checkered = checkered;
-    if (checkered) drawing().make_checkered(*sprite);
+    if (checkered) sprite->draw_checkered();
     if (is_drawn) changed_here();
 }
 } // namespace pc2::sim::gui

@@ -1,5 +1,8 @@
 // The phrases of the language file, in every form that a language can have; the player's stored choices; the boxes over everything.
+#include "file_access.h"
 #include "installed.h"
+#include "memory_screen.h"
+#include <algorithm>
 #include <fstream>
 #include <set>
 #include "port/port.h"
@@ -148,9 +151,11 @@ TEST_F(TextsCompare, Boxes) {
     constexpr addr kNoteWasRead = 0x57de70, kEnd = 0x57c0d8, kSetEvent = 0x55c094;
     on_guest([&] {
         skip_test_sprite();
+        std::ranges::generate(MemoryScreen::use(replace).pixels(), [v = 0u]() mutable { return uint16_t(v += 977); });
         const Installed native([] { port::set_system_ports(); install_all(port::preferences_functions()); });
         const auto check = [&](const char* what, const std::function<uint32_t()>& run) {
             CompareOptions o;
+            ignore_file_access(o);
             o.unset = {{0x531850, 0x10, 6}};    // makes a picture; see compare_windows.cpp
             o.ignore.emplace_back(0x5841f4, 4);                     // when the last picture was; native code has its own, see toolkit.h
             const Comparison c = native.compare(run, o);

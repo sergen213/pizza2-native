@@ -27,10 +27,14 @@ struct Picture : Object {
     void aim(Surface&);                                             // draws on this picture from now on
     static constexpr int32_t kAll = -9999;
     // The part from_x, from_y to x, y. When the clip hides columns or rows, the hidden ones are also taken for the beginning of the part.
+    // Watched, see drawing_ports.h; draw_pixels() is what it does.
     void draw(Surface&, int32_t x, int32_t y, int32_t width, int32_t height, int32_t from_x, int32_t from_y);
+    void draw(Surface& s, int32_t x, int32_t y) { draw(s, x, y, kAll, kAll, 0, 0); }
+    void draw_pixels(Surface&, int32_t x, int32_t y, int32_t width, int32_t height, int32_t from_x, int32_t from_y);
     // The ground of a city, in the view of a map (view_pixels.cpp).
     void draw_ground(Surface&, ChangedArea&, int32_t from_x, int32_t from_y, int32_t x, int32_t y, uint8_t light);
-    bool capture(Surface&, int32_t x, int32_t y);                   // takes what the surface shows there. False: nothing of it
+    bool capture(Surface&, int32_t x, int32_t y);                   // takes what the surface shows there. False: nothing of it. Watched
+    bool capture_pixels(Surface&, int32_t x, int32_t y);            // what it does
     void write_tga(Writer&, bool runs);
 private:
     bool read_tga(Surface&, Archives&);
@@ -38,4 +42,8 @@ private:
     void allocate();
     uint8_t* line(int32_t y) { return data().get() + y * width() * bytes_per_pixel(); }
 };
+// On the game's heap
+Picture* new_picture(Surface& display, Archives&, const char* file); // null: no such file
+Picture* new_picture(int32_t width, int32_t height, int32_t kind);  // to draw on; kind as in Picture::create()
+void delete_picture(Picture*);                                      // null is allowed
 } // namespace pc2::sim

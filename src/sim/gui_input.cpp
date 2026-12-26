@@ -17,7 +17,7 @@ bool Input::create(int32_t new_id, int32_t new_x, int32_t new_y, const char* fon
     active_colour = 0xffffff;
     cursor_colour = 0xff0000;
     active = all_selected = 0;
-    const auto width_of = [&](int32_t c) { return drawing().width(*font, uint8_t(c)); };
+    const auto width_of = [&](int32_t c) { return font->width_of(uint8_t(c)); };
     text_width = width - width_of(' ');
     cursor_area.left = kCursorUnknown;
     int32_t narrowest = width_of(' ');
@@ -44,38 +44,38 @@ void Input::erase_all() { std::memset(text.get(), 0, size_t(room + 1)); }
 void Input::set_text(const char* new_text) {
     std::strncpy(text.get(), new_text, size_t(room));
     text[room] = 0;
-    int32_t width = drawing().width(*font, text.get());
+    int32_t width = font->width(text.get());
     for (int32_t last = int32_t(std::strlen(text.get())) - 1; last >= 0 && width >= text_width; --last) {
-        width -= drawing().width(*font, uint8_t(text[last]));
+        width -= font->width_of(uint8_t(text[last]));
         text[last] = 0;
     }
     redraw();
 }
-void Input::draw(Context& to, int32_t dx, int32_t dy) {
+void Input::draw(Surface& to, int32_t dx, int32_t dy) {
     if (active && all_selected) {
-        if (const int32_t width = drawing().width(*font, text.get()))
-            drawing().fill(to, {area.left + dx, area.top + dy, width + area.left + dx, area.bottom + dy}, cursor_colour);
+        if (const int32_t width = font->width(text.get()))
+            to.fill({area.left + dx, area.top + dy, width + area.left + dx, area.bottom + dy}, to_16_bits(cursor_colour));
         else all_selected = 0;
     }
-    drawing().set_position(*font, x + dx, y + dy, 0);
-    drawing().set_colour(*font, active ? active_colour : hovered ? hover_colour : colour);
-    drawing().draw(*font, to, text.get());
+    font->set_place(x + dx, y + dy, Font::Align::Left);
+    font->colour() = active ? active_colour : hovered ? hover_colour : colour;
+    font->draw(to, text.get());
     if (active && !all_selected) {
         find_cursor(x + dx, y + dy);
-        drawing().fill(to, cursor_area, cursor_colour);
+        to.fill(cursor_area, to_16_bits(cursor_colour));
     }
 }
 // A line before the character while it inserts, otherwise one below it.
 void Input::find_cursor(int32_t left, int32_t top) {
     if (cursor_area.left != kCursorUnknown) return;
-    for (int32_t i = 0; i < cursor; ++i) left += drawing().width(*font, uint8_t(text[i]));
+    for (int32_t i = 0; i < cursor; ++i) left += font->width_of(uint8_t(text[i]));
     if (inserts) {
-        cursor_area = {left - 1, top, left + 1, font->ascent() + top};
+        cursor_area = {left - 1, top, left + 1, font->baseline() + top};
         return;
     }
-    int32_t width = drawing().width(*font, uint8_t(text[cursor]));
-    if (!width) width = drawing().first_width(*font);
-    const int32_t below = font->ascent() + top;
+    int32_t width = font->width_of(uint8_t(text[cursor]));
+    if (!width) width = font->first_width();
+    const int32_t below = font->baseline() + top;
     cursor_area = {left, below, left + width, below + 2};
 }
 void Input::set_cursor(const Point& mouse) {
@@ -83,7 +83,7 @@ void Input::set_cursor(const Point& mouse) {
     window->to_inside(p);
     int32_t left_over = p.x - x, i = 0;
     for (; text[i]; ++i) {
-        left_over -= drawing().width(*font, uint8_t(text[i]));
+        left_over -= font->width_of(uint8_t(text[i]));
         if (left_over < 0) break;
     }
     cursor = i;
@@ -139,15 +139,15 @@ bool Input::is_allowed(int32_t c) const {
     return true;
 }
 bool Input::put(int32_t c) {
-    int32_t width = drawing().width(*font, text.get());
+    int32_t width = font->width(text.get());
     if (!is_allowed(c)) return false;
     if (all_selected) {
         erase_all();
         cursor = all_selected = 0;
         width = 0;
     }
-    if (!inserts) width -= drawing().width(*font, uint8_t(text[cursor]));
-    if (width + drawing().width(*font, uint8_t(c)) >= text_width) return false;
+    if (!inserts) width -= font->width_of(uint8_t(text[cursor]));
+    if (width + font->width_of(uint8_t(c)) >= text_width) return false;
     if (std::strlen(text.get()) + 1 >= size_t(room)) return false;
     char* const at = text.get() + cursor;
     if (!inserts) *at = char(c);

@@ -10,6 +10,7 @@
 #include "sim/gui_tooltip.h"
 #include "sim/gui_window.h"
 #include "sim/host.h"
+#include "sim/picture.h"
 #include "sim/rounding.h"
 
 namespace pc2::sim::gui {
@@ -163,7 +164,7 @@ void MenuSystem::forget_element(Element* e) {
         repeat_left = 0;
     }
 }
-void MenuSystem::set_background(Image* i) {
+void MenuSystem::set_background(Picture* i) {
     drop_background();
     background = i;
     windows_changed = 1;
@@ -172,7 +173,7 @@ void MenuSystem::set_background(Image* i) {
 void MenuSystem::drop_background() {
     if (!background) return;
     const Locked all(*lock);
-    drawing().destroy(background.get());
+    delete_picture(background.get());
     background = {};
 }
 
@@ -199,8 +200,8 @@ int32_t MenuSystem::ask(const char* text, std::span<const char* const> buttons) 
     const double line_count = double(lines.size());
     const int32_t box_height = truncate((line_count + 1.6) * line_height);
     int32_t box_width = 0;
-    for (const std::string& line : lines) box_width = std::max(box_width, drawing().width(*font, line.c_str()));
-    for (const char* b : buttons) box_width = std::max(box_width, (drawing().width(*font, b) + kButtonMargin) * number);
+    for (const std::string& line : lines) box_width = std::max(box_width, font->width(line.c_str()));
+    for (const char* b : buttons) box_width = std::max(box_width, (font->width(b) + kButtonMargin) * number);
     box_is_answered = 0;
     const uint32_t window_number = open_box({(width - box_width) >> 1, (height - box_height) >> 1, box_width, box_height}, ports().box_handler());
     Window& w = *find(int32_t(window_number));
@@ -221,7 +222,7 @@ int32_t MenuSystem::ask(const char* text, std::span<const char* const> buttons) 
         w.size_of(id, widths[size_t(i)], button_height);
     }
     if (number == 1) w.centre(kFirstButton, button_y);
-    else for (int32_t i = 0; i < number; ++i) ports().move(w, kFirstButton + i, (box_width / number - widths[size_t(i)]) / 2 + i * (box_width / number), button_y);
+    else for (int32_t i = 0; i < number; ++i) w.move(kFirstButton + i, (box_width / number - widths[size_t(i)]) / 2 + i * (box_width / number), button_y);
     if (number == 1 || number == 2) {
         w.add_hotkey(kFirstButton, kEnter);
         w.add_hotkey(kFirstButton + number - 1, kEscape);
@@ -243,7 +244,7 @@ int32_t MenuSystem::ask(const char* text, std::span<const char* const> buttons) 
 bool MenuSystem::load_box_border(const char* name) {
     const auto drop = [this](int32_t parts) {
         for (Ptr<Sprite>& s : std::span(box_border).first(size_t(parts))) {
-            if (s) drawing().destroy(s.get());
+            delete_sprite(s.get());
             s = {};
         }
     };
@@ -251,10 +252,9 @@ bool MenuSystem::load_box_border(const char* name) {
     for (int32_t i = 0; i < Window::BorderParts; ++i) {
         char file[260];
         std::snprintf(file, sizeof file, "%s_%02d.spr", name, i);
-        bool found;
-        box_border[i] = drawing().load_sprite(file, *context, *archives, found);
-        if (found) continue;
-        drop(i + 1);
+        box_border[i] = new_sprite(*context, *archives, file);
+        if (box_border[i]) continue;
+        drop(i);
         return false;
     }
     return true;
@@ -284,10 +284,10 @@ bool MenuSystem::load_picture(const char* file, bool required, PictureRef& to) {
     if (picture_position(name, position)) ++pictures[position].users;
     else {
         bool found;
-        Sprite* const sprite = drawing().load_sprite(file, *context, *archives, found);
+        Sprite* const sprite = load_sprite(*context, *archives, file, found);
         if (!found) {
             if (!required) {
-                drawing().destroy(sprite);
+                delete_sprite(sprite);
                 return false;
             }
             ports().report("Unable to load sprite '%s' !", file);
@@ -323,7 +323,7 @@ const MenuSystem::PictureEntry* MenuSystem::find_picture(const char* name) const
 void MenuSystem::drop_unused_pictures() {
     for (int32_t i = 0; i < picture_count; ++i) {
         int32_t end = i;
-        for (; end < picture_count && !pictures[end].users; ++end) if (pictures[end].picture.sprite) drawing().destroy(pictures[end].picture.sprite.get());
+        for (; end < picture_count && !pictures[end].users; ++end) delete_sprite(pictures[end].picture.sprite.get());
         if (end == i) continue;
         std::copy(&pictures[end], &pictures[picture_count], &pictures[i]);
         picture_count -= end - i;
@@ -338,7 +338,7 @@ Font* MenuSystem::load_font(const char* file) {
     FontEntry* entry = fonts.get();
     while (entry && std::strcmp(entry->name, name) != 0) entry = entry->next.get();
     if (!entry) {
-        Font* const font = drawing().load_font(font_file.c_str(), *context, *archives);
+        Font* const font = new_font(*archives, font_file.c_str());
         if (!font) return nullptr;
         entry = static_cast<FontEntry*>(host().allocate(sizeof(FontEntry)));
         *entry = {};
@@ -356,13 +356,13 @@ void MenuSystem::release_font(Font* font) {
     FontEntry* const entry = link->get();
     if (!entry || --entry->users) return;
     *link = entry->next;
-    if (entry->font) drawing().destroy(entry->font.get());
+    delete_font(entry->font.get());
     host().release(entry);
 }
 void MenuSystem::drop_fonts() {
     while (FontEntry* const entry = fonts.get()) {
         fonts = entry->next;
-        if (entry->font) drawing().destroy(entry->font.get());
+        delete_font(entry->font.get());
         host().release(entry);
     }
 }
@@ -398,22 +398,21 @@ void MenuSystem::hide_hint() {
     tooltip->hide();
     changed_part(place);
 }
-void MenuSystem::draw(Context& to) {
-    Drawing& d = drawing();
+void MenuSystem::draw(Surface& to) {
     cursor_was_erased = ports().erase_cursor(*cursor, to, cursor_area);
     drawn.left = kNoWhere;
     const bool everything = changed_all || reserved_83e4;
     bool draws = everything;                                // from here on every window that lies on something new is drawn again
     if (everything) {
         changed_all = 0;
-        if (background) d.draw(*background, to, 0, 0);
-        else if (is_full_screen) d.clear(to);
-        else if (screen_image) d.clear(*screen_image);
+        if (background) background->draw(to, 0, 0);
+        else if (is_full_screen) to.clear();
+        else if (screen_image) screen_image->clear();
         draws_all = 0;
     } else if (const Rect part = take_changed(changed); !is_empty(part)) {
         draws = true;
         drawn = part;
-        if (background) d.draw_part(*background, to, part);
+        if (background) background->draw(to, part.left, part.top, part.right - part.left, part.bottom - part.top, part.left, part.top);
     }
     for (int32_t i = 0; i < count; ++i) {
         Window* const w = windows[i].get();
@@ -432,8 +431,8 @@ void MenuSystem::draw(Context& to) {
         w->draw(to);
     }
     if (tooltip->has_changed) drawn = around(drawn, tooltip->area());
-    const Size screen = d.screen_size();
-    d.set_clip(to, {0, 0, screen.width, screen.height});
+    const Size screen = drawing_ports().screen();
+    to.set_clip(0, 0, screen.width, screen.height);
     tooltip->draw(to);
     ports().draw_cursor(*cursor, to);
 }
@@ -449,19 +448,16 @@ void MenuSystem::draw_if_changed() {
         const Window* const w = windows[i].get();
         has_changed = w && w->shown && (w->changed_all || !is_empty(w->changed));
     }
-    if (has_changed && count > 0) ports().present(*this);
+    if (has_changed && count > 0) present();
 }
-void MenuSystem::take_screen(Image& to) {
+void MenuSystem::take_screen(Picture& to) {
     const Locked all(*lock);
-    ports().begin_picture(*this);
-    drawing().take_from(to, *context, 0, 0);
+    begin_picture();
+    to.capture(*context, 0, 0);
 }
 Sprite* MenuSystem::load_cursor(const char* file) {
     drop_cursor();
-    bool found;
-    Sprite* const sprite = drawing().load_sprite(file, *context, *archives, found);
-    if (found) cursor_sprite = sprite;
-    else drawing().destroy(sprite);
+    cursor_sprite = new_sprite(*context, *archives, file);
     return cursor_sprite.get();
 }
 void MenuSystem::show_cursor(bool now, int32_t dx, int32_t dy) {
@@ -470,7 +466,7 @@ void MenuSystem::show_cursor(bool now, int32_t dx, int32_t dy) {
 }
 void MenuSystem::drop_cursor() {
     cursor->hide();
-    if (cursor_sprite) drawing().destroy(cursor_sprite.get());
+    delete_sprite(cursor_sprite.get());
     cursor_sprite = {};
 }
 } // namespace pc2::sim::gui

@@ -212,7 +212,7 @@ void Messages::add_element(Message& m, int32_t element, int32_t x) {
     w.add_button(element, x, y(), kPictures[int32_t(m.kind)][!m.was_read], false, false);
     w.set_help(element, true, nullptr);
     char* const hint = from_address<char>(gui::ports().share_text(std::string(m.title).c_str()));
-    gui::drawing().wrap(*w.menu->tooltip->font, hint, kHintWidth);
+    w.menu->tooltip->font->break_lines(hint, kHintWidth);
     w.set_hint(element, hint);
     m.element = element;
     m.x = float(x);

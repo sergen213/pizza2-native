@@ -24,7 +24,8 @@ struct Restaurant;
 struct Sprite;
 struct SpriteLibrary;
 struct Surface;
-namespace gui { struct Font; struct Window; }
+struct Font;
+namespace gui { using sim::Font; struct Window; }
 
 // The begin of a file with a saved game, for the lists.
 struct SaveHead {

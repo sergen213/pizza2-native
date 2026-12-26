@@ -3,7 +3,8 @@
 #include "sim/object.h"
 
 namespace pc2::sim {
-namespace gui { struct Image; struct MenuSystem; struct Window; }
+struct Picture;
+namespace gui { struct MenuSystem; struct Window; }
 enum class Window : uint8_t;
 
 // Boxes over everything else while the game is busy or waits for an answer.
@@ -21,5 +22,5 @@ protected:
     ~BoxPorts() = default;
 };
 void set_box_ports(BoxPorts&);
-gui::Image& grey_copy_of_screen(gui::MenuSystem&);      // on the game's heap (boxes_picture.cpp)
+Picture& grey_copy_of_screen(gui::MenuSystem&);      // on the game's heap (boxes_picture.cpp)
 } // namespace pc2::sim

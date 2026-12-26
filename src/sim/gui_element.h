@@ -94,7 +94,7 @@ struct Element {
     int32_t hovered;
 
     // What every kind does in its own way
-    void draw(Context&, int32_t dx, int32_t dy);
+    void draw(Surface&, int32_t dx, int32_t dy);
     uint32_t message(Message, int32_t value = 0, uint32_t data = 0);
     bool hit(int32_t dx, int32_t dy);                       // relative to x and y; only asked within the area
     bool hit_for_hint(int32_t dx, int32_t dy);

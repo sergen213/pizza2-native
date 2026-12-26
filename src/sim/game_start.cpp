@@ -53,7 +53,7 @@ template <class T> T* new_object(Class c) {
 }
 Lock* new_lock(const char* name) {
     Lock* const l = allocate<Lock>();
-    gui::ports().create_lock(*l, name);
+    l->create(name);
     return l;
 }
 Picture* load_picture(const char* file) {                       // not even a damaged file gives no picture
@@ -134,7 +134,7 @@ void create_game(Game& g) {
     g_ports->drag_distance() = {0, 0};
     choose_pages(g);
     g.field<Ptr<Picture>>(0xa0) = load_picture("MASK.PCX");     // where the dough is
-    g.building_symbols() = gui::drawing().load_animation("MINSYM.ani", reinterpret_cast<gui::Context&>(*program().display), *program().files);
+    g.building_symbols() = load_animations(*program().display, *program().files, "MINSYM.ani");
     find_pizza_places(g);
 
     g.view() = g.next_view() = Game::CityView;

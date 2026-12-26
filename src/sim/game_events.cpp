@@ -90,10 +90,8 @@ bool is_next_of_secret_word(int32_t pressed) {
 }
 void save_screenshot() {
     gui::MenuSystem& menu = *program().menu;
-    auto* const p = static_cast<Picture*>(host().allocate(Picture::kBytes));
-    p->vtable() = host().vtable(Class::Picture);
-    p->create(menu.width, menu.height, 2);
-    menu.take_screen(reinterpret_cast<gui::Image&>(*p));
+    Picture* const p = new_picture(menu.width, menu.height, 2);
+    menu.take_screen(*p);
     static int32_t number = 0;
     char file[32];
     do std::snprintf(file, sizeof file, "pizza_shot%d.tga", number++); while (ports().file_exists(file));

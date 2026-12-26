@@ -121,6 +121,7 @@ void write_options();
 
 void show_loading(bool grey);                           // grey: over the picture on the screen, without its colours
 void end_loading();
-void show_loading_progress(int32_t percent);
+void begin_loading_progress(int32_t last);               // what counts as complete
+void show_loading_progress(int32_t now);
 void show_notice(const char* button, const char* text); // until the user has pressed the button
 } // namespace pc2::sim

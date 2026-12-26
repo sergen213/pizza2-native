@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstring>
+#include "sim/animation.h"
 #include "sim/gui_button.h"
 #include "sim/gui_canvas.h"
 #include "sim/gui_input.h"
@@ -18,34 +19,34 @@ template <class E> static E* allocate() { return static_cast<E*>(host().allocate
 bool Window::add_button(int32_t id, int32_t x, int32_t y, const char* picture, bool has_fourth_picture, bool is_down) {
     auto* const b = allocate<Button>();
     b->create(id, has_fourth_picture, x, y, *this, picture);
-    ports().add(*this, b, id);
+    add(b, id);
     b->message(Message::SetState, is_down, 0);
     return true;
 }
 bool Window::add_text_button(int32_t id, int32_t x, int32_t y, const char* font, const char* text, bool toggles, const char* picture) {
     auto* const b = allocate<TextButton>();
     b->create(id, x, y, font, text, picture, toggles, *this);
-    ports().add(*this, b, id);
+    add(b, id);
     return true;
 }
 bool Window::add_text(int32_t id, int32_t x, int32_t y, const char* font, const char* text) {
     auto* const t = allocate<Text>();
     const bool complete = t->create(id, x, y, font, text, *this);
-    if (complete) ports().add(*this, t, id);
+    if (complete) add(t, id);
     else delete_element(t);
     return complete;
 }
 bool Window::add_input(int32_t id, int32_t x, int32_t y, const char* font, const char* text, int32_t width) {
     auto* const i = allocate<Input>();
     const bool complete = i->create(id, x, y, font, text, width, *this);
-    if (complete) ports().add(*this, i, id);
+    if (complete) add(i, id);
     else delete_element(i);
     return complete;
 }
 bool Window::add_slider(int32_t id, int32_t x, int32_t y, int32_t length, const char* picture, int32_t style, bool vertical) {
     auto* const s = allocate<Slider>();
     s->create(id, style, x, y, length, picture, vertical, *this);
-    ports().add(*this, s, id);
+    add(s, id);
     return true;
 }
 bool Window::add_sprite(int32_t id, int32_t x, int32_t y, Sprite* sprite, bool owned) {
@@ -53,7 +54,7 @@ bool Window::add_sprite(int32_t id, int32_t x, int32_t y, Sprite* sprite, bool o
     r.sprite = sprite;
     auto* const p = allocate<PictureElement>();
     p->create_sprite(id, x, y, r, owned, *this);
-    ports().add(*this, p, id);
+    add(p, id);
     return true;
 }
 bool Window::add_picture(int32_t id, int32_t x, int32_t y, const char* picture) {
@@ -61,33 +62,33 @@ bool Window::add_picture(int32_t id, int32_t x, int32_t y, const char* picture) 
     if (!menu->load_picture(picture, false, r)) return false;
     auto* const p = allocate<PictureElement>();
     p->create_sprite(id, x, y, r, true, *this);
-    ports().add(*this, p, id);
+    add(p, id);
     return true;
 }
 bool Window::add_animation(int32_t id, int32_t x, int32_t y, AnimationSet& set) {
     auto* const p = allocate<PictureElement>();
     p->create_animation(id, x, y, set, "", false, *this);
-    ports().add(*this, p, id);
+    add(p, id);
     return true;
 }
 bool Window::add_animation(int32_t id, int32_t x, int32_t y, const char* animation) {
-    AnimationSet* const set = drawing().load_animation(animation, *context, *menu->archives);
+    AnimationSet* const set = load_animations(*context, *menu->archives, animation);
     if (!set) return false;
     auto* const p = allocate<PictureElement>();
     p->create_animation(id, x, y, *set, animation, true, *this);
-    ports().add(*this, p, id);
+    add(p, id);
     return true;
 }
 bool Window::add_film(int32_t id, int32_t x, int32_t y, const char* film, bool doubled) {
     auto* const p = allocate<PictureElement>();
     p->create_film(id, x, y, film, doubled, *this);
-    ports().add(*this, p, id);
+    add(p, id);
     return true;
 }
 Canvas* Window::add_canvas(int32_t id, int32_t x, int32_t y, int32_t width, int32_t height) {
     auto* const c = allocate<Canvas>();
     c->create(id, x, y, width, height, *this);
-    ports().add(*this, c, id);
+    add(c, id);
     return c;
 }
 
@@ -106,7 +107,8 @@ static int32_t search(const Window& w, int32_t id, bool to_insert) {
     return !to_insert ? -1 : w.by_id[low].id < id ? high : low;
 }
 int32_t Window::position_of(int32_t id) const { return search(*this, id, false); }
-void Window::add(Element* e, int32_t id) {
+void Window::add(Element* e, int32_t id) { ports().add(*this, e, id); }
+void Window::insert(Element* e, int32_t id) {
     {
         const Locked all(*menu->lock);
         if (count >= room) {
@@ -188,7 +190,8 @@ void Window::set_picture(int32_t id, const char* picture) {
 }
 
 // ---- single elements -------------------------------------------------------------------------------------------------
-bool Window::move(int32_t id, int32_t x, int32_t y) {
+bool Window::move(int32_t id, int32_t x, int32_t y) { return ports().move(*this, id, x, y); }
+bool Window::put(int32_t id, int32_t x, int32_t y) {
     const Locked all(*menu->lock);
     Element* const e = find(id);
     if (e) e->move(x, y);
@@ -204,14 +207,16 @@ void Window::set_range(int32_t id, int32_t first, int32_t last, bool reversed) {
     tell(id, Kind::Slider, Message::SetLast, last);
     tell(id, Kind::Slider, Message::SetReversed, (last > first) == reversed);
 }
-bool Window::position(int32_t id, int32_t& x, int32_t& y) const {
+bool Window::position(int32_t id, int32_t& x, int32_t& y) { return ports().position(*this, id, x, y); }
+bool Window::true_position(int32_t id, int32_t& x, int32_t& y) const {
     const Element* const e = find(id);
     if (!e) return false;
     x = e->x;
     y = e->y;
     return true;
 }
-bool Window::area_of(int32_t id, Rect& r) const {
+bool Window::area_of(int32_t id, Rect& r) { return ports().area_of(*this, id, r); }
+bool Window::true_area(int32_t id, Rect& r) const {
     const Element* const e = find(id);
     if (e) r = e->area;
     return e;
@@ -378,7 +383,7 @@ Element* Window::element_at(const Point& mouse, bool& on_window) const {
     on_window = true;
     for (int32_t i = count - 1; i >= 0; --i)
         if (Element* const e = in_order[i].element.get(); e && e->contains(p.x, p.y)) return e;
-    if (Sprite* const s = composed ? composed.get() : background.sprite.get()) on_window = drawing().hit(*s, p.x, p.y);
+    if (Sprite* const s = composed ? composed.get() : background.sprite.get()) on_window = s->is_visible_at(p.x, p.y);
     return nullptr;
 }
 Element* Window::nearest_slider(const Point& mouse, int32_t& distance) const {

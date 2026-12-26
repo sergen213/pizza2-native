@@ -26,7 +26,8 @@ struct Portraits;
 struct Restaurant;
 struct SpriteLibrary;
 struct Warehouse;
-namespace gui { struct Font; }
+struct Font;
+namespace gui { using sim::Font; }
 
 // What windows tell these pages, or these pages the screen: ids of Note::Answer.
 enum ObjectAnswer : int32_t {

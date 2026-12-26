@@ -259,7 +259,7 @@ TEST_F(FilmCompare, WholeScreen) {
         film = name;
         sim::gui::MenuSystem& menu = sim::window_ports().menu();
         std::strcpy(ptr<char>(name), "clipsprite.spr");         // some window to lie behind the film
-        const auto number = int32_t(sim::gui::ports().open_window(menu, 0, 100, ptr<char>(name), 0x4ce950));
+        const auto number = int32_t(menu.open(0, 100, ptr<char>(name), 0x4ce950));
         const addr behind = to_guest(menu.find(number));
         menu.show(number);
         for (const char* file : {"stat_bank.bik", "intro_nix_s.bik", "no such film.bik"}) for (const int event : {0x0e, 0x11, 0x13, 0x16, 0x1b}) for (const bool over : {false, true}) {
