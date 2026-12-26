@@ -43,6 +43,10 @@ tests/game/long_play.py exchange --program ... --out DIR                        
 tests/game/long_play.py speed    --program ... --out DIR
 ```
 
+`--seed N` gives every game other numbers, `--crowded N` adds N free games against five rivals. `--llm 127.0.0.1:PORT --models N` adds N games in which the client for
+language models plays the rivals, or in every second game only one of them; start `fake_llm_server PORT player` (`tests/llm`) for it, which needs no model.
+A game that ends before its time counts only when the results came.
+
 `test_pages_of_the_gone` opens every window of the game in every way it can be opened, lets something go away (a restaurant, an employee, a competitor...), and sends
 everything that can happen in a window. Every combination runs in a copy of the process, so one crash hides no other. `WindowsOfAGame.AreAllOpened` fails when a new kind
 of window is not opened there. The usual run takes about four minutes on six cores. `PC2_GONE_ALL=1` also presses each button first, which takes about 35 minutes; `PC2_GONE_ONLY=text`

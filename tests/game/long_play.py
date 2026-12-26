@@ -62,6 +62,10 @@ def saves(options):
 
 # ---- playing everything -------------------------------------------------------------------------------------------------------------
 def games(options):
+    """Every game with its own numbers for chance; --seed gives them all others."""
+    for name, arguments in all_games(options): yield name, dict(arguments, seed=arguments.get("seed", 1) + options.seed)
+
+def all_games(options):
     d = options.days
     for m in range(MISSIONS):
         for end in ("win", "lose"): yield f"mission-{m}-{end}", dict(mission=m, days=d, user="both", end=end, money=30_000, seed=m + 1)
@@ -76,6 +80,10 @@ def games(options):
     yield "crime", dict(city="yor", rivals=5, headquarters=6, difficulty=5, days=d * 5, user="both", money=2_000_000, every=4)
     yield "debts", dict(city="ber", rivals=3, days=d, user="visitor", end="bankrupt")
     yield "years", dict(city="lon", rivals=5, headquarters=4, days=d * 25, user="owner", every=12, money=50_000)
+    many = lambda i: dict(city=TOWNS[i % 10], headquarters=i % 7, difficulty=1 + (i + i // 10 * 3) % 10, days=d * 3, user=("both", "owner", "visitor", "none")[i // 10 % 4], money=50_000 if i % 3 else 0, has_missions=i % 2)
+    for i in range(options.crowded): yield f"crowded-{i:03}", dict(many(i), rivals=5, seed=1000 + i, reload=12 if i % 6 == 5 else 0)
+    if options.llm:                                             # in every second game the model plays only one of them, against the game's own
+        for i in range(options.models): yield f"model-{i:03}", dict(many(i), rivals=1 + i % 5, seed=2000 + i, llm=options.llm, players="1" if i % 2 else "all", reload=12 if i % 4 == 3 else 0)
 
 
 def play(options):
@@ -84,11 +92,15 @@ def play(options):
     bad = 0
     print(f"{'game':28} {'days':>5} {'games':>5} {'pressed':>7} {'pages':>5} {'memory MB':>14} {'seconds':>8}  end")
     for r in results:
-        end, failed = r["end"], r["status"] != 0 or r["end"].get("result", 1)
+        end, early = r["end"], next((e["text"] for e in r["events"] if e["event"] == "over early"), "")
+        # A game may end before its time, but then there are results. Otherwise it only stopped, and nobody knows why.
+        is_cut = early and not any(e["event"] == "left results" for e in r["events"])
+        failed = r["status"] != 0 or end.get("result", 1) or is_cut
+        if is_cut: end["text"] = "stopped without results: " + early
         bad += bool(failed)
         first = r["days"][0]["memory"] if r["days"] else 0
         print(f"{r['name']:28} {end.get('days', len(r['days'])):5} {end.get('games', 0):5} {end.get('presses', 0):7.0f} {end.get('pages', 0):5.0f} {first:6.0f} to {end.get('memory', 0):4.0f} {r['seconds']:8.0f}  "
-              + (f"FAILED ({r['status']}): {end['text'][:100]}" if failed else "ok"))
+              + (f"FAILED ({r['status']}): {end['text'][:100]}" if failed else "ok" + (f", {early}" if early else "")))
         for line in warnings(options, r["name"])[:3]: print("    " + line[:200])
     seen = sorted({p for r in results for p in r["end"].get("seen", [])})
     done = {}
@@ -234,6 +246,10 @@ def main():
     p.add_argument("--against", default="original")                # original-again as --code: the same twice, to see what chance does
     p.add_argument("--only", default="")
     p.add_argument("--days", type=int, default=3)
+    p.add_argument("--seed", type=int, default=0)               # other numbers for a new round
+    p.add_argument("--crowded", type=int, default=0)            # so many free games against five rivals
+    p.add_argument("--llm", default="")                         # address of a server for the games "model-..."; tests/llm/fake_server.cpp is one without a model
+    p.add_argument("--models", type=int, default=10)
     p.add_argument("--runs", type=int, default=10)
     p.add_argument("--jobs", type=int, default=8)
     p.add_argument("--timeout", type=int, default=3600)
