@@ -19,3 +19,9 @@ gtest_discover_tests(test_without_program PROPERTIES TIMEOUT 600 LABELS "live")
 add_executable(test_rival_mind test_rival_mind.cpp)
 target_link_libraries(test_rival_mind PRIVATE pc2_app GTest::gtest)
 gtest_discover_tests(test_rival_mind PROPERTIES TIMEOUT 900 LABELS "live")
+
+# Whole games with the client for language models and a server without a model.
+find_package(nlohmann_json REQUIRED)
+add_executable(test_llm_game test_llm_game.cpp)
+target_link_libraries(test_llm_game PRIVATE pc2_app nlohmann_json::nlohmann_json GTest::gtest)
+gtest_discover_tests(test_llm_game PROPERTIES TIMEOUT 900 LABELS "live")

@@ -57,20 +57,23 @@ struct MindView {
         int32_t number = -1;
         std::string name, city, district, style;
         int32_t size = 0, seats = 0, guests_yesterday = 0, staff = 0;
-        double profit_yesterday = 0, profit_week = 0;
+        int32_t guests_today = 0, advertising = 0;          // money for a day
+        double profit_today = 0, profit_yesterday = 0, profit_week = 0;
         int32_t price_percent = 100;
         bool is_open = false, needs_furniture = false;
         std::vector<std::string> problems, frequent_guests;
     };
     // Either price (to buy, once) or rent (for a day) is 0.
-    struct Site { int32_t number = -1; std::string city, district; int32_t price = 0, rent = 0, size = 0, guests_nearby = 0; std::vector<std::string> competitors_nearby; };
+    struct Site { int32_t number = -1; std::string city, district; int32_t price = 0, rent = 0, size = 0, guests_nearby = 0; /* who would come */ std::vector<std::string> competitors_nearby; };
     struct OtherPlace { int32_t number = -1; std::string name, city, district, style; int32_t size = 0, rating = 0; };  // rating: percent, of all guests
     struct Other { std::string company, player; bool is_user = false; int32_t rank = 0; std::vector<OtherPlace> places; }; // only what every player can look up
     struct Kind { int32_t number = -1; std::string name; };     // of guests, styles...
     static constexpr int32_t kPlayers = 6;      // numbers 0..5; one of them is the user, usually 0
     int32_t player = 0, year = 0, quarter = 0, hour = 0, days_played = 0; // quarter 1..4: the game plays one day for each
     std::string company, name, goal;
-    double money = 0, debts = 0, costs_a_day = 0;
+    double money = 0, debts = 0, costs_a_day = 0;           // costs: wages, rents, advertising, the mayor
+    int32_t advertising = 0, mayor_money = 0;               // for the whole company, for a day
+    int32_t pizzas = 0, most_pizzas = 0;                    // on the menu
     int32_t rank = 0, headquarters_level = 0, gangsters = 0, anger = 0;
     std::vector<Place> places;
     std::vector<Site> sites;                    // the best ones that can be bought, few
@@ -95,6 +98,9 @@ public:
     virtual Move take(int32_t player) = 0;      // after HasMove
     virtual void tell(int32_t player, MoveResult&&) = 0;        // of a move taken before
     virtual void forget_everything() = 0;       // another game begins or was loaded
+    // What he wants to know again when a saved game is loaded; comes right after forget_everything(). The game is saved on another thread.
+    virtual std::string memory(int32_t) { return {}; }
+    virtual void remember(int32_t, const std::string&) {}
 protected:
     ~RivalMind() = default;
 };

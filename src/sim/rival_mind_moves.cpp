@@ -271,6 +271,7 @@ struct Mover {
     }
     Answer wait(const Move& m) {
         if (m.hours < 1 || m.hours > Move::kMostHours) return impossible(std::format("hours must be 1 to {}", Move::kMostHours));
+        const std::lock_guard l(mind_lock());
         mind_memory(player).waits_until = now() + m.hours;
         return done(std::format("nothing new for {} hours", m.hours));
     }

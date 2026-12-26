@@ -1,5 +1,5 @@
 #pragma once
-// What the game remembers about the decisions of a RivalMind. Nothing of it is in saved games.
+// What the game remembers about the decisions of a RivalMind. Nothing of it is in saved games; a file beside them keeps the most of it.
 #include <map>
 #include <mutex>
 #include <string>
@@ -36,7 +36,13 @@ struct MindMemory {
 };
 // The threads of the windows and of the figures furnish rooms and set prices, too.
 std::mutex& mind_lock();
-MindMemory& mind_memory(int32_t player);        // hold the lock for prices and rooms
+MindMemory& mind_memory(int32_t player);        // hold the lock for prices, rooms and waits_until
+
+// ---- beside a saved game (rival_mind_memory.cpp) ----
+std::string keep_minds();                       // empty: there is nothing to keep
+void offer_minds(std::string);                  // of the game that will be loaded next
+void minds_of_loaded_game(bool loaded);         // the game was loaded, or a new one begins
+void restore_minds();                           // the thread of the computer players, after it has forgotten the last game
 
 // No two restaurants have the same number.
 int32_t mind_number(Restaurant&);

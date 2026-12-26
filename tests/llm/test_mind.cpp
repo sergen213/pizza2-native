@@ -189,14 +189,40 @@ TEST(Mind, GoodMovesOfAMixedAnswerAreKept) {
 TEST(Mind, TheSameFailedMoveAgainAndAgainIsRefused) {
     FakeServer server([](const Request&) { return Response{200, calls({call("enlarge_restaurant", {{"restaurant", 10}})})}; });
     LlmMind mind(quick(server.address()));
-    mind.look(view());
-    ASSERT_TRUE(becomes(mind, State::HasMove));
-    do_all(mind, 1, sim::MoveResult::Kind::Failed, "no room");
+    for (int i = 0; i < 2; ++i) {               // twice is allowed: "wait 2 hours" may have been the reason
+        mind.look(view());
+        ASSERT_TRUE(becomes(mind, State::HasMove));
+        do_all(mind, 1, sim::MoveResult::Kind::Failed, "no room");
+    }
     mind.look(view());
     ASSERT_TRUE(becomes(mind, State::Absent));
     const auto requests = server.requests();
-    ASSERT_EQ(requests.size(), 3u);
-    EXPECT_TRUE(question(requests[2]).contains("just tried exactly this"));
+    ASSERT_EQ(requests.size(), 4u);
+    EXPECT_TRUE(question(requests[3]).contains("tried exactly this several times"));
+}
+TEST(Mind, MemoryIsKeptBesideASavedGame) {
+    FakeServer server(good);
+    std::string kept;
+    {
+        auto c = quick(server.address());
+        c.requests_a_day = 12;
+        LlmMind mind(c);
+        mind.look(view_of(1, 7, 0));
+        ASSERT_TRUE(becomes(mind, State::HasMove));
+        do_all(mind);
+        kept = mind.memory(1);
+        EXPECT_TRUE(mind.memory(2).empty());
+    }
+    LlmMind mind(quick(server.address()));
+    mind.forget_everything();
+    mind.remember(1, kept);
+    EXPECT_EQ(mind.memory(1), kept);
+    mind.look(view());
+    ASSERT_TRUE(becomes(mind, State::HasMove));
+    EXPECT_TRUE(question(server.requests().at(1)).contains("Your note: prices are low now"));
+    EXPECT_TRUE(question(server.requests().at(1)).contains("day 8, 0h: set_prices percent=95: done"));
+    mind.remember(2, "day x\nnonsense\nnote " + std::string(5000, 'x') + "\nmove");
+    EXPECT_LT(mind.memory(2).size(), 400u);
 }
 
 // ---- no answers ----

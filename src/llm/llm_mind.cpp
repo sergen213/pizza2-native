@@ -1,6 +1,8 @@
 #include "llm/llm_mind.h"
 #include <algorithm>
+#include <cstdio>
 #include <format>
+#include <sstream>
 #include "core/log.h"
 #include "llm/server.h"
 
@@ -8,7 +10,10 @@ namespace pc2::llm {
 using sim::MindView;
 using sim::Move;
 using sim::MoveResult;
-namespace { constexpr size_t kRemembered = 10; }
+namespace {
+constexpr int kPatience = 2;                    // so often the same move may fail
+constexpr size_t kRemembered = 10, kLongestResult = 300;
+}
 
 struct LlmMind::Outcome {
     Answer answer;
@@ -57,7 +62,7 @@ void LlmMind::look(MindView&& view) {
             if (r.turn * 24 >= (view.hour + 1) * a_day) { r.next_look = clock::now() + config_.glance; return; }
             ++r.turn;
         }
-        r.when = std::format("day {}, {}h", view.days_played, view.hour);
+        r.when = std::format("day {}, {}h", view.days_played + 1, view.hour);
         r.thinking = true;
         waiting_.push_back(std::make_shared<Job>(std::move(view)));
     }
@@ -74,11 +79,13 @@ Move LlmMind::take(int32_t player) {
 void LlmMind::tell(int32_t player, MoveResult&& result) {
     const std::lock_guard lock(mutex_);
     Rival& r = rivals_[size_t(player)];
+    if (result.move.kind == Move::Kind::Wait && result.kind == MoveResult::Kind::Done) return; // says nothing
     static constexpr const char* kWords[] = {"done", "failed", "impossible"};
     const std::string reason = one_line(result.reason, 120);
     r.memory.push_back(std::format("{}: {}: {}{}{}", r.when, r.taken, kWords[int(result.kind)], reason.empty() ? "" : ", ", reason));
     if (r.memory.size() > kRemembered) r.memory.pop_front();
-    if (result.kind != MoveResult::Kind::Done) r.refused.push_back(r.taken);
+    if (result.kind == MoveResult::Kind::Done) r.refused.clear();
+    else ++r.refused[r.taken];
 }
 void LlmMind::forget_everything() {
     {
@@ -88,6 +95,27 @@ void LlmMind::forget_everything() {
         rivals_ = {};
     }
     wake_.notify_all();
+}
+
+// Lines: "day 7 3", "note ...", "move ...".
+std::string LlmMind::memory(int32_t player) {
+    const std::lock_guard lock(mutex_);
+    const Rival& r = rivals_[size_t(player)];
+    std::string out;
+    if (r.day >= 0) out += std::format("day {} {}\n", r.day, r.turn);
+    if (!r.note.empty()) out += "note " + r.note + "\n";
+    for (const auto& m : r.memory) out += "move " + m + "\n";
+    return out;
+}
+void LlmMind::remember(int32_t player, const std::string& text) {
+    const std::lock_guard lock(mutex_);
+    Rival& r = rivals_[size_t(player)];
+    std::istringstream in(text);
+    for (std::string line; std::getline(in, line);) {
+        if (line.starts_with("note ")) r.note = one_line(line.substr(5), kLongestNote);
+        else if (line.starts_with("move ") && r.memory.size() < kRemembered) r.memory.push_back(one_line(line.substr(5), kLongestResult));
+        else if (int day, turn; std::sscanf(line.c_str(), "day %d %d", &day, &turn) == 2) { r.day = day; r.turn = std::max(turn, 0); }
+    }
 }
 
 // ---- the threads ----
@@ -114,9 +142,9 @@ LlmMind::Outcome LlmMind::think(Server& server, Job& job, std::unique_lock<std::
         lock.lock();
         out.seconds = std::chrono::duration<double>(clock::now() - job.began).count();
         auto& [trouble, error, decision] = out.answer;
-        if (trouble == Trouble::None && std::ranges::all_of(decision.moves, [&](const Planned& p) { return std::ranges::find(refused, p.text) != refused.end(); })) {
+        if (trouble == Trouble::None && std::ranges::all_of(decision.moves, [&](const Planned& p) { const auto r = refused.find(p.text); return r != refused.end() && r->second >= kPatience; })) {
             trouble = Trouble::Unusable;
-            error = "You have just tried exactly this and it did not work. Choose something else.";
+            error = "You have tried exactly this several times and it did not work. Choose something else.";
         }
         if (trouble != Trouble::Unusable) break;
         log::info(log::Cat::Simulation, "language model: unusable answer: {}", error);
@@ -150,7 +178,6 @@ void LlmMind::work() {
         last_.error = error;
         if (trouble == Trouble::None) {
             r.failures = server_ = {};
-            r.refused.clear();
             last_.last_move.clear();
             for (auto& [move, text] : decision.moves) {
                 last_.last_move += (last_.last_move.empty() ? "" : ", ") + text;

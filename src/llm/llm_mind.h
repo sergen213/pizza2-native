@@ -5,6 +5,7 @@
 #include <condition_variable>
 #include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -37,6 +38,8 @@ public:
     sim::Move take(int32_t player) override;
     void tell(int32_t player, sim::MoveResult&&) override;
     void forget_everything() override;
+    std::string memory(int32_t player) override;
+    void remember(int32_t player, const std::string&) override;
 
     void stop();                                // ends a running request and the threads; afterwards every player is Absent
     Status status() const;                      // any thread
@@ -50,7 +53,7 @@ private:
         std::deque<Next> moves;
         std::string taken, when;                // the move that tell() will be about; the time of the game when it was chosen
         std::deque<std::string> memory;
-        std::vector<std::string> refused;       // moves of the last answer that did not work
+        std::map<std::string, int> refused;     // moves that did not work, and how often since the last one that did
         std::string note;
         int day = -1, turn = 0;                 // the day is divided into as many turns as requests are allowed
         clock::time_point next_look{};

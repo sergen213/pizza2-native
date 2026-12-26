@@ -6,6 +6,7 @@
 #include "sim/company.h"
 #include "sim/game.h"
 #include "sim/host.h"
+#include "sim/rival_mind_state.h"
 #include "sim/lock.h"
 #include "sim/rival_ports.h"
 #include "sim/rounding.h"
@@ -30,6 +31,7 @@ void Rival::forget_intentions() {
 }
 
 void Rivals::start_game() {
+    minds_of_loaded_game(false);
     forget_minds();
     Game& g = game();
     Player* const user = g.player(g.user()).get();
@@ -53,6 +55,7 @@ void Rivals::start_game() {
     }
 }
 void Rivals::find_companies() {
+    minds_of_loaded_game(true);
     forget_minds();
     Game& g = game();
     for (int32_t i = 0; i < kPlayers; ++i) {
