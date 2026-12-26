@@ -4,6 +4,7 @@
 #include "formats/archive.h"
 #include "port/port.h"
 #include "port/replacement.h"
+#include "port/system.h"
 #include "sim/texts.h"
 #include "win32/internal.h"
 #include <sys/mman.h>
@@ -38,7 +39,7 @@ struct Ports final : sim::SoundPorts {
     }
     sim::SoundOptions& options() override { return ref<sim::SoundOptions>(kOptions); }
     const char* language() override { return sim::texts()[0]; }
-    uint32_t time_ms() override { return call(ref<addr>(kTimeGetTime)); }
+    uint32_t time_ms() override { return system_call(kTimeGetTime); }
 } g_ports;
 
 constexpr Replacement kFunctions[] = {

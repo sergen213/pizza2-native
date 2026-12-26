@@ -444,7 +444,7 @@ void Sound::adapt_ambience(Restaurant* r) {
 }
 void Sound::change_ambience(Restaurant* r) {
     constexpr uint32_t kMany = 40;
-    if (!volume(Volume::Effects) || game().shown_restaurant().get() != r) return;
+    if (!r || !volume(Volume::Effects) || game().shown_restaurant().get() != r) return;   // none is shown when a game ends in a restaurant; the original crashes
     const uint32_t share = std::min(uint32_t(r->count_guests()) * kFullVolume / kMany, kFullVolume);
     output().set_volume(effect(Effect::RestaurantAmbience), share * volume(Volume::Effects) / kFullVolume);
 }

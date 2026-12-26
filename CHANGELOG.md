@@ -18,3 +18,8 @@
 - Quick save and quick load, optional game speeds from 1x to 8x
 - Lost clicks and lost distance while dragging the map are fixed
 - Fixed a crash of the original when another page is opened while furniture is on the pointer
+- Fixed faults of the original: people and cars no longer get lost and wander off the map after they waited for each other, which
+  could end the game after some time. Saved games in which that already happened repair themselves when they are loaded
+- Fixed crashes of the original when you leave the town while zooming, enter a restaurant from far above, dismiss employees,
+  click on a name of an earlier baking contest, or have the page of a restaurant open while it closes
+- Chance is different after every start again, as in the original

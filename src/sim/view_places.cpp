@@ -119,7 +119,9 @@ void on_branch_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
         return show_use_of_capacity(w);
     }
     if (id < kBranchBefore || id > kVisitItsWarehouse) return;
-    Company& c = *g.company_or_none(g.shown_building()->company());
+    Company* const owner = g.company_or_none(g.shown_building()->company());
+    if (!owner) return;                                     // it was closed while its page is open; the original crashes
+    Company& c = *owner;
     const List& all = c.restaurants();
     switch (id) {
     case kBranchBefore:

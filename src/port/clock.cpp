@@ -1,3 +1,4 @@
+#include "port/system.h"
 #include "sim/clock.h"
 #include <chrono>
 #include <thread>
@@ -27,7 +28,7 @@ constexpr addr kThread = 0x4dd2d0, kBeginThread = 0x54f167; // the library start
 
 sim::Clock& clock_at(addr a) { return ref<sim::Clock>(a + kFields); }
 sim::Clock& clock_of(const Call& c) { return clock_at(c.r.ecx); }
-void nap() { call(ref<addr>(0x55c08c), {10}); }                       // Sleep()
+void nap() { system_call(0x55c08c, {10}); }                       // Sleep()
 
 struct Ports final : sim::ClockPorts {
     uint32_t game_ms() override { return uint32_t(game::game_time_ns() / 1'000'000); }

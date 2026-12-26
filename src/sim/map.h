@@ -294,6 +294,8 @@ struct Map : Object {
     void claim(Cell&, int32_t& number);
     bool car_can_start(const Node&);                        // from the end of a road
     void claim_start(const Node&, Figure&);                 // for a car that is put there
+    void end_way(Figure&);                                  // it stands still and waits for nothing
+    bool is_lost(Figure&);                                  // in a city: it goes on without a way, or is not where its way is
     void give_up_claims(Figure&);
     bool claimed_by_other(Cell&, const Figure&, int32_t& number, bool* taken_over = nullptr); // a car that waited long takes it over
 

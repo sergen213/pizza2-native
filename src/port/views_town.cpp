@@ -4,6 +4,7 @@
 #include "port/company.h"
 #include "port/guest_io.h"
 #include "port/port.h"
+#include "port/system.h"
 #include "port/views.h"
 #include "sim/ad_campaign.h"
 #include "sim/building.h"
@@ -87,10 +88,10 @@ struct Ports final : TownViewPorts {
         std::vector<std::string> names;
         const Text path(pattern);
         const StackMemory found(kFound);
-        const uint32_t search = call(ref<addr>(kFindFirst), {path.at(), found.at()});
+        const uint32_t search = system_call(kFindFirst, {path.at(), found.at()});
         if (search == kNone) return names;
-        do names.emplace_back(ptr<char>(found.at(kName))); while (call(ref<addr>(kFindNext), {search, found.at()}));
-        call(ref<addr>(kFindClose), {search});
+        do names.emplace_back(ptr<char>(found.at(kName))); while (system_call(kFindNext, {search, found.at()}));
+        system_call(kFindClose, {search});
         return names;
     }
     bool read_head(const char* path, SaveHead& head) override {
@@ -113,9 +114,9 @@ struct Ports final : TownViewPorts {
         constexpr uint32_t kUserLanguage = 0x800, kShortDate = 1, kNoSeconds = 2, kText = sizeof when;
         const StackMemory memory(kText + sizeof date);
         ref<SaveHead::Time>(memory.at()) = when;
-        const auto format = [&](addr import, uint32_t style, char (&to)[64]) {
+        const auto format = [&](SystemFunction import, uint32_t style, char (&to)[64]) {
             ref<char>(memory.at(kText)) = 0;
-            call(ref<addr>(import), {kUserLanguage, style, memory.at(), 0, memory.at(kText), sizeof to});
+            system_call(import, {kUserLanguage, style, memory.at(), 0, memory.at(kText), sizeof to});
             std::memcpy(to, ptr<char>(memory.at(kText)), sizeof to);
         };
         format(kDate, kShortDate, date);
@@ -125,9 +126,9 @@ struct Ports final : TownViewPorts {
     void show_hourglass(bool on) override {
         constexpr uint32_t kHourglass = 0x7f02, kArrow = 0x7f00, kClassCursor = uint32_t(-12), kCursorChanged = 0x400;
         const addr window = ref<addr>(0x57c5d0);
-        const uint32_t cursor = call(ref<addr>(0x55c278), {0, on ? kHourglass : kArrow});
-        call(ref<addr>(0x55c254), {window, kClassCursor, cursor});
-        call(ref<addr>(0x55c264), {window, kCursorChanged, 0, cursor});
+        const uint32_t cursor = system_call(0x55c278, {0, on ? kHourglass : kArrow});
+        system_call(0x55c254, {window, kClassCursor, cursor});
+        system_call(0x55c264, {window, kCursorChanged, 0, cursor});
     }
     Loading& open_save(const char* path) override {
         save_.open(path);
