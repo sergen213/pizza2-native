@@ -60,11 +60,13 @@ public:
             if (native) native_.use();
             if (prepare) prepare();
             for (size_t i = 0; i < steps.size(); ++i) run(steps[i], guest::ptr<uint32_t>(results + uint32_t(8 * i)));
+            guest::ref<uint32_t>(results + uint32_t(8 * steps.size())) = ArchiveLocks::are_free();
             if (native) std::memcpy(seen, guest::ptr(results), bytes);
             if (native && __gcov_dump) __gcov_dump();       // a build that measures coverage: the copy is killed afterwards
             return 0u;
         };
         native_.ignore_scratch(options);
+        ArchiveLocks::ignore(options);
         const GameStandsStill lock;
         const Comparison c = live::compare([&] { return play(false); }, [&] { return play(!against_itself); }, options);
         EXPECT_TRUE(c) << describe(steps[0]) << ": " << c;

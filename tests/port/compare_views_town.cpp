@@ -627,8 +627,9 @@ TEST_P(SavedGames, Lists) {
 }
 TEST_P(SavedGames, AreThere) {
     begin();
-    // The original asks the C library, which remembers the error in memory of its own.
-    same("saved games", [] { for (const int32_t count : {0, 1, 5}) use_files(count), record(guest::call(0x4a1450)); }, {.ignore = {{0x585798, 8}, {0x10020000, 0x4000000}}});
+    // The original asks the C library, which remembers the error in memory of its own, and gets that from its small heap: a table and the blocks.
+    constexpr guest::addr kSmallHeap = 0x585bdc;
+    same("saved games", [] { for (const int32_t count : {0, 1, 5}) use_files(count), record(guest::call(0x4a1450)); }, {.ignore = {{0x585798, 8}, {guest::ref<guest::addr>(kSmallHeap), 0x140}, {0x10020000, 0x4000000}}});
 }
 TEST_P(SavedGames, Load) {
     begin();

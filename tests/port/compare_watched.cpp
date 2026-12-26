@@ -44,7 +44,7 @@ protected:
     template <size_t... I> static void put_hooks(const std::array<Function, sizeof...(I)>& all, std::index_sequence<I...>) {
         const auto put = [&]<size_t K>() {
             const Function& f = all[K];
-            originals[K] = guest::hook(f.at, f.name, counter_for<K>(f.arguments, std::make_index_sequence<kMostArguments>{}), uint32_t(f.arguments * 4), 5);
+            originals[K] = guest::hook(f.at, f.name, counter_for<K>(f.arguments, std::make_index_sequence<kMostArguments>{}), uint32_t(f.arguments * 4));
         };
         (put.template operator()<I>(), ...);
     }
