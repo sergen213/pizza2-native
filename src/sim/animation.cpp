@@ -1,6 +1,7 @@
 #include "sim/animation.h"
 #include <algorithm>
 #include <cstring>
+#include <mutex>
 #include "sim/archives.h"
 #include "sim/drawing_ports.h"
 #include "sim/host.h"
@@ -67,8 +68,12 @@ AnimationSet::Bounds AnimationSet::bounds() {
 }
 
 // ---- places --------------------------------------------------------------------------------------------------
+// Whoever changes an entry has this. The original has a lock only in add(), advance() and preview(): what another thread changes while add() copies the
+// table, or before preview() puts back what it has tried, is lost there. Then somebody stands at the corner of the map, or walks off it.
+static std::recursive_mutex g_changes;
 int32_t AnimationSet::add(int32_t index) {
     const Locked lock(map_ports().animation_lock());
+    const std::lock_guard change(g_changes);
     if (index == -1)
         for (index = 0; index < capacity() && animations()[index].sequence != Animation::kFree;) ++index;
     if (index >= capacity()) {
@@ -87,17 +92,20 @@ int32_t AnimationSet::add(int32_t index) {
     return index;
 }
 void AnimationSet::remove(int32_t index) {
+    const std::lock_guard change(g_changes);
     if (index >= 0 && index < capacity()) animations()[index].sequence = Animation::kFree;
 }
 
 // ---- position ------------------------------------------------------------------------------------------------
 bool AnimationSet::set_position(int32_t index, double x, double y) {
+    const std::lock_guard change(g_changes);
     if (!valid(index)) return false;
     animations()[index].x = x;
     animations()[index].y = y;
     return true;
 }
 bool AnimationSet::set_target(int32_t index, double x, double y) {
+    const std::lock_guard change(g_changes);
     if (index < 0 || index >= capacity()) return false;
     animations()[index].target_x = x;
     animations()[index].target_y = y;
@@ -128,6 +136,7 @@ void AnimationSet::add_frame_corner(int32_t index, int32_t& x, int32_t& y) {
     y = whole(y + s.offset_y) + frame_tops()[a.frame];
 }
 void AnimationSet::set_frame(int32_t index, int32_t frame) {
+    const std::lock_guard change(g_changes);
     if (valid(index) && frame >= 0 && frame < frame_count()) animations()[index].frame = int16_t(frame);
 }
 
@@ -136,6 +145,7 @@ uint16_t AnimationSet::interval(const Animation& a) {
     return uint16_t(whole(1000.0 / (sequences()[a.sequence].frames_per_second * a.speed * speed())));
 }
 void AnimationSet::set_speed(int32_t index, double speed) {
+    const std::lock_guard change(g_changes);
     animations()[index].speed = speed;
     animations()[index].interval_ms = interval(animations()[index]);
 }
@@ -145,6 +155,7 @@ int32_t AnimationSet::named_sequence(int32_t index) {
     return sequences()[sequence].name[0] ? sequence : -1;
 }
 void AnimationSet::set_sequence(int32_t index, int32_t sequence) {
+    const std::lock_guard change(g_changes);
     if (sequence < 0 || sequence >= sequence_count() || !sequences()[sequence].name[0]) return;
     const bool ran = animations()[index].running;
     if (ran) stop(index);
@@ -152,20 +163,24 @@ void AnimationSet::set_sequence(int32_t index, int32_t sequence) {
     if (ran) start(index, -1);
 }
 void AnimationSet::stop(int32_t index) {
+    const std::lock_guard change(g_changes);
     if (valid(index)) animations()[index].running = animations()[index].timed = 0;
 }
 void AnimationSet::restart_clock(int32_t index) {
+    const std::lock_guard change(g_changes);
     if (index < 0 || index >= capacity()) return;
     animations()[index].timed = 0;
     animations()[index].steps_left = 0;
 }
 bool AnimationSet::start(int32_t index, int32_t sequence) {
+    const std::lock_guard change(g_changes);
     const Animation& a = animations()[index];
     if (a.running == 1 && a.sequence == sequence) return true;
     if (sequence != -1) set_sequence(index, sequence);
     return start_segment(index, 0, false);
 }
 bool AnimationSet::start_segment(int32_t index, int32_t segment, bool only_this_one) {
+    const std::lock_guard change(g_changes);
     if (!valid(index) || segment < 0 || segment >= Sequence::kSegments) return false;
     Animation& a = animations()[index];
     if (sequences()[a.sequence].segments[segment].first == -1) return false;
@@ -252,6 +267,7 @@ bool AnimationSet::advance(int32_t index, uint32_t now, double& x, double& y, bo
 bool AnimationSet::advance(int32_t index, uint32_t now, Position* reached, bool* arrived) {
     if (!valid(index)) return false;
     const Locked lock(map_ports().animation_lock());
+    const std::lock_guard change(g_changes);
     Animation& a = animations()[index];
     const bool ran = advance(index, now, a.x, a.y, arrived);
     if (reached) *reached = {a.x, a.y};
@@ -260,6 +276,7 @@ bool AnimationSet::advance(int32_t index, uint32_t now, Position* reached, bool*
 void AnimationSet::preview(int32_t index, uint32_t now, Position& reached, bool& arrived) {
     if (!valid(index)) return;
     const Locked lock(map_ports().animation_lock());
+    const std::lock_guard change(g_changes);
     Animation& a = animations()[index];
     const Animation before = a;
     advance(index, now, a.x, a.y, &arrived);

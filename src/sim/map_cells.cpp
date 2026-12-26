@@ -41,7 +41,7 @@ Cell* Map::cell(int32_t column, int32_t row) {
     return column >= 0 && column < columns() && row >= 0 && row < rows() ? cell(row * columns() + column) : nullptr;
 }
 int32_t Map::distance_to_cell(int32_t x, int32_t y, int32_t number) {
-    if (number < 0 || number > cell_count()) return kFar; // one too many; the block of cells is followed by other memory
+    if (number < 0 || number >= cell_count()) return kFar; // the original takes one more, which is other memory
     const Point m = middle(*cell(number));
     return map_distance(x, y, m.x, m.y);
 }
@@ -55,7 +55,8 @@ Cell* Map::cell_at(int32_t x, int32_t y, From from, bool even) {
         guess = last_row + (y - cell(last_row)->y - cell_height()) / half_row;
         if (guess > count) return nullptr;
     }
-    const int32_t right = x - cell(guess)->x;
+    const bool exists = guess >= 0 && guess < count;        // above the map and behind its last cell the original reads other memory, mostly zeros
+    const int32_t right = x - (exists ? cell(guess)->x : 0);
     if (right < 0) return nullptr;
     guess -= right / cell_width() * (columns() - 1);
 
@@ -67,7 +68,7 @@ Cell* Map::cell_at(int32_t x, int32_t y, From from, bool even) {
         smallest = distance;
         nearest = guess + step;
     }
-    if (nearest < 0 || nearest > count) return nullptr;
+    if (nearest < 0 || nearest >= count) return nullptr;
     if (even) nearest = nearest / row / 2 * 2 * row + nearest % row / 2 * 2;
     return cell(nearest);
 }

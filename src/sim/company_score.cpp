@@ -160,8 +160,9 @@ void rate_recipes(Company& c, Score::Recipes& s, Score::Points& points) {
         Recipe* const r = c.recipes().at<Recipe>(i);
         add(s.sold, r->sold(game().quarter() - 1, nullptr, kAll));
         for (int32_t group = 0; group < kGroups; ++group) s.best_rating = std::max(s.best_rating, r->rating_of(group));
-        // The place in the list is taken for a group of guests; from the ninth recipe on this is not even a rating.
-        s.rating += r->rating_of(i);
+        // The place in the list is taken for a group of guests; from the ninth recipe on this is not even a rating, and with more recipes than
+        // the object has numbers behind its ratings the original reads other memory.
+        if (reinterpret_cast<std::byte*>(&r->rating(i)) < reinterpret_cast<std::byte*>(r) + Recipe::kBytes) s.rating += r->rating_of(i);
     }
     if (s.total) s.rating /= s.total;
     points[1] = s.sold.total / 5 + s.sold.best;

@@ -121,7 +121,7 @@ void on_branch_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
     }
     if (id < kBranchBefore || id > kVisitItsWarehouse) return;
     Company* const owner = g.company_or_none(g.shown_building()->company());
-    if (!owner) return;                                     // it was closed while its page is open; the original crashes
+    if (!owner) return;                                     // the restaurant was given up while its page is open; the original crashes
     Company& c = *owner;
     const List& all = c.restaurants();
     switch (id) {

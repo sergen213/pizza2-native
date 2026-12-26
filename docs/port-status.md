@@ -71,17 +71,27 @@ code says so.
 | Crash: the page of an employee is filled again after a click on the small map let go of him | read, 0x4931A7 | `fill_branch_staff` | `AnHourPassesOnThePageOfAnEmployeeWhoIsNotChosenAnyMore` |
 | Crash: click on an entrant of an older baking contest, or on one who has just left | read, 0x49CF61 | `view_recipe_ingredients.cpp` | `EntrantsOfAnOlderContest` |
 | Crash: click on a tab of a restaurant while one of somebody else is being opened | read, 0x4D0DFD | `on_restaurant_tabs_event`, `on_rival_tabs_event` | `AClickOnTheTabsOfTheRestaurantBefore` |
-| Crash: click on the page of a restaurant that was closed while its page is open | not compared | `on_branch_event` | `ARestaurantThatIsGoneWhileItIsShown` |
+| Crash: click on the page of a restaurant that was closed while its page is open | read, 0x4BC21F | `on_branch_event` | `ARestaurantThatIsGoneWhileItIsShown` |
 | Crash: a game ends while the user is in a restaurant, and its noise is adapted | not compared | `Sound::change_ambience` | the same |
 | Crash: the contest page remembers a company from the mission before | not compared | `fill_contest_task` | `EntrantsOfAnOlderContest` |
-| Crash: click on an empty line of the recipe statistics | not compared | `on_recipe_statistics_event` | none |
-| Crash: a town has lost its only building of a kind, for example the jail, and somebody comes who lives there | read, 0x50489F | `Person::create`, `Person::move_home`, `arrive_at_home`: a residence instead | `ATownWithoutAJail` |
+| Crash: a town has lost its only building of a kind, for example the jail, and somebody comes who lives there | read, 0x50489F | `Person::create`, `Person::move_home`, `arrive_at_home`: a residence instead | `ATownWithoutAJail`, `SomebodyLooksForWorkInATownWithoutAdministration` |
 | Crash: a restaurant is given up between the click on it and the change of the view | not compared | `change_to_next_view`: the town is shown | `ARestaurantIsGoneBeforeItIsEntered` |
 | Crash: click on the staff statistics of a restaurant that was given up while the page is open | not compared | `on_staff_statistics_event` | `StaffStatisticsOfARestaurantThatIsGone` |
 | Crash: an abducted employee leaves the restaurant after his kidnapper was shot, dismissed, or lost his headquarters | read in the code of the port, not run in the original | `Person::leave_restaurant`: he is free and looks for work; `report()` when the gang is gone on arrival | `WhoIsAbductedIsFreeWhenNobodyWaitsForHim` |
 | Crash: a poster campaign for a restaurant that was given up while the page was open | not compared | `start_poster`; `Company::advertise` ends those in saved games | `ACampaignForARestaurantThatIsGoneEnds`; the page itself has no test |
 | Crash: the contest page shows a company that does not take part | read, 0x57CAB4 is kept from the last contest | `fill_contest_task` | `EntrantsOfAnOlderContest` |
 | Never given back: served pizzas, litter that was swept up, empty boxes; about 12 kB on every day of the game | seen, by counting blocks | `Host::release_forgotten`; it does nothing where the original runs beside, so that the comparisons see the same memory | `UsedUp.PizzasAndLitter`, `UsedUp.Boxes` |
+| Crash: click on an empty line of the recipe statistics | read, 0x4B4E6F | `on_recipe_statistics_event` | `AClickOnARecipeThatIsNotShown` |
+| Crash: the balance of a restaurant that is gone | read, 0x4AA7D2 | `show_branches` in `view_statistics.cpp` | `TheBalanceOfARestaurantThatIsGone` |
+| Crash: a computer player stops the advertising of a restaurant while the user has not looked at any, and a flyer boy is in the town | read, 0x4D55D1 | `Company::stop_advertising` | `ARivalStopsAdvertisingWhileNoRestaurantIsShown` |
+| Crash: a campaign for a restaurant that is given up is rated | read, 0x50F9D5 | `AdCampaign::rating_for` | `AdvertisingForARestaurantThatIsGivenUp` |
+| Crash: an errand boy looks for a guest, and no way leads to one of the houses | read, 0x4ED514 | `nearest_caller` in `duties.cpp` | `NoWayLeadsToTheHousesWithATelephone` |
+| Other memory is read: the score of a company with more than 27 recipes | read, 0x4DFC07 | `rate_recipes` in `company_score.cpp` | `TheScoreOfManyRecipesReadsNoOtherMemory` |
+| Other memory is read: the cell under a point above or below the map | read, 0x4ED66A | `Map::cell_at` | `FindingACellReadsNoOtherMemory` |
+| Freed memory is read: the page of houses to rent remembers one of an earlier game | not compared | `fill_rent_building` | `AHouseToRentInAnEarlierGame` |
+| Freed memory is read: the ways of a room are built again while somebody looks for a way | not compared | `Map::build_footpaths` | `TheWaysOfAChangedRoomStayReadable` |
+| Freed memory is read: a computer player changes the small map while the main loop goes through its elements | not compared | `delete_element` | `ARemovedElementStaysReadable` |
+| A change of an animation is lost when two threads change the table at the same time | read | `animation.cpp` | `NoChangeOfAFigureIsLost` |
 
 What was looked at because it waits for something, or follows something, that can disappear:
 

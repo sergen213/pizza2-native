@@ -14,6 +14,14 @@ constexpr int32_t kUsual = 40;                      // rating of advertising tha
 constexpr int8_t kSlogans[][kGuestGroups] = {{6, 1, -2, -4, 2, -2, -6, -2}, {5, 0, 3, 5, -5, -6, 6, -4}, {4, 2, 0, 1, -2, -5, 0, 2}, {-6, -2, 6, -6, 6, 2, 2, -3},
                                             {2, 4, -6, -3, 5, 1, -5, 0},   {3, 5, -4, -2, 0, -3, -4, 5}, {0, -4, 5, 2, -3, 4, 4, -6}, {-3, -5, -5, 4, -6, 6, 5, 3},
                                             {1, 3, 2, 0, 4, 0, -2, -5},    {-2, -3, 1, 3, 1, 3, 3, 1},  {-5, -6, 4, -5, 3, 5, 1, 6}, {-4, 6, -3, 6, -4, -4, -3, 4}};
+// Celebrities have no column: they get the first number of the next slogan, and with the last slogan the one that follows the table in the original.
+// It is so large that the calculation overflows; this is kept, too.
+int32_t liking(int32_t slogan, int32_t group) {
+    constexpr int32_t kBehindTheTable = 5'648'580;
+    if (group < kGuestGroups) return kSlogans[slogan - 1][group];
+    return size_t(slogan) < std::size(kSlogans) ? kSlogans[slogan][0] : kBehindTheTable;
+}
+int32_t product(int32_t a, int32_t b) { return int32_t(uint32_t(a) * uint32_t(b)); }
 int32_t aspect(Restaurant& r, int32_t group, int32_t praise) {
     switch (praise) {
     case AdCampaign::Prices: return r.price_rating(group);
@@ -77,7 +85,7 @@ int32_t AdCampaign::rating(int32_t company) {
 int32_t AdCampaign::rating_for(int32_t company, int32_t group) {
     Company& own = *game().company(company);
     if (!own.restaurants().count) return 0;
-    int32_t value = slogan() ? (kSlogans[slogan() - 1][group] + 8) * 5 : kUsual;
+    int32_t value = slogan() ? (liking(slogan(), group) + 8) * 5 : kUsual;
     Company* const other = against() > 0 ? game().company(against()).get() : nullptr;
     for (const int32_t praise : {Prices, Menu, Room, Staff}) {
         if (!(praises() & praise)) continue;
@@ -87,13 +95,16 @@ int32_t AdCampaign::rating_for(int32_t company, int32_t group) {
             low = theirs - 5;
             high = theirs + 5;
         }
-        const int32_t ours = kind() == Kind::Restaurant || kind() == Kind::Poster ? aspect(*own.restaurants().at<Restaurant>(restaurant()), group, praise) : mean_aspect(own, group, praise);
+        const bool for_one = kind() == Kind::Restaurant || kind() == Kind::Poster;
+        Restaurant* const advertised = for_one ? own.restaurants().at<Restaurant>(restaurant()) : nullptr;
+        if (for_one && !advertised) continue;               // it is given up; the original crashes
+        const int32_t ours = for_one ? aspect(*advertised, group, praise) : mean_aspect(own, group, praise);
         if (ours < low) value -= (low - ours) >> 2;
         if (ours > high) value += (ours - high) >> 1;
     }
-    const int32_t shown = strength(kNone) * (value - kUsual) / 100 + kUsual;
+    const int32_t shown = product(strength(kNone), value - kUsual) / 100 + kUsual;
     const int32_t percent = 100 - 3 * game().player_of(own).talent(Talent::Salesperson);   // a good salesperson makes it worse, as in the original
-    return std::clamp(percent * shown / 100, 0, 100);
+    return std::clamp(product(percent, shown) / 100, 0, 100);
 }
 int32_t AdCampaign::expected_effect(int32_t company) {
     const int32_t r = rating(company);

@@ -117,7 +117,7 @@ void Window::insert(Element* e, int32_t id) {
                 auto* const more = static_cast<Entry*>(host().allocate(uint32_t(room + kMoreRoom) * sizeof(Entry)));
                 std::copy_n(old, room, more);
                 std::memset(static_cast<void*>(more + room), 0, kMoreRoom * sizeof(Entry));
-                if (old) host().release(old);
+                if (old) host().release_later(old);     // the mouse looks for elements without the lock
                 return more;
             };
             by_id = grown(by_id.get());

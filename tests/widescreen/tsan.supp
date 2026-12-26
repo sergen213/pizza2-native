@@ -27,5 +27,34 @@ race_top:pc2::sim::Map::find_view_limits
 race_top:pc2::sim::Map::collect_changes
 race_top:pc2::sim::Map::mark_furniture
 race_top:pc2::sim::gui::Window::redraw
+race_top:pc2::sim::draw_map_picture
+race_top:draw_map
+race_top:follow_mouse
+race_top:follow_chosen_person
+race_top:create_map_view
+race_top:pc2::sim::draw_ranges
+race_top:pc2::sim::draw_small_map
+race_top:pc2::sim::drag_map
+race_top:pc2::sim::Influence::
+# marks of ratings that have to be worked out again, and numbers that several threads work out alike: the next hour corrects them
+race_top:pc2::sim::Restaurant::menu_rating
+race_top:pc2::sim::Restaurant::room_rating
+race_top:pc2::sim::Restaurant::rate_menu
+race_top:pc2::sim::Restaurant::rate_comfort
+race_top:pc2::sim::Company::recipes_on_menu
+race_top:pc2::sim::Recipe::compute_price_effect
+# lists that change while somebody goes through them without a lock: he misses one entry or sees one twice, and their old tables stay readable
+race_top:pc2::sim::List::
+race_top:pc2::sim::gui::NumberList::
+# loudness and place of the sounds
+race_top:pc2::sim::Sound::
+# the time that is left until the next picture
+race_top:pc2::sim::Timers::
+# the money that a computer player notes down
+race_top:pc2::sim::Rivals::notice_state
+# news to a page that is just opened or closed: MenuSystem::deliver() drops what comes too late
+race_top:open_page
+race_top:close
+race_top:pc2::sim::move_people
 # at the start of a game nobody else takes these two locks
 deadlock:pc2::sim::begin_new_game

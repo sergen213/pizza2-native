@@ -280,7 +280,7 @@ void fill_rent_building(gui::Window& w, bool opens) {
     if (count > 0) {
         state.building = g.shown_building() ? g.shown_building() : Ptr<Building>(house(0));
         if (!state.building->for_rent()) state.building = house(0);
-    }
+    } else if (state.city->buildings().position_of(address_of(state.building.get())) < 0) state.building = nullptr;   // of an earlier game; the original reads its memory
     g.shown_building() = state.building;
     show_neighbours(w, kNeighbours);
     show_house(g, w);

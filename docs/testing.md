@@ -68,6 +68,9 @@ random clicks at eight times the speed, also in the wide view. By hand it plays 
 tests/widescreen/sanitize.py --driver build/linux-asan/tests/widescreen/widescreen_driver --out DIR --only days,wide --minutes 10 --seeds 3 [--first-seed N]
 ```
 
+`--only long` plays whole games at full speed with `tests/game/long_play`, from every saved game and from new ones, and saves and loads in between
+(`--days N`, default 2; needs that program from the same build). It finds what only happens after days: computer players that give something up, long lists.
+
 It goes on after a report, and in the end names every kind of report once, with its number and a log. Without `PC2_GAME_DIR` and `PC2_SAVE_DIR` it is skipped.
 
 - The game's objects are not in `malloc`'s heap but in the one of `src/runtime/memory.cpp`. Under AddressSanitizer that heap is checked, too (`heap_check.h`):
