@@ -23,6 +23,7 @@ pizza2-native is licensed under GPL-3.0 (see `LICENSE`). The source code contain
 | [FFmpeg](https://ffmpeg.org/) (libavformat, libavcodec, libavutil), for the films | LGPL-2.1-or-later. The AppImage carries a build with only the Bink reader and decoders; how it was configured is in `usr/share/licenses/ffmpeg/configuration.txt` |
 | [GLib](https://gitlab.gnome.org/GNOME/glib) (needed by Qt) | LGPL-2.1-or-later |
 | [OpenSSL](https://www.openssl.org/) | Apache-2.0 |
+| [curl](https://curl.se/) (libcurl), for the connection to a language model | curl (like MIT) |
 | [zlib](https://zlib.net/) | zlib |
 | [libpng](http://www.libpng.org/) | libpng-2.0 |
 

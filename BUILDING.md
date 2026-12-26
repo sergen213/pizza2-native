@@ -6,8 +6,8 @@ scripts/build.sh                 # builds and tests build/linux-release
 build/linux-release/src/launcher/pizza2-launcher
 ```
 
-No game files are needed to build. The films need FFmpeg's libraries (libavformat, libavcodec, libavutil); `install-deps.sh`
-installs them. Presets, options, distribution notes and what was tested: [docs/building.md](docs/building.md).
+No game files are needed to build. The films need FFmpeg's libraries (libavformat, libavcodec, libavutil), the language model
+needs libcurl; `install-deps.sh` installs them. Presets, options, distribution notes and what was tested: [docs/building.md](docs/building.md).
 
 Tests that compare the native code with the original program need your own copy. **Without these two variables they skip
 themselves, and `ctest` still reports "100% tests passed"**, so look at the list of tests that did not run:

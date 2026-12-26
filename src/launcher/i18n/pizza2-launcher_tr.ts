@@ -398,6 +398,233 @@ The earlier folder is no longer there: %2</source>
     </message>
 </context>
 <context>
+    <name>OpponentsPage</name>
+    <message>
+        <source>Opponents</source>
+        <translation>Rakipler</translation>
+    </message>
+    <message>
+        <source>A language model on a computer of your own can play computer players against you. It never helps you.</source>
+        <translation>Kendi bilgisayarlarından birindeki bir dil modeli, bilgisayar oyuncularını sana karşı oynayabilir. Sana asla yardım etmez.</translation>
+    </message>
+    <message>
+        <source>Language model</source>
+        <translation>Dil modeli</translation>
+    </message>
+    <message>
+        <source>Play against a language model</source>
+        <translation>Bir dil modeline karşı oyna</translation>
+    </message>
+    <message>
+        <source>When it does not answer, the game plays the computer players as usual.</source>
+        <translation>Yanıt vermezse bilgisayar oyuncularını her zamanki gibi oyun oynar.</translation>
+    </message>
+    <message>
+        <source>Address of the server</source>
+        <translation>Sunucunun adresi</translation>
+    </message>
+    <message>
+        <source>Ollama, llama.cpp, LM Studio, vLLM or another server with an OpenAI-style interface.</source>
+        <translation>Ollama, llama.cpp, LM Studio, vLLM veya OpenAI tarzı arayüzü olan başka bir sunucu.</translation>
+    </message>
+    <message>
+        <source>The first one of the server</source>
+        <translation>Sunucudaki ilk model</translation>
+    </message>
+    <message>
+        <source>Models of the server</source>
+        <translation>Sunucudaki modeller</translation>
+    </message>
+    <message>
+        <source>Model</source>
+        <translation>Model</translation>
+    </message>
+    <message>
+        <source>The test shows which ones there are.</source>
+        <translation>Hangilerinin bulunduğunu sınama gösterir.</translation>
+    </message>
+    <message>
+        <source>Thinking</source>
+        <translation>Düşünme</translation>
+    </message>
+    <message>
+        <source>Less is faster, more is smarter. Some models cannot choose.</source>
+        <translation>Azı daha hızlı, çoğu daha akıllıdır. Bazı modeller seçim sunmaz.</translation>
+    </message>
+    <message>
+        <source>As the server likes</source>
+        <translation>Sunucunun istediği gibi</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <comment>thinking</comment>
+        <translation>Yok</translation>
+    </message>
+    <message>
+        <source>Low</source>
+        <comment>thinking</comment>
+        <translation>Az</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <comment>thinking</comment>
+        <translation>Orta</translation>
+    </message>
+    <message>
+        <source>High</source>
+        <comment>thinking</comment>
+        <translation>Çok</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>Anahtar</translation>
+    </message>
+    <message>
+        <source>Only for servers that want one. It is stored in the settings file, which nobody but you can read then.</source>
+        <translation>Yalnızca isteyen sunucular için. Ayar dosyasında saklanır; bu dosyayı o zaman senden başka kimse okuyamaz.</translation>
+    </message>
+    <message>
+        <source>Test the connection</source>
+        <translation>Bağlantıyı sına</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Durdur</translation>
+    </message>
+    <message>
+        <source>Players and limits</source>
+        <translation>Oyuncular ve sınırlar</translation>
+    </message>
+    <message>
+        <source>All computer players</source>
+        <translation>Tüm bilgisayar oyuncuları</translation>
+    </message>
+    <message>
+        <source>Only computer player %1</source>
+        <translation>Yalnızca %1. bilgisayar oyuncusu</translation>
+    </message>
+    <message>
+        <source>The model plays</source>
+        <translation>Modelin oynadıkları</translation>
+    </message>
+    <message>
+        <source>Computer players %1</source>
+        <translation>Bilgisayar oyuncuları: %1</translation>
+    </message>
+    <message>
+        <source>%1 seconds</source>
+        <translation>%1 saniye</translation>
+    </message>
+    <message>
+        <source>Longest wait for an answer</source>
+        <translation>Yanıt için en uzun bekleme</translation>
+    </message>
+    <message>
+        <source>The game goes on meanwhile. Slow computers and models that think need more.</source>
+        <translation>Oyun bu sırada sürer. Yavaş bilgisayarlar ve düşünen modeller daha çok zaman ister.</translation>
+    </message>
+    <message>
+        <source>Pause between requests</source>
+        <translation>İstekler arasındaki ara</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Yok</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>Sınırsız</translation>
+    </message>
+    <message>
+        <source>Requests for a day of the game</source>
+        <translation>Oyundaki bir gün için istek sayısı</translation>
+    </message>
+    <message>
+        <source>For each computer player. A day takes 15 minutes at normal speed.</source>
+        <translation>Her bilgisayar oyuncusu için. Normal hızda bir gün 15 dakika sürer.</translation>
+    </message>
+    <message>
+        <source>Requests altogether</source>
+        <translation>Toplam istek sayısı</translation>
+    </message>
+    <message>
+        <source>Until you leave the game.</source>
+        <translation>Oyundan çıkana kadar.</translation>
+    </message>
+    <message>
+        <source>What is sent</source>
+        <translation>Neler gönderilir</translation>
+    </message>
+    <message>
+        <source>The server gets the situation in the game: companies, restaurants, money, and the names of the players, also yours. It gets no files and nothing else about you or this computer. Nothing is sent while this is switched off.</source>
+        <translation>Sunucuya oyundaki durum gider: şirketler, restoranlar, para ve seninki dahil oyuncu adları. Dosya gitmez; senin veya bu bilgisayarın hakkında başka hiçbir şey de gitmez. Bu özellik kapalıyken hiçbir şey gönderilmez.</translation>
+    </message>
+    <message>
+        <source>Write down requests and answers</source>
+        <translation>İstekleri ve yanıtları kaydet</translation>
+    </message>
+    <message>
+        <source>In llm.log in the log folder, to see what the model does.</source>
+        <translation>Modelin ne yaptığını görmek için günlük klasöründeki llm.log dosyasına.</translation>
+    </message>
+    <message>
+        <source>Asking the server…</source>
+        <translation>Sunucuya soruluyor…</translation>
+    </message>
+    <message>
+        <source>The first answer can take long, because the server has to load the model.</source>
+        <translation>Sunucunun modeli yüklemesi gerektiği için ilk yanıt uzun sürebilir.</translation>
+    </message>
+    <message>
+        <source>Models: %1</source>
+        <translation>Modeller: %1</translation>
+    </message>
+    <message>
+        <source>%1 chose: %2</source>
+        <translation>%1 şunu seçti: %2</translation>
+    </message>
+    <message>
+        <source>It cannot call tools and is asked for JSON instead. Other models may play better.</source>
+        <translation>Araç çağıramıyor, bunun yerine ondan JSON isteniyor. Başka modeller daha iyi oynayabilir.</translation>
+    </message>
+    <message>
+        <source>The model can play. It answered after %1 seconds.</source>
+        <translation>Model oynayabiliyor. %1 saniyede yanıt verdi.</translation>
+    </message>
+    <message>
+        <source>This address cannot be used</source>
+        <translation>Bu adres kullanılamıyor</translation>
+    </message>
+    <message>
+        <source>Nobody answers at this address</source>
+        <translation>Bu adreste kimse yanıt vermiyor</translation>
+    </message>
+    <message>
+        <source>The answer took too long</source>
+        <translation>Yanıt çok uzun sürdü</translation>
+    </message>
+    <message>
+        <source>The server refused the request</source>
+        <translation>Sunucu isteği reddetti</translation>
+    </message>
+    <message>
+        <source>The server has no model</source>
+        <translation>Sunucuda model yok</translation>
+    </message>
+    <message>
+        <source>The answer cannot be used</source>
+        <translation>Yanıt kullanılamıyor</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Durduruldu</translation>
+    </message>
+    <message>
+        <source>There is no result.</source>
+        <translation>Sonuç yok.</translation>
+    </message>
+</context>
+<context>
     <name>PlayPage</name>
     <message>
         <source>How it looks</source>
@@ -1334,6 +1561,10 @@ Bulunduğu sürücüyü bağlayıp yeniden başlat veya oyunu aşağıdan içe a
     <message>
         <source>Gameplay</source>
         <translation>Oynanış</translation>
+    </message>
+    <message>
+        <source>Opponents</source>
+        <translation>Rakipler</translation>
     </message>
     <message>
         <source>Saves</source>

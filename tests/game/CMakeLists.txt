@@ -12,7 +12,7 @@ gtest_discover_tests(test_live_game PROPERTIES TIMEOUT 300 LABELS "live")
 
 # Plays long games; long_play.py runs many of them.
 add_executable(long_play long_play.cpp)
-target_link_libraries(long_play PRIVATE pc2_original)
+target_link_libraries(long_play PRIVATE pc2_original pc2_llm)
 add_test(NAME LongPlay.FreeGame COMMAND long_play - --days 1 --every 8 --headquarters 6 --rivals 3 --seed 3)
 add_test(NAME LongPlay.TwoMissions COMMAND long_play - --mission 0 --missions 2 --days 1 --user owner --every 12 --end win)
 add_test(NAME LongPlay.LostMission COMMAND long_play - --mission 1 --days 1 --user none --end lose)
@@ -25,3 +25,13 @@ gtest_discover_tests(test_without_program PROPERTIES TIMEOUT 600 LABELS "live")
 add_executable(test_pages_of_the_gone test_pages_of_the_gone.cpp)
 target_link_libraries(test_pages_of_the_gone PRIVATE pc2_app GTest::gtest)
 gtest_discover_tests(test_pages_of_the_gone PROPERTIES TIMEOUT 1200 LABELS "live")
+# Somebody who plays instead of a computer player.
+add_executable(test_rival_mind test_rival_mind.cpp)
+target_link_libraries(test_rival_mind PRIVATE pc2_app GTest::gtest)
+gtest_discover_tests(test_rival_mind PROPERTIES TIMEOUT 900 LABELS "live")
+
+# Whole games with the client for language models and a server without a model.
+find_package(nlohmann_json REQUIRED)
+add_executable(test_llm_game test_llm_game.cpp)
+target_link_libraries(test_llm_game PRIVATE pc2_app nlohmann_json::nlohmann_json GTest::gtest)
+gtest_discover_tests(test_llm_game PROPERTIES TIMEOUT 900 LABELS "live")

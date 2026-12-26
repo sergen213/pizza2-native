@@ -68,6 +68,9 @@ template <class S, class V> void visit(S& s, V&& f) {
     f("gameplay.skip_intro", s.skip_intro); f("gameplay.speed_keys", s.speed_keys); f("gameplay.autosave_minutes", s.autosave_minutes, 0, 240);
     f("launcher.skip", s.skip_launcher); f("launcher.language", s.launcher_language); f("launcher.theme", s.launcher_theme);
     f("debug.log_level", s.log_level); f("debug.overlay", s.overlay);
+    f("llm.enabled", s.llm); f("llm.address", s.llm_address); f("llm.model", s.llm_model); f("llm.key", s.llm_key); f("llm.thinking", s.llm_thinking); f("llm.players", s.llm_players);
+    f("llm.timeout", s.llm_timeout, 1, 3600); f("llm.pause", s.llm_pause, 0, 3600); f("llm.parallel", s.llm_parallel, 1, 5);
+    f("llm.requests_a_day", s.llm_requests_a_day, 0, 1000); f("llm.requests", s.llm_requests, 0, 1'000'000); f("llm.log", s.llm_log);
 }
 } // namespace
 
@@ -75,24 +78,24 @@ bool IniFile::load(const fs::path& p) {
     std::ifstream in(p);
     if (!in) return false;
     std::string line, section;
-    while (std::getline(in, line)) {
+    for (int number = 1; std::getline(in, line); ++number) {
         const auto t = trim(line);
         if (t.empty() || t[0] == '#' || t[0] == ';') continue;
         if (t.front() == '[' && t.back() == ']') { section = trim(t.substr(1, t.size() - 2)); continue; }
         const auto eq = t.find('=');
-        if (eq == t.npos || eq == 0) { log::warn(log::Cat::App, "config: dropping damaged line '{}'", t); continue; }
+        if (eq == t.npos || eq == 0) { log::warn(log::Cat::App, "config: dropping damaged line {}", number); continue; } // not its text, which may be a key
         values_[section + "." + std::string(trim(t.substr(0, eq)))] = trim(t.substr(eq + 1));
     }
     return true;
 }
-bool IniFile::save(const fs::path& p) const {
+bool IniFile::save(const fs::path& p, bool only_for_user) const {
     std::string out, section = "\x01";
     for (const auto& [key, value] : values_) {
         const auto dot = key.find('.');
         if (key.substr(0, dot) != section) { section = key.substr(0, dot); out += '[' + section + "]\n"; }
         out += key.substr(dot + 1) + " = " + value + '\n';
     }
-    return write_file_atomic(p, out);
+    return write_file_atomic(p, out, only_for_user ? 0600 : 0644);
 }
 std::string IniFile::get(std::string_view key, std::string_view fallback) const {
     const auto it = values_.find(key);
@@ -110,7 +113,7 @@ bool Settings::save(const fs::path& p) const {
     IniFile ini;
     ini.load(p);
     visit(*this, Writer{ini});
-    return ini.save(p);
+    return ini.save(p, !llm_key.empty());
 }
 void Settings::apply_classic() { aspect = Aspect::Original; filter = Filter::Nearest; art = Art::Original; speed_keys = false; edge_scroll = false; }
 void Settings::apply_enhanced() { aspect = Aspect::Wide; filter = Filter::Smooth; art = Art::Enhanced; edge_scroll = true; }

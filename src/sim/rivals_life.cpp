@@ -9,6 +9,7 @@
 namespace pc2::sim {
 void Rivals::construct() {
     vtable() = host().vtable(Class::Rivals);
+    forget_minds();
     pause_wanted() = 1;                         // until the game has begun
     stop_wanted() = is_paused() = is_thinking() = 0;
     thread() = uint32_t(-1);

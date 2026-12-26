@@ -35,9 +35,21 @@ void Rivals::choose_plan(int32_t player) {
     intend(player, choice.plan, choice.restaurant, -1);
 }
 
+// What keeps a company alive while somebody else decides its strategy.
+void Rivals::choose_daily_plan(int32_t player) {
+    static constexpr Plan kDaily[] = {Plan::Furnish, Plan::CheckRestaurants, Plan::InstructManager, Plan::CheckStores, Plan::CheckGuards, Plan::CheckProtection};
+    static_assert(std::size(kDaily) <= kMostMembers);
+    if (rival(player).intentions()[0].plan != Plan::None || !rival(player).company()->restaurants().count) return;
+    Intention choice{random_restaurant(player), 0, uint16_t(player), 0, Plan::ImproveRestaurant};
+    choose_among(kDaily, choice);
+    intend(player, choice.plan, choice.restaurant, -1);
+}
+
 bool Rivals::choose_from_group(Intention& i) {
     const std::span<const Plan> plans = members(i.plan);
-    if (plans.empty()) return true;
+    return plans.empty() || choose_among(plans, i);
+}
+bool Rivals::choose_among(std::span<const Plan> plans, Intention& i) {
     std::array<Intention, kMostMembers> choices{};
     int32_t sum = 0;
     for (size_t n = 0; n < plans.size(); ++n) {

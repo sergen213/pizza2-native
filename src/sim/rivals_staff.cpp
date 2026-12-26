@@ -9,6 +9,7 @@
 #include "sim/game_queries.h"
 #include "sim/local_list.h"
 #include "sim/person.h"
+#include "sim/rival_mind_state.h"
 #include "sim/rival_news.h"
 #include "sim/rivals.h"
 #include "sim/rounding.h"
@@ -169,7 +170,8 @@ bool Rivals::plan_shifts(Restaurant& r, SlotReport* reports) {
         hours = hours_for(reports);
         if (hours.closed() == kSlots) {         // nobody comes
             Game& g = game();
-            if (!g.is_own(g.company_or_none(r.company()))) { give_up(r, false); return false; }
+            Company* const c = g.company_or_none(r.company());
+            if (!g.is_own(c) && !mind_decides(c->player())) { give_up(r, false); return false; }
             hours.open[3] = hours.open[4] = hours.open[5] = true;
         } else close_for_the_night(hours);
     }
