@@ -367,6 +367,7 @@ void step_through_staff(gui::Window& w, int32_t step) {
     state.staff_position += step;
     if (state.staff_position == -1) state.staff_position = count - 1;
     else if (state.staff_position == count) state.staff_position = 0;
+    question_follows_user();
     show_shown_employee(w);
 }
 } // namespace

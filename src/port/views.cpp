@@ -1,5 +1,6 @@
 // What the windows of the game do: dialogs, pages and their shared parts.
 #include "port/views.h"
+#include <algorithm>
 #include <vector>
 #include "port/bind.h"
 #include "port/guest_io.h"
@@ -45,6 +46,13 @@ struct Ports final : WindowPorts {
     Sound& sound() override { return ref<Sound>(ref<addr>(kSound)); }
     Archives& archives() override { return ref<Archives>(ref<addr>(kArchives)); }
     gui::Window* open(Window w, uint32_t& number) override { return ptr<gui::Window>(build_window(w, number)); }
+    bool kind_of(const gui::Window& w, Window& kind) override {
+        const auto all = window_functions();
+        const auto f = std::ranges::find(all, w.handler, &WindowFunction::handler);
+        if (f == all.end()) return false;
+        kind = f->window;
+        return true;
+    }
     void remove(Object* o) override { thiscall(ref<addr>(o->vtable()), at(o), {1}); }
 
     int32_t furniture_button() override { return ref<int32_t>(0x568404); }

@@ -16,6 +16,7 @@ public:
     virtual Sound& sound() = 0;
     virtual Archives& archives() = 0;
     virtual gui::Window* open(Window, uint32_t& number) = 0;                // not shown yet
+    virtual bool kind_of(const gui::Window&, Window& kind) = 0;             // false: not one of ours
     virtual void remove(Object*) = 0;                                       // ends it as its class wants it, and frees the memory
 
     virtual int32_t furniture_button() = 0;                                 // that is pressed on the page of furniture, or -1

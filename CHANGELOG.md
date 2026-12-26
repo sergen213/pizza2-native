@@ -19,4 +19,6 @@
 - Fixed further crashes of the original in long games: advertising for a restaurant that is given up, the balance of a restaurant that is
   gone, errand boys when no way leads to a guest, and towns in which a kind of building is missing
 - Fixed the crashes of the original when you click on a page while its restaurant, warehouse, headquarters or employee is just disappearing
+- Fixed a fault of the original: "yes" to a question could dismiss another employee, give up another restaurant, or build on the plot of a competitor when
+  what the question was about had gone in the meantime. Now nothing happens then
 - Chance is different after every start again, as in the original

@@ -14,6 +14,7 @@
 #include "sim/host.h"
 #include "sim/menu_windows.h"
 #include "sim/messages.h"
+#include "sim/page_subjects.h"
 #include "sim/player.h"
 #include "sim/rivals.h"
 #include "sim/sound.h"
@@ -191,7 +192,10 @@ void on_question_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
             set_dialog_position(g, said);
             return;
         }
-    } else if (id == kYes || (reply != kNoAnswer && reply != kLetterClosed)) dialog_owner(g)->notify(reply, gui::Note::Answer, 1);
+    } else if (id == kYes || (reply != kNoAnswer && reply != kLetterClosed)) {
+        if (id == kYes) question_was_answered();
+        dialog_owner(g)->notify(reply, gui::Note::Answer, 1);
+    }
     close_dialog(g);
     if (g.question_state() == 0) set_dialog_position(g, said);
 }
