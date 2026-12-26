@@ -162,7 +162,7 @@ TEST_F(LlmGame, EverythingCanHappenDuringARequest) {
     const auto thinks = [&] {
         const int before = unanswered;
         silent = true; mind->waits = false;
-        game::set_speed(8);                         // the last answer may have been to wait an hour
+        game::set_speed(8);
         ASSERT_TRUE(Game::wait([&] { return unanswered > before && mind->mind.status().thinking; }, 60'000));
         game::set_speed(1);
     };
@@ -180,7 +180,9 @@ TEST_F(LlmGame, EverythingCanHappenDuringARequest) {
     EXPECT_FALSE(mind->mind.memory(1).empty());
     size_t n = server.count();
     silent = false; mind->waits = true;
+    game::set_speed(8);                             // the last answer may have been to wait some hours
     ASSERT_TRUE(Game::wait([&] { return server.count() > n; }, 60'000));
+    game::set_speed(1);
     EXPECT_TRUE(question(server.requests().at(n)).contains("Your note: I had"));
     EXPECT_TRUE(question(server.requests().at(n)).contains("Your last moves:"));
 
