@@ -10,7 +10,7 @@ namespace pc2::llm {
 struct Check {
     Trouble trouble = Trouble::None;
     std::string error;
-    std::vector<std::string> models;
+    std::vector<std::string> models, ways_to_think; // the second: of the model that was asked, when the server says it
     std::string model;                          // the one that was asked
     std::string moves;                          // what it decided
     double seconds = 0;                         // that it took

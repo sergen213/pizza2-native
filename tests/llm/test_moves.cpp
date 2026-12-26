@@ -18,7 +18,7 @@ Move only(const Decision& d) {
     EXPECT_EQ(d.moves.size(), 1u) << d.error;
     return d.moves.empty() ? Move{} : d.moves[0].move;
 }
-size_t tokens(const Json& request) { return request.dump().size() * 2 / 7; } // 3.5 bytes for each, more than models need for English text
+size_t tokens(const Json& request) { return request.dump().size() * 4 / 13; } // 3.25 bytes for each, as measured with Qwen; other models need fewer tokens
 } // namespace
 
 TEST(Moves, EveryKindIsUnderstood) {
@@ -44,6 +44,8 @@ TEST(Moves, EveryKindIsUnderstood) {
     EXPECT_EQ(std::tuple(m.kind, m.restaurant, m.money), std::tuple(Kind::Advertise, -1, 7000));
     m = only(decide("advertise", R"({"restaurant":14,"money":0})"));
     EXPECT_EQ(std::tuple(m.restaurant, m.money), std::tuple(14, 0));
+    m = only(decide("put_up_posters", R"({"restaurant":11,"posters":3})"));
+    EXPECT_EQ(std::tuple(m.kind, m.restaurant, m.posters), std::tuple(Kind::PutUpPosters, 11, 3));
     EXPECT_EQ(only(decide("build_headquarters", "{}")).kind, Kind::BuildHeadquarters);
     EXPECT_EQ(only(decide("hire_gangster", "{}")).kind, Kind::HireGangster);
     EXPECT_EQ(only(decide("train_gangsters", "{}")).kind, Kind::TrainGangsters);
@@ -172,7 +174,7 @@ TEST(Prompt, FitsIntoASmallContext) {
     if (std::getenv("PC2_SHOW_PROMPT")) std::cout << middle["messages"][0]["content"].get<std::string>() << "\n========\n" << middle["messages"][1]["content"].get<std::string>() << "\n========\n" << middle["tools"].dump() << "\n";
     RecordProperty("tokens_middle", int(tokens(middle)));
     std::cout << "middle-sized game: " << tokens(middle) << " tokens, " << middle.dump().size() << " bytes\n";
-    EXPECT_LT(tokens(middle), 2500u);
+    EXPECT_LT(tokens(middle), 3000u);
 
     auto huge = view(80, 5, 80, 60);
     for (auto& p : huge.places) { p.name = std::string(500, 'x'); p.problems.assign(40, std::string(500, 'y')); p.frequent_guests = p.problems; }
@@ -183,7 +185,7 @@ TEST(Prompt, FitsIntoASmallContext) {
     for (const auto mode : {Mode::Tools, Mode::Schema, Mode::Text}) {
         const size_t n = tokens(request(mode, "small-model", huge, memory, std::string(600, 'e')));
         std::cout << "largest game: " << n << " tokens\n";
-        EXPECT_LT(n, 6000u);                    // and names of 500 letters do not exist
+        EXPECT_LT(n, 6500u);                    // and names of 500 letters do not exist
     }
 }
 TEST(Prompt, BeginningStaysTheSame) {

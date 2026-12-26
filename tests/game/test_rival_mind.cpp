@@ -234,6 +234,16 @@ TEST_F(RivalMindTest, EveryMoveWorks) {
         EXPECT_TRUE(a.running()); EXPECT_EQ(a.daily_cost(), 1'234);
         ASSERT_EQ(make({.kind = Kind::Advertise, .restaurant = number, .money = 0}).kind, Done);
         EXPECT_FALSE(a.running());
+        // Posters: fewer and more of them
+        const auto posters = [&] { int n = 0; for (sim::AdCampaign* p : sim::items<sim::AdCampaign>(c.campaigns())) n += p->kind() == sim::AdCampaign::Kind::Poster && p->restaurant() == r.number(); return n; };
+        const auto walls = int32_t(rivals().poster_walls(r).size() + size_t(posters()));
+        ASSERT_EQ(make({.kind = Kind::PutUpPosters, .restaurant = number, .posters = 0}).kind, Done);
+        EXPECT_EQ(posters(), 0);
+        EXPECT_EQ(int32_t(rivals().poster_walls(r).size()), walls);
+        if (walls) {
+            ASSERT_EQ(make({.kind = Kind::PutUpPosters, .restaurant = number, .posters = 1}).kind, Done);
+            EXPECT_EQ(posters(), 1);
+        }
         // The mayor
         ASSERT_EQ(make({.kind = Kind::BribeMayor, .money = 90'000}).kind, Done);
         EXPECT_EQ(city().mayor_donations()[c.number()], 90'000u);

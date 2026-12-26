@@ -113,6 +113,8 @@ MindPrices::~MindPrices() {
 void Rivals::forget_minds() { g_forget = true; }
 
 namespace {
+// In the first hour of a day the figures of the last one are still being moved.
+bool books_are_open() { return game().clock().hour == 0 && game().quarter() > 0; }
 bool is_strategy(Plan p) {
     switch (p) {
     case Plan::BuyRestaurant: case Plan::GiveUpRestaurant: case Plan::Annoy: case Plan::ManageGangsters: case Plan::Advertise: case Plan::ImproveSecurity:
@@ -153,7 +155,7 @@ bool Rivals::mind_takes_turn(int32_t player) {
     if (state == State::HasMove && !sleeps) {
         const Move m = mind->take(player);
         mind->tell(player, make_move(player, m));
-    } else if (state == State::WantsView && now() >= g_memory[player].waits_until) mind->look(view_for(player));
+    } else if (state == State::WantsView && now() >= g_memory[player].waits_until && !books_are_open()) mind->look(view_for(player));
     choose_daily_plan(player);
     carry_out(player);
     return true;
@@ -247,6 +249,7 @@ MindView Rivals::view_for(int32_t player) {
     v.pizzas = own.recipes_on_menu();
     v.most_pizzas = menu_size(own);
     v.rank = rank_of(own);
+    v.score = score_of(own);
     v.headquarters_level = own.level();
     v.gangsters = own.available(int32_t(Role::Gangster));
     v.anger = rival.anger();
@@ -284,6 +287,9 @@ MindView Rivals::view_for(int32_t player) {
             p.profit_today = r->income(kAll, kAll, g.quarter()) - r->expenses(kAll, kAll, g.quarter());
             if (AdCampaign* const a = own.advertising_of(r->number()); a && a->running()) p.advertising = a->daily_cost();
             v.costs_a_day += p.advertising;
+            for (AdCampaign* a : items<AdCampaign>(own.campaigns())) p.posters += a->kind() == AdCampaign::Kind::Poster && a->restaurant() == r->number();
+            v.costs_a_day += p.posters * Move::kPosterMoney;
+            p.free_walls = int32_t(poster_walls(*r).size());
             {
                 const std::lock_guard l(g_lock);
                 if (const auto price = memory.prices.find(p.number); price != memory.prices.end()) p.price_percent = price->second.percent;
@@ -297,7 +303,7 @@ MindView Rivals::view_for(int32_t player) {
         for (int32_t i = 0; i < kCompanies; ++i) {
             Company* const c = g.company_or_none(i);
             if (!c || c == &own) continue;
-            MindView::Other o{.company = text(c->name()), .player = text(c->leader()->name()), .is_user = i == g.own_player_company(), .rank = rank_of(*c), .places = {}};
+            MindView::Other o{.company = text(c->name()), .player = text(c->leader()->name()), .is_user = i == g.own_player_company(), .rank = rank_of(*c), .score = score_of(*c), .places = {}};
             for (Restaurant* r : items<Restaurant>(c->restaurants()))
                 o.places.push_back({mind_number(*r), text(r->name()), city_name, where(*r->building()), style_name(r->style()), r->size(), rating_of(*r)});
             v.others.push_back(std::move(o));

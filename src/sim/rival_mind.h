@@ -17,6 +17,7 @@ struct Move {
         SetPrices,                              // restaurant (-1: all), percent
         InventRecipe,                           // restaurant whose guests it is for (-1: any), guests (-1: the most frequent ones there)
         Advertise,                              // restaurant (-1: the whole company), money for a day (0: no more)
+        PutUpPosters,                           // restaurant, posters: so many near it altogether, each for kPosterMoney a day (0: none)
         BuildHeadquarters,                      // or the next level of them
         HireGangster,
         TrainGangsters,                         // all of them, for the next level
@@ -28,10 +29,10 @@ struct Move {
     // Punk: frightens guests; Graffiti: several punks paint walls. Extortion: offers to sell protection. DestroyHeadquarters: of the company that owns
     // the restaurant.
     enum class Sabotage : int32_t { Inspection, Punk, Graffiti, Cockroaches, Woodworms, Rats, StinkBomb, Extortion, Kidnapping, DestroyRestaurant, DestroyHeadquarters };
-    static constexpr int kKinds = 14, kSabotages = 11;
+    static constexpr int kKinds = 15, kSabotages = 11;
     // Allowed values. Money is also limited by MindView::money.
     static constexpr int32_t kLeastPercent = 50, kMostPercent = 200, kMostHours = 48, kMostGrade = 2;
-    static constexpr int32_t kMostForRestaurant = 5'000, kMostForCompany = 10'000, kMostForMayor = 100'000; // for a day: advertising, and the mayor
+    static constexpr int32_t kMostForRestaurant = 5'000, kMostForCompany = 10'000, kMostForMayor = 100'000, kMostPosters = 10, kPosterMoney = 3'500; // for a day: advertising, and the mayor
     Kind kind{};
     int32_t restaurant = -1;                    // number, as in MindView: no two restaurants have the same, whoever they belong to
     int32_t site = -1;                          // number, as in MindView
@@ -39,6 +40,7 @@ struct Move {
     int32_t percent = 100;                      // of the price that the computer player would choose
     int32_t guests = -1;                        // number, as in MindView::guests
     int32_t money = 0;
+    int32_t posters = 0;
     int32_t hours = 0;
     Sabotage sabotage{};
 };
@@ -57,7 +59,8 @@ struct MindView {
         int32_t number = -1;
         std::string name, city, district, style;
         int32_t size = 0, seats = 0, guests_yesterday = 0, staff = 0;
-        int32_t guests_today = 0, advertising = 0;          // money for a day
+        int32_t guests_today = 0, advertising = 0;          // money for a day, without posters
+        int32_t posters = 0, free_walls = 0;                // near it
         double profit_today = 0, profit_yesterday = 0, profit_week = 0;
         int32_t price_percent = 100;
         bool is_open = false, needs_furniture = false;
@@ -66,7 +69,7 @@ struct MindView {
     // Either price (to buy, once) or rent (for a day) is 0.
     struct Site { int32_t number = -1; std::string city, district; int32_t price = 0, rent = 0, size = 0, guests_nearby = 0; /* who would come */ std::vector<std::string> competitors_nearby; };
     struct OtherPlace { int32_t number = -1; std::string name, city, district, style; int32_t size = 0, rating = 0; };  // rating: percent, of all guests
-    struct Other { std::string company, player; bool is_user = false; int32_t rank = 0; std::vector<OtherPlace> places; }; // only what every player can look up
+    struct Other { std::string company, player; bool is_user = false; int32_t rank = 0, score = 0; std::vector<OtherPlace> places; }; // only what every player can look up
     struct Kind { int32_t number = -1; std::string name; };     // of guests, styles...
     static constexpr int32_t kPlayers = 6;      // numbers 0..5; one of them is the user, usually 0
     int32_t player = 0, year = 0, quarter = 0, hour = 0, days_played = 0; // quarter 1..4: the game plays one day for each
@@ -74,7 +77,7 @@ struct MindView {
     double money = 0, debts = 0, costs_a_day = 0;           // costs: wages, rents, advertising, the mayor
     int32_t advertising = 0, mayor_money = 0;               // for the whole company, for a day
     int32_t pizzas = 0, most_pizzas = 0;                    // on the menu
-    int32_t rank = 0, headquarters_level = 0, gangsters = 0, anger = 0;
+    int32_t rank = 0, score = 0, headquarters_level = 0, gangsters = 0, anger = 0;
     std::vector<Place> places;
     std::vector<Site> sites;                    // the best ones that can be bought, few
     std::vector<Other> others;

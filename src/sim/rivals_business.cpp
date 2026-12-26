@@ -314,7 +314,7 @@ Outcome Rivals::advertise(int32_t player) {
     return Outcome::Done;
 }
 namespace {
-constexpr int32_t kCompanyAdvertising = Move::kMostForCompany, kRestaurantAdvertising = Move::kMostForRestaurant, kPoster = 3'500;    // most money for a day
+constexpr int32_t kCompanyAdvertising = Move::kMostForCompany, kRestaurantAdvertising = Move::kMostForRestaurant, kPoster = Move::kPosterMoney;    // most money for a day
 }
 // Tries every slogan, means and competitor and keeps what has most effect.
 bool Rivals::improve_advertising(int32_t player, AdCampaign& a) {
@@ -409,15 +409,18 @@ void Rivals::share_advertising_money(int32_t player) {
     } while (money > 0);
 }
 
+namespace {
+constexpr double kNearEnoughForFreeOnes = 0.9;
+constexpr int32_t kMorePosterReach = 75;
+} // namespace
 void Rivals::put_up_posters(int32_t player) {
-    constexpr double kNear = 0.8, kNearEnoughForFreeOnes = 0.9;
-    constexpr int32_t kMore = 75;
+    constexpr double kNear = 0.8;
     City& city = game().played_city();
     Company& c = *rival(player).company();
     if (c.level() < 2) return;
     for (int32_t i = 0, count = c.restaurants().count; i < count; ++i) {
         Restaurant& r = *c.restaurants().at<Restaurant>(i);
-        const double reach = r.building()->advertising_radius() + kMore;
+        const double reach = r.building()->advertising_radius() + kMorePosterReach;
         for (int32_t n = 0, walls = r.count_rivals(); n < walls; ++n) {
             const NearbyWall& b = *r.rivals()->at<NearbyWall>(n);
             Building& wall = *city.buildings().at<Building>(b.building);
@@ -426,6 +429,19 @@ void Rivals::put_up_posters(int32_t player) {
             if (reach * kNearEnoughForFreeOnes > b.distance && wall.company() == kNobody) put_up_poster(player, wall, r.number());
         }
     }
+}
+std::vector<Building*> Rivals::poster_walls(Restaurant& r) {
+    City& city = game().played_city();
+    const double reach = (r.building()->advertising_radius() + kMorePosterReach) * kNearEnoughForFreeOnes;
+    std::vector<std::pair<int32_t, Building*>> near;
+    for (int32_t n = 0, walls = r.count_rivals(); n < walls; ++n) {
+        const NearbyWall& b = *r.rivals()->at<NearbyWall>(n);
+        if (Building& wall = *city.buildings().at<Building>(b.building); wall.type() == BuildingType::Poster && wall.company() == kNobody && reach > b.distance) near.emplace_back(b.distance, &wall);
+    }
+    std::ranges::stable_sort(near, {}, &std::pair<int32_t, Building*>::first);
+    std::vector<Building*> out;
+    for (const auto& [distance, wall] : near) out.push_back(wall);
+    return out;
 }
 // On a free wall, or in the place of the user's poster.
 bool Rivals::put_up_poster(int32_t player, Building& wall, int32_t restaurant) {

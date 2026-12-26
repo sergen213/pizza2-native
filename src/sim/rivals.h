@@ -195,6 +195,7 @@ struct Rivals : Object {
     bool improve_advertising(int32_t player, AdCampaign&);
     void share_advertising_money(int32_t player);
     void put_up_posters(int32_t player);
+    std::vector<Building*> poster_walls(Restaurant&);           // free ones near it, the nearest first
     bool put_up_poster(int32_t player, Building& wall, int32_t restaurant);
 
     // --- Rooms: rivals_rooms.cpp, with the help of furnishing.h

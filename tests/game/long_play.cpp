@@ -21,8 +21,10 @@
 #include "sim/list.h"
 #include "sim/map.h"
 #include "sim/recipe.h"
+#include "sim/score.h"
 #include "sim/warehouse.h"
 #include "original.h"
+#include "patient_mind.h"
 #include "user.h"
 
 using namespace pc2;
@@ -45,6 +47,8 @@ struct Options {
     int autosave = 0;                                           // minutes; 0: as the game wants it
     double speed = 0;                                           // 0: as fast as possible
     uint32_t seed = 1;
+    std::string llm, thinking, players = "all";                 // address of a language model for the computer players; its key is in PC2_LLM_KEY
+    int patient = 1, requests_a_day = 12;                       // patient: the computer players wait for the answers, as if the game ran at normal speed
 };
 
 bool read_options(int argc, char** argv, Options& o) {
@@ -55,6 +59,7 @@ bool read_options(int argc, char** argv, Options& o) {
     const auto path = [&](const char* name, fs::path& to) { known[name] = [&to](const std::string& v) { to = v; }; };
     const auto number = [&](const char* name, int& to) { known[name] = [&to](const std::string& v) { to = std::stoi(v); }; };
     path("--work", o.work); path("--load", o.load); path("--save-to", o.save_to); path("--out", o.out);
+    text("--llm", o.llm); text("--thinking", o.thinking); text("--players", o.players); number("--patient", o.patient); number("--requests", o.requests_a_day);
     text("--code", o.code); text("--city", o.city); text("--user", o.user); text("--end", o.end);
     number("--mission", o.mission); number("--missions", o.missions); number("--rivals", o.rivals); number("--headquarters", o.headquarters);
     number("--difficulty", o.difficulty); number("--population", o.population); number("--has-missions", o.has_missions); number("--days", o.days);
@@ -114,7 +119,7 @@ void describe_restaurant(Json& j, Restaurant& r) {
     j.put("margin", r.margin_percent()).put("rent", r.rent()).put("open", open).put("no_seat", no_seat).put("waited", waited).put("sold_out", sold_out).put("victims", r.victims()).close('}');
 }
 void describe_company(Json& j, sim::Game& g, Company& c) {
-    j.open("", '{').put("number", c.number()).put("is_user", c.number() == g.own_company()).put("money", c.money()).put("restaurants", c.restaurants().count).put("warehouses", c.warehouses().count);
+    j.open("", '{').put("name", c.name()).put("score", c.scores().count ? c.scores().at<sim::Score>(c.scores().count - 1)->sums.total : 0).put("number", c.number()).put("is_user", c.number() == g.own_company()).put("money", c.money()).put("restaurants", c.restaurants().count).put("warehouses", c.warehouses().count);
     j.put("recipes", c.recipes().count).put("campaigns", c.campaigns().count).put("criminals", c.staff().count).put("headquarters", c.headquarters() ? 1 : 0);
     j.put("annoyances", c.annoyances()).put("attacks", c.attacks()).put("fights", c.fights()).put("police_calls", c.police_calls()).put("gangsters_lost", c.gangsters_lost());
     j.put("gangsters_arrested", c.gangsters_arrested()).put("bombs_set", c.bombs_set()).put("kills", c.kills()).put("contests_won", c.contests_won()).put("contests_started", c.contests_started());
@@ -658,6 +663,20 @@ class Run {
         if (!User::wait([] { sim::Game* const g = running_game(); return !g || g->view() >= kResults; }, 500)) throw Stuck("no results come");
         event("results", std::format("view {}", User::view()));
     }
+    void hire_mind() {
+        Settings s;
+        s.llm = true; s.llm_address = options_.llm; s.llm_thinking = options_.thinking; s.llm_players = options_.players; s.llm_requests_a_day = options_.requests_a_day; s.llm_pause = 0;
+        llm::Config c = llm::config_from(s, {});
+        c.log = options_.out.string() + ".llm";
+        static Patient* const mind = new Patient(std::move(c), [this](const std::string& who, const std::string& text) { event("remark", who + ": " + text); });
+        mind->waits = options_.patient != 0;
+        mind->patience = std::chrono::seconds(60);
+        mind->on_result = [this](int32_t player, const sim::MoveResult& r) {
+            std::lock_guard l(lines_mutex_);
+            lines_.push_back(Json().put("event", "move").put("player", player).put("day", running_game()->clock().days).put("hour", running_game()->clock().hour).put("kind", int(r.move.kind)).put("result", int(r.kind)).put("text", r.reason).take());
+        };
+        sim::set_rival_mind(mind);
+    }
     void visit() {
         if (options_.user == "owner" || options_.user == "both") owner_.work();
         if (options_.user == "visitor" || options_.user == "both") visitor_.stroll(options_.presses);
@@ -685,6 +704,7 @@ public:
         std::string end = "done";
         try {
             MainThread::each_pass = [this] { watch(); };
+            if (!options_.llm.empty()) hire_mind();
             MainThread::install();
             start();
             event("first picture");

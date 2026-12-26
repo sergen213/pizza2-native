@@ -148,6 +148,27 @@ TEST(Mind, ServerWithoutSchemasIsAskedForPlainJson) {
     EXPECT_EQ(mind.take(1).hours, 5);
 }
 
+TEST(Mind, ThinkingIsSentOnlyWhenItIsWantedAndUnderstood) {
+    FakeServer server([](const Request& r) -> Response {
+        if (json::parse(r.body).value("reasoning_effort", "") == "medium") return {400, R"({"error":{"message":"reasoning_effort medium is not supported"}})"};
+        return good(r);
+    });
+    server.models = R"({"data":[{"id":"small-model","reasoning":{"supported_efforts":["low","none"]}}]})";
+    for (const auto& [thinking, sent] : {std::pair{"", std::vector<std::string>{""}}, {"low", {"low"}}, {"medium", {"medium", ""}}}) {
+        const size_t before = server.count();
+        auto c = quick(server.address());
+        c.thinking = thinking;
+        const std::atomic<bool> never = false;
+        const Check r = check(c, never);
+        EXPECT_EQ(r.trouble, Trouble::None) << r.error;
+        EXPECT_EQ(r.ways_to_think, (std::vector<std::string>{"low", "none"}));
+        std::vector<std::string> efforts;
+        const auto requests = server.requests();
+        for (size_t i = before; i < requests.size(); ++i) efforts.push_back(json::parse(requests[i].body).value("reasoning_effort", ""));
+        EXPECT_EQ(efforts, sent);
+    }
+}
+
 // ---- answers that cannot be used ----
 TEST(Mind, UnusableAnswersAreAskedForOnceMoreThenTheGameTakesOver) {
     const struct { const char *way, *told; } cases[] = {{"broken_json", "not valid JSON"}, {"wrong_arguments", "percent must be a whole number"}, {"unknown_tool", "fly_to_mars"}, {"no_call", "no call in your answer"}};

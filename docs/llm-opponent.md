@@ -83,9 +83,10 @@ They are in the section `[llm]` of `~/.config/pizza2-native/config.ini`.
 | `enabled` | `false` | |
 | `address` | | `host:port`, `http://host:port` or a whole address that ends with `/v1`. `https://` works too |
 | `model` | | empty: the first one of the server |
+| `thinking` | | sent as `reasoning_effort`: `none`, `low`, `medium`, `high`, or what the server offers. Empty: as the server likes |
 | `key` | | only for servers that want one. `PC2_LLM_KEY` in the environment wins over it |
 | `players` | `all` | or the numbers of computer players, 1 to 5: `1,3` |
-| `timeout` | `60` | seconds to wait for an answer |
+| `timeout` | `120` | seconds to wait for an answer |
 | `pause` | `5` | least seconds between two requests |
 | `requests_a_day` | `12` | of each computer player for one played day (15 minutes at normal speed), spread over the day; `0`: no limit |
 | `requests` | `0` | altogether, until you leave the game; `0`: no limit |

@@ -1,11 +1,11 @@
 // Real games against a server that plays by simple rules (tests/llm/fake_server.h): prompt, answer, moves, results, next prompt.
+#include "patient_mind.h"
 #include "user.h"
 #include <gtest/gtest.h>
 #include <fstream>
 #include <map>
 #include <unistd.h>
 #include "../llm/fake_server.h"
-#include "llm/llm_mind.h"
 #include "sim/items.h"
 #include "sim/rival_mind_state.h"
 
@@ -16,49 +16,6 @@ namespace fs = std::filesystem;
 namespace {
 using llm::test::FakeServer, llm::test::Request, llm::test::Response;
 using sim::Move, sim::MoveResult;
-using State = sim::RivalMind::State;
-
-// The computer players wait for the model here, so that the game goes the same way on a slow computer.
-class Patient final : public sim::RivalMind {
-public:
-    llm::LlmMind mind;
-    std::atomic<bool> waits{true};
-    std::atomic<int> forgets{0};
-    std::mutex lock;
-    std::map<int32_t, std::vector<MoveResult>> results;
-
-    Patient(llm::Config c, llm::LlmMind::Say say) : mind(std::move(c), std::move(say)) {}
-    State state(int32_t player) override {
-        if (const std::function<void()>* const w = work_.exchange(nullptr)) { (*w)(); done_ = true; }
-        State s;
-        for (const auto end = live::clock::now() + 10s; (s = mind.state(player)) == State::Thinking && waits && live::clock::now() < end;) std::this_thread::sleep_for(1ms);
-        return s;
-    }
-    void look(sim::MindView&& v) override { mind.look(std::move(v)); }
-    Move take(int32_t player) override { return mind.take(player); }
-    void tell(int32_t player, MoveResult&& r) override {
-        { const std::lock_guard l(lock); results[player].push_back(r); }
-        mind.tell(player, std::move(r));
-    }
-    void forget_everything() override { ++forgets; mind.forget_everything(); }
-    std::string memory(int32_t player) override { return mind.memory(player); }
-    void remember(int32_t player, const std::string& text) override { mind.remember(player, text); }
-    int count(Move::Kind k, MoveResult::Kind result = MoveResult::Kind::Done) {
-        const std::lock_guard l(lock);
-        int n = 0;
-        for (const auto& [player, all] : results) n += int(std::ranges::count_if(all, [&](const MoveResult& r) { return r.move.kind == k && r.kind == result; }));
-        return n;
-    }
-    // On the thread of the computer players.
-    void run(const std::function<void()>& work) {
-        done_ = false;
-        work_ = &work;
-        ASSERT_TRUE(Game::wait([&] { return done_.load(); }, 60'000)) << "the computer players do not think";
-    }
-private:
-    std::atomic<const std::function<void()>*> work_{nullptr};
-    std::atomic<bool> done_{false};
-};
 
 class LlmGame : public testing::Test {
 protected:
@@ -158,17 +115,17 @@ TEST_F(LlmGame, ThreeCompaniesForMoreThanADay) {
     auto c = config(server.address());
     ASSERT_NO_FATAL_FAILURE(begin(c));
     std::map<int32_t, int32_t> before;
-    mind->run([&] { for (int p = 1; p <= kRivals; ++p) before[p] = restaurants(p); });
+    ASSERT_TRUE(mind->run([&] { for (int p = 1; p <= kRivals; ++p) before[p] = restaurants(p); }));
     const auto began = live::clock::now();
     constexpr int kHours = 30;
     play(kHours);
     std::cout << kHours << " hours in " << std::chrono::duration<double>(live::clock::now() - began).count() << " s, " << server.count() << " requests\n";
-    mind->run([&] {
+    ASSERT_TRUE(mind->run([&] {
         int opened = 0;
         for (int p = 1; p <= kRivals; ++p) opened += restaurants(p) - before[p];
         EXPECT_GE(opened, kRivals);
         for (int p = 1; p <= kRivals; ++p) EXPECT_FALSE(prices(p).empty()) << p;
-    });
+    }));
     for (const auto kind : {Move::Kind::OpenRestaurant, Move::Kind::SetPrices, Move::Kind::Advertise}) EXPECT_GE(mind->count(kind), kRivals) << int(kind);
     EXPECT_GE(mind->count(Move::Kind::Sabotage) + mind->count(Move::Kind::Sabotage, MoveResult::Kind::Failed), 1);
     EXPECT_GE(remarks, kRivals);
@@ -234,7 +191,7 @@ TEST_F(LlmGame, EverythingCanHappenDuringARequest) {
     ASSERT_NO_FATAL_FAILURE(load());
 
     ASSERT_NO_FATAL_FAILURE(thinks());
-    mind->run([] { for (int p = 1; p <= kRivals; ++p) sim::game().rivals()->close_down(*sim::game().rivals()->rival(p).company()); });
+    ASSERT_TRUE(mind->run([] { for (int p = 1; p <= kRivals; ++p) sim::game().rivals()->close_down(*sim::game().rivals()->rival(p).company()); }));
     silent = false;
     play(6);
     EXPECT_FALSE(guest::has_exited());

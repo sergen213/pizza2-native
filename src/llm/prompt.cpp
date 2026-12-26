@@ -34,6 +34,7 @@ void add_places(std::string& out, const MindView& v) {
     for (const auto* p : places) {
         out += std::format("{} {}; {}; {}; {} seats; {} staff; {}%; {}, {} guests; {:.0f}, {:.0f}, {:.0f}", p->number, name(p->name), where(*p), name(p->style), p->seats, p->staff, p->price_percent, p->guests_today, p->guests_yesterday, p->profit_today, p->profit_yesterday, p->profit_week);
         if (p->advertising) out += std::format("; advertising {} a day", p->advertising);
+        if (p->posters || p->free_walls) out += std::format("; {} posters, {} free walls", p->posters, p->free_walls);
         if (!p->is_open && p->problems.empty()) out += "; CLOSED";
         if (!p->frequent_guests.empty()) out += "; guests: " + words(p->frequent_guests, 3);
         if (!p->problems.empty()) out += "; PROBLEMS: " + words(p->problems);
@@ -44,7 +45,7 @@ void add_places(std::string& out, const MindView& v) {
 void add_others(std::string& out, const MindView& v) {
     out += "\nOther companies (number name; place; style; rating percent):\n";
     for (const auto& o : v.others) {
-        out += std::format("{}{} of {}, rank {}", o.is_user ? "USER: " : "", name(o.company), name(o.player), o.rank);
+        out += std::format("{}{} of {}, rank {}, score {}", o.is_user ? "USER: " : "", name(o.company), name(o.player), o.rank, o.score);
         if (o.places.empty()) { out += ", no restaurants\n"; continue; }
         out += std::format(", restaurants: {}\n", o.places.size());
         std::vector<const MindView::OtherPlace*> best;
@@ -65,7 +66,8 @@ std::string instructions(Mode mode, const MindView& v) {
         "- Staff, deliveries and guards are managed for you. You decide the strategy.\n"
         "- Use only numbers and names that you are shown.\n"
         "- Learn from the results of your last moves. Do not repeat what did not work.\n"
-        "- Keep enough money for some days of costs. More good restaurants earn more; close those that lose money for long.\n"
+        "- A restaurant loses money in its first three or four days, until people know it. Then it can earn much. Without a restaurant you earn nothing.\n"
+        "- Guests come where the rating, the prices and the advertising are good. Too few seats: enlarge. Keep enough money for a day of costs.\n"
         "- Besides its price or rent, a new restaurant needs about 15000 for furniture and the first wages.\n"
         "- Sometimes also say one short sentence to the USER, in English and in character: proud, teasing, funny. "
         "Never help the USER, never give advice and never tell your plans.\n"
@@ -78,7 +80,7 @@ std::string instructions(Mode mode, const MindView& v) {
 }
 
 std::string situation(const MindView& v, const Memory& memory) {
-    std::string out = std::format("Year {}, quarter {}, {} o'clock, day {} of the game (a quarter of a year is one day).\nYou are {}, boss of {}, rank {} of {}.\n", v.year, v.quarter, v.hour, v.days_played + 1, name(v.name), name(v.company), v.rank, v.others.size() + 1);
+    std::string out = std::format("Year {}, quarter {}, {} o'clock, day {} of the game (a quarter of a year is one day).\nYou are {}, boss of {}, rank {} of {}, score {}.\n", v.year, v.quarter, v.hour, v.days_played + 1, name(v.name), name(v.company), v.rank, v.others.size() + 1, v.score);
     if (!v.goal.empty()) out += "Goal of the game: " + one_line(v.goal, 300) + "\n";
     out += std::format("Money {:.0f}, debts {:.0f}, costs a day {:.0f}. Headquarters level {}, gangsters {}, your anger {} of 100.\n", v.money, v.debts, v.costs_a_day, v.headquarters_level, v.gangsters, v.anger);
     if (v.advertising) out += std::format("Advertising for the whole company: {} a day.\n", v.advertising);

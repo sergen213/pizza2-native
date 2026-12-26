@@ -14,7 +14,7 @@ sim::MindView small_company() {
     p.number = 3; p.name = "Test Pizza 1"; p.city = "Berlin"; p.style = "Modern"; p.seats = 24; p.staff = 3; p.guests_yesterday = 15; p.profit_yesterday = -120; p.profit_week = -600; p.is_open = true;
     p.problems = {"too expensive"};
     v.places = {p};
-    v.others = {{"Pizza Rivale", "User", true, 1, {{7, "Rivale 1", "Berlin", "", "Modern", 0, 71}}}};
+    v.others = {{"Pizza Rivale", "User", true, 1, 90'000, {{7, "Rivale 1", "Berlin", "", "Modern", 0, 71}}}};
     v.possible = {sim::Move::Kind::SetPrices, sim::Move::Kind::Advertise, sim::Move::Kind::Wait};
     return v;
 }
@@ -24,7 +24,7 @@ Check check(const Config& config, const std::atomic<bool>& cancelled) {
     Check c;
     Server server(config);
     const Reply r = server.models(c.models, cancelled);
-    c.trouble = r.trouble; c.error = r.error;
+    c.trouble = r.trouble; c.error = r.error; c.ways_to_think = server.ways_to_think();
     // A server without a list is fine when the model is known.
     if (c.trouble != Trouble::None && (config.model.empty() || c.trouble != Trouble::Refused || r.status == 401 || r.status == 403)) return c;
     const auto began = std::chrono::steady_clock::now();
@@ -42,6 +42,11 @@ int print_check(const Config& config) {
     const Check c = check(config, never);
     for (size_t i = 0; i < c.models.size(); ++i) std::cout << (i ? "         " : "models   ") << one_line(c.models[i], 100) << "\n";
     if (!c.model.empty()) std::cout << "asked    " << one_line(c.model, 100) << "\n";
+    if (!c.ways_to_think.empty()) {
+        std::cout << "thinking";
+        for (const auto& w : c.ways_to_think) std::cout << ' ' << one_line(w, 20);
+        std::cout << (config.thinking.empty() ? "" : "; asked for " + config.thinking) << "\n";
+    }
     if (c.trouble == Trouble::None) {
         static constexpr const char* kWays[] = {"tool calls", "tool calls written as text", "a JSON answer, because it has no tool calls"};
         std::cout << std::format("moves    {}\nway      {}\ntime     {:.1f} s\nThe model can play.\n", c.moves, kWays[int(c.way)], c.seconds);

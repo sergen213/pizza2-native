@@ -11,7 +11,7 @@ using sim::MindView;
 using sim::Move;
 using Kind = Move::Kind;
 namespace {
-enum : unsigned { Own = 1, OwnOrAll = 2, Foreign = 4, Site = 8, Style = 16, Grade = 32, Percent = 64, Guests = 128, Money = 256, Hours = 512, Crime = 1024 };
+enum : unsigned { Own = 1, OwnOrAll = 2, Foreign = 4, Site = 8, Style = 16, Grade = 32, Percent = 64, Guests = 128, Money = 256, Hours = 512, Crime = 1024, Posters = 2048 };
 struct Tool { const char *name, *does; unsigned parameters; };
 constexpr Tool kTools[] = {                     // in the order of Move::Kind
     {"open_restaurant", "Buy or rent a site and open a furnished restaurant there.", Site | Style | Grade},
@@ -19,8 +19,9 @@ constexpr Tool kTools[] = {                     // in the order of Move::Kind
     {"enlarge_restaurant", "Make a restaurant bigger.", Own},
     {"furnish_restaurant", "Replace all furniture of a restaurant.", Own | Style | Grade},
     {"set_prices", "Set prices in percent of the usual price. Lower attracts guests, higher earns more for each.", OwnOrAll | Percent},
-    {"invent_recipe", "Create a new pizza that a group of guests likes.", OwnOrAll | Guests},
-    {"advertise", "Spend money on advertising every day; 0 stops it.", OwnOrAll | Money},
+    {"invent_recipe", "Create a new pizza that a group of guests likes, for the menu of all your restaurants.", OwnOrAll | Guests},
+    {"advertise", "Set how much money is spent every day on advertising; 0 stops it.", OwnOrAll | Money},
+    {"put_up_posters", "Posters on walls near a restaurant bring guests; each costs 3500 a day. Give the number wanted altogether; 0 removes them.", Own | Posters},
     {"build_headquarters", "Build the headquarters, or its next level.", 0},
     {"hire_gangster", "Hire one more gangster for sabotage.", 0},
     {"train_gangsters", "Make all gangsters better.", 0},
@@ -61,6 +62,7 @@ Json properties(unsigned p, int money, const MindView& v, Json& required) {
     if (p & Percent) add("percent", number(Move::kLeastPercent, Move::kMostPercent));
     if (p & Guests && !v.guests.empty()) add("guests", names_of(v.guests), false);
     if (p & Money) add("money", number(0, money));
+    if (p & Posters) add("posters", number(0, Move::kMostPosters));
     if (p & Hours) add("hours", number(1, Move::kMostHours));
     if (p & Crime) add("kind", one_of(v.possible_sabotage, [](Move::Sabotage s) { return kCrimes[int(s)]; }));
     return out;
@@ -166,6 +168,7 @@ std::optional<Planned> to_move(Kind kind, const Json& arguments, const MindView&
         a.between("money", m.money, 0, kind == Kind::Advertise && m.restaurant != -1 ? Move::kMostForRestaurant : most_money(kind));
         if (m.money > 0 && m.money > v.money) a.wrong(std::format("you do not have {}, only {:.0f}", m.money, v.money));
     }
+    if (p & Posters) a.between("posters", m.posters, 0, Move::kMostPosters);
     if (p & Hours) a.between("hours", m.hours, 1, Move::kMostHours);
     if (p & Crime) {
         std::vector<std::string> names;
@@ -290,6 +293,7 @@ std::string list_of_moves(const MindView& v) {
         if (t.parameters & Percent) add(std::format("percent ({} to {})", +Move::kLeastPercent, +Move::kMostPercent));
         if (t.parameters & Guests) add("guests (optional)");
         if (t.parameters & Money) add(std::format("money (0 to {})", most_money(k)));
+        if (t.parameters & Posters) add(std::format("posters (0 to {})", +Move::kMostPosters));
         if (t.parameters & Hours) add(std::format("hours (1 to {})", +Move::kMostHours));
         if (t.parameters & Crime) {
             std::vector<std::string> crimes;

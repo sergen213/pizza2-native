@@ -60,8 +60,9 @@ struct Settings {
     bool llm = false;
     std::string llm_address, llm_model;           // host:port or http://host:port/v1; empty model = the first one of the server
     std::string llm_key;                          // never written to a log; the file is only for the user while there is one
+    std::string llm_thinking;                     // none, low, medium, high, ... as the server names it; empty = as the server likes
     std::string llm_players = "all";              // or their numbers: "1, 3"
-    int llm_timeout = 60, llm_pause = 5;          // seconds: for an answer, and at least between two requests
+    int llm_timeout = 120, llm_pause = 5;          // seconds: for an answer, and at least between two requests
     int llm_requests_a_day = 12;                  // of each computer player for one played day; 0 = no limit
     int llm_requests = 0;                         // from start to end of the program; 0 = no limit
     int llm_parallel = 1;                         // requests at the same time

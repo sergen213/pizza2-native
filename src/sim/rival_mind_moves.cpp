@@ -10,6 +10,7 @@
 #include "sim/fights.h"
 #include "sim/game.h"
 #include "sim/game_queries.h"
+#include "sim/items.h"
 #include "sim/player.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
@@ -171,7 +172,11 @@ struct Mover {
         if (!campaign) return impossible("there is nothing that could be advertised");
         const int32_t most = everywhere ? Move::kMostForCompany : Move::kMostForRestaurant;
         if (m.money < 0 || m.money > most) return impossible(std::format("money must be 0 to {}", most));
-        if (!m.money) { campaign->start(false, own.number()); return done("no more advertising"); }
+        if (!m.money) {
+            campaign->start(false, own.number());
+            if (everywhere) for (Restaurant* r : items<Restaurant>(own.restaurants())) if (AdCampaign* const a = own.advertising_of(r->number()); a && a->running()) a->start(false, own.number());
+            return done(everywhere ? "no more advertising, neither for the company nor for its restaurants" : "no more advertising for this restaurant");
+        }
         if (!has(own, m.money)) return impossible(too_little(m.money, own));
         if (everywhere && (own.level() < 3 || own.restaurants().count < 3)) return impossible("advertising for the whole company needs headquarters of level 3 and 3 restaurants");
         campaign->start(false, own.number());
@@ -179,6 +184,26 @@ struct Mover {
         campaign->daily_cost() = m.money;
         campaign->start(true, own.number());
         return done(std::format("advertising for {} a day, effect {} percent", m.money, campaign->effect()));
+    }
+    Answer put_up_posters(const Move& m) {
+        Answer a;
+        if (m.posters < 0 || m.posters > Move::kMostPosters) return impossible(std::format("posters must be 0 to {}", Move::kMostPosters));
+        Restaurant* const r = own_restaurant(m.restaurant, a);
+        if (!r) return a;
+        std::vector<AdCampaign*> there;
+        for (AdCampaign* c : items<AdCampaign>(own.campaigns())) if (c->kind() == AdCampaign::Kind::Poster && c->restaurant() == r->number()) there.push_back(c);
+        auto count = int32_t(there.size());
+        for (; count > m.posters; --count) own.stop_advertising(there[size_t(count - 1)], true);
+        if (count < m.posters) {
+            const int32_t cost = (m.posters - count) * Move::kPosterMoney;
+            if (!has(own, cost)) return impossible(too_little(cost, own));
+            for (Building* wall : rivals.poster_walls(*r)) {
+                if (count == m.posters) break;
+                if (rivals.put_up_poster(player, *wall, r->number())) ++count;
+            }
+            if (count < m.posters && count == int32_t(there.size())) return failed("there is no free wall near it");
+        }
+        return done(std::format("{} posters near it now, for {} a day", count, count * Move::kPosterMoney));
     }
     Answer build_headquarters() {
         if (own.headquarters() && own.level()) {
@@ -287,6 +312,7 @@ struct Mover {
         case SetPrices: return set_prices(m);
         case InventRecipe: return invent(m);
         case Advertise: return advertise(m);
+        case PutUpPosters: return put_up_posters(m);
         case BuildHeadquarters: return build_headquarters();
         case HireGangster: return hire();
         case TrainGangsters: return train();
@@ -320,6 +346,7 @@ std::string Rivals::why_not(int32_t player, Move::Kind kind) {
         if (!restaurants) return "there is no restaurant yet";
         return own.recipes_on_menu() >= menu_size(own) ? std::format("the menu is full: {} pizzas", menu_size(own)) : "";
     case Advertise: return !restaurants ? "there is no restaurant yet" : own.level() < 1 ? needs_level(1, own) : "";
+    case PutUpPosters: return !restaurants ? "there is no restaurant yet" : own.level() < 2 ? needs_level(2, own) : "";
     case BuildHeadquarters: {
         const int32_t level = own.level(), most = city_work_ports().settings().most_headquarters;
         if (own.headquarters() && own.headquarters()->hours_of_work()) return std::format("the headquarters are being built, wait {} hours", own.headquarters()->hours_of_work());

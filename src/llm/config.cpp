@@ -31,6 +31,7 @@ Config config_from(const Settings& s, const Paths& paths) {
     Config c;
     c.address = full_address(s.llm_address);
     c.model = s.llm_model;
+    c.thinking = s.llm_thinking;
     const char* key = std::getenv("PC2_LLM_KEY");
     c.key = key && *key ? key : s.llm_key;
     std::erase_if(c.key, [](unsigned char ch) { return ch <= ' ' || ch == 127; }); // it becomes a line of the request

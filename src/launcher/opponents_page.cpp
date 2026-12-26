@@ -43,6 +43,8 @@ public:
         choose_->setVisible(false);
         connect(choose_, &QAction::triggered, completer, [completer] { completer->complete(); });
         server->add_row(tr("Model"), tr("The test shows which ones there are."), model);
+        server->add_row(tr("Thinking"), tr("Less is faster, more is smarter. Some models cannot choose."),
+                        bind_choice<std::string>(context, &Settings::llm_thinking, {{tr("As the server likes"), ""}, {tr("None", "thinking"), "none"}, {tr("Low", "thinking"), "low"}, {tr("Medium", "thinking"), "medium"}, {tr("High", "thinking"), "high"}}));
         auto* key = bind_text(context, &Settings::llm_key, "llm_key");
         key->setEchoMode(QLineEdit::Password);
         server->add_row(tr("Key"), tr("Only for servers that want one. It is stored in the settings file, which nobody but you can read then."), key);

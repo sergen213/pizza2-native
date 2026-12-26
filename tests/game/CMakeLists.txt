@@ -9,7 +9,7 @@ gtest_discover_tests(test_live_game PROPERTIES TIMEOUT 300 LABELS "live")
 
 # Plays long games; long_play.py runs many of them.
 add_executable(long_play long_play.cpp)
-target_link_libraries(long_play PRIVATE pc2_original)
+target_link_libraries(long_play PRIVATE pc2_original pc2_llm)
 
 add_executable(test_without_program test_without_program.cpp)
 target_link_libraries(test_without_program PRIVATE pc2_app GTest::gtest)

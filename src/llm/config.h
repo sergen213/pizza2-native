@@ -15,8 +15,9 @@ struct Config {
     std::string address;                        // as full_address() returns it
     std::string model;                          // empty: the first one of the server
     std::string key;                            // empty: none is sent
+    std::string thinking;                       // reasoning_effort; empty: none is sent
     std::vector<int> players;                   // numbers as in sim::MindView; empty: all
-    milliseconds timeout{60'000};               // of one request
+    milliseconds timeout{120'000};               // of one request
     milliseconds pause{5'000};                  // at least between the beginnings of two requests
     int requests_a_day = 12;                    // of each player for one played day, spread over its hours; 0: no limit
     int requests = 0;                           // altogether; 0: no limit

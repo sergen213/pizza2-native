@@ -31,6 +31,7 @@ Language model as opponent (docs/llm-opponent.md)
   --llm [ADDRESS]               let a model play the computer players, for example --llm 192.168.1.5:11434
   --no-llm                      the game plays them, whatever the settings say
   --llm-model NAME              default: the first model of the server
+  --llm-thinking LEVEL          none, low, medium, high or what the server offers; default: as the server likes
   --llm-players all|1,3         which computer players, 1 to 5
   --llm-log                     write requests and answers to llm.log beside the log file
   --test-llm [ADDRESS]          test the connection and the model, without the game
@@ -118,6 +119,7 @@ CommandLine parse(int argc, char** argv, Paths& paths, Settings& s) {
             if (i + 1 < args.size() && !args[i + 1].starts_with("--")) s.llm_address = value(i);
         } else if (a == "--no-llm") s.llm = false;
         else if (a == "--llm-model") s.llm_model = value(i);
+        else if (a == "--llm-thinking") s.llm_thinking = value(i);
         else if (a == "--llm-players") s.llm_players = value(i);
         else if (a == "--llm-log") s.llm_log = true;
         else if (a == "--diagnostics") c.diagnostics = true;

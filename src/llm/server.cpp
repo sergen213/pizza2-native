@@ -39,10 +39,11 @@ Reply Server::send(const char* path, const Json* body, const std::atomic<bool>& 
     const std::string url = config_.address + path;
     const std::string text = body ? body->dump(-1, ' ', false, Json::error_handler_t::replace) : std::string();
     if (!config_.log.empty()) write_down(config_.log, body ? "POST " + url : "GET " + url, text);
+    const auto began = std::chrono::steady_clock::now();
     Reply r = http_.request(url, body ? &text : nullptr, config_.key, config_.timeout, cancelled);
     if (!config_.key.empty()) // some servers repeat it in their complaint
         for (size_t at; (at = r.body.find(config_.key)) != r.body.npos;) r.body.replace(at, config_.key.size(), "(key)");
-    if (!config_.log.empty()) write_down(config_.log, r.trouble == Trouble::None ? std::format("answer {}", r.status) : "no answer: " + r.error, r.body);
+    if (!config_.log.empty()) write_down(config_.log, r.trouble == Trouble::None ? std::format("answer {} after {:.2f} s", r.status, std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) : "no answer: " + r.error, r.body);
     if (r.trouble == Trouble::None && (r.status < 200 || r.status > 299)) {
         r.trouble = Trouble::Refused;
         r.error = std::format("HTTP {}: {}", r.status, complaint(r.body));
@@ -58,6 +59,13 @@ Reply Server::models(std::vector<std::string>& names, const std::atomic<bool>& c
     if (!j.is_object() || list == j.end() || !list->is_array()) { r.trouble = Trouble::Unusable; r.error = "this is not the list of models that an OpenAI-style server gives"; return r; }
     for (const auto& m : *list)
         if (const auto id = m.is_object() ? m.find("id") : m.end(); m.is_object() && id != m.end() && id->is_string()) names.push_back(id->get<std::string>());
+    for (const auto& m : *list) {
+        if (!m.is_object() || m.value("id", Json()) != (model_.empty() ? names.empty() ? "" : names.front() : model_)) continue;
+        const auto reasoning = m.find("reasoning");
+        if (reasoning == m.end() || !reasoning->is_object()) continue;
+        ways_to_think_.clear();
+        for (const auto& e : reasoning->value("supported_efforts", Json::array())) if (e.is_string()) ways_to_think_.push_back(e.get<std::string>());
+    }
     if (names.empty()) { r.trouble = Trouble::NoModel; r.error = "the server has no model loaded"; }
     return r;
 }
@@ -70,10 +78,12 @@ Answer Server::ask(const sim::MindView& view, const Memory& memory, const std::s
     }
     Reply r;
     for (;;) {
-        const Json body = request(mode_, model_, view, memory, mistake);
+        Json body = request(mode_, model_, view, memory, mistake);
+        if (!thinking_.empty()) body["reasoning_effort"] = thinking_;
         r = send("/chat/completions", &body, cancelled);
         if (r.trouble != Trouble::Refused || r.status == 401 || r.status == 403) break;
-        if (mode_ == Mode::Tools && mentions(r.body, {"tool", "function", "jinja"})) mode_ = Mode::Schema;
+        if (!thinking_.empty() && mentions(r.body, {"reasoning", "effort", "think"})) thinking_.clear();
+        else if (mode_ == Mode::Tools && mentions(r.body, {"tool", "function", "jinja"})) mode_ = Mode::Schema;
         else if (mode_ == Mode::Schema && mentions(r.body, {"response_format", "schema", "json", "grammar"})) mode_ = Mode::Text;
         else break;
     }
