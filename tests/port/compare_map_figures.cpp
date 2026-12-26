@@ -79,6 +79,8 @@ TEST_F(MapFiguresCompare, Traffic) {
                 f.times_waited() = int32_t(engine() % 3) * 100 + int32_t(engine() % 2);
                 f.waiting_side() = int32_t(engine() % 3) - 1;
                 if (f.is_car() && !f.car()) f.times_waited() = 0;
+                // Here the original has a fault: see WhoHasArrivedDoesNotGoOn.
+                if (f.path_position() == sim::Figure::kNoPath) f.awaited_cell() = f.awaited_next_cell() = f.blocked_cell() = f.blocked_next_cell() = -1;
                 return true;
             };
             const auto each = [&](auto&& act) {
@@ -116,6 +118,45 @@ TEST_F(MapFiguresCompare, Traffic) {
                 });
             });
         }
+    });
+}
+
+// Somebody, or a car, arrived in the moment in which the way became free. The original starts them again although they have no way any more; long_play found
+// that they then leave the map, where the original crashes. In all four ways of waiting; a person has only the first two.
+TEST_F(MapFiguresCompare, WhoHasArrivedDoesNotGoOn) {
+    ASSERT_NO_FATAL_FAILURE(load("third-quarter.piz"));
+    on_guest([&] {
+        sim::Map& m = *all_maps().front();
+        int people = 0, cars = 0;
+        for (sim::Figure* const f : figures_of(m)) {
+            sim::AnimationSet& set = *f->animations();
+            if (!set.valid(f->animation())) continue;
+            int32_t x = 0, y = 0;
+            set.position(f->animation(), x, y);
+            sim::Cell* const here = m.cell_at(x + (f->is_car() ? 160 : m.feet_x()), y + (f->is_car() ? 208 : m.feet_y()), sim::Map::From::Map);
+            if (!here || !here->state) continue;
+            f->path_position() = sim::Figure::kNoPath;
+            for (int32_t* const what : {&f->awaited_cell(), &f->awaited_next_cell(), &f->blocked_cell(), &f->blocked_next_cell()}) {
+                if (!f->is_car() && what == &f->blocked_cell()) break;
+                const auto goes_on = [&](auto&& must_wait) {
+                    f->stop();
+                    f->sequence() = f->times_waited() = 0;
+                    f->waiting_side() = 0;
+                    here->state->cars = here->state->people = here->state->claimed = 0;
+                    f->awaited_cell() = f->awaited_next_cell() = f->blocked_cell() = f->blocked_next_cell() = -1;
+                    *what = here->state->number;
+                    must_wait();
+                    EXPECT_EQ(f->waiting_side(), -1);
+                    return f->moves();
+                };
+                EXPECT_TRUE(goes_on([&] { thiscall(0x4f1b60, at(&m), {at(f)}); })) << "the original, car " << f->is_car();
+                EXPECT_FALSE(goes_on([&] { m.must_wait(*f); })) << "car " << f->is_car();
+            }
+            ++(f->is_car() ? cars : people);
+        }
+        EXPECT_GT(people, 0);
+        EXPECT_GT(cars, 0);
+        std::printf("%d people, %d cars\n", people, cars);
     });
 }
 

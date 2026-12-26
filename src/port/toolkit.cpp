@@ -1,4 +1,5 @@
 // Windows, their elements and the menu system: puts src/sim/gui_* in the place of the original's functions.
+#include "port/system.h"
 #include "port/toolkit.h"
 #include <cstdarg>
 #include <cstdio>
@@ -57,22 +58,21 @@ struct Adapter final : Ports {
     uint32_t tooltip_vtable() override { return 0x55c804; }
     sim::Lock& lists_lock() override { return ref<sim::Lock>(kListsLock); }
 
-    static uint32_t system(addr import, std::initializer_list<uint32_t> arguments = {}) { return guest::call(ref<addr>(import), arguments); }
-    uint32_t milliseconds() override { return system(kTimeGetTime); }
+    uint32_t milliseconds() override { return system_call(kTimeGetTime); }
     int64_t counter() override {
         int64_t& count = scratch<int64_t>();
-        system(kQueryPerformanceCounter, {at(&count)});
+        system_call(kQueryPerformanceCounter, {at(&count)});
         return count;
     }
     int64_t counts_per_second() override {
         int64_t& count = scratch<int64_t>();
-        system(kQueryPerformanceFrequency, {at(&count)});
+        system_call(kQueryPerformanceFrequency, {at(&count)});
         return count;
     }
-    void nap() override { system(kSleep, {1}); }
+    void nap() override { system_call(kSleep, {1}); }
     void wait_for_input(uint32_t ms) override { game::wait_for_input(ms); }
-    bool is_ending() override { return system(kWaitForSingleObject, {ref<uint32_t>(kEnd), 0}) == 0; }
-    void end_program() override { system(kSetEvent, {ref<uint32_t>(kEnd)}); }
+    bool is_ending() override { return system_call(kWaitForSingleObject, {ref<uint32_t>(kEnd), 0}) == 0; }
+    void end_program() override { system_call(kSetEvent, {ref<uint32_t>(kEnd)}); }
 
     void add(Window& w, Element* e, int32_t id) override { g_add.hooked() ? void(g_add.call(at(&w), {at(e), u(id)})) : w.insert(e, id); }
     bool move(Window& w, int32_t id, int32_t x, int32_t y) override { return g_move.hooked() ? g_move.call(at(&w), {u(id), u(x), u(y)}) != 0 : w.put(id, x, y); }
@@ -134,12 +134,12 @@ struct Adapter final : Ports {
     void receive_messages(MenuSystem* m) override { set_message_receiver(m); }
     void put_mouse(MenuSystem& s, Point p) override {
         Point& screen = scratch<Point>(kPoint) = p;
-        system(kClientToScreen, {s.system_window, at(&screen)});
-        system(kSetCursorPos, {u(screen.x), u(screen.y)});
+        system_call(kClientToScreen, {s.system_window, at(&screen)});
+        system_call(kSetCursorPos, {u(screen.x), u(screen.y)});
     }
     Point to_window(MenuSystem& s, Point p) override {
         Point& window = scratch<Point>(kPoint) = p;
-        system(kScreenToClient, {s.system_window, at(&window)});
+        system_call(kScreenToClient, {s.system_window, at(&window)});
         return window;
     }
     int32_t& has_focus() override { return ref<int32_t>(kHasFocus); }

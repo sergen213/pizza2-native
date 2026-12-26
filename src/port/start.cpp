@@ -13,6 +13,7 @@
 #include "port/port.h"
 #include "port/screen.h"
 #include "port/screen_parts.h"
+#include "port/system.h"
 #include "port/texts.h"
 #include "sim/film_screen.h"
 #include "sim/archives.h"
@@ -54,7 +55,6 @@ constexpr addr kEnd = 0x57c0d8, kWakesLoop = 0x57c5ac, kGame = 0x57c670;
 
 addr at(const void* p) { return to_guest(p); }
 uint32_t u(int32_t v) { return uint32_t(v); }
-uint32_t system(addr import, std::initializer_list<uint32_t> arguments = {}) { return call(ref<addr>(import), arguments); }
 template <class T, class... A> T* construct(addr constructor, uint32_t bytes, A... arguments) {
     return ptr<T>(thiscall(constructor, at(sim::host().allocate(bytes)), {uint32_t(arguments)...}));
 }
@@ -79,11 +79,11 @@ struct Program final : sim::ProgramPorts {
     const char* directory() override { return ptr<char>(kDirectory); }
     void begin() override {
         constexpr addr kCreateEvent = 0x55c09c;
-        ref<uint32_t>(kEnd) = system(kCreateEvent, {0, 1, 0, 0});
-        ref<uint32_t>(kWakesLoop) = system(kCreateEvent, {0, 0, 0, 0});
+        ref<uint32_t>(kEnd) = system_call(kCreateEvent, {0, 1, 0, 0});
+        ref<uint32_t>(kWakesLoop) = system_call(kCreateEvent, {0, 0, 0, 0});
         std::sprintf(ptr<char>(kDirectory), "%s\\", win32::kGuestDir);
     }
-    void end() override { system(0x55c0a8, {ref<uint32_t>(kEnd)}); }            // CloseHandle
+    void end() override { system_call(0x55c0a8, {ref<uint32_t>(kEnd)}); }            // CloseHandle
     void create_folders() override {
         for (const char* const name : {"Save", "Save\\Games", "Save\\Menu", "Save\\Piz"}) {
             std::error_code ignored;
@@ -110,7 +110,7 @@ struct Program final : sim::ProgramPorts {
     }
     bool handle_message() override { return win32::handle_message(100); }
     void close_window() override { win32::close_window(); }
-    void wait_for_window() override { system(0x55c08c, {5}); }
+    void wait_for_window() override { system_call(0x55c08c, {5}); }
 
     bool program_ends() override { return sim::gui::ports().is_ending(); }
     bool wait_in_main_menu() override { return game::wait_in_main_menu(); }
@@ -171,8 +171,8 @@ struct Start final : sim::GameStartPorts {
     void show_loading() override { g_program.show_loading(true); }
     bool wait_in_game() override { return game::wait_in_game(); }
     sim::Point& drag_distance() override { return ref<sim::Point>(0x57c660); }
-    bool is_key_down(int32_t key) override { return system(0x55c258, {u(key)}) & 0x8000; }
-    void wake_up() override { system(0x55c094, {ref<uint32_t>(kWakesLoop)}); }
+    bool is_key_down(int32_t key) override { return system_call(0x55c258, {u(key)}) & 0x8000; }
+    void wake_up() override { system_call(0x55c094, {ref<uint32_t>(kWakesLoop)}); }
     void change_scene(sim::Game& g) override { thiscall(0x485bb0, at(&g)); }     // src/game/widescreen.cpp has a hook here
     int32_t& step_phase() override { return ref<int32_t>(0x57c68c); }
     bool ask_about_key(Window& w, int32_t key) override {
@@ -209,7 +209,7 @@ struct Start final : sim::GameStartPorts {
         return !file.empty() && std::filesystem::exists(file, ignored);
     }
     void save_picture(sim::Picture& p, const char* file) override { thiscall(0x5377f0, at(&p), {at(sim::program().display.get()), 1, readable(file)}); }
-    void beep() override { system(0x55c25c, {0}); }
+    void beep() override { system_call(0x55c25c, {0}); }
 } g_start;
 
 // ---- the functions -----------------------------------------------------------------------------------------------------------------

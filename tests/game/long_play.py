@@ -26,7 +26,7 @@ def run(options, name, arguments, code=None):
     """One game. Returns its days, its events and what it says at the end."""
     out, log = (os.path.join(options.out, name + end) for end in (".jsonl", ".log"))
     if os.path.exists(out): os.remove(out)
-    command = [options.program, options.game, "--out", out, "--code", code or options.code]
+    command = [options.program, options.game, "--out", out, "--code", (code or options.code).removesuffix("-again")]
     for key, value in arguments.items(): command += ["--" + key.replace("_", "-"), str(value)]
     begun = time.time()
     with open(log, "w") as f:
@@ -132,28 +132,31 @@ def values(days):
     return v
 
 
-def rank_test(a, b):
-    """Mann-Whitney with ties, two-sided p by the normal approximation."""
-    both = sorted([(x, 0) for x in a] + [(x, 1) for x in b])
-    n, m, ranks, ties, i = len(a), len(b), 0.0, 0.0, 0
-    while i < len(both):
-        j = i
-        while j < len(both) and both[j][0] == both[i][0]: j += 1
-        mean = (i + j + 1) / 2
-        ranks += mean * sum(1 for k in range(i, j) if both[k][1] == 0)
-        ties += (j - i) ** 3 - (j - i)
-        i = j
-    u = ranks - n * (n + 1) / 2
-    total = n + m
-    spread = math.sqrt(max(n * m / 12 * (total + 1 - ties / (total * (total - 1))), 0))
-    return 1.0 if spread == 0 else math.erfc(max(abs(u - n * m / 2) - 0.5, 0) / spread / math.sqrt(2))
+def rank_test(strata):
+    """Rank sums of two groups in every saved game, added up (van Elteren): two-sided p by the normal approximation, and how often native is the larger one."""
+    score = spread = larger = weights = 0.0
+    for a, b in strata:
+        both, n, m, i, ranks, ties = sorted([(x, 0) for x in a] + [(x, 1) for x in b]), len(a), len(b), 0, 0.0, 0
+        if both[0][0] == both[-1][0]: continue                                                 # all the same
+        while i < n + m:
+            j = i
+            while j < n + m and both[j][0] == both[i][0]: j += 1
+            ranks += (i + j + 1) / 2 * sum(k for _, k in both[i:j])
+            ties += (j - i) ** 3 - (j - i)
+            i = j
+        u, weight = ranks - m * (m + 1) / 2, 1 / (n + m + 1)
+        score += weight * (u - n * m / 2)
+        spread += weight ** 2 * n * m / 12 * (n + m + 1 - ties / ((n + m) * (n + m - 1)))
+        larger += u / (n * m)
+        weights += 1
+    return (math.erfc(abs(score) / math.sqrt(spread) / math.sqrt(2)), larger / weights) if spread else (1.0, 0.5)
 
 
 def comparison_runs(options):
     for name, path in saves(options).items():
         if options.only and not any(o in name for o in options.only.split(",")): continue
         for seed in range(options.runs):
-            for code in ("original", options.code): yield f"{name}.{code}.{seed}", dict(load=path, days=options.days, user="none", seed=seed), code
+            for code in (options.against, options.code): yield f"{name}.{code}.{seed}", dict(load=path, days=options.days, user="none", seed=seed), code
 
 
 def compare(options):
@@ -165,43 +168,23 @@ def compare(options):
 
 
 def report(options):
-    """A table of all values that differ more than chance explains. Bonferroni for the number of values of all games together."""
-    groups = {}
+    """Compares every value over all saved games. Bonferroni for the number of values."""
+    runs = {}
     for f in sorted(os.listdir(options.out)):
         parts = f.split(".")
         if len(parts) != 4 or parts[3] != "jsonl": continue
         r = read(os.path.join(options.out, f))
-        if r["days"] and not r["end"].get("result", 1): groups.setdefault(parts[0], {}).setdefault("original" if parts[1] == "original" else "native", []).append(values(r["days"]))
+        if len(r["days"]) >= options.days - 1: runs.setdefault(parts[0], ([], []))[parts[1] != options.against].append(values(r["days"][:options.days - 1]))
+    runs = {g: r for g, r in runs.items() if all(r)}
+    print(", ".join(f"{g}: {len(a)} and {len(b)} runs" for g, (a, b) in runs.items()))
     rows = []
-    for game, both in groups.items():
-        if len(both) != 2: continue
-        for key in sorted(set().union(*both["original"], *both["native"])):
-            a, b = ([v.get(key, 0) for v in both[code]] for code in ("original", "native"))
-            rows.append((rank_test(a, b), game, key, a, b))
-        print(f"{game}: {len(both['original'])} runs of the original, {len(both['native'])} native")
+    for name in sorted(set().union(*(v.keys() for r in runs.values() for side in r for v in side))):
+        strata = [tuple([v.get(name, 0) for v in side] for side in r) for r in runs.values()]
+        rows.append((*rank_test(strata), name, *(statistics.fmean(statistics.fmean(s[i]) for s in strata) for i in (0, 1))))
     limit = 0.01 / max(len(rows), 1)
-    # The same value in all games together (Fisher), which finds small differences that always go the same way.
-    together = {}
-    for p, _, key, a, b in rows: together.setdefault(key, []).append((max(p, 1e-300), statistics.fmean(b) >= statistics.fmean(a)))
-    print(f"\n{len(rows)} values; a difference counts below p = {limit:.1e}\n{'p':>8}  {'game':18} {'value':44} {'original (mean, spread)':>28} {'native':>28}")
-    spread = lambda x: f"{statistics.fmean(x):14.1f} {statistics.pstdev(x):12.1f}"
-    significant = 0
-    for p, game, key, a, b in sorted(rows, key=lambda r: r[0])[:options.lines]:
-        significant += p < limit
-        print(f"{p:8.1e}{'*' if p < limit else ' '} {game:18} {key:44} {spread(a):>28} {spread(b):>28}")
-    print("\nall games together")
-    for key, ps in sorted(together.items(), key=lambda kv: combined([p for p, _ in kv[1]]))[:options.lines // 2]:
-        print(f"{combined([p for p, _ in ps]):8.1e}  {key:44} native is larger in {sum(up for _, up in ps)} of {len(ps)}")
-    return significant
-
-
-def combined(ps):
-    """Fisher: chi-square of -2 sum ln p with 2k degrees of freedom."""
-    half, term, total = -sum(math.log(p) for p in ps), 1.0, 1.0
-    for i in range(1, len(ps)):
-        term *= half / i
-        total += term
-    return min(1.0, math.exp(-half) * total)
+    print(f"{len(rows)} values; a difference counts below p = {limit:.1e}\n{'p':>8}  {'value':44} {'original':>14} {'native':>14} {'native larger':>14}")
+    for p, larger, name, a, b in sorted(rows)[:options.lines]: print(f"{p:8.1e}{'*' if p < limit else ' '} {name:44} {a:14.1f} {b:14.1f} {larger:14.0%}")
+    return sum(r[0] < limit for r in rows)
 
 
 # ---- saved games of the one in the other ---------------------------------------------------------------------------------------------------
@@ -247,7 +230,8 @@ def main():
     p.add_argument("--game", default=os.environ.get("PC2_GAME_DIR", ""))
     p.add_argument("--saves", default=os.environ.get("PC2_SAVE_DIR", ""))
     p.add_argument("--out", required=True)
-    p.add_argument("--code", default="alone", choices=("alone", "native", "original"))
+    p.add_argument("--code", default="alone", choices=("alone", "native", "original", "original-again"))
+    p.add_argument("--against", default="original")                # original-again as --code: the same twice, to see what chance does
     p.add_argument("--only", default="")
     p.add_argument("--days", type=int, default=3)
     p.add_argument("--runs", type=int, default=10)

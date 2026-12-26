@@ -128,8 +128,9 @@ void fill_branch_staff(gui::Window& w, bool of_chosen_person, bool speaks) {
     Restaurant* r = g.shown_restaurant().get();
     // Somebody who was just dismissed works nowhere. The original then looks for his plan in the restaurant that was seen last, even in one of a rival, and crashes.
     if (!r || r->company() != g.own_company()) r = s.company->restaurants().at<Restaurant>(s.restaurant);
-    if (of_chosen_person) {
-        Employee* const e = g.staff().at<Employee>(g.shown_person()->employee());
+    // A click on the small map lets go of him while the page stays open. The original crashes when the page is filled again after that.
+    Employee* const e = of_chosen_person && g.shown_person() ? g.staff().at<Employee>(g.shown_person()->employee()) : nullptr;
+    if (e) {
         if (Restaurant* const works_in = s.company->restaurants().at<Restaurant>(e->restaurant())) r = works_in;
         for (int32_t i = 0; i < r->count_staff(kAll); ++i) if (r->staff().at<Shift>(i)->employee.get() == e) s.marked = i;
         w.set_text(kRestaurantName, r->name());

@@ -3,6 +3,7 @@
 #include "port/guest_io.h"
 #include "port/program_content.h"
 #include "port/recipes.h"
+#include "port/system.h"
 #include "sim/archives.h"
 #include "sim/host.h"
 #include "sim/texts.h"
@@ -18,7 +19,6 @@ constexpr addr kTexts = 0x580ad0, kTimerThread = 0x4039c0;
 // imports
 constexpr addr kCreateFile = 0x55c098, kCreateEvent = 0x55c09c, kSetFilePointer = 0x55c0a4, kCloseHandle = 0x55c0a8, kSetEvent = 0x55c094, kSleep = 0x55c08c;
 constexpr uint32_t kFailed = uint32_t(-1);
-uint32_t import(addr slot, std::initializer_list<uint32_t> args) { return call(ref<addr>(slot), args); }
 template <class T> uint32_t at(T& object) { return to_guest(&object); }
 uint32_t text_at(const char* text) { return to_guest(std::strcpy(&scratch<char>(), text)); }
 
@@ -43,20 +43,20 @@ struct ArchiveAdapter final : sim::ArchivePorts {
         constexpr std::string_view kOnlyOne = "SpriteResource";
         return name == kOnlyOne ? ptr<uint8_t>(archive_in_program()) : nullptr;
     }
-    uint32_t open_handle(const char* path) override { return import(kCreateFile, {text_at(path), 0x80000000, 1, 0, 3, 0x80, 0}); } // for reading, shared
-    bool seek_handle(uint32_t handle, uint32_t position) override { return import(kSetFilePointer, {handle, position, 0, 0}) != kFailed; }
-    void close_handle(uint32_t handle) override { import(kCloseHandle, {handle}); }
+    uint32_t open_handle(const char* path) override { return system_call(kCreateFile, {text_at(path), 0x80000000, 1, 0, 3, 0x80, 0}); } // for reading, shared
+    bool seek_handle(uint32_t handle, uint32_t position) override { return system_call(kSetFilePointer, {handle, position, 0, 0}) != kFailed; }
+    void close_handle(uint32_t handle) override { system_call(kCloseHandle, {handle}); }
 } g_archives;
 
 struct TimerAdapter final : sim::TimerPorts {
-    uint32_t create_event() override { return import(kCreateEvent, {0, 0, 0, text_at("TimerClassHandle")}); }
-    void set_event(uint32_t event) override { import(kSetEvent, {event}); }
-    void close_event(uint32_t event) override { import(kCloseHandle, {event}); }
+    uint32_t create_event() override { return system_call(kCreateEvent, {0, 0, 0, text_at("TimerClassHandle")}); }
+    void set_event(uint32_t event) override { system_call(kSetEvent, {event}); }
+    void close_event(uint32_t event) override { system_call(kCloseHandle, {event}); }
     void start_thread(sim::Timers& t) override { guest::call(0x54f167, {kTimerThread, 0, at(t)}); }
     uint32_t game_ms() override { return port::game_ms(); }
     void wait_game_ms(uint32_t event, uint32_t ms) override { port::wait_game_ms(event, ms); }
     uint32_t real_ms() override { return win32::now_ms(); }
-    void nap() override { import(kSleep, {2}); }
+    void nap() override { system_call(kSleep, {2}); }
     bool call(uint32_t function, uint32_t argument) override { return guest::call(function, {argument}); }
 } g_timers;
 

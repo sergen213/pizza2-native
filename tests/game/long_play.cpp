@@ -1,6 +1,6 @@
 // Plays long games as fast as the computer can and writes down how they go: one line of JSON for every played day. A simulated user rents,
 // furnishes, hires, invents, advertises, commits crimes and opens every page. See docs/testing.md; long_play.py runs many of them.
-//   long_play GAME_DIR [--name value ...]
+//   long_play GAME_DIR [--name value ...]     GAME_DIR -: the one in PC2_GAME_DIR
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -50,6 +50,7 @@ struct Options {
 bool read_options(int argc, char** argv, Options& o) {
     if (argc < 2) return false;
     o.game_dir = argv[1];
+    if (o.game_dir == "-") o.game_dir = std::getenv("PC2_GAME_DIR") ? std::getenv("PC2_GAME_DIR") : "";
     std::map<std::string, std::function<void(const std::string&)>> known;
     const auto text = [&](const char* name, std::string& to) { known[name] = [&to](const std::string& v) { to = v; }; };
     const auto path = [&](const char* name, fs::path& to) { known[name] = [&to](const std::string& v) { to = v; }; };
@@ -119,7 +120,7 @@ void describe_company(Json& j, sim::Game& g, Company& c) {
     j.put("annoyances", c.annoyances()).put("attacks", c.attacks()).put("fights", c.fights()).put("police_calls", c.police_calls()).put("gangsters_lost", c.gangsters_lost());
     j.put("gangsters_arrested", c.gangsters_arrested()).put("bombs_set", c.bombs_set()).put("kills", c.kills()).put("contests_won", c.contests_won()).put("contests_started", c.contests_started());
     j.put("reputation", c.reputation()).put("guard_level", c.guard_level()).put("thug_level", c.thug_level()).put("gangster_level", c.gangster_level()).put("hours_in_debt", c.hours_in_debt());
-    if (sim::Rival& r = g.rivals()->rival(c.player()); r.exists()) j.put("state", int(r.state())).put("anger", r.anger()).put("boldness", r.boldness());
+    if (sim::Rival& r = g.rivals()->rival(c.player()); r.exists()) j.put("state", int(r.state())).put("anger", r.anger()).put("boldness", r.boldness()).put("plan", int(r.intentions()[0].plan)).put("sleeps_until", r.sleeps_until()).put("is_computer", r.is_computer());
     // Of the day that is over: income and expenses by kind, of the company and its restaurants together.
     std::array<double, sim::kIncomes> income{};
     std::array<double, sim::kExpenses> expenses{};
@@ -149,6 +150,7 @@ std::string describe_day(sim::Game& g) {
     int unemployed = 0;
     for (int32_t i = 0; i < g.people().count; ++i) if (const uint32_t r = uint32_t(g.people().at<Person>(i)->role()); r < roles.size()) ++roles[r];
     for (int32_t i = 0; i < g.staff().count; ++i) unemployed += g.staff().at<sim::Employee>(i)->company() == -1;
+    j.put("hours", g.clock().total_hours).put("rivals_paused", g.rivals()->is_paused()).put("pause_wanted", g.rivals()->pause_wanted());
     j.put("people", g.people().count).put("employees", g.staff().count).put("unemployed", unemployed).put("cars", g.cars().count).open("roles", '[');
     for (const int n : roles) j.put("", n);
     j.close(']').open("cities", '[');
@@ -729,7 +731,7 @@ public:
 int main(int argc, char** argv) {
     Options o;
     if (!read_options(argc, argv, o)) { std::fprintf(stderr, "usage: long_play GAME_DIR [--name value ...], see the options at the top of long_play.cpp\n"); return 2; }
-    if (!fs::exists(o.game_dir)) { std::fprintf(stderr, "SKIPPED: no game\n"); return 77; }
+    if (o.game_dir.empty() || !fs::exists(o.game_dir)) { std::fprintf(stderr, "SKIPPED: no game\n"); return 77; }
     prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY);                  // long_play.py asks a debugger where a program hangs
     log::set_level(std::getenv("PC2_LOG") ? std::getenv("PC2_LOG") : "warn");
     const bool own_directory = o.work.empty();
