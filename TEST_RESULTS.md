@@ -41,6 +41,27 @@ Graphics ran in a private KWin session, never on a visible desktop.
 | Campaign from start to end | UNVERIFIED |
 | Suspend and resume, monitor change while playing | UNVERIFIED |
 
+## Long games of the finished rewrite (d)
+
+Played by a script without a window, where time jumps over waiting. `fbd9e0d`, new seeds. "Ended well" includes bankruptcies, which are part of the game.
+
+| Games | Days | Ended well |
+|---|---|---|
+| 30: 10 missions, each won, lost and in debt | 73 | 30 |
+| 1: campaign, 10 missions in a row | 10 | 1 |
+| 50: 10 towns with 1 to 5 rivals | 100 | 50 |
+| 27: 9 saved games with a user, 20 days alone, and saved and loaded all the time | 257 | 27 |
+| 96: free games with 5 rivals | 530 | 96 |
+| 1: 50 days, 147 to 175 MB of memory | 50 | 1 |
+| 2: crime, debts | 14 | 2 |
+| 24: rivals played through the client for language models, with a fake server | 124 | 24 |
+| 29: a sample of all after the last change of the game (`a890416`) | 64 | 29 |
+
+| Against the original | Result |
+|---|---|
+| 9 saved games exchanged in each direction, then played on | PASS: 18 of 18 |
+| 161 values of the rules, 234 pairs of games | PASS: no difference. In two runs the original failed while quitting, the rewrite never |
+
 ## Saves
 
 | Test | Result |
