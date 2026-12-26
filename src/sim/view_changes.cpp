@@ -173,7 +173,8 @@ bool campaign_is_won() {
 } // namespace
 
 void change_to_next_view(Game& g) {
-    const int32_t next = g.next_view();
+    int32_t next = g.next_view();
+    if (next == kRestaurantView && !g.shown_restaurant()) next = kTownView;    // it was given up since the user wanted to see it; the original crashes
     if (!next) {
         g.next_view_option() = 0;
         return;

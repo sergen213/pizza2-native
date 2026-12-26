@@ -547,6 +547,20 @@ TEST_F(UsedUp, Boxes) {
         return std::vector{box};
     });
 }
+// Found by long_play: the restaurant was given up between the click on it and the change of the view.
+TEST_F(WithoutProgram, ARestaurantIsGoneBeforeItIsEntered) {
+    MainThread::install();
+    User user(1);
+    ASSERT_TRUE(user.go(sim::Game::StatisticsView));
+    MainThread::run([] {
+        sim::Game& g = *running_game();
+        g.shown_restaurant() = nullptr;
+        guest::thiscall(0x4850a0, sim::address_of(&g), {uint32_t(sim::Game::RestaurantView), 0});
+    });
+    EXPECT_TRUE(user.wait([] { return running_game()->view() == sim::Game::CityView && !running_game()->next_view(); }, 200));
+    EXPECT_FALSE(guest::has_exited());
+    quit();
+}
 // Found by long_play: a click on a portrait of the staff statistics after the restaurant was given up.
 TEST_F(WithoutProgram, StaffStatisticsOfARestaurantThatIsGone) {
     const char* const saves = std::getenv("PC2_SAVE_DIR");
