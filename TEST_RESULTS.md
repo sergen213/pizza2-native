@@ -4,7 +4,8 @@ PASS, FAIL, SKIPPED, BLOCKED or UNVERIFIED. A test that did not run is never PAS
 
 Machine: Ryzen 7 5700X3D, NVIDIA GTX 1080 Ti (580.196.11), CachyOS, Linux 7.4.0-2. Date: 2026-12-23, commit `727529e` unless
 a row says otherwise; rows marked (b) were run on `b0b0fdf`, rows marked (c) on the code of the first release. These three still ran the original program inside.
-Rows marked (d) were run on 2026-12-26 with the finished rewrite, which contains only native code: the suite on `949cf8d`, the AppImage on `8ff4cfd`.
+Rows marked (d) were run on 2026-12-26 with the finished rewrite, which contains only native code: the suite on `ae79172`, the AppImage on `ae79172`,
+other distributions than Ubuntu and trusted certificates on `8ff4cfd`.
 Graphics ran in a private KWin session, never on a visible desktop.
 
 ## Builds and automated tests
