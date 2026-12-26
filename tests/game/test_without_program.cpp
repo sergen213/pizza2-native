@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <unistd.h>
 #include <vector>
 #include "game/save_format.h"
@@ -16,6 +17,13 @@
 #include "sim/gui_window.h"
 #include "sim/lock.h"
 #include "sim/person.h"
+#include "sim/ad_campaign.h"
+#include "sim/building.h"
+#include "sim/company.h"
+#include "sim/employee.h"
+#include "sim/recipe.h"
+#include "sim/score.h"
+#include "sim/duties.h"
 #include "sim/map.h"
 #include "sim/placing.h"
 #include "sim/program.h"
@@ -370,6 +378,141 @@ TEST_F(WithoutProgram, ARemovedElementStaysReadable) {
         EXPECT_EQ(std::ranges::count(all, guest::to_guest(removed)), 0);
         for (const guest::addr a : all) guest::free(a);
     });
+    quit();
+}
+
+// Found by sanitize.py in long games.
+TEST_F(WithoutProgram, ARivalStopsAdvertisingWhileNoRestaurantIsShown) {
+    MainThread::install();
+    MainThread::run([] {
+        sim::Game& g = *running_game();
+        const sim::Locked figures(g.figures_lock());
+        auto& a = *guest::ptr<sim::AdCampaign>(guest::alloc(sim::AdCampaign::kBytes));
+        std::memset(static_cast<void*>(&a), 0, sim::AdCampaign::kBytes);
+        a.kind() = sim::AdCampaign::Kind::Restaurant;
+        a.running() = 1;
+        const auto shown = g.shown_restaurant();
+        g.shown_restaurant() = nullptr;
+        Person* boy = nullptr;                                  // he is asked for the restaurant that he works for
+        for (int32_t i = 0; i < g.people().count && !boy; ++i) boy = g.person(i);
+        ASSERT_TRUE(boy);
+        const auto role = std::exchange(boy->role(), sim::Role::FlyerBoy);
+        const auto doing = std::exchange(boy->state(), sim::State::Strolling);
+        g.company(1)->stop_advertising(&a, false);
+        boy->role() = role;
+        boy->state() = doing;
+        g.shown_restaurant() = shown;
+        EXPECT_EQ(a.running(), 0);
+    });
+    ASSERT_FALSE(guest::has_exited());
+    quit();
+}
+TEST_F(WithoutProgram, AdvertisingForARestaurantThatIsGivenUp) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    MainThread::install();
+    MainThread::run([] {
+        sim::Game& g = *running_game();
+        ASSERT_GT(g.company(1)->restaurants().count, 0);
+        auto& a = *guest::ptr<sim::AdCampaign>(guest::alloc(sim::AdCampaign::kBytes));
+        std::memset(static_cast<void*>(&a), 0, sim::AdCampaign::kBytes);
+        a.kind() = sim::AdCampaign::Kind::Restaurant;
+        a.restaurant() = g.company(1)->restaurants().count;
+        const int32_t without_praise = a.rating_for(1, 0);
+        a.praises() = sim::AdCampaign::Menu;
+        EXPECT_EQ(a.rating_for(1, 0), without_praise);
+    });
+    ASSERT_FALSE(guest::has_exited());
+    quit();
+}
+TEST_F(WithoutProgram, TheScoreOfManyRecipesReadsNoOtherMemory) {
+    MainThread::install();
+    MainThread::run([] {
+        constexpr int32_t kRecipes = 60;
+        sim::Company& c = *running_game()->company(1);
+        auto* const memory = guest::ptr<std::byte>(guest::alloc(2 * sim::Recipe::kBytes));
+        ASSERT_GT(c.recipes().count, 0);
+        std::memcpy(memory, c.recipes().at<sim::Recipe>(0), sim::Recipe::kBytes);
+        while (c.recipes().count < kRecipes) c.recipes().add(memory);
+        int32_t rating[2];
+        for (const int32_t behind : {0, 100}) {
+            std::fill_n(reinterpret_cast<int32_t*>(memory + sim::Recipe::kBytes), sim::Recipe::kBytes / 4, behind);
+            c.add_score();
+            rating[behind != 0] = c.scores().at<sim::Score>(c.scores().count - 1)->recipes.rating;
+        }
+        EXPECT_EQ(rating[0], rating[1]);
+    });
+    quit();
+}
+TEST_F(WithoutProgram, FindingACellReadsNoOtherMemory) {
+    MainThread::install();
+    MainThread::run([] {
+        sim::Game& g = *running_game();
+        const sim::Locked figures(g.figures_lock());
+        const sim::Locked drawing(g.drawing_lock());
+        sim::Map& m = town();
+        const size_t count = size_t(m.cell_count()), row = size_t(m.columns());
+        const auto before = m.cells();
+        auto* const memory = guest::ptr<sim::Cell>(guest::alloc((count + row) * sizeof(sim::Cell)));
+        std::memset(static_cast<void*>(memory), 0, row * sizeof(sim::Cell));
+        std::memcpy(static_cast<void*>(memory + row), before.get(), count * sizeof(sim::Cell));
+        m.cells() = memory + row;
+        const sim::Cell* found[2];
+        for (const int32_t other : {0, 1'000'000}) {
+            for (size_t i = 0; i < row; ++i) memory[i].x = other;
+            found[other != 0] = m.cell_at(1, m.cell_height() - (m.cell_height() >> 1), sim::Map::From::Map);
+        }
+        EXPECT_EQ(found[0], found[1]);
+        m.cells() = before;
+    });
+    ASSERT_FALSE(guest::has_exited());
+    quit();
+}
+TEST_F(WithoutProgram, NoWayLeadsToTheHousesWithATelephone) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    MainThread::install();
+    MainThread::run([] {
+        sim::Game& g = *running_game();
+        const sim::Locked figures(g.figures_lock());
+        for (int32_t i = 0; i < g.people().count; ++i) {
+            Person* const p = g.person(i);
+            if (!p || !p->is(sim::Role::ErrandBoy) || !p->inside() || !p->pizzeria() || !p->building() || !g.restaurant_in(*p->pizzeria())) continue;
+            p->map() = g.restaurant_in(*p->pizzeria())->map();
+            p->building() = p->pizzeria();
+            p->off_duty() = 0;
+            p->sent_away() = 0;
+            g.restaurant_in(*p->pizzeria())->deliveries().clear();
+            g.staff().at<sim::Employee>(p->employee())->duty() = sim::Duty::AnswerPhone;
+            sim::List& houses = *g.cities().at<sim::City>(p->city())->phoning_buildings();
+            ASSERT_GT(houses.count, 0);
+            Person* hungry = nullptr;
+            for (int32_t k = 0; k < g.people().count && !hungry; ++k) if (Person* const other = g.person(k); other && other->is_guest()) hungry = other;
+            ASSERT_TRUE(hungry);
+            hungry->set_state(sim::State::WaitingForCourier);
+            hungry->expected_rating() = 0;
+            for (int32_t k = 0; k < houses.count; ++k) houses.at<sim::Building>(k)->visitors().add(uint32_t(hungry->id()));
+            const auto accepted = [&] {
+                p->halt();
+                p->set_state(sim::State::Working);
+                p->set_job(sim::Job::None);
+                p->orders().clear();
+                sim::step_inside(*p);
+                return p->orders().count;
+            };
+            EXPECT_EQ(accepted(), 1);
+            const int32_t door = p->building()->door();
+            for (int32_t k = 0; k < houses.count; ++k) houses.at<sim::Building>(k)->door() = -1;
+            p->building()->door() = door;
+            EXPECT_EQ(accepted(), 0);
+            hungry->set_state(sim::State::Strolling);
+            return;
+        }
+        FAIL() << "no errand boy is at work";
+    });
+    ASSERT_FALSE(guest::has_exited());
     quit();
 }
 

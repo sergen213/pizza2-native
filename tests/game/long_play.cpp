@@ -404,7 +404,7 @@ class Visitor {
         return g && t.id == kLeaveCity && view < View::RestaurantView && g->page_number(view) == kAimsPage;
     }
     void change_place() {
-        const auto random_entry = [&](auto list) { return MainThread::get([&] { sim::Game* const g = running_game(); auto& all = list(*g); return all.count ? all.template at<sim::Object>(int32_t(user_.dice() % uint32_t(all.count))) : nullptr; }); };
+        const auto random_entry = [&](auto list) { return MainThread::get([&] { sim::Game* const g = running_game(); if (!g || !g->cities().count) return static_cast<sim::Object*>(nullptr); /* loading */ auto& all = list(*g); return all.count ? all.template at<sim::Object>(int32_t(user_.dice() % uint32_t(all.count))) : nullptr; }); };
         switch (user_.draw(0, 11)) {
         case 0: case 1:
             if (auto* const b = random_entry([](sim::Game& g) -> sim::List& { return g.played_city().buildings(); })) user_.look_at(reinterpret_cast<Building&>(*b));

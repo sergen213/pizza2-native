@@ -87,7 +87,10 @@ int32_t AdCampaign::rating_for(int32_t company, int32_t group) {
             low = theirs - 5;
             high = theirs + 5;
         }
-        const int32_t ours = kind() == Kind::Restaurant || kind() == Kind::Poster ? aspect(*own.restaurants().at<Restaurant>(restaurant()), group, praise) : mean_aspect(own, group, praise);
+        const bool for_one = kind() == Kind::Restaurant || kind() == Kind::Poster;
+        Restaurant* const advertised = for_one ? own.restaurants().at<Restaurant>(restaurant()) : nullptr;
+        if (for_one && !advertised) continue;               // it is given up; the original crashes
+        const int32_t ours = for_one ? aspect(*advertised, group, praise) : mean_aspect(own, group, praise);
         if (ours < low) value -= (low - ours) >> 2;
         if (ours > high) value += (ours - high) >> 1;
     }

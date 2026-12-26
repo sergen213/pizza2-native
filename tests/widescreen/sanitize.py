@@ -21,7 +21,7 @@ PLACE = re.compile(r"((?:src|tests)/[\w/]+\.(?:cpp|h|S):\d+)")
 def settings():
     """The program goes on after a report, so that one run finds many."""
     for name, value in (("ASAN_OPTIONS", "detect_leaks=0:halt_on_error=0:detect_stack_use_after_return=1"), ("UBSAN_OPTIONS", "print_stacktrace=1"),
-                        ("TSAN_OPTIONS", f"halt_on_error=0:second_deadlock_stack=1:history_size=4:suppressions={os.path.dirname(os.path.abspath(__file__))}/tsan.supp")):
+                        ("TSAN_OPTIONS", f"halt_on_error=0:exitcode=0:second_deadlock_stack=1:history_size=4:suppressions={os.path.dirname(os.path.abspath(__file__))}/tsan.supp")):
         os.environ[name] = ":".join(filter(None, (os.environ.get(name), value)))
 
 def reports(log):
