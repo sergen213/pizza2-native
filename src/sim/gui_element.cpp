@@ -71,7 +71,7 @@ void Element::destroy_base() {
 void delete_element(Element* e) {
     if (!e) return;
     e->destroy();
-    host().release(e);
+    host().release_later(e);            // the computer players change the small map while MenuSystem::tick() goes through its elements
 }
 void Element::set_size(int32_t width, int32_t height) {
     area.right = area.left + width;

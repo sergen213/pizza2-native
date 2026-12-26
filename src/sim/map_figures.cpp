@@ -111,6 +111,7 @@ void Map::enter_cells(Figure& figure, int32_t x, int32_t y) {
     Cell* const here = standing_on(figure, x, y);
     if (figure.is_car()) give_up_claims(figure);
     const auto enter = [&](Cell* c, int32_t& number, int32_t& claimed) {
+        if (!c || !c->state) return;                        // outside of the visible part; the original crashes, also in way_is_blocked()
         CellState& s = *c->state;
         if (figure.is_car()) {
             claim(*c, claimed);
@@ -123,12 +124,13 @@ void Map::enter_cells(Figure& figure, int32_t x, int32_t y) {
         number = s.number;
     };
     enter(here, figure.cell(), figure.claimed_cell());
-    enter(neighbour(here, side_of(figure.heading())), figure.next_cell(), figure.claimed_next_cell());
+    if (here && here->state) enter(neighbour(here, side_of(figure.heading())), figure.next_cell(), figure.claimed_next_cell());
 }
 bool Map::way_is_blocked(Figure& figure, int32_t x, int32_t y) {
     if (is_room()) return false;
     bool blocked = false;
     const auto look = [&](Cell* c, int32_t& awaited) {
+        if (!c || !c->state) return;                        // nobody else is there
         const CellState& s = *c->state;
         if ((figure.is_car() ? s.people : s.cars) > 0) {
             blocked = true;
@@ -139,7 +141,7 @@ bool Map::way_is_blocked(Figure& figure, int32_t x, int32_t y) {
     };
     Cell* const here = standing_on(figure, x, y);
     look(here, figure.awaited_cell());
-    look(neighbour(here, side_of(figure.heading())), figure.awaited_next_cell());
+    if (here && here->state) look(neighbour(here, side_of(figure.heading())), figure.awaited_next_cell());
     return blocked;
 }
 bool Map::must_wait(Figure& figure) {

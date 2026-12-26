@@ -184,7 +184,7 @@ void on_recipe_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint
             s.order = id - kFirstOrder;
             show_again(g, w);
         } else if (id >= kFirstShown && id < kFirstShown + kRows) {
-            if (s.first + id - kFirstShown >= s.all->count) break;                 // a line without a recipe; the original writes anywhere
+            if (!s.all || s.first + id - kFirstShown >= s.all->live) break;     // the list became shorter after the click; the original writes anywhere
             s.shown[s.sorted[s.first + id - kFirstShown]] = int32_t(value);
             draw_graph(g, w);
         } else if (id == kRestaurantName) {

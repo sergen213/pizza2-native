@@ -124,6 +124,10 @@ uint32_t open_subject(Game& g, Subject subject) {
         Window::SelectedRivalBranch, Window::WarehouseStock, Window::SelectedRivalEmployee, Window::Pests, Window::RivalPosterAdvertising, Window::SelectedBranch, {}, Window::PoliceStation,
         Window::SelectedEmployee, Window::WarehouseDeliveries, Window::WarehouseExpansion, Window::SelectedOven};
     if (g.dialog()) close_dialog(g);
+    if (uint32_t(subject) - 1 >= std::size(kWindows) || kWindows[int32_t(subject) - 1] == Window{}) {
+        g.page_state() = int32_t(subject);
+        return address_of(&g);                              // as in the original; no window has this number
+    }
     const Window kind = kWindows[int32_t(subject) - 1];
     uint32_t number;
     gui::Window& w = *window_ports().open(kind, number);

@@ -83,6 +83,7 @@ void Person::create(Role r, int32_t city_id, int32_t new_look, Restaurant* in, P
         inside() = 1;
         hidden() = 1;
     } else {
+        if (!home()) home() = aim();            // nobody has built or everybody has blown up what he should live in; the original crashes
         place_at(map()->node(Graph::Footpaths, home()->door()));
         building() = home();
     }
