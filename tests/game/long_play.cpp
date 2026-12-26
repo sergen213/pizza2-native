@@ -534,7 +534,14 @@ class Run {
         std::lock_guard l(lines_mutex_);
         lines_.push_back(line);
     }
-    static bool runs() { return MainThread::get([] { sim::Game* const g = running_game(); return g && g->view() < kResults && !g->next_view() && g->company(0) && g->goes_on(); }); }
+    // On the thread of the windows.
+    static bool over_now() { sim::Game* const g = running_game(); return !g || g->view() >= kResults || !g->company(0) || !g->goes_on(); }
+    static bool runs_now() { return !over_now() && !running_game()->next_view(); }
+    // On the thread of the user.
+    static bool is_over() { return MainThread::get(over_now); }
+    static bool runs() { return MainThread::get(runs_now); }
+    // A view that is just being changed is not the end: the change waits for the other threads, which can take longer than a step here.
+    static bool goes_on() { return User::wait([] { return runs_now() || over_now(); }, 5000) && !is_over(); }
 
     void fast(bool on) {
         game::set_redraw_period(on ? 1000 : 16);                // pictures cost most of the time and change nothing
@@ -554,14 +561,15 @@ class Run {
             if (seen != hours_) { seen = hours_; since = live::clock::now(); }
             const double waits = std::chrono::duration<double>(live::clock::now() - since).count();
             if (waits > 0.5) {                                  // does something want an answer?
-                if (!runs()) break;
+                if (is_over()) break;
+                if (!runs()) continue;
                 user_.answer(user_.chance(50));
                 MainThread::run([] { if (sim::Game* const g = running_game(); g && g->paused() && !g->dialog()) guest::thiscall(resume_function(), sim::address_of(g)); });
             }
             if (waits > (!options_.llm.empty() ? 400 : options_.speed > 0 ? 60 : 30)) throw Stuck("the clock stands still");
         }
         fast(false);
-        return runs();
+        return goes_on();
     }
     static uint32_t resume_function() { return 0x488d20; }
 
@@ -688,9 +696,9 @@ class Run {
         const int step = options_.user == "none" && !options_.reload ? 24 : options_.every;
         int64_t since_load = 0;
         for (int64_t done = 0; done < hours; done += step) {
-            if (!runs()) break;
+            if (!goes_on()) break;
             if (options_.user != "none") visit();
-            if (!runs() || !play(step)) break;
+            if (!goes_on() || !play(step)) break;
             write_lines();
             if (options_.reload && (since_load += step) >= options_.reload) {
                 since_load = 0;
@@ -712,15 +720,17 @@ public:
             event("first picture");
             if (!options_.load.empty()) { load(options_.load); event("loaded"); }
             for (int i = 0; i < options_.missions; ++i) {
+                const int before = days_;
                 play_days();
-                if (User::view() < kResults && runs()) finish();
+                if (!goes_on()) event("over early", std::format("view {} after {} of {} days", User::view(), days_ - before, options_.days));
+                else finish();
                 if (User::view() >= kResults) leave_results();
                 if (i + 1 == options_.missions) break;
                 if (!User::wait([] { sim::Game* const g = running_game(); return g && g->view() == sim::Game::CityView && g->main_window() && !g->paused(); }, 5000)) { event("no other mission"); break; }
                 ++games_;
                 event("next mission", MainThread::get([] { return std::string(running_game()->played_city().short_name()); }));
             }
-            if (!options_.save_to.empty() && runs()) { save(); fs::copy_file(saved(), options_.save_to, fs::copy_options::overwrite_existing); }
+            if (!options_.save_to.empty() && goes_on()) { save(); fs::copy_file(saved(), options_.save_to, fs::copy_options::overwrite_existing); }
         } catch (const std::exception& e) {
             end = e.what();
             if (guest::crashed()) end += ", crashed";
