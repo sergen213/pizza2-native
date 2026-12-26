@@ -45,7 +45,8 @@ tests/game/long_play.py speed    --program ... --out DIR
 
 `compare` cannot expect equal games, because of threads and random numbers. It compares about 160 values over several runs of each saved game with a rank test and
 marks what chance does not explain. `--code original-again` compares the original with itself and shows how much chance does. Do not hook the original's decisions
-for this: with a hook on 0x500EC0 its computer players never opened a restaurant. Winning, losing and debts are brought about by setting the goal, the clock or the money; what follows is the game's own.
+for this: with a hook on 0x500EC0 its computer players never opened a restaurant. Memory grows faster in such a run than in the real game: sounds are given back when they have been heard, and other things after ten seconds, both in real time,
+while days pass in seconds. To look at memory, use `--speed 8`. Winning, losing and debts are brought about by setting the goal, the clock or the money; what follows is the game's own.
 
 ## Sanitizers
 

@@ -14,5 +14,6 @@
 - Fixed faults of the original: people and cars no longer get lost and wander off the map after they waited for each other, which
   could end the game after some time. Saved games in which that already happened repair themselves when they are loaded
 - Fixed crashes of the original when you leave the town while zooming, enter a restaurant from far above, dismiss employees,
-  click on a name of an earlier baking contest, or have the page of a restaurant open while it closes
+  click on a name of an earlier baking contest, have the page of a restaurant open while it closes, or when the kidnapper of an
+  employee is shot
 - Chance is different after every start again, as in the original

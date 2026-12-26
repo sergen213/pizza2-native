@@ -75,6 +75,11 @@ code says so.
 | Crash: a game ends while the user is in a restaurant, and its noise is adapted | not compared | `Sound::change_ambience` | the same |
 | Crash: the contest page remembers a company from the mission before | not compared | `fill_contest_task` | `EntrantsOfAnOlderContest` |
 | Crash: click on an empty line of the recipe statistics | not compared | `on_recipe_statistics_event` | none |
+| Crash: click on the staff statistics of a restaurant that was given up while the page is open | not compared | `on_staff_statistics_event` | `StaffStatisticsOfARestaurantThatIsGone` |
+| Crash: an abducted employee leaves the restaurant after his kidnapper was shot, dismissed, or lost his headquarters | read in the code of the port, not run in the original | `Person::leave_restaurant`: he is free and looks for work; `report()` when the gang is gone on arrival | `WhoIsAbductedIsFreeWhenNobodyWaitsForHim` |
+| Crash: a poster campaign for a restaurant that was given up while the page was open | not compared | `start_poster`; `Company::advertise` ends those in saved games | `ACampaignForARestaurantThatIsGoneEnds`; the page itself has no test |
+| Crash: the contest page shows a company that does not take part | read, 0x57CAB4 is kept from the last contest | `fill_contest_task` | `EntrantsOfAnOlderContest` |
+| Never given back: served pizzas, litter that was swept up, empty boxes; about 12 kB on every day of the game | seen, by counting blocks | `Host::release_forgotten`; it does nothing where the original runs beside, so that the comparisons see the same memory | `UsedUp.PizzasAndLitter`, `UsedUp.Boxes` |
 
 What was looked at because it waits for something, or follows something, that can disappear:
 
@@ -86,7 +91,7 @@ What was looked at because it waits for something, or follows something, that ca
 | People who are put elsewhere while they have a way | their way | only the jail; repaired |
 | People on their way to a building that is closed or torn down | the building | the building and its door stay; `replace_in_plans` and `send_visitors_away` give them another one |
 | Waiters, cooks and errand boys with a guest | the guest | guests in a restaurant are never deleted; errand boys ask whether he is there |
-| An employee who is abducted | his kidnapper | open: `Person::leave_restaurant` asks who hired him, and does not look whether he was shot and deleted before. Never seen |
+| An employee who is abducted | his kidnapper, or the headquarters of the gang | repaired |
 | Everybody, when a game is loaded | everything | all are created anew from the file; who was lost is brought back |
 
 Not certain: `count_guests_near` takes the lock of the figures. A single crash was seen there and never again in over 40 attempts. That another thread changed the

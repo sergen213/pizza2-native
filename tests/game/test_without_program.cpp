@@ -34,6 +34,7 @@
 #include "sim/window_ports.h"
 #include "sim/people_internal.h"
 #include "sim/visits.h"
+#include "sim/view_town_ports.h"
 #include "sim/window_events.h"
 
 using namespace pc2;
@@ -545,6 +546,26 @@ TEST_F(UsedUp, Boxes) {
         r.clear_stock(stock);
         return std::vector{box};
     });
+}
+// Found by long_play: a click on a portrait of the staff statistics after the restaurant was given up.
+TEST_F(WithoutProgram, StaffStatisticsOfARestaurantThatIsGone) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    MainThread::install();
+    User user(1);
+    constexpr int32_t kStaffPage = 2, kThirdPortrait = 8022;
+    MainThread::run([] { running_game()->page_number(sim::Game::StatisticsView) = kStaffPage; });
+    ASSERT_TRUE(user.go(sim::Game::StatisticsView));
+    ASSERT_TRUE(MainThread::get([] { return running_game()->page()->find(kThirdPortrait) != nullptr; }));
+    MainThread::run([] {
+        sim::town_view_state().staff.restaurant = 9999;
+        running_game()->page()->notify(kThirdPortrait, gui::Note::Static);
+        for (const int32_t answer : {sim::kSkillCourse, sim::kTreatment}) running_game()->page()->notify(answer, gui::Note::Answer);
+    });
+    game->pause(300);
+    EXPECT_FALSE(guest::has_exited());
+    quit();
 }
 TEST_F(WithoutProgram, ANewGameUntilTheNextDay) {
     constexpr int kStepsOfADay = 288;

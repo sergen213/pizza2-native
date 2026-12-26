@@ -44,8 +44,18 @@ class MainThread {
     static inline std::condition_variable done_;
     static inline const std::function<void()>* work_ = nullptr;
     static inline uint64_t passes_ = 0, presses_ = 0;
-    static inline guest::addr draw_ = 0, input_ = 0;
+    static inline guest::addr draw_ = 0, input_ = 0, load_ = 0;
+    static inline bool loads_ = false;                          // only this thread asks: the bar is drawn while the game is only partly there
+    static void on_load(guest::Call& c) {
+        loads_ = true;
+        c.r.eax = guest::call(load_, {c.args[0]});
+        loads_ = false;
+    }
     static void on_draw(guest::Call& c) {
+        if (loads_) {
+            c.r.eax = guest::thiscall(draw_, c.r.ecx);
+            return;
+        }
         if (each_pass) each_pass();
         const std::function<void()>* work;
         {
@@ -78,6 +88,7 @@ public:
     static void install() {
         draw_ = guest::hook(0x526100, "work for the main thread", on_draw, 0);
         input_ = guest::hook(0x525fd0, "count input", on_input, 12);
+        load_ = guest::hook(0x4a0b80, "loading", on_load, 0);
     }
     static void run(const std::function<void()>& work) {
         std::unique_lock l(mutex_);
