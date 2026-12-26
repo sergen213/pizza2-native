@@ -170,6 +170,9 @@ TEST_F(LlmGame, EverythingCanHappenDuringARequest) {
         game::set_speed(1);
     };
     ASSERT_NO_FATAL_FAILURE(thinks());
+    const auto moves_left = [] { for (int p = 1; p <= kRivals; ++p) if (mind->mind.state(p) == sim::RivalMind::State::HasMove) return true; return false; };
+    ASSERT_TRUE(Game::wait([&] { return !moves_left(); }, 60'000)); // they would change the prices after the game is saved
+    ASSERT_TRUE(mind->run([] {}));              // and the last one is done
     ASSERT_NO_FATAL_FAILURE(save());
     const auto file = quick_file().string() + ".minds";
     ASSERT_TRUE(fs::exists(file));

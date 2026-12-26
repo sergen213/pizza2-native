@@ -52,7 +52,8 @@ some servers cut off the beginning without a word. The test of the connection sh
 
 **Several computer players on one server** have a conversation each, and can push each other out of its memory. Then every question is read anew. What helps:
 
-- llama.cpp: `-np 5` gives each of five players a place of its own. The number after `-c` is shared by all of them, so multiply it, too.
+- llama.cpp keeps conversations that were pushed out in the main memory (`--cache-ram`, 8192 MiB at first), so usually nothing is needed. `-np 5` gives each of five
+  players a place of its own on the graphics card; the number after `-c` is then divided among them, so multiply it, too.
 - Ollama: `OLLAMA_NUM_PARALLEL=5`. It needs the memory for the context five times.
 - vLLM keeps what it has read by itself, as long as there is room.
 - Or let the model play only one or two of the computer players.
