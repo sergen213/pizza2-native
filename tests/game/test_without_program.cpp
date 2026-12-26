@@ -9,6 +9,7 @@
 #include "game/save_format.h"
 #include "installer/installer.h"
 #include "sim/branch_views.h"
+#include "sim/car.h"
 #include "sim/city.h"
 #include "sim/clock.h"
 #include "sim/game.h"
@@ -299,6 +300,68 @@ TEST_F(WithoutProgram, WhoIsPutInJailStaysThere) {
         g.played_city().map()->move_figures();
         EXPECT_FALSE(figure->moves());
     });
+    quit();
+}
+// Games that were saved while somebody was already lost. Everybody comes back to the map, and goes on with his day in the hours after it.
+TEST_F(WithoutProgram, WhoIsLostInASavedGameFindsBack) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    MainThread::install();
+    const auto lost = [](sim::Figure& f, sim::Map& m) { return m.is_lost(f); };
+    const auto count_lost = [&] {
+        return MainThread::get([&] {
+            sim::Game& g = *running_game();
+            int n = 0;
+            for (int32_t i = 0; i < g.people().count; ++i) if (Person* const p = g.people().at<Person>(i); p && p->figure() && p->map()) n += lost(*p->figure(), *p->map());
+            for (int32_t i = 0; i < g.cars().count; ++i) n += lost(*g.cars().at<sim::Car>(i)->figure(), *g.cars().at<sim::Car>(i)->map());
+            return n;
+        });
+    };
+    EXPECT_EQ(count_lost(), 0);                                 // nobody who is only somewhere in his day is taken for lost
+    std::vector<int32_t> people;
+    MainThread::run([&] {
+        sim::Game& g = *running_game();
+        const sim::Locked lock(g.figures_lock());
+        g.pause();
+        const auto lose = [&](sim::Figure& f, size_t how) {
+            if (how % 3 != 2) f.path_position() = sim::Figure::kNoPath;                 // walks on without a way
+            if (how % 3) f.animations()->set_position(f.animation(), -3000, 9000);      // is off the map
+            f.sequence() = f.first_sequence();
+            f.go_on();
+        };
+        for (int32_t i = 0; i < g.people().count && people.size() < 60; ++i)
+            if (Person* const p = g.people().at<Person>(i); p && p->is_guest() && p->has_plan() && p->figure() && !p->inside() && !p->hidden() && p->is_walking()) {
+                lose(*p->figure(), people.size());
+                people.push_back(p->id());
+            }
+        for (int32_t i = 0; i < 6; ++i) lose(*g.cars().at<sim::Car>(i)->figure(), size_t(i));
+    });
+    ASSERT_GT(people.size(), 5u);
+    const int before = count_lost();
+    EXPECT_GE(before, int(people.size()));
+    ASSERT_NO_FATAL_FAILURE(save());
+    const fs::path kept = dir / "lost.piz";
+    fs::copy_file(quick_file(), kept);
+    ASSERT_NO_FATAL_FAILURE(load(kept));
+    EXPECT_EQ(count_lost(), 0);
+    // Within four hours each of them has a new way, or has arrived somewhere.
+    std::vector<bool> goes_on(people.size()), drives(6);
+    for (int quarter = 0; quarter < 16; ++quarter) {
+        play(3);
+        MainThread::run([&] {
+            sim::Game& g = *running_game();
+            for (size_t i = 0; i < people.size(); ++i) {
+                Person* const p = g.person(people[i]);
+                if (!p || p->inside() || p->hidden() || (p->figure() && p->is_walking())) goes_on[i] = true;
+            }
+            for (int32_t i = 0; i < 6; ++i) if (g.cars().at<sim::Car>(i)->figure()->path_position() != sim::Figure::kNoPath) drives[size_t(i)] = true;
+        });
+    }
+    EXPECT_EQ(std::ranges::count(goes_on, true), std::ssize(goes_on));
+    EXPECT_EQ(std::ranges::count(drives, true), std::ssize(drives));
+    EXPECT_EQ(count_lost(), 0);
+    std::printf("%zu people, %d lost with the cars\n", people.size(), before);
     quit();
 }
 TEST_F(WithoutProgram, ANewGameUntilTheNextDay) {

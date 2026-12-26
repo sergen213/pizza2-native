@@ -55,6 +55,25 @@ Not compared: the clock's message once per real minute, which starts automatic s
 
 `compare_installed` reads from the original how many bytes of arguments each replaced function has to remove, which the other comparisons cannot see.
 
+## Faults of the original that are repaired
+
+`long_play` found these. The native game had taken them over. "Seen" means that the original itself did it in a test or in a game, "read" that only its machine
+code says so.
+
+| Fault | Original | Repaired in | Test |
+|---|---|---|---|
+| Crash: the town is left after zooming, before it is drawn in its new height | seen, 0x4EDB4A | `show_map` in `map_view.cpp` | `LeavingTheTownBeforeItsNewHeightIsShown` |
+| Crash: a restaurant is entered from far above | seen in 2 of 3 runs, 0x4EDB47 | `show_inside` in `map_view.cpp` | `EnteringRestaurantsFromAbove`; it depends on two threads, and failed without the repair in 2 of 4 runs |
+| Somebody waits for a car and arrives in the moment in which it leaves. Later he walks on without a way until he is off the map: crash | seen that he walks on, 0x4F1D32; the crash read | `Map::must_wait` | `WhoHasArrivedDoesNotGoOn` |
+| A hired courier who is arrested is put in jail while he is on his way there, and walks off the map: crash | read, 0x50AA47 | `arrive_at_home` in `visits.cpp` | `WhoIsPutInJailStaysThere` |
+| Crash: somebody is dismissed after a visit to a rival's restaurant | read, 0x493110 | `fill_branch_staff` | `DismissingSomebodyAfterAVisitToARival` |
+| Crash: the page of an employee is filled again after a click on the small map let go of him | read, 0x4931A7 | `fill_branch_staff` | `AnHourPassesOnThePageOfAnEmployeeWhoIsNotChosenAnyMore` |
+| Crash: click on an entrant of an older baking contest, or on one who has just left | read, 0x49CF61 | `view_recipe_ingredients.cpp` | `EntrantsOfAnOlderContest` |
+| Crash: click on a tab of a restaurant while one of somebody else is being opened | read, 0x4D0DFD | `on_restaurant_tabs_event`, `on_rival_tabs_event` | `AClickOnTheTabsOfTheRestaurantBefore` |
+
+Not certain: `count_guests_near` takes the lock of the figures. A single crash was seen there and never again in over 40 attempts. That another thread changed the
+figures at that moment is read from the code only, and no test fails without the lock.
+
 ## What is left
 
 1. Direct calls where native code still names native functions by their old address.

@@ -211,6 +211,7 @@ struct Person : Object {
     void halt();                                                // walking or standing motion, whatever runs
     void halt_and_leave();
     void walk_to_aim();
+    void find_back();                                   // if he is lost: see Map::is_lost()
     void walk_about();
     void stroll();
     Node* way_out_of_queue();

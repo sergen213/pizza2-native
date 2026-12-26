@@ -294,6 +294,12 @@ bool Game::load(Reader& in, LoadStage& reached) {
     show_small_labels(*this);
     draw_small_map(*this);
     played_city().list_visitors();
+    // Games that were saved while somebody was on his way off the map: he comes back to where he was last.
+    for (int32_t i = 0; i < people().count; ++i) if (Person* const p = people().at<Person>(i)) p->find_back();
+    for (int32_t i = 0; i < cars().count; ++i) if (Car* const c = cars().at<Car>(i); c && c->map()->is_lost(*c->figure())) {
+        c->map()->end_way(*c->figure());
+        c->move_somewhere();
+    }
     return true;
 }
 
