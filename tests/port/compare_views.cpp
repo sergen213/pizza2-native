@@ -25,6 +25,7 @@
 #include "sim/score.h"
 #include "sim/warehouse.h"
 #include "sim/texts.h"
+#include "sim/view_town_ports.h"
 #include "sim/window_events.h"
 
 namespace pc2::live {
@@ -1100,6 +1101,93 @@ TEST_F(ViewCompare, Questions) {
             record(guest::call(f, {uint32_t(own.at<sim::Restaurant>(i)->number()), any}));
         }
     });
+}
+// What the original does when the thing that a question is about goes away before the user says yes. The last three records are a number before
+// the question, after the loss and after the answer. The port drops such an answer, but where messages are delivered: sim::is_too_late().
+TEST_F(ViewCompare, AnswersThatComeTooLate) {
+    start("third-quarter.piz");
+    const auto send = [](int32_t id, gui::Note note) {
+        gui::Window* const w = sim::game().page().get();
+        guest::call(w->handler, {to_guest(w), uint32_t(id), uint32_t(note), 1});
+    };
+    const auto original = [](uint32_t from_end) { return int32_t(records[0]->entries[records[0]->count - from_end].value); };
+    const auto open_page = [](sim::Restaurant* r, int32_t page) {
+        sim::Game& g = sim::game();
+        g.shown_restaurant() = r;
+        g.view() = 4;
+        g.page_number(4) = page;
+        if (g.page()) method(0x482880);
+        method(0x484270);
+    };
+    int32_t rows[3][3] = {};
+    const auto keep = [&](int at) { for (uint32_t i = 0; i < 3; ++i) rows[at][i] = original(9 - i); };      // six more records follow in same()
+
+    same("dismissing somebody who is gone", [&] {
+        constexpr int32_t kDismiss = 1151;
+        const sim::List& all = sim::game().company(sim::game().own_company())->restaurants();
+        sim::Restaurant* r = all.at<sim::Restaurant>(0);
+        for (int32_t i = 0; i < all.count; ++i) if (all.at<sim::Restaurant>(i)->staff().count > r->staff().count) r = all.at<sim::Restaurant>(i);
+        open_page(r, 2);
+        const int32_t before = r->staff().count;
+        send(kDismiss, gui::Note::Button);
+        guest::thiscall(0x47a9d0, to_guest(r), {to_guest(r->staff().at<sim::Shift>(0)), 0});
+        send(sim::kStaffHasChanged, gui::Note::Answer);
+        const int32_t after_loss = r->staff().count;
+        send(sim::kDismissEmployee, gui::Note::Answer);
+        for (const int32_t n : {before, after_loss, r->staff().count}) record(uint32_t(n));
+    });
+    keep(0);
+    same("giving up a restaurant that is gone", [&] {
+        constexpr int32_t kGiveUp = 1103;
+        const sim::List& all = sim::game().company(sim::game().own_company())->restaurants();
+        const auto closing = [&] {
+            int32_t n = 0;
+            for (int32_t i = 0; i < all.count; ++i) n += all.at<sim::Restaurant>(i)->pending_change() != 0;
+            return n;
+        };
+        // The save has only one. The second one is taken from the competitor.
+        sim::Company &own = *sim::game().company(sim::game().own_company()), &rival = *sim::game().company(1);
+        auto* const second = rival.restaurants().at<sim::Restaurant>(0);
+        rival.restaurants().remove_item(to_guest(second));
+        second->company() = second->building()->company() = own.number();
+        second->building()->premises() = second->number() = own.restaurants().add(second);
+        open_page(all.at<sim::Restaurant>(0), 1);
+        const int32_t before = closing();
+        send(kGiveUp, gui::Note::Button);
+        method(0x486f30, to_guest(all.at<sim::Restaurant>(0)));
+        const int32_t after_loss = closing();
+        send(sim::kRestaurantGivenUp, gui::Note::Answer);
+        for (const int32_t n : {before, after_loss, closing()}) record(uint32_t(n));
+    });
+    keep(1);
+    same("building where somebody else already builds", [&] {
+        sim::Game& g = sim::game();
+        sim::City& city = g.played_city();
+        sim::Building& b = *city.random_building(sim::BuildingType::Residence, nullptr, false);
+        g.view() = 1;
+        g.shown_building() = &b;
+        if (g.page()) method(0x482880);
+        const guest::addr w = guest::call(port::window_functions()[size_t(Window::ConstructBuilding)].builder, {words("")});
+        guest::call(0x4a5420, {w});
+        g.page() = guest::ptr<gui::Window>(w);
+        auto& state = sim::town_view_state().site;
+        g.company(g.own_company())->money() = 1'000'000;
+        state.cost = 1000;
+        state.chosen = 1;                                   // a warehouse
+        const int32_t before = b.company();
+        city.start_work(b, sim::Work::Warehouse, 1, sim::BuildingType::Any, -1);
+        const int32_t after_loss = b.company();
+        send(sim::kBuild, gui::Note::Answer);
+        for (const int32_t n : {before, after_loss, b.company()}) record(uint32_t(n));
+    });
+    keep(2);
+    const auto [before, one_left, two_left] = rows[0];
+    EXPECT_EQ(one_left, before - 1);
+    EXPECT_EQ(two_left, before - 2) << "the original dismissed somebody else in his place";
+    EXPECT_EQ(rows[1][1], 0);
+    EXPECT_EQ(rows[1][2], 1) << "the original gave up the other restaurant";
+    EXPECT_EQ(rows[2][1], 1);
+    EXPECT_EQ(rows[2][2], 0) << "the original took the building site away from the competitor";
 }
 // Many, few and no figures, one after the other in the same window.
 TEST_F(ViewCompare, Figures) {

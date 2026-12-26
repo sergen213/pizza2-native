@@ -7,6 +7,7 @@
 #include "sim/game_windows.h"
 #include "sim/gui_menu.h"
 #include "sim/messages.h"
+#include "sim/page_subjects.h"
 #include "sim/player.h"
 #include "sim/sound.h"
 #include "sim/texts.h"
@@ -48,6 +49,7 @@ void set_scroll_bar(gui::Window& w, int32_t id, int32_t hidden_lines, int32_t fi
 } // namespace
 
 void close_dialog(Game& g) {
+    question_was_closed();
     if (List* const lines = g.dialog_list().get()) {
         for (int32_t i = 0, n = lines->count; i < n; ++i) if (auto* const line = lines->at<Object>(i)) window_ports().remove(line);
         window_ports().remove(reinterpret_cast<Object*>(lines));
@@ -89,6 +91,7 @@ void ask(Game& g, int32_t yes, const char* title, const char* text, int32_t no, 
     uint32_t number;
     gui::Window* const w = open(g, Window::ConfirmEndGame, number);
     expect(g, yes, no, owner);
+    if (Window kind; dialog_owner(g) && window_ports().kind_of(*dialog_owner(g), kind)) question_was_asked(kind, yes);
     g.question_state() = state ? 0 : -1;
     g.dialog_position() = 1;
     g.dialog_subject() = letter;

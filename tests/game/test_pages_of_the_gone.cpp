@@ -24,6 +24,7 @@
 #include <ucontext.h>
 #include "port/windows.h"
 #include "sim/ad_campaign.h"
+#include "sim/branch_views.h"
 #include "sim/employee.h"
 #include "sim/furniture.h"
 #include "sim/gui_ports.h"
@@ -41,6 +42,7 @@
 #include "sim/page_subjects.h"
 #include "sim/program.h"
 #include "sim/recipe.h"
+#include "sim/view_town_ports.h"
 #include "sim/warehouse.h"
 #include "sim/window_events.h"
 #include "sim/window_ports.h"
@@ -897,6 +899,149 @@ TEST_F(WindowsOfAGame, AreAllOpened) {
         const bool is_elsewhere = std::ranges::find(kElsewhere, f.window) != std::end(kElsewhere);
         EXPECT_TRUE(is_elsewhere || g_results->opened[size_t(f.window)]) << "nobody opens window " << int(f.window);
     }
+}
+
+// ---- questions: "yes" is for what was asked about, whatever has moved into its place meanwhile -----------------------------------------------------
+namespace {
+struct Question { std::string name; std::function<bool()> is_right; };
+void press(int32_t button) {
+    page()->notify(button, gui::Note::Button, 1);
+    menu().deliver();
+}
+bool say_yes() {
+    constexpr int32_t kYes = 1073;
+    if (!dialog()) return false;
+    dialog()->notify(kYes, gui::Note::Button, 1);
+    menu().deliver();
+    change_view_if_wanted();
+    return true;
+}
+void open_restaurant(Company& c, int32_t page_number) {
+    g().shown_restaurant() = c.restaurants().at<Restaurant>(0);
+    g().page_number(sim::kRestaurantView) = page_number;
+    change_view(sim::kRestaurantView);
+}
+std::vector<const sim::Employee*> staff_of(Restaurant& r) {
+    std::vector<const sim::Employee*> all;
+    for (sim::Shift* const s : all_of<sim::Shift>(r.staff())) all.push_back(s->employee.get());
+    return all;
+}
+void lose_employee(Restaurant& r, const sim::Employee* e) {
+    for (sim::Shift* const s : all_of<sim::Shift>(r.staff())) if (s->employee.get() == e) return r.dismiss(s, 0);
+}
+enum class Lost { Nobody, HimHimself, SomebodyBefore };
+// Presses a button about the last employee, loses somebody, and says yes. Returns whether exactly the right ones have left.
+bool dismiss_on_page(const std::function<void()>& open, int32_t& line, Lost lost) {
+    constexpr int32_t kDismiss = 1151;
+    Restaurant& r = *own().restaurants().at<Restaurant>(0);
+    open();
+    std::vector<const sim::Employee*> expected = staff_of(r);
+    if (expected.size() < 3) return false;
+    line = int32_t(expected.size()) - 1;
+    if (lost == Lost::HimHimself) line = 0;                 // another one moves up
+    const sim::Employee* const meant = expected[size_t(line)];
+    press(kDismiss);
+    const sim::Employee* const gone = lost == Lost::HimHimself ? meant : lost == Lost::SomebodyBefore ? expected[0] : nullptr;
+    if (gone) lose_employee(r, gone);
+    menu().deliver();
+    if (!say_yes()) return false;
+    std::erase(expected, meant);
+    std::erase(expected, gone);
+    return staff_of(r) == expected;
+}
+bool bribe(Lost lost) {
+    constexpr int32_t kSpoilSkill = 1293;
+    Restaurant& r = *rivals()[0]->restaurants().at<Restaurant>(0);
+    for (Company* const c : companies()) c->protects()[rivals()[0]->number()] = 0;    // who pays for protection cannot be attacked
+    open_restaurant(*rivals()[0], 2);
+    const std::vector<const sim::Employee*> all = staff_of(r);
+    if (all.size() < 3) return false;
+    int32_t& line = sim::object_windows().staff_position;
+    line = lost == Lost::HimHimself ? 0 : int32_t(all.size()) - 1;
+    auto* const meant = const_cast<sim::Employee*>(all[size_t(line)]);
+    press(kSpoilSkill);
+    if (lost != Lost::Nobody) lose_employee(r, all[0]);
+    menu().deliver();
+    const double money = own().money();
+    if (!say_yes()) return false;
+    const bool has_paid = own().money() < money;
+    return lost == Lost::HimHimself ? !has_paid : has_paid && !meant->is_stable();
+}
+int32_t closing_restaurants() {
+    int32_t n = 0;
+    for (Restaurant* const r : all_of<Restaurant>(own().restaurants())) n += r->pending_change() != Restaurant::NoChange;
+    return n;
+}
+bool close_restaurant(int32_t button, bool is_lost, const std::function<void()>& open) {
+    open();
+    press(button);
+    const double money = own().money();
+    if (is_lost) close_down(own().restaurants().at<Restaurant>(0));
+    const double after_loss = own().money();
+    if (!say_yes()) return false;
+    return is_lost ? closing_restaurants() == 0 && own().money() == after_loss : closing_restaurants() == 1 && money <= own().money();
+}
+bool build(bool is_lost) {
+    constexpr int32_t kWarehouse = 8041;                    // the second kind
+    Building* const plot = town().random_building(BuildingType::Residence, nullptr, false);
+    open_town_page_about(3, plot);
+    page()->notify(kWarehouse, gui::Note::Hover);
+    press(kWarehouse);
+    if (is_lost && !build_there(plot)) return false;
+    const int32_t owner = plot->company();
+    const double money = own().money();
+    if (!say_yes()) return false;
+    return is_lost ? plot->company() == owner && own().money() == money : plot->company() == own().number() && own().money() < money;
+}
+} // namespace
+
+TEST_F(WindowsOfAGame, AnswersAreForWhatWasMeant) {
+    load_day();
+    if (IsSkipped() || HasFatalFailure()) return;
+    constexpr int32_t kGiveUp = 1103, kSellAll = 1470;
+    const auto staff_page = [] { open_restaurant(own(), 2); };
+    const auto statistics = [] {
+        g().shown_restaurant() = own().restaurants().at<Restaurant>(0);
+        g().page_number(sim::kStatisticsView) = 2;
+        change_view(sim::kStatisticsView);
+    };
+    const auto furniture = [] {
+        open_restaurant(own(), 3);
+        const auto pieces = all_of<sim::Furniture>(own().restaurants().at<Restaurant>(0)->furniture());
+        const auto chair = std::ranges::find(pieces, uint8_t(sim::FurnitureKind::Chair), &sim::Furniture::kind);
+        sim::show_subject(g(), nullptr, nullptr, *chair, true);
+        menu().deliver();
+    };
+    std::vector<Question> all;
+    for (const auto& [lost, how] : {std::pair{Lost::Nobody, "nobody is lost"}, {Lost::HimHimself, "he is gone"}, {Lost::SomebodyBefore, "somebody before him is gone"}}) {
+        all.push_back({std::format("dismiss, {}", how), [=] { return dismiss_on_page(staff_page, sim::branch_views().staff.marked, lost); }});
+        all.push_back({std::format("dismiss in the statistics, {}", how), [=] { return dismiss_on_page(statistics, sim::town_view_state().staff.employee, lost); }});
+        all.push_back({std::format("bribe, {}", how), [=] { return bribe(lost); }});
+    }
+    for (const bool is_lost : {false, true}) {
+        const char* const how = is_lost ? "it is gone" : "it is there";
+        all.push_back({std::format("give up, {}", how), [=] { return close_restaurant(kGiveUp, is_lost, [] { open_restaurant(own(), 1); }); }});
+        all.push_back({std::format("sell all furniture, {}", how), [=] { return close_restaurant(kSellAll, is_lost, furniture); }});
+        all.push_back({std::format("build, {}", is_lost ? "a competitor was faster" : "it is free"), [=] { return build(is_lost); }});
+    }
+    std::vector<int> ends(all.size(), -1);
+    MainThread::install();
+    for (bool is_done = false; !is_done;) MainThread::run([&] {
+        const NoStep now(std::try_to_lock);
+        if (!now.holds) return;
+        const sim::Locked timers(g().timers().lock);
+        g().windows_act() = 0;
+        build_world();
+        g_results = static_cast<Results*>(mmap(nullptr, sizeof(Results), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0));
+        constexpr int kWrong = 1;
+        for (size_t i = 0; i < all.size(); ++i) ends[i] = in_copy([&] {
+            MainThread::begin_copy();
+            watch_faults();
+            if (!all[i].is_right()) _exit(kWrong);
+        });
+        is_done = true;
+    });
+    for (size_t i = 0; i < all.size(); ++i) EXPECT_EQ(ends[i], 0) << all[i].name;
 }
 
 int main(int argc, char** argv) {
