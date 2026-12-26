@@ -175,6 +175,7 @@ TEST_F(RivalMindTest, SeesTheGame) {
     mind->run([&] { for (const int32_t n : numbers) EXPECT_EQ(sim::mind_number(*sim::restaurant_with_mind_number(n)), n); });
     // What changed is told once.
     mind->run([&] {
+        rivals().view_for(player());            // the built-in computer player may have done something since the last one
         ++place().stars();
         ++place().visits_by_punks();
         v = rivals().view_for(player());

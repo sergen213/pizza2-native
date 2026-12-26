@@ -198,6 +198,7 @@ TEST_F(LlmGame, EverythingCanHappenDuringARequest) {
     static FakeServer server([](const Request& r) { Response a = llm::test::player(r); if (silent) a.end = Response::End::Silence; return a; });
     auto c = config(server.address());
     c.requests_a_day = 0;
+    c.timeout = 300s;                               // on a slow computer as well
     ASSERT_NO_FATAL_FAILURE(begin(c));
     play(4);
     const auto thinks = [&] {

@@ -12,6 +12,7 @@
 #include "sim/employee.h"
 #include "sim/game.h"
 #include "sim/items.h"
+#include "sim/lock.h"
 #include "sim/new_list.h"
 #include "sim/player.h"
 #include "sim/restaurant.h"
@@ -253,51 +254,54 @@ MindView Rivals::view_for(int32_t player) {
     for (int32_t i = 0; i < kStyles; ++i) v.styles.push_back({i, style_name(i)});
 
     MindMemory& memory = mind_memory(player);
-    for (Restaurant* r : items<Restaurant>(own.restaurants())) {
-        constexpr int32_t kWeek = 7;
-        constexpr size_t kGroupsShown = 3;
-        MindView::Place p;
-        p.number = mind_number(*r);
-        p.name = text(r->name());
-        p.city = city_name;
-        p.district = where(*r->building());
-        p.style = style_name(r->style());
-        p.size = r->size();
-        p.seats = r->map() ? r->count_usable_chairs() : 0;
-        p.staff = r->staff().count;
-        std::vector<int32_t> groups = guests_of(r->guests_yesterday());
-        const std::vector<int32_t> today = guests_of(r->guests_today());
-        p.guests_today = std::accumulate(today.begin(), today.end(), 0);
-        p.guests_yesterday = std::accumulate(groups.begin(), groups.end(), 0);
-        for (size_t i = 0; i < groups.size(); ++i) groups[i] += today[i];
-        std::vector<size_t> order(groups.size());
-        std::iota(order.begin(), order.end(), 0uz);
-        std::ranges::stable_sort(order, std::greater{}, [&](size_t i) { return groups[i]; });
-        for (size_t i = 0; i < kGroupsShown && groups[order[i]] > 0; ++i) p.frequent_guests.push_back(v.guests[order[i]].name);
-        int32_t sum, each[kWeek];
-        last_profits(*r, sum, each, kWeek);
-        p.profit_yesterday = each[0];
-        p.profit_week = sum;
-        p.profit_today = r->income(kAll, kAll, g.quarter()) - r->expenses(kAll, kAll, g.quarter());
-        if (AdCampaign* const a = own.advertising_of(r->number()); a && a->running()) p.advertising = a->daily_cost();
-        v.costs_a_day += p.advertising;
-        {
-            const std::lock_guard l(g_lock);
-            if (const auto price = memory.prices.find(p.number); price != memory.prices.end()) p.price_percent = price->second.percent;
+    {
+        const Locked figures(g.figures_lock());     // people come and go while they are counted
+        for (Restaurant* r : items<Restaurant>(own.restaurants())) {
+            constexpr int32_t kWeek = 7;
+            constexpr size_t kGroupsShown = 3;
+            MindView::Place p;
+            p.number = mind_number(*r);
+            p.name = text(r->name());
+            p.city = city_name;
+            p.district = where(*r->building());
+            p.style = style_name(r->style());
+            p.size = r->size();
+            p.seats = r->map() ? r->count_usable_chairs() : 0;
+            p.staff = r->staff().count;
+            std::vector<int32_t> groups = guests_of(r->guests_yesterday());
+            const std::vector<int32_t> today = guests_of(r->guests_today());
+            p.guests_today = std::accumulate(today.begin(), today.end(), 0);
+            p.guests_yesterday = std::accumulate(groups.begin(), groups.end(), 0);
+            for (size_t i = 0; i < groups.size(); ++i) groups[i] += today[i];
+            std::vector<size_t> order(groups.size());
+            std::iota(order.begin(), order.end(), 0uz);
+            std::ranges::stable_sort(order, std::greater{}, [&](size_t i) { return groups[i]; });
+            for (size_t i = 0; i < kGroupsShown && groups[order[i]] > 0; ++i) p.frequent_guests.push_back(v.guests[order[i]].name);
+            int32_t sum, each[kWeek];
+            last_profits(*r, sum, each, kWeek);
+            p.profit_yesterday = each[0];
+            p.profit_week = sum;
+            p.profit_today = r->income(kAll, kAll, g.quarter()) - r->expenses(kAll, kAll, g.quarter());
+            if (AdCampaign* const a = own.advertising_of(r->number()); a && a->running()) p.advertising = a->daily_cost();
+            v.costs_a_day += p.advertising;
+            {
+                const std::lock_guard l(g_lock);
+                if (const auto price = memory.prices.find(p.number); price != memory.prices.end()) p.price_percent = price->second.percent;
+            }
+            p.is_open = !r->closed() && !r->building()->hours_of_work() && r->pending_change() == Restaurant::NoChange;
+            p.needs_furniture = r->warnings() & Restaurant::EquipmentMissing;
+            p.problems = problems_of(*r, p.guests_yesterday);
+            v.places.push_back(std::move(p));
         }
-        p.is_open = !r->closed() && !r->building()->hours_of_work() && r->pending_change() == Restaurant::NoChange;
-        p.needs_furniture = r->warnings() & Restaurant::EquipmentMissing;
-        p.problems = problems_of(*r, p.guests_yesterday);
-        v.places.push_back(std::move(p));
-    }
 
-    for (int32_t i = 0; i < kCompanies; ++i) {
-        Company* const c = g.company_or_none(i);
-        if (!c || c == &own) continue;
-        MindView::Other o{.company = text(c->name()), .player = text(c->leader()->name()), .is_user = i == g.own_player_company(), .rank = rank_of(*c), .places = {}};
-        for (Restaurant* r : items<Restaurant>(c->restaurants()))
-            o.places.push_back({mind_number(*r), text(r->name()), city_name, where(*r->building()), style_name(r->style()), r->size(), rating_of(*r)});
-        v.others.push_back(std::move(o));
+        for (int32_t i = 0; i < kCompanies; ++i) {
+            Company* const c = g.company_or_none(i);
+            if (!c || c == &own) continue;
+            MindView::Other o{.company = text(c->name()), .player = text(c->leader()->name()), .is_user = i == g.own_player_company(), .rank = rank_of(*c), .places = {}};
+            for (Restaurant* r : items<Restaurant>(c->restaurants()))
+                o.places.push_back({mind_number(*r), text(r->name()), city_name, where(*r->building()), style_name(r->style()), r->size(), rating_of(*r)});
+            v.others.push_back(std::move(o));
+        }
     }
 
     for (int32_t k = 0; k < Move::kKinds; ++k) if (why_not(player, Move::Kind(k)).empty()) v.possible.push_back(Move::Kind(k));
@@ -352,8 +356,11 @@ MindView Rivals::view_for(int32_t player) {
 
     // News: what is not as it was in the last view.
     std::map<int32_t, MindMemory::Known> restaurants;
-    for (Restaurant* r : items<Restaurant>(own.restaurants()))
-        restaurants[mind_number(*r)] = {text(r->name()), r->stars(), r->visits_by_punks() + r->visits_by_thugs() + r->visits_by_couriers() + r->visits_by_gangsters(), r->victims(), r->count_vermin() > 0};
+    {
+        const Locked figures(g.figures_lock());
+        for (Restaurant* r : items<Restaurant>(own.restaurants()))
+            restaurants[mind_number(*r)] = {text(r->name()), r->stars(), r->visits_by_punks() + r->visits_by_thugs() + r->visits_by_couriers() + r->visits_by_gangsters(), r->victims(), r->count_vermin() > 0};
+    }
     std::map<int32_t, int32_t> demands;
     std::vector<int32_t> lost;
     for (int32_t i = 0; i < kCompanies; ++i) if (Company* const c = g.company_or_none(i); c && c != &own) {
