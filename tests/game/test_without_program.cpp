@@ -15,6 +15,7 @@
 #include "sim/gui_menu.h"
 #include "sim/gui_window.h"
 #include "sim/lock.h"
+#include "sim/person.h"
 #include "sim/map.h"
 #include "sim/placing.h"
 #include "sim/program.h"
@@ -271,6 +272,72 @@ TEST_F(WithoutProgram, AWindowThatClosesItselfWhileItIsClosedIsDeletedOnce) {
     ASSERT_TRUE(game->wait([] { return state == 2; }, 10'000));
     EXPECT_EQ(before, after);
     ASSERT_FALSE(guest::has_exited()) << guest::missing_function();
+    quit();
+}
+
+// Two threads change figures of the same kind at the same time: the computer players hire while the people of the city walk.
+TEST_F(WithoutProgram, NoChangeOfAFigureIsLost) {
+    static sim::AnimationSet* set;
+    static int32_t own;
+    static std::atomic<bool> stop{false}, stopped{false};
+    static const guest::addr grow = guest::make_thunk("test: other figures", [](guest::Call& c) {
+        std::vector<int32_t> others;
+        for (int i = 0; !stop; ++i) {
+            sim::AnimationSet::Position ahead{};
+            bool arrived;
+            set->preview(own, 0, ahead, arrived);
+            if (i % 20 == 0 && others.size() < 3000) others.push_back(set->add(-1));
+        }
+        for (const int32_t i : others) set->remove(i);
+        stopped = true;
+        c.r.eax = 0;
+    }, 0);
+    MainThread::install();
+    int lost = 0;
+    MainThread::run([&] {
+        sim::Game& g = *running_game();
+        const sim::Locked figures(g.figures_lock());
+        set = g.people().at<Person>(0)->figure()->animations().get();
+        own = set->add(-1);
+        guest::create_thread(grow, 0, 0x10000, false, nullptr);
+        for (int i = 1; i <= 300'000; ++i) {
+            set->set_position(own, i, -i);
+            int32_t x = 0, y = 0;
+            set->position(own, x, y);
+            lost += x != i || y != -i;
+        }
+        stop = true;
+        while (!stopped) usleep(100);
+        set->remove(own);
+    });
+    EXPECT_EQ(lost, 0);
+    ASSERT_FALSE(guest::has_exited());
+    quit();
+}
+// Where the original crashes: somebody who has got out of the part of the map that has cells takes a step.
+TEST_F(WithoutProgram, SomebodyWalksOutsideOfTheMap) {
+    MainThread::install();
+    MainThread::run([] {
+        sim::Game& g = *running_game();
+        const sim::Locked figures(g.figures_lock());
+        sim::Map& m = town();
+        sim::Cell* hidden = nullptr;
+        for (int32_t i = 0; i < m.cell_count() && !hidden; ++i) if (!m.cell(i)->state) hidden = m.cell(i);
+        ASSERT_TRUE(hidden);
+        for (int32_t i = 0; i < g.people().count; ++i) {
+            Person* const p = g.people().at<Person>(i);
+            if (!p || !p->figure() || p->map().get() != &m) continue;
+            const sim::Point before = p->position(), at = m.middle(*hidden);
+            sim::Figure& f = *p->figure();
+            EXPECT_FALSE(m.way_is_blocked(f, at.x - m.feet_x(), at.y - m.feet_y()));
+            m.enter_cells(f, at.x - m.feet_x(), at.y - m.feet_y());
+            EXPECT_EQ(f.cell(), -1);
+            EXPECT_EQ(p->position().x, before.x);
+            return;
+        }
+        FAIL() << "nobody is in the town";
+    });
+    ASSERT_FALSE(guest::has_exited());
     quit();
 }
 

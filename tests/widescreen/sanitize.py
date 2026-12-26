@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Plays the game in a sanitizer build and collects what the sanitizers report. Exit code 77 (skipped) without game data.
 
-    sanitize.py --driver build/linux-asan/tests/widescreen/widescreen_driver --out DIR [--only menu,pages,days,wide] [--saves DIR] [--file NAME,...]
+    sanitize.py --driver build/linux-asan/tests/widescreen/widescreen_driver --out DIR [--only menu,pages,days,wide,long] [--saves DIR] [--file NAME,...]
                 [--minutes N] [--seeds N] [--jobs N]
 
 menu: every page of the main menu. pages: every saved game, every page and everything on it, saving, the results. days: every saved game and a new one of
-every kind at eight times the speed under random clicks, with saving and loading. wide: the same in the wide view. Every kind of report is told once,
+every kind at eight times the speed under random clicks, with saving and loading. wide: the same in the wide view. long: tests/game/long_play
+from every saved game and in new games, as fast as the computer can, with loading again and again (--days). Every kind of report is told once,
 with the number of times and the first log that has it.
 """
-import argparse, os, random, re, shutil, sys, time, traceback
+import argparse, os, random, re, shutil, subprocess, sys, time, traceback
 from concurrent.futures import ThreadPoolExecutor
 import live
 from game import Crashed, Game
@@ -61,8 +62,17 @@ def days(options, file, seed, width, log):
         live.soak(g, check, None, options.minutes, f"{os.path.basename(file)} {seed}", speed=8)
     finally: g.close()
 
+def long(options, file, seed, log):
+    rnd = random.Random(f"{os.path.basename(file)} {seed}")
+    command = [options.long_play, options.game, "--seed", seed, "--days", options.days, "--user", "both", "--every", rnd.choice((3, 5, 6)), "--reload", rnd.choice((7, 13, 30)), "--out", log[:-4] + ".jsonl"]
+    if file: command += ["--load", file]
+    else: command += ["--city", rnd.choice(("lon", "ber", "mad", "mos", "par", "rio", "rom", "syd", "tok", "yor")), "--rivals", rnd.randrange(1, 6), "--headquarters", rnd.choice((3, 6)), "--difficulty", rnd.randrange(1, 6),
+                      "--money", rnd.choice((0, 50000))]
+    with open(log, "w") as f: code = subprocess.run([str(c) for c in command], stdout=f, stderr=subprocess.STDOUT, timeout=3600).returncode
+    if code: raise Crashed(f"long_play ended with {code}, see {log}")
+
 def play(options, kind, file, seed):
-    name = "-".join(filter(None, (kind, os.path.basename(file)[:-4], str(seed) if kind in ("days", "wide") else "")))
+    name = "-".join(filter(None, (kind, os.path.basename(file)[:-4], str(seed) if kind in ("days", "wide", "long") else "")))
     log = os.path.join(options.out, name + ".log")
     try:
         if kind in ("menu", "pages"):
@@ -71,6 +81,7 @@ def play(options, kind, file, seed):
             log = p.g.logfile
             try: p.run(file)
             finally: p.g.close()
+        elif kind == "long": long(options, file, seed, log)
         else: days(options, file, seed, 0 if kind == "days" else 1066, log)
         problem = ""
     except Exception as e: problem = "".join(traceback.format_exception(e, limit=-3))
@@ -90,6 +101,7 @@ def main():
     p.add_argument("--seeds", type=int, default=1)
     p.add_argument("--first-seed", type=int, default=0)
     p.add_argument("--jobs", type=int, default=6)
+    p.add_argument("--days", type=int, default=2, help="of a long game")
     options = p.parse_args()
     if not os.path.isdir(options.game) or not os.path.isdir(options.saves):
         print("SKIPPED: no game or no saved games")
@@ -98,13 +110,14 @@ def main():
     os.makedirs(options.out, exist_ok=True)
     options.driver, options.game = os.path.abspath(options.driver), os.path.abspath(options.game)
     options.drivers = os.path.dirname(options.driver)
+    options.long_play = os.path.join(options.drivers, "../game/long_play")
     names = options.file.split(",") if options.file else []
     files = [os.path.join(options.saves, f) for f in sorted(os.listdir(options.saves)) if f.endswith(".piz") and (not names or f[:-4] in names)]
     parts, new = options.only.split(","), [""] * (not names or "new" in names)
     jobs = [("menu", "", 0)] * ("menu" in parts) + [("pages", f, 0) for f in files if "pages" in parts]
     seeds = range(options.first_seed, options.first_seed + options.seeds)
-    jobs += [(kind, f, seed) for kind in ("days", "wide") if kind in parts for f in files for seed in seeds]
-    jobs += [(kind, "", seed) for kind in ("days", "wide") if kind in parts and new for seed in range(options.first_seed, options.first_seed + 4 * options.seeds)]
+    jobs += [(kind, f, seed) for kind in ("days", "wide", "long") if kind in parts for f in files for seed in seeds]
+    jobs += [(kind, "", seed) for kind in ("days", "wide", "long") if kind in parts and new for seed in range(options.first_seed, options.first_seed + 4 * options.seeds)]
     with ThreadPoolExecutor(options.jobs) as pool: results = list(pool.map(lambda j: play(options, *j), jobs))
     kinds = {}
     for log, found, _ in results:
