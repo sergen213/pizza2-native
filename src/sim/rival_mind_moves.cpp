@@ -144,8 +144,8 @@ struct Mover {
             {
                 const std::lock_guard l(mind_lock());
                 MindMemory::Prices& p = mind_memory(player).prices.try_emplace(mind_number(*r), MindMemory::Prices{100, 0, 0, false}).first->second;
+                if (p.percent != m.percent) p.next_change = hour + kHoursBetween;
                 p.percent = m.percent;
-                p.next_change = hour + kHoursBetween;
             }
             if (busy(*r).empty()) rivals.set_prices(*r);    // the others get theirs with the furniture
         }

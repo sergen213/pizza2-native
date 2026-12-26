@@ -10,7 +10,7 @@ asks again later. The game never waits.
 ## Start a server
 
 You need a program that runs the model, on this or another computer of your network. Any server with an OpenAI-style interface
-(`/v1/chat/completions`) will do. Models that can **call tools** play best; 8,000 tokens of context are enough. A request has about 2,000 to 3,000 tokens, an answer usually less than 300.
+(`/v1/chat/completions`) will do. Models that can **call tools** play best; 8,000 tokens of context are enough. A request has about 2,000 to 3,000 tokens, an answer usually 300 to 600.
 
 These programs listen only to their own computer at first. The commands below open them to your network. They ask for no password, so do this only in a
 network that you trust, and allow the port in the firewall.
@@ -64,6 +64,9 @@ A model that needs 10 seconds for an answer has time enough for five computer pl
 At eight times the speed a day takes less than two minutes. The same model then manages about 8 answers a day for one computer player, but only 2 for each of five,
 and its moves come some hours of the game late. They still work, because the game checks each move when it is made; the opponents are just less active. The number of
 requests does not grow with the speed. For fast games choose a small model, or let it play only one or two of the computer players.
+
+**Thinking**: many models think before they answer, and that takes most of the time. When yours does, choose `low`: the answers come in a few seconds
+and make sense. Without a choice the server decides, which is often the slowest way.
 
 At the start of a new game all computer players rest for some hours of the game, so the first moves come late.
 
