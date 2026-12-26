@@ -106,7 +106,7 @@ protected:
         mind->mind.stop();
         EXPECT_LT(live::clock::now() - t, 1s);
     }
-    static std::string question(const Request& r) { return nlohmann::json::parse(r.body)["messages"][1]["content"]; }
+    static std::string question(const Request& r) { return llm::test::all_questions(nlohmann::json::parse(r.body)); }
 };
 } // namespace
 
@@ -135,15 +135,18 @@ TEST_F(LlmGame, ThreeCompaniesForMoreThanADay) {
     EXPECT_LE(requests.size(), size_t(kRivals * 12 * 2) + 1);
     EXPECT_GE(requests.size(), size_t(kRivals * 8));
     int with_results = 0;
-    size_t longest = 0;
+    size_t longest = 0, longest_talk = 0;
     for (const Request& r : requests) {
         const std::string q = question(r);
-        with_results += q.contains("open_restaurant") && q.contains(": done, restaurant ");
+        const auto messages = nlohmann::json::parse(r.body)["messages"];
+        with_results += std::ranges::any_of(messages, [](const auto& m) { return m["role"] == "tool" && m["content"].template get<std::string>().starts_with("done, restaurant "); });
+        longest_talk = std::max(longest_talk, messages.size());
         longest = std::max(longest, r.body.size());
         EXPECT_FALSE(q.contains("could not be used")) << q;
     }
     EXPECT_GE(with_results, kRivals);
-    EXPECT_LT(longest * 2 / 7, 3000u);
+    EXPECT_GT(longest_talk, 20u);               // one conversation until the context is full
+    EXPECT_LT(longest * 2 / 7, 8192u);          // the server does not say how much it can read
     std::cout << "longest request " << longest << " bytes\n";
     EXPECT_FALSE(guest::has_exited());
     quit();
@@ -183,8 +186,8 @@ TEST_F(LlmGame, EverythingCanHappenDuringARequest) {
     game::set_speed(8);                             // the last answer may have been to wait some hours
     ASSERT_TRUE(Game::wait([&] { return server.count() > n; }, 60'000));
     game::set_speed(1);
-    EXPECT_TRUE(question(server.requests().at(n)).contains("Your note: I had"));
-    EXPECT_TRUE(question(server.requests().at(n)).contains("Your last moves:"));
+    EXPECT_TRUE(server.requests().at(n).body.contains("I had"));
+    EXPECT_GT(nlohmann::json::parse(server.requests().at(n).body)["messages"].size(), 2u); // the conversation goes on
 
     // A saved game that somebody else has written over, and one with a damaged file, still load.
     { std::ofstream(file, std::ios::app) << "nonsense"; }
