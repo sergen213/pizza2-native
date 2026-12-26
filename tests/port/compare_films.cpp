@@ -106,7 +106,7 @@ TEST_F(FilmCompare, Pictures) {
 namespace {
 // Plays a film for a while as the game does, with a pause of the program in between. Both sides share the sound mixer, which this
 // function runs itself in time.
-struct Played { std::vector<uint32_t> number, ms; std::vector<float> sound; };
+struct Played { std::vector<uint32_t> number, ms; std::vector<float> sound; uint32_t overslept = 0; };  // ms: longer than it wanted to sleep
 Played play(const Library& l, addr film, uint32_t length_ms, uint32_t pause_after) {
     Played p;
     audio::Mixer& mixer = win32::mixer();
@@ -115,6 +115,11 @@ Played play(const Library& l, addr film, uint32_t length_ms, uint32_t pause_afte
     call(l.go_to, {film, 1, 0});
     const uint32_t begin = win32::now_ms();
     size_t mixed = 0;
+    const auto nap = [&](uint32_t us) {
+        const uint32_t before = win32::now_ms();
+        usleep(us);
+        p.overslept = std::max(p.overslept, win32::now_ms() - before);
+    };
     const auto mix_until = [&](uint32_t t) {
         p.sound.resize(size_t(t) * 96);
         for (; mixed < size_t(t) * 48; mixed += 48) mixer.mix(p.sound.data() + mixed * 2, 48);
@@ -127,9 +132,9 @@ Played play(const Library& l, addr film, uint32_t length_ms, uint32_t pause_afte
             p.number.push_back(number);
             p.ms.push_back(win32::now_ms() - begin);
             if (number == ref<uint32_t>(film + 8)) call(l.go_to, {film, 1, 0}); else call(l.next, {film});
-            if (p.number.size() == pause_after) for (int i = 0; i < 300; ++i) { usleep(1000); mix_until(win32::now_ms() - begin); }
+            if (p.number.size() == pause_after) for (int i = 0; i < 300; ++i) { nap(1000); mix_until(win32::now_ms() - begin); }
         }
-        usleep(300);
+        nap(300);
     }
     return p;
 }
@@ -158,12 +163,22 @@ TEST_F(FilmCompare, TimeAndSound) {
             const addr sound = thiscall(0x54a5d0, ref<addr>(0x57ba0c));
             ASSERT_NE(sound, 0u);
             call(theirs->sound_system, {theirs->direct_sound, sound});
-            const addr a = open(*theirs, film);
-            const Played x = play(*theirs, a, length, pause);
-            call(theirs->close, {a});
-            const addr b = open(ours, film);
-            const Played y = play(ours, b, length, pause);
-            call(ours.close, {b});
+            // On a busy computer this thread may not wake up in time, which says nothing about the libraries: then once more.
+            const auto played = [&, film, length, pause](const Library& l) {
+                constexpr uint32_t kLate = 8;
+                for (int attempt = 1;; ++attempt) {
+                    const addr f = open(l, film);
+                    Played p = play(l, f, length, pause);
+                    call(l.close, {f});
+                    if (p.overslept < kLate) return p;
+                    if (attempt == 6) {
+                        ADD_FAILURE() << film << ": the computer is too busy to measure this, repeat it alone; overslept by " << p.overslept << " ms";
+                        return p;
+                    }
+                    std::cout << film << ": overslept by " << p.overslept << " ms, once more\n";
+                }
+            };
+            const Played x = played(*theirs), y = played(ours);
             const size_t n = std::min(x.number.size(), y.number.size());
             EXPECT_LE(std::max(x.number.size(), y.number.size()) - n, 1u) << film;
             int latest = 0;
