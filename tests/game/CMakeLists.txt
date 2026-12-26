@@ -14,3 +14,8 @@ target_link_libraries(long_play PRIVATE pc2_original)
 add_executable(test_without_program test_without_program.cpp)
 target_link_libraries(test_without_program PRIVATE pc2_app GTest::gtest)
 gtest_discover_tests(test_without_program PROPERTIES TIMEOUT 600 LABELS "live")
+
+# Somebody who plays instead of a computer player.
+add_executable(test_rival_mind test_rival_mind.cpp)
+target_link_libraries(test_rival_mind PRIVATE pc2_app GTest::gtest)
+gtest_discover_tests(test_rival_mind PROPERTIES TIMEOUT 900 LABELS "live")

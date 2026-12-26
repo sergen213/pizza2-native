@@ -4,6 +4,7 @@
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/missions.h"
+#include "sim/rival_mind_state.h"
 #include "sim/rival_news.h"
 #include "sim/rivals.h"
 
@@ -20,12 +21,22 @@ int32_t planning_price(int32_t style, const FurnishingOrder& order, Missions& mi
     if (missions.free_furnishing()) return 0;
     return missions.dear_furnishing() ? price * 15 / 10 : price;
 }
+Furnisher::Look look_for(const FurnishingOrder& order) {
+    Furnisher::Look look;
+    look.grade = order.grade == -1 ? kMedium : order.grade;
+    look.oven_grade = order.oven_grade == -1 ? look.grade : order.oven_grade;
+    look.only_essentials = order.style == Restaurant::kBare;
+    if (order.colour == -1) { look.furniture_colour = random().next() & 1; look.wall_colour = random().next() & 1; }
+    else look.furniture_colour = look.wall_colour = order.colour;
+    return look;
+}
 } // namespace
 
 // Anew, from the walls to the plants. Without enough money only with what is needed.
 Outcome Rivals::furnish(int32_t player, Restaurant& r, FurnishingOrder order) {
     constexpr uint32_t kPieces = 40;
     Rival& rival = this->rival(player);
+    order = ordered_by_mind(r, order);
     if (r.pending_change() != Restaurant::NoChange && r.pending_change() != Restaurant::Furnish) return Outcome::Done;
     Building& b = *r.building();
     if (b.hours_of_work()) return Outcome::TryAgain;
@@ -41,13 +52,7 @@ Outcome Rivals::furnish(int32_t player, Restaurant& r, FurnishingOrder order) {
     else favourite_style(r);
     const int32_t style = r.style(), company = r.company();
 
-    Furnisher::Look look;
-    look.grade = order.grade == -1 ? kMedium : order.grade;
-    look.oven_grade = order.oven_grade == -1 ? look.grade : order.oven_grade;
-    look.only_essentials = bare;
-    if (order.colour == -1) { look.furniture_colour = random().next() & 1; look.wall_colour = random().next() & 1; }
-    else look.furniture_colour = look.wall_colour = order.colour;
-    Furnisher room(r, look, kPieces);
+    Furnisher room(r, look_for(order), kPieces);
     if (!room.plan_room()) { room.drop_plan(); return Outcome::TryAgain; }
 
     const Furnisher::Costs costs = room.costs();
@@ -56,8 +61,11 @@ Outcome Rivals::furnish(int32_t player, Restaurant& r, FurnishingOrder order) {
     if (bare) {
         room.put_in_place(false);
         r.style() = Restaurant::kBare;
-    } else if (pay(costs.all) || rival.is_computer()) room.put_in_place(true);  // computer players get it even without money
-    else if (pay(costs.essential)) room.put_in_place(false);
+    } else if (pay(costs.all) || (rival.is_computer() && !mind_decides(player))) room.put_in_place(true);  // computer players get it even without money
+    else if (rival.is_computer()) {                 // somebody who decides for one does not
+        r.spend(int(Expense::Furniture), float(costs.essential), false, kAll);
+        room.put_in_place(false);
+    } else if (pay(costs.essential)) room.put_in_place(false);
     else furnished = false;                         // the original forgets to free the plan here, and so in add_ovens()
     r.forget_reports();
     if (!furnished) { tell_no_money_for_furniture(r); return Outcome::NoMoney; }
@@ -76,6 +84,16 @@ Outcome Rivals::furnish(int32_t player, Restaurant& r, FurnishingOrder order) {
     if (missions.free_furnishing()) --missions.free_furnishing();
     else if (missions.dear_furnishing()) --missions.dear_furnishing();
     return Outcome::Done;
+}
+// About: another plan of the same room may cost something else.
+int32_t Rivals::room_price(Restaurant& r, FurnishingOrder order) {
+    const int32_t style = r.style();
+    if (order.style != -1) r.style() = order.style;
+    Furnisher room(r, look_for(order), 0);
+    const int32_t price = room.plan_room() ? room.costs().all : 0;
+    room.drop_plan();
+    r.style() = style;
+    return price;
 }
 // Into a room that is in use.
 bool Rivals::add_ovens(Restaurant& r, int32_t count) {

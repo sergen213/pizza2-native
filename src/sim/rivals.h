@@ -1,8 +1,10 @@
 #pragma once
+#include <span>
 #include "sim/employee.h"
 #include "sim/list.h"
 #include "sim/person.h"
 #include "sim/restaurant.h"
+#include "sim/rival_mind.h"
 
 namespace pc2::sim {
 struct AdCampaign;
@@ -92,6 +94,7 @@ struct NearbyWall { int32_t building, distance, unused; };       // a wall for p
 struct Rivals : Object {
     static constexpr int kPlayers = 6;
     static constexpr int32_t kAll = -1;
+    static constexpr int32_t kMostRestaurants = 20, kMostStations = 5;  // of a company; police stations of a city
     Shared<int32_t>& has_stopped() { return field<Shared<int32_t>>(0x04); }     // the thread
     Shared<int32_t>& pause_wanted() { return field<Shared<int32_t>>(0x08); }
     Shared<int32_t>& is_paused() { return field<Shared<int32_t>>(0x0c); }
@@ -125,6 +128,8 @@ struct Rivals : Object {
 
     // --- Plans: rivals_plans.cpp
     void choose_plan(int32_t player);
+    void choose_daily_plan(int32_t player);                     // when a mind decides everything else
+    bool choose_among(std::span<const Plan>, Intention&);       // always true when nothing is possible
     bool choose_from_group(Intention&);                         // true: this is no group, or nothing is possible
     void rate(Plan, Intention&);
     void intend(int32_t player, Plan, int32_t restaurant, int32_t patience);
@@ -141,6 +146,8 @@ struct Rivals : Object {
     bool give_first_restaurant(int32_t player, int32_t size, bool buy, int32_t style);
     int32_t open_restaurant(int32_t city, Building&, int32_t player, int32_t size, bool finished);  // id, or -1
     int32_t open_warehouse(int32_t city, Building&, int32_t company, int32_t size, bool finished);
+    Restaurant* take_site(int32_t player, Building&, int32_t rent, int32_t price, bool buys);
+    int32_t site_value(int32_t player, City&, Building&);
     Building* best_restaurant_site(int32_t player, City&, bool for_sale, int32_t& guests);
     Building* best_police_site(int32_t player, City&);
     Building* random_police_site(City&);
@@ -153,22 +160,29 @@ struct Rivals : Object {
     void close_down(Company&);
     void change(Restaurant&, Restaurant::Change);
     Outcome enlarge_if_worthwhile(Restaurant&, SlotReport*);
+    void enlarge(Restaurant&);
     void enlarge_if_crowded(Restaurant&);
     Outcome check_headquarters(int32_t player);
+    void extend_headquarters(Company&, int32_t price, int32_t value);
+    void found_headquarters(Company&, Building& site, int32_t price);
     void give_headquarters(Company&, City&, int32_t level);
     void build_headquarters(int32_t company, City&, Building&, int32_t level, bool finished);
     Outcome check_stores(int32_t player);
     Outcome supply(int32_t player, Restaurant&);
     Outcome improve_security(int32_t player);
+    bool build_police_station(Company&, Building& site, int32_t price);
     void place_police(int32_t count);
 
     // --- Daily business: rivals_business.cpp
     bool bribe_mayor(int32_t player);
+    bool raise_donation(int32_t player, int32_t step);          // the first time at once; then every day
     int32_t favourite_style(Restaurant&);                       // sets it, too
     void count_guests_nearby(Restaurant&, int32_t (&)[kGuestGroups][kSlots]);
     void choose_music(Restaurant&, SlotReport*);
     bool set_prices(Restaurant&);
     Outcome invent_recipe(int32_t player, Restaurant&);
+    static int32_t menu_size(Company&);                         // most recipes
+    Recipe& add_recipe(int32_t player, Restaurant&, int32_t group);
     Outcome invent_missing_recipe(int32_t player);
     bool choose_menu(int32_t player);
     bool review_menu(int32_t player);
@@ -185,6 +199,7 @@ struct Rivals : Object {
 
     // --- Rooms: rivals_rooms.cpp, with the help of furnishing.h
     Outcome furnish(int32_t player, Restaurant&, FurnishingOrder);
+    int32_t room_price(Restaurant&, FurnishingOrder);
     bool add_ovens(Restaurant&, int32_t count);
 
     // --- Staff: rivals_staff.cpp
@@ -202,15 +217,22 @@ struct Rivals : Object {
     bool place_guard(Company&, Restaurant&);
     bool withdraw_guard(Company&, Restaurant&);
 
-    // --- The underworld: rivals_crime.cpp
+    // --- The underworld: rivals_crime.cpp. Results of annoying somebody, as the original counts them:
+    enum : int32_t { kNothing = 0, kSucceeded = 1, kNoMoney = 2, kNotNow = 3, kLater = 4 };
     void change_anger(int32_t player, int32_t change);
     void change_anger_of(int32_t company, int32_t change);      // only of computer players
     void anger_by_loss(int32_t company);
     Outcome manage_gangsters(int32_t player);
     bool hire_crook(Company&, Role);
+    int32_t most_crooks(Company&, Role);
+    float crook_price(Company&, Role);
     bool can_afford(Company&, int32_t price);
+    int32_t cash_wanted(Company&, int32_t price);
     Outcome check_protection(int32_t player);
+    int32_t hours_between_annoyances(int32_t player);
     Outcome annoy(int32_t player);
+    int32_t commit(Company&, Restaurant&, Move::Sabotage);
+    int32_t price_of(Company&, Restaurant&, Move::Sabotage);
     Restaurant* choose_victim(int32_t player);
     int32_t order_inspection(Company&, Restaurant&);
     int32_t order_inspection(Company&, Restaurant&, int32_t office);
@@ -221,9 +243,18 @@ struct Rivals : Object {
     int32_t send_thugs(Company&, Restaurant&);
     int32_t kidnap(Company&, Restaurant&);
     int32_t destroy(Company&, Restaurant&);
+    int32_t blow_up(Company&, Restaurant&, bool headquarters);
     bool remove_guards(Company&, Restaurant&);
     bool send_gangster(Company&, Restaurant&);
     bool send_gangster(Company&, Building& headquarters);
     bool send_thug(Company&, Restaurant&);
+
+    // --- Somebody who decides for a computer player: rival_mind.cpp and rival_mind_moves.cpp
+    bool mind_takes_turn(int32_t player);                       // false: nobody does
+    void forget_minds();                                        // from any thread; the players' own thread does it before the next turn
+    MindView view_for(int32_t player);
+    MoveResult make_move(int32_t player, const Move&);
+    std::string why_not(int32_t player, Move::Kind);            // empty: possible
+    std::string why_not(int32_t player, Move::Sabotage);
 };
 } // namespace pc2::sim

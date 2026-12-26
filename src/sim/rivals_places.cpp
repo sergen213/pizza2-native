@@ -8,6 +8,7 @@
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/new_list.h"
+#include "sim/rival_mind_state.h"
 #include "sim/rival_news.h"
 #include "sim/rivals.h"
 #include "sim/rounding.h"
@@ -68,30 +69,33 @@ int32_t Rivals::daily_costs(int32_t company) {
     return last_rent + rents + wages;
 }
 
-// Where most guests are near: all empty restaurants, or one of sixteen buildings that can be bought.
-Building* Rivals::best_restaurant_site(int32_t player, City& city, bool for_sale, int32_t& guests) {
-    constexpr int32_t kOfEach = 16, kRadius = 140, kEnough = 20, kDistancePerMissing = 20;
+// Guests who would come to a new restaurant; fewer beside others. 0 for places that were not worth it.
+int32_t Rivals::site_value(int32_t player, City& city, Building& b) {
+    constexpr int32_t kRadius = 140, kEnough = 20, kDistancePerMissing = 20;
     Game& g = game();
     Rival& r = rival(player);
+    if (r.exists() && std::ranges::contains(r.given_up()[city.number()], city.position_of(&b))) return 0;
+    int32_t value = city.guests_near(b, kRadius);
+    for (int32_t i = 0; i < kCompanies; ++i) {
+        Company* const c = g.company_or_none(i);
+        for (int32_t n = 0; c && n < c->restaurants().count; ++n) {
+            Restaurant* const other = c->restaurants().at<Restaurant>(n);
+            if (!other) continue;
+            const Offset o = offset(b, *other->building());
+            const double distance = length(o.x >> 1, o.y);
+            if (!(distance < kNeighbourhood)) continue;
+            if (other->company() == r.company_number()) value = truncate(distance * (1 / kNeighbourhood) * value);
+            else if (const int32_t own = r.company()->restaurants().count; own < 2 || distance < (kEnough - own) * kDistancePerMissing) value >>= 3;
+        }
+    }
+    return value;
+}
+// Where most guests are near: all empty restaurants, or one of sixteen buildings that can be bought.
+Building* Rivals::best_restaurant_site(int32_t player, City& city, bool for_sale, int32_t& guests) {
+    constexpr int32_t kOfEach = 16;
     guests = 0;
     Building* best = nullptr;
-    const auto judge = [&](Building& b) {
-        if (r.exists() && std::ranges::contains(r.given_up()[city.number()], city.position_of(&b))) return;
-        int32_t value = city.guests_near(b, kRadius);
-        for (int32_t i = 0; i < kCompanies; ++i) {
-            Company* const c = g.company_or_none(i);
-            for (int32_t n = 0; c && n < c->restaurants().count; ++n) {
-                Restaurant* const other = c->restaurants().at<Restaurant>(n);
-                if (!other) continue;
-                const Offset o = offset(b, *other->building());
-                const double distance = length(o.x >> 1, o.y);
-                if (!(distance < kNeighbourhood)) continue;
-                if (other->company() == r.company_number()) value = truncate(distance * (1 / kNeighbourhood) * value);
-                else if (const int32_t own = r.company()->restaurants().count; own < 2 || distance < (kEnough - own) * kDistancePerMissing) value >>= 3;
-            }
-        }
-        if (value > guests) { guests = value; best = &b; }
-    };
+    const auto judge = [&](Building& b) { if (const int32_t value = site_value(player, city, b); value > guests) { guests = value; best = &b; } };
     const WorkList buildings(for_sale ? city.buildings_of(BuildingType::Any, nullptr, true) : city.empty_restaurants());
     if (for_sale) sample(*buildings, kOfEach, judge);
     else for (int32_t i = 0; i < buildings->count; ++i) if (Building* const b = buildings->at<Building>(i)) judge(*b);
@@ -173,12 +177,11 @@ Building* Rivals::cheapest_warehouse(int32_t company, City& city) {
 }
 
 Outcome Rivals::buy_restaurant(int32_t player) {
-    constexpr int32_t kMostRestaurants = 19, kDays = 4, kReservePerSize = 20'000;
-    constexpr float kRentAfterPurchase = 200;   // for each step of size
+    constexpr int32_t kDays = 4, kReservePerSize = 20'000;
     Rival& r = rival(player);
     Company& c = *r.company();
     const int32_t count = c.restaurants().count, cash = r.cash();
-    if (count > kMostRestaurants) return Outcome::Done;
+    if (count >= kMostRestaurants) return Outcome::Done;
     int32_t building = 0, losing = 0;           // restaurants under construction, and those that earn less than the average costs
     if (count > 0) {
         const int32_t costs = daily_costs(r.company_number());
@@ -213,19 +216,27 @@ Outcome Rivals::buy_restaurant(int32_t player) {
     const bool buys = !to_rent.building || (to_buy.building && to_buy.guests > to_rent.guests * 2 && cash > to_buy.rent * 2);
     const Offer& o = buys ? to_buy : to_rent;
     bribe_mayor(player);
-    const int32_t size = o.building->looks_like_empty_restaurant() ? (o.building->sprite() - building_sprite::kEmptyRestaurant) >> 2 : 0;
-    const int32_t id = open_restaurant(city.number(), *o.building, player, size, !buys);
-    Restaurant& place = *c.restaurants().at<Restaurant>(id);
+    take_site(player, *o.building, o.rent, o.price, buys);
+    return Outcome::Done;
+}
+// Opens a restaurant and pays for it. Null: somebody was faster.
+Restaurant* Rivals::take_site(int32_t player, Building& b, int32_t rent, int32_t price, bool buys) {
+    constexpr float kRentAfterPurchase = 200;   // for each step of size
+    City& city = game().played_city();
+    const int32_t size = b.looks_like_empty_restaurant() ? (b.sprite() - building_sprite::kEmptyRestaurant) >> 2 : 0;
+    const int32_t id = open_restaurant(city.number(), b, player, size, !buys);
+    if (id < 0) return nullptr;
+    Restaurant& place = *rival(player).company()->restaurants().at<Restaurant>(id);
     place.bought() = buys;
     if (buys) {
         place.rent() = truncate(double(size + 1) * city.price_level() * kRentAfterPurchase);
-        o.building->price() = o.price;
-        place.spend(int(Expense::Building), float(o.price), false, kAll);
+        b.price() = price;
+        place.spend(int(Expense::Building), float(price), false, kAll);
     } else {
-        place.rent() = o.rent;
-        place.spend(int(Expense::Rent), float(o.rent), false, kAll);
+        place.rent() = rent;
+        place.spend(int(Expense::Rent), float(rent), false, kAll);
     }
-    return Outcome::Done;
+    return &place;
 }
 // Meant to close the worst of at least ten restaurants. The original compares the wrong number, which is never more than 3, with ten.
 bool Rivals::give_up_worst(int32_t) { return false; }
@@ -376,22 +387,22 @@ Outcome Rivals::enlarge_if_worthwhile(Restaurant& r, SlotReport* reports) {
     constexpr float kMuchMore = 1.4f;
     Game& g = game();
     Company& c = *g.company_or_none(r.company());
-    if (!rival_of(c).is_computer() || c.level() < 1 || r.size() == kLargest || r.building()->hours_of_work() || r.pending_change()) return Outcome::Done;
+    if (!rival_of(c).is_computer() || mind_decides(c.player()) || c.level() < 1 || r.size() == kLargest || r.building()->hours_of_work() || r.pending_change()) return Outcome::Done;
     const int32_t radius = r.building()->advertising_radius();
     City& city = g.played_city();
     const int32_t now = city.guests_near(*r.building(), radius - 10), then = city.guests_near(*r.building(), kReachAfter);
-    const auto enlarge = [&] {
-        c.pay(Expense::Building, float(city.extension_cost(Work::Restaurant, r.size())), false, kAll);
-        change(r, Restaurant::Enlarge);
-        return Outcome::Done;
-    };
-    if (then > truncate(double(now) * kMuchMore)) return enlarge();
+    if (then > truncate(double(now) * kMuchMore)) { enlarge(r); return Outcome::Done; }
     if (!reports) return Outcome::Done;
     int32_t no_seat = 0;
     for (int i = 0; i < kSlots; ++i) no_seat += reports[i].no_seat;
     int32_t sum, each[kDays];
     if (no_seat < kManyGuests || last_profits(r, sum, each, kDays) < kDays || sum < kGoodProfit) return Outcome::Done;
-    return enlarge();
+    enlarge(r);
+    return Outcome::Done;
+}
+void Rivals::enlarge(Restaurant& r) {
+    game().company_or_none(r.company())->pay(Expense::Building, float(game().played_city().extension_cost(Work::Restaurant, r.size())), false, kAll);
+    change(r, Restaurant::Enlarge);
 }
 // More ovens when there are fewer than one for two cooks.
 void Rivals::enlarge_if_crowded(Restaurant& r) {
@@ -426,19 +437,25 @@ Outcome Rivals::check_headquarters(int32_t player) {
         int32_t wanted = truncate(((100 - std::max(r.boldness(), r.anger())) * 6 * 0.01 + 1) * price);
         if (level + 1 < highest) wanted = truncate(wanted * 0.5);
         if (wanted > cash) return Outcome::NoMoney;
-        c.pay(Expense::Headquarters, float(price), false, kAll);
-        headquarters->price() = wanted;
-        city.start_work(*headquarters, Work::Headquarters, company, BuildingType::Any, kAsItIs);
+        extend_headquarters(c, price, wanted);
         return Outcome::Done;
     }
     Building* const site = cheapest_site(c.number(), city, false);
     if (!site) return Outcome::TryAgain;
     const int32_t price = city.quote(*site, Work::Headquarters, company).price;
     if ((highest > 1 ? truncate(price * 1.1) : price * 2) > cash) return Outcome::NoMoney;
-    c.pay(Expense::Headquarters, float(price), false, kAll);
-    build_headquarters(company, city, *site, 0, false);
-    site->price() = price;
+    found_headquarters(c, *site, price);
     return Outcome::Done;
+}
+void Rivals::extend_headquarters(Company& c, int32_t price, int32_t value) {
+    c.pay(Expense::Headquarters, float(price), false, kAll);
+    c.headquarters()->price() = value;
+    game().played_city().start_work(*c.headquarters(), Work::Headquarters, c.number(), BuildingType::Any, kAsItIs);
+}
+void Rivals::found_headquarters(Company& c, Building& site, int32_t price) {
+    c.pay(Expense::Headquarters, float(price), false, kAll);
+    build_headquarters(c.number(), game().played_city(), site, 0, false);
+    site.price() = price;
 }
 void Rivals::give_headquarters(Company& c, City& city, int32_t level) {
     if (c.level()) return;
@@ -525,7 +542,6 @@ Outcome Rivals::supply(int32_t player, Restaurant& r) {
 
 // Police stations keep criminals away. The more there are the more anger and money it takes.
 Outcome Rivals::improve_security(int32_t player) {
-    constexpr int32_t kMostStations = 5;
     City& city = game().played_city();
     const int32_t stations = city.count(BuildingType::Police);
     if (stations >= kMostStations) return Outcome::Done;
@@ -537,13 +553,16 @@ Outcome Rivals::improve_security(int32_t player) {
     if (!site) return Outcome::Done;
     const int32_t price = city.quote(*site, Work::PoliceStation, r.company_number()).price;
     if ((stations * 3 + 1) * price <= truncate(cash)) return Outcome::Done;     // the original has this test the wrong way round
-    if (!c.pay(Expense::Building, float(price), true, kAll)) return Outcome::Done;
-    site->price() = price;
-    city.start_work(*site, Work::PoliceStation, r.company_number(), BuildingType::Any, kAsItIs);
+    build_police_station(c, *site, price);
     return Outcome::Done;
 }
+bool Rivals::build_police_station(Company& c, Building& site, int32_t price) {
+    if (!c.pay(Expense::Building, float(price), true, kAll)) return false;
+    site.price() = price;
+    game().played_city().start_work(site, Work::PoliceStation, c.number(), BuildingType::Any, kAsItIs);
+    return true;
+}
 void Rivals::place_police(int32_t count) {
-    constexpr int32_t kMostStations = 5;
     Game& g = game();
     City& city = g.played_city();
     const int32_t companies = g.company_count();
