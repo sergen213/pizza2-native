@@ -1,4 +1,5 @@
 // The pages of a restaurant and of the recipes.
+#include "port/system.h"
 #include "sim/branch_views.h"
 #include <cstring>
 #include "port/guest_io.h"
@@ -88,10 +89,10 @@ struct Ports final : BranchPorts {
         constexpr uint32_t kFound = kScratchBytes / 2, kName = 0x2c;    // WIN32_FIND_DATA
         const addr found = at(&scratch<uint8_t>(kFound));
         std::vector<std::string> all;
-        const uint32_t search = call(ref<addr>(kFindFirst), {path(kind, named(kind, "*")), found});
+        const uint32_t search = system_call(kFindFirst, {path(kind, named(kind, "*")), found});
         if (search == uint32_t(-1)) return all;
-        do all.emplace_back(ptr<char>(found + kName)); while (call(ref<addr>(kFindNext), {search, found}));
-        call(ref<addr>(kFindClose), {search});
+        do all.emplace_back(ptr<char>(found + kName)); while (system_call(kFindNext, {search, found}));
+        system_call(kFindClose, {search});
         return all;
     }
     bool exists(SavedKind kind, const char* name) override {

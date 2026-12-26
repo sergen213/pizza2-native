@@ -9,6 +9,7 @@
 #include <vector>
 #include "port/guest_io.h"
 #include "port/startup.h"
+#include "port/system.h"
 #include "sim/host.h"
 #include "sim/random.h"
 #include "win32/internal.h"
@@ -16,19 +17,19 @@
 namespace pc2::port {
 using namespace guest;
 namespace {
-uint32_t system(const char* function, std::initializer_list<uint32_t> arguments) { return call(find_export("kernel32", function), arguments); }
+constexpr addr kCreateFile = 0x55c098, kSetFilePointer = 0x55c0a4, kCloseHandle = 0x55c0a8, kWriteFile = 0x55c124, kReadFile = 0x55c12c, kDeleteFile = 0x55c134;
 
 // ---- files: through the system's functions, which replace a saved game only when it is complete -----------------------------------------------
 class File {
 public:
     static std::unique_ptr<File> open(addr path, bool writes) {
         constexpr uint32_t kRead = 0x80000000, kWrite = 0x40000000, kShared = 3, kOnlyExisting = 3, kNew = 2, kNormal = 0x80, kFailed = uint32_t(-1);
-        const uint32_t handle = system("CreateFileA", {path, writes ? kWrite : kRead, kShared, 0, writes ? kNew : kOnlyExisting, kNormal, 0});
+        const uint32_t handle = system_call(kCreateFile, {path, writes ? kWrite : kRead, kShared, 0, writes ? kNew : kOnlyExisting, kNormal, 0});
         return handle == kFailed ? nullptr : std::unique_ptr<File>(new File(handle, writes));
     }
     ~File() {
         flush();
-        system("CloseHandle", {handle_});
+        system_call(kCloseHandle, {handle_});
         guest::free(buffer_);
     }
     File(const File&) = delete;
@@ -46,7 +47,7 @@ public:
                 continue;
             }
             const bool direct = left >= kBytes;
-            const uint32_t n = transfer("ReadFile", position_, direct ? to + done : buffer_, direct ? left : kBytes);
+            const uint32_t n = transfer(kReadFile, position_, direct ? to + done : buffer_, direct ? left : kBytes);
             if (!n) break;
             if (direct) { done += n; position_ += n; }
             else { begin_ = position_; filled_ = n; }
@@ -58,7 +59,7 @@ public:
             flush();
             begin_ = position_;
         }
-        if (bytes > kBytes) works_ &= transfer("WriteFile", position_, from, bytes) == bytes;
+        if (bytes > kBytes) works_ &= transfer(kWriteFile, position_, from, bytes) == bytes;
         else {
             std::memcpy(ptr(buffer_ + filled_), ptr(from), bytes);
             filled_ += bytes;
@@ -69,19 +70,19 @@ public:
     }
     void seek(uint32_t position) { position_ = position; }
     uint32_t position() const { return position_; }
-    uint32_t size() { return system("SetFilePointer", {handle_, 0, 0, kFromEnd}); }
+    uint32_t size() { return system_call(kSetFilePointer, {handle_, 0, 0, kFromEnd}); }
 private:
     static constexpr uint32_t kBytes = 1u << 16, kFromBegin = 0, kFromEnd = 2;
     File(uint32_t handle, bool writes) : handle_(handle), writes_(writes), buffer_(alloc(kBytes, false)) {}
-    uint32_t transfer(const char* function, uint32_t position, addr memory, uint32_t bytes) {
+    uint32_t transfer(SystemFunction function, uint32_t position, addr memory, uint32_t bytes) {
         const StackMemory done(4);
         ref<uint32_t>(done.at()) = 0;
-        system("SetFilePointer", {handle_, position, 0, kFromBegin});
-        return system(function, {handle_, memory, bytes, done.at(), 0}) ? ref<uint32_t>(done.at()) : 0;
+        system_call(kSetFilePointer, {handle_, position, 0, kFromBegin});
+        return system_call(function, {handle_, memory, bytes, done.at(), 0}) ? ref<uint32_t>(done.at()) : 0;
     }
     void flush() {
         if (!writes_) return;
-        if (filled_) works_ &= transfer("WriteFile", begin_, buffer_, filled_) == filled_;
+        if (filled_) works_ &= transfer(kWriteFile, begin_, buffer_, filled_) == filled_;
         filled_ = 0;
     }
     const uint32_t handle_;
@@ -203,7 +204,7 @@ constexpr Replacement kFunctions[] = {
 
     {0x54dfe0, "open file", kNothing, [](Call& c) { c.r.eax = keep(File::open(c.args[0], *ptr<char>(c.args[1]) == 'w')); }, 0, true},
     {0x54dee4, "close file", kNothing, [](Call& c) { close(c.args[0]); c.r.eax = 0; }, 0, true},
-    {0x54f613, "delete file", kNothing, [](Call& c) { c.r.eax = system("DeleteFileA", {c.args[0]}) ? 0 : uint32_t(-1); }, 0, true},
+    {0x54f613, "delete file", kNothing, [](Call& c) { c.r.eax = system_call(kDeleteFile, {c.args[0]}) ? 0 : uint32_t(-1); }, 0, true},
     {0x54e978, "read file", kNothing, [](Call& c) { c.r.eax = file(c.args[3]).read(c.args[0], c.args[1] * c.args[2]) / std::max(c.args[1], 1u); }, 0, true},
     {0x54fb27, "write file", kNothing, [](Call& c) { c.r.eax = file(c.args[3]).write(c.args[0], c.args[1] * c.args[2]) ? c.args[2] : 0; }, 0, true},
     {0x54e1f0, "read character", kNothing, [](Call& c) {

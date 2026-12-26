@@ -4,6 +4,7 @@
 #include <vector>
 #include "port/guest_io.h"
 #include "port/port.h"
+#include "port/system.h"
 #include "port/views.h"
 #include "sim/company.h"
 #include "sim/game.h"
@@ -48,10 +49,10 @@ struct Ports final : MenuPorts {
         constexpr addr kFindFirst = 0x55c070, kFindNext = 0x55c06c, kClose = 0x55c0b0;
         constexpr uint32_t kNone = uint32_t(-1), kBytes = 0x140, kName = 0x2c;
         const StackMemory found(kBytes);
-        const uint32_t search = call(ref<addr>(kFindFirst), {readable("daten\\*.ini"), found.at()});
+        const uint32_t search = system_call(kFindFirst, {readable("daten\\*.ini"), found.at()});
         if (search == kNone) return;
-        do f(ptr<char>(found.at(kName))); while (call(ref<addr>(kFindNext), {search, found.at()}));
-        call(ref<addr>(kClose), {search});
+        do f(ptr<char>(found.at(kName))); while (system_call(kFindNext, {search, found.at()}));
+        system_call(kClose, {search});
     }
     bool delete_file(const char* name) override { return call(0x54f613, {at(name)}) == 0; }
     uint32_t end_of_saved_games(bool in_view) override { return in_view ? kEndOfViewList : kEndOfStartList; }

@@ -2,6 +2,7 @@
 #include "port/guest_io.h"
 #include "port/port.h"
 #include "port/replacement.h"
+#include "port/system.h"
 #include "sim/film_playback.h"
 #include "sim/film_screen.h"
 #include "sim/gui_menu.h"
@@ -73,18 +74,16 @@ struct Frames final : sim::FilmFrames {
     Element& element;
     const bool six_bits_of_green;
     Frames(Element& e, bool six) : element(e), six_bits_of_green(six) {}
-    void decode(sim::OpenFilm& f) override { library("_BinkDoFrame@4", {to_guest(&f)}); }
+    void decode(sim::OpenFilm& f) override { system_call(0x55c2a0, {to_guest(&f)}); }
     void show(sim::OpenFilm& f, bool doubled) override {
         constexpr uint32_t k555 = 9, kWholePicture = 0x80000;
         const addr p = element.picture(), pixels = ref<addr>(p + 0x18);
         const uint32_t row = ref<uint32_t>(p + 4) * 2;
-        library("_BinkCopyToBuffer@28", {to_guest(&f), pixels, row, uint32_t(f.height), 0, 0, (six_bits_of_green ? k565 : k555) | (doubled ? kDoubled : 0) | kWholePicture});
+        system_call(0x55c2a4, {to_guest(&f), pixels, row, uint32_t(f.height), 0, 0, (six_bits_of_green ? k565 : k555) | (doubled ? kDoubled : 0) | kWholePicture});
     }
-    void advance(sim::OpenFilm& f) override { library("_BinkNextFrame@4", {to_guest(&f)}); }
-    void rewind(sim::OpenFilm& f) override { library("_BinkGoto@12", {to_guest(&f), 1, 0}); }
+    void advance(sim::OpenFilm& f) override { system_call(0x55c2a8, {to_guest(&f)}); }
+    void rewind(sim::OpenFilm& f) override { system_call(0x55c2b4, {to_guest(&f), 1, 0}); }
     void ended() override { ref<sim::gui::Window>(element.window()).notify(int32_t(element.id()), sim::gui::Note::MovieStopped); }
-private:
-    static void library(const char* function, std::initializer_list<uint32_t> args) { call(find_export("binkw32", function), args); }
 };
 void show_frame(Call& c) { // (screen, film)
     Frames frames(ref<Element>(c.r.ecx), ref<uint8_t>(c.args[0] + 0x18) != 0);
@@ -99,8 +98,8 @@ struct Screen final : sim::FilmScreenPorts {
     uint32_t& film_window() override { return ref<uint32_t>(kFilmWindow); }
     uint32_t handler() override { return kFilmEvent; }
     void run_windows() override { sim::window_ports().menu().run_once(false); }
-    void nap() override { call(ref<addr>(kSleep), {1}); }
-    bool program_ends() override { return !call(ref<addr>(kWaitForSingleObject), {ref<addr>(kQuit), 0}); }
+    void nap() override { system_call(kSleep, {1}); }
+    bool program_ends() override { return !system_call(kWaitForSingleObject, {ref<addr>(kQuit), 0}); }
     void show_pointer(bool on) override { sim::window_ports().menu().show_pointer(on); }
 } g_screen;
 

@@ -3,6 +3,7 @@
 #include "port/guest_io.h"
 #include "port/port.h"
 #include "port/recipes.h"
+#include "port/system.h"
 #include "runtime/internal.h"
 #include "sim/furnishing.h"
 #include "sim/game.h"
@@ -18,8 +19,8 @@ constexpr addr kGame = 0x57c670, kSleep = 0x55c08c, kWait = 0x55c090, kQuitEvent
 struct Ports final : RivalPorts {
     uint32_t game_ms() override { return port::game_ms(); }
     void wait_game_ms(uint32_t ms) override { port::wait_game_ms(ref<uint32_t>(kQuitEvent), ms); }
-    void sleep(uint32_t ms) override { call(ref<addr>(kSleep), {ms}); }
-    bool program_ends() override { return call(ref<addr>(kWait), {ref<addr>(kQuitEvent), 0}) == 0; }
+    void sleep(uint32_t ms) override { system_call(kSleep, {ms}); }
+    bool program_ends() override { return system_call(kWait, {ref<addr>(kQuitEvent), 0}) == 0; }
     void start_thread(Rivals& r) override { call(kBeginThread, {kThread, 0, to_guest(&r)}); }
     void thread_hangs(int32_t position) override { log::warn(log::Cat::App, "the thread of the computer players does not end; position {}", position); }
 } g_ports;

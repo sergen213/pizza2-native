@@ -8,6 +8,7 @@
 #include "installer/installer.h"
 #include "port/program_content.h"
 #include "port/startup.h"
+#include "port/system.h"
 #include "sim/building.h"
 #include "sim/changed_area.h"
 #include "sim/city.h"
@@ -65,7 +66,7 @@ TEST_F(Startup, Imports) {
         for (uint32_t i = 0; const uint32_t name = ref<uint32_t>(kBase + d[0] + i * 4); ++i)
             if (!(name >> 31)) names[kBase + d[4] + i * 4] = library + " " + ptr<char>(kBase + name + 2);
     }
-    for (const auto& i : port::imports()) {
+    for (const auto& i : port::kImports) {
         EXPECT_EQ(names[i.slot], std::string(i.library) + ".dll " + i.name);
         EXPECT_NE(guest::find_export(i.library, i.name), 0u) << i.name;
     }

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <atomic>
 #include <unistd.h>
+#include <cstring>
 #include <vector>
 #include "game/save_format.h"
 #include "installer/installer.h"
@@ -231,6 +232,24 @@ TEST_F(WithoutProgram, EntrantsOfAnOlderContest) {
     ASSERT_TRUE(open_task());                                   // and is not there any more when it is opened again
     EXPECT_FALSE(user.press_in_page(kSecondEntrant));
     ASSERT_FALSE(guest::has_exited());
+    quit();
+}
+// The game ended here, because the function of the system was only in the tests.
+TEST_F(WithoutProgram, DeletesASavedGame) {
+    ASSERT_NO_FATAL_FAILURE(save());
+    MainThread::install();
+    const auto deletes = [](const char* name) {
+        return MainThread::get([=] {
+            constexpr uint32_t kDeleteFile = 0x54f613;
+            const guest::addr text = guest::alloc(64, false);
+            std::strcpy(guest::ptr<char>(text), name);
+            return guest::call(kDeleteFile, {text}) == 0;
+        });
+    };
+    EXPECT_TRUE(deletes("save\\games\\save_999.piz"));
+    ASSERT_FALSE(guest::has_exited()) << guest::missing_function();
+    EXPECT_FALSE(fs::exists(quick_file()));
+    EXPECT_FALSE(deletes("save\\games\\save_999.piz"));
     quit();
 }
 TEST_F(WithoutProgram, ANewGameUntilTheNextDay) {

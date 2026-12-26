@@ -254,6 +254,13 @@ uint32_t FindNextFileA(uint32_t h, FindData* out) {
     return 1;
 }
 uint32_t FindClose(uint32_t h) { return handles().close(h); }
+bool is_in(const fs::path& file, const fs::path& folder) { return file.string().starts_with(folder.string() + "/"); }
+uint32_t DeleteFileA(const char* name) {
+    const fs::path file = host_path(name, false);
+    if (file.empty()) return fail(2);
+    if (!is_in(file, g_options.overlay_dir)) return fail(5);   // never a file of the installation
+    return ::unlink(file.c_str()) == 0 || fail(31);
+}
 } // namespace
 
 std::optional<FilePlace> file_place(uint32_t handle) {
@@ -285,6 +292,6 @@ fs::path host_path(std::string_view guest, bool for_write) {
 void export_files() {
     constexpr const char* k = "kernel32";
     PC2_EXPORT(k, CreateFileA); PC2_EXPORT(k, ReadFile); PC2_EXPORT(k, WriteFile); PC2_EXPORT(k, SetFilePointer); PC2_EXPORT(k, GetFileAttributesA); PC2_EXPORT(k, SetFileAttributesA);
-    PC2_EXPORT(k, FindFirstFileA); PC2_EXPORT(k, FindNextFileA); PC2_EXPORT(k, FindClose);
+    PC2_EXPORT(k, FindFirstFileA); PC2_EXPORT(k, FindNextFileA); PC2_EXPORT(k, FindClose); PC2_EXPORT(k, DeleteFileA);
 }
 } // namespace pc2::win32
