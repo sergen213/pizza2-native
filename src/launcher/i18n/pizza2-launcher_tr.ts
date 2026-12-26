@@ -600,12 +600,36 @@ The earlier folder is no longer there: %2</source>
         <translation>Bu adreste kimse yanıt vermiyor</translation>
     </message>
     <message>
+        <source>The certificate of the server was refused</source>
+        <translation>Sunucunun sertifikası reddedildi</translation>
+    </message>
+    <message>
+        <source>https:// needs a certificate that this computer trusts. In your own network you can use http:// instead.</source>
+        <translation>https:// için bu bilgisayarın güvendiği bir sertifika gerekir. Kendi ağında bunun yerine http:// kullanabilirsin.</translation>
+    </message>
+    <message>
+        <source>No encrypted connection to the server</source>
+        <translation>Sunucuya şifreli bağlantı kurulamadı</translation>
+    </message>
+    <message>
+        <source>The server may have no https://. In your own network you can use http:// instead.</source>
+        <translation>Sunucu https:// desteklemiyor olabilir. Kendi ağında bunun yerine http:// kullanabilirsin.</translation>
+    </message>
+    <message>
         <source>The answer took too long</source>
         <translation>Yanıt çok uzun sürdü</translation>
     </message>
     <message>
+        <source>The key is missing or wrong</source>
+        <translation>Anahtar eksik veya yanlış</translation>
+    </message>
+    <message>
         <source>The server refused the request</source>
         <translation>Sunucu isteği reddetti</translation>
+    </message>
+    <message>
+        <source>The server reports an error of its own</source>
+        <translation>Sunucu kendi içinde bir hata bildiriyor</translation>
     </message>
     <message>
         <source>The server has no model</source>

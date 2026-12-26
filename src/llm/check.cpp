@@ -26,7 +26,7 @@ Check check(const Config& config, const std::atomic<bool>& cancelled) {
     const Reply r = server.models(c.models, cancelled);
     c.trouble = r.trouble; c.error = r.error; c.ways_to_think = server.ways_to_think();
     // A server without a list is fine when the model is known.
-    if (c.trouble != Trouble::None && (config.model.empty() || c.trouble != Trouble::Refused || r.status == 401 || r.status == 403)) return c;
+    if (c.trouble != Trouble::None && (config.model.empty() || (c.trouble != Trouble::Refused && c.trouble != Trouble::Server))) return c;
     const auto began = std::chrono::steady_clock::now();
     Answer a = server.ask(small_company(), {}, {}, cancelled);
     c.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
@@ -52,8 +52,24 @@ int print_check(const Config& config) {
         std::cout << std::format("moves    {}\nway      {}\ntime     {:.1f} s\nThe model can play.\n", c.moves, kWays[int(c.way)], c.seconds);
         return 0;
     }
-    static constexpr const char* kTroubles[] = {"", "The address cannot be used", "No connection to the server", "The server did not answer in time", "The server refused the request", "The server has no model", "The answer cannot be used", "Cancelled"};
-    std::cout << kTroubles[int(c.trouble)] << ": " << c.error << "\n";
+    const auto [headline, advice] = [&] -> std::pair<const char*, const char*> {
+        switch (c.trouble) {
+        case Trouble::None: break;
+        case Trouble::Address: return {"The address cannot be used", ""};
+        case Trouble::Connection: return {"Nobody answers at this address", ""};
+        case Trouble::Certificate: return {"The certificate of the server was refused", "https:// needs a certificate that this computer trusts. In your own network you can use http:// instead."};
+        case Trouble::Encryption: return {"No encrypted connection to the server", "The server may have no https://. In your own network you can use http:// instead."};
+        case Trouble::Timeout: return {"The server did not answer in time", ""};
+        case Trouble::Key: return {"The key is missing or wrong", "Enter the key of the server in the launcher, or set PC2_LLM_KEY."};
+        case Trouble::Refused: return {"The server refused the request", ""};
+        case Trouble::Server: return {"The server reports an error of its own", ""};
+        case Trouble::NoModel: return {"The server has no model", ""};
+        case Trouble::Unusable: return {"The answer cannot be used", ""};
+        case Trouble::Cancelled: return {"Cancelled", ""};
+        }
+        return {"", ""};
+    }();
+    std::cout << headline << ": " << c.error << "\n" << advice << (*advice ? "\n" : "");
     return 1;
 }
 } // namespace pc2::llm

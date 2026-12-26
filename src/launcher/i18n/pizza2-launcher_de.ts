@@ -604,12 +604,36 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Unter dieser Adresse antwortet niemand</translation>
     </message>
     <message>
+        <source>The certificate of the server was refused</source>
+        <translation>Das Zertifikat des Servers wurde abgelehnt</translation>
+    </message>
+    <message>
+        <source>https:// needs a certificate that this computer trusts. In your own network you can use http:// instead.</source>
+        <translation>https:// braucht ein Zertifikat, dem dieser Computer vertraut. Im eigenen Netz geht stattdessen auch http://.</translation>
+    </message>
+    <message>
+        <source>No encrypted connection to the server</source>
+        <translation>Keine verschlüsselte Verbindung zum Server</translation>
+    </message>
+    <message>
+        <source>The server may have no https://. In your own network you can use http:// instead.</source>
+        <translation>Vielleicht kann der Server kein https://. Im eigenen Netz geht stattdessen auch http://.</translation>
+    </message>
+    <message>
         <source>The answer took too long</source>
         <translation>Die Antwort hat zu lange gedauert</translation>
     </message>
     <message>
+        <source>The key is missing or wrong</source>
+        <translation>Der Schlüssel fehlt oder ist falsch</translation>
+    </message>
+    <message>
         <source>The server refused the request</source>
         <translation>Der Server hat die Anfrage abgelehnt</translation>
+    </message>
+    <message>
+        <source>The server reports an error of its own</source>
+        <translation>Der Server meldet einen eigenen Fehler</translation>
     </message>
     <message>
         <source>The server has no model</source>

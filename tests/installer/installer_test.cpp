@@ -417,7 +417,7 @@ TEST_F(Installer, RepairRestoresOnlyWhatIsBroken) {
     put(game / "Resources/main.pak", changed);
     put(game / "Resources/iso.pak", "short");
     fs::remove_all(game / "Isokarten");
-    fs::rename(game / "binkw32.dll", game / "BINKW32.DLL"); // still found
+    fs::rename(game / "cs.txt", game / "CS.TXT");       // still found
     put(game / "save/games/save_001.piz", "progress");
     put(game / "Resources/mod.pak", "mod");
     const auto untouched = fs::last_write_time(game / "Resources/sound.pak");
@@ -434,9 +434,33 @@ TEST_F(Installer, RepairRestoresOnlyWhatIsBroken) {
     EXPECT_TRUE(validate(game, true).ok);
     EXPECT_EQ(get(game / "save/games/save_001.piz"), "progress");
     EXPECT_EQ(get(game / "Resources/mod.pak"), "mod");
-    EXPECT_FALSE(fs::exists(game / "binkw32.dll"));
+    EXPECT_FALSE(fs::exists(game / "cs.txt"));
     EXPECT_EQ(fs::last_write_time(game / "Resources/sound.pak"), untouched);
     EXPECT_EQ(count(paths.installs()), 1u);
+}
+TEST_F(Installer, OnlyFilesThatTheGameReadsAreProblems) {
+    make_setup(setup, game_files());
+    const auto r = import();
+    ASSERT_TRUE(r);
+    const fs::path game = r.installation->game_dir;
+    const auto intact = [&] { return validate(game, false).ok && validate(game, true).ok && repair(paths, *r.installation, setup, {}, cancel).message == "All files are intact."; };
+    put(game / "binkw32.dll", "damaged");
+    EXPECT_TRUE(intact());
+    EXPECT_EQ(get(game / "binkw32.dll"), "damaged");
+    fs::remove(game / "binkw32.dll");
+    fs::remove(game / "fastfood2.exe");
+    EXPECT_TRUE(intact());
+    EXPECT_FALSE(fs::exists(game / "binkw32.dll") || fs::exists(game / "fastfood2.exe"));
+    for (const auto& [file, content] : game_files()) {
+        if (file == "binkw32.dll" || file == "fastfood2.exe") continue;
+        fs::remove(game / file);
+        const auto v = validate(game, false);
+        EXPECT_FALSE(v.ok) << file;
+        ASSERT_EQ(v.issues.size(), 1u) << file;
+        EXPECT_EQ(v.issues[0].file, file);
+        put(game / file, content);
+    }
+    EXPECT_TRUE(intact());
 }
 TEST_F(Installer, QuickValidationNoticesAChangedExecutable) {
     make_setup(setup, game_files());
