@@ -4,6 +4,7 @@
 #include "core/log.h"
 #include "formats/archive.h"
 #include "installer/installer.h"
+#include "llm/config.h"
 #include "runtime/guest.h"
 #include "version.h"
 #include <SDL3/SDL.h>
@@ -170,7 +171,8 @@ std::string report(const Settings& s, const Paths& paths) {
     r += "\nSettings\n";
     IniFile ini;
     ini.load(paths.config_file());
-    constexpr const char* keys[] = {"display.renderer", "display.window_mode", "display.width", "display.height", "display.aspect", "display.filter", "display.art", "display.vsync", "display.fps_limit", "audio.master", "input.edge_scroll", "input.controller", "gameplay.speed_keys", "gameplay.autosave_minutes"};
+    constexpr const char* keys[] = {"display.renderer", "display.window_mode", "display.width", "display.height", "display.aspect", "display.filter", "display.art", "display.vsync", "display.fps_limit", "audio.master", "input.edge_scroll", "input.controller", "gameplay.speed_keys", "gameplay.autosave_minutes",
+                                    "llm.enabled", "llm.players", "llm.timeout", "llm.requests_a_day", "llm.requests"};
     for (const char* k : keys) r += std::format("  {} = {}\n", k, ini.get(k, "(default)"));
     r += "\nLast log\n";
     std::ifstream log(paths.log_file());
@@ -182,6 +184,7 @@ std::string report(const Settings& s, const Paths& paths) {
     hide(s.game_dir.string(), "<game>");
     hide(s.save_dir.string(), "<saves>");
     hide(paths.data.string(), "<data>");
+    hide(llm::host_of(s.llm_address), "<server>");
     if (const char* home = std::getenv("HOME")) hide(home, "~");
     if (const char* user = std::getenv("USER"); user && std::string_view(user).size() > 2) hide(user, "<user>");
     return r;

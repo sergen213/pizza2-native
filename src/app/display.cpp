@@ -17,6 +17,7 @@
 namespace fs = std::filesystem;
 namespace pc2::app {
 using clock = std::chrono::steady_clock;
+namespace { constexpr std::chrono::seconds kRemarkTime{9}; }
 
 Display::Display(const Settings& s, const Paths& p) : settings_(s), paths_(p), overlay_on_(s.overlay) {}
 Display::~Display() { close(); }
@@ -31,6 +32,7 @@ void Display::release_canvas() {
     player_.reset();
     if (canvas_) {
         overlay_.release(*canvas_);
+        remark_box_.release(*canvas_);
         if (backdrop_) canvas_->destroy_texture(backdrop_);
         if (layer_) canvas_->destroy_layer(layer_);
     }
@@ -143,6 +145,7 @@ int Display::message_box(std::string_view text, std::string_view caption, uint32
     return result.get();
 }
 void Display::on_main(std::function<void()> f) { { std::lock_guard l(tasks_mutex_); tasks_.push_back(std::move(f)); } wake(); }
+void Display::show_remark(std::string text) { on_main([this, t = std::move(text)] { remark_ = t; remark_ends_ = clock::now() + kRemarkTime; dirty_ = true; }); }
 
 // ---- presentation ----------------------------------------------------------------------------------------------
 Layout Display::layout() const {
@@ -215,8 +218,15 @@ void Display::draw() {
             std::format("mouse {:.0f},{:.0f}  speed {}x", guest_x_, guest_y_, game::speed()),
             std::format("draws {}  upload {} KiB  textures {} MiB", s.draws, s.uploaded_bytes / 1024, s.texture_bytes >> 20)};
         if (player_) { const auto m = player_->stats(); lines.push_back(std::format("mirror x{} draws {} hd {} uploads {}", player_->scale(), m.draws, m.replaced, m.uploads)); }
+        if (more_lines_) lines.append_range(more_lines_());
         overlay_.update(*canvas_, lines, iv);
-        quads.push_back(overlay_.quad(std::max(1.0, std::round(win_h_ / 900.0))));
+        const double scale = std::max(1.0, std::round(win_h_ / 900.0));
+        quads.push_back(overlay_.quad(8 * scale, 8 * scale, scale));
+    }
+    if (!remark_.empty()) {
+        remark_box_.update(*canvas_, wrap(remark_, size_t(remark_box_.width() / Overlay::kLetter - 2)), {});
+        const double scale = std::max(1.0, std::round(l.scale));
+        quads.push_back(remark_box_.quad((win_w_ - remark_box_.width() * scale) / 2, l.y + 40 * l.scale, scale));
     }
     canvas_->present(quads);
 }
@@ -393,6 +403,7 @@ void Display::run(const std::function<bool()>& keep_going, bool uncapped) {
         std::vector<std::function<void()>> todo;
         { std::lock_guard l(tasks_mutex_); todo.swap(tasks_); }
         for (auto& f : todo) f();
+        if (!remark_.empty() && clock::now() > remark_ends_) { remark_.clear(); dirty_ = true; }
         if (!visible_ && !uncapped) continue;
         if ((!dirty_ || clock::now() < due) && !uncapped) continue;
         dirty_ = false;

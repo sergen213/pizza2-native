@@ -27,6 +27,14 @@ Display
   --filter nearest|smooth|integer
   --art original|enhanced
 
+Language model as opponent (docs/llm-opponent.md)
+  --llm [ADDRESS]               let a model play the computer players, for example --llm 192.168.1.5:11434
+  --no-llm                      the game plays them, whatever the settings say
+  --llm-model NAME              default: the first model of the server
+  --llm-players all|1,3         which computer players, 1 to 5
+  --llm-log                     write requests and answers to llm.log beside the log file
+  --test-llm [ADDRESS]          test the connection and the model, without the game
+
 Installation
   --import-gog SETUP.exe        import the GOG offline installer
   --list-installations
@@ -105,6 +113,13 @@ CommandLine parse(int argc, char** argv, Paths& paths, Settings& s) {
         else if (a == "--self-test") c.self_test = true;
         else if (a == "--self-test-json") { c.self_test = true; c.self_test_json = value(i); }
         else if (a == "--benchmark") { c.benchmark = true; if (i + 1 < args.size() && !args[i + 1].starts_with("--")) number(value(i), c.benchmark_seconds); }
+        else if (a == "--llm" || a == "--test-llm") {
+            (a == "--llm" ? s.llm : c.test_llm) = true;
+            if (i + 1 < args.size() && !args[i + 1].starts_with("--")) s.llm_address = value(i);
+        } else if (a == "--no-llm") s.llm = false;
+        else if (a == "--llm-model") s.llm_model = value(i);
+        else if (a == "--llm-players") s.llm_players = value(i);
+        else if (a == "--llm-log") s.llm_log = true;
         else if (a == "--diagnostics") c.diagnostics = true;
         else if (a == "--export-diagnostics") c.export_diagnostics = value(i);
         else if (a == "--debug") { s.log_level = "debug"; s.overlay = true; }
