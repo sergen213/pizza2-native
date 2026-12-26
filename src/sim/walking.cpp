@@ -123,7 +123,7 @@ void Person::walk_about() {
     Map& city = *game().played_city().map();
     const Locked lock(game().figures_lock());
     LocalList choices;
-    Node* at = footpath(city, home()->door());
+    Node* at = footpath(city, need_home().door());
     Node* before = at;
     constexpr int kSteps = 2;
     for (int i = 0; i < kSteps; ++i) {
@@ -193,11 +193,15 @@ void Person::settle_in(Building& b) {
 }
 void Person::move_home(int building_type, Building* b) {
     if (!b) b = game().played_city().random_building(BuildingType(building_type), nullptr, false);
-    if (!b) b = game().played_city().random_building(BuildingType::Residence, nullptr, false);     // the only one of its kind is gone
     home() = b;
     for (int zone = 0; zone < kTimeZones; ++zone) plan(zone) = b;
 }
+Building& Person::need_home() {
+    if (!home()) move_home(int(BuildingType::Residence), nullptr);
+    return *home();
+}
 void Person::follow_plan() {
+    if (!plan(time_zone())) move_home(int(BuildingType::Residence), &need_home());
     set_state(State::Travelling);
     aim() = has_plan() ? plan(time_zone()) : home();
     go_to(*plan(time_zone()), Errand::FollowPlan);
@@ -235,7 +239,7 @@ void Person::wait_or_leave() {
     case Role::Policeman: case Role::JobSeeker: case Role::Punk:
         return set_state(State::LeavingBuilding);
     case Role::Guard: case Role::Gangster: case Role::Thug: case Role::Courier:
-        if (home()->type() == BuildingType::Jail) set_state(State::LeavingBuilding);
+        if (need_home().type() == BuildingType::Jail) set_state(State::LeavingBuilding);
         else if (home()->type() == BuildingType::Headquarters) set_state(State::AtBuilding);
         return;
     default: return set_state(dice());

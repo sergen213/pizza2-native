@@ -92,7 +92,7 @@ void Person::give_up_job() {
         report_back();
         break;
     case Job::RaidGangsters: case Job::RaidAll: case Job::RaidStockroom:
-        if (!inside() && (policeman || headquarters)) go_to(*home(), Errand::GoHome);
+        if (!inside() && (policeman || headquarters)) go_to(need_home(), Errand::GoHome);
         break;
     default: break;
     }

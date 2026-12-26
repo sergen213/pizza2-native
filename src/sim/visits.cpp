@@ -24,7 +24,7 @@ void stop_looking_for_pizzeria(Person& p) {
     p.searching() = false;
     p.found() = false;
 }
-void go_home(Person& p) { p.go_to(*p.home(), Errand::GoHome); }
+void go_home(Person& p) { p.go_to(p.need_home(), Errand::GoHome); }
 
 // The mission "do not let punks or couriers ...": a few visits are allowed.
 void count_unwanted_visit() {
@@ -173,7 +173,7 @@ void set_free(Person& p) {
     p.partner() = -1;
     p.set_bubble(Bubble::None);
     if (Employee* const e = game().staff().at<Employee>(p.employee()); e && game().company_or_none(e->company())) e->leave_restaurant();
-    p.go_to(*p.home(), Errand::GoHome);
+    p.go_to(p.need_home(), Errand::GoHome);
 }
 } // namespace
 void Person::leave_restaurant() {
@@ -228,6 +228,7 @@ void Person::leave_restaurant() {
             go_to(*game().played_city().buildings().at<Building>(int32_t(BuildingType::TrainStation)), Errand::LeaveCity);
             sent_away() = false;
         } else if (has_plan()) {
+            if (!plan(time_zone())) move_home(int(BuildingType::Residence), &need_home());
             go_to(*plan(time_zone()), Errand::FollowPlan);
             sent_away() = false;
             aim() = plan(time_zone());
@@ -452,7 +453,7 @@ void arrive_at_warehouse(Person& p) {
     if (p.is(Role::Supplier)) {
         p.set_gait(kEmptyHands);
         if (Warehouse* const warehouse = game().warehouse(b.company(), b.premises())) warehouse->restock();
-        return p.go_to(*p.home(), Errand::Disappear);
+        return p.go_to(p.need_home(), Errand::Disappear);
     }
     if (!p.is(Role::Courier)) return;
     Company& c = *game().company_or_none(p.hired_by());
@@ -485,7 +486,7 @@ void arrive_at_home(Person& p) {
     }
     case Role::FlyerBoy: leave_game(); break;
     case Role::Punk: case Role::Thug: case Role::Courier: {
-        if (p.home()->type() != BuildingType::Police || p.condition() != Condition::Arrested) break;
+        if (p.need_home().type() != BuildingType::Police || p.condition() != Condition::Arrested) break;
         ++city.gangsters_jailed();
         p.redraw();
         if (Company* const c = game().company_or_none(p.hired_by())) {
@@ -495,7 +496,7 @@ void arrive_at_home(Person& p) {
         p.condition() = Condition::None;
         p.make_plan();
         Building* const only = city.random_building(BuildingType::Jail, nullptr, false);
-        Building& jail = only ? *only : *p.home();
+        Building& jail = only ? *only : p.need_home();
         // His dismissal has already sent him there on foot. The original keeps that way: he goes on with it from the wrong end, walks off the map, and it
         // crashes. Nobody else is put somewhere while he has a way.
         if (p.figure()) p.map()->end_way(*p.figure());
