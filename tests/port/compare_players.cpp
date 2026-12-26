@@ -216,7 +216,7 @@ TEST_P(PlayersCompare, Campaigns) {
                     ad.praises() = roll(0, 15);
                     if (const int other = roll(0, kCompanies - 1); sim::game().company_or_none(other)) ad.against() = other;
                     if (roll(0, 1)) ad.daily_cost() = roll(0, 20'000);
-                    for (int group = 0; group < kGuestGroups; ++group) a << thiscall(0x50f870, made, {uint32_t(i), uint32_t(group)});
+                    for (int group = 0; group <= kGuestGroups; ++group) a << thiscall(0x50f870, made, {uint32_t(i), uint32_t(group)});
                     a << thiscall(0x50f840, made, {uint32_t(i)}) << thiscall(0x50f7f0, made, {uint32_t(roll(0, 1) ? -1 : roll(0, 9000))}) << thiscall(0x50fba0, made, {uint32_t(i)});
                     thiscall(0x50fb70, made, {uint32_t(roll(0, 2)), uint32_t(i)});
                     position = 0;

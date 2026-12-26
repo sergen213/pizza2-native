@@ -211,7 +211,7 @@ void Map::build_footpaths() {
     int32_t floor = 0;
     for (int32_t i = 0; i < cell_count(); ++i) floor += cell(i)->state && is_floor(cell(i)->state->ground.sprite);
     if (footpaths()) {
-        host().release(footpaths().get());
+        host().release_later(footpaths().get());            // somebody may just look for a way in it, while the computer players change the room
         footpath_count() = 0;
     }
     footpaths() = static_cast<Node*>(host().allocate(uint32_t(floor) * sizeof(Node)));

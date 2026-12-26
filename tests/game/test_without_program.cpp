@@ -13,6 +13,7 @@
 #include "sim/clock.h"
 #include "sim/game.h"
 #include "sim/game_start.h"
+#include "sim/game_windows.h"
 #include "sim/gui_menu.h"
 #include "sim/gui_window.h"
 #include "sim/lock.h"
@@ -28,6 +29,7 @@
 #include "sim/placing.h"
 #include "sim/program.h"
 #include "sim/restaurant.h"
+#include "sim/view_pages_town.h"
 #include "sim/view_town_ports.h"
 #include "sim/window_events.h"
 
@@ -513,6 +515,99 @@ TEST_F(WithoutProgram, NoWayLeadsToTheHousesWithATelephone) {
         FAIL() << "no errand boy is at work";
     });
     ASSERT_FALSE(guest::has_exited());
+    quit();
+}
+
+TEST_F(WithoutProgram, ThePageOfARestaurantThatIsGivenUp) {
+    MainThread::install();
+    MainThread::run([] {
+        constexpr int32_t kBranchAfter = 8005;
+        sim::Game& g = *running_game();
+        const auto shown = g.shown_building();
+        sim::Building* free = nullptr;
+        for (int32_t i = 0; i < g.played_city().buildings().count && !free; ++i)
+            if (auto* const b = g.played_city().buildings().at<sim::Building>(i); !g.company_or_none(b->company())) free = b;
+        ASSERT_TRUE(free);
+        g.shown_building() = free;
+        sim::on_branch_event(*g.main_window(), kBranchAfter, sim::gui::Note::Button, 0);
+        g.shown_building() = shown;
+    });
+    ASSERT_FALSE(guest::has_exited());
+    quit();
+}
+TEST_F(WithoutProgram, SomebodyLooksForWorkInATownWithoutAdministration) {
+    MainThread::install();
+    MainThread::run([] {
+        sim::Game& g = *running_game();
+        const sim::Locked figures(g.figures_lock());
+        std::vector<sim::Building*> closed;
+        for (int32_t i = 0; i < g.played_city().buildings().count; ++i)
+            if (auto* const b = g.played_city().buildings().at<sim::Building>(i); b->type() == sim::BuildingType::Administration) closed.push_back(b);
+        for (sim::Building* const b : closed) b->type() = sim::BuildingType::Ruin;
+        Person& p = sim::new_person(sim::Role::JobSeeker, g.current_city());
+        for (sim::Building* const b : closed) b->type() = sim::BuildingType::Administration;
+        ASSERT_TRUE(p.home());
+        EXPECT_EQ(p.home()->type(), sim::BuildingType::Residence);
+        p.remove_figure();
+    });
+    ASSERT_FALSE(guest::has_exited());
+    quit();
+}
+TEST_F(WithoutProgram, APageAboutNothing) {
+    MainThread::install();
+    MainThread::run([] {
+        sim::Game& g = *running_game();
+        const int32_t before = g.page_state();
+        for (const int32_t subject : {0, 27, 33}) EXPECT_FALSE(sim::program().menu->find(int32_t(sim::open_subject(g, sim::Subject(subject))))) << subject;
+        g.page_state() = before;
+    });
+    ASSERT_FALSE(guest::has_exited());
+    quit();
+}
+TEST_F(WithoutProgram, AHouseToRentInAnEarlierGame) {
+    MainThread::install();
+    MainThread::run([] {
+        sim::Game& g = *running_game();
+        auto& state = sim::town_view_state().rent;
+        auto* const old = guest::ptr<sim::Building>(guest::alloc(sim::Building::kBytes));
+        std::memset(static_cast<void*>(old), 0, sim::Building::kBytes);
+        old->city() = 99;
+        std::vector<std::pair<sim::Building*, sim::BuildingType>> rented;
+        for (int32_t i = 0; i < g.played_city().buildings().count; ++i)
+            if (auto* const b = g.played_city().buildings().at<sim::Building>(i); b->type() >= sim::BuildingType::EmptyRestaurant && b->type() <= sim::BuildingType::EmptyWarehouse3)
+                rented.emplace_back(b, std::exchange(b->type(), sim::BuildingType::Residence));
+        const auto shown = g.shown_building();
+        g.shown_building() = nullptr;
+        state.building = old;
+        sim::fill_rent_building(*g.main_window(), false);
+        EXPECT_FALSE(state.building);
+        EXPECT_FALSE(g.shown_building());
+        sim::end_rent_building();
+        g.shown_building() = shown;
+        for (const auto& [b, type] : rented) b->type() = type;
+    });
+    ASSERT_FALSE(guest::has_exited());
+    quit();
+}
+TEST_F(WithoutProgram, TheWaysOfAChangedRoomStayReadable) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    MainThread::install();
+    MainThread::run([] {
+        sim::Game& g = *running_game();
+        const sim::Locked figures(g.figures_lock());
+        ASSERT_GT(g.company(1)->restaurants().count, 0);
+        sim::Map& room = *g.company(1)->restaurants().at<Restaurant>(0)->map();
+        const guest::addr old = sim::address_of(room.footpaths().get());
+        const size_t bytes = guest::alloc_size(old);
+        room.build_footpaths();
+        std::vector<guest::addr> all;
+        for (int i = 0; i < 100; ++i) all.push_back(guest::alloc(bytes));
+        EXPECT_EQ(std::ranges::count(all, old), 0);
+        EXPECT_NE(sim::address_of(room.footpaths().get()), old);
+        for (const guest::addr a : all) guest::free(a);
+    });
     quit();
 }
 

@@ -108,7 +108,8 @@ void on_branch_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
     ObjectWindows& state = object_windows();
     if (note == gui::Note::Answer) {
         if (id == kChooseBranch) {
-            if (Restaurant* const r = g.company_or_none(g.shown_building()->company())->restaurants().at<Restaurant>(g.dialog_value())) go_to_branch(w, *r);
+            Company* const owner = g.company_or_none(g.shown_building()->company());
+            if (Restaurant* const r = owner ? owner->restaurants().at<Restaurant>(g.dialog_value()) : nullptr) go_to_branch(w, *r);
         } else if (id == kPeopleHaveMoved) show_guests(w, kLostGuestsOfBranch, g.own_player_company(), state.branch.get());
         return;
     }
@@ -119,7 +120,9 @@ void on_branch_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
         return show_use_of_capacity(w);
     }
     if (id < kBranchBefore || id > kVisitItsWarehouse) return;
-    Company& c = *g.company_or_none(g.shown_building()->company());
+    Company* const owner = g.company_or_none(g.shown_building()->company());
+    if (!owner) return;                                     // the restaurant was given up while its page is open; the original crashes
+    Company& c = *owner;
     const List& all = c.restaurants();
     switch (id) {
     case kBranchBefore:
