@@ -20,6 +20,8 @@
 #include "sim/placing.h"
 #include "sim/program.h"
 #include "sim/restaurant.h"
+#include "sim/view_town_ports.h"
+#include "sim/window_events.h"
 
 using namespace pc2;
 using namespace pc2::live;
@@ -338,6 +340,36 @@ TEST_F(WithoutProgram, SomebodyWalksOutsideOfTheMap) {
         FAIL() << "nobody is in the town";
     });
     ASSERT_FALSE(guest::has_exited());
+    quit();
+}
+
+// Found by sanitize.py: a click on a row of the recipes that is not there any more wrote behind the list.
+TEST_F(WithoutProgram, AClickOnARecipeThatIsNotShown) {
+    MainThread::install();
+    MainThread::run([] {
+        constexpr int32_t kFirstShown = 8001;
+        const auto& s = sim::town_view_state().recipes;
+        ASSERT_FALSE(s.all);
+        sim::on_recipe_statistics_event(*running_game()->main_window(), kFirstShown, sim::gui::Note::Button, 1);
+    });
+    ASSERT_FALSE(guest::has_exited());
+    quit();
+}
+// The computer players change the small map while the main thread goes through its elements.
+TEST_F(WithoutProgram, ARemovedElementStaysReadable) {
+    MainThread::install();
+    MainThread::run([] {
+        constexpr int32_t kId = 77'777;
+        sim::gui::Window& w = *running_game()->main_window();
+        sim::gui::Canvas* const removed = w.add_canvas(kId, 0, 0, 8, 8);
+        ASSERT_TRUE(removed);
+        const size_t bytes = guest::alloc_size(guest::to_guest(removed));
+        w.remove(kId);
+        std::vector<guest::addr> all;
+        for (int i = 0; i < 1000; ++i) all.push_back(guest::alloc(bytes));
+        EXPECT_EQ(std::ranges::count(all, guest::to_guest(removed)), 0);
+        for (const guest::addr a : all) guest::free(a);
+    });
     quit();
 }
 

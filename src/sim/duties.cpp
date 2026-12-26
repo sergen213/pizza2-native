@@ -381,11 +381,12 @@ Person* nearest_caller(Person& p, Restaurant& r) {
     for (int i = 0; i < buildings.count; ++i) {
         Building* const b = buildings.at<Building>(i);
         if (!b) continue;
-        Node& there = *footpath(city, b->door());
+        Node* const there = footpath(city, b->door());
+        if (!there) continue;                               // no way leads to it
         for (int k = 0; k < b->visitors().count; ++k) {
             Person* const v = visitor(*b, k);
             if (!v || !v->is(WaitingForCourier) || r.menu_rating(v->guest_group()) < v->expected_rating()) continue;
-            if (const int d = city.step_cost(here, there); d < shortest) { shortest = d; nearest = v; }
+            if (const int d = city.step_cost(here, *there); d < shortest) { shortest = d; nearest = v; }
         }
     }
     delete_list(&buildings);
