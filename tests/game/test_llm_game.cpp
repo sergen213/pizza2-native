@@ -152,17 +152,18 @@ TEST_F(LlmGame, ThreeCompaniesForMoreThanADay) {
 // Saving, loading, a company's end and the end of the program while the model thinks.
 TEST_F(LlmGame, EverythingCanHappenDuringARequest) {
     static std::atomic<bool> silent{false};
-    static FakeServer server([](const Request& r) { Response a = llm::test::player(r); if (silent) a.end = Response::End::Silence; return a; });
+    static std::atomic<int> unanswered{0};
+    static FakeServer server([](const Request& r) { Response a = llm::test::player(r); if (silent) { a.end = Response::End::Silence; ++unanswered; } return a; });
     auto c = config(server.address());
     c.requests_a_day = 0;
     c.timeout = 300s;                               // on a slow computer as well
     ASSERT_NO_FATAL_FAILURE(begin(c));
     play(4);
     const auto thinks = [&] {
+        const int before = unanswered;
         silent = true; mind->waits = false;
-        const size_t n = server.count();
         game::set_speed(8);                         // the last answer may have been to wait an hour
-        ASSERT_TRUE(Game::wait([&] { return server.count() > n && mind->mind.status().thinking; }, 60'000));
+        ASSERT_TRUE(Game::wait([&] { return unanswered > before && mind->mind.status().thinking; }, 60'000));
         game::set_speed(1);
     };
     ASSERT_NO_FATAL_FAILURE(thinks());
