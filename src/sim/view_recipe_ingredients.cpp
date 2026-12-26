@@ -169,6 +169,7 @@ int32_t number_of_entrant(Game& g, int32_t position) {
     return -1;
 }
 void show_recipe_of(Game& g, int32_t company) {
+    if (company < 0) return;                                // he has left the contest while the page was open; the original crashes
     auto& s = state();
     s.company = company;
     s.recipe = g.company_or_none(company)->contest_recipe();
@@ -186,7 +187,8 @@ void fill_contest_task(gui::Window& w) {
     w.add_group(gui::Group::Kind::OneDown, contest::kButtons);
     w.press(contest::kButtons[0], true);
     print(w, kTask, texts()[1679], texts()[475 + g.played_city().contest_group()]);
-    int32_t count = 0;                                      // those of an older contest with more entrants stay behind them
+    std::fill_n(s.entrants, kCompanies, nullptr);           // the original keeps those of an older contest with more entrants, and crashes when the user clicks one of them
+    int32_t count = 0;
     for (int32_t c = 0; c < kCompanies; ++c) if (takes_part(g.company_or_none(c))) s.entrants[count++] = g.company_or_none(c);
     for (int32_t i = 0; i < kCompanies; ++i) {
         if (Company* const c = s.entrants[i].get()) {

@@ -8,6 +8,7 @@
 #include "installer/installer.h"
 #include "sim/clock.h"
 #include "sim/map.h"
+#include "sim/recipe.h"
 #include "sim/restaurant.h"
 
 using namespace pc2;
@@ -164,6 +165,37 @@ TEST_F(WithoutProgram, DismissingSomebodyAfterAVisitToARival) {
     user.answer(true);
     ASSERT_FALSE(guest::has_exited());
     EXPECT_EQ(workers(), before - 1);
+    quit();
+}
+// Found by long_play: a click on somebody who took part in an older contest, or who has just left this one, crashed.
+TEST_F(WithoutProgram, EntrantsOfAnOlderContest) {
+    enum { kTaskTab = 1027, kFirstEntrant = 8001, kSecondEntrant = 1026 };
+    MainThread::install();
+    User user(1);
+    const auto take_part = [](int32_t companies) {
+        MainThread::run([=] {
+            sim::Game& g = *running_game();
+            g.played_city().contest_hours() = 24;
+            for (int32_t i = 0; i < sim::kCompanies; ++i) if (Company* const c = g.company(i).get()) {
+                c->contest_entry() = i < companies ? 0 : -1;
+                if (c->contest_recipe()) continue;
+                const guest::addr recipe = guest::call(0x54e221, {sim::Recipe::kBytes});
+                guest::thiscall(0x50fc20, recipe, {0, 0});
+                c->contest_recipe() = guest::ptr<sim::Recipe>(recipe);
+            }
+        });
+    };
+    const auto open_task = [&] { return user.go(sim::Game::CityView) && user.go(sim::Game::PizzaView) && user.open_tab(kTaskTab); };
+    take_part(2);
+    ASSERT_TRUE(open_task());
+    EXPECT_TRUE(user.press_in_page(kSecondEntrant));
+    EXPECT_TRUE(user.press_in_page(kFirstEntrant));             // the button that is down cannot be pressed again
+    take_part(1);                                               // he leaves while the page is open
+    EXPECT_TRUE(user.press_in_page(kSecondEntrant));
+    ASSERT_FALSE(guest::has_exited());
+    ASSERT_TRUE(open_task());                                   // and is not there any more when it is opened again
+    EXPECT_FALSE(user.press_in_page(kSecondEntrant));
+    ASSERT_FALSE(guest::has_exited());
     quit();
 }
 TEST_F(WithoutProgram, ANewGameUntilTheNextDay) {
