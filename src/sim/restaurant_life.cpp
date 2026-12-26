@@ -176,7 +176,7 @@ void Restaurant::enlarge() {
         Person& p = *e.person();
         if (e.profession() != Profession::ErrandBoy || p.job() != Job::FillStock) continue;
         p.set_job(Job::None);
-        p.go_to(*p.home(), Errand::GoHome);
+        p.go_to(p.need_home(), Errand::GoHome);
         p.set_gait(false);
     }
     closed() = 1;

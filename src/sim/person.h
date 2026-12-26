@@ -225,6 +225,9 @@ struct Person : Object {
     void go_to(Building&, Errand);
     void settle_in(Building&);                                  // home and plan become this one
     void move_home(int building_type, Building*);               // nullptr = any of the type
+    // A town may have no building of the kind in which somebody lives. Then he has no home, and the original crashes as soon as he wants to go
+    // there. He gets a residence at that moment.
+    Building& need_home();
     void follow_plan();
     bool check_plan(int zone);                                  // true: somewhere else to go
     void hide_in(Building*);

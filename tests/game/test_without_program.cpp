@@ -565,6 +565,7 @@ TEST_F(WithoutProgram, ATownWithoutAJail) {
         for (const auto role : {sim::Role::Thug, sim::Role::Gangster, sim::Role::Courier, sim::Role::Guard, sim::Role::Punk}) {
             Person& p = *city.add_people(1, role, 0);
             ASSERT_TRUE(p.home()) << int(role);
+            p.follow_plan();
             p.hired_by() = g.own_company();
             g.company(g.own_company())->dismiss(p.id());
             ASSERT_TRUE(p.home()) << int(role);

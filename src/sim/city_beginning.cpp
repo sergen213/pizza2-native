@@ -223,7 +223,7 @@ void City::call_flyer_boy_home(Restaurant& r) {
         Person& p = *people.at<Person>(i);
         if (p.role() != Role::FlyerBoy || p.condition() == Condition::Dismissed || p.home() != r.building()) continue;
         if (!p.is_walking()) p.stop_motion();
-        p.go_to(*p.home(), Errand::GoHome);
+        p.go_to(p.need_home(), Errand::GoHome);
         p.set_state(State::AtBuilding);
         p.condition() = Condition::Dismissed;
         return;

@@ -89,7 +89,7 @@ void explosion(Person& p) {
     }
     if (!p.is(State::Bursting)) return;
     if (p.counter() == kMiddle) {
-        Building& b = *p.home();
+        Building& b = p.need_home();
         const auto ruin = [&] {
             g.played_city().start_work(b, Work::Demolition, -1, BuildingType::Ruin, -1);
             b.for_sale() = true;

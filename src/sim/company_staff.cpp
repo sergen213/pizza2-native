@@ -74,7 +74,7 @@ void Company::dismiss(int32_t id) {
     p->set_job(Job::None);
     p->partner() = -1;
     if (p->inside()) p->sent_away() = 1;
-    else p->go_to(*p->home(), Errand::Stay);
+    else p->go_to(p->need_home(), Errand::Stay);
     forget_employee(id);
 }
 void Company::dismiss_person(Person* p) { if (Henchman* const e = henchman(p)) dismiss(e->person); }
