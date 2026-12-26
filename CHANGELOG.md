@@ -15,4 +15,6 @@
   could end the game after some time. Saved games in which that already happened repair themselves when they are loaded
 - Fixed crashes of the original when you leave the town while zooming, enter a restaurant from far above, dismiss employees,
   click on a name of an earlier baking contest, or have the page of a restaurant open while it closes
+- Fixed further crashes of the original in long games: advertising for a restaurant that is given up, the balance of a restaurant that is
+  gone, errand boys when no way leads to a guest, and towns in which a kind of building is missing
 - Chance is different after every start again, as in the original

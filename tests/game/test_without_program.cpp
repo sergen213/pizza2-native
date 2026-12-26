@@ -826,6 +826,25 @@ TEST_F(WithoutProgram, TheWaysOfAChangedRoomStayReadable) {
     quit();
 }
 
+TEST_F(WithoutProgram, TheBalanceOfARestaurantThatIsGone) {
+    MainThread::install();
+    MainThread::run([] {
+        constexpr int32_t kNextQuarter = 1208;
+        sim::gui::Window& w = *running_game()->main_window();
+        sim::fill_balance(w);
+        auto& chosen = sim::town_view_state().balance.restaurant;
+        const int32_t before = chosen;
+        for (const int32_t gone : {999, 199'999}) {
+            chosen = gone;                                      // by position and by number
+            sim::on_balance_statistics_event(w, kNextQuarter, sim::gui::Note::Button, 0);
+            EXPECT_EQ(chosen, sim::kAll);
+        }
+        chosen = before;
+    });
+    ASSERT_FALSE(guest::has_exited());
+    quit();
+}
+
 int main(int argc, char** argv) {
     testing::InitGoogleTest(&argc, argv);
     const int result = RUN_ALL_TESTS();

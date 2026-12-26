@@ -121,7 +121,8 @@ static void show_branches(Game& g, gui::Window& w, int32_t first) {
     const int32_t count = all.live, last = state().quarter == kWholeYear ? (state().year - first_year()) * 4 + 4 : quarter_number();
     if (count <= kRows) first = 0;
     const auto existed = [&](int32_t position) { return all.at<Restaurant>(position)->opened_on() <= last; };
-    if (state().restaurant >= 0 && !existed(state().restaurant)) state().restaurant = kAll;
+    // Also when it is gone, where the original crashes.
+    if (state().restaurant >= 0 && (!all.at<Restaurant>(state().restaurant) || !existed(state().restaurant))) state().restaurant = kAll;
     w.press(kCompany, state().restaurant == kAll);
     show_phrase(w, kCompanyName, 290);
     show_amount(w, kCompanyProfit, state().total);
