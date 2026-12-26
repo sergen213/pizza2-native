@@ -78,12 +78,12 @@ std::string instructions(Mode mode, const MindView& v) {
 std::string situation(const MindView& v, const Memory& memory) {
     std::string out = std::format("Year {}, quarter {}, {} o'clock, day {} of the game.\nYou are {}, boss of {}, rank {} of {}.\n", v.year, v.quarter, v.hour, v.days_played, name(v.name), name(v.company), v.rank, v.others.size() + 1);
     if (!v.goal.empty()) out += "Goal of the game: " + one_line(v.goal, 300) + "\n";
-    out += std::format("Money {:.0f}, debts {:.0f}, costs a day {:.0f}. Headquarters level {}, gangsters {}, anger of the others at you {}.\n", v.money, v.debts, v.costs_a_day, v.headquarters_level, v.gangsters, v.anger);
+    out += std::format("Money {:.0f}, debts {:.0f}, costs a day {:.0f}. Headquarters level {}, gangsters {}, your anger {} of 100.\n", v.money, v.debts, v.costs_a_day, v.headquarters_level, v.gangsters, v.anger);
     add_places(out, v);
     if (!v.sites.empty()) {
-        out += "\nSites for a new restaurant (number; place; price; size; guests nearby; competitors nearby):\n";
+        out += "\nSites for a new restaurant (number; place; price, or rent and size of the building; guests nearby; competitors nearby):\n";
         for (const auto& s : v.sites | std::views::take(kSites))
-            out += std::format("{}; {}; {}; size {}; {} guests; {}\n", s.number, where(s), s.rent ? std::format("rent {} a day", s.rent) : std::format("buy {}", s.price), s.size, s.guests_nearby, s.competitors_nearby.empty() ? "none" : words(s.competitors_nearby, 2));
+            out += std::format("{}; {}; {}; {} guests; {}\n", s.number, where(s), s.rent ? std::format("rent {} a day, size {}", s.rent, s.size) : std::format("buy {}", s.price), s.guests_nearby, s.competitors_nearby.empty() ? "none" : words(s.competitors_nearby, 2));
     }
     add_others(out, v);
     if (!v.news.empty()) {

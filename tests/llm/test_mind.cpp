@@ -379,6 +379,7 @@ TEST(Mind, AnotherGameForgetsEverything) {
 
 // ---- off, key and log ----
 TEST(Mind, NothingIsMadeWhileItIsOff) {
+    std::this_thread::sleep_for(50ms);          // the system still counts threads of the last test for a moment
     const size_t before = threads();
     Settings s;
     s.llm_address = "127.0.0.1:9";

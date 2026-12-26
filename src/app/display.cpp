@@ -225,8 +225,9 @@ void Display::draw() {
     }
     if (!remark_.empty()) {
         remark_box_.update(*canvas_, wrap(remark_, size_t(remark_box_.width() / Overlay::kLetter - 2)), {});
-        const double scale = std::max(1.0, std::round(l.scale));
-        quads.push_back(remark_box_.quad((win_w_ - remark_box_.width() * scale) / 2, l.y + 40 * l.scale, scale));
+        // Over the map, which leaves 200 pixels at the right and 50 at the bottom to the panels.
+        const double map = (l.view_w - 200) * l.scale, scale = std::max(1.0, std::floor(600 * l.scale / remark_box_.width()));
+        quads.push_back(remark_box_.quad(l.x + (map - remark_box_.width() * scale) / 2, l.y + (l.view_h - 56) * l.scale - remark_box_.height() * scale, scale));
     }
     canvas_->present(quads);
 }
