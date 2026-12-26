@@ -10,6 +10,11 @@
 #include "game/save_format.h"
 #include "installer/installer.h"
 #include "sim/branch_views.h"
+#include "sim/ad_campaign.h"
+#include "sim/rivals.h"
+#include "sim/employee.h"
+#include "sim/host.h"
+#include "sim/company.h"
 #include "sim/car.h"
 #include "sim/city.h"
 #include "sim/clock.h"
@@ -237,6 +242,10 @@ TEST_F(WithoutProgram, EntrantsOfAnOlderContest) {
     take_part(1);                                               // he leaves while the page is open
     EXPECT_TRUE(user.press_in_page(kSecondEntrant));
     ASSERT_FALSE(guest::has_exited());
+    MainThread::run([] {                                        // a company that was looked at last, and is in the game, but not in this contest
+        sim::branch_views().contest.company = 1;
+        running_game()->company(1)->contest_recipe() = nullptr;
+    });
     ASSERT_TRUE(open_task());                                   // and is not there any more when it is opened again
     EXPECT_FALSE(user.press_in_page(kSecondEntrant));
     ASSERT_FALSE(guest::has_exited());
@@ -389,6 +398,88 @@ TEST_F(WithoutProgram, ARestaurantThatIsGoneWhileItIsShown) {
         sim::Game& g = *running_game();
         g.shown_restaurant() = nullptr;
         sim::window_ports().sound().adapt_ambience(nullptr);
+    });
+    EXPECT_FALSE(guest::has_exited());
+    quit();
+}
+// Read in the code while other people who wait for somebody were looked at: the kidnapper was shot, or his gang is gone, before the employee leaves.
+TEST_F(WithoutProgram, WhoIsAbductedIsFreeWhenNobodyWaitsForHim) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "day-one-noon.piz"));
+    MainThread::install();
+    enum Kidnapper { Deleted, Dismissed, WithoutHeadquarters, Waiting, Kinds };
+    std::vector<int32_t> victims;
+    MainThread::run([&] {
+        sim::Game& g = *running_game();
+        const sim::Locked lock(g.figures_lock());
+        Company& gang = *g.company(1);
+        sim::Building* const den = gang.headquarters() ? gang.headquarters().get() : g.played_city().random_building(sim::BuildingType::Residence, nullptr, false);
+        for (int32_t c = 0; c < sim::kCompanies; ++c) {
+            Company* const company = g.company(c).get();
+            for (int32_t n = 0; company && n < company->restaurants().count; ++n) {
+                Restaurant& r = *company->restaurants().at<Restaurant>(n);
+                for (int32_t i = 0; i < r.staff().count && victims.size() < Kinds; ++i) {
+                    Person& v = *r.staff().at<sim::Shift>(i)->employee->person();
+                    if (!v.inside() || !v.figure()) continue;
+                    const auto kind = Kidnapper(victims.size());
+                    Person& kidnapper = *g.played_city().add_people(1, sim::Role::Gangster, 0);
+                    kidnapper.hired_by() = kind == Dismissed ? -1 : 1;
+                    v.set_state(sim::State::Abducted);          // as abduct() does it
+                    v.condition() = sim::Condition::Abducted;
+                    g.rivals()->replace_victim(r, v);
+                    v.partner() = kind == Deleted ? 1'000'000 : kidnapper.id();
+                    gang.headquarters() = kind == WithoutHeadquarters ? nullptr : den;
+                    v.leave_restaurant();
+                    victims.push_back(v.id());
+                    EXPECT_EQ(v.condition(), kind == Waiting ? sim::Condition::Abducted : sim::Condition::None) << kind;
+                    EXPECT_EQ(g.staff().at<sim::Employee>(v.employee())->company() == -1, kind != Waiting) << kind;
+                    i = -1;                                     // he is not in the list any more
+                }
+            }
+        }
+        gang.headquarters() = den;
+    });
+    ASSERT_EQ(victims.size(), size_t(Kinds)) << "not enough employees at work";
+    play(36);                                                   // three hours
+    ASSERT_FALSE(guest::has_exited());
+    MainThread::run([&] {
+        sim::Game& g = *running_game();
+        for (int32_t kind = 0; kind < Waiting; ++kind) {
+            Person* const p = g.person(victims[size_t(kind)]);
+            if (!p) continue;                                   // hired as somebody else, or he left the city
+            EXPECT_TRUE(p->hidden() || p->inside() || (p->figure() && !p->map()->is_lost(*p->figure()))) << kind;
+            EXPECT_NE(p->condition(), sim::Condition::Abducted) << kind;
+        }
+    });
+    quit();
+}
+// Found by long_play: a poster for a restaurant that was given up while the page about it was open.
+TEST_F(WithoutProgram, ACampaignForARestaurantThatIsGoneEnds) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    MainThread::install();
+    MainThread::run([&] {
+        sim::Game& g = *running_game();
+        Company& own = *g.company(0);
+        sim::Building* wall = nullptr;                          // a place for a poster
+        sim::List& all = g.played_city().buildings();
+        for (int32_t i = 0; i < all.count && !wall; ++i) if (auto* const b = all.at<sim::Building>(i); b && b->influence() && b->company() == -1) wall = b;
+        ASSERT_TRUE(wall);
+        const int32_t before = own.campaigns().count;
+        for (const auto kind : {sim::AdCampaign::Kind::Poster, sim::AdCampaign::Kind::Restaurant}) {
+            auto* const a = static_cast<sim::AdCampaign*>(sim::host().allocate(sim::AdCampaign::kBytes));
+            a->create();
+            a->set_kind(kind);
+            a->place() = wall->place();
+            a->restaurant() = 9999;
+            a->start(true, own.number());
+            own.campaigns().add(a);
+        }
+        own.advertise(10);
+        EXPECT_EQ(own.campaigns().count, before);
+        own.advertise(11);
     });
     EXPECT_FALSE(guest::has_exited());
     quit();

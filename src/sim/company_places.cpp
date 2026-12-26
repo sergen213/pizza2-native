@@ -124,7 +124,7 @@ void Company::stop_advertising(AdCampaign* a, bool remove) {
             city.set_owner(*b, -1);
             city.show_poster(false, *b, *this);
         }
-        if (a->kind() == AdCampaign::Kind::Restaurant) City::call_flyer_boy_home(*game().shown_restaurant());
+        if (a->kind() == AdCampaign::Kind::Restaurant && game().shown_restaurant()) City::call_flyer_boy_home(*game().shown_restaurant());
         a->start(false, number());
     }
     if (!remove && a->kind() != AdCampaign::Kind::Poster) return;
