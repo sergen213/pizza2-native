@@ -112,7 +112,7 @@ void describe_restaurant(Json& j, Restaurant& r) {
     for (int hour = 0; hour < 24; ++hour) open += r.open_hours()[hour];
     j.open("", '{').put("city", r.city()).put("guests", guests).put("sales", sales).put("rating", rating / 8.0).put("menu_rating", menu / 8.0).put("price_rating", price / 8.0);
     j.put("staff_rating", staff / 8.0).put("room_rating", room / 8.0).put("staff", r.staff().count).put("furniture", r.furniture().count).put("size", r.size()).put("stars", r.stars());
-    j.put("margin", r.margin_percent()).put("rent", r.rent()).put("open", open).put("no_seat", no_seat).put("waited", waited).put("sold_out", sold_out).put("victims", r.victims()).close('}');
+    j.put("margin", r.margin_percent()).put("rent", r.rent()).put("open", open).put("no_seat", no_seat).put("waited", waited).put("sold_out", sold_out).put("victims", r.victims()).put("served", r.served().count).close('}');
 }
 void describe_company(Json& j, sim::Game& g, Company& c) {
     j.open("", '{').put("number", c.number()).put("is_user", c.number() == g.own_company()).put("money", c.money()).put("restaurants", c.restaurants().count).put("warehouses", c.warehouses().count);

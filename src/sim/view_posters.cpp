@@ -64,7 +64,9 @@ void start_poster() {
     AdCampaign& c = poster();
     c.daily_cost() = kPrice;
     c.start(1, g.own_player_company());
-    c.restaurant() = object_windows().advertised;
+    int32_t& advertised = object_windows().advertised;
+    if (!own.restaurants().at<Restaurant>(advertised)) advertised = own.restaurant_nearest_to(&b)->number();    // given up while the page was open
+    c.restaurant() = advertised;
     own.campaigns().add(&c);
     g.city(b.city())->set_owner(b, g.own_player_company());
     influence.base() = kInfluence;

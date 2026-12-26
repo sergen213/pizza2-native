@@ -79,7 +79,10 @@ void Restaurant::clear_stock(Stock& s) {
     Map& m = *map();
     m.put_sprite(*m.cell(s.column, s.row), kNoSprite, kObjects);
     m.changed() = 1;
-    if (Furniture* const box = furniture_at(s.column, s.row)) remove_furniture(box);
+    if (Furniture* const box = furniture_at(s.column, s.row)) {
+        remove_furniture(box);
+        if (game().shown_furniture().get() != box) host().release_forgotten(box);
+    }
 }
 void Restaurant::stocks_changed() {
     int grams = 0;
@@ -174,5 +177,10 @@ Order* Restaurant::order_of(int guest) {
     for (int i = 0; i < served().count; ++i) if (Order* const o = served().at<Order>(i); o->guest == guest) return o;
     return nullptr;
 }
-void Restaurant::remove_served(Person& guest) { if (Order* const o = order_of(guest.id())) served().remove_item(address_of(o)); } // never freed
+void Restaurant::remove_served(Person& guest) {
+    Order* const o = order_of(guest.id());
+    if (!o) return;
+    served().remove_item(address_of(o));
+    host().release_forgotten(o);
+}
 } // namespace pc2::sim

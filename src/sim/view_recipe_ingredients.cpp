@@ -181,9 +181,11 @@ void fill_contest_task(gui::Window& w) {
     using namespace contest;
     Game& g = game();
     auto& s = contest::state();
-    if (!g.company_or_none(s.company)) s.company = g.own_company();     // the one from another mission does not have to be in this one; the original crashes
-    s.recipe = g.company_or_none(s.company)->contest_recipe();
-    g.main_window()->notify(kShowContestRecipe, gui::Note::Answer, address_of(s.recipe.get()));
+    // The one that was looked at in an older contest, or in another mission, does not have to take part in this one. The original then crashes.
+    if (!takes_part(g.company_or_none(s.company))) s.company = number_of_entrant(g, 0);
+    Company* const shown = g.company_or_none(s.company);
+    s.recipe = shown ? shown->contest_recipe().get() : nullptr;
+    if (s.recipe) g.main_window()->notify(kShowContestRecipe, gui::Note::Answer, address_of(s.recipe.get()));
     w.remove_groups();
     w.add_group(gui::Group::Kind::OneDown, contest::kButtons);
     w.press(contest::kButtons[0], true);

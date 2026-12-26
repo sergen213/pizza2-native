@@ -162,6 +162,19 @@ void send_errand_boy(Person& p, Restaurant& r, City& city) {
         else p.go_to(*r.building(), Errand::Visit);
     }
 }
+// The headquarters where an abducted employee is brought. Null when nobody waits for him there any more.
+Building* den_of(Person& kidnapper) {
+    Company* const gang = game().company_or_none(kidnapper.hired_by());
+    return gang ? gang->headquarters().get() : nullptr;
+}
+// He looks for work again, as if he had been dismissed.
+void set_free(Person& p) {
+    p.condition() = Condition::None;
+    p.partner() = -1;
+    p.set_bubble(Bubble::None);
+    if (Employee* const e = game().staff().at<Employee>(p.employee()); e && game().company_or_none(e->company())) e->leave_restaurant();
+    p.go_to(*p.home(), Errand::GoHome);
+}
 } // namespace
 void Person::leave_restaurant() {
     Building& here = *pizzeria();
@@ -196,8 +209,12 @@ void Person::leave_restaurant() {
             return_stock(*r);
             set_gait(kEmptyHands);
         }
-        go_to(*game().company_or_none(person(partner())->hired_by())->headquarters(), Errand::Report);
-        set_bubble(Bubble::Abducted);
+        // His kidnapper may have been shot in the meantime, or his gang may be gone. The original crashes then.
+        Person* const kidnapper = person(partner());
+        if (Building* const den = kidnapper ? den_of(*kidnapper) : nullptr) {
+            go_to(*den, Errand::Report);
+            set_bubble(Bubble::Abducted);
+        } else set_free(*this);
     } else if (!off_duty() && !sent_away()) {
         if (is(Role::ErrandBoy)) send_errand_boy(*this, *r, home_city);
         else follow_plan();
@@ -365,6 +382,7 @@ void report(Person& p) {
     forget_fight(p);
     if (p.condition() == Condition::Abducted) {
         Building& b = *p.building();
+        if (!game().company_or_none(b.company())) return set_free(p);   // the gang went bankrupt while he was on his way
         Role role = Role::Courier;
         if (Employee* const e = game().staff().at<Employee>(p.employee())) {
             p.set_state(State::Gone);
@@ -476,7 +494,8 @@ void arrive_at_home(Person& p) {
         }
         p.condition() = Condition::None;
         p.make_plan();
-        Building& jail = *city.random_building(BuildingType::Jail, nullptr, false);
+        Building* const only = city.random_building(BuildingType::Jail, nullptr, false);
+        Building& jail = only ? *only : *p.home();
         // His dismissal has already sent him there on foot. The original keeps that way: he goes on with it from the wrong end, walks off the map, and it
         // crashes. Nobody else is put somewhere while he has a way.
         if (p.figure()) p.map()->end_way(*p.figure());

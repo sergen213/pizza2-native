@@ -26,6 +26,7 @@ struct GameHost final : sim::Host {
     void* allocate(uint32_t bytes) override { return ptr(call(kNew, {bytes})); }
     void release(void* p) override { call(kDelete, {to_guest(p)}); }
     void destroy(void* object) override { if (object) thiscall(ref<addr>(ref<addr>(to_guest(object))), to_guest(object), {1}); }
+    void release_forgotten(void* p) override { if (!has_program()) release_later(p); }
     void release_later(void* p) override {
         using Clock = std::chrono::steady_clock;
         if (has_program()) return release(p);                   // as the original: comparisons look at the memory that is in use

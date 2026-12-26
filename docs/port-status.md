@@ -74,12 +74,18 @@ code says so.
 | Crash: click on the page of a restaurant that was closed while its page is open | read, 0x4BC21F | `on_branch_event` | `ARestaurantThatIsGoneWhileItIsShown` |
 | Crash: a game ends while the user is in a restaurant, and its noise is adapted | not compared | `Sound::change_ambience` | the same |
 | Crash: the contest page remembers a company from the mission before | not compared | `fill_contest_task` | `EntrantsOfAnOlderContest` |
+| Crash: a town has lost its only building of a kind, for example the jail, and somebody comes who lives there | read, 0x50489F | `Person::create`, `Person::move_home`, `arrive_at_home`: a residence instead | `ATownWithoutAJail`, `SomebodyLooksForWorkInATownWithoutAdministration` |
+| Crash: a restaurant is given up between the click on it and the change of the view | not compared | `change_to_next_view`: the town is shown | `ARestaurantIsGoneBeforeItIsEntered` |
+| Crash: click on the staff statistics of a restaurant that was given up while the page is open | not compared | `on_staff_statistics_event` | `StaffStatisticsOfARestaurantThatIsGone` |
+| Crash: an abducted employee leaves the restaurant after his kidnapper was shot, dismissed, or lost his headquarters | read in the code of the port, not run in the original | `Person::leave_restaurant`: he is free and looks for work; `report()` when the gang is gone on arrival | `WhoIsAbductedIsFreeWhenNobodyWaitsForHim` |
+| Crash: a poster campaign for a restaurant that was given up while the page was open | not compared | `start_poster`; `Company::advertise` ends those in saved games | `ACampaignForARestaurantThatIsGoneEnds`; the page itself has no test |
+| Crash: the contest page shows a company that does not take part | read, 0x57CAB4 is kept from the last contest | `fill_contest_task` | `EntrantsOfAnOlderContest` |
+| Never given back: served pizzas, litter that was swept up, empty boxes; about 12 kB on every day of the game | seen, by counting blocks | `Host::release_forgotten`; it does nothing where the original runs beside, so that the comparisons see the same memory | `UsedUp.PizzasAndLitter`, `UsedUp.Boxes` |
 | Crash: click on an empty line of the recipe statistics | read, 0x4B4E6F | `on_recipe_statistics_event` | `AClickOnARecipeThatIsNotShown` |
 | Crash: the balance of a restaurant that is gone | read, 0x4AA7D2 | `show_branches` in `view_statistics.cpp` | `TheBalanceOfARestaurantThatIsGone` |
 | Crash: a computer player stops the advertising of a restaurant while the user has not looked at any, and a flyer boy is in the town | read, 0x4D55D1 | `Company::stop_advertising` | `ARivalStopsAdvertisingWhileNoRestaurantIsShown` |
 | Crash: a campaign for a restaurant that is given up is rated | read, 0x50F9D5 | `AdCampaign::rating_for` | `AdvertisingForARestaurantThatIsGivenUp` |
 | Crash: an errand boy looks for a guest, and no way leads to one of the houses | read, 0x4ED514 | `nearest_caller` in `duties.cpp` | `NoWayLeadsToTheHousesWithATelephone` |
-| Crash: somebody looks for work, or is to be hired, in a town in which the building he belongs to is missing | read, 0x5048AB | `Person::create` | `SomebodyLooksForWorkInATownWithoutAdministration` |
 | Other memory is read: the score of a company with more than 27 recipes | read, 0x4DFC07 | `rate_recipes` in `company_score.cpp` | `TheScoreOfManyRecipesReadsNoOtherMemory` |
 | Other memory is read: the cell under a point above or below the map | read, 0x4ED66A | `Map::cell_at` | `FindingACellReadsNoOtherMemory` |
 | Freed memory is read: the page of houses to rent remembers one of an earlier game | not compared | `fill_rent_building` | `AHouseToRentInAnEarlierGame` |
@@ -97,7 +103,7 @@ What was looked at because it waits for something, or follows something, that ca
 | People who are put elsewhere while they have a way | their way | only the jail; repaired |
 | People on their way to a building that is closed or torn down | the building | the building and its door stay; `replace_in_plans` and `send_visitors_away` give them another one |
 | Waiters, cooks and errand boys with a guest | the guest | guests in a restaurant are never deleted; errand boys ask whether he is there |
-| An employee who is abducted | his kidnapper | open: `Person::leave_restaurant` asks who hired him, and does not look whether he was shot and deleted before. Never seen |
+| An employee who is abducted | his kidnapper, or the headquarters of the gang | repaired |
 | Everybody, when a game is loaded | everything | all are created anew from the file; who was lost is brought back |
 
 Not certain: `count_guests_near` takes the lock of the figures. A single crash was seen there and never again in over 40 attempts. That another thread changed the

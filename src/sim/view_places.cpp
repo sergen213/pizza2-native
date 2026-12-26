@@ -108,7 +108,7 @@ void on_branch_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
     ObjectWindows& state = object_windows();
     if (note == gui::Note::Answer) {
         if (id == kChooseBranch) {
-            Company* const owner = g.company_or_none(g.shown_building()->company());
+            Company* const owner = g.company_or_none(g.shown_building()->company());       // none: it was closed while the user chose
             if (Restaurant* const r = owner ? owner->restaurants().at<Restaurant>(g.dialog_value()) : nullptr) go_to_branch(w, *r);
         } else if (id == kPeopleHaveMoved) show_guests(w, kLostGuestsOfBranch, g.own_player_company(), state.branch.get());
         return;

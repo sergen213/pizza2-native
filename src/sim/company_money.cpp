@@ -242,6 +242,9 @@ void Company::advertise(int32_t hour) {
         r->building()->influence()->push(effect * (1.0 / 36), effect);
     };
     const auto per_hour = [](int32_t cost) { return float(cost * double(kPerHour)); };
+    // Saved games can have campaigns for a restaurant that was given up while the page about them was open. The original crashes here.
+    for (int32_t i = campaigns().count - 1; i >= 0; --i)
+        if (AdCampaign* const a = campaigns().at<AdCampaign>(i); a->running() && a->kind() != AdCampaign::Kind::Company && !restaurants().at<Restaurant>(a->restaurant())) stop_advertising(a, true);
     for (AdCampaign* a : items<AdCampaign>(campaigns())) {
         if (!a->running()) continue;
         a->start(true, number());

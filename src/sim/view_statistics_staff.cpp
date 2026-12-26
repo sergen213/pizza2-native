@@ -336,6 +336,9 @@ void on_staff_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint3
     const bool is_shift = id >= kFirstSlider && id < kSlidersEnd;
     const int32_t row = (id - kFirstSlider) / kSlidersOfRow;
     if ((note == gui::Note::Slider || note == gui::Note::SliderChanged || note == gui::Note::SliderStart) && g.dialog()) close_dialog(g);
+    // The restaurant was given up while the page is open. What is about one of its employees does nothing then; the original crashes.
+    const bool is_measure = id == kSkillCourse || id == kSpeedCourse || id == kTreatment || id == kDismissEmployee;
+    if (!shown_restaurant() && (is_shift || note == gui::Note::Static || (note == gui::Note::Button && id < kHelp) || (note == gui::Note::Answer && is_measure))) return;
     switch (note) {
     case gui::Note::Button: on_button(g, w, id); break;
     case gui::Note::Slider:
