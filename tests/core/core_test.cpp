@@ -3,7 +3,10 @@
 #include <cstdlib>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <format>
 #include <iterator>
+#include <sys/stat.h>
+#include <unistd.h>
 #include "core/atomic_file.h"
 #include "core/config.h"
 #include "core/paths.h"
@@ -72,6 +75,19 @@ TEST_F(Core, SettingsRoundTripKeepsUnknownKeys) {
     ini.load(file);
     EXPECT_EQ(ini.get("future.option"), "7");
     EXPECT_EQ(std::distance(fs::directory_iterator(file.parent_path()), {}), 1);
+}
+TEST_F(Core, FileWithAKeyIsOnlyForTheUser) {
+    const fs::path file = dir / "config.ini";
+    const auto others_may_read = [&] { return (fs::status(file).permissions() & (fs::perms::group_all | fs::perms::others_all)) != fs::perms::none; };
+    ::umask(022);
+    Settings s;
+    ASSERT_TRUE(s.save(file));
+    EXPECT_TRUE(others_may_read());
+    s.llm_key = "secret";
+    put(dir / std::format("config.ini.{}.tmp", ::getpid()), "left by a crash"); // everybody may read this one
+    ASSERT_TRUE(s.save(file));
+    EXPECT_FALSE(others_may_read());
+    EXPECT_EQ(Settings::load(file).llm_key, "secret");
 }
 TEST_F(Core, SettingsKeepDefaultsForGarbage) {
     put(dir / "c.ini", "[input]\nmouse_sensitivity = nan\n[display]\nvsync = maybe\nfps_limit = 99999\nwidth = 12x\nrenderer = metal\n");

@@ -1,0 +1,86 @@
+#include "llm/http.h"
+#include <curl/curl.h>
+#include <algorithm>
+#include <cstdlib>
+#include <mutex>
+#include <unistd.h>
+
+namespace pc2::llm {
+namespace {
+constexpr size_t kMostBytes = 4 << 20;
+constexpr int kLookMs = 100;                    // how often a waiting request looks whether it is cancelled
+
+size_t receive(char* data, size_t, size_t bytes, void* to) {
+    auto& body = *static_cast<std::string*>(to);
+    if (body.size() + bytes > kMostBytes) return 0;
+    body.append(data, bytes);
+    return bytes;
+}
+// The libcurl of the AppImage has the path of the distribution that it was built on.
+const char* certificates() {
+    static const char* const found = [] () -> const char* {
+        const char* own = curl_version_info(CURLVERSION_NOW)->cainfo;
+        if (own && access(own, R_OK) == 0) return nullptr;
+        for (const char* p : {"/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", "/etc/ssl/ca-bundle.pem", "/etc/ssl/cert.pem"})
+            if (access(p, R_OK) == 0) return p;
+        return nullptr;
+    }();
+    return found;
+}
+} // namespace
+
+Http::Http() {
+    static std::once_flag once;
+    std::call_once(once, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
+    multi_ = curl_multi_init();
+    easy_ = curl_easy_init();
+}
+Http::~Http() { curl_easy_cleanup(easy_); curl_multi_cleanup(multi_); }
+
+Reply Http::request(const std::string& url, const std::string* body, const std::string& key, std::chrono::milliseconds timeout, const std::atomic<bool>& cancelled) {
+    Reply r;
+    char why[CURL_ERROR_SIZE] = "";
+    curl_slist* headers = curl_slist_append(nullptr, "Content-Type: application/json");
+    headers = curl_slist_append(headers, "Expect:");
+    if (!key.empty()) headers = curl_slist_append(headers, ("Authorization: Bearer " + key).c_str());
+    curl_easy_reset(easy_);
+    curl_easy_setopt(easy_, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(easy_, CURLOPT_PROTOCOLS_STR, "http,https");
+    curl_easy_setopt(easy_, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(easy_, CURLOPT_QUICK_EXIT, 1L);        // do not wait for the search for a name after a cancel
+    curl_easy_setopt(easy_, CURLOPT_TIMEOUT_MS, long(timeout.count()));
+    curl_easy_setopt(easy_, CURLOPT_CONNECTTIMEOUT_MS, long(std::min<int64_t>(timeout.count(), 10'000)));
+    curl_easy_setopt(easy_, CURLOPT_HTTPHEADER, headers);
+    curl_easy_setopt(easy_, CURLOPT_USERAGENT, "pizza2-native");
+    curl_easy_setopt(easy_, CURLOPT_ERRORBUFFER, why);
+    curl_easy_setopt(easy_, CURLOPT_WRITEFUNCTION, receive);
+    curl_easy_setopt(easy_, CURLOPT_WRITEDATA, &r.body);
+    if (const char* file = certificates()) curl_easy_setopt(easy_, CURLOPT_CAINFO, file);
+    if (body) {
+        curl_easy_setopt(easy_, CURLOPT_POSTFIELDSIZE_LARGE, curl_off_t(body->size()));
+        curl_easy_setopt(easy_, CURLOPT_POSTFIELDS, body->c_str());
+    }
+
+    CURLcode result = CURLE_OK;
+    curl_multi_add_handle(multi_, easy_);
+    for (int running = 1; running && !cancelled;) {
+        curl_multi_perform(multi_, &running);
+        if (running) curl_multi_poll(multi_, nullptr, 0, kLookMs, nullptr);
+    }
+    bool finished = false;
+    int rest;
+    while (const CURLMsg* m = curl_multi_info_read(multi_, &rest)) if (m->msg == CURLMSG_DONE) { result = m->data.result; finished = true; }
+    curl_multi_remove_handle(multi_, easy_);
+    curl_slist_free_all(headers);
+
+    if (!finished) { r.trouble = Trouble::Cancelled; r.error = "cancelled"; return r; }
+    long status = 0;
+    curl_easy_getinfo(easy_, CURLINFO_RESPONSE_CODE, &status);
+    r.status = int(status);
+    if (result == CURLE_OK) return r;
+    r.error = *why ? why : curl_easy_strerror(result);
+    r.trouble = result == CURLE_OPERATION_TIMEDOUT ? Trouble::Timeout : result == CURLE_URL_MALFORMAT || result == CURLE_UNSUPPORTED_PROTOCOL ? Trouble::Address : result == CURLE_WRITE_ERROR ? Trouble::Unusable : Trouble::Connection;
+    if (result == CURLE_WRITE_ERROR) r.error = "the answer is too long";
+    return r;
+}
+} // namespace pc2::llm

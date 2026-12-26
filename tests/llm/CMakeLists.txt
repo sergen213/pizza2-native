@@ -1,0 +1,6 @@
+find_package(nlohmann_json REQUIRED)
+add_executable(llm_test test_moves.cpp test_mind.cpp)
+target_link_libraries(llm_test PRIVATE pc2_llm nlohmann_json::nlohmann_json GTest::gtest_main)
+gtest_discover_tests(llm_test TEST_PREFIX llm. PROPERTIES TIMEOUT 60)
+add_executable(fake_llm_server fake_server.cpp)
+target_link_libraries(fake_llm_server PRIVATE nlohmann_json::nlohmann_json Threads::Threads)

@@ -18,7 +18,7 @@ bool write_all(int fd, std::string_view data) {
 }
 } // namespace
 
-bool write_file_atomic(const fs::path& path, std::string_view data) {
+bool write_file_atomic(const fs::path& path, std::string_view data, unsigned mode) {
     std::error_code ec;
     fs::path target = path;
     if (fs::is_symlink(path, ec)) target = fs::weakly_canonical(path, ec);
@@ -26,7 +26,8 @@ bool write_file_atomic(const fs::path& path, std::string_view data) {
     const fs::path dir = target.has_parent_path() ? target.parent_path() : fs::path(".");
     fs::create_directories(dir, ec);
     const fs::path tmp = target.string() + std::format(".{}.tmp", ::getpid());
-    const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    ::unlink(tmp.c_str());                      // a left one may have other permissions
+    const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode);
     if (fd < 0) return false;
     bool ok = write_all(fd, data) && ::fsync(fd) == 0;
     ok = ::close(fd) == 0 && ok;

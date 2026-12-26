@@ -38,6 +38,7 @@ PageInfo page_info(PageId id) {
     case AudioPage: return {MainWindow::tr("Audio"), "audio"};
     case InputPage: return {MainWindow::tr("Input"), "input"};
     case GameplayPage: return {MainWindow::tr("Gameplay"), "gameplay"};
+    case OpponentsPage: return {MainWindow::tr("Opponents"), "opponents"};
     case SavesPage: return {MainWindow::tr("Saves"), "saves"};
     case DiagnosticsPage: return {MainWindow::tr("Diagnostics"), "diagnostics"};
     case PageCount: break;
@@ -46,7 +47,7 @@ PageInfo page_info(PageId id) {
 }
 
 QWidget* make_page(PageId id, Context& context) {
-    static constexpr QWidget* (*kMakers[])(Context&) = {make_play_page, make_installation_page, make_display_page, make_audio_page, make_input_page, make_gameplay_page, make_saves_page, make_diagnostics_page};
+    static constexpr QWidget* (*kMakers[])(Context&) = {make_play_page, make_installation_page, make_display_page, make_audio_page, make_input_page, make_gameplay_page, make_opponents_page, make_saves_page, make_diagnostics_page};
     return kMakers[id](context);
 }
 

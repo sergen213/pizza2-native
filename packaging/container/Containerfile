@@ -2,5 +2,5 @@
 FROM ubuntu:24.04
 COPY setup-noble.sh qt_notices.py /tmp/
 RUN bash /tmp/setup-noble.sh
-ENV CC=gcc-14 CXX=g++-14 CMAKE_PREFIX_PATH=/opt/qt HOME=/tmp \
-    PC2_DEP_LICENCES=/opt/qt/lib/libicu*=/opt/licences/icu:/opt/qt/*=/opt/licences/qt:/usr/local/lib/libSDL3*=/opt/licences/SDL3:/usr/local/lib/libav*=/opt/licences/ffmpeg
+ENV CC=gcc-14 CXX=g++-14 CMAKE_PREFIX_PATH=/opt/qt:/opt/curl HOME=/tmp \
+    PC2_DEP_LICENCES=/opt/qt/lib/libicu*=/opt/licences/icu:/opt/curl/*=/opt/licences/curl:/opt/qt/*=/opt/licences/qt:/usr/local/lib/libSDL3*=/opt/licences/SDL3:/usr/local/lib/libav*=/opt/licences/ffmpeg

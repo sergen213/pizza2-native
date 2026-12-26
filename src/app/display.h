@@ -2,6 +2,7 @@
 // The window: presents the newest guest picture, translates input, and runs requests from guest threads that need
 // the main thread. Presentation never blocks the guest.
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <functional>
 #include <future>
@@ -44,6 +45,8 @@ public:
     bool save_window(const std::filesystem::path&);   // any thread; waits for the main thread
     void wake();                                      // any thread; a new picture is ready
     void on_main(std::function<void()>);              // any thread; runs soon, does not wait
+    void show_remark(std::string);                    // any thread; a rival says something, for some seconds
+    void set_overlay_lines(std::function<std::vector<std::string>()> f) { more_lines_ = std::move(f); } // before run()
     int window_width() const { return win_w_; }
     int window_height() const { return win_h_; }
     FrameStore& frames() { return frames_; }
@@ -83,7 +86,10 @@ private:
     LayerId layer_ = 0;
     Picture picture_;
     FrameStore frames_;
-    Overlay overlay_;
+    Overlay overlay_{400, 200}, remark_box_{400, 75};
+    std::string remark_;
+    std::chrono::steady_clock::time_point remark_ends_{};
+    std::function<std::vector<std::string>()> more_lines_;
     FrameStats stats_;
     int win_w_ = 0, win_h_ = 0;
     bool focused_ = true, visible_ = true, dirty_ = true, overlay_on_ = false;

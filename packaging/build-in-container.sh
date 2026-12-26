@@ -66,7 +66,7 @@ bwrap)
     licences=$(sed -n 's/^ *PC2_DEP_LICENCES=//p' "$root/packaging/container/Containerfile")
     exec "${box[@]}" --ro-bind /etc/resolv.conf /etc/resolv.conf --ro-bind "$root" /src --bind "$root/dist" /src/dist \
         --bind "$state/build" /build --bind "$cache" /tools --setenv HOME /tmp --setenv CC gcc-14 --setenv CXX g++-14 \
-        --setenv CMAKE_PREFIX_PATH /opt/qt --setenv PC2_DEP_LICENCES "$licences" --setenv PC2_TOOLS_CACHE /tools \
+        --setenv CMAKE_PREFIX_PATH /opt/qt:/opt/curl --setenv PC2_DEP_LICENCES "$licences" --setenv PC2_TOOLS_CACHE /tools \
         --setenv PC2_GIT_DESCRIBE "$describe" "${build[@]}"
     ;;
 *) echo "build-in-container: install podman, docker or bubblewrap" >&2; exit 1 ;;

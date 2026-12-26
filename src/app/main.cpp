@@ -7,6 +7,8 @@
 #include "game/game.h"
 #include "installer/cli.h"
 #include "installer/installer.h"
+#include "llm/check.h"
+#include "llm/llm_mind.h"
 #include "runtime/guest.h"
 #include "version.h"
 #include <SDL3/SDL.h>
@@ -47,6 +49,16 @@ struct NullHost final : win32::Host {
 // Reaches a running free game without a reference path file; used by the benchmark.
 constexpr const char* kBenchmarkScript = "wait_films\nwait_screen 21\nwait 600\nclick 698 68\nwait 800\nclick 698 571\nwait 1000\nclick 698 571\nwait_game\nwait 1500\nmark ready\n";
 std::string g_crash;
+std::vector<std::string> rival_lines(const llm::Status& s) {
+    std::vector<std::string> out;
+    if (s.thinking) out.push_back(std::format("rivals: {} thinks, {:.0f} s", s.player, s.seconds));
+    else if (s.rest) out.push_back(std::format("rivals: no answer, next try in {} s", s.rest));
+    else out.push_back(s.answers ? "rivals: connected" : "rivals: not asked yet");
+    out.back() += std::format(", {} requests", s.requests);
+    if (!s.last_move.empty()) out.push_back("last: " + s.last_move);
+    if (!s.error.empty()) out.push_back("error: " + s.error);
+    return out;
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -75,6 +87,7 @@ int main(int argc, char** argv) {
         out.flush();
         return out ? 0 : fail("cannot write " + cl.export_diagnostics.string(), false);
     }
+    if (cl.test_llm) return llm::print_check(llm::config_from(settings, paths));
     log::open_file(paths.log_file());
     log::info(log::Cat::App, "pizza2-native {}", PC2_VERSION);
     installer::remove_stale_staging(paths);
@@ -122,6 +135,13 @@ int main(int argc, char** argv) {
         if (settings.art == Art::Enhanced && fs::exists(o.art_dir / "backdrop.png")) display->set_backdrop(o.art_dir / "backdrop.png");
         o.picture_ready = [d = display.get()] { d->wake(); };
     }
+    const auto say = [d = display.get()](const std::string& who, const std::string& text) {
+        log::info(log::Cat::Simulation, "{}: {}", who, text);
+        if (d) d->show_remark(who + ": " + text);
+    };
+    std::unique_ptr<llm::LlmMind> mind = llm::make_mind(settings, paths, say);
+    sim::set_rival_mind(mind.get());
+    if (mind && display) display->set_overlay_lines([m = mind.get()] { return rival_lines(m->status()); });
     if (!app::start_game(o, *host, error)) return fail("The game could not be started.\n" + error, !cl.headless);
 
     app::FrameStore& frames = display ? display->frames() : null_host->frames;
@@ -154,6 +174,7 @@ int main(int argc, char** argv) {
     uint32_t code = 0;
     guest::has_exited(&code);
     if (script.joinable()) script.join();
+    if (mind) mind->stop();
     if (guest::crashed()) {
         // The report is written after the exit flag; give the faulting thread a moment.
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -170,6 +191,7 @@ int main(int argc, char** argv) {
     win32::shutdown();
     if (display) display->close();
     display.release();                                // guest and mirror threads may still call it until the process ends
+    mind.release();                                   // the same
     if (!script_ok) result = 1;
     // Guest threads may still be blocked in host calls; leave without running destructors under them.
     std::cout.flush();
