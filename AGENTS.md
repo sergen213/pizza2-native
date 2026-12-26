@@ -20,6 +20,7 @@ resolution without touching the game's state. Only the tests put the original pr
 |---|---|
 | `src/core` | log, XDG paths, case-insensitive lookup, typed settings |
 | `src/sim` | the game itself as native code; no dependencies |
+| `src/llm` | a language model as boss of computer players (`sim/rival_mind.h`); the only place with a network |
 | `src/port` | connects `src/sim` with the numbers of the original's functions, and with the system |
 | `src/runtime` | memory below 4 GiB, functions by number, hooks, threads, waiting (`guest.h`) |
 | `src/win32` | files, settings, window messages, sound device, time; with the names and numbers of Windows where the game uses them |
