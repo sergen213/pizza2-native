@@ -45,6 +45,10 @@
 ## Packaging
 
 - An image built directly on CachyOS needs a new glibc and an x86-64-v3 CPU. Use the container build to share it.
+- On Fedora 45, Arch, openSUSE Tumbleweed and Debian 13 only the start of the program and the connection to a language model were tried, in
+  bare root file systems on the kernel of the test computer, not on installed systems.
+- `https://` addresses of a language model need the package `ca-certificates` of the system. A self-signed certificate is refused, and
+  there is no switch to accept it.
 - Mounting through FUSE has not been tested, because the test session refuses mounts; the tests used `APPIMAGE_EXTRACT_AND_RUN=1`.
 - The GitHub workflows have never run.
 - GNOME on Wayland draws no title bar for the game window when libdecor is missing on the host (inferred from SDL's design).
