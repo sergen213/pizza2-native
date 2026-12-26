@@ -129,13 +129,7 @@ protected:
         if (!company().level()) rivals().give_headquarters(company(), city(), n);
         city().headquarters_level()[company().number()] = n;
     }
-    // People in the street who would work as criminals.
-    static void add_crooks(sim::Role role, int count) {
-        for (sim::Person* p : sim::items<sim::Person>(sim::game().people()))
-            if (count > 0 && p->role() <= sim::Role::LastGuest && !p->inside() && p->map() && int(p->condition()) == 0) { p->role() = role; p->hired_by() = -1; p->job() = sim::Job::None; --count; }
-    }
     static void hire(sim::Role role, int count) {
-        add_crooks(role, count);
         for (int i = 0; i < count; ++i) if (sim::Person* const p = sim::find_person(sim::game(), role, true)) company().hire(p->id(), role);
     }
     static Restaurant* victim() {
@@ -260,7 +254,6 @@ TEST_F(RivalMindTest, EveryMoveWorks) {
         }
         // Gangsters
         for (int32_t i = c.staff().count; i-- > 0;) c.dismiss(c.staff().at<sim::Henchman>(i)->person);
-        add_crooks(sim::Role::Gangster, 3);
         ASSERT_EQ(make({.kind = Kind::HireGangster}).kind, Done);
         EXPECT_EQ(c.available(int32_t(sim::Role::Gangster)), 1);
         c.gangster_level() = 1;
@@ -311,15 +304,12 @@ TEST_F(RivalMindTest, EverySabotageWorks) {
         rivals().give_headquarters(theirs, city(), 1);
         hire(sim::Role::Courier, 12);
         hire(sim::Role::Gangster, 12);
-        add_crooks(sim::Role::Punk, 12);
-        for (int office = 0; office < sim::kOffices; ++office) {
-            add_crooks(sim::Role::Official, 1);
-            for (sim::Person* p : sim::items<sim::Person>(sim::game().people())) if (p->role() == sim::Role::Official && p->partner() == -1) p->partner() = office;
-        }
         r->earn(int(sim::Income::Other), 900'000, sim::game().quarter() - 1);     // otherwise nobody would sell him protection
     });
     game::set_speed(8);
     ASSERT_TRUE(live::Game::wait([] { return company().idle(sim::Role::Courier) >= 6 && company().idle(sim::Role::Gangster) >= 6; }, 120'000)) << company().idle(sim::Role::Courier) << " couriers, " << company().idle(sim::Role::Gangster) << " gangsters";
+    // The town has one official for every office and sends them out itself; an inspection needs one who is free.
+    ASSERT_TRUE(live::Game::wait([] { return sim::find_official(sim::game(), 0) && sim::find_official(sim::game(), 1); }, 120'000));
     game::set_speed(1);
     mind->run([&] {
         rich(); level(6);
