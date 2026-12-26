@@ -16,6 +16,8 @@ public:
     // For memory that another thread may just be reading without a lock, as in the original: a table that a larger one has replaced, or a window
     // that is closed while somebody sends it news. It stays for a time that is much longer than any such use.
     virtual void release_later(void*) = 0;
+    // For what the original forgets to give back. Where it runs beside the native functions, this does nothing, so that both use the same memory.
+    virtual void release_forgotten(void*) = 0;
     virtual void create_section(void*) = 0;             // 24 bytes; for Lock
     virtual void destroy_section(void*) = 0;
     virtual void enter(void* section) = 0;              // recursive

@@ -5,6 +5,7 @@
 #include <atomic>
 #include <unistd.h>
 #include <cstring>
+#include <functional>
 #include <utility>
 #include <vector>
 #include "game/save_format.h"
@@ -483,6 +484,67 @@ TEST_F(WithoutProgram, ACampaignForARestaurantThatIsGoneEnds) {
     });
     EXPECT_FALSE(guest::has_exited());
     quit();
+}
+// The original never gives back a served pizza, litter that was swept up, and boxes that are empty. They stay for ten seconds, because another thread may see
+// them. use_up: takes something out of a restaurant, and returns where it was.
+class UsedUp : public WithoutProgram {
+protected:
+    void expect_given_back(const char* save, const std::function<std::vector<const void*>(sim::Game&)>& use_up) {
+        const char* const saves = std::getenv("PC2_SAVE_DIR");
+        if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+        ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / save));
+        MainThread::install();
+        std::vector<const void*> used;
+        MainThread::run([&] {
+            sim::Game& g = *running_game();
+            g.pause();
+            const sim::Locked lock(g.figures_lock());
+            used = use_up(g);
+        });
+        for (const void* const p : used) {
+            ASSERT_TRUE(p);
+            EXPECT_NE(guest::alloc_size(guest::to_guest(p)), size_t(-1));       // not at once
+        }
+        game->pause(10'500);
+        MainThread::run([] { sim::host().release_later(sim::host().allocate(16)); });
+        for (const void* const p : used) EXPECT_EQ(guest::alloc_size(guest::to_guest(p)), size_t(-1));
+        quit();
+    }
+    static void each_restaurant(sim::Game& g, const std::function<void(Restaurant&)>& f) {
+        for (int32_t c = 0; c < sim::kCompanies; ++c) if (Company* const company = g.company(c).get())
+            for (int32_t n = 0; n < company->restaurants().count; ++n) f(*company->restaurants().at<Restaurant>(n));
+    }
+};
+TEST_F(UsedUp, PizzasAndLitter) {
+    expect_given_back("day-one-noon.piz", [](sim::Game& g) {
+        Restaurant& r = *g.company(0)->restaurants().at<Restaurant>(0);
+        Person& guest = *g.played_city().add_people(1, sim::Role::Teen, 0);
+        auto* const order = static_cast<sim::Order*>(sim::host().allocate(sizeof(sim::Order)));
+        order->guest = guest.id();
+        r.add_served(order);
+        r.remove_served(guest);
+        sim::Furniture* litter = nullptr;
+        each_restaurant(g, [&](Restaurant& place) {
+            const int32_t before = place.litter().count;
+            for (int32_t i = 0; i < 24; ++i) place.open_hours()[i] = 1;
+            if (!litter) place.drop_litter();
+            if (!litter && place.litter().count > before) place.remove_litter(litter = place.litter().at<sim::Furniture>(before));
+        });
+        return std::vector<const void*>{order, litter};
+    });
+}
+TEST_F(UsedUp, Boxes) {
+    expect_given_back("day-one-noon.piz", [](sim::Game& g) {
+        Restaurant& r = *g.company(0)->restaurants().at<Restaurant>(0);
+        if (!r.stocks().count) r.create_stocks();
+        const int id = r.choose_empty_stock();
+        sim::Stock& stock = *r.stock(id);
+        stock.grams = sim::Stock::kFull;                        // an empty one is cleared away at once
+        r.deliver(id);
+        const void* const box = r.furniture_at(stock.column, stock.row);
+        r.clear_stock(stock);
+        return std::vector{box};
+    });
 }
 TEST_F(WithoutProgram, ANewGameUntilTheNextDay) {
     constexpr int kStepsOfADay = 288;

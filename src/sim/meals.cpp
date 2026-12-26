@@ -156,8 +156,8 @@ int order_pizza(Person& p, Building& b) {
     const int amount = r.bake(&o, true);
     if (amount) judge_meal(p, b, r, o);
     else ++r.report().sold_out;
-    // The original forgets to free the chosen order when the ingredients are missing. The restaurant keeps it otherwise.
     for (const Choice& c : menu) if (c.order != &o) host().release(c.order);
+    if (!amount) host().release_forgotten(&o);              // the restaurant keeps it only when there were enough ingredients
     return amount;
 }
 

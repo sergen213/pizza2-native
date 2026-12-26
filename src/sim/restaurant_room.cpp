@@ -203,6 +203,7 @@ void Restaurant::remove_litter(Furniture* f) {
     Cell& cell = *map()->cell(f->tile());
     remove_sprite(*map(), cell);
     redraw_litter(*map(), cell);
+    host().release_forgotten(f);
 }
 void Restaurant::remove_all_litter() {
     if (!litter().count) return;
