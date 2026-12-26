@@ -22,10 +22,10 @@ size_t tokens(const Json& request) { return request.dump().size() * 4 / 13; } //
 } // namespace
 
 TEST(Moves, EveryKindIsUnderstood) {
-    Move m = only(decide("open_restaurant", R"({"site":1207,"style":"rustic","grade":"expensive"})"));
-    EXPECT_EQ(std::tuple(m.kind, m.site, m.style, m.grade), std::tuple(Kind::OpenRestaurant, 1207, 4, 2));
-    m = only(decide("open_restaurant", R"({"site":1200})"));
-    EXPECT_EQ(std::tuple(m.site, m.style, m.grade), std::tuple(1200, -1, -1));
+    Move m = only(decide("open_restaurant", R"({"site":1207,"grade":"cheap"})"));                     // the furniture is always the usual one
+    EXPECT_EQ(std::tuple(m.kind, m.site, m.style, m.grade), std::tuple(Kind::OpenRestaurant, 1207, -1, -1));
+    m = only(decide("furnish_restaurant", R"({"restaurant":10,"style":"rustic","grade":"expensive"})"));
+    EXPECT_EQ(std::tuple(m.kind, m.style, m.grade), std::tuple(Kind::Furnish, 4, 2));
     m = only(decide("close_restaurant", R"({"restaurant":12})"));
     EXPECT_EQ(std::tuple(m.kind, m.restaurant), std::tuple(Kind::CloseRestaurant, 12));
     m = only(decide("enlarge_restaurant", R"({"restaurant":10})"));
@@ -89,7 +89,7 @@ TEST(Moves, WrongArgumentsAreExplained) {
         {"set_prices", R"({"percent":90,"restaurant":100})", "you have no restaurant 100; yours are: 10, 11, 12, 13, 14"},
         {"close_restaurant", R"({"restaurant":-1})", "no restaurant -1"},
         {"open_restaurant", R"({"site":5})", "choose one of: 1200"},
-        {"open_restaurant", R"({"site":1200,"style":"Baroque"})", "style must be one of: Italian"},
+        {"furnish_restaurant", R"({"restaurant":10,"style":"Baroque"})", "style must be one of: Italian"},
         {"sabotage", R"({"restaurant":10,"kind":"rats"})", "no other company has a restaurant 10"},
         {"sabotage", R"({"restaurant":100})", "kind is missing"},
         {"advertise", R"({"money":-5})", "from 0 to 10000"},
@@ -112,7 +112,7 @@ TEST(Moves, WrongArgumentsAreExplained) {
 TEST(Moves, HarmlessMistakesOfModelsAreAccepted) {
     EXPECT_EQ(only(decide("set_prices", R"({"percent":"90","restaurant":null,"reason":"cheap"})")).percent, 90);
     EXPECT_EQ(only(decide("functions.Set_Prices", R"({"percent":90.0})")).percent, 90);
-    EXPECT_EQ(only(decide("open_restaurant", R"({"site":1200,"style":5})")).style, 5);
+    EXPECT_EQ(only(decide("furnish_restaurant", R"({"restaurant":10,"style":5})")).style, 5);
     EXPECT_EQ(only(read_message({{"tool_calls", Json::array({{{"function", {{"name", "wait"}, {"arguments", {{"hours", 2}}}}}}})}}, view())).hours, 2); // not packed into a string
 }
 TEST(Moves, OneAnswerHasAtMostFiveDifferentMoves) {

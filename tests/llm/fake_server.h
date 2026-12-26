@@ -166,7 +166,7 @@ inline Response player(const Request& r) {
         for (const auto& s : sites) {
             const int rent = number_after(s.at(2), "rent "), price = number_after(s.at(2), "buy ");
             if (rent * 3 + price > money * 3 / 4) continue;
-            out.push_back(call("open_restaurant", {{"site", std::atoi(s[0].c_str())}, {"style", can["open_restaurant"]["style"]["enum"][own.size() % 2]}}));
+            out.push_back(call("open_restaurant", {{"site", std::atoi(s[0].c_str())}}));
             break;
         }
     for (const auto& p : own)

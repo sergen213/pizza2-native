@@ -14,7 +14,7 @@ namespace {
 enum : unsigned { Own = 1, OwnOrAll = 2, Foreign = 4, Site = 8, Style = 16, Grade = 32, Percent = 64, Guests = 128, Money = 256, Hours = 512, Crime = 1024, Posters = 2048 };
 struct Tool { const char *name, *does; unsigned parameters; };
 constexpr Tool kTools[] = {                     // in the order of Move::Kind
-    {"open_restaurant", "Buy or rent a site and open a furnished restaurant there.", Site | Style | Grade},
+    {"open_restaurant", "Buy or rent a site and open a furnished restaurant there.", Site},
     {"close_restaurant", "Give up a restaurant for good.", Own},
     {"enlarge_restaurant", "Make a restaurant bigger.", Own},
     {"furnish_restaurant", "Replace all furniture of a restaurant, for 15000 to 40000. Leave out style and grade for what suits most guests.", Own | Style | Grade},
