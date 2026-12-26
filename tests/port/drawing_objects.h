@@ -1,5 +1,6 @@
 #pragma once
 // Surfaces and files to draw with, for the comparisons of the drawing functions.
+#include "file_access.h"
 #include "installed.h"
 #include <set>
 #include "port/drawing.h"
@@ -64,22 +65,10 @@ protected:
         }
         return found;
     }
-    // Native code reads files in other portions and never through copies on the game's heap. So the positions in the archives, the C library's
-    // buffers and the counters of its locks differ. Results and all static memory of the game still count.
     static CompareOptions other_file_access(bool other_heap) {
         CompareOptions o;
         o.timeout_ms = 230'000;
-        constexpr addr kFiles = 0x576788, kFilesEnd = 0x576a08, kLocks = 0x576e70, kHandles = 0x586c20;
-        constexpr uint32_t kFileBytes = 0x20, kLockCount = 48, kSectionBytes = 24, kHandlesBytes = 0x480;
-        for (const addr slot : {0x57c5d8u, 0x57c5dcu}) {
-            auto& all = ref<sim::Archives>(ref<addr>(slot));
-            o.ignore.emplace_back(to_guest(&all.lock), sizeof all.lock + sizeof all.open_files);
-            o.ignore.emplace_back(to_guest(&all.last_position), 8);
-        }
-        for (addr f = kFiles; f < kFilesEnd; f += kFileBytes) if (ref<addr>(f + 8)) o.ignore.emplace_back(ref<addr>(f + 8), 0x1000);
-        o.ignore.emplace_back(kFiles, kFilesEnd - kFiles);
-        for (uint32_t i = 0; i < kLockCount; ++i) if (ref<addr>(kLocks + 4 * i)) o.ignore.emplace_back(ref<addr>(kLocks + 4 * i), kSectionBytes);
-        o.ignore.emplace_back(ref<addr>(kHandles), kHandlesBytes);
+        ignore_file_access(o);
         if (other_heap) {
             constexpr addr kHeap = 0x10000000;
             o.ignore.emplace_back(kHeap, results - kHeap);

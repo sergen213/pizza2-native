@@ -1,6 +1,7 @@
 // Pages about buildings: restaurants, building sites, the stadium and houses where guests go.
 #include <algorithm>
 #include <cstdio>
+#include "sim/branch_views.h"
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/company.h"
@@ -47,7 +48,7 @@ void on_rival_branch_event(gui::Window& w, int32_t id, gui::Note note, uint32_t)
     } else if (note == gui::Note::Answer && id == kPeopleHaveMoved && b) {
         Company* const c = game().company_or_none(b->company());
         if (!c) return;
-        if (Restaurant* const r = restaurant_in(*b)) object_window_ports().show_lost_guests(w, kLostGuests, c->number(), r);
+        if (Restaurant* const r = restaurant_in(*b)) show_guests(w, kLostGuests, c->number(), r);
     }
 }
 
@@ -57,7 +58,7 @@ enum { kBranchName = 8001, kBranchBefore = 8003, kChooseOther, kBranchAfter, kVi
 constexpr int32_t kLineCount = 4;
 void show_use_of_capacity(gui::Window& w) {
     const ObjectWindows& state = object_windows();
-    object_window_ports().show_use_of_capacity(w, kUseOfCapacity, *state.branch_font, *state.branch, object_window_ports().branch_lines());
+    draw_capacity(w, kUseOfCapacity, *state.branch_font, state.branch.get(), object_window_ports().branch_lines());
 }
 void go_to_branch(gui::Window& w, Restaurant& r) {
     Building& b = *r.building();
@@ -98,7 +99,7 @@ void show_branch(gui::Window& w) {
         w.set_text(kWarehouseName, texts()[432]);
     }
     show_use_of_capacity(w);
-    object_window_ports().show_lost_guests(w, kLostGuestsOfBranch, game().own_player_company(), &r);
+    show_guests(w, kLostGuestsOfBranch, game().own_player_company(), &r);
     for (int32_t i = 0; i < kLineCount; ++i) w.press(kLines + i, object_window_ports().branch_lines()[i] == 1);
     show_ratings(w, kFaces, texts()[1667], [&](int32_t group) { return r.rating(group, true); });
 }
@@ -108,7 +109,7 @@ void on_branch_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
     if (note == gui::Note::Answer) {
         if (id == kChooseBranch) {
             if (Restaurant* const r = g.company_or_none(g.shown_building()->company())->restaurants().at<Restaurant>(g.dialog_value())) go_to_branch(w, *r);
-        } else if (id == kPeopleHaveMoved) object_window_ports().show_lost_guests(w, kLostGuestsOfBranch, g.own_player_company(), state.branch.get());
+        } else if (id == kPeopleHaveMoved) show_guests(w, kLostGuestsOfBranch, g.own_player_company(), state.branch.get());
         return;
     }
     if (note != gui::Note::Button) return;
@@ -242,13 +243,13 @@ void show_building_site(gui::Window& w) {
     print(w, kReady, "%d/%d", ready.quarter + 1, ready.year);
     if (c) show_money(w, kPrice, cost_of_work(b));
     else show_visible(w, {kPrice, kPriceText}, false);
-    object_window_ports().show_place(w, kPlaceOnMap);
+    show_neighbours(w, kPlaceOnMap);
 }
 void on_building_site_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     if (note == gui::Note::Button && id == kHelp) help("In_Im Bau.txt", 415);
     else if (note == gui::Note::Answer) {
         if (id == kHourHasPassed) show_hours_left(w);
-        else if (id == kPeopleHaveMoved) object_window_ports().show_place(w, kPlaceOnMap);
+        else if (id == kPeopleHaveMoved) show_neighbours(w, kPlaceOnMap);
     }
 }
 

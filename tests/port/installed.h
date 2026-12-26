@@ -8,6 +8,7 @@
 #include "port/map.h"
 #include "port/program_content.h"
 #include "port/replacement.h"
+#include "sim/archives.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/lock.h"
@@ -24,7 +25,7 @@ public:
         static StillPorts ports;                    // parts call the native maps
         sim::set_map_ports(ports);
         ports_ = &ports;
-        port::archive_in_program() = 0x587940;      // the same bytes, see compare_without_program; so pointers into it are the same, too
+        port::archive_in_program() = 0x587940;      // the same bytes, see compare_startup; so pointers into it are the same, too
         collected_ = &changes_;
         guest::collect_code_changes(&changes_);
         install();
@@ -37,6 +38,7 @@ public:
         return guest::ref<uint8_t>(function) == kJump || (collected_ && std::ranges::contains(*collected_, function, &guest::CodeChange::at));
     }
     void ignore_scratch(CompareOptions& o) const {
+        o.ignore.emplace_back(0x57c638, 8);         // count_on_the_way(), 0x48c400, keeps two arguments here, for itself alone
         o.ignore.emplace_back(0x58073c, 16);        // Map::find_view_limits(): the original also stores the limits here, where nobody reads them
         for (port::MapPorts* const p : {static_cast<port::MapPorts*>(ports_), &port::map_ports()}) {    // the original has these things on its stack
             o.ignore.emplace_back(p->scratch(), p->kScratchBytes);
@@ -71,6 +73,30 @@ private:
     static inline const std::vector<guest::CodeChange>* collected_;
     std::vector<guest::CodeChange> changes_;
     StillPorts* ports_;
+};
+
+// Native code reads files in other portions than the original, so it takes the locks of the archives and of their files another number of times.
+// A comparison ignores how often, and checks at the end of its calls that every one was also left.
+struct ArchiveLocks {
+    static void ignore(CompareOptions& o) { for (const uint32_t* const l : all()) o.ignore.emplace_back(guest::to_guest(l), uint32_t(sizeof sim::Lock::section)); }
+    // A lock gives out numbers and serves them in order: when both counters are equal, nobody holds it.
+    static bool are_free() { return std::ranges::all_of(all(), [](const uint32_t* l) { return l[4] == l[5]; }); }
+private:
+    static std::vector<const uint32_t*> all() {
+        constexpr guest::addr kArchives = 0x57c5d8;
+        // The C library has 20 files of its own, with locks in a table.
+        constexpr guest::addr kFiles = 0x576788, kLocks = 0x576e70;
+        constexpr uint32_t kFileBytes = 0x20, kFirstLock = 0x1c;
+        const auto& archives = guest::ref<sim::Archives>(guest::ref<guest::addr>(kArchives));
+        std::vector<const uint32_t*> locks{guest::ptr<uint32_t>(guest::to_guest(&archives.lock.section))};
+        for (int32_t i = 0; i < archives.count; ++i)
+            if (archives.archives[i].is_file) locks.push_back(guest::ptr<uint32_t>(guest::ref<guest::addr>(kLocks + 4 * (kFirstLock + (archives.archives[i].file - kFiles) / kFileBytes))));
+        // And a table of open files, each with its lock.
+        constexpr guest::addr kOpenFiles = 0x586c20;
+        constexpr uint32_t kOpenFileBytes = 0x24, kLockOfOpenFile = 0x0c, kMostOpenFiles = 0x20;
+        for (uint32_t i = 0; i < kMostOpenFiles; ++i) locks.push_back(guest::ptr<uint32_t>(guest::ref<guest::addr>(kOpenFiles) + i * kOpenFileBytes + kLockOfOpenFile));
+        return locks;
+    }
 };
 
 // Also the functions that stay original in the game for speed.

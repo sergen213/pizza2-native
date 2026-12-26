@@ -81,11 +81,11 @@ void show_town_page(Game& g) {
 }
 void show_headquarters_page(Game& g) {
     close_page(g);
-    show(menu_ports().open_headquarters_page(g));
+    show(open_headquarters_page(g));
 }
 void show_administration_page(Game& g) {
     close_page(g);
-    show(menu_ports().open_administration_page(g));
+    show(open_administration_page(g));
 }
 } // namespace
 
@@ -204,7 +204,7 @@ void on_headquarters_tabs_event(gui::Window& w, int32_t id, gui::Note note, uint
         change(kSubject.page);
         mark_headquarters_tabs(*g.tabs());
         close_page(g);
-        const uint32_t number = menu_ports().open_headquarters_page(g);
+        const uint32_t number = open_headquarters_page(g);
         g.shown_building()->show();
         show(number);
     } else if (id == kExpansion.id || id == kSyndicate.id || id == kGuards.id) {
@@ -257,7 +257,7 @@ void on_administration_tabs_event(gui::Window& w, int32_t id, gui::Note note, ui
         go_to_page(g, kSubject.page);
         mark_administration_tabs(*g.tabs());
         close_page(g);
-        const uint32_t number = menu_ports().open_administration_page(g);
+        const uint32_t number = open_administration_page(g);
         g.shown_building()->show();
         show(number);
     } else if (id == kPolice.id) {
@@ -351,7 +351,7 @@ void on_rival_tabs_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
     go_to_page(g, t->page);
     mark_rival_tabs(*g.tabs());
     close_page(g);
-    show(menu_ports().open_rival_page(g));
+    show(open_rival_page(g));
 }
 
 // ---- views whose tabs do what they say elsewhere -------------------------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 // The screen, the messages of the game's window, and the functions of the window system that work with both.
 #include "port/screen.h"
-#include <atomic>
 #include <cstring>
+#include <mutex>
 #include "game/internal.h"
 #include "mirror/mirror.h"
 #include "port/port.h"
@@ -54,7 +54,8 @@ private:
     }
 } g_screen;
 
-std::atomic<MenuSystem*> g_receiver{nullptr};
+MenuSystem* g_receiver = nullptr;
+std::recursive_mutex g_receiving;       // at the end the game deletes the menu system. In the original the thread of the window can still be at work in it then
 
 template <class T> T& self(Call& c) { return ref<T>(c.r.ecx); }
 template <class T> void deleting(Call& c) {
@@ -65,25 +66,30 @@ template <class T> void deleting(Call& c) {
 constexpr Replacement kFunctions[] = {
     native<&sim::Surface::draw_on_screen>(0x538f60, "draw on the screen", {0x56, 0x6a, 0x01, 0x8b, 0xf1}),
     {0x538da0, "show part of the screen", {0x83, 0xec, 0x28, 0x8b, 0x44}, [](Call& c) { const auto* const a = reinterpret_cast<const int32_t*>(c.args); self<sim::Surface>(c).show_part(a[0], a[1], a[2], a[3]); }, 24, true},
-    native<&sim::Surface::show>(0x539860, "show the screen", {0xa1, 0xfc, 0x44, 0x58, 0x00}),
+    native<&sim::Surface::show_picture>(0x539860, "show the screen", {0xa1, 0xfc, 0x44, 0x58, 0x00}),
     native<&MenuSystem::begin_picture>(0x523e20, "begin picture", {0x51, 0x56, 0x8b, 0xf1, 0x8b}),
     native<&MenuSystem::present>(0x5243c0, "draw and show windows", {0xa1, 0xd8, 0xc0, 0x57, 0x00}),
     {0x526e80, "make windows active", {0xa1, 0xd8, 0xc0, 0x57, 0x00}, [](Call& c) { self<MenuSystem>(c).set_active(c.args[0] != 0); }, 4, true},
     {0x527d10, "show pointer", {0x8b, 0x44, 0x24, 0x04, 0x53}, [](Call& c) { self<MenuSystem>(c).show_pointer(c.args[0] != 0); }, 4, true},
     {0x523590, "delete menu system", {0x56, 0x8b, 0xf1, 0xe8, 0x18}, deleting<MenuSystem>, 4, true},
     native<&MenuSystem::destroy>(0x5235b0, "end menu system", {0x6a, 0xff, 0x68, 0xbc, 0xa6}),
-    {0x52e4b0, "create hints", {0x56, 0x8b, 0xf1, 0xb9, 0x0a}, [](Call& c) { self<Tooltip>(c).create(ref<sim::gui::Context>(c.args[0]), ref<MenuSystem>(c.args[1])); c.r.eax = c.r.ecx; }, 8, true},
+    {0x52e4b0, "create hints", {0x56, 0x8b, 0xf1, 0xb9, 0x0a}, [](Call& c) { self<Tooltip>(c).create(ref<sim::Surface>(c.args[0]), ref<MenuSystem>(c.args[1])); c.r.eax = c.r.ecx; }, 8, true},
     {0x52e510, "delete hints", {0x56, 0x8b, 0xf1, 0xe8, 0x18}, deleting<Tooltip>, 4, true},
     native<&sim::gui::Cursor::destroy>(0x51ea00, "end cursor", {0xc7, 0x41, 0x14, 0x00, 0x00}),
 };
 } // namespace
 
 std::span<const Replacement> screen_functions() { return kFunctions; }
-void set_message_receiver(MenuSystem* m) { g_receiver = m; }
+void set_message_receiver(MenuSystem* m) {
+    const std::lock_guard lock(g_receiving);
+    g_receiver = m;
+}
 void handle_window_message(uint32_t message, uint32_t first, uint32_t second) {
     constexpr uint32_t kSetPointer = 0x400;                 // original code asks for another pointer of the mouse this way
-    if (message == kSetPointer) return win32::set_pointer(second);
-    if (MenuSystem* const m = g_receiver) m->receive({int32_t(message), first, second});
+    if (message == kSetPointer) { win32::set_pointer(second); return; }
+    const std::lock_guard lock(g_receiving);
+    if (!g_receiver) return;
+    g_receiver->receive({int32_t(message), first, second});
     game::input_arrived();
 }
 void connect_screen() { sim::set_screen_host(g_screen); }

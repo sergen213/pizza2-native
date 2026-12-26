@@ -4,22 +4,30 @@
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/company.h"
-#include "sim/company_ports.h"
 #include "sim/employee.h"
 #include "sim/game.h"
+#include "sim/game_ports.h"
+#include "sim/game_start.h"
+#include "sim/gui_menu.h"
 #include "sim/host.h"
 #include "sim/influence.h"
 #include "sim/items.h"
+#include "sim/messages.h"
+#include "sim/number_display.h"
 #include "sim/player.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
 #include "sim/rivals.h"
+#include "sim/texts.h"
 #include "sim/warehouse.h"
+#include "sim/window_events.h"
+#include "sim/window_ports.h"
 
 namespace pc2::sim {
 namespace {
 constexpr float kPerHour = 1.0f / 24;                   // a played day has 24 hours; all running costs are per day
 constexpr double kOverdraftInterest = 0.004f;           // per hour
+constexpr int32_t kBlank = 16, kDebtWarning = 144, kDebtLastWarning = 145;   // phrases
 constexpr int32_t kCompanyCampaignHours = 3;            // how often a campaign can change the taste of the guests
 
 Account* new_company_account(int32_t quarter, int32_t year, Company& c) {
@@ -38,6 +46,16 @@ private:
     float rounded_ = 0;
     double exact_ = 0;
 };
+
+// The money on the screen counts from this sum to the new one.
+void show_money(double before, int64_t change) { if (NumberDisplay* const d = game().money_display().get()) d->roll(int64_t(before), change); }
+int32_t warn(int32_t title, int32_t text) { return game().messages().tell(-1, MessageKind::Warning, -1, -1, nullptr, false, texts()[title], texts()[text]); }
+void warn_of_debt(int32_t text) { warn(143, text); }
+void warn_of_bad_advertising() {                        // unless the user still has that letter
+    constexpr int32_t kThisWarning = 2;
+    Messages& all = game().messages();
+    if (!all.with_tag(kThisWarning)) all.set_tag(warn(148, 149), kThisWarning);
+}
 } // namespace
 
 Account* Company::account(int32_t quarter) {
@@ -53,27 +71,25 @@ bool Company::pay(Expense what, float amount, bool only_with_cover, int32_t quar
     if (quarter == kAll) quarter = game().quarter();
     if (only_with_cover && money() - amount < 0) return false;
     if (Account* const s = account(quarter)) {
-        money() -= amount;
+        change_shared(money(), [&](double m) { return m - amount; });
         s->expenses()[size_t(what)] += amount;
     }
-    if (!game().loading() && game().own_player_company() == number()) company_ports().show_payment(amount + money(), amount);
+    if (!game().loading() && game().own_player_company() == number()) show_money(amount + money(), -int64_t(amount));
     return true;
 }
 void Company::earn(Income what, float amount, int32_t quarter, bool silent) {
-    CompanyPorts& ports = company_ports();
     if (quarter == kAll) {
         quarter = game().quarter();
         if (number() == game().own_player_company() && !silent) game().missions().count_income(int32_t(int64_t(amount)));
     }
     if (Account* const s = account(quarter)) {
-        money() += amount;
-        if (money() > kMostMoney) money() = kMostMoney;
+        change_shared(money(), [&](double m) { return std::min(m + amount, double(kMostMoney)); });
         s->income()[size_t(what)] += amount;
         if (money() >= 0) forget_overdraft();
     }
     if (game().loading()) return;
-    if (game().own_player_company() == number()) ports.show_income(money() - amount, amount);
-    ports.notify(Window::Info, Notice::MoneyChanged);
+    if (game().own_player_company() == number()) show_money(money() - amount, int64_t(amount));
+    tell_window(game().page(), kMoneyHasChanged);
 }
 void Company::forget_overdraft() { if (money() >= 0) hours_in_debt() = 0; }
 
@@ -116,7 +132,7 @@ double Company::profit_of_last_year() {
 char* Company::account_name(int32_t category, int32_t year, int32_t quarter) {
     if (quarter == kAll) {      // the last one of that year so far
         const Clock& now = game().clock();
-        quarter = (year - int32_t(company_ports().start_year())) * 4 + (year == now.year ? now.shown_quarter : 3);
+        quarter = (year - int32_t(game_ports().start_year())) * 4 + (year == now.year ? now.shown_quarter : 3);
     }
     for (Account* s : items<Account>(accounts())) if (s->year() == year && s->day() == quarter) return s->name(category);
     return nullptr;
@@ -124,7 +140,6 @@ char* Company::account_name(int32_t category, int32_t year, int32_t quarter) {
 
 // Runs in the first hour of the new quarter, whose account is open already.
 void Company::close_quarter(bool year_ends) {
-    CompanyPorts& ports = company_ports();
     const int32_t year = game().clock().year - year_ends, quarter = game().quarter() - 1;
     Account* const last = account(quarter);
     if (number() == game().own_player_company()) game().player(0)->tasks()->break_series();
@@ -150,7 +165,7 @@ void Company::close_quarter(bool year_ends) {
             for (int32_t c = kSales; c < kIncomes; ++c) last->income()[size_t(c)] = float(r->income(c, year, quarter) + last->income()[size_t(c)]);
             last->income()[i++] += sales;
         }
-        for (; i < size_t(Account::kNames); ++i) std::strcpy(last->name(int(i)), ports.text(Text::Blank));
+        for (; i < size_t(Account::kNames); ++i) std::strcpy(last->name(int(i)), texts()[kBlank]);
     }
     for (Restaurant* r : items<Restaurant>(restaurants())) r->pass_day(year_ends);
     if (year_ends) close_year(year);
@@ -174,7 +189,6 @@ void Company::close_year(int32_t year) {
 }
 
 void Company::work_hour(int32_t hour, int32_t, int32_t) {
-    CompanyPorts& ports = company_ports();
     Rivals& rivals = *game().rivals();
     ++leader()->record()->hours();
     rivals.give_from_reserve(*this);
@@ -182,9 +196,12 @@ void Company::work_hour(int32_t hour, int32_t, int32_t) {
         ++hours_in_debt();
         pay(Expense::Interest, float(-(money() * kOverdraftInterest)), false, kAll);
         const bool own = game().is_own(this);
-        if (hours_in_debt() > 48) own ? ports.end_own_game() : rivals.close_down(*this);
-        else if (hours_in_debt() == 36 && own) ports.message(Text::Overdrawn, Text::OverdrawnLastWarning);
-        else if (hours_in_debt() == 24 && own) ports.message(Text::Overdrawn, Text::OverdrawnWarning);
+        if (hours_in_debt() > 48) {
+            if (own) window_ports().menu().tell_game(gui::Note(GameNote::Bankrupt), 0);
+            else rivals.close_down(*this);
+        }
+        else if (hours_in_debt() == 36 && own) warn_of_debt(kDebtLastWarning);
+        else if (hours_in_debt() == 24 && own) warn_of_debt(kDebtWarning);
     }
     if (game().own_player_company() == number() && game().view() != Game::PizzaView) {
         if (automatic() & kInventsRecipes) rivals.invent_missing_recipe(player());
@@ -216,7 +233,6 @@ void Company::work_hour(int32_t hour, int32_t, int32_t) {
 // An hour of all advertising: its costs, its effect on the influence of the restaurants, and on what guests like to eat.
 void Company::advertise(int32_t hour) {
     constexpr int32_t kEffectToCareAbout = 60;
-    CompanyPorts& ports = company_ports();
     // Rewards and punishments from missions. They are counted anew every hour.
     int32_t free = game().missions().free_advertising(), dear = game().missions().dear_advertising();
     bool bad = false;
@@ -260,6 +276,6 @@ void Company::advertise(int32_t hour) {
         }
         }
     }
-    if (bad && number() == game().own_player_company()) ports.warn_of_bad_advertising();
+    if (bad && number() == game().own_player_company()) warn_of_bad_advertising();
 }
 } // namespace pc2::sim

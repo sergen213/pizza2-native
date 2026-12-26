@@ -6,6 +6,7 @@
 #include "sim/city.h"
 #include "sim/gui_press.h"
 #include "sim/host.h"
+#include "sim/map_view.h"
 #include "sim/sprite.h"
 #include "sim/sprite_library.h"
 #include "sim/surface.h"
@@ -87,7 +88,7 @@ void on_graphic_options_event(gui::Window& w, int32_t id, gui::Note note, uint32
         if (id == kHelp) help(g, "op_grafik.txt", 1715);
         else if (id == kLeave) ask_to_leave_program(g);
         break;
-    case gui::Note::Slider: if (id == kDarkness) town_view_ports().set_darkness(g, float(int32_t(value) * kHundredth)); break;
+    case gui::Note::Slider: if (id == kDarkness) set_daylight(g, float(int32_t(value) * kHundredth)); break;
     case gui::Note::SliderChanged:
         if (id != kDarkness) break;
         state.darkest = truncate(int32_t(value) * kHundredth * kLightRange + kDarkestLight);
@@ -158,7 +159,7 @@ void open_options_screen(gui::Window& w) {
     g.pause();
     town_view_ports().at_end(w, TownViewPorts::Page::OptionsScreen);
     group_view_buttons(g, w, kOptionsButton, true);
-    town_view_ports().show_time(g, &w);
+    show_time(g, &w);
     show_logo(w, kLogo, &own_company(g));
     w.set_text(kTownName, g.played_city().file().name);
     show_money(g, w, kMoney);
@@ -172,15 +173,14 @@ void end_options_screen() {
 }
 void on_options_screen_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
     Game& g = game();
-    TownViewPorts& ports = town_view_ports();
     if (note == gui::Note::Answer && id == kNothingToLoad) { // back to the page before
         std::swap(g.last_page_number(g.view()), g.page_number(g.view()));
         mark_option_tabs(*g.tabs());
         close_page(g);
-        window_ports().menu().show(int32_t(ports.open_options_page(g)));
+        window_ports().menu().show(int32_t(open_options_page(g)));
         return;
     }
     on_screen_event(g, w, id, note, value, kOptionsButton);
-    if (note == gui::Note::Answer && id == kRestaurantsHaveChanged) ports.show_time(g, nullptr);
+    if (note == gui::Note::Answer && id == kRestaurantsHaveChanged) show_time(g, nullptr);
 }
 } // namespace pc2::sim

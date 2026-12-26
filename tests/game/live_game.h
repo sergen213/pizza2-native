@@ -22,7 +22,11 @@ struct Host : win32::Host {
     app::FrameStore frames;
     std::atomic<int> warps{0};
     std::atomic<int> boxes{0};
-    void present(const win32::Frame& f) override { frames.store(f.pixels, f.width, f.height, f.pitch); }
+    std::atomic<void (*)()> on_picture{nullptr};                    // on the thread that shows it, mostly that of the main loop
+    void present(const win32::Frame& f) override {
+        frames.store(f.pixels, f.width, f.height, f.pitch);
+        if (const auto call = on_picture.load()) call();
+    }
     void set_cursor(uint32_t) override {}
     void warp_mouse(int, int) override { ++warps; }
     int message_box(std::string_view, std::string_view, uint32_t) override { ++boxes; return 1; }
@@ -34,8 +38,7 @@ public:
     Settings settings;
     std::filesystem::path save_dir;
     std::string error;
-    bool native_code = true;
-    bool without_program = std::getenv("PC2_WITHOUT_PROGRAM");      // fastfood2.exe stays out of memory
+    std::function<bool(const app::SessionOptions&, win32::Host&, std::string&)> start_game = app::start_game;   // the comparisons start the original program
     bool opening_films = false;
 
     bool start(const std::filesystem::path& game_dir, const std::filesystem::path& saves) {
@@ -45,9 +48,7 @@ public:
         settings.skip_intro = !opening_films;
         save_dir = o.save_dir = o.paths.config = o.paths.data = saves;
         o.settings = settings;
-        o.native_code = native_code;
-        o.without_program = without_program;
-        return app::start_game(o, host, error);
+        return start_game(o, host, error);
     }
     static bool wait(const std::function<bool()>& done, int timeout_ms) {
         for (const auto end = clock::now() + ms(timeout_ms); clock::now() < end; std::this_thread::sleep_for(ms(5))) {

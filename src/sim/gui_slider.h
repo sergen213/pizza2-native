@@ -40,7 +40,7 @@ struct Slider : Element {
 
     void create(int32_t id, int32_t style, int32_t x, int32_t y, int32_t length, const char* file, bool vertical, Window&);
     void destroy();
-    void draw(Context&, int32_t dx, int32_t dy);
+    void draw(Surface&, int32_t dx, int32_t dy);
     uint32_t message(Message, int32_t value, uint32_t data);
     bool hit(int32_t dx, int32_t dy);
     void bake();
@@ -52,9 +52,9 @@ private:
     Size cross_and_length(Size) const;                      // width: across the slider, height: along it
     void fit_thumbs();
     void place_track();
-    void draw_bar(Context&, int32_t dx, int32_t dy, const int32_t (&pixels)[2]);
-    void draw_track(Context&, int32_t dx, int32_t dy);
-    void draw_thumbs(Context&, int32_t dx, int32_t dy, const int32_t (&pixels)[2]);
+    void draw_bar(Surface&, int32_t dx, int32_t dy, const int32_t (&pixels)[2]);
+    void draw_track(Surface&, int32_t dx, int32_t dy);
+    void draw_thumbs(Surface&, int32_t dx, int32_t dy, const int32_t (&pixels)[2]);
     uint32_t press();
     uint32_t release(const Point& mouse);
     int32_t pixels_of(int32_t value) const;

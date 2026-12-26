@@ -74,23 +74,5 @@ struct Employee : Object {
     void values_changed();                                              // tells the restaurant
 };
 
-class EmployeePorts {
-public:
-    virtual int32_t add_person(Person&) = 0;                            // returns the id
-    virtual const NameTable& names() = 0;
-    virtual const char* space() = 0;                                    // between first name and family name
-    virtual int32_t portrait_pictures(int part) = 0;                    // how many there are
-    virtual Restaurant* restaurant(int32_t company, int32_t id) = 0;
-    virtual void staff_changed(Restaurant&) = 0;
-    virtual void update_speeds(Restaurant&) = 0;
-    virtual void pay_wage(Restaurant&, Profession, float amount) = 0;
-    virtual Shift* shift_of(Restaurant&, Employee&) = 0;                // nullptr: works elsewhere
-    virtual void dismiss(Restaurant&, Shift&) = 0;
-    virtual bool is_free_game() = 0;
-protected:
-    ~EmployeePorts() = default;
-};
-void set_employee_ports(EmployeePorts&);
-EmployeePorts& employee_ports();
 Person& new_person(Role, int32_t city, int32_t sex = 0, Restaurant* = nullptr, Profession = Profession::Any); // has no name and is not in the game yet
 } // namespace pc2::sim

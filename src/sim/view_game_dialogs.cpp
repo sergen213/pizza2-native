@@ -104,7 +104,7 @@ void on_player_status_event(gui::Window& w, int32_t id, gui::Note note, uint32_t
         else g.rivals()->close_down(company(g));
         show_life(w, r);
         break;
-    case kPlay: menu_ports().play_company(g, shown()); break;
+    case kPlay: become_company(g, shown()); break;
     case kClose: close_dialog(g); break;
     default: break;
     }
@@ -222,7 +222,7 @@ void choose_line(Game& g, int32_t line) {
     const int32_t reply = g.dialog_yes();
     const bool tells_game = !g.dialog_no();
     set_dialog_position(g, line);
-    menu_ports().keep_chosen_line(g);
+    keep_chosen_line(g);
     if (tells_game) window_ports().menu().tell_game(gui::Note(reply), 1);
     else owner->notify(reply, gui::Note::Answer, 1);
     close_dialog(g);
@@ -348,7 +348,7 @@ void on_offer_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
         close_dialog(g);
     } else if (note == gui::Note::WindowHide && !m.accepted()) {    // also without an answer
         g.messages().remove(m.letter(), true);
-        menu_ports().forget_mission(g);
+        m.forget();
         close_dialog(g);
     }
 }

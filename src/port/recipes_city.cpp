@@ -1,49 +1,15 @@
 // The beginning of a city, its people and its cars.
-#include "core/log.h"
 #include "port/guest_io.h"
 #include "port/recipes.h"
-#include "sim/archives.h"
 #include "sim/car.h"
-#include "sim/city_ports.h"
+#include "sim/city.h"
 #include "sim/game.h"
 #include "sim/game_start.h"
-#include "sim/host.h"
-#include "sim/map_ports.h"
 #include "sim/restaurant.h"
 
 namespace pc2::port {
 using namespace guest;
 namespace {
-constexpr addr kArchives = 0x57c5d8, kNames = 0x57ba10;
-constexpr uint32_t kMapBytes = 0x10178, kNameTableBytes = 0x18, kAll = uint32_t(-1);
-template <class T> uint32_t at(T& object) { return to_guest(&object); }
-template <class T> uint32_t at(T* object) { return to_guest(object); }
-addr game_at() { return at(sim::game()); }
-uint32_t text_at(const char* text) { return at(std::strcpy(&scratch<char>(), text)); }
-
-struct CityAdapter final : sim::CityPorts {
-    int32_t visits_planned(sim::Building& b) override { return int32_t(thiscall(0x48cdd0, game_at(), {at(b), at(scratch<int32_t[8][8]>())})); }
-    sim::Archives& archives() override { return *ref<sim::Ptr<sim::Archives>>(kArchives); }
-    void unknown_word(const char* word) override { log::warn(log::Cat::App, "unknown word in the file of a city: {}", word); }
-    sim::Map* load_map(const char* name) override {
-        sim::SpriteLibrary& library = sim::map_ports().library();
-        auto* const map = ptr<sim::Map>(thiscall(0x4eb0f0, at(sim::host().allocate(kMapBytes)), {at(library), text_at(name)}));
-        library.maps().add(map);
-        return map;
-    }
-    void load_names(const char* name) override {
-        if (const addr old = ref<addr>(kNames)) thiscall(ref<addr>(ref<addr>(old)), old, {1});
-        const addr memory = at(sim::host().allocate(kNameTableBytes));
-        ref<addr>(kNames) = thiscall(0x402cf0, memory, {ref<addr>(kArchives), text_at(name), 0});
-    }
-    const char* text(sim::CityText t) override {
-        constexpr int32_t kTexts[] = {1185, 69, 70, 71, 94, 96, 97, 95, 486, 1211, 1207, 1203, 1200}; // by CityText
-        return sim::texts()[kTexts[size_t(t)]];
-    }
-    const char* name_of(sim::Role r) override { return ptr<char>(call(0x48d110, {uint32_t(r)})); }
-    bool pay_exterminator(sim::Restaurant& r, float amount, bool only_if_solvent) override { return uint8_t(thiscall(0x477e40, at(r), {5, bits(amount), only_if_solvent, kAll})); }
-} g_city;
-
 sim::City& city(const Call& c) { return ref<sim::City>(c.r.ecx); }
 sim::Car& car(const Call& c) { return ref<sim::Car>(c.r.ecx); }
 
@@ -71,7 +37,4 @@ constexpr Replacement kFunctions[] = {
 };
 } // namespace
 std::span<const Replacement> city_functions() { return kFunctions; }
-void set_city_ports() {
-    sim::set_city_ports(g_city);
-}
 } // namespace pc2::port

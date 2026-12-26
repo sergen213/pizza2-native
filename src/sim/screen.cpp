@@ -1,6 +1,7 @@
 // The surface that belongs to the screen. All others are its children (surface.cpp).
 #include "sim/screen.h"
 #include <algorithm>
+#include "sim/drawing_ports.h"
 #include "sim/host.h"
 #include "sim/surface.h"
 
@@ -46,7 +47,8 @@ void Surface::draw_on_screen() {
     bounds() = {0, 0, p.width, p.height};
     on_display() = 1;
 }
-void Surface::show() {
+void Surface::show() { drawing_ports().show(*this); }
+void Surface::show_picture() {
     screen_host().show();
     shown_page() ^= 1;
 }

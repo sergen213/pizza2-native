@@ -24,7 +24,7 @@ struct Input : Element {
 
     bool create(int32_t id, int32_t x, int32_t y, const char* font_file, const char* text, int32_t width, Window&); // false: no such font
     void destroy();
-    void draw(Context&, int32_t dx, int32_t dy);
+    void draw(Surface&, int32_t dx, int32_t dy);
     uint32_t message(Message, int32_t value, uint32_t data);
 private:
     static inline uint32_t g_last_press = 0;                // on any field, to recognise double clicks

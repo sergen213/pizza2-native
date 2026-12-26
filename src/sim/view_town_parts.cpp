@@ -123,12 +123,10 @@ void load_graph_font(Ptr<gui::Font>& font) {
     font = window_ports().menu().load_font("VERDANA10.fnt");
 }
 void show_no_data(gui::Canvas& c, gui::Font& font) {
-    constexpr int32_t kMiddle = 2;
     const Size s = c.size();
-    gui::Drawing& d = gui::drawing();
-    d.set_position(font, s.width / 2, s.height / 2 - font.ascent(), kMiddle);
-    d.set_colour(font, 0);
-    d.draw(font, *c.context, texts()[kNoData]);
+    font.set_place_on_baseline(s.width / 2, s.height / 2, Font::Align::Middle);
+    font.colour() = 0;
+    font.draw(*c.context, texts()[kNoData]);
     c.redraw();
 }
 } // namespace pc2::sim

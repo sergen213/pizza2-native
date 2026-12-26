@@ -1,4 +1,8 @@
 #include "sim/host.h"
+#include <chrono>
+#include <deque>
+#include <mutex>
+#include <utility>
 #include "port/drawing.h"
 #include "port/map.h"
 #include "port/port.h"
@@ -21,6 +25,17 @@ constexpr addr kNew = 0x54e221, kDelete = 0x54dd78, kThreadData = 0x552398, kRan
 struct GameHost final : sim::Host {
     void* allocate(uint32_t bytes) override { return ptr(call(kNew, {bytes})); }
     void release(void* p) override { call(kDelete, {to_guest(p)}); }
+    void destroy(void* object) override { if (object) thiscall(ref<addr>(ref<addr>(to_guest(object))), to_guest(object), {1}); }
+    void release_later(void* p) override {
+        using Clock = std::chrono::steady_clock;
+        if (has_program()) return release(p);                   // as the original: comparisons look at the memory that is in use
+        static std::mutex& mutex = *new std::mutex;             // never destroyed: threads of the game may outlive main()
+        static auto& waiting = *new std::deque<std::pair<Clock::time_point, void*>>;
+        const std::lock_guard lock(mutex);
+        const auto now = Clock::now();
+        for (; !waiting.empty() && now - waiting.front().first > std::chrono::seconds(10); waiting.pop_front()) release(waiting.front().second);
+        waiting.emplace_back(now, p);
+    }
     void create_section(void* section) override { win32::create_critical_section(section); }
     void destroy_section(void* section) override { win32::destroy_critical_section(section); }
     void enter(void* section) override { win32::enter_critical_section(section); }
@@ -66,6 +81,8 @@ struct GameHost final : sim::Host {
         case sim::Class::AnimationSet: return 0x55c80c;
         case sim::Class::Lock: return 0x55c2e8;
         case sim::Class::SpriteBase: return 0x55c828;
+        case sim::Class::SpriteLibrary: return 0x55c5d0;
+        case sim::Class::Messages: return 0x55cb40;
         }
         return 0;
     }
@@ -76,23 +93,17 @@ struct GameHost final : sim::Host {
 void install_host() {
     sim::set_host(g_host);
     set_system_ports();         // native parts call each other, whichever of them are installed
-    set_building_ports();
-    set_city_ports();
     connect_texts();
     connect_preferences();
-    connect_city_screen();
     sim::set_drawing_ports(drawing_ports());
     connect_restaurant();
     connect_city();
-    connect_missions();
-    connect_goals();
     sim::set_map_ports(map_ports());
     connect_toolkit();
     connect_sound();
     connect_screen_parts();
     connect_screen();
     connect_start();
-    connect_people();
     connect_players();
     connect_views();
     connect_branch_views();

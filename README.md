@@ -1,8 +1,8 @@
 # Pizza Connection 2 Native
 
 Runs your own copy of *Pizza Connection 2* (2001, also sold as *Fast Food Tycoon 2*) on 64-bit Linux without Wine or
-Proton. The game has been rewritten as Linux source code and can already be played without the original program
-(`--without-program`); normally that program is still loaded, with its functions replaced: [port status](docs/port-status.md).
+Proton. The game has been rewritten as Linux source code; the original program does not run ([port status](docs/port-status.md)). The
+import reads a few texts, pictures and tables out of it once.
 
 **Status: first release.** The game can be imported, played, saved and loaded with sound and
 videos. What was tested is in [TEST_RESULTS.md](TEST_RESULTS.md), what was not in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
@@ -27,7 +27,6 @@ supported; other versions are recognised by hash and refused.
 ## Requirements
 
 - x86-64 Linux with a Vulkan or OpenGL driver
-- a kernel with `modify_ldt`: the default on Arch, SteamOS, Ubuntu, Debian and Fedora
 - for the AppImage: glibc 2.38 or newer
 
 ## Use

@@ -24,13 +24,13 @@ struct TextButton : Element {
 
     void create(int32_t id, int32_t x, int32_t y, const char* font_file, const char* text, const char* picture_file, bool toggles, Window&);
     void destroy();
-    void draw(Context&, int32_t dx, int32_t dy);
+    void draw(Surface&, int32_t dx, int32_t dy);
     uint32_t message(Message, int32_t value, uint32_t data);
 private:
     int32_t states() const { return mode == PressMode::Toggle ? 4 : 3; }
     void set_text(const char*);
     void lay_out();
-    void draw_text(Context&, int32_t x, int32_t y, Colour);
+    void draw_text(Surface&, int32_t x, int32_t y, Colour);
 };
 static_assert(sizeof(TextButton) == 0x3c8);
 } // namespace pc2::sim::gui

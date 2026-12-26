@@ -4,34 +4,55 @@
 #include "sim/building_entrances.h"
 #include "sim/car.h"
 #include "sim/city.h"
-#include "sim/city_ports.h"
+#include "sim/city_titles.h"
 #include "sim/drawing_ports.h"
+#include "sim/employee.h"
 #include "sim/game.h"
+#include "sim/game_people.h"
+#include "sim/game_queries.h"
 #include "sim/host.h"
 #include "sim/ingredient.h"
 #include "sim/lock.h"
+#include "sim/map_ports.h"
 #include "sim/names.h"
+#include "sim/program.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
 #include "sim/sprite.h"
+#include "sim/texts.h"
 
 namespace pc2::sim {
 namespace {
-constexpr int32_t kNone = -1;
+constexpr int32_t kNone = -1, kSpace = 16;       // the second one is a phrase
 constexpr int32_t kStanding = 12;               // first of the pictures of somebody who does not walk
 int32_t draw(int32_t low, int32_t high) { return int32_t(random().in_range(low, uint32_t(high))); }
 void arrive(Person& p, const char* name) {
     std::strcpy(p.name(), name);
-    employee_ports().add_person(p);
+    add_person(game(), p);
+}
+Map* load_map(const char* file) {
+    SpriteLibrary& library = map_ports().library();
+    Map& m = *static_cast<Map*>(host().allocate(Map::kBytes));
+    m.vtable() = host().vtable(Class::Map);
+    m.create(library, file);
+    library.maps().add(&m);
+    return &m;
 }
 } // namespace
 
+void City::create(Reader& saved) {
+    buildings().create(0);
+    applicants().create(0);
+    vtable() = host().vtable(Class::City);
+    load(saved);
+    load_small_picture();                       // a second time, as the original does
+}
 void City::create(char* file_name) {
     buildings().create(0);
     applicants().create(0);
     vtable() = host().vtable(Class::City);
     for (size_t n = std::strlen(file_name); n && file_name[n - 1] <= ' ';) file_name[--n] = 0;
-    CityFile* const read = load_city_file(city_ports().archives(), (std::string(file_name) + ".ini").c_str());
+    CityFile* const read = load_city_file(*program().files, (std::string(file_name) + ".ini").c_str());
     if (read) file() = *read;
     host().release(read);
     people_killed() = gangsters_jailed() = unknown_10b4() = fire_bombs() = police_stations() = 0;
@@ -58,13 +79,14 @@ void City::create(char* file_name) {
         s.unknown_14 = s.has_station = 0;
     }
     for (int g = 0; g < kGuestGroups; ++g) for (int i = 0; i < kFavourites; ++i) favourites()[g][i] = draw(0, kIngredients - 1);
-    map() = city_ports().load_map((std::string(file_name) + ".iso").c_str());
-    city_ports().load_names(("names_" + std::string(short_name()) + ".txt").c_str());
+    map() = load_map((std::string(file_name) + ".iso").c_str());
+    host().destroy(program().names.get());
+    program().names = load_names(*program().files, ("names_" + std::string(short_name()) + ".txt").c_str());
     load_small_picture();
 }
 
 void City::load_small_picture() {
-    small_picture() = new_sprite(drawing_ports().display_surface(), city_ports().archives(), ("Maps\\" + std::string(short_name()) + ".spr").c_str());
+    small_picture() = new_sprite(drawing_ports().display_surface(), *program().files, ("Maps\\" + std::string(short_name()) + ".spr").c_str());
 }
 void City::create_buildings() {
     if (!map()) return;
@@ -100,18 +122,18 @@ void City::create_buildings() {
 
 void City::populate(int32_t count, int32_t gangsters) {
     constexpr int32_t kMostCars = 100, kApplicants = 10, kPunks = 10;
-    const NameTable& names = employee_ports().names();
+    const NameTable& names = *program().names;
     const auto somebody = [&](Role role) -> Person& { return new_person(role, number()); };
     const auto titled = [&](Role role, CityText title, int32_t many) {
         for (; many > 0; --many) {
             Person& p = somebody(role);
-            names.with_first_name(p.look(), p.name(), city_ports().text(title));
-            employee_ports().add_person(p);
+            names.with_first_name(p.look(), p.name(), text(title));
+            add_person(game(), p);
         }
     };
     const auto with_full_name = [&](Person& p, int32_t look) {
-        names.full_name(look, p.name(), employee_ports().space());
-        employee_ports().add_person(p);
+        names.full_name(look, p.name(), texts()[kSpace]);
+        add_person(game(), p);
     };
     population() = count;
     for (int32_t group = 0; group < kGuestGroups; ++group)
@@ -126,11 +148,11 @@ void City::populate(int32_t count, int32_t gangsters) {
         c.put_somewhere();
     }
     for (int job = 0; job < int(Profession::Count); ++job) for (int i = 0; i < kApplicants; ++i) add_new_applicant(Profession(job));
-    arrive(somebody(Role::Mayor), city_ports().text(CityText::Mayor));
+    arrive(somebody(Role::Mayor), text(CityText::Mayor));
     constexpr CityText kOffices[] = {CityText::HealthOffice, CityText::EmploymentOffice, CityText::TaxOffice};
     for (int32_t office = 0; office < 3; ++office) {
         Person& p = somebody(Role::Official);
-        arrive(p, city_ports().text(kOffices[office]));
+        arrive(p, text(kOffices[office]));
         p.partner() = office;
     }
     titled(Role::Punk, CityText::Punk, kPunks);
@@ -138,11 +160,11 @@ void City::populate(int32_t count, int32_t gangsters) {
     titled(Role::Thug, CityText::Thug, gangsters * 2);
     titled(Role::Courier, CityText::Courier, gangsters * 3);
     for (int32_t left = gangsters * 4; left > 0; --left) with_full_name(somebody(Role::Guard), 0);
-    arrive(somebody(Role::FatMan), city_ports().text(CityText::FatMan));
+    arrive(somebody(Role::FatMan), text(CityText::FatMan));
     for (const Role role : {Role::Celebrity, Role::CelebrityGuest}) {
         Person& p = somebody(role);
-        names.with_family_name(p.name(), city_ports().text(CityText::Celebrity));
-        employee_ports().add_person(p);
+        names.with_family_name(p.name(), text(CityText::Celebrity));
+        add_person(game(), p);
     }
     for (int32_t i = 0; i < buildings().count; ++i) buildings().at<Building>(i)->update_lights(*map());
 }
@@ -150,7 +172,7 @@ void City::populate(int32_t count, int32_t gangsters) {
 // ---- for a purpose -------------------------------------------------------------------------------------------------------
 Person* City::send_to(Restaurant& r, Role role) {
     Person& p = new_person(role, number(), 0, &r);
-    arrive(p, city_ports().name_of(role));
+    arrive(p, role_name(role));
     r.building()->enter(p);
     return &p;
 }
@@ -169,17 +191,17 @@ Person* City::start_explosion(int32_t kind, Building& b) {
 bool City::send_exterminator(int32_t kind, Restaurant& r) {
     constexpr int32_t kCheap = 1;
     Person& p = new_person(Role::Exterminator, number());
-    arrive(p, city_ports().text(CityText::Exterminator));
+    arrive(p, text(CityText::Exterminator));
     p.go_to(*r.building(), Errand::Visit);
     p.set_job(Job(kind));
-    if (kind != kCheap) return city_ports().pay_exterminator(r, 10'000, true);
-    city_ports().pay_exterminator(r, 1'000, false);
+    if (kind != kCheap) return r.spend(int(Expense::Repairs), 10'000, true, kAll);
+    r.spend(int(Expense::Repairs), 1'000, false, kAll);
     return true;
 }
 void City::send_cleaner(Restaurant& r) {
     const Locked map(game().figures_lock()), people(game().drawing_lock());
     Person& p = new_person(Role::Cleaner, number(), 0, &r);
-    arrive(p, (std::string(city_ports().text(CityText::Cleaner)) + ' ' + r.name()).c_str());
+    arrive(p, (std::string(text(CityText::Cleaner)) + ' ' + r.name()).c_str());
     r.building()->enter(p);
     p.place_at(r.map()->random_entrance());
     p.set_state(State::Deciding);
@@ -188,7 +210,7 @@ void City::send_cleaner(Restaurant& r) {
 }
 void City::send_flyer_boy(Restaurant& r) {
     Person& p = new_person(Role::FlyerBoy, number());
-    arrive(p, city_ports().text(CityText::FlyerBoy));
+    arrive(p, text(CityText::FlyerBoy));
     p.appear_at(*r.building(), false);
     p.home() = r.building();
     p.set_state(State::GoingToWork);

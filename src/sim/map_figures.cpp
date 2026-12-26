@@ -1,6 +1,11 @@
 // People, cars and planes on a map.
 #include "sim/map.h"
 #include <algorithm>
+#include "sim/ad_campaign.h"
+#include "sim/car.h"
+#include "sim/city.h"
+#include "sim/company.h"
+#include "sim/game.h"
 #include "sim/map_ports.h"
 
 namespace pc2::sim {
@@ -177,7 +182,7 @@ bool Map::must_wait(Figure& figure) {
     figure.times_waited() = -1;
     if (waited <= kPatience) return false;
     give_up_claims(figure);
-    map_ports().car_starts_again(address_of(figure.car().get()));
+    static_cast<Car*>(figure.car().get())->move_somewhere();
     return true;
 }
 
@@ -281,7 +286,8 @@ void Map::move_planes() {
         if (!gone) continue;
         set.stop(plane);
         map_ports().plane_origins()[company] = int32_t(PlaneOrigin::None);
-        map_ports().plane_has_left(company);
+        AdCampaign* const campaign = game().company_or_none(company)->company_advertising();
+        if (campaign && campaign->running()) game().played_city().start_plane(company);  // once more, as long as it goes on
     }
 }
 } // namespace pc2::sim

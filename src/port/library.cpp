@@ -1,5 +1,5 @@
-// The functions of the C library and other small helpers that native code still calls by their address, for the game without fastfood2.exe. With the program its own run:
-// both sides share their memory and open files.
+// The functions of the C library and other small helpers that native code still calls by their number. With the original program its own run: both sides
+// share their memory and open files.
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
@@ -8,7 +8,7 @@
 #include <mutex>
 #include <vector>
 #include "port/guest_io.h"
-#include "port/without_program.h"
+#include "port/startup.h"
 #include "sim/host.h"
 #include "sim/random.h"
 #include "win32/internal.h"

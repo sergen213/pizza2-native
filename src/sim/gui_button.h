@@ -13,7 +13,7 @@ struct Button : Element {
 
     void create(int32_t id, bool has_fourth_picture, int32_t x, int32_t y, Window&, const char* file);
     void destroy();
-    void draw(Context&, int32_t dx, int32_t dy);
+    void draw(Surface&, int32_t dx, int32_t dy);
     uint32_t message(Message, int32_t value, uint32_t data);
     bool hit(int32_t dx, int32_t dy);
 private:

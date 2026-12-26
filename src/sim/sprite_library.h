@@ -94,6 +94,7 @@ struct SpriteLibrary : Object {
     int32_t find(char* name);                       // upper or lower case; changes name, and names in the library, to upper case
     void read_renumbering(Reader&);                 // of a saved game
     void write_names(Writer&);
+    void restart_clocks();                          // of the figures on all maps: the time of a pause does not count
     void drop_frames();                             // of people and planes
     int32_t animation_count(int32_t sprite);
     SpriteAnimation* animation(int32_t sprite, int32_t index);

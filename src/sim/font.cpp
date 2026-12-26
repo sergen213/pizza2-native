@@ -25,6 +25,17 @@ bool Font::create(Archives& a, const char* file) {
     return true;
 }
 void Font::destroy() { host().release(data()[0].get()); }
+Font* new_font(Archives& archives, const char* file) {
+    auto* const f = static_cast<Font*>(host().allocate(Font::kBytes));
+    if (f->create(archives, file)) return f;
+    host().release(f);
+    return nullptr;
+}
+void delete_font(Font* f) {
+    if (!f) return;
+    f->destroy();
+    host().release(f);
+}
 
 void Font::set_place(int32_t new_x, int32_t top, Align how) {
     x() = part_x() = line_x() = new_x;

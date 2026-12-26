@@ -103,8 +103,8 @@ void Restaurant::destroy() {
         host().release(influence);
     }
     release_all(&staff());
-    ports().destroy(map().get());
-    for (List* const l : {&furniture(), &accounts()}) for (int i = 0; i < l->count; ++i) ports().destroy(l->at<Object>(i));
+    host().destroy(map().get());
+    for (List* const l : {&furniture(), &accounts()}) for (int i = 0; i < l->count; ++i) host().destroy(l->at<Object>(i));
     for (List* const l : {&served(), &stocks()}) for (int i = 0; i < l->count; ++i) host().release(l->at<void>(i));
     building()->remove_from_small_map();
     forget_rivals();
@@ -133,7 +133,7 @@ void Restaurant::choose_name() {
     const char* chosen = nullptr;
     for (int attempt = 0; attempt < 30; ++attempt) {
         constexpr uint32_t kLast = 69;
-        chosen = ports().restaurant_name(int(random().in_range(0, kLast)));
+        chosen = phrases::kRestaurantNames[random().in_range(0, kLast)];
         if (!taken(chosen)) break;
     }
     std::strcpy(name(), chosen);
@@ -181,8 +181,8 @@ void Restaurant::enlarge() {
     }
     closed() = 1;
     if (game().shown_map() == map()) {
-        ports().show_map(nullptr);
-        ports().show_background(size() == 0 ? "BAUHINTERGRUND_MITTEL.tga" : "BAUHINTERGRUND_GROSS.tga");
+        set_shown_map(game(), nullptr);
+        set_background(game(), size() == 0 ? "BAUHINTERGRUND_MITTEL.tga" : "BAUHINTERGRUND_GROSS.tga");
     }
     forget_reports();
     Map* const larger = load_empty_room(*this, size() + 1);
@@ -190,10 +190,10 @@ void Restaurant::enlarge() {
     game().lock(false);
     ++size();
     maps().remove_item(address_of(map().get()));
-    ports().destroy(map().get());
+    host().destroy(map().get());
     map() = larger;
     constexpr int kInside = 4;
-    if (game().view() == kInside && !game().shown_map() && game().shown_restaurant().get() == this) ports().show_map(larger);
+    if (game().view() == kInside && !game().shown_map() && game().shown_restaurant().get() == this) set_shown_map(game(), larger);
     show_flooring(kBare, wallpaper());
     show_style(kBare);
     building()->influence()->set_size(size());

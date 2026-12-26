@@ -126,6 +126,5 @@ server does not answer it tries the `mirrors` of `sources.json`. Publish the arc
 |---|---|
 | "Cannot mount AppImage" | Install fuse3, or set `APPIMAGE_EXTRACT_AND_RUN=1` |
 | "version `GLIBC_…` not found" | The image was built directly on a newer system; use the container image |
-| `modify_ldt` error | The kernel or a sandbox blocks it, see [architecture-decisions.md](architecture-decisions.md) |
 
 Test results: [TEST_RESULTS.md](../TEST_RESULTS.md).

@@ -2,13 +2,13 @@
 #include <cstring>
 #include "sim/building.h"
 #include "sim/company.h"
-#include "sim/company_ports.h"
 #include "sim/employee.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/items.h"
 #include "sim/player.h"
 #include "sim/restaurant.h"
+#include "sim/texts.h"
 #include "sim/visits.h"
 #include "sim/warehouse.h"
 
@@ -16,6 +16,26 @@ namespace pc2::sim {
 namespace {
 constexpr int32_t kLowestStage = 3, kStages = 4;        // of the headquarters that allow crime
 Person* person_of(const Henchman* e) { return game().person(e->person); }
+constexpr int32_t kAttack = 101, kAnnoyances = 103;     // phrases
+const char* task_name(Job t) {                          // null: it has none
+    switch (t) {
+    case Job::Fight: return texts()[102];
+    case Job::Harass: return texts()[104];
+    case Job::PlantBomb: return texts()[105];
+    case Job::ReleaseRats: return texts()[106];
+    case Job::ReleaseCockroaches: return texts()[107];
+    case Job::ReleaseWoodworms: return texts()[108];
+    case Job::PlantStinkBomb: return texts()[109];
+    case Job::Abduct: return texts()[110];
+    case Job::DemandProtectionMoney: case Job::CollectProtectionMoney: return texts()[111];
+    case Job::PlantFireBomb: return texts()[112];
+    case Job::BlowUpHeadquarters: return texts()[113];
+    case Job::BlowUpWarehouse: return texts()[114];
+    case Job::SmashFurniture: return texts()[115];
+    case Job::FrightenGuests: return texts()[116];
+    default: return nullptr;
+    }
+}
 bool waits_outside(Person* p) { return p->job() == Job::None && p->building() && p->hidden(); }
 } // namespace
 
@@ -233,7 +253,6 @@ void Company::staff_report(Building* b, int32_t counts[8], char* tasks) {
     }
     for (Person* p : items<Person>(game().people())) if (p->role() == Role::Punk && p->hired_by() == number()) count(p, 0);
 
-    CompanyPorts& ports = company_ports();
     const auto is_attack = [](Job t) {
         return t == Job::BlowUpHeadquarters || t == Job::Fight || t == Job::SmashFurniture || t == Job::FrightenGuests || t == Job::PlantFireBomb || t == Job::BlowUpWarehouse;
     };
@@ -241,14 +260,14 @@ void Company::staff_report(Building* b, int32_t counts[8], char* tasks) {
     bool attack = false, annoyance = false;
     for (int t = 0; t < kTasks; ++t) if (active[t]) { ++found; (is_attack(Job(t)) ? attack : annoyance) = true; }
     if (found > kMostNames) {
-        std::strcat(tasks, ports.text(Text::Attack));
+        std::strcat(tasks, texts()[kAttack]);
         // Annoyances without an attack are called an attack as well: a mistake of the original.
-        if (attack && annoyance) { std::strcat(tasks, ","); std::strcat(tasks, ports.text(Text::Annoyances)); }
+        if (attack && annoyance) { std::strcat(tasks, ","); std::strcat(tasks, texts()[kAnnoyances]); }
         return;
     }
     for (int t = 0; t < kTasks; ++t) {
         if (!active[t]) continue;
-        if (const char* const name = ports.task_name(Job(t))) std::strcat(tasks, name);
+        if (const char* const name = task_name(Job(t))) std::strcat(tasks, name);
         std::strcat(tasks, ",");
     }
     tasks[std::strlen(tasks) - 1] = 0;      // the last comma. The original writes in front of a text that is empty

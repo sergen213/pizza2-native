@@ -1,6 +1,8 @@
 // What people, buildings and views ask of a map.
 #include <vector>
+#include "sim/archives.h"
 #include "sim/changed_area.h"
+#include "sim/drawing_ports.h"
 #include "sim/furniture.h"
 #include "sim/host.h"
 #include "sim/lock.h"
@@ -91,8 +93,8 @@ int32_t Map::store_places(Point* to) {
 }
 void Map::load_floor(const char* file) {
     const Locked lock(map_ports().view_lock());
-    if (floor()) map_ports().destroy(*floor());
-    floor() = map_ports().load_floor(*library(), file);
+    host().destroy(floor().get());
+    floor() = new_sprite(drawing_ports().display_surface(), *from_address<Archives>(library()->container()), file);
     changed() = 1;
 }
 

@@ -199,7 +199,7 @@ TEST_F(ScreenPartsCompare, Numbers) {
                     }
                     if (!d.canvas) continue;
                     if (d.last_step) d.last_step -= uint32_t(random() % (seed % 3 == 0 ? 400 : 60)); // the time stands still in the copies
-                    hash.add(call(0x54bd00, {d.canvas, live}) & 1);
+                    hash.add(call(0x54bd00, {d.canvas.value, live}) & 1);
                     for (const auto& digit : d.digits) { hash.add(port::bits(digit.position)); hash.add(uint32_t(digit.step)); }
                 }
                 return hash.value();

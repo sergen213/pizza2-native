@@ -2,21 +2,24 @@
 #include "sim/missions.h"
 #include <algorithm>
 #include <ranges>
+#include <string>
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/company.h"
 #include "sim/employee.h"
 #include "sim/game.h"
+#include "sim/game_windows.h"
 #include "sim/host.h"
 #include "sim/items.h"
+#include "sim/messages.h"
 #include "sim/person.h"
 #include "sim/player.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
+#include "sim/texts.h"
 
 namespace pc2::sim {
 namespace {
-MissionPorts* g_ports;
 constexpr int kPerLevel = 3;
 constexpr int32_t kFullHeadquarters = 6;
 constexpr int32_t kGood = 80, kNotBad = 50;                                     // percent of ratings
@@ -41,10 +44,22 @@ template <class Rating> bool any_restaurant(Rating rating) {
         for (int group = 0; group < kGuestGroups; ++group) if (rating(*r, group)) return true;
     return false;
 }
+void tell_result(int32_t statement, int32_t title, int32_t text, const char* effect) {
+    const std::string words = std::string(texts()[text]) + " \n " + effect;
+    game().messages().tell(statement, MessageKind::General, -1, -1, nullptr, false, texts()[title], words.c_str());
+}
+void tell_of_reward(Reward r) {
+    constexpr int32_t kNoReward = 1286;     // check() tells of a success without one; the original then shows this text, which is about houses
+    tell_result(35, 154, 53, r == Reward::None ? texts()[kNoReward] : phrases::kRewards[int32_t(r) - 1]);
+}
 } // namespace
 
-void set_mission_ports(MissionPorts& p) { g_ports = &p; }
-MissionPorts& mission_ports() { return *g_ports; }
+// What the user reads about the end of a mission.
+void close_mission_letter() {
+    constexpr int32_t kMission = 4567;                                          // what the dialog of a mission answers to "no"
+    if (game().dialog() && game().dialog_no() == kMission) close_dialog(game());
+}
+void tell_of_punishment(Punishment p) { tell_result(36, 153, 52, phrases::kPenalties[int32_t(p) - 1]); }
 
 // ---- The object -------------------------------------------------------------------------------------------------------------
 void Missions::create() {
@@ -339,22 +354,20 @@ void Missions::note(Mission m, int32_t item) {
     if (item != -1) counted().add(uint32_t(item));
 }
 void Missions::succeed() {
-    MissionPorts& ports = mission_ports();
     give_reward();
-    ports.remove_letter(letter());
+    game().messages().remove(letter(), true);
     hours_to_offer() = int32_t(between(19, 29));
-    ports.tell_success(reward());
+    tell_of_reward(reward());
     forget();
-    ports.close_letter();
+    close_mission_letter();
 }
 void Missions::fail() {
-    MissionPorts& ports = mission_ports();
-    ports.remove_letter(letter());
+    game().messages().remove(letter(), true);
     hours_to_offer() = int32_t(between(19, 29));
     offered() = false;
-    ports.close_letter();
+    close_mission_letter();
     punish();
-    ports.tell_failure(punishment());
+    tell_of_punishment(punishment());
     forget();
 }
 void Missions::check(Mission m, int32_t value, int32_t at_once) {

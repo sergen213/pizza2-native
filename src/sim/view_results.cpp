@@ -58,7 +58,7 @@ void press_first_end_button(Game& g) {
     case GameEnd::Quit:
     case GameEnd::GivenUp:
         g.goes_on() = 0;
-        menu_ports().end_program();
+        gui::ports().end_program();
         break;
     case GameEnd::MissionWon: change_view(g, result_view::kCampaigns, 0); break;
     case GameEnd::FreeGameWon:

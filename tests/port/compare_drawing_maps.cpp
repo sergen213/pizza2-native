@@ -388,10 +388,13 @@ TEST_F(MapDrawing, Animations) {
 }
 
 TEST_F(MapDrawing, LoadLibrary) {
-    for (const addr f : {0x52fd00u, 0x52fd70u, 0x525a10u}) replace(f, [](guest::Call&) {}, f == 0x52fd00 ? 16 : f == 0x52fd70 ? 12 : 4); // the bar that shows the progress
     on_guest([&] {
         const Installed native(install);
         prepare();
+        call(0x406910, {0});                        // the window with the bar that shows the progress. Without the focus nobody draws it
+        ref<int32_t>(0x584504) = 0;
+        CompareOptions o = other_file_access(false);
+        for (const addr variable : {0x574314u, 0x584178u, 0x573ddcu, 0x5841f4u}) o.ignore.emplace_back(variable, 4); // static ones of the window system; the native ones have their own
         const Comparison c = native.compare([&] {
             const uint32_t old_count = uint32_t(library().sprite_count());
             thiscall(0x4e9e30, to_guest(&library()));
@@ -407,14 +410,16 @@ TEST_F(MapDrawing, LoadLibrary) {
                 result(h.value());
             }
             return old_count;
-        }, other_file_access(false));
+        }, o);
         EXPECT_TRUE(c) << c;
         EXPECT_GT(c.original_result, 1000u);
     });
 }
 
 // How long a complete picture takes, in both ways. The numbers depend on what else the computer does, so the test only refuses much more.
+// Only on request: other tests that run at the same time would be measured, too.
 TEST_F(MapDrawing, Speed) {
+    if (!std::getenv("PC2_MEASURE_SPEED")) GTEST_SKIP() << "PC2_MEASURE_SPEED is not set";
     ASSERT_NO_FATAL_FAILURE(open("third-quarter.piz"));
     on_guest([&] {
         const Installed native(install);

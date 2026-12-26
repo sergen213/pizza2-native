@@ -9,7 +9,6 @@
 #include <fcntl.h>
 #include <fnmatch.h>
 #include <map>
-#include <mutex>
 #include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -19,9 +18,6 @@
 namespace fs = std::filesystem;
 namespace pc2::win32 {
 namespace {
-std::mutex g_cwd_mutex;
-std::string g_cwd; // relative to the game directory, backslashes, no leading or trailing separator
-
 // Guest path to a normalised path relative to the game directory; false when it is on another drive or above it.
 bool normalise(std::string_view in, std::string& out) {
     std::vector<std::string> parts;
@@ -43,7 +39,6 @@ bool normalise(std::string_view in, std::string& out) {
         in.remove_prefix(root.size());
         if (!in.empty() && in[0] != '\\' && in[0] != '/') return false;
     } else if (in[0] == '\\' || in[0] == '/') return false;
-    else { std::lock_guard l(g_cwd_mutex); push(g_cwd); }
     if (!push(in)) return false;
     out.clear();
     for (const auto& p : parts) { if (!out.empty()) out += '\\'; out += to_utf8(p); }
@@ -128,8 +123,6 @@ private:
 uint32_t CreateFileA(const char* name, uint32_t access, uint32_t, uint32_t, uint32_t disposition, uint32_t, uint32_t) {
     std::string rel;
     if (!name || !normalise(name, rel)) {
-        // The game dumps C:\test.spr after the intro and would write through a null FILE*. Swallow such output.
-        if (name && name[0] && access == 0x40000000) return handles().add(new FileObject(::open("/dev/null", O_WRONLY | O_CLOEXEC), name));
         set_last_error(3);
         return kInvalidHandle;
     }
@@ -197,20 +190,6 @@ uint32_t SetFilePointer(uint32_t h, int32_t low, int32_t* high, uint32_t method)
     set_last_error(0);
     return uint32_t(r);
 }
-uint32_t SetEndOfFile(uint32_t h) { auto f = handles().as<FileObject>(h); return f && ::ftruncate(f->fd, ::lseek(f->fd, 0, SEEK_CUR)) == 0; }
-uint32_t FlushFileBuffers(uint32_t h) { auto f = handles().as<FileObject>(h); return f && ::fdatasync(f->fd) == 0; }
-uint32_t GetFileType(uint32_t h) { auto f = handles().as<FileObject>(h); return f ? 1 : 0; }
-uint32_t GetFileSize(uint32_t h, uint32_t* high) {
-    auto f = handles().as<FileObject>(h);
-    struct stat st;
-    if (!f || fstat(f->fd, &st)) { set_last_error(6); return ~0u; }
-    if (high) *high = uint32_t(uint64_t(st.st_size) >> 32);
-    return uint32_t(st.st_size);
-}
-uint32_t GetStdHandle(uint32_t) { return 0; }
-uint32_t SetStdHandle(uint32_t, uint32_t) { return 1; }
-uint32_t SetHandleCount(uint32_t n) { return n; }
-
 uint32_t attributes(const struct stat& st) { return S_ISDIR(st.st_mode) ? 0x10 : 0x20; }
 uint32_t GetFileAttributesA(const char* name) {
     std::string rel;
@@ -221,45 +200,8 @@ uint32_t GetFileAttributesA(const char* name) {
     return ~0u;
 }
 uint32_t SetFileAttributesA(const char* name, uint32_t) { return GetFileAttributesA(name) != ~0u; }
-uint32_t DeleteFileA(const char* name) {
-    std::string rel;
-    if (!normalise(name, rel)) return fail(3);
-    const auto p = resolve_nocase(g_options.overlay_dir, rel);
-    if (!p) return fail(existing(rel) ? 5 : 2);
-    if (::unlink(p->c_str()) != 0) return fail(win_error(errno));
-    return 1;
-}
-uint32_t CreateDirectoryA(const char* name, uint32_t) {
-    std::string rel;
-    if (!normalise(name, rel)) return fail(3);
-    if (existing(rel)) return fail(183);
-    const auto p = writable(rel);
-    if (!p) return fail(3);
-    if (::mkdir(p->c_str(), 0755) != 0) return fail(win_error(errno));
-    return 1;
-}
-uint32_t SetCurrentDirectoryA(const char* name) {
-    std::string rel;
-    if (!normalise(name, rel)) return fail(3);
-    const auto p = existing(rel);
-    if (!p || !fs::is_directory(*p)) return fail(3);
-    std::lock_guard l(g_cwd_mutex);
-    g_cwd = to_cp1252(rel);
-    return 1;
-}
-uint32_t GetCurrentDirectoryA(uint32_t size, char* out) {
-    std::lock_guard l(g_cwd_mutex);
-    const std::string s = g_cwd.empty() ? kGuestDir : std::string(kGuestDir) + "\\" + g_cwd;
-    if (size <= s.size()) return uint32_t(s.size() + 1);
-    std::memcpy(out, s.c_str(), s.size() + 1);
-    return uint32_t(s.size());
-}
-uint32_t GetSystemDirectoryA(char* out, uint32_t n) { constexpr std::string_view s = "C:\\WINDOWS\\SYSTEM32"; if (n > s.size()) std::memcpy(out, s.data(), s.size() + 1); return uint32_t(s.size()); }
-uint32_t GetWindowsDirectoryA(char* out, uint32_t n) { constexpr std::string_view s = "C:\\WINDOWS"; if (n > s.size()) std::memcpy(out, s.data(), s.size() + 1); return uint32_t(s.size()); }
-
 #pragma pack(push, 1)
 struct FindData { uint32_t attributes; uint64_t created, accessed, written; uint32_t size_high, size_low, reserved[2]; char name[260], alternate[14]; };
-struct SystemTime { uint16_t year, month, weekday, day, hour, minute, second, ms; };
 #pragma pack(pop)
 static_assert(sizeof(FindData) == 318);
 constexpr uint64_t kUnixEpoch = 116444736000000000ULL;
@@ -312,18 +254,6 @@ uint32_t FindNextFileA(uint32_t h, FindData* out) {
     return 1;
 }
 uint32_t FindClose(uint32_t h) { return handles().close(h); }
-uint32_t FileTimeToLocalFileTime(const uint64_t* in, uint64_t* out) {
-    const time_t t = time_t((*in - kUnixEpoch) / 10'000'000);
-    tm v; localtime_r(&t, &v);
-    *out = *in + uint64_t(int64_t(v.tm_gmtoff) * 10'000'000);
-    return 1;
-}
-uint32_t FileTimeToSystemTime(const uint64_t* in, SystemTime* s) {
-    const time_t t = time_t((*in - kUnixEpoch) / 10'000'000);
-    tm v; gmtime_r(&t, &v);
-    *s = {uint16_t(v.tm_year + 1900), uint16_t(v.tm_mon + 1), uint16_t(v.tm_wday), uint16_t(v.tm_mday), uint16_t(v.tm_hour), uint16_t(v.tm_min), uint16_t(v.tm_sec), uint16_t(*in / 10'000 % 1000)};
-    return 1;
-}
 } // namespace
 
 std::optional<FilePlace> file_place(uint32_t handle) {
@@ -352,13 +282,9 @@ fs::path host_path(std::string_view guest, bool for_write) {
     return p ? *p : fs::path{};
 }
 
-void register_files() {
+void export_files() {
     constexpr const char* k = "kernel32";
-    PC2_EXPORT(k, CreateFileA); PC2_EXPORT(k, ReadFile); PC2_EXPORT(k, WriteFile); PC2_EXPORT(k, SetFilePointer); PC2_EXPORT(k, SetEndOfFile);
-    PC2_EXPORT(k, FlushFileBuffers); PC2_EXPORT(k, GetFileType); PC2_EXPORT(k, GetFileSize); PC2_EXPORT(k, GetStdHandle); PC2_EXPORT(k, SetStdHandle); PC2_EXPORT(k, SetHandleCount);
-    PC2_EXPORT(k, GetFileAttributesA); PC2_EXPORT(k, SetFileAttributesA); PC2_EXPORT(k, DeleteFileA); PC2_EXPORT(k, CreateDirectoryA);
-    PC2_EXPORT(k, SetCurrentDirectoryA); PC2_EXPORT(k, GetCurrentDirectoryA); PC2_EXPORT(k, GetSystemDirectoryA); PC2_EXPORT(k, GetWindowsDirectoryA);
+    PC2_EXPORT(k, CreateFileA); PC2_EXPORT(k, ReadFile); PC2_EXPORT(k, WriteFile); PC2_EXPORT(k, SetFilePointer); PC2_EXPORT(k, GetFileAttributesA); PC2_EXPORT(k, SetFileAttributesA);
     PC2_EXPORT(k, FindFirstFileA); PC2_EXPORT(k, FindNextFileA); PC2_EXPORT(k, FindClose);
-    PC2_EXPORT(k, FileTimeToLocalFileTime); PC2_EXPORT(k, FileTimeToSystemTime);
 }
 } // namespace pc2::win32

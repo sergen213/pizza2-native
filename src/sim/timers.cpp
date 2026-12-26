@@ -74,7 +74,10 @@ void Timers::run() {
     uint32_t before = g_ports->game_ms();
     while (!std::atomic_ref(stop).load()) {
         int32_t wait = kLongestWaitMs;
-        for (const Timer* t = first.get(); t; t = t->next.get()) wait = std::min(wait, t->left);
+        {
+            const Locked all(lock);             // the original goes without it through a list from which another thread may just take a timer
+            for (const Timer* t = first.get(); t; t = t->next.get()) wait = std::min(wait, t->left);
+        }
         // The time that passes while the functions run counts for the next turn.
         const uint32_t now = g_ports->game_ms();
         const auto passed = int32_t(now - before);

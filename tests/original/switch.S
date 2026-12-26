@@ -1,12 +1,11 @@
-// Transitions between 64-bit host code and 32-bit guest code. See internal.h for the Thread layout.
+// Transitions between 64-bit host code and 32-bit guest code. See code.cpp for the Processor layout.
 #define HOST_RSP 0
 #define HOST_FS 8
 #define TEB 16
 #define HOST_CW 24
 #define GUEST_CW 26
 #define SELECTOR 28
-#define BASE_RSP 32
-#define TEB_THREAD 0xf70
+#define TEB_PROCESSOR 0xf70
 #define GUEST_CS 0x23
 
 #define R_EAX 0
@@ -27,7 +26,7 @@ pc2_has_fsgsbase: .long 0
 
     .text
 
-// Guest FS base from the Thread in \t. Clobbers rax.
+// Guest FS base from the Processor in \t. Clobbers rax.
 .macro LOAD_GUEST_FS t
     cmpl $0, pc2_has_fsgsbase(%rip)
     je 1f
@@ -39,7 +38,7 @@ pc2_has_fsgsbase: .long 0
 2:
 .endm
 
-// Host FS base from the Thread in \t. Clobbers rax, rcx, rdi, rsi, r11 on the slow path; \t must not be one of them.
+// Host FS base from the Processor in \t. Clobbers rax, rcx, rdi, rsi, r11 on the slow path; \t must not be one of them.
 .macro LOAD_HOST_FS t
     cmpl $0, pc2_has_fsgsbase(%rip)
     je 1f
@@ -99,7 +98,7 @@ pc2_enter:
     .type pc2_leave_entry, @function
 pc2_leave_entry:              // 64-bit mode, guest registers live
     mov %esp, %r9d
-    mov %fs:TEB_THREAD, %r12
+    mov %fs:TEB_PROCESSOR, %r12
     mov HOST_RSP(%r12), %rsp
     mov 8(%rsp), %r10         // Regs*
     mov %eax, R_EAX(%r10)
@@ -110,7 +109,6 @@ pc2_leave_entry:              // 64-bit mode, guest registers live
     mov %edi, R_EDI(%r10)
     mov %ebp, R_EBP(%r10)
     mov %r9d, R_ESP(%r10)
-.Lunwind:
     cld
     fnstcw GUEST_CW(%r12)
     fldcw HOST_CW(%r12)
@@ -126,23 +124,12 @@ pc2_leave_entry:              // 64-bit mode, guest registers live
     ret
     .size pc2_leave_entry, .-pc2_leave_entry
 
-    .globl pc2_abandon
-    .hidden pc2_abandon
-    .type pc2_abandon, @function
-pc2_abandon:                  // host mode; host FS is already loaded, reloading it is harmless
-    mov %rdi, %r12
-    mov BASE_RSP(%r12), %rsp
-    fninit
-    fldcw GUEST_CW(%r12)
-    jmp .Lunwind
-    .size pc2_abandon, .-pc2_abandon
-
     .globl pc2_thunk_entry
     .hidden pc2_thunk_entry
     .type pc2_thunk_entry, @function
 pc2_thunk_entry:              // guest stack: thunk index, return address, arguments...
     mov %esp, %r9d
-    mov %fs:TEB_THREAD, %r11
+    mov %fs:TEB_PROCESSOR, %r11
     mov HOST_RSP(%r11), %rsp
     sub $48, %rsp
     mov %eax, R_EAX(%rsp)

@@ -74,7 +74,7 @@ inline void set_scroll_bar(gui::Window& w, int32_t id, int32_t hidden, int32_t f
     set_slider(w, id, hidden * kSliderStep, first * kSliderStep, reversed);
 }
 inline void place_of(gui::Window& w, int32_t id, int32_t& x, int32_t& y) { town_view_ports().position(w, id, x, y); } // where move() and add_...() would put it
-inline void move(gui::Window& w, int32_t id, int32_t x, int32_t y) { gui::ports().move(w, id, x, y); }
+inline void move(gui::Window& w, int32_t id, int32_t x, int32_t y) { w.move(id, x, y); }
 void play_film(gui::Window&, int32_t id, const char* name);  // in the place of the present one
 
 // Lists for choose_from_list(), which deletes them

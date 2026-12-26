@@ -17,7 +17,7 @@ struct NumberList {
     int32_t add(const void* item) { return add(address_of(item)); }
     bool remove_at(int32_t position);
     bool remove(uint32_t item);
-    uint32_t at(int32_t position) const { return position >= 0 && position < count ? items[position] : 0; }
+    uint32_t at(int32_t position) const { return position >= 0 && position < shared(count) ? from_address<const uint32_t>(shared(items.value))[position] : 0; }
     int32_t position_of(uint32_t item) const;   // -1 when absent
 };
 static_assert(sizeof(NumberList) == 0x14);

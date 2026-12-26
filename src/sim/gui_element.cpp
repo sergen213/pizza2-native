@@ -16,7 +16,6 @@
 
 namespace pc2::sim::gui {
 namespace {
-Drawing* g_drawing;
 Ports* g_ports;
 // Calls f with the element as what it is.
 template <class F> decltype(auto) as_its_kind(Element& e, F f) {
@@ -34,12 +33,10 @@ template <class F> decltype(auto) as_its_kind(Element& e, F f) {
 template <class E> constexpr bool kHasHit = !std::is_same_v<decltype(&E::hit), decltype(&Element::hit)>;
 template <class E> constexpr bool kHasTick = !std::is_same_v<decltype(&E::tick), decltype(&Element::tick)>;
 } // namespace
-void set_drawing(Drawing& d) { g_drawing = &d; }
-Drawing& drawing() { return *g_drawing; }
 void set_ports(Ports& p) { g_ports = &p; }
 Ports& ports() { return *g_ports; }
 
-void Element::draw(Context& to, int32_t dx, int32_t dy) { as_its_kind(*this, [&](auto& e) { e.draw(to, dx, dy); }); }
+void Element::draw(Surface& to, int32_t dx, int32_t dy) { as_its_kind(*this, [&](auto& e) { e.draw(to, dx, dy); }); }
 uint32_t Element::message(Message m, int32_t value, uint32_t data) { return as_its_kind(*this, [&](auto& e) { return e.message(m, value, data); }); }
 void Element::destroy() { as_its_kind(*this, [](auto& e) { e.destroy(); }); }
 bool Element::hit(int32_t dx, int32_t dy) {

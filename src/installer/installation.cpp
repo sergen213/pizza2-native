@@ -70,6 +70,7 @@ Validation validate(const fs::path& game_dir, bool full_hash, const ProgressFn& 
         const uint64_t base = done;
         done += f.size;
         const auto path = resolve_nocase(game_dir, f.path);
+        if (!path && ascii_lower(f.path) == kExeName) continue;     // it has done its work at the import
         if (!path) { out.issues.push_back({f.path, Kind::Missing, "missing"}); continue; }
         const auto status = fs::status(*path, ec);
         if (!fs::is_regular_file(status)) { out.issues.push_back({f.path, Kind::Damaged, "not a file"}); continue; }
@@ -110,7 +111,7 @@ Installation describe(const Paths& paths, const fs::path& game_dir) {
     out.version = identify(out.game_dir);
     if (manifest) {
         out.imported_at = manifest->imported_at;
-        if (out.version.exe_sha256.empty()) { out.version = manifest->version; out.version.supported = false; }
+        if (const bool known = out.version.supported; out.version.exe_sha256.empty()) { out.version = manifest->version; out.version.supported = known; }
     }
     if (out.managed) out.version.source = "gog";
     return out;
@@ -123,7 +124,11 @@ GameVersion identify(const fs::path& game_dir) {
     try {
         GameVersion v{"unknown", "No " + std::string(kExeName) + " found", source_of(game_dir), {}, false};
         const auto exe = resolve_nocase(game_dir, kExeName);
-        const auto hash = exe ? hash_file(*exe) : std::nullopt;
+        if (!exe) {
+            if (const auto* known = known_by_content(game_dir)) { v.id = known->id; v.label = known->label; v.supported = true; }
+            return v;
+        }
+        const auto hash = hash_file(*exe);
         if (!hash) return v;
         v.exe_sha256 = hash->digest;
         if (hash->digest == kSupportedExe) {
@@ -170,13 +175,13 @@ std::vector<Installation> list_installations(const Paths& paths) {
                 const fs::path& dir = it->path();
                 if (!it->is_directory(ignored) || dir.filename().native().contains(kStagingInfix)) continue;
                 // Below our own directory a game without a manifest is still ours (and repairable).
-                if (load_manifest(dir) || (root == roots.front() && (fs::exists(dir / kManifestName, ignored) || resolve_nocase(dir, kExeName)))) dirs.push_back(dir);
+                if (load_manifest(dir) || (root == roots.front() && (fs::exists(dir / kManifestName, ignored) || resolve_nocase(dir, kMainArchive)))) dirs.push_back(dir);
             }
             std::ranges::sort(dirs);
             for (const auto& d : dirs) add(d);
         }
         for (const auto& d : registry.directories)
-            if (resolve_nocase(d, kExeName)) add(d);
+            if (resolve_nocase(d, kMainArchive)) add(d);
     } catch (const std::exception& e) {
         log::error(log::Cat::Installer, "listing installations: {}", e.what());
     }

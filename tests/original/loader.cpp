@@ -1,17 +1,16 @@
+// Maps the original program, and libraries of its time.
 #include "core/log.h"
+#include "original.h"
 #include "runtime/internal.h"
 #include <algorithm>
 #include <cctype>
 #include <deque>
 #include <fstream>
-#include <map>
 #include <sys/mman.h>
 #include <vector>
 
 namespace pc2::guest {
 namespace {
-struct ExportKey { std::string dll, name; auto operator<=>(const ExportKey&) const = default; };
-std::map<ExportKey, addr> g_exports;
 std::deque<Module> g_modules; // stable addresses; the main module is first
 
 std::string norm(std::string_view dll) {
@@ -40,17 +39,6 @@ struct Section { char name[8]; uint32_t vsize, rva, raw_size, raw_offset, relocs
 #pragma pack(pop)
 } // namespace
 
-void export_symbol(std::string_view dll, std::string_view name, addr thunk) { g_exports[{norm(dll), std::string(name)}] = thunk; }
-void export_ordinal(std::string_view dll, uint32_t o, addr thunk) { g_exports[{norm(dll), ordinal_name(o)}] = thunk; }
-addr find_export(std::string_view dll, std::string_view name) {
-    const auto it = g_exports.find({norm(dll), std::string(name)});
-    return it == g_exports.end() ? 0 : it->second;
-}
-bool has_module(std::string_view dll) {
-    const auto n = norm(dll);
-    const auto it = g_exports.lower_bound({n, ""});
-    return it != g_exports.end() && it->first.dll == n;
-}
 const Module* find_module(std::string_view name) {
     if (name.empty()) return g_modules.empty() ? nullptr : &g_modules.front();
     const auto n = norm(name);
@@ -77,7 +65,7 @@ addr module_export(const Module& m, std::string_view name, uint32_t ordinal) {
 
 std::optional<Module> load_module(const std::filesystem::path& path, bool is_dll, std::string& error) {
     if (!init_memory()) { error = "the low 4 GiB of the address space are not available"; return std::nullopt; }
-    init_thunks();
+    use_original_code();
     std::ifstream in(path, std::ios::binary);
     std::vector<char> file((std::istreambuf_iterator<char>(in)), {});
     const auto bad = [&](const char* why) { error = std::format("{}: {}", path.filename().string(), why); return std::nullopt; };
@@ -101,15 +89,13 @@ std::optional<Module> load_module(const std::filesystem::path& path, bool is_dll
     m.size = (opt.image_size + 0xfff) & ~0xfffu;
     m.base = opt.image_base;
     void* want = ptr(m.base);
-    void* got = m.base >= kArenaBase && m.base < kArenaEnd ? (alloc_pages(m.size, true, m.base) ? want : MAP_FAILED)
-              : m.base >= kImageBase && m.base + m.size <= kCodeBase && !is_dll
-              ? mmap(want, m.size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) // replaces the placeholder
-              : MAP_FAILED;
-    if (got != want) {
-        if (got != MAP_FAILED) munmap(got, m.size);
-        if (!opt.dir[5].size) return bad("its fixed load address is occupied");
-        if (!(m.base = alloc_pages(m.size, true))) return bad("out of guest memory");
-    }
+    constexpr int kAll = PROT_READ | PROT_WRITE | PROT_EXEC;
+    if (is_dll) {
+        if (!opt.dir[5].size) return bad("it has a fixed load address");
+        if (!(m.base = alloc_pages(m.size))) return bad("out of memory for the game");
+        mprotect(ptr(m.base), m.size, kAll);
+    } else if (m.base < kImageBase || m.base + m.size > kCodeBase || mmap(want, m.size, kAll, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) != want)
+        return bad("its fixed load address is occupied");
     std::memcpy(ptr(m.base), file.data(), opt.headers_size);
     for (int i = 0; i < fh.sections; ++i) {
         const Section& s = sections[i];
@@ -154,9 +140,5 @@ std::optional<Module> load_module(const std::filesystem::path& path, bool is_dll
     else g_modules.push_front(m);
     log::info(log::Cat::Compat, "loaded {} at {:#x} ({} KiB)", m.name, m.base, m.size / 1024);
     return m;
-}
-
-void collect_dll_entries(std::vector<std::pair<addr, addr>>& out) {
-    for (size_t i = 1; i < g_modules.size(); ++i) if (g_modules[i].entry) out.emplace_back(g_modules[i].base, g_modules[i].entry);
 }
 } // namespace pc2::guest

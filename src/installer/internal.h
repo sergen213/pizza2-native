@@ -45,7 +45,8 @@ struct KnownRelease {
     std::string_view id, label;
     std::span<const KnownFile> replaced; // instead of the English files of the same name
 };
-// Every GOG build and language has this one executable; releases differ in data, told apart by language.ldf.
+// Every GOG build and language has this one executable; releases differ in data, told apart by language.ldf. The executable may be gone: it is
+// needed only once, see ProgramContent.
 extern const std::string_view kSupportedExe;
 std::span<const KnownRelease> known_releases();
 const KnownRelease* known_by_id(std::string_view id);

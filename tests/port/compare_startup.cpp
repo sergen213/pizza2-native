@@ -1,4 +1,4 @@
-// What stands in for the original program when it is not loaded has to be the same as in the program.
+// What the game starts with, instead of the original's own data, has to be the same as in the program.
 #include "installed.h"
 #include <algorithm>
 #include <cstring>
@@ -7,7 +7,7 @@
 #include <string>
 #include "installer/installer.h"
 #include "port/program_content.h"
-#include "port/without_program.h"
+#include "port/startup.h"
 #include "sim/building.h"
 #include "sim/changed_area.h"
 #include "sim/city.h"
@@ -19,7 +19,7 @@ using namespace pc2;
 using namespace pc2::live;
 using guest::addr, guest::ptr, guest::ref, guest::to_guest;
 namespace {
-class WithoutProgram : public Compare {
+class Startup : public Compare {
 protected:
     // The program as it is in its file. The first sections have the same distances there as in memory.
     static addr first(addr a) {
@@ -35,7 +35,7 @@ protected:
 };
 } // namespace
 
-TEST_F(WithoutProgram, ContentOfTheProgram) {
+TEST_F(Startup, ContentOfTheProgram) {
     Paths paths;
     paths.data = game->save_dir;
     const auto content = installer::program_content(paths, std::getenv("PC2_GAME_DIR"));
@@ -45,16 +45,16 @@ TEST_F(WithoutProgram, ContentOfTheProgram) {
     EXPECT_EQ(std::memcmp(ptr(port::archive_in_program()), ptr(kArchive), installer::kProgramArchiveBytes), 0);
     EXPECT_EQ(std::memcmp(port::furniture_records(), ptr(kFurniture), installer::kProgramFurnitureBytes), 0);
 }
-TEST_F(WithoutProgram, FirstValues) {
+TEST_F(Startup, FirstValues) {
     for (const auto& v : port::start_values()) EXPECT_EQ(first(v.variable), v.value) << std::hex << v.variable;
     for (uint32_t i = 0; i < std::size(sim::kCompanyColours); ++i) EXPECT_EQ(first(0x563874 + i * 4), sim::kCompanyColours[i]);
     // The original takes the columns of the pattern backwards.
     for (uint32_t row = 0; row < 4; ++row) for (uint32_t i = 0; i < 4; ++i) EXPECT_EQ(ref<int8_t>(0x574798 + row * 4 + (-i & 3)), sim::kLightPattern[row][i]) << row << " " << i;
 }
-TEST_F(WithoutProgram, TablesOfClasses) {
+TEST_F(Startup, TablesOfClasses) {
     for (const auto& t : port::class_tables()) EXPECT_EQ(ref<addr>(t.table), t.deletes) << std::hex << t.table;
 }
-TEST_F(WithoutProgram, Imports) {
+TEST_F(Startup, Imports) {
     // From the program's own list: descriptors of five words, each with names and the slots for their functions.
     constexpr addr kBase = 0x400000;
     const addr header = kBase + ref<uint32_t>(kBase + 0x3c);
@@ -70,7 +70,7 @@ TEST_F(WithoutProgram, Imports) {
         EXPECT_NE(guest::find_export(i.library, i.name), 0u) << i.name;
     }
 }
-TEST_F(WithoutProgram, Phrases) {
+TEST_F(Startup, Phrases) {
     constexpr struct { addr pointer; int32_t number; } kUsed[] = {
         {0x580af8, 1207}, {0x580b40, 1203}, {0x580d60, 51}, {0x580dfc, 1200}, {0x580e1c, 102}, {0x580ee8, 1688}, {0x580f04, 133}, {0x580f4c, 110},
         {0x58102c, 166}, {0x581064, 1185}, {0x581128, 139}, {0x58112c, 1696}, {0x58114c, 103}, {0x5811a8, 1698}, {0x581218, 53}, {0x581280, 1690},
@@ -90,7 +90,7 @@ TEST_F(WithoutProgram, Phrases) {
         {0x5834d4, kGuestGroups}, {0x583078, kRestaurantNames}, {0x583bb0, kCompanyNames}, {0x583e14, kRewards}, {0x583ef4, kPenalties}};
     for (const auto& l : kLists) for (int32_t i = 0; i < l.list.count; ++i) EXPECT_STREQ(ptr<char>(ref<addr>(l.first + uint32_t(i) * 4)), l.list[i]) << std::hex << l.first << " " << i;
 }
-TEST_F(WithoutProgram, Format) {
+TEST_F(Startup, Format) {
     on_guest([] {
         constexpr addr kVsprintf = 0x54f084;
         const addr memory = guest::alloc(0x1000), text = memory + 0x400, arguments = memory + 0x800, word = memory + 0x900;
@@ -114,7 +114,7 @@ TEST_F(WithoutProgram, Format) {
     });
 }
 // Every object that a loaded game has at hand is deleted through its table, by the original and by us.
-TEST_F(WithoutProgram, DeletedObjects) {
+TEST_F(Startup, DeletedObjects) {
     load("third-quarter.piz");
     on_guest([] {
         const Installed native([] { install_all(port::deleting_functions()); });

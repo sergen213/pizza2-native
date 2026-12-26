@@ -7,8 +7,8 @@
 #include "port/internal.h"
 #include "port/port.h"
 #include "port/recipes.h"
+#include "port/seam.h"
 #include "sim/animation.h"
-#include "sim/company.h"
 #include "sim/font.h"
 #include "sim/game.h"
 #include "sim/map.h"
@@ -27,10 +27,8 @@ constexpr addr kDisplay = 0x57c5c8, kScreenWidth = 0x574734, kScreenHeight = 0x5
 constexpr addr kViewWidth = 0x571950, kViewHeight = 0x571954, kZoom = 0x580a50, kChangedArea = 0x58072c, kShowsGhost = 0x580a4c, kGhostArea = 0x5719a8;
 constexpr addr kPersonShadow = 0x580730, kInnerDots = 0x5806ec, kOuterDots = 0x58070c, kCityName = 0x57bb44;
 constexpr addr kSurfaceVtable = 0x55c818, kSpriteVtable = 0x55c82c, kImageVtable = 0x55c828, kPictureVtable = 0x55c814, kLibraryVtable = 0x55c5d0;
-// Original code
-constexpr addr kColourOf = 0x4e2250, kLeftCorner = 0x4eda60, kRightCorner = 0x4edaf0;
+// Of the C library, whose files the callers of these functions bring
 constexpr addr kOpen = 0x54dfe0, kClose = 0x54dee4, kWriteBlock = 0x54fb27;
-constexpr addr kLoadingWindow = 0x57c5f4, kWindows = 0x57c5e0, kSetProgressRange = 0x52fd00, kSetProgress = 0x52fd70, kHandleMessages = 0x525a10;
 constexpr uint32_t kNoFont = 801, kNoPicture = 501, kNoAnimations = 402;
 
 template <class T> T& self(const Call& c) { return ref<T>(c.r.ecx); }
@@ -59,18 +57,10 @@ private:
     addr file_;
 };
 
-// Native functions that other parts of the program may hook at their address. As long as nobody does, native code calls them directly.
-class Seam {
-public:
-    explicit Seam(addr function) : function_(function) {}
-    void connect() { own_ = entry_of(function_); }
-    bool hooked() const { return entry_of(function_) != own_; }
-    void call(uint32_t self, std::initializer_list<uint32_t> args) const { thiscall(function_, self, args); }
-private:
-    addr function_, own_ = 0;
-};
+// Functions that others hook: src/mirror/recorder.cpp and src/game/widescreen.cpp.
 Seam g_draw(0x53a780), g_draw_in_view(0x53b300), g_draw_figure(0x53b8f0), g_draw_letter(0x5358d0), g_turn(0x53d840), g_compose(0x4ea400), g_ground(0x5376b0),
-    g_bake(0x4f4400), g_darken(0x4f4960), g_recolour(0x48ce70);
+    g_bake(0x4f4400), g_darken(0x4f4960), g_recolour(0x48ce70), g_left(0x4eda60), g_right(0x4edaf0), g_clear(0x539550), g_fill(0x5395a0), g_show(0x539860),
+    g_fill_sprite(0x53d6c0), g_checkered(0x53dd90), g_draw_picture(0x5374e0), g_capture(0x537390), g_destroy_sprite(0x53cf40), g_destroy_picture(0x537350), g_destroy_animations(0x5335f0);
 
 struct Adapter final : sim::DrawingPorts {
     sim::Surface& display_surface() override { return ref<sim::Surface>(ref<addr>(kDisplay)); }
@@ -86,16 +76,28 @@ struct Adapter final : sim::DrawingPorts {
     int32_t decoration_chance() override { return game::decoration_chance(); }
     sim::Ptr<sim::Sprite>& person_shadow() override { return ref<sim::Ptr<sim::Sprite>>(kPersonShadow); }
     sim::Ptr<sim::Sprite>* range_dots(bool outer) override { return ptr<sim::Ptr<sim::Sprite>>(outer ? kOuterDots : kInnerDots); }
-    int32_t colour_of(sim::Company& c) override { return int32_t(thiscall(kColourOf, at(c))); }
     void city_picture_name(char (&name)[256]) override { std::snprintf(name, sizeof name, "%s.tga", ptr<char>(kCityName)); }
 
-    void show_progress(int32_t done, int32_t count) override {
-        constexpr uint32_t kBar = 0x3f7;
-        const addr window = ref<addr>(kLoadingWindow);
-        if (done == 0) thiscall(kSetProgressRange, window, {kBar, 0, uint32_t(count), 0});
-        thiscall(kSetProgress, window, {kBar, uint32_t(done), 0});
-        thiscall(kHandleMessages, ref<addr>(kWindows), {0});
+    void clear(sim::Surface& s) override { g_clear.hooked() ? void(g_clear.call(at(s), {})) : s.clear_pixels(); }
+    void fill(sim::Surface& s, const sim::Rect& r, uint16_t colour) override {
+        if (!g_fill.hooked()) return s.fill_pixels(r, colour);
+        constexpr uint32_t kIsPixel = 0;                    // not 0xBBGGRR
+        g_fill.call(at(s), {at(scratch<sim::Rect>() = r), colour, kIsPixel});
     }
+    void show(sim::Surface& s) override { g_show.hooked() ? void(g_show.call(at(s), {})) : s.show_picture(); }
+    void fill(sim::Sprite& s, int32_t colour) override { g_fill_sprite.hooked() ? void(g_fill_sprite.call(at(s), {uint32_t(colour)})) : s.fill_pixels(colour); }
+    void turn_to(sim::Sprite& s, int32_t how) override { g_turn.hooked() ? void(g_turn.call(at(s), {uint32_t(how)})) : s.make_turned_copy(how); }
+    void draw_checkered(sim::Sprite& s) override { g_checkered.hooked() ? void(g_checkered.call(at(s), {})) : void(s.hide_every_second_pixel()); }
+    void draw(sim::Picture& p, sim::Surface& s, int32_t x, int32_t y, int32_t width, int32_t height, int32_t from_x, int32_t from_y) override {
+        if (!g_draw_picture.hooked()) return p.draw_pixels(s, x, y, width, height, from_x, from_y);
+        g_draw_picture.call(at(p), {at(s), uint32_t(x), uint32_t(y), uint32_t(width), uint32_t(height), uint32_t(from_x), uint32_t(from_y)});
+    }
+    bool capture(sim::Picture& p, sim::Surface& s, int32_t x, int32_t y) override {
+        return g_capture.hooked() ? uint8_t(g_capture.call(at(p), {at(s), uint32_t(x), uint32_t(y)})) != 0 : p.capture_pixels(s, x, y);
+    }
+    void destroy(sim::Sprite& s) override { g_destroy_sprite.hooked() ? void(g_destroy_sprite.call(at(s), {})) : s.destroy(); }
+    void destroy(sim::Picture& p) override { g_destroy_picture.hooked() ? void(g_destroy_picture.call(at(p), {})) : p.destroy(); }
+    void destroy(sim::AnimationSet& s) override { g_destroy_animations.hooked() ? void(g_destroy_animations.call(at(s), {})) : s.destroy(); }
     void draw(sim::Image& i, sim::Surface& s, const uint8_t* data, const uint16_t* colours, int32_t x, int32_t y, int32_t width_bytes, int32_t height) override {
         if (!g_draw.hooked()) return i.draw(s, data, colours, x, y, width_bytes, height);
         g_draw.call(at(i), {at(s), to_guest(data), to_guest(colours), uint32_t(x), uint32_t(y), uint32_t(width_bytes), uint32_t(height)});
@@ -112,8 +114,7 @@ struct Adapter final : sim::DrawingPorts {
         if (!g_draw_letter.hooked()) return f.draw_pixels(s, data, half_pixels, height, left, top);
         g_draw_letter.call(at(f), {at(s), to_guest(data), uint32_t(half_pixels), uint32_t(height), uint32_t(left), uint32_t(top)});
     }
-    void turn_to(sim::Sprite& s, int32_t how) override { g_turn.hooked() ? g_turn.call(at(s), {uint32_t(how)}) : s.turn_to(how); }
-    void compose(sim::SpriteLibrary& l) override { g_compose.hooked() ? g_compose.call(at(l), {}) : l.compose(); }
+    void compose(sim::SpriteLibrary& l) override { g_compose.hooked() ? void(g_compose.call(at(l), {})) : l.compose(); }
     void draw_picture_ground(sim::Picture& p, sim::Surface& s, sim::ChangedArea& changed, int32_t from_x, int32_t from_y) override {
         if (!g_ground.hooked()) return p.draw_ground(s, changed, from_x, from_y, 0, 0, uint8_t(daylight()));
         g_ground.call(at(p), {at(s), at(changed), uint32_t(from_x), uint32_t(from_y), 0, 0});
@@ -121,24 +122,26 @@ struct Adapter final : sim::DrawingPorts {
     void draw_room_ground(sim::Sprite& ground, sim::Surface& s, sim::ChangedArea& changed, int32_t x, int32_t y) override {
         game::draw_room_ground(at(ground), at(s), at(changed), x, y, uint32_t(sim::Sprite::kDaylight));
     }
-    void bake_ground(sim::Map& m, const sim::Rect* part) override { g_bake.hooked() ? g_bake.call(at(m), {ref<addr>(kDisplay), to_guest(part)}) : m.bake_ground(part); }
+    void bake_ground(sim::Map& m, const sim::Rect* part) override { g_bake.hooked() ? void(g_bake.call(at(m), {ref<addr>(kDisplay), to_guest(part)})) : m.bake_ground(part); }
     void darken_ground(sim::Map& m, sim::Picture& shadows) override {
         if (!g_darken.hooked()) return m.darken_ground(shadows);
         g_darken.call(at(m), {uint32_t(m.view_x()), uint32_t(m.view_y()), at(shadows), to_guest(m.shades())});
     }
     void left_corner(sim::Map& m, sim::Rect& r, int32_t& column, int32_t& row) override {
+        if (!g_left.hooked()) return m.left_corner(r, column, row);
         const StackMemory memory(sizeof(sim::Rect) + 2 * sizeof(int32_t));
         auto& rect = ref<sim::Rect>(memory.at());
         rect = r;
-        thiscall(kLeftCorner, at(m), {memory.at(), memory.at(sizeof rect), memory.at(sizeof rect + 4)});
+        g_left.call(at(m), {memory.at(), memory.at(sizeof rect), memory.at(sizeof rect + 4)});
         r = rect;
         column = ref<int32_t>(memory.at(sizeof rect));
         row = ref<int32_t>(memory.at(sizeof rect + 4));
     }
     void right_corner(sim::Map& m, const sim::Rect& r, int32_t& column, int32_t& row) override {
+        if (!g_right.hooked()) return m.right_corner(r, column, row);
         const StackMemory memory(sizeof(sim::Rect) + 2 * sizeof(int32_t));
         ref<sim::Rect>(memory.at()) = r;
-        thiscall(kRightCorner, at(m), {memory.at(), memory.at(sizeof r), memory.at(sizeof r + 4)});
+        g_right.call(at(m), {memory.at(), memory.at(sizeof r), memory.at(sizeof r + 4)});
         column = ref<int32_t>(memory.at(sizeof r));
         row = ref<int32_t>(memory.at(sizeof r + 4));
     }
@@ -158,8 +161,8 @@ constexpr Replacement kDrawing[] = {
     {0x5392e0, "aim surface at display", {0x56, 0x57, 0x8b, 0xf1, 0xe8}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Surface>(c).aim_at(ptr<uint16_t>(a[0]), uint16_t(a[1]), uint16_t(a[2]), int32_t(a[3]), true); }, 16, true},
     {0x539340, "convert colours of files", {0x8a, 0x41, 0x18, 0x84, 0xc0}, [](Call& c) { if (self<sim::Surface>(c).six_green_bits()) sim::convert_from_555(ptr<uint16_t>(c.args[0]), int32_t(c.args[1])); }, 8, true},
     native<&sim::Surface::copy>(0x539380, "copy between surfaces", {0x55, 0x8b, 0xec, 0x83, 0xec}),
-    native<&sim::Surface::clear>(0x539550, "clear surface", {0x8b, 0xd1, 0x53, 0x56, 0x8b}),
-    {0x5395a0, "fill rectangle", {0x8b, 0x44, 0x24, 0x0c, 0x53}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Surface>(c).fill(ref<sim::Rect>(a[0]), a[2] ? sim::to_16_bits(a[1]) : uint16_t(a[1])); }, 12, true},
+    native<&sim::Surface::clear_pixels>(0x539550, "clear surface", {0x8b, 0xd1, 0x53, 0x56, 0x8b}),
+    {0x5395a0, "fill rectangle", {0x8b, 0x44, 0x24, 0x0c, 0x53}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Surface>(c).fill_pixels(ref<sim::Rect>(a[0]), a[2] ? sim::to_16_bits(a[1]) : uint16_t(a[1])); }, 12, true},
     {0x539660, "set clip", {0x8b, 0x41, 0x64, 0x8b, 0x54}, [](Call& c) { const auto* const a = ints(c); self<sim::Surface>(c).set_clip(a[0], a[1], a[2], a[3]); }, 16, false},
     {0x5396b0, "clip", {0x8b, 0x54, 0x24, 0x04, 0x8b}, [](Call& c) { const uint32_t* const a = c.args; const sim::Rect r = self<sim::Surface>(c).clip(); out(a[0], r.left); out(a[1], r.top); out(a[2], r.right); out(a[3], r.bottom); }, 16, false},
     native<&sim::Surface::clip_nothing>(0x5396e0, "clip nothing", {0x33, 0xc0, 0x33, 0xd2, 0x66}, false),
@@ -207,9 +210,9 @@ constexpr Replacement kDrawing[] = {
     {0x535fc0, "load picture", {0x81, 0xec, 0x04, 0x01, 0x00}, [](Call& c) { const uint32_t* const a = c.args; auto& p = self<sim::Picture>(c); p.vtable() = kPictureVtable; const bool found = p.create(ref<sim::Surface>(a[1]), ref<sim::Archives>(a[2]), ptr<char>(a[0])); if (a[3]) out(a[3], found ? 0 : kNoPicture); c.r.eax = c.r.ecx; }, 20, true},
     {0x537230, "create picture", {0x64, 0xa1, 0x00, 0x00, 0x00}, [](Call& c) { const uint32_t* const a = c.args; auto& p = self<sim::Picture>(c); p.vtable() = kPictureVtable; p.create(int32_t(a[0]), int32_t(a[1]), int32_t(a[2])); c.r.eax = c.r.ecx; }, 12, true},
     {0x537350, "destroy picture", {0x56, 0x8b, 0xf1, 0x8b, 0x46}, [](Call& c) { auto& p = self<sim::Picture>(c); p.vtable() = kPictureVtable; p.destroy(); }, 0, true},
-    native<&sim::Picture::capture>(0x537390, "capture surface", {0x51, 0x53, 0x55, 0x8b, 0xe9}),
+    native<&sim::Picture::capture_pixels>(0x537390, "capture surface", {0x51, 0x53, 0x55, 0x8b, 0xe9}),
     native<&sim::Picture::clear>(0x5374b0, "clear picture", {0x8b, 0xd1, 0x57, 0x33, 0xc9}),
-    native<&sim::Picture::draw>(0x5374e0, "draw picture", {0x83, 0xec, 0x0c, 0x53, 0x8b}),
+    native<&sim::Picture::draw_pixels>(0x5374e0, "draw picture", {0x83, 0xec, 0x0c, 0x53, 0x8b}),
     {0x5376b0, "draw ground of city", {0x55, 0x8b, 0xec, 0x83, 0xec}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Picture>(c).draw_ground(ref<sim::Surface>(a[0]), ref<sim::ChangedArea>(a[1]), int32_t(a[2]), int32_t(a[3]), int32_t(a[4]), int32_t(a[5]), uint8_t(drawing_ports().daylight())); }, 24, true},
     native<&sim::Picture::aim>(0x5377d0, "draw on picture", {0x8b, 0x41, 0x04, 0x8d, 0x14}),
     {0x5377f0, "write picture", {0xb8, 0x30, 0x00, 0x01, 0x00}, [](Call& c) { const uint32_t* const a = c.args; const addr file = call(kOpen, {a[2], to_guest(std::strcpy(&scratch<char>(kScratchBytes - 4), "wb"))}); if (file) { FileStream w(file); self<sim::Picture>(c).write_tga(w, a[1]); call(kClose, {file}); } c.r.eax = file != 0; }, 12, true},
@@ -236,10 +239,10 @@ constexpr Replacement kDrawing[] = {
     {0x53d600, "draw sprite in view", {0x56, 0x8b, 0xf1, 0x8a, 0x46}, [](Call& c) { const auto* const a = ints(c); self<sim::Sprite>(c).draw_in_view(surface(a[0]), area(a[1]), a[2], a[3], a[4]); }, 20, true},
     {0x53d650, "light up view", {0x56, 0x8b, 0xf1, 0x8a, 0x46}, [](Call& c) { const auto* const a = ints(c); self<sim::Sprite>(c).light_up(surface(a[0]), area(a[1]), a[2], a[3]); }, 16, true},
     native<&sim::Sprite::cast_shadow>(0x53d690, "cast shadow in view", {0x8b, 0x44, 0x24, 0x0c, 0x8b}),
-    native<&sim::Sprite::fill>(0x53d6c0, "fill sprite", {0x56, 0x8b, 0xf1, 0x57, 0x8a}),
+    native<&sim::Sprite::fill_pixels>(0x53d6c0, "fill sprite", {0x56, 0x8b, 0xf1, 0x57, 0x8a}),
     native<&sim::Sprite::lies_on>(0x53d720, "sprite lies on mask", {0x51, 0x53, 0x55, 0x56, 0x8b}),
-    native<&sim::Sprite::turn_to>(0x53d840, "turn sprite", {0x55, 0x8b, 0xec, 0x83, 0xec}),
-    native<&sim::Sprite::draw_checkered>(0x53dd90, "hide every second pixel", {0x83, 0xec, 0x08, 0x55, 0x8b}),
+    native<&sim::Sprite::make_turned_copy>(0x53d840, "turn sprite", {0x55, 0x8b, 0xec, 0x83, 0xec}),
+    native<&sim::Sprite::hide_every_second_pixel>(0x53dd90, "hide every second pixel", {0x83, 0xec, 0x08, 0x55, 0x8b}),
     native<&sim::Image::capture>(0x53a270, "capture surface in sprite", {0x51, 0x53, 0x55, 0x8b, 0xe9}),
     {0x53a3c0, "fill with colour", {0x55, 0x8b, 0xec, 0x57, 0x8b}, [](Call& c) { std::fill_n(ptr<uint16_t>(c.args[0]), c.args[2], uint16_t(c.args[1])); }, 0, true},
     native<&sim::Image::pixel>(0x53a3f0, "pixel of image", {0x83, 0xec, 0x08, 0x53, 0x55}),
@@ -299,7 +302,8 @@ sim::DrawingPorts& drawing_ports() { return g_drawing; }
 std::span<const Replacement> drawing_functions() { return kDrawing; }
 std::span<const Replacement> map_drawing_functions() { return kMapDrawing; }
 void connect_drawing() {
-    for (Seam* const s : {&g_draw, &g_draw_in_view, &g_draw_figure, &g_draw_letter, &g_turn, &g_compose, &g_ground, &g_bake, &g_darken, &g_recolour}) s->connect();
+    for (Seam* const s : {&g_draw, &g_draw_in_view, &g_draw_figure, &g_draw_letter, &g_turn, &g_compose, &g_ground, &g_bake, &g_darken, &g_recolour, &g_left, &g_right, &g_clear, &g_fill, &g_show,
+                          &g_fill_sprite, &g_checkered, &g_draw_picture, &g_capture, &g_destroy_sprite, &g_destroy_picture, &g_destroy_animations}) s->connect();
 }
 void install_drawing() {
     set_system_ports();

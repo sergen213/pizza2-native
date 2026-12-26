@@ -10,7 +10,6 @@
 #include "sim/original_sort.h"
 #include "sim/random.h"
 #include "sim/window_events.h"
-#include "sim/window_ports.h"
 
 namespace pc2::sim {
 namespace {
@@ -21,10 +20,10 @@ template <class Do> void for_everybody(Game& g, Do act) {
 void travel(Game& g, Person& p) {
     if (p.inside()) {
         p.sent_away() = 1;
-        window_ports().set_job(p, Job::LeaveCity);
+        p.set_job(Job::LeaveCity);
     } else {
-        window_ports().go_to(p, int32_t(Errand::LeaveCity), g.played_city().random_building(BuildingType::TrainStation, nullptr, false));
-        window_ports().set_bubble(p, 0xffff);
+        p.go_to(*g.played_city().random_building(BuildingType::TrainStation, nullptr, false), Errand::LeaveCity);
+        p.set_bubble(Bubble::None);
     }
 }
 } // namespace
@@ -56,7 +55,7 @@ int32_t add_person(Game& g, Person& p) {
     case Role::StinkBomb:
     case Role::Explosion:
     case Role::Bomb: break;
-    default: window_ports().hide_in(p, p.home().get());
+    default: p.hide_in(p.home().get());
     }
     return p.id();
 }
@@ -84,11 +83,10 @@ void replace_in_plans(Game& g, Building& gone) {
     });
 }
 void send_visitors_away(Game& g, Building& closed) {
-    constexpr int32_t kFollowPlan = 6;                      // Errand
     for_everybody(g, [&](Person& p) {
         if (p.role() == Role::Explosion || p.building().get() != &closed) return;
         Building* const next = p.plan(g.three_hours()).get();
-        window_ports().go_to(p, kFollowPlan, next);
+        p.go_to(*next, Errand::FollowPlan);
         p.aim() = next;
     });
 }
@@ -144,7 +142,7 @@ void change_opinions(Game& g, int32_t company, int32_t percent, int32_t guest_gr
 
 void give_up_job_at(Person& p, Building* place, bool everybody) {
     if (p.is_dead() || (!everybody && (p.job() == Job::DemandProtectionMoney || p.job() == Job::CollectProtectionMoney)) || p.whereabouts() != place) return;
-    window_ports().give_up_job(p);
+    p.give_up_job();
     if (p.inside()) p.sent_away() = 1;
 }
 void give_up_jobs_at(Game& g, Building* place, bool everybody, Person* except) {

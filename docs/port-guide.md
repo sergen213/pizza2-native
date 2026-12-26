@@ -25,8 +25,8 @@ after it; every offset appears there once, with a meaning or not at all. Lists a
 1. Choose functions that belong together, callees first. `.local/ghidra/index.txt` and `decomp.c` give an overview; the
    **machine code decides** (`objdump -d -M intel --start-address=... --stop-address=...`). The pseudocode hides signed or unsigned compares,
    x87 precision, stack clean-up and the order of calls.
-2. Look for existing hooks on the same addresses (`rg 0x4dd3 src`). `src/game/timing.cpp` tells callers apart by return address: native code
-   uses `game::game_time_ns()` and `game::wait_game_time()` instead.
+2. Look for existing hooks on the same addresses (`rg 0x4dd3 src`). What belongs to the speed of the game
+   uses `game::game_time_ns()` and `game::wait_game_time()`; the tests make the original do the same (`tests/original/timing.cpp`).
 3. Write the native function so that a reader understands the rule of the game. Not a transcription of the pseudocode: no `iVar1`,
    no `FUN_...`, no goto ladders, no unexplained numbers. Keep behaviour that looks wrong and say so in a comment.
 4. Prove it (below). Then install it in `src/port`.
@@ -53,14 +53,14 @@ Every kind of window has one function that is told what happens in it: `(window,
   `sim/window_events.h`. Give the ids that it uses a name in a local `enum`. What the value means depends on the note.
 - **Install** it with one line in the table of `src/port/views.cpp`, or of your own `src/port/<part>.cpp`:
   `events<on_message_event>(Window::Message, "events of a message", {first 5 bytes})`. It takes the original's address, so every window gets it,
-  whether native or original code opened it, and hooks on that address keep working.
+  and hooks on that address keep working.
 - **Speak** to elements with the named functions of `gui::Window` (`set_text`, `press`, `set_value`, `hide_now`, ...). Texts are
   `texts()[number]`; the number is that of the phrase in the language file, the same as `phrase(number)` in the layouts.
 - **Dialogs and pages** are in `sim/game_windows.h`: `show_message`, `ask`, `show_help`, `choose_from_list`, `ask_for_text`, `close_dialog`,
   `change_view`. The answer comes to the owner's function as `Note::Answer` with the id that the caller chose; name it in `enum Answer`.
   Questions about the game that several windows ask are in `sim/game_queries.h`.
-- **Open** a window with `window_ports().open(Window::..., number)`, fill it, then `menu().show(number)`. The function that fills a page is
-  still called through `WindowPorts::fill()` until it is native; then call it there directly and remove its address from `src/port/views.cpp`.
+- **Open** a window with `window_ports().open(Window::..., number)`, fill it, then `menu().show(number)`. `fill_page(kind, window)` in
+  `sim/view_fill.cpp` calls the function that fills a page, `mark_tab(view, tabs)` the one that presses the tab of the shown page.
 - **Test** with `tests/port/views.h`. `same_events()` opens the window in both copies and sends it every note for every element, with the values that
   the element can send; add the answers it understands. After every event the state of the window, the game's windows and the sounds are written down, so
   a failure names the first event that did something else. `same()` runs any other script, such as filling a page in different states of the game.

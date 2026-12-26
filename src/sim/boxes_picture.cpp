@@ -1,7 +1,6 @@
 #include <algorithm>
 #include "sim/boxes.h"
 #include "sim/gui_menu.h"
-#include "sim/host.h"
 #include "sim/picture.h"
 #include "sim/surface.h"
 
@@ -14,15 +13,12 @@ uint16_t grey(uint16_t pixel) {
     return to_16_bits(level, level, level);
 }
 } // namespace
-gui::Image& grey_copy_of_screen(gui::MenuSystem& menu) {
+Picture& grey_copy_of_screen(gui::MenuSystem& menu) {
     constexpr int32_t kWidth = 800, kHeight = 600, kTwoBytes = 2;
-    auto* const copy = static_cast<Picture*>(host().allocate(Picture::kBytes));
-    copy->vtable() = host().vtable(Class::Picture);
-    copy->create(kWidth, kHeight, kTwoBytes);
-    auto& image = reinterpret_cast<gui::Image&>(*copy);
-    menu.take_screen(image);
-    auto* const pixels = reinterpret_cast<uint16_t*>(copy->data().get());
+    Picture& copy = *new_picture(kWidth, kHeight, kTwoBytes);
+    menu.take_screen(copy);
+    auto* const pixels = reinterpret_cast<uint16_t*>(copy.data().get());
     std::transform(pixels, pixels + kWidth * kHeight, pixels, grey);
-    return image;
+    return copy;
 }
 } // namespace pc2::sim

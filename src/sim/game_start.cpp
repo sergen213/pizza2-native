@@ -10,11 +10,15 @@
 #include "sim/company.h"
 #include "sim/drawing_ports.h"
 #include "sim/employee.h"
+#include "sim/furniture.h"
+#include "sim/game_queries.h"
 #include "sim/game_windows.h"
 #include "sim/gui_menu.h"
 #include "sim/gui_window.h"
 #include "sim/host.h"
+#include "sim/ingredient.h"
 #include "sim/lock.h"
+#include "sim/map_view.h"
 #include "sim/messages.h"
 #include "sim/number_display.h"
 #include "sim/picture.h"
@@ -24,6 +28,7 @@
 #include "sim/rivals.h"
 #include "sim/screen.h"
 #include "sim/sound.h"
+#include "sim/view_saves.h"
 
 namespace pc2::sim {
 namespace {
@@ -35,6 +40,7 @@ Player& new_player() {
 GameStartPorts* g_ports = nullptr;
 constexpr int32_t kDrawingPeriod = 83, kStepPeriod = 200;       // ms
 constexpr int32_t kNoTimer = -1;
+constexpr uint32_t kRivalsBytes = 0x8ac, kCityBytes = 0x1158;
 
 gui::MenuSystem& menu() { return *program().menu; }
 Sound& sound() { return *program().sound; }
@@ -47,7 +53,7 @@ template <class T> T* new_object(Class c) {
 }
 Lock* new_lock(const char* name) {
     Lock* const l = allocate<Lock>();
-    gui::ports().create_lock(*l, name);
+    l->create(name);
     return l;
 }
 Picture* load_picture(const char* file) {                       // not even a damaged file gives no picture
@@ -61,7 +67,7 @@ Picture* load_picture(const char* file) {                       // not even a da
 void choose_pages(Game& g) {
     constexpr int32_t kViews = 8;
     const bool free_game = program().settings.free_game == 1;
-    const int32_t pages[kViews] = {0, free_game ? 1 : 4, 10, 12, 1, 1, 3, g_ports->has_saved_games() ? 1 : 2};
+    const int32_t pages[kViews] = {0, free_game ? 1 : 4, 10, 12, 1, 1, 3, has_saved_games() ? 1 : 2};
     for (int32_t v = 0; v < kViews; ++v) g.page_number(v) = g.last_page_number(v) = pages[v];
 }
 // A picture shows the places: every pixel that is not black is one, on the ring with the number of its colour.
@@ -84,6 +90,12 @@ void find_pizza_places(Game& g) {
 } // namespace
 
 void set_game_start_ports(GameStartPorts& p) { g_ports = &p; }
+Object* load_background(const char* file) {
+    Picture* const p = new_object<Picture>(Class::Picture);
+    if (p->create(*program().display, *program().files, file)) return p;
+    g_ports->destroy(p);
+    return nullptr;
+}
 void add_city(Game& g, City& city, int32_t population, int32_t companies) {
     g.cities().add(&city);
     city.number() = g.cities().position_of(address_of(&city));
@@ -98,11 +110,12 @@ void create_game(Game& g) {
     const auto clear = [&g](std::initializer_list<uint32_t> fields) { for (const uint32_t at : fields) g.field<int32_t>(at) = 0; };
     const auto unset = [&g](std::initializer_list<uint32_t> fields) { for (const uint32_t at : fields) g.field<int32_t>(at) = -1; };
     for (const uint32_t at : {0x04, 0x20, 0x3c, 0x58, 0x74}) g.field<List>(at).create(0);     // cities, staff, people, cars, types of furniture
-    g_ports->create_messages(g.messages());
+    g.messages().vtable() = host().vtable(Class::Messages);
+    g.messages().create();
     g.timers().create();
     g.vtable() = g_ports->game_vtable();
-    g_ports->create_ingredients(g);
-    g_ports->create_furniture_types(g);
+    create_ingredients(g);
+    create_furniture_types(g.furniture_types());
     g.memory_mb() = 512;                                        // the original asked the system; there is enough
     g.video_memory_mb() = 64;
     g.rivals_wait() = g.windows_wait() = g.figures_wait() = 0;
@@ -121,7 +134,7 @@ void create_game(Game& g) {
     g_ports->drag_distance() = {0, 0};
     choose_pages(g);
     g.field<Ptr<Picture>>(0xa0) = load_picture("MASK.PCX");     // where the dough is
-    g.building_symbols() = gui::drawing().load_animation("MINSYM.ani", reinterpret_cast<gui::Context&>(*program().display), *program().files);
+    g.building_symbols() = load_animations(*program().display, *program().files, "MINSYM.ani");
     find_pizza_places(g);
 
     g.view() = g.next_view() = Game::CityView;
@@ -130,7 +143,7 @@ void create_game(Game& g) {
     clear({0x2e0, 0x280, 0x2e8, 0x25c, 0x260, 0x264, 0x268, 0x26c, 0x270, 0x27c, 0x284, 0x2d8, 0x98, 0x9c, 0x340, 0x24c, 0x250, 0x254, 0x2ec, 0x2f0, 0x2f8, 0x350, 0x354, 0x364, 0x368,
            0x218, 0x21c, 0x220, 0x358, 0x35c, 0x2f4, 0x2e4});
     unset({0x274, 0x278, 0x33c, 0x348, 0x34c, 0x344, 0x360});
-    g_ports->set_brightness(g, program().options.brightness);
+    set_daylight(g, program().options.brightness);
     std::fill_n(g.plane_origins(), kCompanies, -1);
     g_ports->game_slot() = &g;                                  // the clock and the computer players look there
     g.clock_object() = g_ports->create_clock();
@@ -138,7 +151,9 @@ void create_game(Game& g) {
         g.company(i) = nullptr;
         g.player(i) = nullptr;
     }
-    g.rivals() = g_ports->create_rivals();
+    Rivals* const rivals = allocate<Rivals>(kRivalsBytes);
+    rivals->construct();
+    g.rivals() = rivals;
     g.clock().step_ms = kClockStep;
     g.goes_on() = 1;
     g.money_display() = allocate<NumberDisplay>();
@@ -213,11 +228,11 @@ int32_t money_of(const GameSettings& s, City& city, int32_t number, int32_t usua
     return s.free_game ? percent * usual / 100 : city.file().start_money;
 }
 void create_company(Game& g, const CompanyChoice& choice, int32_t number, int32_t money) {
-    Company& c = *g_ports->create_company(number);
+    Company& c = *allocate<Company>(Company::kBytes)->create(number);
     g.company(number) = &c;
     std::strcpy(c.name(), choice.company_name);
     c.number() = number;
-    c.colour() = g_ports->company_colour(choice.colour);
+    c.colour() = kCompanyColours[choice.colour];
     c.logo() = choice.logo;
     c.money() = money;
 
@@ -231,7 +246,8 @@ void create_company(Game& g, const CompanyChoice& choice, int32_t number, int32_
         p.become_computer();
         change_talents(p, choice.more_talent);
     }
-    Employee& file = *g_ports->create_manager();
+    Employee& file = *allocate<Employee>(Employee::kBytes);     // the player himself, in the pictures
+    file.create(-1, Profession::Manager);
     file.look() = choice.look;
     for (int part = 0; part < 4; ++part) file.portrait(part) = choice.portrait[part];
     p.record() = &file;
@@ -260,7 +276,8 @@ void find_first_recipes(Game& g, int32_t count, int32_t difficulty) {
 }
 void fill_new_game(Game& g, GameSettings& s) {
     give_way_to_user(s);
-    City& city = *g_ports->create_city(s.city);
+    City& city = *allocate<City>(kCityBytes);
+    city.create(s.city);
     const auto companies = int32_t(std::ranges::count_if(s.companies, [](const CompanyChoice& c) { return c.takes_part != 0; }));
     add_city(g, city, s.free_game ? s.population : city.file().population, companies);
     if (!s.free_game) {
@@ -274,7 +291,7 @@ void fill_new_game(Game& g, GameSettings& s) {
     sound().enter_town();
     show_loading_progress(50);
 
-    const int32_t usual_money = g_ports->start_money(g);
+    const int32_t usual_money = start_money(s.difficulty);
     int32_t count = 0;
     for (const CompanyChoice& c : s.companies) {
         if (!c.takes_part) continue;
@@ -297,7 +314,7 @@ void fill_new_game(Game& g, GameSettings& s) {
         set_characters(*g.rivals(), city.file());
     }
     find_first_recipes(g, count, s.difficulty);
-    g_ports->show_labels(g);
+    show_small_labels(g);
 }
 } // namespace
 
@@ -316,6 +333,12 @@ void begin_new_game(Game& g) {
 
 // ---- the loop ------------------------------------------------------------------------------------------------------------
 namespace {
+void tell_damaged(const char* part) {
+    char text[256];
+    std::snprintf(text, sizeof text, "Invalid savegame !\nErrorpos:%s", part);
+    const char* const ok[] = {menu().box.ok.get()};
+    menu().ask(text, ok);
+}
 void load_game(Game& g, GameSettings& s) {
     using Pointer = ScreenHost::Pointer;
     const uint32_t file = g_ports->open_saved_game(s.saved_game);
@@ -331,9 +354,9 @@ void load_game(Game& g, GameSettings& s) {
     g_ports->close_saved_game(file);
     screen_host().show_pointer(Pointer::Arrow);
     if (damaged_part) {                                         // the game begins as a new one, if there is enough left of it
-        g_ports->tell_damaged(damaged_part);
+        tell_damaged(damaged_part);
         g.unlock();
-        if (g.load_destroyed_it()) g_ports->end_program();
+        if (g.load_destroyed_it()) gui::ports().end_program();
         s.saved_game[0] = 0;
         return;
     }
@@ -351,7 +374,7 @@ void let_windows_act(Game& g) {                                 // input, events
 }
 } // namespace
 
-void step_game() { if (Game* const g = g_ports->game_slot().get()) g_ports->move_figures(*g); }
+void step_game() { if (Game* const g = g_ports->game_slot().get()) g->step(g_ports->step_phase()); }
 
 void run_game() {
     ProgramState& program = sim::program();
@@ -378,8 +401,8 @@ void run_game() {
 
     program.is_busy = 1;
     sound().stop_music();
-    g_ports->stop_timers(g);
-    g_ports->close_page(g);
+    stop_timers(g);
+    close_all_windows(g, -1);
     close_tutorial(g);
     destroy_game(g);
     host().release(&g);

@@ -40,15 +40,23 @@ struct Sprite : Image {
     Error create(Surface&, Archives&, const char* name, bool late, bool drop_file_palette);
     void destroy();
     uint8_t* pixels() { load(); return data().get(); }
+    uint16_t* wide_pixels() { return reinterpret_cast<uint16_t*>(pixels()); } // of 16 bits
+    void aim(Surface&);                             // draws on this sprite of 16 bits from now on
+    void capture(Surface& s, int32_t x, int32_t y) { Image::capture(s, pixels(), x, y); }
+    bool is_visible_at(int32_t x, int32_t y) { return pixel(pixels(), x, y, nullptr); }
     void load();
-    void fill(int32_t colour);                      // kInvisible: with the key
-    static constexpr int32_t kInvisible = -1;
+    static constexpr int32_t kInvisible = -1;       // as colour: the key
     void write(Writer&);                            // as a file
 
+    // Watched functions, see drawing_ports.h. The second ones are what they do.
+    void fill(int32_t colour);
+    void fill_pixels(int32_t colour);
     // Turns by quarters clockwise; kMirrored first exchanges left and right. Only for 8-bit data without runs.
     static constexpr int32_t kQuarters = 2, kMirrored = 1;
     void turn_to(int32_t how);
-    bool draw_checkered();                          // hides every second pixel of the turned copy, to show that something cannot be put there
+    void make_turned_copy(int32_t how);
+    void draw_checkered();                          // hides every second pixel of the turned copy, to show that something cannot be put there
+    bool hide_every_second_pixel();
 
     // ---- drawing
     void draw(Surface&, int32_t x, int32_t y);
@@ -67,5 +75,9 @@ struct Sprite : Image {
 private:
     void convert_colours();                         // from the 5 green bits of files
 };
-Sprite* new_sprite(Surface& display, Archives&, const char* file); // on the game's heap; null: no such file
+// On the game's heap
+Sprite* new_sprite(Surface& display, Archives&, const char* file); // null: no such file
+Sprite* load_sprite(Surface& display, Archives&, const char* file, bool& found); // an unusable sprite when it is not found
+Sprite* new_sprite(int32_t width, int32_t height, int32_t key = 0, uint8_t flags = 0); // of 16 bits, to draw on
+void delete_sprite(Sprite*);                        // null is allowed
 } // namespace pc2::sim

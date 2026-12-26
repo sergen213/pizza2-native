@@ -1,35 +1,16 @@
-// What the screens of a city need: symbols on its small map, clicks, steps of its people, and the rows of tabs.
+// The screens of a city: symbols on its small map, clicks, steps of its people, and the rows of tabs.
 #include "port/city_screen.h"
 #include "port/port.h"
 #include "sim/city.h"
 #include "sim/furniture.h"
 #include "sim/game.h"
 #include "sim/movement.h"
-#include "sim/settings.h"
-#include "sim/sound.h"
 #include "sim/tabs.h"
 
 namespace pc2::port {
 using namespace guest;
 namespace {
-constexpr addr kSettings = 0x57bb20, kSound = 0x57ba0c, kTalks = 0x57c5c0, kClickTarget = 0x57dfb0, kPointerIsIngredient = 0x57c5e4, kPointerIsOverTabs = 0x57c5e5;
-template <class T> uint32_t at(T& object) { return to_guest(&object); }
-addr game_at() { return at(sim::game()); }
-
-struct Movement final : sim::MovementPorts {
-    bool is_free_game() override { return ref<sim::GameSettings>(kSettings).free_game; }
-    void tell_tutorial(int32_t step) override { thiscall(0x5491c0, ref<addr>(kSound), {uint32_t(step), 1, ref<int32_t>(kTalks) == 0}); }
-} g_movement;
-
-struct Tabs final : sim::TabPorts {
-    void mark_tab(Row r, sim::gui::Window& tabs) override { call(by_row(r, 0x4cfc80, 0x4d0040, 0x4d01c0), {at(tabs)}); }
-    uint32_t open_page(Row r) override { return thiscall(by_row(r, 0x484c50, 0x484de0, 0x484f60), game_at()); }
-    void show_tutorial() override { thiscall(0x482f10, game_at()); }
-    bool pointer_is_ingredient() override { return ref<uint8_t>(kPointerIsIngredient); }
-    uint8_t& pointer_is_over_tabs() override { return ref<uint8_t>(kPointerIsOverTabs); }
-private:
-    static addr by_row(Row r, addr recipes, addr statistics, addr options) { return r == Row::Recipes ? recipes : r == Row::Statistics ? statistics : options; }
-} g_tabs;
+constexpr addr kClickTarget = 0x57dfb0;
 
 sim::City& city(const Call& c) { return ref<sim::City>(c.r.ecx); }
 sim::Point point(const uint32_t* a) { return {int32_t(a[0]), int32_t(a[1])}; }
@@ -73,9 +54,5 @@ constexpr Replacement kFunctions[] = {
 };
 } // namespace
 std::span<const Replacement> city_screen_functions() { return kFunctions; }
-void connect_city_screen() {
-    sim::set_movement_ports(g_movement);
-    sim::set_tab_ports(g_tabs);
-}
 void install_city_screen() { install(kFunctions); }
 } // namespace pc2::port

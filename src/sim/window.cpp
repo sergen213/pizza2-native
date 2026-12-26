@@ -5,6 +5,7 @@
 #include <string_view>
 
 namespace pc2::sim {
+using namespace windows;
 namespace {
 void add_frames(const Frames& f, WindowToolkit& toolkit) {
     std::string file = f.file;

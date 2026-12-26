@@ -1,4 +1,5 @@
 // The window system's beginning and end, its pictures on the screen, and the messages of the game's window.
+#include "file_access.h"
 #include "installed.h"
 #include "port/screen.h"
 #include "port/start.h"
@@ -83,9 +84,9 @@ TEST_F(ScreenCompare, MenuSystemFromBeginningToEnd) {
     on_guest([] {
         prepare();
         CompareOptions o = statics();
+        ignore_file_access(o);
         o.ignore.emplace_back(guest::to_guest(&menu().cursor_event), 4);        // the native code needs none
         o.ignore.emplace_back(guest::alloc(16), 0x200);                         // the native texts of the message box, which are made after this
-        o.ignore.emplace_back(addr(guest::current()->teb) + 0x34, 4);                 // Windows' last error of the thread: the original asks for an event that exists already
         o.unset.emplace();
         // Deletes the old one first, which has the pages of the main menu open.
         const Comparison again = native->compare([] {
@@ -140,7 +141,7 @@ TEST_F(ScreenCompare, Pictures) {
                 m.draws_all = 1;
                 m.changed.left = 5;
                 Hash h;
-                const auto state = [&] { for (const int32_t v : {m.is_active, m.draws_all, m.windows_changed, m.changed.left, m.event_end}) h.add(uint32_t(v)); if (focus) h.add(picture()); };
+                const auto state = [&] { for (const int32_t v : {m.is_active, m.draws_all, m.windows_changed, m.changed.left, int32_t(m.event_end)}) h.add(uint32_t(v)); if (focus) h.add(picture()); };
                 h.add(thiscall(0x523e20, ref<addr>(kMenu)));
                 thiscall(0x5243c0, ref<addr>(kMenu));
                 state();

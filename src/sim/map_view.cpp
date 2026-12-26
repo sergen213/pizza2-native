@@ -11,10 +11,12 @@
 #include "sim/influence.h"
 #include "sim/lock.h"
 #include "sim/map.h"
+#include "sim/map_ports.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
 #include "sim/sound.h"
 #include "sim/sprite.h"
+#include "sim/sprite_library.h"
 #include "sim/timers.h"
 #include "sim/window_ports.h"
 
@@ -28,6 +30,11 @@ void remove_background(Game& g) {
     if (g.background()) window_ports().remove(g.background().get());
     g.background() = nullptr;
 }
+Point position_of(Person& p) {                              // where he stands
+    if (!p.figure()) return {};
+    const Point at = p.position();
+    return {at.x + kFeet.x, at.y + kFeet.y};
+}
 } // namespace
 
 void add_map_canvas(Game& g, gui::Window& w) {
@@ -37,6 +44,7 @@ void add_map_canvas(Game& g, gui::Window& w) {
     w.put_at(kMapCanvas, 0);
     window_ports().menu().put_to_back(w.number);
     w.set_feels_mouse(kMapCanvas, true);
+    const Locked figures(g.figures_lock());                     // so that nobody draws the map at the same time, as he can in the original
     window_ports().create_map_view(&canvas, g.view_height());
 }
 void set_shown_map(Game& g, Map* map) {
@@ -46,14 +54,14 @@ void set_shown_map(Game& g, Map* map) {
 void set_background(Game& g, const char* file) {
     const Locked figures(g.figures_lock());
     remove_background(g);
-    if (file) g.background() = window_ports().load_picture(file);
+    if (file) g.background() = load_background(file);
     if (gui::Element* const canvas = window_ports().map_window()->find_or_report(kMapCanvas)) canvas->redraw();
 }
 void show_map(Game& g, Map& map, bool is_room) {
     {
         const Locked figures(g.figures_lock());
         remove_background(g);
-        if (!is_room) window_ports().forget_figures();
+        if (!is_room) map_ports().library().drop_frames();  // pictures of people that do not fit any more
         else if (Restaurant& r = *g.shown_restaurant(); r.closed()) set_background(g, r.size() < 2 ? "BAUHINTERGRUND_MITTEL.tga" : "BAUHINTERGRUND_GROSS.tga");
         g.shows_room() = is_room;
         g.shown_map() = &map;
@@ -118,12 +126,14 @@ bool update_light(Game& g, Map& map) {
 // The part that is seen and, for every building that advertises, how far that reaches, in the colour of its company.
 void draw_small_map(Game& g) {
     Map* const map = g.played_city().map().get();
+    const Locked windows(*window_ports().menu().lock);          // the thread that draws the map comes here, too. The original goes without it
     gui::Window* const w = window_ports().menu().find(g.small_map_number());
     if (!w || !map) return;
     gui::Canvas* const canvas = w->canvas(kSmallMap);
     if (!canvas) return;
     City& city = g.played_city();
-    window_ports().draw_small_picture(*canvas, g.small_map_is_plain() ? nullptr : city.small_picture().get());
+    if (Object* const picture = g.small_map_is_plain() ? nullptr : city.small_picture().get()) static_cast<Sprite&>(*picture).draw(*canvas->context, 0, 0);
+    else canvas->context->fill({0, 0, kSmallMapSize, kSmallMapSize}, 0);
     const Rect seen = map->visible_part();
     const int32_t width = seen.right - seen.left, height = seen.bottom - seen.top;
     const double across = double(kSmallMapSize) / width, down = double(kSmallMapSize) / height;
@@ -156,7 +166,7 @@ void count_guests_near(Game& g, Building& place, int32_t distance, int32_t (&cou
     for (int32_t i = 0, n = g.people().count; i < n; ++i) {
         Person& p = *g.person(i);
         if (!p.is_guest() || p.inside() || p.is_dead()) continue;
-        const Point at = window_ports().position_of(p);
+        const Point at = position_of(p);
         const int32_t dx = middle.x - at.x, dy = middle.y - at.y;
         if (dx * dx + dy * dy * 4 < distance * distance * 4) ++counts[int32_t(p.role())];  // the map is seen from the side
     }

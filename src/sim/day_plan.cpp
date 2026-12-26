@@ -1,7 +1,7 @@
 // Where guests spend their day.
 #include <array>
 #include "sim/host.h"
-#include "sim/people_ports.h"
+#include "sim/people_internal.h"
 
 namespace pc2::sim {
 namespace {

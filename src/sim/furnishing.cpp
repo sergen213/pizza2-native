@@ -3,10 +3,10 @@
 #include <cstring>
 #include <vector>
 #include "sim/company.h"
+#include "sim/furniture.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/restaurant_internal.h"
-#include "sim/rival_ports.h"
 #include "sim/rounding.h"
 
 namespace pc2::sim {
@@ -42,7 +42,7 @@ template <class Visit> void for_each_cell(Map& m, Visit visit) {
         visit(row - b.row, column - b.column, c ? c->state.get() : nullptr);
     }
 }
-FurnitureType* furniture_on(CellState* s) { return s && s->object.sprite != kNoSprite ? rival_ports().furniture_of(s->object.sprite) : nullptr; }
+FurnitureType* furniture_on(CellState* s) { return s && s->object.sprite != kNoSprite ? furniture_type_of(s->object.sprite) : nullptr; }
 template <class Visit> void for_neighbours(int32_t row, int32_t column, Visit visit) {
     constexpr int32_t kLast = kRoomCells - 1;
     if (column < kLast) visit(row, column + 1);
@@ -284,7 +284,7 @@ Furnisher::Sprites Furnisher::sprites_of(const Choice& c) const {
 void Furnisher::find_type(int32_t sprite, Found& found) const {
     constexpr int kDirections = 6;
     found.type = -1;
-    FurnitureType* const t = rival_ports().furniture_of(sprite);
+    FurnitureType* const t = furniture_type_of(sprite);
     if (!t) return;
     for (int32_t variant = 0; variant < kVariants && t->tiles(variant)[0] != -1; ++variant) {
         const int16_t* const tiles = t->tiles(variant);
@@ -317,7 +317,7 @@ void Furnisher::add_piece(int32_t sprite, int32_t column, int32_t row, bool esse
         if (t.group() == FurnitureType::Oven) p->grade = look_.oven_grade;
         else p->grade = uint32_t(t.style()) < std::size(kClasses) && t.grade() < kGrades ? kClasses[t.style()][t.grade()] : look_.grade;
         if (t.group() == FurnitureType::Oven || t.group() == FurnitureType::Heater) p->essential = 1;
-        p->price = truncate(rival_ports().furniture_price(t, *game().player(game().company_or_none(restaurant_.company())->player())));
+        p->price = truncate(t.price(game().player(game().company_or_none(restaurant_.company())->player()).get()));
     }
     pieces_->add(p);
 }

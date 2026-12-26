@@ -122,9 +122,9 @@ void request_quick_load() { g_load_request = now_ms(); }
 void install_saves(const Settings& s) {
     win32::set_commit_check(commit_check);
     win32::remove_partial_saves();
-    g_load = hook(0x4a0b80, "load game", load_in_game, 0, 7);
-    g_run_game = hook(0x404af0, "run game", run_game, 0, 7);
+    g_load = hook(0x4a0b80, "load game", load_in_game, 0);
+    g_run_game = hook(0x404af0, "run game", run_game, 0);
     g_autosave = s.autosave_minutes;
-    if (g_autosave > 0) g_read_options = hook(0x406a90, "read options", read_options, 0, 6);
+    if (g_autosave > 0) g_read_options = hook(0x406a90, "read options", read_options, 0);
 }
 } // namespace pc2::game

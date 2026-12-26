@@ -9,30 +9,26 @@
 #include "port/port.h"
 #include "sim/archives.h"
 #include "sim/furniture.h"
+#include "sim/host.h"
 #include "sim/map.h"
-#include "sim/picture.h"
 #include "sim/restaurant.h"
 #include "sim/stream.h"
 
 namespace pc2::port {
 using namespace guest;
 namespace {
-constexpr addr kAnimationLock = 0x5842a0, kFramesLock = 0x584248, kChangedArea = 0x58072c, kSpriteLibrary = 0x57c5cc, kDisplay = 0x57c5c8, kSaveVersion = 0x57c668;
+constexpr addr kAnimationLock = 0x5842a0, kFramesLock = 0x584248, kChangedArea = 0x58072c, kSpriteLibrary = 0x57c5cc, kSaveVersion = 0x57c668;
 constexpr addr kViewSize = 0x571950, kBufferSize = 0x571958, kCellsAround = 0x571960;
 constexpr addr kViewWidth = 0x571958, kViewHeight = 0x57195c, kViewColumns = 0x571960, kViewRows = 0x571964;
-constexpr addr kCityName = 0x57bb44, kInitializeSection = 0x55c174, kDeleteSection = 0x55c1c0; // the last two: slots of the imports
 constexpr addr kMapVtable = 0x55c5d4, kChangedAreaVtable = 0x55c810;
 // Fields of the game
-constexpr addr kCities = 0x04, kPeople = 0x3c, kFurnitureTypes = 0x74, kChosenFurniture = 0x220, kViewLock = 0x240, kMapLock = 0x248, kWindow = 0x264, kPage = 0x2d8, kCity = 0x2f4,
-               kPlaneOrigins = 0x36c, kPaused = 0x1508, kPanel = 0x2da0;
-constexpr int32_t kFurniturePage = 11, kPanelWithBar = 2;
-// Original code
-constexpr addr kNew = 0x54e221, kCompany = 0x488be0, kAdvertising = 0x4e34e0, kStartPlane = 0x4dc760, kCarStartsAgain = 0x4d3680;
-constexpr addr kOpenFile = 0x402290, kReadFile = 0x402750, kCloseFile = 0x402990, kRead = 0x54cbc1, kWrite = 0x54cc2b;
-constexpr addr kRefreshWindow = 0x5301c0, kChairBreaks = 0x480d80, kLoadSprite = 0x53c7f0, kLoadPicture = 0x535fc0;
-constexpr addr kSetViewLimits = 0x4ed0a0, kBakeGround = 0x4f4400;
-constexpr addr kGameDirectory = 0x57c278, kShareMode = 0x55cc38, kOpenStream = 0x54cc99;
-constexpr uint32_t kStreamObject = 0x5c, kInBinary = 0xa1, kSpriteBytes = 0x50, kPictureBytes = 0x11c;
+constexpr addr kPeople = 0x3c, kFurnitureTypes = 0x74, kViewLock = 0x240, kMapLock = 0x248, kPlaneOrigins = 0x36c, kPaused = 0x1508, kPanel = 0x2da0;
+constexpr int32_t kPanelWithBar = 2;
+// Functions of the C++ library
+constexpr addr kNew = 0x54e221, kRead = 0x54cbc1, kWrite = 0x54cc2b, kOpenStream = 0x54cc99;
+constexpr addr kSetViewLimits = 0x4ed0a0;           // the wide screen replaces it, so it is always called by its number
+constexpr addr kGameDirectory = 0x57c278, kShareMode = 0x55cc38;
+constexpr uint32_t kStreamObject = 0x5c, kInBinary = 0xa1;
 
 addr the_game() { return ref<addr>(game::kGame); }
 template <class T> T& self(const Call& c) { return ref<T>(c.r.ecx); }
@@ -99,59 +95,19 @@ sim::List& MapPorts::furniture_types() { return ref<sim::List>(the_game() + kFur
 sim::List& MapPorts::people() { return ref<sim::List>(the_game() + kPeople); }
 
 int32_t* MapPorts::plane_origins() { return ptr<int32_t>(the_game() + kPlaneOrigins); }
-void MapPorts::plane_has_left(int32_t company) {
-    const addr campaign = thiscall(kAdvertising, thiscall(kCompany, the_game(), {uint32_t(company)}));
-    if (!campaign || !ref<int32_t>(campaign + 4)) return;
-    thiscall(kStartPlane, ref<sim::List>(the_game() + kCities).find(ref<int32_t>(the_game() + kCity)), {uint32_t(company)});
-}
-void MapPorts::car_starts_again(uint32_t car) { thiscall(kCarStartsAgain, car); }
 
-void MapPorts::show_condition(sim::Furniture& f) {
-    const addr game = the_game(), window = ref<addr>(game + kWindow);
-    if (ref<addr>(game + kChosenFurniture) == to_guest(&f) && ref<int32_t>(game + kPage) == kFurniturePage && window) thiscall(kRefreshWindow, window, {0xfffe79e5, 35, 0});
-}
-void MapPorts::chair_breaks(sim::Restaurant& r, sim::Furniture& f) { thiscall(kChairBreaks, to_guest(&r), {to_guest(&f)}); }
-
-bool MapPorts::read_file(uint32_t container, const char* name, uint32_t offset, void* to, uint32_t bytes) {
-    const addr file = thiscall(kOpenFile, container, {to_guest(name), 0});
-    if (!file) return false;
-    ref<sim::OpenFile>(file).seek(int32_t(offset), sim::OpenFile::From::Begin);
-    thiscall(kReadFile, container, {to_guest(to), bytes, file});
-    thiscall(kCloseFile, container, {file});
-    return true;
-}
-sim::Sprite* MapPorts::load_sprite(sim::SpriteLibrary& l, const char* name) {
-    const addr file = scratch_ + 4;
-    std::snprintf(ptr<char>(file), kScratchBytes - 4, "%s", name);
-    return ptr<sim::Sprite>(thiscall(kLoadSprite, call(kNew, {kSpriteBytes}), {ref<addr>(kDisplay), l.container(), file, scratch_, 0, 0, 0}));
-}
-sim::Sprite* MapPorts::load_floor(sim::SpriteLibrary& l, const char* name) {
-    sim::Sprite* const floor = load_sprite(l, name);
-    if (!ref<int32_t>(scratch_)) return floor;              // the error
-    if (floor) destroy(*floor);
-    return nullptr;
-}
-sim::Picture* MapPorts::load_city_picture(sim::SpriteLibrary& l) {
-    const addr name = scratch_ + 4;
-    std::snprintf(ptr<char>(name), kScratchBytes - 4, "%s.tga", ptr<char>(kCityName));
-    return ptr<sim::Picture>(thiscall(kLoadPicture, call(kNew, {kPictureBytes}), {name, ref<addr>(kDisplay), l.container(), scratch_, 0}));
-}
 void MapPorts::read_map_file(const char* name, const std::function<void(sim::Reader&)>& use) {
     const addr path = scratch_ + 4;
     std::snprintf(ptr<char>(path), kScratchBytes - 4, "%sIsokarten\\%s", ptr<char>(kGameDirectory), name);
     const addr stream = thiscall(kOpenStream, call(kNew, {kStreamObject}), {path, kInBinary, ref<uint32_t>(kShareMode), 1});
     { GuestReader r(stream); use(r); }
     const addr base = stream + ref<uint32_t>(ref<addr>(stream) + 4); // the class has a virtual base, which holds the destructor
-    thiscall(ref<addr>(ref<addr>(base)), base, {1});
+    sim::host().destroy(ptr(base));
 }
 void MapPorts::unknown_sprite(const char* name) {
     log::warn(log::Cat::App, "a map names an unknown sprite: {}", name);
 }
-void MapPorts::destroy(sim::Object& o) { thiscall(ref<addr>(o.vtable()), to_guest(&o), {1}); }
-void MapPorts::destroy_section(void* section) { call(ref<addr>(kDeleteSection), {to_guest(section)}); }
-void MapPorts::create_section(void* section) { call(ref<addr>(kInitializeSection), {to_guest(section)}); }
 void MapPorts::set_view_limits(sim::Map& m) { thiscall(kSetViewLimits, to_guest(&m)); }
-void MapPorts::bake_ground(sim::Map& m) { thiscall(kBakeGround, to_guest(&m), {ref<addr>(kDisplay), 0}); }
 
 void install_map() {
     sim::set_map_ports(map_ports());
@@ -177,7 +133,7 @@ void install_map() {
     replace(0x4eaaa0, "save sprite names", {0x83, 0xec, 0x34, 0x53, 0x55}, [](Call& c) { const uint32_t* const a = c.args; GuestWriter w(a[0]); self<sim::SpriteLibrary>(c).write_names(w); }, 4);
     replace(0x4eab00, "load sprite names", {0x83, 0xec, 0x64, 0x53, 0x8b}, [](Call& c) { const uint32_t* const a = c.args; GuestReader r(a[0]); self<sim::SpriteLibrary>(c).read_renumbering(r); }, 4);
     replace(0x4ead00, "move all figures", {0xa1, 0x70, 0xc6, 0x57, 0x00}, [](Call& c) { if (!paused()) for (int32_t i = 0; i < maps(c).live; ++i) maps(c).at<sim::Map>(i)->move_figures(); }, 0);
-    replace(0x4ead50, "restart clocks of figures", {0x56, 0x57, 0x8b, 0xf9, 0x33}, [](Call& c) { for (int32_t i = 0; i < maps(c).live; ++i) maps(c).at<sim::Map>(i)->restart_clocks(); }, 0);
+    replace(0x4ead50, "restart clocks of figures", {0x56, 0x57, 0x8b, 0xf9, 0x33}, [](Call& c) { self<sim::SpriteLibrary>(c).restart_clocks(); }, 0);
     replace(0x4eae00, "view margins", {0x83, 0x79, 0x0c, 0x10, 0x75}, [](Call& c) { self<sim::Map>(c).set_view_margins(); }, 0);
     replace(0x4eae60, "drop hidden cells", {0x83, 0xec, 0x24, 0x53, 0x8b}, [](Call& c) { self<sim::Map>(c).drop_hidden_cells({sim::map_ports().view_columns(), sim::map_ports().view_rows()}); }, 0);
     replace(0x4eb0f0, "create map from file", {0x6a, 0xff, 0x68, 0x20, 0x9f}, [](Call& c) { const uint32_t* const a = c.args; sim::Map& m = self<sim::Map>(c); m.vtable() = kMapVtable; m.create(ref<sim::SpriteLibrary>(a[0]), ptr<char>(a[1])); c.r.eax = c.r.ecx; }, 8);

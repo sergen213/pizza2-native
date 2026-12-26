@@ -12,6 +12,7 @@
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <unistd.h>
+#include <utility>
 #include "core/log.h"
 #include "game/save_format.h"
 #include "sim/account.h"
@@ -21,6 +22,7 @@
 #include "sim/map.h"
 #include "sim/recipe.h"
 #include "sim/warehouse.h"
+#include "original.h"
 #include "user.h"
 
 using namespace pc2;
@@ -31,7 +33,7 @@ constexpr int kStepsOfHour = 12, kStepsOfDay = 24 * kStepsOfHour;
 
 struct Options {
     fs::path game_dir, work, load, save_to, out;                // out: the lines, otherwise on the standard output
-    std::string code = "alone";                                 // alone: without fastfood2.exe; native: native code beside it; original
+    std::string code = "alone";                                 // alone: the game as it is; native: native code in the original program; original: only its own code
     std::string city = "ber", user = "both", end = "none";      // user: none, owner, visitor, both. end: none, win, lose, bankrupt, quit
     int mission = -1;                                           // of the campaign; -1: a free game
     int missions = 1;                                           // so many one after the other, with end = win
@@ -736,12 +738,15 @@ int main(int argc, char** argv) {
     if (own_directory) o.work = fs::temp_directory_path() / ("pc2-long-play-" + std::to_string(getpid()));
     fs::create_directories(o.work);
     static Game game;                                           // threads of the game run until the process ends
-    game.native_code = o.code != "original";
-    game.without_program = o.code == "alone";
+    if (o.code != "alone") game.start_game = [native = o.code == "native"](const auto& options, auto& host, auto& e) { return original_program::start_game(options, native, host, e); };
     game.settings.autosave_minutes = o.autosave;
     int result = 1;
     if (!game.start(o.game_dir, o.work)) std::fprintf(stderr, "%s\n", game.error.c_str());
     else {
+        if (o.code == "alone") {                                // where a thread looks again and again whether another one is ready, time cannot jump
+            static guest::addr sleep;
+            sleep = std::exchange(ref<guest::addr>(0x55c08c), guest::stdcall_thunk<+[](uint32_t ms) { guest::call(sleep, {game::time_jumps() ? std::min(ms, 1u) : ms}); }>("Sleep"));
+        }
         static Run run(o, game);
         result = run.go();
     }

@@ -1,13 +1,18 @@
 // The person who leads a company: saved games, and what happens to him every hour.
 #include "sim/player.h"
+#include "sim/settings.h"
+#include <string>
 #include "sim/animation.h"
+#include "sim/city_work_ports.h"
 #include "sim/employee.h"
 #include "sim/game.h"
 #include "sim/goals.h"
 #include "sim/host.h"
+#include "sim/messages.h"
 #include "sim/player_ports.h"
 #include "sim/random.h"
 #include "sim/restaurant.h"
+#include "sim/texts.h"
 
 namespace pc2::sim {
 namespace {
@@ -64,10 +69,10 @@ void Player::save(Writer& out) {
 }
 void* Player::destroy_and_release(int32_t release) {
     vtable() = host().vtable(Class::Player);
-    for (int32_t i = 0, count = medals().count; i < count; ++i) if (Object* const m = medals().at<Object>(i)) g_ports->destroy(m);
-    if (missions()) g_ports->destroy(missions().get());
-    if (tasks()) g_ports->destroy(tasks().get());
-    if (record()) g_ports->destroy(record().get());
+    for (int32_t i = 0, count = medals().count; i < count; ++i) if (Object* const m = medals().at<Object>(i)) host().destroy(m);
+    host().destroy(missions().get());
+    host().destroy(tasks().get());
+    host().destroy(record().get());
     medals().destroy();
     if (release & 1) host().release(this);
     return this;
@@ -102,13 +107,13 @@ void run_missions(Player& p) {
     if (!m.offered()) {
         constexpr int32_t kTutorialIsOver = 9;
         Player::Tasks& t = *p.tasks();
-        if (t.is_won() || !g_ports->has_missions() || (!t.is_over() && t.tutorial_step() <= kTutorialIsOver)) return;
+        if (t.is_won() || city_work_ports().settings().has_missions != 1 || (!t.is_over() && t.tutorial_step() <= kTutorialIsOver)) return;
         if (m.hours_to_offer()) {
             if (--m.hours_to_offer() < 0) m.hours_to_offer() = 0;
             return;
         }
         m.offer(Missions::kChoose, Missions::kChoose, Mission::None, Missions::kChoose, Missions::kChoose, Reward::None, Punishment::None);
-        m.letter() = g_ports->announce_mission();
+        m.letter() = game().messages().tell(33, MessageKind::Mission, -1, -1, nullptr, true, texts()[51], texts()[16]);
         m.offered() = true;
         return;
     }
@@ -118,12 +123,12 @@ void run_missions(Player& p) {
         m.check(Mission::LoseNoGuests);
         return;
     }
-    mission_ports().remove_letter(m.letter());
+    game().messages().remove(m.letter(), true);
     m.offered() = false;
-    mission_ports().close_letter();
+    close_mission_letter();
     if (m.accepted()) {
         m.punish();
-        mission_ports().tell_failure(m.punishment());
+        tell_of_punishment(m.punishment());
     }
     m.forget();
     m.hours_to_offer() = int32_t(random().in_range(19, 29));
@@ -133,13 +138,20 @@ int32_t count_staff(Company& c) {
     for (int32_t i = 0; i < c.restaurants().count; ++i) all += c.restaurants().at<Restaurant>(i)->count_staff(uint32_t(kAll));
     return all;
 }
+void tell_of_talent(Talent t, int32_t level) {
+    using namespace phrases;
+    constexpr struct { PhraseList levels; int32_t talent; } kTexts[] = {{kEmployeesReached, 767}, {kAttacksReached, 768}, {kMedalsReached, 769}, {kRestaurantsReached, 770}, {kSalesReached, 771}, {kDefencesReached, 772}};
+    const auto& [levels, talent] = kTexts[int(t)];
+    const std::string text = std::string(levels[level - 1]) + " \n " + texts()[talent];
+    game().messages().tell(21, MessageKind::General, 1, 2, nullptr, false, texts()[742], text.c_str());
+}
 // A talent grows with every goal of its kind that is reached, four times.
 void learn(Player& p, Company& c, Talent talent, const int32_t (&goals)[Player::kMostLevel], const auto& reached) {
     int32_t& level = p.levels()[int(talent)];
     if (level >= Player::kMostLevel || reached() < goals[level]) return;
     ++p.learned_talents()[int(talent)];
     ++level;
-    if (game().is_own(&c)) g_ports->tell_talent(talent, level);
+    if (game().is_own(&c)) tell_of_talent(talent, level);
 }
 } // namespace
 
@@ -154,7 +166,7 @@ void Player::pass_hour(int32_t hour) {
     learn(*this, c, Talent::Gangster, {10, 50, 100, 150}, [&] { return violence(); });
     learn(*this, c, Talent::Expert, {1, 5, 10, 15}, [&] { return medals().count; });
     learn(*this, c, Talent::Politician, {2, 4, 6, 8}, [&] { return c.restaurants().count; });
-    learn(*this, c, Talent::Salesperson, {100'000, 200'000, 300'000, 400'000}, [&] { return whole(g_ports->turnover(c, game().clock().days)); });
+    learn(*this, c, Talent::Salesperson, {100'000, 200'000, 300'000, 400'000}, [&] { return whole(c.income_with_restaurants(kAll, game().clock().days)); });
     learn(*this, c, Talent::Guard, {1, 10, 50, 100}, [&] { return crimes(); });
 }
 } // namespace pc2::sim

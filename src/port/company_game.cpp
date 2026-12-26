@@ -6,122 +6,39 @@
 #include "port/bind.h"
 #include "port/company.h"
 #include "port/guest_io.h"
-#include "sim/building.h"
-#include "sim/city.h"
-#include "sim/company.h"
 #include "sim/game.h"
 #include "sim/game_ports.h"
 #include "sim/host.h"
-#include "sim/person.h"
-#include "sim/player.h"
+#include "sim/program.h"
 #include "sim/restaurant.h"
-#include "sim/rivals.h"
 
 namespace pc2::port {
 using namespace guest;
 namespace {
-constexpr addr kWindows = 0x57c5e0, kStatusWindow = 0x57c5f4, kSound = 0x57ba0c, kIsoEngine = 0x57c5cc, kProgramWindow = 0x57c5d0;
-constexpr addr kSaveVersion = 0x57c668, kSettings = 0x57bb20, kShownRecipe = 0x57cda0, kSprintf = 0x54dd83;
-constexpr uint32_t kThreadOfWindows = 0x830c;                          // in the windows
-constexpr uint32_t kMainWindow = 0x25c, kInfoWindow = 0x264, kMapWindow = 0x2dac, kNews = 0x304;      // in the game
-// The windows of the start and options menus, whose choices are part of a saved game.
-constexpr addr kSavePage[] = {0x499590, 0x498130, 0x49ad00, 0x49b490, 0x4b3ce0, 0x4aa700, 0x4ac400, 0x4b0d60, 0x4919d0, 0x492250, 0x4900c0, 0x4c0d60};
-constexpr addr kLoadPage[] = {0x499570, 0x498100, 0x49acd0, 0x49b460, 0x4b3ca0, 0x4aa6c0, 0x4ac3c0, 0x4b0d40, 0x4919b0, 0x492230, 0x4900a0, 0x4c0d40};
+constexpr addr kProgramWindow = 0x57c5d0, kSaveVersion = 0x57c668, kStartYear = 0x57dfbc, kShownRecipe = 0x57cda0;
 // Functions of Windows, called through the program's table of imports.
 namespace windows { constexpr addr LoadCursorA = 0x55c278, SetClassLongA = 0x55c254, PostMessageA = 0x55c264, Sleep = 0x55c08c, GetLocalTime = 0x55c05c, GetDateFormatA = 0x55c0ac,
     GetTimeFormatA = 0x55c060, GetFileAttributesA = 0x55c064, SetFileAttributesA = 0x55c058; }
 template <class... A> uint32_t import(addr entry, A... args) { return thiscall(ref<addr>(entry), 0, {uint32_t(args)...}); }
 
 addr at(const void* p) { return to_guest(p); }
+// The original's file streams belong to its C++ library.
 addr stream_of(sim::Reader& r) { return static_cast<FileReader&>(r).stream(); }
 addr stream_of(sim::Writer& w) { return static_cast<FileWriter&>(w).stream(); }
 bool has_failed(addr stream) { return ref<uint8_t>(stream + ref<uint32_t>(ref<addr>(stream) + 4) + 8) & 6; }    // failbit or badbit
-void delete_object(addr o) { thiscall(ref<addr>(ref<addr>(o)), o, {1}); }
-void delete_stream(addr stream) { delete_object(stream + ref<uint32_t>(ref<addr>(stream) + 4)); }
-addr window(addr number) { return thiscall(0x528040, ref<addr>(kWindows), {number, 0}); }
+void delete_stream(addr stream) { sim::host().destroy(ptr(stream + ref<uint32_t>(ref<addr>(stream) + 4))); }
 
 struct Ports final : sim::GamePorts {
-    sim::Game& game() { return sim::game(); }
-    addr game_at() { return at(&game()); }
-
-    void send(uint32_t to, uint32_t message) { if (const addr w = game().field<addr>(to)) thiscall(0x5301c0, w, {message, 0x23, 0}); }
-    void notify(Notice n) override {
-        switch (n) {
-        case Notice::HourPassed:
-            send(kInfoWindow, 0xfffe79c5);
-            send(kMainWindow, 0xfffe79c5);
-            break;
-        case Notice::DayPassed: send(kInfoWindow, 0xfffe79c4); break;
-        case Notice::PersonGone: send(kMainWindow, 0xfffe79dc); break;
-        case Notice::RestaurantGone: send(kMainWindow, 0xfffe7962); break;
-        case Notice::WarehouseGone: send(kMainWindow, 0xfffe79d7); break;
-        }
-    }
-    void destroy(sim::Object* o) override { if (o) delete_object(at(o)); }
-
-    Thread thread() override {
-        const uint32_t me = sim::host().thread_id();
-        return me == game().rivals()->thread() ? Thread::ComputerPlayers : me == ref<uint32_t>(ref<addr>(kWindows) + kThreadOfWindows) ? Thread::Windows : Thread::Figures;
-    }
     void sleep(uint32_t ms) override { import(windows::Sleep, ms); }
-    void show_clock() override { thiscall(0x488a10, game_at(), {0}); }
-    void restart_figures() override { thiscall(0x4ead50, ref<addr>(kIsoEngine)); }
-
-    void play_sounds_of(int32_t hour, int32_t minute) override { thiscall(0x548780, ref<addr>(kSound), {uint32_t(hour), uint32_t(minute)}); }
-    void celebrity_visits_user(sim::Restaurant& r) override {
-        constexpr uint32_t kAny = uint32_t(-1);
-        const StackMemory text(256);
-        call(kSprintf, {text.at(), phrase(59), at(r.name())});
-        call(0x54a980, {game_at() + kNews, kAny, 0, 4, 1, at(r.building().get()), phrase(60), text.at()});
-    }
-
-    void choose_music() override { thiscall(0x547e70, ref<addr>(kSound)); }
-    void show_restaurant(sim::Restaurant& r) override { thiscall(0x488de0, game_at(), {at(&r)}); }
-    void show_city() override { thiscall(0x4850a0, game_at(), {sim::Game::CityView, 0}); }
-    void close_info_window() override { thiscall(0x482880, game_at()); }
-    void open_page() override { thiscall(0x523d60, ref<addr>(kWindows), {thiscall(0x484650, game_at(), {1})}); }
-    void redraw_small_map() override { thiscall(0x48b600, game_at()); }
-
     int32_t& save_version() override { return ref<int32_t>(kSaveVersion); }
-    void* settings() override { return ptr(kSettings); }
+    uint32_t& start_year() override { return ref<uint32_t>(kStartYear); }
     int32_t position(sim::Reader& r) override { return int32_t(thiscall(0x54d2dc, stream_of(r))); }
     int32_t position(sim::Writer& w) override { return int32_t(thiscall(0x54d272, stream_of(w))); }
     void go_to(sim::Writer& w, int32_t position) override { thiscall(0x54d20a, stream_of(w), {uint32_t(position)}); }
     bool has_failed(sim::Reader& r) override { return port::has_failed(stream_of(r)); }
-    void show_progress(int32_t percent) override {
-        thiscall(0x52fd70, ref<addr>(kStatusWindow), {0x3f7, uint32_t(percent), 0});
-        thiscall(0x525a10, ref<addr>(kWindows), {0});                           // messages and drawing
-    }
-    void save_pages(sim::Writer& w) override { for (const addr f : kSavePage) call(f, {stream_of(w)}); }
-    void load_pages(sim::Reader& r) override { for (const addr f : kLoadPage) call(f, {stream_of(r)}); }
-    void save_clock(sim::Writer& w) override { thiscall(0x4dd4f0, at(game().clock_object().get()), {stream_of(w)}); }
-    void load_clock(sim::Reader& r) override { thiscall(0x4dd590, at(game().clock_object().get()), {stream_of(r)}); }
-    void save_news(sim::Writer& w) override { thiscall(0x54b1b0, game_at() + kNews, {stream_of(w)}); }
-    void load_news(sim::Reader& r) override { thiscall(0x54b230, game_at() + kNews, {stream_of(r)}); }
-    void clear_news() override { thiscall(0x54ad80, game_at() + kNews); }
-    template <class T> T* construct(addr constructor, uint32_t bytes, sim::Reader& r) { return ptr<T>(thiscall(constructor, at(sim::host().allocate(bytes)), {stream_of(r)})); }
-    sim::City* load_city(sim::Reader& r) override { return construct<sim::City>(0x4d4800, 0x1158, r); }
-    void show_labels() override { thiscall(0x48cb30, game_at()); }
-    bool clear_labels() override {
-        constexpr uint32_t kMap = 99'999;                                       // number of the element that shows the map; all others are labels
-        const addr w = window(game().field<uint32_t>(kMapWindow));
-        if (!w) return true;
-        const StackMemory number(4);
-        for (int32_t i = int32_t(thiscall(0x5312e0, w)) - 1; i >= 0; --i) {
-            thiscall(0x5312f0, w, {uint32_t(i), number.at()});
-            if (const uint32_t n = ref<uint32_t>(number.at()); n != kMap) thiscall(0x5311a0, w, {n});
-        }
-        const addr map = thiscall(0x531cf0, w, {kMap});
-        if (!map) return false;
-        thiscall(0x521380, map);
-        ref<int32_t>(w + 0xe0) = 1;
-        return true;
-    }
-    void show_tasks() override { thiscall(0x482f40, game_at(), {1}); }
-    void close_tasks() override { thiscall(0x4830e0, game_at()); }
-    void load_sounds() override { thiscall(0x5476f0, ref<addr>(kSound)); }
     sim::Ptr<sim::Recipe>& shown_recipe() override { return ref<sim::Ptr<sim::Recipe>>(kShownRecipe); }
 
+    void show_progress(int32_t percent) override { sim::show_loading_progress(percent); }
     void show_waiting(bool on) override {
         constexpr uint32_t kArrow = 0x7f00, kHourglass = 0x7f02, kCursorOfClass = uint32_t(-12), kCursorChanged = 0x400;
         const uint32_t cursor = import(windows::LoadCursorA, 0, on ? kHourglass : kArrow);
@@ -173,12 +90,7 @@ std::array<addr, std::size(kStages)> g_stages;
 sim::Game& game(const Call& c) { return ref<sim::Game>(c.r.ecx); }
 void step(Call& c) { game(c).step(ref<int32_t>(0x57c68c)); }
 void save(Call& c) { FileWriter out(c.args[0]); game(c).save(out); }
-void load(Call& c) {
-    FileReader in(c.args[0]);
-    sim::Game::LoadStage reached{};
-    c.r.eax = game(c).load(in, reached);
-    ref<addr>(c.args[1]) = g_stages[size_t(reached)];
-}
+void load(Call& c) { c.r.eax = load_game(game(c), c.args[0], ref<sim::Ptr<const char>>(c.args[1])); }
 void save_planes(Call& c) { FileWriter out(c.args[0]); game(c).save_planes(out); }
 void load_planes(Call& c) { FileReader in(c.args[0]); game(c).load_planes(in); }
 void ask_to_wait(Call& c) { ref<sim::Restaurant>(c.args[0]).request_change(sim::Restaurant::Hold); }
@@ -216,6 +128,13 @@ constexpr Replacement kFunctions[] = {
 };
 } // namespace
 
+bool load_game(sim::Game& g, addr stream, sim::Ptr<const char>& reached) {
+    FileReader in(stream);
+    sim::Game::LoadStage stage{};
+    const bool loaded = g.load(in, stage);
+    reached = ptr<char>(g_stages[size_t(stage)]);
+    return loaded;
+}
 std::span<const Replacement> game_functions() { return kFunctions; }
 void install_game_ports() {
     std::ranges::transform(kStages, g_stages.begin(), [](const char* s) { return guest::strdup(s); });

@@ -3,6 +3,8 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
+#include "sim/archives.h"
+#include "sim/drawing_ports.h"
 #include "sim/host.h"
 #include "sim/map.h"
 #include "sim/map_ports.h"
@@ -41,6 +43,22 @@ void save_node(Writer& w, const Node& n) {
     w.put(n.y);
     w.put(n.links);
     w.put(n.unknown_24);
+}
+Archives& archives_of(SpriteLibrary& l) { return *from_address<Archives>(l.container()); }
+// The object is there even when the file is missing.
+Sprite* load_ground(SpriteLibrary& l, const char* file) {
+    auto* const s = static_cast<Sprite*>(host().allocate(Sprite::kBytes));
+    s->vtable() = host().vtable(Class::Sprite);
+    s->create(drawing_ports().display_surface(), archives_of(l), file, false, false);
+    return s;
+}
+Picture* load_city_picture(SpriteLibrary& l) {
+    char file[256];
+    drawing_ports().city_picture_name(file);
+    auto* const p = static_cast<Picture*>(host().allocate(Picture::kBytes));
+    p->vtable() = host().vtable(Class::Picture);
+    p->create(drawing_ports().display_surface(), archives_of(l), file);
+    return p;
 }
 // Files of Isokarten name their sprites. The name counts when it is not the one of the index.
 int32_t load_sprite_index(Reader& r, SpriteLibrary& library, bool names) {
@@ -108,7 +126,7 @@ void Map::show_after_loading() {
     view_x() = wanted_view_x();
     view_y() = wanted_view_y();
     drop_hidden_cells({map_ports().view_columns(), map_ports().view_rows()});
-    if (!is_room()) map_ports().bake_ground(*this);
+    if (!is_room()) drawing_ports().bake_ground(*this, nullptr);
 }
 // A style lists cells and the sprites for their object layer, and names the ground.
 void Map::apply_style(RoomSize size, Style style) {
@@ -136,8 +154,8 @@ void Map::apply_style(RoomSize size, Style style) {
     std::strcpy(sprite, picture_name());
     if (char* const dot = std::strrchr(sprite, '.')) *dot = 0;
     std::strcat(sprite, ".spr");
-    if (ground()) map_ports().destroy(*ground());
-    ground() = map_ports().load_sprite(*library(), sprite);
+    host().destroy(ground().get());
+    ground() = load_ground(*library(), sprite);
     changed() = 1;
 }
 void Map::destroy() {
@@ -153,13 +171,13 @@ void Map::destroy() {
     host().release(field_54().get());
     host().release(ghost().get());                          // its state stays behind
     host().release(pointed_at().get());
-    const auto destroy = [](Object* o) { if (o) map_ports().destroy(*o); };
+    const auto destroy = [](Object* o) { host().destroy(o); };
     destroy(picture().get());
     destroy(ground().get());
     destroy(floor().get());
     for (const Graph g : {Graph::Footpaths, Graph::Roads}) if (nodes(g)) host().release(nodes(g).get());
     library()->maps().remove_item(address_of(this));
-    map_ports().destroy_section(path_section());
+    host().destroy_section(path_section());
     destroy(canvas().get());
     for (NumberList* const l : {entrances().get(), exits().get(), kitchen().get()}) if (l) host().release(l);
     changed_parts().destroy();
@@ -197,7 +215,7 @@ void Map::load(Reader& r) {
     changed() = 1;
     feet_x() = kWheelsX;
     feet_y() = kWheelsY;
-    map_ports().create_section(path_section());
+    host().create_section(path_section());
     set_cell_sizes();
     choose_empty_sprites();
     load_nodes(r);
@@ -217,9 +235,9 @@ void Map::load(Reader& r) {
     else if (is_room()) {                                   // the name is that of a picture; there is a sprite beside it
         if (char* const dot = std::strrchr(picture_name(), '.')) *dot = 0;
         std::strcat(picture_name(), ".spr");
-        ground() = map_ports().load_sprite(*library(), picture_name());
+        ground() = load_ground(*library(), picture_name());
         floor() = nullptr;
-    } else picture() = map_ports().load_city_picture(*library());
+    } else picture() = load_city_picture(*library());
     if (is_room()) find_room_corners();
     else stock_column() = stock_row() = guests_end_column() = kitchen_end_row() = 0;
     entrances() = nullptr;

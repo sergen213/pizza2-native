@@ -165,9 +165,10 @@ uint32_t run_over(uint32_t pattern, const std::function<uint32_t()>& original, c
 // different ways, and the 32-bit program can do nothing with it.
 bool is_host_pointer(const uint8_t* page, uint32_t at) {
     uint64_t v;
-    if (at % 8 || at + 8 > kPage) return false;
     std::memcpy(&v, page + at, 8);
-    return v >> 40 == 0x7f || v >> 40 == 0x7e;              // the kernel places memory anywhere in the last TiB below the stack: now and then it begins with 0x7e
+    // The kernel places memory anywhere in the last TiB below the stack: now and then it begins with 0x7e. The first heap lies behind this program.
+    const uint64_t begin = v >> 40;
+    return begin == 0x7f || begin == 0x7e || begin == 0x56 || begin == 0x55;
 }
 
 // The heap of the original's C library. A page of it has a mark near both ends, and blocks without a gap between the marks. Every block has its
@@ -217,7 +218,7 @@ void run_both(Shared& s, const std::function<uint32_t()>& first, const std::func
                 uint32_t x, y;
                 std::memcpy(&x, pa + i, 4); std::memcpy(&y, pb + i, 4);
                 if (x == y || std::ranges::any_of(ignore, [&](auto r) { return page + i + 3 >= r.first && page + i < r.first + r.second; })) continue;
-                if (is_host_pointer(pa, i) && is_host_pointer(pb, i)) continue;
+                if (is_host_pointer(pa, i & ~7u) && is_host_pointer(pb, i & ~7u)) continue;
                 if (free_in_a.contains(i) && free_in_b.contains(i)) continue;
                 for (int k = 0; k < 4; ++k) s.different_bytes += pa[i + uint32_t(k)] != pb[i + uint32_t(k)];
                 if (s.shown == kKept) continue;
@@ -301,7 +302,7 @@ void Compare::SetUp() {
     dir = fs::temp_directory_path() / ("pc2-port-" + std::to_string(getpid()));
     fs::create_directories(dir);
     game = new Game;
-    game->native_code = false;
+    game->start_game = [](const auto& o, auto& host, auto& e) { return original_program::start_game(o, false, host, e); };
     ASSERT_TRUE(game->start(std::getenv("PC2_GAME_DIR"), dir)) << game->error;
     ASSERT_TRUE(game->to_menu());
 }

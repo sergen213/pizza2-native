@@ -12,45 +12,21 @@
 #include "sim/menu_windows.h"
 #include "sim/names.h"
 #include "sim/player.h"
+#include "win32/internal.h"
 
 namespace pc2::port {
 using namespace guest;
 namespace {
 using namespace sim;
-constexpr addr kArchives = 0x57c5d8, kNames = 0x57ba10, kPortraits = 0x57c5ec, kLibrary = 0x57c5cc;
+constexpr addr kArchives = 0x57c5d8, kNames = 0x57ba10, kLibrary = 0x57c5cc;
 constexpr addr kEndOfStartList = 0x4cde30, kEndOfViewList = 0x4ce3b0, kMenuQuestion = 0x4ce2b0;
 addr at(const void* p) { return to_guest(p); }
 addr readable(const char* text) { return reinterpret_cast<uintptr_t>(text) < kArenaEnd ? at(text) : at(std::strcpy(&scratch<char>(), text)); }
 
-// A key of the registry, with the original's class for it.
-class RegistryKey {
-public:
-    RegistryKey() {
-        constexpr uint32_t kLocalMachine = 0x80000002;
-        ref<uint32_t>(key_.at()) = 0;
-        is_open_ = thiscall(0x4031b0, key_.at(), {kLocalMachine, readable("SOFTWARE\\Software2000\\Pizza Connection 2")}) != 0;
-    }
-    ~RegistryKey() { thiscall(0x4032e0, key_.at()); }
-    bool read(const char* name, void* to, uint32_t bytes) {
-        if (!is_open_) return false;
-        const addr value = thiscall(0x403200, key_.at(), {readable(name), key_.at(4)});
-        if (!value) return false;
-        std::memcpy(to, ptr(value), std::min(ref<uint32_t>(key_.at(4)), bytes));
-        sim::host().release(ptr(value));
-        return true;
-    }
-    void write(const char* name, const void* from, uint32_t bytes) {
-        constexpr uint32_t kText = 0x200;                   // place in the scratch memory, behind the name
-        if (is_open_) thiscall(0x4032a0, key_.at(), {readable(name), at(std::memcpy(&scratch<uint8_t>(kText), from, bytes)), bytes});
-    }
-private:
-    StackMemory key_{8};
-    bool is_open_;
-};
+bool read_record(const char* name, void* to) { return win32::read_setting(name, to, sizeof(Records)) != 0; }
+void write_record(const char* name, const void* from) { win32::write_setting(name, from, sizeof(Records)); }
 
 struct Ports final : MenuPorts {
-    static uint32_t on(Game& g, addr method, std::initializer_list<uint32_t> arguments = {}) { return thiscall(method, at(&g), arguments); }
-
     MenuState& state() override { return ref<MenuState>(0x57dd00); }
     GameSettings& settings() override { return ref<GameSettings>(0x57bb20); }
     UserOptions& options() override { return ref<UserOptions>(0x57b8a8); }
@@ -64,18 +40,10 @@ struct Ports final : MenuPorts {
     // The logos and colours of a new game are mixed; the companies have the first ones.
     int32_t spare_logo() override { return ref<int32_t>(0x57b768 + kCompanies * 4); }
     int32_t spare_colour() override { return ref<int32_t>(0x57c258 + kCompanies * 4); }
-    void write_options() override { call(0x406cd0); }
-    void end_program() override {
-        constexpr addr kSetEvent = 0x55c094, kEnd = 0x57c0d8;
-        call(ref<addr>(kSetEvent), {ref<uint32_t>(kEnd)});
-    }
-    void close_upper_page() override { call(0x4052a0); }
-    void show_notice(const char* button, const char* text) override { call(0x406d70, {at(button), at(text)}); }
-    void play_film(gui::Window* behind, const char* file) override { call(0x4ce9d0, {at(behind), readable(file)}); }
     void set_map_detail(int32_t v) override { ref<uint8_t>(ref<addr>(kLibrary) + 0x2bf48) = uint8_t(v); }
 
-    bool read_record(const char* name, Records& r) override { return RegistryKey().read(name, &r, sizeof r); }
-    void write_record(const char* name, const Records& r) override { RegistryKey().write(name, &r, sizeof r); }
+    bool read_record(const char* name, Records& r) override { return port::read_record(name, &r); }
+    void write_record(const char* name, const Records& r) override { port::write_record(name, &r); }
     void each_loose_city(const std::function<void(const char*)>& f) override {
         constexpr addr kFindFirst = 0x55c070, kFindNext = 0x55c06c, kClose = 0x55c0b0;
         constexpr uint32_t kNone = uint32_t(-1), kBytes = 0x140, kName = 0x2c;
@@ -85,32 +53,19 @@ struct Ports final : MenuPorts {
         do f(ptr<char>(found.at(kName))); while (call(ref<addr>(kFindNext), {search, found.at()}));
         call(ref<addr>(kClose), {search});
     }
-    void list_saved_games(List& to) override { call(0x4a1940, {at(&to), 0}); }
     bool delete_file(const char* name) override { return call(0x54f613, {at(name)}) == 0; }
     uint32_t end_of_saved_games(bool in_view) override { return in_view ? kEndOfViewList : kEndOfStartList; }
     uint32_t question_handler() override { return kMenuQuestion; }
 
-    void show_portrait(gui::Window& w, int32_t id, int32_t look, const int32_t (&p)[4]) override {
-        const auto& [hair, eyes, mouth, head] = p;
-        thiscall(0x54b970, ref<addr>(kPortraits), {at(&w), uint32_t(id), uint32_t(look), uint32_t(head), uint32_t(eyes), uint32_t(hair), uint32_t(mouth)});
-    }
     int32_t portrait_count(int32_t part) override { return ref<int32_t>(0x58557c + uint32_t(part) * 4); }
     NameTable& names() override { return ref<NameTable>(ref<addr>(kNames)); }
     NameTable* load_names(const char* file) override {
-        const addr memory = at(sim::host().allocate(sizeof(NameTable)));
-        const StackMemory error(4);
-        thiscall(0x402cf0, memory, {ref<addr>(kArchives), readable(file), error.at()});
-        return ref<uint32_t>(error.at()) ? nullptr : ptr<NameTable>(memory);        // the original forgets the memory then
+        auto* const names = static_cast<NameTable*>(sim::host().allocate(sizeof(NameTable)));
+        return names->create(ref<sim::Archives>(ref<addr>(kArchives)), file) == NameTable::Error::None ? names : nullptr;    // the original forgets the memory then
     }
 
     int32_t& marked_line() override { return ref<int32_t>(0x56b154); }
-    void keep_chosen_line(Game& g) override { on(g, 0x483120); }
-    uint32_t open_headquarters_page(Game& g) override { return on(g, 0x4848b0); }
-    uint32_t open_administration_page(Game& g) override { return on(g, 0x484a90); }
-    uint32_t open_rival_page(Game& g) override { return on(g, 0x4844c0); }
-    void play_company(Game& g, int32_t player) override { on(g, 0x48c160, {uint32_t(player)}); }
     KeptPlayer& kept_player() override { return ref<KeptPlayer>(0x57c1f8); }
-    void forget_mission(Game& g) override { thiscall(0x503280, at(g.player(0)->missions().get())); }
     uint8_t& holds_ingredient() override { return ref<uint8_t>(0x57ca2c); }
 } g_ports;
 
@@ -141,8 +96,8 @@ const std::vector<Replacement>& functions() {
         plain<fill_free_game>(0x4cbcd0, "fill free game", {0x83, 0xec, 0x24, 0x53, 0x55}),
         events<on_free_game_event>(Window::FreeGame, "events of a free game", {0x64, 0xa1, 0x00, 0x00, 0x00}),
         events<on_free_game_list_event>(Window::MissionGoals, "events of the list of a free game", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        {0x4cb950, "read record", {0x6a, 0xff, 0x68, 0xb8, 0x8b}, [](Call& c) { c.r.eax = RegistryKey().read(ptr<char>(c.args[0]), ptr(c.args[1]), sizeof(Records)); }, 0, true},
-        {0x4cba60, "write record", {0x6a, 0xff, 0x68, 0xd8, 0x8b}, [](Call& c) { RegistryKey().write(ptr<char>(c.args[0]), ptr(c.args[1]), sizeof(Records)); c.r.eax = 1; }, 0, true},
+        {0x4cb950, "read record", {0x6a, 0xff, 0x68, 0xb8, 0x8b}, [](Call& c) { c.r.eax = read_record(ptr<char>(c.args[0]), ptr(c.args[1])); }, 0, true},
+        {0x4cba60, "write record", {0x6a, 0xff, 0x68, 0xd8, 0x8b}, [](Call& c) { write_record(ptr<char>(c.args[0]), ptr(c.args[1])); c.r.eax = 1; }, 0, true},
         method<keep_player>(0x48e0b0, "keep player", {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
         method<enter_record>(0x48e270, "enter record", {0x64, 0xa1, 0x00, 0x00, 0x00}),
         // Saved games

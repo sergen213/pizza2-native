@@ -12,7 +12,7 @@ struct Restaurant;
 struct PlaceToStand { int32_t x, y; bool is_cell; int32_t mouse_x = -1, mouse_y = -1; };
 bool can_stand(Game&, PlaceToStand, bool checks_people);
 bool is_in_the_way(Game&, const List& cells);           // of somebody who stands or goes there now
-bool blocks_people(Game&, const List& cells);           // somebody could not reach a place any more
+bool blocks_people(Game&, List& cells);                 // somebody could not reach a place any more
 void turn_placed(Game&);                                // to the next side
 bool press_while_furnishing(Game&, int32_t note);       // the right button; false: not on the page for it
 bool take_away(Game&, Restaurant&, Furniture&);

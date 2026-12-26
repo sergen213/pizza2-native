@@ -36,7 +36,7 @@ struct Window {
     Ptr<Sprite> composed;                                   // background with border, made at the beginning
     PictureRef background;                                  // without a name: the sprite belongs to the window
     PictureRef reserved_98;
-    Ptr<Context> context;                                   // draws on composed
+    Ptr<Surface> context;                                   // draws on composed
     int32_t changed_all;
     int32_t is_filled;
     Ptr<Entry> by_id;                                       // sorted
@@ -48,7 +48,7 @@ struct Window {
     int32_t reserved_110;
     Ptr<Sprite> border[BorderParts];                        // belong to the menu system
     Ptr<MenuSystem> menu;
-    Ptr<Image> image;                                       // background that fills the screen, or a copy of what lies behind the window
+    Ptr<Picture> image;                                       // background that fills the screen, or a copy of what lies behind the window
     int32_t reserved_13c[3];
     NumberList groups;                                      // of Group*
     uint32_t reserved_15c[7];                               // a background of tiles that the game does not use
@@ -63,10 +63,10 @@ struct Window {
     int32_t reserved_2c4;
 
     // Creation
-    void create_plain(MenuSystem&, Context&, const Rect& place, uint32_t handler);  // right and bottom of place: the size
-    void create_box(MenuSystem&, Context&, const Rect& place, uint32_t handler, std::span<const Ptr<Sprite>, BorderParts>, std::span<const Colour, 4>); // place without the border
-    void create_with_sprite(MenuSystem&, Context&, const char* file, int32_t x, int32_t y, uint32_t handler);
-    void create_with_image(MenuSystem&, Context&, const char* file, uint32_t handler);
+    void create_plain(MenuSystem&, Surface&, const Rect& place, uint32_t handler);  // right and bottom of place: the size
+    void create_box(MenuSystem&, Surface&, const Rect& place, uint32_t handler, std::span<const Ptr<Sprite>, BorderParts>, std::span<const Colour, 4>); // place without the border
+    void create_with_sprite(MenuSystem&, Surface&, const char* file, int32_t x, int32_t y, uint32_t handler);
+    void create_with_image(MenuSystem&, Surface&, const char* file, uint32_t handler);
     void destroy();
 
     // Elements. An id that exists already is not checked.
@@ -81,7 +81,8 @@ struct Window {
     bool add_animation(int32_t id, int32_t x, int32_t y, const char* file);
     bool add_film(int32_t id, int32_t x, int32_t y, const char* file, bool doubled);
     Canvas* add_canvas(int32_t id, int32_t x, int32_t y, int32_t width, int32_t height);
-    void add(Element*, int32_t id);
+    void add(Element*, int32_t id);                         // watched, see Ports: the wide screen moves elements. insert() is what it does
+    void insert(Element*, int32_t id);
     int32_t remove(int32_t id);                             // returns the position in the order of drawing; -1: no such element
 
     int32_t position_of(int32_t id) const;                  // in by_id; -1: none
@@ -112,10 +113,14 @@ struct Window {
     int32_t value_of(int32_t id) { return int32_t(tell(id, Kind::Slider, Message::GetValue)); }
     void follow_slider(int32_t id, bool every_step) { tell(id, Kind::Slider, Message::SetFollowing, every_step); }
 
+    // The first three are watched, too. The second name is what they do.
     bool move(int32_t id, int32_t x, int32_t y);
+    bool put(int32_t id, int32_t x, int32_t y);
+    bool position(int32_t id, int32_t& x, int32_t& y);      // where move() and add_...() would put it
+    bool true_position(int32_t id, int32_t& x, int32_t& y) const;
+    bool area_of(int32_t id, Rect&);
+    bool true_area(int32_t id, Rect&) const;
     bool centre(int32_t id, int32_t y);
-    bool position(int32_t id, int32_t& x, int32_t& y) const;
-    bool area_of(int32_t id, Rect&) const;
     bool size_of(int32_t id, int32_t& width, int32_t& height) const;
     bool lock(int32_t id, bool);
     bool show(int32_t id, bool);
@@ -143,7 +148,7 @@ struct Window {
     void to_outside(Point& p) const { p.x += inside.left; p.y += inside.top; }
     void to_inside(Point& p) const { p.x -= inside.left; p.y -= inside.top; }
 
-    void draw(Context&);
+    void draw(Surface&);
     void redraw(const Rect&, bool from_inside);             // this part, later
     Rect changed_area() const;
     void forget_copy();                                     // of what lies behind the window
@@ -151,11 +156,11 @@ struct Window {
     void tick(uint32_t ms);
     void notify(int32_t id, Note, uint32_t value = 0);
 private:
-    void begin(MenuSystem&, Context&, uint32_t handler);
+    void begin(MenuSystem&, Surface&, uint32_t handler);
     void finish(int32_t x, int32_t y, int32_t width, int32_t height);
     void compose();
     void fill_with_colours();
-    void draw_background(Context&, const Rect&);
+    void draw_background(Surface&, const Rect&);
     void set_up_group(Group&);
     void set_in_group(Group&, int32_t id);
     template <class E, class... A> E* make(int32_t id, A&&...);

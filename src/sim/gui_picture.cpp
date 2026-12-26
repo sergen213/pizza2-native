@@ -5,6 +5,7 @@
 #include "sim/gui_window.h"
 #include "sim/host.h"
 #include "sim/map_ports.h"
+#include "sim/picture.h"
 
 namespace pc2::sim {
 namespace { Films* g_films; }
@@ -53,7 +54,6 @@ void PictureElement::create_film(int32_t new_id, int32_t new_x, int32_t new_y, c
     begin(new_id, new_x, new_y, Shows::Film, true, w);
     film = static_cast<Film*>(host().allocate(sizeof(Film)));
     *film = {};
-    film->sound = films().prepare_sound();
     film->doubled = doubled;
     film->stopped = 1;
     film->film = films().open(*menu().archives, name);
@@ -64,7 +64,7 @@ void PictureElement::create_film(int32_t new_id, int32_t new_x, int32_t new_y, c
     }
     Size s = films().size(film->film);
     if (doubled) s = {s.width * 2, s.height * 2};
-    reinterpret_cast<Ptr<Image>&>(picture) = drawing().new_image(s.width, s.height);
+    reinterpret_cast<Ptr<Picture>&>(picture) = new_picture(s.width, s.height, 16);
     ports().show_frame(*this);
     set_size(s.width, s.height);
     menu().ticking.add(this);
@@ -74,34 +74,31 @@ void PictureElement::destroy() {
     if (owns) switch (shows) {
         case Shows::Sprite:
             if (picture.name[0]) menu().release_picture(picture.name);
-            else drawing().destroy(picture.sprite.get());
+            else delete_sprite(picture.sprite.get());
             break;
         case Shows::Animation:
             animations()->remove(animation);
-            drawing().destroy(animations());
+            delete_animations(animations());
             break;
-        case Shows::Image: drawing().destroy(image()); break;
+        case Shows::Image: delete_picture(image()); break;
         case Shows::Film:                                   // the original forgets the image
             if (film->film) films().close(film->film);
             film->film = 0;
             break;
     }
     if (file) host().release(file.get());
-    if (film) {
-        if (film->sound) films().release_sound(film->sound);
-        host().release(film.get());
-    }
+    if (film) host().release(film.get());
     destroy_base();
 }
-void PictureElement::draw(Context& to, int32_t dx, int32_t dy) {
+void PictureElement::draw(Surface& to, int32_t dx, int32_t dy) {
     switch (shows) {
     case Shows::Sprite:
         if (!picture.sprite) break;
-        if (turn != kNotTurned) drawing().turn(*picture.sprite, uint32_t(turn));
-        drawing().draw_element(*picture.sprite, to, x + dx, y + dy);
+        if (turn != kNotTurned) picture.sprite->turn_to(turn);
+        ports().draw_element(*picture.sprite, to, x + dx, y + dy);
         break;
-    case Shows::Animation: if (animations()) drawing().draw(*animations(), to, animation, x + dx, y + dy); break;
-    case Shows::Image: case Shows::Film: if (image()) drawing().draw(*image(), to, x + dx, y + dy); break;
+    case Shows::Animation: if (animations()) animations()->draw(to, animation, x + dx, y + dy); break;
+    case Shows::Image: case Shows::Film: if (image()) image()->draw(to, x + dx, y + dy); break;
     }
 }
 void PictureElement::set_picture(const PictureRef& new_picture, bool owned) {
@@ -155,7 +152,7 @@ uint32_t PictureElement::message(Message m, int32_t value, uint32_t data) {
     default: return 0;
     }
 }
-bool PictureElement::hit(int32_t dx, int32_t dy) { return shows != Shows::Sprite || drawing().hit(*picture.sprite, dx, dy); }
+bool PictureElement::hit(int32_t dx, int32_t dy) { return shows != Shows::Sprite || picture.sprite->is_visible_at(dx, dy); }
 void PictureElement::tick(uint32_t ms) {
     if (shows == Shows::Film) {
         if (film->stopped || !films().frame_is_due(film->film)) return;

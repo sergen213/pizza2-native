@@ -4,6 +4,7 @@
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/host.h"
+#include "sim/map_view.h"
 #include "sim/new_list.h"
 #include "sim/original_sort.h"
 #include "sim/restaurant.h"
@@ -30,8 +31,8 @@ void show_neighbours(gui::Window& w, int32_t id) {
     Game& g = game();
     if (!g.shown_building()) return;
     int32_t counts[kGuestGroups];
-    town_view_ports().count_neighbours(g, *g.shown_building(), kRadius, counts);
-    town_view_ports().show_neighbours(w, id, counts);
+    count_guests_near(g, *g.shown_building(), kRadius, counts);
+    show_guests_near(w, id, counts);
 }
 
 // ---- building ------------------------------------------------------------------------------------------------------------------------
@@ -195,7 +196,7 @@ static void show_house(Game& g, gui::Window& w) {
     show_price(w, kPrice, state.city->quote(b, state.warehouses ? Work::Warehouse : Work::Restaurant, g.own_player_company()).rent);
     g.shown_building() = &b;
     b.show();
-    town_view_ports().show_building(w, kPicture, b);
+    show_building_picture(w, b.sprite(), BuildingPicture::Large, kPicture, -1, b);
 }
 static void show_cheapest(Game& g, gui::Window& w, bool warehouses) {
     auto& state = town_view_state().rent;

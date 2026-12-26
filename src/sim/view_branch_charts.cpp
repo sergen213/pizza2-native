@@ -22,10 +22,9 @@ void draw_capacity(gui::Window& w, int32_t id, gui::Font& font, Restaurant* r, c
     canvas.clear();
     if (!g.clock().days) {
         const auto size = canvas.size();
-        auto& f = reinterpret_cast<Font&>(font);
-        f.set_place_on_baseline(size.width / 2, size.height / 2, Font::Align::Middle);
-        f.colour() = kBlack;
-        gui::drawing().draw(font, *canvas.context, texts()[296]);
+        font.set_place_on_baseline(size.width / 2, size.height / 2, Font::Align::Middle);
+        font.colour() = kBlack;
+        font.draw(*canvas.context, texts()[296]);
         canvas.redraw();
         return;
     }

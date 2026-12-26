@@ -1,6 +1,6 @@
 // DirectSound 1 with software 3D buffers, on top of the SDL3 mixer.
 #include "audio/mixer.h"
-#include "win32/internal.h"
+#include "system.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -9,12 +9,10 @@
 
 namespace pc2::win32 {
 namespace {
-using audio::Mixer;
 using audio::Voice;
 constexpr uint32_t DS_OK = 0, DSERR_INVALIDPARAM = 0x80070057, DSERR_NOINTERFACE = 0x80004002, DSERR_CONTROLUNAVAIL = 0x8878001e;
 enum : uint32_t { CTRL3D = 0x10, CTRLFREQUENCY = 0x20, CTRLPAN = 0x40, CTRLVOLUME = 0x80, PRIMARY = 1, STATIC_ = 2 };
 
-Mixer g_mixer;
 std::once_flag g_open_once;
 
 struct WaveFormat { uint16_t tag, channels; uint32_t rate, bytes_per_second; uint16_t align, bits; };
@@ -59,7 +57,7 @@ void apply(Buffer& b) { // g_mutex held
         const float angle = (side + 1) * float(M_PI) / 4; // equal power, unity in the centre
         left = std::min(1.f, std::cos(angle) * float(M_SQRT2)); right = std::min(1.f, std::sin(angle) * float(M_SQRT2));
     }
-    auto l = g_mixer.lock();
+    auto l = mixer().lock();
     b.voice.gain = gain; b.voice.left = left; b.voice.right = right;
 }
 void apply_locked(Buffer& b) { std::lock_guard l(g_mutex); apply(b); }
@@ -72,7 +70,7 @@ uint32_t drop_ref(ComObject* o) { return uint32_t(__atomic_sub_fetch(&o->refs, 1
 uint32_t b_Release(ComObject* o) {
     if (const uint32_t n = drop_ref(o)) return n;
     Buffer* b = &buffer(o);
-    g_mixer.remove(&b->voice);
+    mixer().remove(&b->voice);
     {
         std::lock_guard l(g_mutex);
         g_buffers3d.erase(b);
@@ -102,7 +100,7 @@ uint32_t b_GetCaps(ComObject* o, uint32_t* c) { const Buffer& b = buffer(o); c[1
 uint32_t b_GetCurrentPosition(ComObject* o, uint32_t* play, uint32_t* write) {
     Buffer& b = buffer(o);
     if (b.flags & PRIMARY) { if (play) *play = 0; if (write) *write = 0; return DS_OK; }
-    auto l = g_mixer.lock();
+    auto l = mixer().lock();
     const uint32_t align = b.format.align, bytes = b.voice.bytes;
     const uint32_t at = uint32_t(b.voice.position) * align % std::max(bytes, 1u);
     if (play) *play = at;
@@ -118,7 +116,7 @@ uint32_t b_GetFormat(ComObject* o, uint8_t* out, uint32_t n, uint32_t* written) 
 uint32_t b_GetVolume(ComObject* o, int32_t* v) { *v = buffer(o).volume; return DS_OK; }
 uint32_t b_GetPan(ComObject* o, int32_t* v) { *v = buffer(o).pan; return DS_OK; }
 uint32_t b_GetFrequency(ComObject* o, uint32_t* v) { *v = uint32_t(buffer(o).voice.rate); return DS_OK; }
-uint32_t b_GetStatus(ComObject* o, uint32_t* s) { auto l = g_mixer.lock(); const Voice& v = buffer(o).voice; *s = v.playing ? v.looping ? 5 : 1 : 0; return DS_OK; }
+uint32_t b_GetStatus(ComObject* o, uint32_t* s) { auto l = mixer().lock(); const Voice& v = buffer(o).voice; *s = v.playing ? v.looping ? 5 : 1 : 0; return DS_OK; }
 uint32_t b_Initialize(ComObject*, uint32_t, uint32_t) { return DS_OK; }
 uint32_t b_Lock(ComObject* o, uint32_t offset, uint32_t bytes, addr* p1, uint32_t* n1, addr* p2, uint32_t* n2, uint32_t flags) {
     Buffer& b = buffer(o);
@@ -137,7 +135,7 @@ uint32_t b_Unlock(ComObject*, uint32_t, uint32_t, uint32_t, uint32_t) { return D
 uint32_t b_Play(ComObject* o, uint32_t, uint32_t, uint32_t flags) {
     Buffer& b = buffer(o);
     if (b.flags & PRIMARY) return DS_OK;
-    auto l = g_mixer.lock();
+    auto l = mixer().lock();
     b.voice.looping = flags & 1;
     if (!b.voice.playing) { // start at full level instead of ramping, so attacks stay sharp
         const float g = b.voice.gain;
@@ -146,18 +144,18 @@ uint32_t b_Play(ComObject* o, uint32_t, uint32_t, uint32_t flags) {
     b.voice.playing = true;
     return DS_OK;
 }
-uint32_t b_SetCurrentPosition(ComObject* o, uint32_t at) { Buffer& b = buffer(o); auto l = g_mixer.lock(); if (b.voice.bytes) b.voice.position = at % b.voice.bytes / b.format.align; return DS_OK; }
+uint32_t b_SetCurrentPosition(ComObject* o, uint32_t at) { Buffer& b = buffer(o); auto l = mixer().lock(); if (b.voice.bytes) b.voice.position = at % b.voice.bytes / b.format.align; return DS_OK; }
 uint32_t b_SetFormat(ComObject* o, const WaveFormat* f) { Buffer& b = buffer(o); if (b.flags & PRIMARY) b.format = *f; return b.flags & PRIMARY ? DS_OK : 0x88780032; }
 uint32_t b_SetVolume(ComObject* o, int32_t v) { Buffer& b = buffer(o); if (!(b.flags & CTRLVOLUME) && !(b.flags & PRIMARY)) return DSERR_CONTROLUNAVAIL; b.volume = std::clamp(v, -10000, 0); apply_locked(b); return DS_OK; }
 uint32_t b_SetPan(ComObject* o, int32_t v) { Buffer& b = buffer(o); if (!(b.flags & CTRLPAN)) return DSERR_CONTROLUNAVAIL; b.pan = std::clamp(v, -10000, 10000); apply_locked(b); return DS_OK; }
 uint32_t b_SetFrequency(ComObject* o, uint32_t hz) {
     Buffer& b = buffer(o);
     if (!(b.flags & CTRLFREQUENCY)) return DSERR_CONTROLUNAVAIL;
-    auto l = g_mixer.lock();
+    auto l = mixer().lock();
     b.voice.rate = hz ? int(std::clamp(hz, 100u, 100000u)) : int(b.format.rate);
     return DS_OK;
 }
-uint32_t b_Stop(ComObject* o) { auto l = g_mixer.lock(); buffer(o).voice.playing = false; return DS_OK; }
+uint32_t b_Stop(ComObject* o) { auto l = mixer().lock(); buffer(o).voice.playing = false; return DS_OK; }
 uint32_t b_Restore(ComObject*) { return DS_OK; }
 
 // ---- 3D -------------------------------------------------------------------------------------------------
@@ -195,7 +193,7 @@ addr new_buffer(uint32_t flags, Memory* memory, const WaveFormat& f) {
         v.format = {int(f.rate), f.channels, f.bits}; v.rate = int(f.rate);
         // Effects are static buffers. Streams, i.e. music and speech, are stereo without DSBCAPS_STATIC.
         v.group = !(flags & STATIC_) && f.channels == 2 ? audio::Group::Music : audio::Group::Effects;
-        g_mixer.add(&v);
+        mixer().add(&v);
     }
     b->object = make_com_object(g_buffer_vt, b);
     { std::lock_guard l(g_mutex); if (flags & CTRL3D && memory) g_buffers3d.insert(b); apply(*b); }
@@ -240,16 +238,6 @@ uint32_t d_SetSpeakerConfig(ComObject*, uint32_t) { return DS_OK; }
 uint32_t d_Initialize(ComObject*, uint32_t) { return DS_OK; }
 } // namespace
 
-Mixer& mixer() {
-    static std::once_flag once;
-    std::call_once(once, [] {
-        std::string error;
-        g_mixer.set_volumes(g_options.master_volume, g_options.music_volume, g_options.effects_volume);
-        // Without a device the game keeps running silently; positions stop, which only stalls streams.
-        if (!g_mixer.open(g_options.audio_device, error)) log::error(Cat::Audio, "no audio output: {}", error);
-    });
-    return g_mixer;
-}
 addr create_direct_sound() {
     mixer();
     std::call_once(g_open_once, [] {
@@ -265,7 +253,4 @@ addr create_direct_sound() {
     });
     return make_com_object(g_ds_vt, nullptr);
 }
-void shutdown_audio() { g_mixer.close(); }
-void set_volumes(int master, int music, int effects) { g_mixer.set_volumes(master, music, effects); }
-void set_audio_paused(bool p) { g_mixer.set_paused(p); }
 } // namespace pc2::win32

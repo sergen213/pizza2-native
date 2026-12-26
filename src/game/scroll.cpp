@@ -55,7 +55,7 @@ void set_scroll(float x, float y) { g_x = x; g_y = y; }
 void install_scroll(const Settings& s) {
     if (!s.edge_scroll && !s.controller) return;
     g_speed = 9.f * float(s.scroll_speed);
-    g_render = hook(0x485140, "render", render, 4, 6);
-    if (s.edge_scroll) g_callback = hook(0x4058d0, "scroll keys", callback, 0, 7);
+    g_render = hook(0x485140, "render", render, 4);
+    if (s.edge_scroll) g_callback = hook(0x4058d0, "scroll keys", callback, 0);
 }
 } // namespace pc2::game

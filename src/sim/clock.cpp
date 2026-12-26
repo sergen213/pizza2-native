@@ -82,4 +82,15 @@ void load_clock(Clock& c, std::span<const uint8_t, kClockBytes> in) {
     visit_saved(c, [&](auto& v) { std::memcpy(&v, at, sizeof v); at += sizeof v; });
     c.step_ms = kStepMs;
 }
+void save_clock(const Clock& c, uint32_t start_year, Writer& out) {
+    const auto bytes = save_clock(c, start_year);
+    out.write(bytes.data(), uint32_t(bytes.size()));
+}
+void load_clock(Clock& c, int32_t version, uint32_t& start_year, Reader& in) {
+    std::array<uint8_t, kClockBytes> bytes;
+    in.read(bytes.data(), kClockBytes);
+    load_clock(c, bytes);
+    if (version >= kFirstVersionWithStartYear) in.read(&start_year, kStartYearBytes);
+    else start_year = kDefaultStartYear;
+}
 } // namespace pc2::sim

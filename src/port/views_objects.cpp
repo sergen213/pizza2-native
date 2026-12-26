@@ -17,8 +17,7 @@ namespace pc2::port {
 using namespace guest;
 namespace {
 using namespace sim;
-constexpr addr kGame = 0x57c670, kState = 0x57d6b0, kBranchLines = 0x56aa68, kFurnitureRange = 0x56adec, kSpriteLibrary = 0x57c5cc, kPortraits = 0x57c5ec;
-addr at(const void* p) { return to_guest(p); }
+constexpr addr kState = 0x57d6b0, kBranchLines = 0x56aa68, kFurnitureRange = 0x56adec, kSpriteLibrary = 0x57c5cc, kPortraits = 0x57c5ec;
 
 struct Ports final : ObjectWindowPorts {
     uint32_t function(End e) override {
@@ -38,17 +37,7 @@ struct Ports final : ObjectWindowPorts {
     Portraits& portraits() override { return ref<Portraits>(ref<addr>(kPortraits)); }
     SpriteLibrary& pictures() override { return ref<SpriteLibrary>(ref<addr>(kSpriteLibrary)); }
 
-    void show_annoyances(gui::Window& w) override { call(0x4b5ac0, {at(&w)}); }
-    void on_employee_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) override { call(0x4936a0, {at(&w), uint32_t(id), uint32_t(note), value}); }
-    void show_room(Restaurant& r) override { thiscall(0x488de0, game_at(), {at(&r)}); }
-    void show_use_of_capacity(gui::Window& w, int32_t canvas, gui::Font& f, Restaurant& r, const int32_t* lines) override { call(0x4919f0, {at(&w), uint32_t(canvas), at(&f), at(&r), at(lines)}); }
-    void show_lost_guests(gui::Window& w, int32_t canvas, int32_t company, Restaurant* r) override { call(0x491c80, {at(&w), uint32_t(canvas), uint32_t(company), at(r)}); }
-    void show_place(gui::Window& w, int32_t canvas) override { call(0x4a53e0, {at(&w), uint32_t(canvas)}); }
-    void show_talent(gui::Window& w, int32_t id, int32_t value) override { call(0x4a6680, {at(&w), uint32_t(id), uint32_t(value)}); }
-    void sort_names(int32_t* ingredients, int32_t* styles) override { call(0x4a8030, {at(ingredients), at(styles)}); }
-private:
-    static addr game_at() { return ref<addr>(kGame); }
-} g_ports;
+    } g_ports;
 
 template <void (*Fn)(Reader&)> Replacement loads(addr function, const char* name, std::array<uint8_t, 5> expected) {
     return {function, name, expected, [](Call& c) { FileReader r(c.args[0]); Fn(r); }, 0, true};

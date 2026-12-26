@@ -1,4 +1,5 @@
 #include "sim/city.h"
+#include "sim/rivals.h"
 #include "sim/city_work_ports.h"
 #include "sim/company.h"
 #include "sim/game.h"
@@ -22,13 +23,13 @@ void City::propose_settings() {
 void City::start_rival(Company& c) {
     const GameSettings& s = city_work_ports().settings();
     const int32_t number = c.player();
-    if (s.start_headquarters > 0 && s.has_start_headquarters) city_work_ports().give_headquarters(c, *this, s.start_headquarters);
+    if (s.start_headquarters > 0 && s.has_start_headquarters) game().rivals()->give_headquarters(c, *this, s.start_headquarters);
     if (s.free_game) {
-        if (s.rivals_have_restaurants) city_work_ports().give_restaurant(number, 0, 0, -1);
+        if (s.rivals_have_restaurants) game().rivals()->give_first_restaurant(number, 0, false, -1);
         return;
     }
     for (int32_t i = 0; i < file().branch_count; ++i)
-        if (const CityFile::Branch& b = file().branches[i]; b.company == number) city_work_ports().give_restaurant(number, b.size, b.is_built, b.interior);
+        if (const CityFile::Branch& b = file().branches[i]; b.company == number) game().rivals()->give_first_restaurant(number, b.size, b.is_built != 0, b.interior);
 }
 
 void City::save(Writer& to) {
@@ -75,13 +76,12 @@ void City::save(Writer& to) {
     to.put(unknown_10a4());
 }
 void City::destroy() {
-    CityWorkPorts& ports = city_work_ports();
-    if (map()) ports.destroy(*reinterpret_cast<Object*>(map().get()));
-    for (Building* b : items<Building>(buildings())) if (b) ports.destroy(*b);
+    if (map()) host().destroy(map().get());
+    for (Building* b : items<Building>(buildings())) if (b) host().destroy(b);
     buildings().clear();
     for (Applicant* a : items<Applicant>(applicants())) host().release(a);
     applicants().clear();
-    if (small_picture()) ports.destroy(*small_picture());
+    if (small_picture()) host().destroy(small_picture().get());
     applicants().destroy();
     buildings().destroy();
 }

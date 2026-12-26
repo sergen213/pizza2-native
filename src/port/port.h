@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 // Puts the native game code (src/sim) in the place of the original's functions while the rest of the original program still
 // runs. Everything here goes away when no original code is left; progress is in docs/port-status.md.
 
@@ -10,10 +11,11 @@ void connect_texts();       // called by install_host()
 void install_texts();
 void connect_preferences(); // called by install_host()
 void install_preferences();
-void connect_city_screen(); // called by install_host()
 void install_city_screen();
 void install_random();
 void install_clock();
+void create_clock(uint32_t memory, uint32_t stream);    // with its thread; both are addresses, stream 0: a new game
+void set_year(uint32_t clock, uint32_t year);
 void connect_restaurant();  // called by install_host()
 void install_restaurant();
 void install_windows();
@@ -43,13 +45,10 @@ void connect_screen_parts(); // called by install_host()
 void install_screen_parts();
 void connect_city();        // called by install_host()
 void install_city();
-void connect_people();      // called by install_host()
 void install_people();
 void connect_players();     // called by install_host()
 void install_players();
-void connect_goals();       // called by install_host()
 void install_goals();
 void install_rivals();
-void connect_missions();    // called by install_host()
 void install_missions();
 } // namespace pc2::port

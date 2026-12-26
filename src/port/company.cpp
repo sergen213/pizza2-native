@@ -5,19 +5,13 @@
 #include "port/port.h"
 #include "port/program_content.h"
 #include "port/replacement.h"
-#include "sim/building.h"
-#include "sim/city.h"
-#include "sim/company_ports.h"
 #include "sim/furniture.h"
+#include "sim/furniture_ports.h"
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/influence.h"
 #include "sim/ingredient.h"
-#include "sim/messages.h"
-#include "sim/player.h"
-#include "sim/recipe.h"
 #include "sim/restaurant.h"
-#include "sim/warehouse.h"
 
 namespace pc2::port {
 using namespace guest;
@@ -25,113 +19,13 @@ namespace {
 using sim::Company;
 using sim::Restaurant;
 
-constexpr addr kSaveVersion = 0x57c668, kStartYear = 0x57dfbc, kMenu = 0x57c5e0, kFiles = 0x57c5d8;
 constexpr addr kFurnitureBySprite = 0x57dfdc;
 
 addr at(const void* p) { return to_guest(p); }
-addr object(const sim::Object& o, uint32_t offset) { return const_cast<sim::Object&>(o).field<addr>(offset); }  // an object that o points to
-template <class... A> uint32_t on(addr fn, const void* self, A... args) { return thiscall(fn, at(self), {uint32_t(args)...}); }
-template <class... A> double number(addr fn, const void* self, A... args) { on(fn, self, args...); return take_float(); }
 
-struct Ports final : sim::CompanyPorts {
-    sim::Game& game() { return sim::game(); }
-
-    void destroy(void* o) override { if (o) thiscall(ref<addr>(ref<addr>(at(o))), at(o), {1}); }
-    int save_version() override { return ref<int32_t>(kSaveVersion); }
-    uint32_t start_year() override { return ref<uint32_t>(kStartYear); }
-
-    void warn_of_bad_advertising() override {
-        constexpr int32_t kThisWarning = 2;
-        sim::Messages& all = game().messages();
-        if (!all.with_tag(kThisWarning)) all.set_tag(show(phrase(148), phrase(149)), kThisWarning);
-    }
-
-    void forget_recipe(sim::Recipe* r) override { call(0x49f190, {at(r)}); }
-
-    void send_everybody_out(sim::Building* b) override { on(0x48c220, &game(), at(b), 1, 0); }
-
-    void end_own_game() override { thiscall(0x528190, ref<addr>(kMenu), {0xfffe797d, 0}); }
-
-    void read_data_file(const char* name, const std::function<void(sim::Reader&)>& read) override {
-        struct DataFile final : sim::Reader {
-            addr handle;
-            void read(void* to, uint32_t bytes) override { thiscall(0x402750, ref<addr>(kFiles), {at(to), bytes, handle}); }
-            void fail() override {}
-        } file;
-        std::strcpy(&scratch<char>(), name);
-        file.handle = thiscall(0x402290, ref<addr>(kFiles), {at(&scratch<char>()), 1});
-        read(file);
-        thiscall(0x402990, ref<addr>(kFiles), {file.handle});
-    }
-    const char* ingredient_name(int32_t n) override { return sim::phrases::kIngredients[n]; }
-    const char* furniture_name(int32_t n) override { return sim::phrases::kFurniture[n]; }
-    const std::byte* furniture_records() override { return port::furniture_records(); }
-    sim::Ptr<sim::FurnitureType>* furniture_by_sprite() override { return ptr<sim::Ptr<sim::FurnitureType>>(kFurnitureBySprite); }
-
-    static addr text_at(sim::Text t) {
-        switch (t) {
-        case sim::Text::Blank: return phrase(16);
-        case sim::Text::Overdrawn: return phrase(143);
-        case sim::Text::OverdrawnWarning: return phrase(144);
-        case sim::Text::OverdrawnLastWarning: return phrase(145);
-        case sim::Text::Attack: return phrase(101);
-        case sim::Text::Annoyances: return phrase(103);
-        }
-        return 0;
-    }
-    const char* text(sim::Text t) override { return ptr<char>(text_at(t)); }
-    const char* task_name(sim::Job t) override {
-        using enum sim::Job;
-        switch (t) {
-        case Harass: return sim::texts()[104];
-        case PlantBomb: return sim::texts()[105];
-        case ReleaseRats: return sim::texts()[106];
-        case BlowUpHeadquarters: return sim::texts()[113];
-        case Fight: return sim::texts()[102];
-        case ReleaseCockroaches: return sim::texts()[107];
-        case ReleaseWoodworms: return sim::texts()[108];
-        case PlantStinkBomb: return sim::texts()[109];
-        case Abduct: return sim::texts()[110];
-        case SmashFurniture: return sim::texts()[115];
-        case FrightenGuests: return sim::texts()[116];
-        case PlantFireBomb: return sim::texts()[112];
-        case DemandProtectionMoney: case CollectProtectionMoney: return sim::texts()[111];
-        case BlowUpWarehouse: return sim::texts()[114];
-        default: return nullptr;
-        }
-    }
-    int32_t show(addr title, addr text) { return game().messages().tell(-1, sim::MessageKind::Warning, -1, -1, nullptr, false, ptr<char>(title), ptr<char>(text)); }
-    void message(sim::Text title, sim::Text text) override { show(text_at(title), text_at(text)); }
-    void notify(sim::Window w, sim::Notice n) override {
-        const addr window = object(game(), w == sim::Window::Main ? 0x25c : 0x264);
-        if (!window) return;
-        uint32_t message = 0;
-        switch (n) {
-        case sim::Notice::MoneyChanged: message = 0xfffe79b8; break;
-        case sim::Notice::MenuChanged: message = 0xfffe79a8; break;
-        case sim::Notice::SupplyChanged: message = 0xfffe79a7; break;
-        case sim::Notice::CompanyChanged: message = 0xfffe79e9; break;
-        case sim::Notice::OwnCompanyChanged: message = 0xfffe79d7; break;
-        }
-        thiscall(0x5301c0, window, {message, 0x23, 0});
-    }
-    // The money on the screen counts to its new value.
-    addr money_display() { return object(game(), 0x2d9c); }
-    static void show_money(addr display, int64_t value, bool counting) { thiscall(0x54bf70, display, {uint32_t(value), uint32_t(value >> 32), counting}); }
-    static int64_t shown_money(addr display) { int64_t v; std::memcpy(&v, ptr(display + 0x1b0), sizeof v); return v; }
-    void show_payment(double before, float amount) override {
-        const addr display = money_display();
-        if (!display) return;
-        const uint64_t b = std::bit_cast<uint64_t>(before);
-        thiscall(0x54bf50, display, {uint32_t(b), uint32_t(b >> 32), 0});
-        show_money(display, shown_money(display) - int64_t(amount), true);
-    }
-    void show_income(double before, float amount) override {
-        const addr display = money_display();
-        if (!display) return;
-        show_money(display, int64_t(before), false);
-        show_money(display, shown_money(display) + int64_t(amount), true);
-    }
+struct Ports final : sim::FurniturePorts {
+    const std::byte* records() override { return furniture_records(); }
+    sim::Ptr<sim::FurnitureType>* by_sprite() override { return ptr<sim::Ptr<sim::FurnitureType>>(kFurnitureBySprite); }
 } g_ports;
 
 // Functions that take one of the original's streams, or work on more than one object.
@@ -301,7 +195,7 @@ constexpr Replacement kFunctions[] = {
 
 std::span<const Replacement> company_functions() { return kFunctions; }
 void install_company_ports() {
-    sim::set_company_ports(g_ports);
+    sim::set_furniture_ports(g_ports);
     install_game_ports();
 }
 void install_company() {

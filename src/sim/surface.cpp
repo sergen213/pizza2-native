@@ -1,6 +1,7 @@
 #include "sim/surface.h"
 #include <algorithm>
 #include <cstring>
+#include <mutex>
 #include <utility>
 #include "sim/drawing_ports.h"
 #include "sim/host.h"
@@ -34,11 +35,13 @@ void Surface::aim_at(uint16_t* new_pixels, uint16_t new_width, uint16_t new_heig
 }
 
 // ---- drawing ---------------------------------------------------------------------------------------------------
-void Surface::clear() {
+void Surface::clear() { drawing_ports().clear(*this); }
+void Surface::clear_pixels() {
     if (!pixels()) return;
     for (int32_t y = 0; y < height(); ++y) std::memset(pixels().get() + y * row(), 0, size_t(width()) * sizeof(uint16_t));
 }
-void Surface::fill(const Rect& r, uint16_t colour) {
+void Surface::fill(const Rect& r, uint16_t colour) { drawing_ports().fill(*this, r, colour); }
+void Surface::fill_pixels(const Rect& r, uint16_t colour) {
     const int32_t left = std::max(r.left, clip_left()), right = std::min(r.right, clip_right());
     const int32_t top = std::max(r.top, clip_top()), bottom = std::min(r.bottom, clip_bottom());
     if (left >= right) return;
@@ -111,13 +114,17 @@ void Surface::create(Surface* new_parent) {
     if (new_parent) new_parent->add_child(*this);
     usable() = 1;
 }
+// Of all lists of children. The windows and the map get their surfaces on different threads; the original does this without a lock.
+static std::mutex g_children;
 void Surface::destroy() {
     usable() = 0;
+    std::unique_lock lock(g_children);
     for (Child* c = children().get(); c;) {
         c->surface->parent() = nullptr;
         host().release(std::exchange(c, c->next.get()));
     }
     children() = nullptr;
+    lock.unlock();
     if (parent()) parent()->remove_child(*this);
     host().release(display().get());
     display() = nullptr;
@@ -128,12 +135,19 @@ Surface* Surface::new_child() {
     child->create(this);
     return child;
 }
+void delete_surface(Surface* s) {
+    if (!s) return;
+    s->destroy();
+    host().release(s);
+}
 void Surface::add_child(Surface& s) {
     auto* const c = static_cast<Child*>(host().allocate(sizeof(Child)));
+    const std::lock_guard lock(g_children);
     *c = {&s, children()};
     children() = c;
 }
 void Surface::remove_child(Surface& s) {
+    const std::lock_guard lock(g_children);
     for (Ptr<Child>* link = &children(); *link; link = &(*link)->next) {
         Child* const c = link->get();
         if (c->surface.get() != &s) continue;

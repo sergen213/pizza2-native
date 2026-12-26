@@ -12,38 +12,34 @@ Each entry: decision, reasons, alternatives, consequences. Measurements are from
 **How.**
 
 - `src/sim` holds the game itself. It knows neither the runtime nor addresses of the original.
-- `src/port` puts it in the place of the original's functions while the rest of the original still runs, so the game stays
-  playable. Data that original code still reads stays at its original address and layout.
+- `src/port` connects it: functions that are called by number, variables that still have their original address, and the system.
 - A function counts as proven when a test ran the original's code and the native code with the same inputs and found the same results
-  (`tests/port`). `SessionOptions::native_code = false` starts the game with the original's functions only.
+  (`tests/port`). `tests/original` puts the original program into memory for that; the game itself cannot.
 - What is done and what is missing: [port-status.md](port-status.md).
 
 **Texts of the game.** They belong to the game and are never in this repository. All 2,361 phrases that the player reads come from the file
 `language.ldf` of the installation. A language is nothing but another file with the same phrases under the same numbers, so native code
 names a phrase by its number (`src/sim/texts.h`) and every language works. The original finds phrases through global pointers of its own; `src/port/texts.cpp` sets them
-as long as original code runs. Only 196 words are in the program itself: what its authors left in the layouts of the windows and what
+for the tests. Only 196 words are in the program itself: what its authors left in the layouts of the windows and what
 the windows' code replaces. The program also holds an archive of pictures and the table of the kinds of furniture. The installer reads all
 three once from the user's own program (`installer::program_content()`), when a game is imported or registered, into
-`program-content.bin` in the data directory. As long as the
-program is there, every start of the game reads them again and renews the file; without the program the file is enough. The program is the same in every language, so one file
+`program-content.bin` in the data directory. After that the program is not needed: a start of the game only looks for it when the file is missing
+or damaged, as after an import with an early version, and says so when neither is there. The program is the same in every language, so one file
 serves all installations.
 
 **Not accepted.** Machine-translated code, pasted decompiler output, stubs, guessed rules.
 
-**Consequences.** Until the last original function is replaced, the original program still runs and decision 1 describes how. After
-that the loader, the 32-bit code segment and `src/win32` leave the finished program. Whether reconstructed code may be
-published is the owner's decision.
+**Consequences.** `pizza2-native` has no loader, no 32-bit code segment, no patches and no imitation of DirectDraw, DirectSound or the start of a Windows
+program. The test `only_native_code` looks for them among its symbols. Whether reconstructed code may be published is the owner's decision.
 
 ### Start, loops, input and pictures
-
-How the finished program will start without `fastfood2.exe`, and what already works this way while the original still runs.
 
 | | The game (`src/sim`) | Behind an interface |
 |---|---|---|
 | Start and end | `run_program()`: options, archives, texts, opening films, animations of the maps, main menu, end | `ProgramPorts`: folders, settings (the registry of Windows, now a file), the thread and the window |
-| Window | `run_window()` creates sound, screen, window system and portraits on a thread of its own, then handles the messages | `win32::open_window()`, `handle_message()`; later the host's own window |
-| Main menu | `run_main_menu()` opens the page that `MenuPage` names | opening a page, by address until all windows are native |
-| A game | `run_game()`: `create_game()`, a saved game or `begin_new_game()`, the loop, the end | `GameStartPorts`: parts that are still original |
+| Window | `run_window()` creates sound, screen, window system and portraits on a thread of its own, then handles the messages | `win32::open_window()`, `handle_message()` |
+| Main menu | `run_main_menu()` opens the page that `MenuPage` names | opening a page, by number |
+| A game | `run_game()`: `create_game()`, a saved game or `begin_new_game()`, the loop, the end | `GameStartPorts`: other parts of the game |
 | Waiting | the loops only ask whether the program ends | `game::wait_in_main_menu()`, `game::wait_in_game()`: they wait for input, but not longer than a picture, and run quick saving and loading |
 | Input | `MenuSystem::receive()` gets messages with the numbers of Windows; `game_event()` and `small_map_event()` say what the game does with keys and clicks | the messages come from `src/app` as before |
 | Pictures | `Surface::draw_on_screen()`, `show()`, `show_part()`; `MenuSystem::present()` | `ScreenHost`: one picture in memory to draw on, and the news that it is complete |
@@ -55,54 +51,55 @@ surfaces and clipping by other windows are gone.
 **The host keeps two pictures:** the one that the game draws on and a copy of what was shown last. The game changes parts of its picture
 between two frames, and the mirror (decision 4) recognises the shown one by its address.
 
-**Callers.** `timing.cpp` and `input.cpp` recognise original code by its return address. Native code has no such address, so it says what it
-wants by calling a function of `src/game/internal.h`. The lists stay for the original functions that are left and for
-`native_code = false`. The hook on "set mouse" (0x527E20) still knows the two calls while the map is dragged (0x489745 and 0x48961B) by their
-address: whoever rewrites 0x4894D0 has to leave these two calls out, because the pointer is locked during a drag.
+**Waiting and the speed of the game.** Code that waits says what it wants by calling a function of `src/game/internal.h`. The original is told apart by
+its return addresses in `tests/original/timing.cpp`, so that it waits in the same way in the tests.
 
-**In the end** `main()` calls `run_program()`, `src/port` disappears, `ProgramPorts`, `GameStartPorts` and `ScreenHost` are
-implemented by the host, and events carry functions instead of addresses. The next section is the way there.
+**In the end** events carry functions instead of numbers, and `ProgramPorts`, `GameStartPorts` and `ScreenHost` are implemented by the host without
+`src/port`.
 
 ### The game without fastfood2.exe
 
-`pizza2-native --without-program` starts the game with nothing of `fastfood2.exe` in memory; the file does not have to be there. This is how the
-finished program works, and until then it shows what is still missing: a call of a function that is not native ends the game with a message
-that names the function, who called it, and the native functions on the way there.
+Nothing of `fastfood2.exe` is in memory. A call of a function that is not native would end the game with a message that names the function, who called
+it, and the native functions on the way there.
 
-**A function is a number.** Native code, tables of windows and objects still name many functions by their address in the original. Without the program
-these addresses are only numbers: `replace_function()` puts a native function behind a number, `guest::call()` and `thiscall()` look it up and call it
-directly. There is no 32-bit code, no segment and no loader, and nothing in `src/sim` or in the tables of `src/port` has to know which way the game
-was started. Calls by number are replaced by direct calls area by area; each one that goes makes the table smaller, and none has to go before the game runs.
+**A function is a number.** Native code, tables of windows and objects still name many functions by their address in the original.
+These addresses are only numbers: `replace_function()` puts a native function behind a number, `guest::call()` and `thiscall()` look it up and call it
+directly. Calls by number are replaced by direct calls area by area; each one that goes makes the table smaller, and none has to go before the game runs.
 
-| What the original had | Without it |
+| What the original had | The game |
 |---|---|
 | Its code (0x401000-0x55BFFF) and constants | Closed memory. Reading them is a fault that names the address. Constants are in the source |
-| Its variables (0x563000-0x586D37) | Memory at the same addresses, empty but for the first values in `src/port/without_program.cpp`. They move into the native objects that own them when no code asks for them by address |
+| Its variables (0x563000-0x586D37) | Memory at the same addresses, empty but for the first values in `src/port/startup.cpp`. They move into the native objects that own them when no code asks for them by address |
 | Tables of imports and classes | The few entries that native code looks up: a table in the same file |
 | Constructors before `WinMain` | `create_globals()`: five locks and two lists |
 | C library | `src/port/library.cpp`: memory, files and streams, `sprintf`, threads. Only what native code still calls by number |
 | An archive, the kinds of furniture, 196 texts | `program-content.bin` in the data directory, kept by the installer (`installer::program_content()`) |
 | Heap, stacks | `src/runtime/memory.cpp` as before: objects keep 32-bit pointers, so all game memory lies below 4 GiB. Threads have a small stack there for arguments and results that are passed by address |
 
-Saved games and settings go through the same functions of `src/win32` in both ways and are the same files.
+**The lower layers.** `src/runtime`: memory below 4 GiB, threads with their numbers, events and waiting, the table of functions. `src/win32`: files (the
+game's directory with the player's own files over it, saves that are replaced only when they are complete), settings, the window's messages, sound output,
+time, text conversion.
 
-**What stays of the lower layers.** `src/runtime`: memory below 4 GiB, threads with their numbers, events and waiting, the table of functions. Not
-needed without the program: `loader.cpp`, `switch.S`, segments, patches. `src/win32`: files (the game's directory with the player's own files over it, saves that are
-replaced only when they are complete), settings, the window's messages, sound output, time, text conversion. Not needed: DirectDraw, DirectSound, windows' and
-C library's start-up functions.
+**The original in the tests.** `tests/original` is a library of its own, `pc2_original`: the loader, the switch to 32-bit code (decision 1), patches, and
+the functions of Windows that only the original calls (decision 2), on top of the files, window and sound of `src/win32`. It enters the runtime at one
+place, the interface `OriginalCode`; in the game that is a null pointer. With it `replace_function()` and `hook()` write jumps into the original's code, and calls
+by number run it. So the tables of `src/port` are the same in the game and in the comparisons, and `tests/widescreen/with_original.py` can play the same clicks in both.
 
 **Wide view, timing, saves, recorder.** Two ways, both without knowledge in `src/sim`:
 
-- *Watch or replace a whole function:* `guest::hook()` on its number, as before. It works for native functions because calls by number find the hook
-  first. A native function that somebody watches has to be called by number, or through a `Seam` (`src/port/drawing.cpp`), which calls directly as long as nobody watches.
+- *Watch or replace a whole function:* `guest::hook()` on its number. Calls by number find the hook
+  first. A native function that somebody watches has to be called by number, or through a `Seam` (`src/port/seam.h`), which calls directly as long as nobody watches.
 - *Change something inside of a function:* the native function calls a function of `src/game/internal.h`, for example `draw_window_skin()`,
-  `draw_room_ground()`, `decoration_chance()`, `merges_only_moves()`, `wait_in_game()`. The patches of the original's instructions call the same functions as long as the original runs.
+  `draw_room_ground()`, `decoration_chance()`, `wait_in_game()`.
 
-**Checks.** `compare_without_program` compares every first value, table, phrase number and the kept content with the program.
+**Checks.** `compare_startup` compares every first value, table, phrase number and the kept content with the program.
 `scripts/remaining-calls.py` lists every number that native code still uses and whether a native function stands behind it;
 with `--program fastfood2.exe` it lists values that native code reads from the program and that have no first value.
 
-## 1. Run the user's original executable directly on the CPU
+## 1. Run the user's original executable directly on the CPU (replaced by decision 0)
+
+This is how the first versions worked. Since the last function is native it only describes the tests (`tests/original`): the limits below are
+requirements of theirs, not of the game.
 
 **Decision.** `fastfood2.exe` is mapped at its fixed base 0x400000 inside a 64-bit Linux process and its code runs on
 the CPU through a 32-bit code segment. A far return enters 32-bit code (`CS` = 0x23), a far jump leaves it
@@ -145,17 +142,17 @@ user's own executable. Executables are accepted by hash, because hooks use fixed
 
 ## 2. Implement the Windows interfaces natively, only as far as the game uses them
 
-`src/win32` implements the functions that the executable imports, and the COM methods that it calls. An unknown call is
+`src/win32` implements the functions that native code uses, `tests/original` the others that the executable imports, and the COM methods that it calls. An unknown call is
 logged by name and is a bug, not something to guess at. Alternative: port Wine's DLLs. Rejected: they expect Wine's
 server, loader and window system, and they are LGPL code of several hundred thousand lines for about 170 functions.
 
-Films were the exception until 2026-12-24: `binkw32.dll` ran as guest code. Now `src/port/films.cpp` offers its functions to the
+Films were the exception until 2026-12-24: `binkw32.dll` ran as original code. Now `src/port/films.cpp` offers its functions to the
 game and `src/video` decodes with FFmpeg. Compared with the DLL: all pixels equal in 2,981 pictures, pictures at most 7 ms apart,
 the sound equal and not shifted.
 
-## 3. The guest has its own threads; presentation belongs to the main thread
+## 3. The game has its own threads; presentation belongs to the main thread
 
-The simulation runs in four guest threads on wall time and never counts frames
+The simulation runs in four threads on wall time and never counts frames
 ([timing-analysis.md](timing-analysis.md)). SDL video, the GPU and presentation stay on the main thread, which shows the
 last complete picture at the display's rate. A slow display cannot slow the game, and a fast one does not speed it up.
 Alternative: present inside `Flip` as the original did. Rejected: it ties the display to the 83 ms picture timer.

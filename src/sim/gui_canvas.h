@@ -18,7 +18,7 @@ struct Canvas : Element {
     int32_t reserved_5c;
     Ptr<Sprite> sprite;
     int32_t reserved_64;
-    Ptr<Context> context;                                   // draws on the sprite
+    Ptr<Surface> context;                                   // draws on the sprite
     int32_t reserved_6c;
     uint32_t draw_function;                                 // of original code: (canvas, argument); returns 0 when it is finished
     uint32_t draw_argument;
@@ -30,7 +30,7 @@ struct Canvas : Element {
 
     void create(int32_t id, int32_t x, int32_t y, int32_t width, int32_t height, Window&);
     void destroy();
-    void draw(Context&, int32_t dx, int32_t dy);
+    void draw(Surface&, int32_t dx, int32_t dy);
     uint32_t message(Message, int32_t value, uint32_t data);
     bool hit(int32_t dx, int32_t dy);
     void tick(uint32_t ms);
@@ -39,10 +39,12 @@ struct Canvas : Element {
 
     void clear();
     Size size() { return sprite->picture(); }
-    void line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, const Brush*);
+    void line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, const Brush*);    // this and fill() are watched, see Ports; those with _pixels are what they do
+    void line_pixels(int32_t x0, int32_t y0, int32_t x1, int32_t y1, const Brush*);
     void line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, Colour);
     void frame(int32_t left, int32_t top, int32_t right, int32_t bottom, Colour);
     void fill(int32_t left, int32_t top, int32_t right, int32_t bottom, Colour); // without the column right, but with the row bottom
+    void fill_pixels(int32_t left, int32_t top, int32_t right, int32_t bottom, Colour);
     Brush* round_brush(Colour, int32_t size);               // null for no size
     static void delete_brush(Brush*);
 private:

@@ -2,13 +2,14 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include "sim/branch_views.h"
 #include "sim/new_list.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
+#include "sim/texts.h"
 
 namespace pc2::sim {
 namespace {
-RecipePorts* g_ports = nullptr;
 constexpr int32_t kLastVersionWithSpareByte = 42;
 
 Topping* new_topping() {
@@ -31,9 +32,6 @@ template <class Add> void for_sales(List* sales, int32_t day, int32_t restaurant
     }
 }
 } // namespace
-
-void set_recipe_ports(RecipePorts& p) { g_ports = &p; }
-RecipePorts& recipe_ports() { return *g_ports; }
 
 void Topping::create() {
     vtable() = host().vtable(Class::Topping);
@@ -134,12 +132,12 @@ void Recipe::clear_ratings() {
 double Recipe::menu_price(Restaurant& restaurant, int32_t margin_percent) {
     const int32_t fixed = restaurant.margin_fixed();
     if (margin_percent == kOwnMargin) margin_percent = restaurant.margin_percent();
-    const float factor = float(recipe_ports().price_level(restaurant) * (margin_percent * double(0.01f)));
+    const float factor = float(restaurant.ingredient_factor() * (margin_percent * double(0.01f)));
     return double(cost()) * factor + fixed;
 }
 Recipe::PriceParts Recipe::price_parts(Restaurant& restaurant, int32_t margin_percent) {
     return {margin_percent == kOwnMargin ? restaurant.margin_percent() : margin_percent, restaurant.margin_fixed(),
-            truncate(recipe_ports().price_level(restaurant) * 100), cost()};
+            truncate(restaurant.ingredient_factor() * 100), cost()};
 }
 
 // ---- life ------------------------------------------------------------------------------------------------------------
@@ -156,7 +154,7 @@ void Recipe::create(bool with_toppings) {
     on_menu() = flag_1dd() = 0;
     target_group() = guest_group::BigShots;
     recently_sold() = 0;
-    std::strcpy(name(), recipe_ports().text(RecipeText::NoName));
+    std::strcpy(name(), texts()[232]);
     start_empty();
     const uint32_t count = random().in_range(7, 7);     // also drawn for an empty recipe
     for (uint32_t i = 0; with_toppings && i < count; ++i) {
@@ -180,7 +178,7 @@ void Recipe::name_after_main_ingredient(int32_t company) {
     for (int32_t i = 1; i < kIngredients; ++i) if (amount(i) > most) { most = amount(i); main = i; }
     char wish[80];
     std::snprintf(wish, sizeof wish, "%s", game().ingredient(main)->recipe_name());
-    recipe_ports().set_unique_name(*this, company, wish);
+    make_name_unique(company, name(), wish);
 }
 void Recipe::clear_toppings() {
     for (int32_t i = 0, n = toppings().count; i < n; ++i) host().release(toppings().at<Topping>(i));

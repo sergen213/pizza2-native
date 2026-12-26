@@ -17,23 +17,22 @@ void Canvas::create(int32_t new_id, int32_t new_x, int32_t new_y, int32_t width,
     draw_function = elapsed = 0;
     reserved_78 = reserved_6c = reserved_64 = reserved_7c = reserved_80 = reserved_98 = 0;
     set_size(width, height);
-    Drawing& d = drawing();
-    context = d.copy(d.screen());
-    sprite = d.new_sprite(std::max(width, 1), std::max(height, 1), 0);
-    d.set_transparent_pixel(*sprite, d.pixel(*context, kGreen));
-    d.make_transparent(*sprite);
-    d.draw_on(*context, *sprite);
+    context = drawing_ports().display_surface().new_child();
+    sprite = new_sprite(std::max(width, 1), std::max(height, 1));
+    sprite->set_key(to_16_bits(kGreen));
+    sprite->fill(Sprite::kInvisible);
+    sprite->aim(*context);
 }
 void Canvas::destroy() {
     stop_drawing();
-    drawing().destroy(sprite.get());
-    drawing().destroy(context.get());
+    delete_sprite(sprite.get());
+    delete_surface(context.get());
     reserved_84.destroy();
     destroy_base();
 }
-void Canvas::draw(Context& to, int32_t dx, int32_t dy) {
+void Canvas::draw(Surface& to, int32_t dx, int32_t dy) {
     if (draw_function && !ports().call(draw_function, {address_of(this), draw_argument})) stop_drawing();
-    drawing().draw(*sprite, to, x + dx, y + dy);
+    sprite->draw(to, x + dx, y + dy);
 }
 uint32_t Canvas::message(Message m, int32_t, uint32_t data) {
     switch (m) {
@@ -71,12 +70,12 @@ uint32_t Canvas::message(Message m, int32_t, uint32_t data) {
 bool Canvas::hit(int32_t dx, int32_t dy) {
     const Size s = size();
     if (dx < 0 || dy < 0 || dx >= s.width || dy >= s.height) return false;
-    const uint32_t transparent = drawing().transparent_pixel(*sprite);
-    const Pixel* const pixels = drawing().pixels(*sprite);
+    const uint32_t transparent = uint32_t(sprite->invisible());
+    const Pixel* const pixels = sprite->wide_pixels();
     for (int32_t row = std::max(dy - 1, 0); row <= std::min(dy + 1, s.height - 1); ++row)
         for (int32_t column = std::max(dx - 1, 0); column <= std::min(dx + 1, s.width - 1); ++column)
             if (pixels[row * s.width + column] != transparent) return true;
-    return drawing().hit(*sprite, dx, dy);
+    return sprite->is_visible_at(dx, dy);
 }
 void Canvas::set_draw_function(uint32_t function, uint32_t argument) {
     if (!ticking) {
@@ -101,14 +100,15 @@ void Canvas::tick(uint32_t ms) {
     redraw();
 }
 
-void Canvas::clear() { drawing().make_transparent(*sprite); }
+void Canvas::clear() { sprite->fill(Sprite::kInvisible); }
 void Canvas::plot(int32_t px, int32_t py, const Brush& brush) {
-    if (brush.kind == Brush::Stamp) drawing().draw(*brush.sprite, *context, px, py);
+    if (brush.kind == Brush::Stamp) brush.sprite->draw(*context, px, py);
     else if (brush.kind == Brush::OnePixel) {
-        if (const Size s = size(); px >= 0 && py >= 0 && px < s.width && py < s.height) context->pixels()[context->row_pixels() * py + px] = Pixel(brush.pixel);
+        if (const Size s = size(); px >= 0 && py >= 0 && px < s.width && py < s.height) context->pixels()[context->row() * py + px] = Pixel(brush.pixel);
     }
 }
-void Canvas::line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, const Brush* brush) {
+void Canvas::line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, const Brush* brush) { ports().draw_line(*this, {x0, y0}, {x1, y1}, brush); }
+void Canvas::line_pixels(int32_t x0, int32_t y0, int32_t x1, int32_t y1, const Brush* brush) {
     if (!brush || (brush->kind == Brush::Stamp && !brush->sprite)) return;
     const Rect clip = context->clip();
     if (x0 == x1) {
@@ -135,36 +135,37 @@ void Canvas::line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, const Brush* b
     }
 }
 void Canvas::line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, Colour colour) {
-    ports().draw_line(*this, {x0, y0}, {x1, y1}, {Brush::OnePixel, nullptr, drawing().pixel(*context, colour)});
+    const Brush brush{Brush::OnePixel, nullptr, to_16_bits(colour)};
+    line(x0, y0, x1, y1, &brush);
 }
 void Canvas::frame(int32_t left, int32_t top, int32_t right, int32_t bottom, Colour colour) {
     const Point corners[] = {{left, top}, {right, top}, {right, bottom}, {left, bottom}, {left, top}};
-    const Brush brush{Brush::OnePixel, nullptr, drawing().pixel(*context, colour)};
-    for (int i = 0; i < 4; ++i) ports().draw_line(*this, corners[i], corners[i + 1], brush);
+    const Brush brush{Brush::OnePixel, nullptr, to_16_bits(colour)};
+    for (int i = 0; i < 4; ++i) line(corners[i].x, corners[i].y, corners[i + 1].x, corners[i + 1].y, &brush);
 }
-void Canvas::fill(int32_t left, int32_t top, int32_t right, int32_t bottom, Colour colour) {
+void Canvas::fill(int32_t left, int32_t top, int32_t right, int32_t bottom, Colour colour) { ports().fill(*this, {left, top, right, bottom}, colour); }
+void Canvas::fill_pixels(int32_t left, int32_t top, int32_t right, int32_t bottom, Colour colour) {
     const Size s = size();
-    const Pixel pixel = drawing().pixel(*context, colour);
+    const Pixel pixel = to_16_bits(colour);
     left = std::max(left, 0);
     if (right >= s.width) right = s.width - 1;
-    Pixel* const pixels = drawing().pixels(*sprite);
+    Pixel* const pixels = sprite->wide_pixels();
     for (int32_t row = std::max(top, 0); row <= std::min(bottom, s.height - 1); ++row) std::fill_n(pixels + row * s.width + left, right - left, pixel);
 }
 // A disc, drawn from the middle row up and down at once.
 Brush* Canvas::round_brush(Colour colour, int32_t diameter) {
-    Drawing& d = drawing();
-    const Pixel pixel = d.pixel(*context, colour);
+    const Pixel pixel = to_16_bits(colour);
     if (diameter < 1) return nullptr;
-    const Pixel transparent = d.pixel(*context, kGreen);
-    Sprite* const disc = d.new_sprite(diameter, diameter, transparent, false, true);
-    d.fill(*disc, transparent);
-    d.set_transparent_pixel(*disc, transparent);
+    const Pixel transparent = to_16_bits(kGreen);
+    Sprite* const disc = new_sprite(diameter, diameter, transparent, Sprite::kHasPosition);
+    disc->fill(transparent);
+    disc->set_key(transparent);
     auto* const brush = static_cast<Brush*>(host().allocate(sizeof(Brush)));
     brush->sprite = disc;
     brush->kind = Brush::Stamp;
-    Pixel* const pixels = d.pixels(*disc);
+    Pixel* const pixels = disc->wide_pixels();
     if (diameter == 1) {
-        d.fill(*disc, pixel);
+        disc->fill(pixel);
         return brush;
     }
     const int32_t half = diameter >> 1, odd = diameter & 1;
@@ -179,7 +180,7 @@ Brush* Canvas::round_brush(Colour colour, int32_t diameter) {
 }
 void Canvas::delete_brush(Brush* brush) {
     if (!brush) return;
-    if (brush->kind == Brush::Stamp) drawing().destroy(brush->sprite.get());
+    if (brush->kind == Brush::Stamp) delete_sprite(brush->sprite.get());
     host().release(brush);
 }
 } // namespace pc2::sim::gui

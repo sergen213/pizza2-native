@@ -15,7 +15,7 @@ struct GameVersion {
     std::string label;       // for people
     std::string source;      // "gog", "steam", "directory"
     std::string exe_sha256;
-    bool supported = false;  // the runtime has verified addresses for this executable
+    bool supported = false;  // the game knows the data of this release
 };
 
 enum class Error { None, NotFound, NotInno, NotPizza2, MissingBin, NoSpace, ExtractFailed, Cancelled, InvalidData, AlreadyImported, Io };
@@ -41,7 +41,7 @@ struct Validation { bool ok = false; GameVersion version; std::vector<Validation
 
 struct Installation {
     std::string id;                    // directory name below Paths::installs(), or a hash of an external path
-    std::filesystem::path game_dir;    // contains fastfood2.exe and Resources/
+    std::filesystem::path game_dir;    // contains Resources/
     GameVersion version;
     bool managed = false;              // imported by us (has a manifest) rather than referenced in place
     std::string imported_at;           // ISO 8601
@@ -64,7 +64,7 @@ Result import_gog(const Paths&, const std::filesystem::path& setup_exe, const st
 // Refuses installations that are only referenced in place (managed == false): those are read-only to us.
 Result repair(const Paths&, const Installation&, const std::filesystem::path& setup_exe, const ProgressFn&, const std::atomic<bool>& cancel);
 // Never writes. full_hash == false checks presence, size and readability, and the content of the executable only. ok says the files are intact;
-// whether the runtime can run them is version.supported.
+// whether they can be played is version.supported. A missing executable is no problem.
 Validation validate(const std::filesystem::path& game_dir, bool full_hash);
 GameVersion identify(const std::filesystem::path& game_dir);
 // Imported ones (default and custom destinations) and registered directories that are reachable right now.
@@ -76,13 +76,14 @@ Result register_directory(const Paths&, const std::filesystem::path& game_dir);
 // directory in use by a running import is locked and skipped.
 bool remove_stale_staging(const Paths&);
 // What the game has in its program and in no file. It belongs to the game, so it is read from the user's own copy and kept in Paths::program_content().
-// Imports and registrations do that, and every start of the game repeats it as long as the program is there; without it the kept file is read.
+// Imports and registrations do that. From then on the program is not needed. When the kept file is missing or damaged, it is made again as long as
+// the program is there.
 struct ProgramContent {
     std::vector<std::string> texts;    // words that its authors left in the layouts of the windows, by sim::placeholder()
     std::string archive;               // a small archive like the .pak files, with pictures
     std::string furniture;             // the kinds of furniture: records of sim::FurnitureType
 };
 inline constexpr size_t kProgramTexts = 196, kProgramArchiveBytes = 20863, kProgramFurnitureBytes = 14788;
-std::optional<ProgramContent> program_content(const Paths&, const std::filesystem::path& game_dir); // nullopt when there is neither, or it is damaged
+std::optional<ProgramContent> program_content(const Paths&, const std::filesystem::path& game_dir); // nullopt when there is neither
 std::optional<std::filesystem::path> find_innoextract(); // bundled beside the binary first, then PATH
 } // namespace pc2::installer

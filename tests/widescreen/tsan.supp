@@ -1,0 +1,31 @@
+# Races that the original has, too, and that native code keeps: they can only show an old number or half a picture. Those that could crash or lose
+# something are repaired. The list is not complete: sanitize.py tells the others, and each has to be judged.
+
+# the tests look at the running game from outside
+race:^look$
+race:^change$
+race:pc2::live::
+# the clock goes on while others read the time
+race_top:run_clock
+race_top:next_slot
+race_top:pc2::sim::Game::pause
+race_top:pc2::sim::Game::resume
+# pictures are drawn and shown on different threads
+race_top:draw_plain
+race_top:plot
+race_top:pc2::sim::Surface::fill
+race_top:pc2::sim::Sprite::compose
+race_top:pc2::sim::Map::draw_lights
+# where figures are and what they do, for clicks and the next picture
+race_top:pc2::sim::AnimationSet::
+race_top:pc2::sim::Person::set_state
+race_top:pc2::sim::Person::is
+race_top:pc2::sim::City::people_at
+# the part of the map that is seen, and that it has to be drawn again
+race_top:move_view
+race_top:pc2::sim::Map::find_view_limits
+race_top:pc2::sim::Map::collect_changes
+race_top:pc2::sim::Map::mark_furniture
+race_top:pc2::sim::gui::Window::redraw
+# at the start of a game nobody else takes these two locks
+deadlock:pc2::sim::begin_new_game

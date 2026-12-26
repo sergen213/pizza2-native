@@ -47,6 +47,37 @@ tests/game/long_play.py speed    --program ... --out DIR
 marks what chance does not explain. `--code original-again` compares the original with itself and shows how much chance does. Do not hook the original's decisions
 for this: with a hook on 0x500EC0 its computer players never opened a restaurant. Winning, losing and debts are brought about by setting the goal, the clock or the money; what follows is the game's own.
 
+## Sanitizers
+
+Everything in the game is C++, so AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer see the whole game.
+
+```
+export PC2_GAME_DIR=.../extracted PC2_SAVE_DIR=.../saves
+cmake --preset linux-asan && cmake --build --preset linux-asan
+ctest --preset linux-asan                                       # everything but the renderer
+ctest --preset linux-asan-game                                  # only the game: WithoutProgram and widescreen.sanitized
+cmake --preset linux-tsan && cmake --build --preset linux-tsan --target widescreen_driver test_without_program
+ctest --preset linux-tsan-game
+```
+
+`widescreen.sanitized` is `tests/widescreen/sanitize.py`: the main menu, every page and button of every saved game, saving, loading, the results, and
+random clicks at eight times the speed, also in the wide view. By hand it plays longer and with other clicks:
+
+```
+tests/widescreen/sanitize.py --driver build/linux-asan/tests/widescreen/widescreen_driver --out DIR --only days,wide --minutes 10 --seeds 3 [--first-seed N]
+```
+
+It goes on after a report, and in the end names every kind of report once, with its number and a log. Without `PC2_GAME_DIR` and `PC2_SAVE_DIR` it is skipped.
+
+- The game's objects are not in `malloc`'s heap but in the one of `src/runtime/memory.cpp`. Under AddressSanitizer that heap is checked, too (`heap_check.h`):
+  the space around blocks and freed blocks are closed, freed memory waits for 128 MB of others before it is used again, and a report (`use-after-poison`) says
+  where the block was allocated and freed. Arguments that a caller did not pass are closed as well. A table or window that another thread may
+  just be using is given back ten seconds later (`Host::release_later`).
+- ThreadSanitizer knows the critical sections of the game as locks, so it also finds two that are taken in different order. The original shares many
+  numbers between its threads without a lock. Races that can only show an old number, or half a picture, stay; `tests/widescreen/tsan.supp` names
+  most of them with the reason. The runs still report others, so `linux-tsan-game` is not expected to pass: every report has to be judged. Races that could crash or lose something are repaired, with a comment where they were.
+- The tests that run the original program (`tests/original`, `tests/port`) do not work under ThreadSanitizer.
+
 ## Renderer tests
 
 `ctest --test-dir <build> -R '^renderer\.'` runs every case through `headless.sh`:

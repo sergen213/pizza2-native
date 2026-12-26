@@ -4,7 +4,9 @@
 #include <format>
 #include <source_location>
 #include <sys/mman.h>
+#include "file_access.h"
 #include "installed.h"
+#include "memory_screen.h"
 #include "port/port.h"
 #include "port/toolkit.h"
 #include "sim/gui_menu.h"
@@ -19,10 +21,11 @@ protected:
     static inline uint32_t now;
     static inline Hash* log;
     static constexpr uint32_t kBuffer = 0x2000;
+    static inline MemoryScreen* screen;
 
     static uint32_t call(guest::addr f, std::initializer_list<uint32_t> a) { return guest::thiscall(f, menu, a); }
     static guest::addr text(const char* s, uint32_t at = 0x400) { std::strcpy(guest::ptr<char>(buffer + at), s); return buffer + at; }
-    static std::span<const uint16_t> pixels() { return {guest::ptr<uint16_t>(guest::ref<gui::Context>(context).pixels().value), size_t(kWidth * kHeight)}; }
+    static std::span<const uint16_t> pixels() { return screen->pixels(); }
     // Everything that is written down, so that a failure can say where the two began to differ.
     struct Records {
         static constexpr uint32_t kRoom = 1 << 20;
@@ -57,13 +60,9 @@ protected:
         recorder = recorder_of<4>();                                // handlers of windows, and sound
         end_recorder = recorder_of<1>();
         timer_recorder = recorder_of<3>();
-        const guest::addr picture = guest::call(0x54e221, {0x50});
-        guest::thiscall(0x53c710, picture, {kWidth, kHeight, 0, 16, 0});
-        context = guest::thiscall(0x539ea0, ref<guest::addr>(0x57c5c8));
-        guest::thiscall(0x539280, context, {guest::thiscall(0x53d480, picture), kWidth, kHeight, kWidth * 2});
-        guest::thiscall(0x539660, context, {0, 0, kWidth, kHeight});
-        replace(0x5243c0, [](guest::Call& c) { guest::thiscall(0x523fe0, c.r.ecx, {context}); }, 0); // showing the screen
-        replace(0x523e20, [](guest::Call& c) { c.r.eax = 1; }, 0);  // locking its surface, for which the copies have no thread
+        screen = &MemoryScreen::use(replace);
+        context = ref<gui::MenuSystem>(menu).context.value;
+        ref<gui::MenuSystem>(menu).context->draw_on_screen();
         // The program has hooks here that belong to the native game around it.
         constexpr uint8_t kProcess[] = {0x8b, 0x44, 0x24, 0x04, 0x56}, kSetMouse[] = {0x83, 0xec, 0x08, 0x8b, 0x44, 0x24, 0x0c};
         std::memcpy(guest::ptr(0x525fd0), kProcess, sizeof kProcess);
@@ -85,7 +84,7 @@ protected:
         now = 100'000'000;
         guest::ref<guest::addr>(0x55c294) = guest::stdcall_thunk<+[] { return now; }>("timeGetTime");
         guest::ref<guest::addr>(0x55c1fc) = guest::stdcall_thunk<+[](uint32_t x, uint32_t y) { record(x); record(y); return 1u; }>("SetCursorPos");
-        guest::ref<uint32_t>(0x584504) = 0;                         // no focus: the cursor is not drawn between two pictures
+        guest::ref<uint32_t>(MemoryScreen::kFocus) = 1;                           // without the focus nothing is drawn
         auto& m = guest::ref<gui::MenuSystem>(menu);
         m.handler = m.sound_function = recorder;
         m.input_first = m.input_end = 0;
@@ -101,6 +100,7 @@ protected:
         o.ignore = {{0x574314, 4}, {0x584178, 4}, {0x573ddc, 4}, {0x5841f4, 4},  // static variables of functions; the native ones have their own
                     {0x5841d8, 8}, {0x5841e8, 8}, {0x584508, 4},                 // written, but never read
                     {0x585798, 8}};                                              // how often the lock of the lists was taken; native code needs fewer lists
+        ignore_file_access(o);
         return o;
     }
 };

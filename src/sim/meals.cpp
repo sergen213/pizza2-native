@@ -6,7 +6,7 @@
 #include "sim/goals.h"
 #include "sim/host.h"
 #include "sim/missions.h"
-#include "sim/people_ports.h"
+#include "sim/people_internal.h"
 
 namespace pc2::sim {
 namespace {
@@ -246,7 +246,6 @@ void guest_waits(Person& p, int phase) {
 }
 void disgust_guests(Person& by, Restaurant& r) {
     if (!by.figure()) return;
-    auto& ports = people_ports();
     const bool smell = by.is(Role::StinkBomb);
     Building& b = *by.pizzeria();
     bool any = false;
@@ -262,7 +261,7 @@ void disgust_guests(Person& by, Restaurant& r) {
         any = true;
         remember_rating(by, r, 0); // the original notes it down for the animal, not for the guest
     }
-    if (any) ports.play(r, smell ? Sound::Scream26 : Sound::Scream27);
+    if (any) play(r, smell ? Noise::Scream26 : Noise::Scream27);
 }
 void hand_back_orders(Person& waiter, Restaurant& r) {
     List& orders = waiter.orders();

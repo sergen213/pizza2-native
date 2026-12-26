@@ -4,15 +4,16 @@
 #include "sim/city.h"
 #include "sim/company.h"
 #include "sim/game.h"
+#include "sim/game_people.h"
 #include "sim/host.h"
 #include "sim/influence.h"
 #include "sim/lock.h"
 #include "sim/map_ports.h"
+#include "sim/map_view.h"
 #include "sim/person.h"
 
 namespace pc2::sim {
 namespace {
-BuildingPorts* g_ports = nullptr;
 constexpr int32_t kNone = -1;
 
 // The order of the file. The city follows, then the lists.
@@ -32,7 +33,6 @@ void load_list(Reader& r, List& list) {
 Rect grown(const Rect& r) { constexpr int32_t kBy = 50; return {r.left - kBy, r.top - kBy, r.right + kBy, r.bottom + kBy}; }
 Rect moved(const Rect& r, int32_t x, int32_t y) { return {r.left + x, r.top + y, r.right + x, r.bottom + y}; }
 } // namespace
-void set_building_ports(BuildingPorts& p) { g_ports = &p; }
 
 void Building::create() {
     vtable() = host().vtable(Class::Building);
@@ -98,7 +98,12 @@ Node* Building::any_door() {
     const int32_t doors = more_doors().count;
     return m.node(Graph::Footpaths, doors == 0 ? door() : int32_t(more_doors().find(int32_t(random().in_range(0, uint32_t(doors - 1))))));
 }
-void Building::show() { if (Map* const m = home()->map().get()) g_ports->show_place(*m, x(), y()); }
+void Building::show() {
+    Map* const m = home()->map().get();
+    if (!m) return;
+    const Point corner = m->corner_of_view({x(), y()});
+    move_view(game(), *m, corner.x, corner.y);
+}
 void Building::set_sprite(int32_t s) {
     sprite() = s;
     const auto all = entrances();
@@ -211,7 +216,7 @@ int32_t Building::count_visitors(Role r) {
     return n;
 }
 void Building::evict() {
-    g_ports->replace_in_plans(*this);
+    replace_in_plans(game(), *this);
     for (int32_t i = visitors().count - 1; i >= 0; --i) {
         Person& p = *visitor(i);
         if (p.bubble() == Bubble::OnThePhone) {
@@ -226,8 +231,10 @@ void Building::evict() {
             p.aim() = next;
         }
     }
-    g_ports->send_visitors_away(*this);
+    send_visitors_away(game(), *this);
 }
+
+int32_t Building::advertising_radius() { return influence() ? influence()->radius() : -1; }
 
 // ---- signs ------------------------------------------------------------------------------------------------------------------
 void Building::show_signs(Map& m, int32_t signs) {
@@ -236,7 +243,7 @@ void Building::show_signs(Map& m, int32_t signs) {
     if (c.state->marks == kNone) c.state->marks = 0;
     c.state->marks |= signs;
     if (signs == kPhone) c.state->flags[0] = 0;
-    g_ports->redraw(m, c);
+    m.draw_marks(c, Map::Task::Collect);
 }
 void Building::hide_signs(Map& m, int32_t signs) {
     const Locked figures(game().figures_lock());
@@ -244,11 +251,11 @@ void Building::hide_signs(Map& m, int32_t signs) {
     if (c.state->marks == kNone) return;
     c.state->marks &= ~signs;
     if (c.state->marks == 0) c.state->marks = kNone;
-    g_ports->redraw(m, c);
+    m.draw_marks(c, Map::Task::Collect);
 }
 bool Building::has_signs(Map& m, int32_t signs) { return cell(m)->state->marks & signs; }     // without any, the marks have all bits
 void Building::set_phone_progress(Map& m, uint8_t step) {
     cell(m)->state->flags[0] = step;
-    g_ports->redraw(m, *cell(m));
+    m.draw_marks(*cell(m), Map::Task::Collect);
 }
 } // namespace pc2::sim

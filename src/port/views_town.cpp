@@ -1,6 +1,7 @@
 // The windows of the town, the headquarters, the options, the statistics and the glossary.
 #include <cstring>
 #include <vector>
+#include "port/company.h"
 #include "port/guest_io.h"
 #include "port/port.h"
 #include "port/views.h"
@@ -23,10 +24,9 @@ namespace pc2::port {
 using namespace guest;
 namespace {
 using namespace sim;
-constexpr addr kGame = 0x57c670, kLibrary = 0x57c5cc;
+constexpr addr kLibrary = 0x57c5cc;
 addr at(const void* p) { return to_guest(p); }
 uint32_t u(int32_t v) { return uint32_t(v); }
-addr game_at() { return ref<addr>(kGame); }
 
 // A text for original code, which cannot reach the native stack.
 class Text {
@@ -56,47 +56,14 @@ public:
         const StackMemory unused(bytes);
         thiscall(0x54cbc1, stream_, {unused.at(), bytes});
     }
-    bool load(Game& g, sim::Ptr<const char>& error) override { return thiscall(0x488110, at(&g), {stream_, at(&error)}) != 0; }
+    bool load(Game& g, sim::Ptr<const char>& error) override { return load_game(g, stream_, error); }
 private:
     addr ios_at() const { return stream_ + ref<uint32_t>(ref<addr>(stream_) + 4); }
     addr stream_ = 0;
 };
 
 struct Ports final : TownViewPorts {
-    uint32_t recipe_colour(int32_t menu_position) override { return thiscall(0x482710, game_at(), {u(menu_position)}); }
-    // Guards and crime
-    int32_t first_target(Game& g, int32_t& place, int32_t& company) override { return int32_t(thiscall(0x48cc10, at(&g), {at(&place), at(&company)})); }
-    bool is_target(Game& g, int32_t place, int32_t company) override { return uint8_t(thiscall(0x48cd40, at(&g), {u(place), u(company)})) != 0; }
-    void show_own_people(gui::Window& w) override { call(0x4bf730, {at(&w)}); }
-    // Advertising
-    // The game
-    int32_t count_guests(Game& g) override {
-        List* const guests = ptr<List>(thiscall(0x48c340, at(&g)));
-        const int32_t count = guests->live;
-        delete_list(guests);
-        return count;
-    }
-    void count_scores(Game& g, sim::Ptr<Score> (&now)[kCompanies]) override { thiscall(0x48d530, at(&g), {at(now)}); }
-    void show_time(Game& g, gui::Window* w) override { thiscall(0x488a10, at(&g), {at(w)}); }
-    void count_neighbours(Game& g, Building& b, int32_t radius, int32_t (&counts)[kGuestGroups]) override {
-        const StackMemory result(sizeof counts);
-        thiscall(0x48d2b0, at(&g), {at(&b), u(radius), result.at()});
-        std::memcpy(counts, ptr<int32_t>(result.at()), sizeof counts);
-    }
-    void show_neighbours(gui::Window& w, int32_t id, const int32_t (&counts)[kGuestGroups]) override {
-        const StackMemory copy(sizeof counts);
-        std::memcpy(ptr<int32_t>(copy.at()), counts, sizeof counts);
-        thiscall(0x48b1b0, game_at(), {at(&w), u(id), copy.at()});
-    }
-    void show_building(gui::Window& w, int32_t id, Building& b) override { call(0x4bf120, {at(&w), u(b.sprite()), 1, u(id), u(-1), at(&b)}); }
-    const Picked& pick(City& c, int32_t x, int32_t y) override { return ref<Picked>(thiscall(0x4d6770, at(&c), {u(x), u(y)})); }
-    int32_t select_building(Game& g, Building& b) override { return int32_t(thiscall(0x483fd0, at(&g), {at(&b), 0, 0, 0})); }
-    void show_portrait(gui::Window& w, int32_t id, Employee& e) override { call(0x54bb00, {at(&w), u(id), at(&e)}); }
-    void set_zoom(Game& g, int32_t zoom) override { thiscall(0x485a80, at(&g), {u(zoom)}); }
-    int32_t zoom_steps(Game& g) override { return int32_t(thiscall(0x485ac0, at(&g))); }
-    void limit_view(Map& m) override { thiscall(0x4ed0a0, at(&m)); }
-    void refresh_small_map(Game& g) override { thiscall(0x48b600, at(&g)); }
-    // Windows
+    // By number: src/game/widescreen.cpp has a hook here.
     bool position(gui::Window& w, int32_t id, int32_t& x, int32_t& y) override {
         const StackMemory result(8);
         const bool found = thiscall(0x5314a0, at(&w), {u(id), result.at(), result.at(4)}) != 0;
@@ -106,16 +73,12 @@ struct Ports final : TownViewPorts {
         }
         return found;
     }
-    uint32_t open_statistics_page(Game& g) override { return thiscall(0x484de0, at(&g)); }
-    uint32_t open_options_page(Game& g) override { return thiscall(0x484f60, at(&g)); }
-    void show_police(gui::Window& w) override { call(0x4c4e30, {at(&w)}); }
-    void on_police_event(gui::Window& w, int32_t id, int32_t note, uint32_t value) override { call(0x4c4eb0, {at(&w), u(id), u(note), value}); }
     void at_end(gui::Window& w, Page p) override {
         constexpr addr kFunctions[] = {0x4a0a60, 0x4a1af0, 0x4a2480, 0x4a6f80, 0x4a9080, 0x48e0a0, 0x4ac440, 0x4b0000, 0x4b0d20, 0x4b3d20, 0x4b50f0}; // by Page
         w.end_function = kFunctions[int(p)];
         w.end_argument = 0;
     }
-    // Saved games
+    // Saved games. By number: src/game/saves.cpp watches every loading.
     bool load_game(const char* path) override { return call(0x4a0b80, {Text(path).at()}) != 0; }
     sim::Ptr<const char>& load_error() override { return ref<sim::Ptr<const char>>(0x57cdac); }
     std::vector<std::string> saved_games(const char* pattern) override {
@@ -158,14 +121,13 @@ struct Ports final : TownViewPorts {
         format(kDate, kShortDate, date);
         format(kTime, kNoSeconds, time);
     }
-    void show_loading(bool on) override {
+    void show_loading() override { call(0x406910, {0}); }
+    void show_hourglass(bool on) override {
         constexpr uint32_t kHourglass = 0x7f02, kArrow = 0x7f00, kClassCursor = uint32_t(-12), kCursorChanged = 0x400;
-        if (on) call(0x406910, {0});
         const addr window = ref<addr>(0x57c5d0);
         const uint32_t cursor = call(ref<addr>(0x55c278), {0, on ? kHourglass : kArrow});
         call(ref<addr>(0x55c254), {window, kClassCursor, cursor});
         call(ref<addr>(0x55c264), {window, kCursorChanged, 0, cursor});
-        if (!on) call(0x406a60);
     }
     Loading& open_save(const char* path) override {
         save_.open(path);
@@ -173,7 +135,6 @@ struct Ports final : TownViewPorts {
     }
     void close_save() override { save_.close(); }
     // Graphics
-    void set_darkness(Game& g, float darkness) override { thiscall(0x485700, at(&g), {bits(darkness)}); }
     float darkness() override { return ref<float>(0x57ba00); }
     SpriteLibrary& library() override { return ref<SpriteLibrary>(ref<addr>(kLibrary)); }
     Surface& display() override { return ref<Surface>(ref<addr>(0x57c5c8)); }

@@ -100,7 +100,7 @@ void Sprite::destroy() {
     host().release(palettes().get());
 }
 void Sprite::load() {
-    if (loaded() || !loads_late()) return;
+    if (shared(loaded()) || !loads_late()) return;
     const Locked lock(drawing_ports().sprite_lock());
     if (loaded()) return;
     data() = static_cast<uint8_t*>(host().allocate(uint32_t(file_bytes())));
@@ -109,7 +109,7 @@ void Sprite::load() {
         f.read(data().get(), uint32_t(file_bytes()));
     }
     if (!(flags() & kCoverage)) convert_colours();
-    loaded() = 1;
+    shared(loaded()) = 1;
 }
 void Sprite::convert_colours() {
     if (bits_per_pixel() != 15 && bits_per_pixel() != 16) return;
@@ -147,7 +147,9 @@ void Sprite::write(Writer& w) {
     } else w.write(data().get(), uint32_t(data_bytes()));
     if (palette()) w.write(palette()->file.get(), Palette::kFileBytes);
 }
-void Sprite::fill(int32_t colour) {
+void Sprite::aim(Surface& s) { s.aim_at(wide_pixels(), uint16_t(row_bytes() >> 1), uint16_t(rows()), row_bytes(), false); }
+void Sprite::fill(int32_t colour) { drawing_ports().fill(*this, colour); }
+void Sprite::fill_pixels(int32_t colour) {
     load();
     if (colour == kInvisible) {
         if (!flags()) set_key(0x3e0);               // a green that no file can have
@@ -178,7 +180,8 @@ template <class Pixel> void turn_pixels(const uint8_t* from, uint8_t* to, int32_
     }
 }
 } // namespace
-void Sprite::turn_to(int32_t how) {
+void Sprite::turn_to(int32_t how) { drawing_ports().turn_to(*this, how); }
+void Sprite::make_turned_copy(int32_t how) {
     if (turn() == how) return;
     how &= 7;
     turn() = uint8_t(how);
@@ -190,9 +193,10 @@ void Sprite::turn_to(int32_t how) {
     else turn_pixels<uint8_t>(data().get(), turned_copy().get(), row_bytes(), rows(), how);
     sides_exchanged() = how == 2 || how == 3 || how == 6 || how == 7;
 }
-bool Sprite::draw_checkered() {
+void Sprite::draw_checkered() { drawing_ports().draw_checkered(*this); }
+bool Sprite::hide_every_second_pixel() {
     if (flags() & kRuns || bits_per_pixel() != 8) return false;
-    if (turn() == kNotTurned) drawing_ports().turn_to(*this, 0);
+    if (turn() == kNotTurned) turn_to(0);
     const Size size = lies_on_its_side() ? Size{rows(), row_bytes()} : Size{row_bytes(), rows()};
     const int32_t units = flags() & kCoverage ? 2 : 1;
     for (int32_t y = 0; y < size.height; ++y) {
@@ -242,13 +246,36 @@ bool Sprite::lies_on(int32_t x, int32_t y, const uint8_t* mask) {
         }
     return true;
 }
-Sprite* new_sprite(Surface& display, Archives& archives, const char* file) {
+
+// ---- on the heap -----------------------------------------------------------------------------------------------
+namespace {
+Sprite* allocate_sprite() {
     auto* const s = static_cast<Sprite*>(host().allocate(Sprite::kBytes));
     s->vtable() = host().vtable(Class::Sprite);
-    if (s->create(display, archives, file, false, false) == Sprite::Error::None) return s;
-    s->destroy();
+    return s;
+}
+} // namespace
+Sprite* load_sprite(Surface& display, Archives& archives, const char* file, bool& found) {
+    Sprite* const s = allocate_sprite();
+    found = s->create(display, archives, file, false, false) == Sprite::Error::None;
+    return s;
+}
+Sprite* new_sprite(Surface& display, Archives& archives, const char* file) {
+    bool found;
+    Sprite* const s = load_sprite(display, archives, file, found);
+    if (found) return s;
+    delete_sprite(s);
+    return nullptr;
+}
+Sprite* new_sprite(int32_t width, int32_t height, int32_t key, uint8_t flags) {
+    Sprite* const s = allocate_sprite();
+    s->create(width, height, key, 16, flags);
+    return s;
+}
+void delete_sprite(Sprite* s) {
+    if (!s) return;
+    drawing_ports().destroy(*s);
     s->vtable() = host().vtable(Class::SpriteBase);     // what the original leaves behind, too
     host().release(s);
-    return nullptr;
 }
 } // namespace pc2::sim

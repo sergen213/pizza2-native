@@ -1,61 +1,18 @@
 // Employees, applicants and the names of people.
 #include "port/guest_io.h"
 #include "port/recipes.h"
+#include "sim/archives.h"
 #include "sim/city.h"
 #include "sim/employee.h"
-#include "sim/game.h"
 #include "sim/host.h"
 #include "sim/names.h"
-#include "sim/restaurant.h"
 
 namespace pc2::port {
 using namespace guest;
 namespace {
-constexpr addr kNames = 0x57ba10, kSettings = 0x57bb20, kPortraitPictures = 0x58557c;
-constexpr uint32_t kAll = uint32_t(-1);
-template <class T> uint32_t at(T& object) { return to_guest(&object); }
-addr game_at() { return at(sim::game()); }
-
-struct Ports final : sim::EmployeePorts {
-    int32_t add_person(sim::Person& p) override { return int32_t(thiscall(0x482790, game_at(), {at(p)})); }
-    const sim::NameTable& names() override { return ref<sim::NameTable>(ref<addr>(kNames)); }
-    const char* space() override { return sim::texts()[16]; }
-    int32_t portrait_pictures(int part) override { return ref<int32_t>(kPortraitPictures + uint32_t(part) * 4); }
-    sim::Restaurant* restaurant(int32_t company, int32_t id) override { return ptr<sim::Restaurant>(thiscall(0x489820, game_at(), {uint32_t(company), uint32_t(id)})); }
-    void staff_changed(sim::Restaurant& r) override { thiscall(0x4805d0, at(r)); }
-    void update_speeds(sim::Restaurant& r) override { thiscall(0x480690, at(r)); }
-    void pay_wage(sim::Restaurant& r, sim::Profession job, float amount) override {
-        constexpr uint32_t kKinds[] = {6, 8, 7, 13};            // in the books
-        thiscall(0x477e40, at(r), {kKinds[size_t(job)], bits(amount), 0, kAll});
-    }
-    sim::Shift* shift_of(sim::Restaurant& r, sim::Employee& e) override {
-        const uint32_t position = thiscall(0x47c370, at(r), {at(e)});
-        return position == kAll ? nullptr : r.staff().at<sim::Shift>(int32_t(position));
-    }
-    void dismiss(sim::Restaurant& r, sim::Shift& s) override { thiscall(0x47a9d0, at(r), {at(s), 0}); }
-    bool is_free_game() override { return ref<uint8_t>(kSettings) != 0; }
-} g_ports;
-
-class ArchiveLines final : public sim::TextLines {
-public:
-    explicit ArchiveLines(addr archives, uint32_t file) : archives_(archives), file_(file) {}
-    bool next(char* line, uint32_t bytes) override {
-        auto* const to = &scratch<char>();
-        if (thiscall(0x402840, archives_, {to_guest(to), bytes, file_}) == uint32_t(-1)) return false;
-        std::strcpy(line, to);
-        return true;
-    }
-private:
-    addr archives_;
-    uint32_t file_;
-};
 void create_names(Call& c) {
-    const addr archives = c.args[0], result = c.args[2];
-    const uint32_t file = thiscall(0x402290, archives, {c.args[1], 0});
-    ArchiveLines lines(archives, file);
-    const auto error = ref<sim::NameTable>(c.r.ecx).create(file ? &lines : nullptr);
-    if (file) thiscall(0x402990, archives, {file});
-    if (result) ref<sim::NameTable::Error>(result) = error;
+    const auto error = ref<sim::NameTable>(c.r.ecx).create(ref<sim::Archives>(c.args[0]), ptr<char>(c.args[1]));
+    if (c.args[2]) ref<sim::NameTable::Error>(c.args[2]) = error;
     c.r.eax = c.r.ecx;
 }
 sim::Employee& employee(const Call& c) { return ref<sim::Employee>(c.r.ecx); }
@@ -68,7 +25,7 @@ sim::NameTable& names(const Call& c) { return ref<sim::NameTable>(c.r.ecx); }
 constexpr Replacement kFunctions[] = {
     {0x402cf0, "load names", {0x81, 0xec, 0x04, 0x01, 0x00}, create_names, 12, true},
     {0x402fe0, "destroy names", {0x56, 0x8b, 0xf1, 0x8b, 0x46}, [](Call& c) { names(c).destroy(); }, 0, true},
-    {0x403020, "full name", {0x8b, 0x44, 0x24, 0x04, 0x53}, [](Call& c) { names(c).full_name(int32_t(c.args[0]), ptr<char>(c.args[1]), g_ports.space()); }, 8, true},
+    {0x403020, "full name", {0x8b, 0x44, 0x24, 0x04, 0x53}, [](Call& c) { names(c).full_name(int32_t(c.args[0]), ptr<char>(c.args[1]), sim::texts()[16]); }, 8, true},
     {0x4030f0, "title and first name", {0x8b, 0x44, 0x24, 0x04, 0x56}, [](Call& c) { names(c).with_first_name(int32_t(c.args[0]), ptr<char>(c.args[1]), ptr<char>(c.args[2])); }, 12, true},
     {0x403150, "title and family name", {0x56, 0x8b, 0xf1, 0x0f, 0xbf}, [](Call& c) { names(c).with_family_name(ptr<char>(c.args[0]), ptr<char>(c.args[1])); }, 8, true},
     {0x4d36f0, "create saved employee", {0x8b, 0x44, 0x24, 0x04, 0x56}, create_loaded, 4, true},
@@ -112,5 +69,4 @@ constexpr Replacement kFunctions[] = {
 };
 } // namespace
 std::span<const Replacement> employee_functions() { return kFunctions; }
-void set_employee_ports() { sim::set_employee_ports(g_ports); }
 } // namespace pc2::port
