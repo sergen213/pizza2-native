@@ -3,12 +3,20 @@
 PASS, FAIL, SKIPPED, BLOCKED or UNVERIFIED. A test that did not run is never PASS.
 
 Machine: Ryzen 7 5700X3D, NVIDIA GTX 1080 Ti (580.196.11), CachyOS, Linux 7.4.0-2. Date: 2026-12-23, commit `727529e` unless
-a row says otherwise; rows marked (b) were run on `b0b0fdf`, rows marked (c) on the release's code. Graphics ran in a private KWin session, never on a visible desktop.
+a row says otherwise; rows marked (b) were run on `b0b0fdf`, rows marked (c) on the code of the first release. These three still ran the original program inside.
+Rows marked (d) were run on 2026-12-26 with the finished rewrite, which contains only native code: the suite on `949cf8d`, the AppImage on `8ff4cfd`.
+Graphics ran in a private KWin session, never on a visible desktop.
 
 ## Builds and automated tests
 
 | Test | Result |
 |---|---|
+| Complete test suite with game data, GCC 16.2, without the tests of the renderer's window (d) | PASS: 974 of 978; 4 SKIPPED: Turkish locale not installed, installer not given, a measurement of speed, one saved game without the staff for a test |
+| The import from the real installer, run on its own (d) | PASS |
+| Comparisons of the native functions with the original's machine code | part of the suite; what they cover is in the [port status](docs/port-status.md) |
+| Every window opened in 184 ways, 41,176 combinations with something that is gone, then every action of the page (d) | PASS: no crash |
+| Address and undefined behaviour sanitizers over long games, saves and page clicks (d) | PASS: no report in the last runs |
+| Thread sanitizer over 14 games (d) | 716 reports of races; those that were looked at only touch numbers or pictures. Not all were judged |
 | Complete test suite with game data and installer, GCC 16.2 (c) | PASS: 168 of 169; 1 SKIPPED (Turkish locale not installed) |
 | Container build, GCC 14, Ubuntu 24.04 | PASS |
 | Content gate, source archive and repository check tests (c) | PASS |
@@ -43,6 +51,16 @@ a row says otherwise; rows marked (b) were run on `b0b0fdf`, rows marked (c) on 
 | Truncated save | PASS: refused with a message, the running game continues |
 | Save folder inside the original game, or not writable | PASS: refused at the start |
 
+## Language model as opponent (d)
+
+| Test | Result |
+|---|---|
+| Fake server: no connection, silence, broken answers, wrong arguments, errors, stop during a request | PASS: the computer player of the game takes over |
+| Without a model: computer players against those without this feature, 15 seeds, two saved games | PASS: same memory |
+| A model with 35 billion parameters, 10 days: 6 games with one opponent, 2 with three | with one opponent about as good as the computer player, with three worse |
+| One such game in the shipped program at 8x speed | PASS: no error |
+| Human player, other models, more than 10 days | UNVERIFIED |
+
 ## Display, input, sound
 
 | Test | Result |
@@ -59,10 +77,16 @@ a row says otherwise; rows marked (b) were run on `b0b0fdf`, rows marked (c) on 
 
 ## AppImage
 
-Built with `build-in-container.sh`, bubblewrap, Ubuntu 24.04: 33 MB without art, 446 MB with it; needs glibc 2.38 and GLIBCXX 3.4.32, baseline CPU.
+Built with `build-in-container.sh`, bubblewrap, Ubuntu 24.04: 34 MB without art, 447 MB with it; needs glibc 2.38 and GLIBCXX 3.4.32, baseline CPU.
 
 | Test | Result |
 |---|---|
+| Clean Ubuntu 24.04 without network: import from the installer, verification without problems (d) | PASS |
+| The same system, `fastfood2.exe` deleted: new game, save, load, save again; software OpenGL and Vulkan (d) | PASS |
+| Update from 0.1.0: settings and old save unchanged, old save loads, new save written (d) | PASS |
+| `--test-llm` over HTTP on Ubuntu 24.04, Fedora 45, Arch, openSUSE Tumbleweed, Debian 13 (d) | PASS |
+| The same over HTTPS: untrusted certificate refused on all five; trusted one accepted on all but Debian, whose bare system has no `ca-certificates` (d) | PASS |
+| Launcher page "Opponents", real clicks and keys (d) | PASS |
 | Clean Ubuntu 24.04 root file system: libraries resolve, `--version`, launcher starts offscreen | PASS |
 | Launcher window on Wayland, private session | PASS, with the launcher and a stub game program |
 | `--import-gog` with the supplied installer, no innoextract in `PATH`, fresh home | PASS: 4.8 s |
