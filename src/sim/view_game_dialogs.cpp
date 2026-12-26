@@ -154,10 +154,12 @@ void on_mission_failed_event(gui::Window& w, int32_t id, gui::Note note, uint32_
 namespace {
 constexpr int32_t kLetterClosed = 1;                        // as dialog_no(): the question is a letter, and "yes" leads to what it is about
 constexpr int32_t kSaidNo = 1, kSaidYes = 2;                // as dialog_position() afterwards
-// The page that a letter is about. False: that restaurant is gone.
+// The page that a letter is about. False: that restaurant is gone, or the letter.
 bool follow_letter(Game& g) {
     int32_t position;
-    const Message& letter = *g.messages().with_element(g.dialog_subject(), position);
+    const Message* const found = g.messages().with_element(g.dialog_subject(), position);
+    if (!found) return false;                               // it was thrown away for a new one while the user read it; the original crashes
+    const Message& letter = *found;
     const int32_t view = letter.values[0], page = letter.values[1];
     if (view == -1) return true;
     Building* const b = view == kRestaurant || view == kHeadquarters ? g.played_city().buildings().at<Building>(letter.building) : nullptr;

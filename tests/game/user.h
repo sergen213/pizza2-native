@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <functional>
 #include <mutex>
+#include <new>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -104,6 +105,11 @@ public:
         std::unique_lock l(mutex_);
         const uint64_t end = passes_ + uint64_t(n);
         wait(l, [&] { return passes_ >= end; });
+    }
+    // In a copy of the process that this thread has made while it worked: the loops of the game must not begin the same work again.
+    static void begin_copy() {
+        new (&mutex_) std::mutex;                               // another thread may have held it at that moment
+        work_ = nullptr;
     }
     static uint64_t presses() { std::lock_guard l(mutex_); return presses_; }
 };

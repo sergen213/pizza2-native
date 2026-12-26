@@ -66,6 +66,8 @@ void go_to_page(Game& g, int32_t page) {
     g.last_page_number(view) = g.page_number(view);
     g.page_number(view) = page;
 }
+// A click before this one may have made the user forget it; the original crashes then.
+void show_shown_building(Game& g) { if (Building* const b = g.shown_building().get()) b->show(); }
 void forget_person(Game& g) {
     g.shown_person() = nullptr;
     g.person_was_chosen() = 1;
@@ -205,12 +207,12 @@ void on_headquarters_tabs_event(gui::Window& w, int32_t id, gui::Note note, uint
         mark_headquarters_tabs(*g.tabs());
         close_page(g);
         const uint32_t number = open_headquarters_page(g);
-        g.shown_building()->show();
+        show_shown_building(g);
         show(number);
     } else if (id == kExpansion.id || id == kSyndicate.id || id == kGuards.id) {
         change(id == kExpansion.id ? kExpansion.page : id == kSyndicate.id ? kSyndicate.page : kGuards.page);
         mark_headquarters_tabs(*g.tabs());
-        g.shown_building()->show();
+        show_shown_building(g);
         show_headquarters_page(g);
     }
 }
@@ -258,13 +260,13 @@ void on_administration_tabs_event(gui::Window& w, int32_t id, gui::Note note, ui
         mark_administration_tabs(*g.tabs());
         close_page(g);
         const uint32_t number = open_administration_page(g);
-        g.shown_building()->show();
+        show_shown_building(g);
         show(number);
     } else if (id == kPolice.id) {
         go_to_page(g, kPolice.page);
         forget_person(g);
         mark_administration_tabs(*g.tabs());
-        g.shown_building()->show();
+        show_shown_building(g);
         show_administration_page(g);
     } else if (id == kStaff.id) {
         constexpr int32_t kAttention = 22, kNobodyThere = 376, kNoRestaurant = 396;    // phrases
@@ -276,7 +278,7 @@ void on_administration_tabs_event(gui::Window& w, int32_t id, gui::Note note, ui
             return;
         }
         go_to_page(g, kStaff.page);
-        g.shown_building()->show();
+        show_shown_building(g);
         mark_administration_tabs(*g.tabs());
         show_administration_page(g);
     }
@@ -319,6 +321,7 @@ void on_restaurant_tabs_event(gui::Window& w, int32_t id, gui::Note note, uint32
     if (!t) return;
     Game& g = game();
     if (&w != g.tabs().get()) return;                       // a rival's restaurant was opened since the click; the original looks for these tabs there, and crashes
+    if (!g.shown_restaurant()) return;                      // the last one was given up, and the view changes; the original crashes
     g.shown_furniture() = nullptr;
     forget_person(g);
     go_to_page(g, t->page);

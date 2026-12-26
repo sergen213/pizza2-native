@@ -116,7 +116,7 @@ void on_poster_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
         case kChoosePosterIngredient: choose_ingredient(w, line); break;
         // The line is taken for the number of the company, which is wrong when one is missing.
         case kChooseCompetitor: choose_rival(w, line ? line : AdCampaign::kNone); break;
-        case kChooseAdvertised: show_advertised(w, g.dialog_value()); break;
+        case kChooseAdvertised: if (own_company().restaurants().at<Restaurant>(g.dialog_value())) show_advertised(w, g.dialog_value()); break; // closed while the user chose
         default: break;
         }
         return;
@@ -159,9 +159,10 @@ void on_poster_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
         choose(kChooseCompetitor, 212, lines, poster().against() == AdCampaign::kNone ? 0 : poster().against());
         break;
     }
-    case kStart: start_poster(); break;
+    case kStart: if (g.shown_building()) start_poster(); break;
     case kRestaurantBefore:
     case kRestaurantAfter: {
+        if (!own_company().restaurants().count) return;     // the last one was given up while the page was open; the original crashes
         const int32_t next = id == kRestaurantAfter ? restaurant_after(g, state.advertised, true) : restaurant_before(g, state.advertised, true);
         poster().restaurant() = show_advertised(w, next).number();
         return show_own_ratings(w);
@@ -210,9 +211,10 @@ void on_rival_poster_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
     if (id == kHelp) return help("In_Plakatinfo.txt", kHelpTitle);
     if (id != kEnd) return;
     Game& g = game();
-    AdCampaign& c = *object_windows().rival_poster;
-    const int32_t company = g.shown_building()->company();
-    if (company == g.own_player_company() || own_company().pay(Expense::Crime, float(double(c.daily_cost()) * 10), true, -1)) g.company_or_none(company)->stop_advertising(&c, false);
+    Company* const owner = g.shown_building() ? g.company_or_none(g.shown_building()->company()) : nullptr;
+    AdCampaign* const c = owner ? owner->poster_on(g.shown_building().get()) : nullptr;
+    if (!c) return leave_page();                            // it ended while the page was open; the original works on with it
+    if (g.is_own(owner) || own_company().pay(Expense::Crime, float(double(c->daily_cost()) * 10), true, -1)) owner->stop_advertising(c, false);
     else warn(kNoMoney);
     g.main_window()->notify(kPosterWasRemoved, gui::Note::Answer, 1);
 }

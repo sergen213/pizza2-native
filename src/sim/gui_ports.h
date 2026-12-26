@@ -15,6 +15,7 @@ struct Picture;
 namespace pc2::sim::gui {
 using sim::Font;
 struct Element;
+enum class Note : int32_t;
 struct Window;
 struct MenuSystem;
 using Colour = uint32_t;                        // 0xbbggrr
@@ -83,6 +84,7 @@ public:
     template <class T> uint32_t share(const T& t) { return share(&t, sizeof t); }
 
     virtual uint32_t call(uint32_t function, std::initializer_list<uint32_t> arguments) = 0; // original code: a window's handler for example
+    virtual bool is_too_late(Window&, int32_t id, Note) = 0;    // what the window shows is gone: page_subjects.h
     virtual uint32_t box_handler() = 0;                     // address of MenuSystem::answer_box()
     [[gnu::format(printf, 2, 3)]] virtual void report(const char* problem, ...) = 0; // to the authors; the player does not see it
 protected:

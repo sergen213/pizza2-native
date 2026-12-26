@@ -278,6 +278,7 @@ void start_new_recipe(gui::Window& w, Game& g) {
 }
 void tell(Game& g, int title, int text) { show_message(g, kHelpWasRead, texts()[title], texts()[text], nullptr); }
 void ask_for_name(Game& g) {
+    if (!editor().recipe) return;                           // it was deleted; the original crashes
     char name[64];
     std::snprintf(name, sizeof name, "%s", editor().recipe->name());
     ask_for_text(g, false, kRecipeNamed, texts()[235], texts()[248], name, kNoAnswer, nullptr, 0);
@@ -300,6 +301,7 @@ void save(gui::Window& w, Game& g) {
     ask(g, kSaveRecipe, texts()[22], question, kNoAnswer, nullptr, -1, false);
 }
 void rename(gui::Window& w, Game& g, const char* name) {
+    if (!editor().recipe) return;                           // it was deleted while the user typed
     const List& recipes = own_company(g).recipes();
     Recipe* const shown = g.shown_recipe().get();
     for (int32_t i = 0; i < recipes.count; ++i) if (auto* const r = recipes.at<Recipe>(i); r != shown && has_name(*r, name)) {

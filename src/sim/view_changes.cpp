@@ -8,6 +8,7 @@
 #include "sim/lock.h"
 #include "sim/map_view.h"
 #include "sim/menu_windows.h"
+#include "sim/page_subjects.h"
 #include "sim/person.h"
 #include "sim/restaurant.h"
 #include "sim/sound.h"
@@ -174,7 +175,8 @@ bool campaign_is_won() {
 
 void change_to_next_view(Game& g) {
     int32_t next = g.next_view();
-    if (next == kRestaurantView && !g.shown_restaurant()) next = kTownView;    // it was given up since the user wanted to see it; the original crashes
+    // It was given up or blown up since the user wanted to see it; the original crashes.
+    if ((next == kRestaurantView && !g.shown_restaurant()) || (next == kHeadquartersView && !has_subject(headquarters_page(g)))) next = kTownView;
     if (!next) {
         g.next_view_option() = 0;
         return;

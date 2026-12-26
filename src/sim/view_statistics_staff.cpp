@@ -339,6 +339,16 @@ void on_staff_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint3
     // The restaurant was given up while the page is open. What is about one of its employees does nothing then; the original crashes.
     const bool is_measure = id == kSkillCourse || id == kSpeedCourse || id == kTreatment || id == kDismissEmployee;
     if (!shown_restaurant() && (is_shift || note == gui::Note::Static || (note == gui::Note::Button && id < kHelp) || (note == gui::Note::Answer && is_measure))) return;
+    // Or somebody was dismissed. The page then shows who is still there, as it would when it is opened.
+    const auto somebody_is_gone = [&](Restaurant& r) {
+        const int32_t count = r.count_staff(kAll);
+        return (is_shift && !shift(r, s.first + row)) || (s.employee != kNobody && (!shift(r, s.employee) || s.first + std::min(count, kRows) > count));
+    };
+    if (shown_restaurant() && somebody_is_gone(*shown_restaurant())) {
+        fill_staff_statistics(w);
+        if (note != gui::Note::Answer || is_measure) return;
+    }
+    if (note == gui::Note::Answer && is_measure && !shift(*shown_restaurant(), s.employee)) return;     // the question was about somebody who is gone
     switch (note) {
     case gui::Note::Button: on_button(g, w, id); break;
     case gui::Note::Slider:

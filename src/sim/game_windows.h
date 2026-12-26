@@ -10,6 +10,7 @@ struct Furniture;
 struct Game;
 struct List;
 struct Person;
+enum class Window : uint8_t;
 namespace gui { struct Window; }
 
 // ---- dialogs (view_dialogs.cpp). There is only one at a time: while one is open, the others do nothing. The answer goes to the owner as
@@ -61,6 +62,7 @@ uint32_t open_restaurant_page(Game&);
 uint32_t open_town_page(Game&, bool marks_tab);
 uint32_t open_rival_page(Game&);
 uint32_t open_headquarters_page(Game&);
+Window headquarters_page(Game&);                        // that this would open
 uint32_t open_administration_page(Game&);
 uint32_t open_recipe_page(Game&);
 uint32_t open_statistics_page(Game&);

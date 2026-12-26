@@ -273,7 +273,8 @@ void MenuSystem::deliver() {
         event_first = next(event_first);
         // Another thread can post one just after the window was closed and its events were dropped. The original then works with a deleted window.
         if (e.window && !has(from_address<const Window>(e.window))) continue;
-        if (e.note != kDropped) ports().call(e.handler, {e.window, uint32_t(e.id), uint32_t(e.note), e.value});
+        if (e.note == kDropped || (e.window && ports().is_too_late(*from_address<Window>(e.window), e.id, e.note))) continue;
+        ports().call(e.handler, {e.window, uint32_t(e.id), uint32_t(e.note), e.value});
     }
 }
 void MenuSystem::drop_events_of(const Window* w) {

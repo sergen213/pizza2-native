@@ -116,6 +116,7 @@ void on_construct_building_event(gui::Window& w, int32_t id, gui::Note note, uin
     auto& state = town_view_state().site;
     const int32_t kind = id - kKinds;
     const bool is_kind = kind >= 0 && kind < kKindCount;
+    if (!g.shown_building() && (is_kind || note == gui::Note::Answer)) return;  // it was forgotten while the page stayed; the original crashes
     switch (note) {
     case gui::Note::Button:
         if (id == kHelp) help(g, "st_bauen.txt", kTitle);

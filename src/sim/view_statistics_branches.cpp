@@ -316,6 +316,11 @@ void on_branch_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint
     Game& g = game();
     auto& s = state();
     if ((note == gui::Note::Button || note == gui::Note::Slider || note == gui::Note::SliderChanged) && g.dialog()) close_dialog(g);
+    // A restaurant was given up since the page was filled. It then shows what there is, as it would when it is opened; the original crashes.
+    const int32_t count = own_company(g).restaurants().live, row_of_button = int32_t(std::ranges::find(kBranches, id, [](const auto& b) { return b.button; }) - std::begin(kBranches));
+    const int32_t first = id == kScrollBar ? int32_t(value) / kSliderStep : s.first;
+    const bool is_row = note == gui::Note::Button && row_of_button < kRows, scrolls = id == kScrollBar && (note == gui::Note::Slider || note == gui::Note::SliderChanged);
+    if ((is_row && first + row_of_button >= count) || (scrolls && first + std::min(count, kRows) > count)) return fill_branches(w, false);
     switch (note) {
     case gui::Note::Button:
         if (id == kHelp) return help(g, "sk_filiale.txt", 309);

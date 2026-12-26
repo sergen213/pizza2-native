@@ -212,7 +212,9 @@ void on_branch_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t 
         if (id == kScrollBar) s.first = int32_t(value) / kLine;
         else if (is_shift) {
             Restaurant& r = restaurant();
-            r.staff().at<Shift>(line + s.first)->slot = (w.value_of(id) - 1) & (kSlots - 1);
+            Shift* const shift = r.staff().at<Shift>(line + s.first);
+            if (!shift) break;                              // was dismissed; the original crashes, also below
+            shift->slot = (w.value_of(id) - 1) & (kSlots - 1);
             r.staff_changed();
         }
         break;
@@ -227,7 +229,7 @@ void on_branch_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t 
         break;
     case gui::Note::SliderStart:
         leave_dialog(g);
-        if (!is_shift) break;
+        if (!is_shift || !restaurant().staff().at<Shift>(line + s.first)) break;
         show_mark();
         s.marked = line + s.first;
         show_marked(w);
@@ -328,7 +330,11 @@ void show(gui::Window& w) {
         return;
     }
     const Ptr<List>& all = s.applicants[s.profession];
-    if (all) s.applicant = all->at<Applicant>(s.position);
+    if (!all) {                                             // nobody looks for work; the original goes on with the one who was here before
+        s.applicant = nullptr;
+        return;
+    }
+    s.applicant = all->at<Applicant>(s.position);
     if (!s.applicant) {
         s.position = 0;
         s.applicant = all->at<Applicant>(0);
@@ -364,7 +370,7 @@ void show(gui::Window& w) {
     rate_employee(e, ratings);
     show_moods(w, kMood, texts()[1671], [&](int32_t group) { return ratings[group]; });
     constexpr Profession kCounted[] = {Profession::Cook, Profession::Waiter, Profession::ErrandBoy, Profession::Manager};
-    for (int32_t i = 0; i < kApplicantTrades; ++i) print(w, kCounts + i, "%d", g.shown_restaurant()->count_staff(uint32_t(kCounted[i])));
+    for (int32_t i = 0; i < kApplicantTrades; ++i) print(w, kCounts + i, "%d", g.shown_restaurant() ? g.shown_restaurant()->count_staff(uint32_t(kCounted[i])) : 0);
 }
 void show_restaurant_name(gui::Window& w, Restaurant& r) { w.set_button_text(kRestaurant, r.name()); }
 void change_restaurant(gui::Window& w, Game& g, Restaurant* r) {
@@ -410,7 +416,7 @@ void hire(gui::Window& w, Game& g) {
         return;
     }
     // Whoever is refused below has left the labour market already.
-    if (!g.played_city().remove_applicant(&e)) return tell(g, 22, 34);
+    if (!g.played_city().remove_applicant(&e) || !e.person()->figure()) return tell(g, 22, 34);
     if (trade == Profession::Manager && g.played_city().headquarters_level()[own_company(g).number()] < kLevelForManagers) return tell(g, 377, 46);
     constexpr int32_t kNeedsCook = 3, kNeedsOthers = 4;     // steps of the tutorial
     if (tutorial_waits_at(g, kNeedsCook)) {
@@ -457,7 +463,7 @@ void fill_hire_staff(gui::Window& w, bool speaks) {
             g.shown_restaurant() = own_company(g).restaurants().at<Restaurant>(0);
             window_ports().sound().choose_music();
         }
-        show_restaurant_name(w, *g.shown_restaurant());
+        if (g.shown_restaurant()) show_restaurant_name(w, *g.shown_restaurant());   // none: the original crashes
         w.hide_now(kBack);
     }
     if (own_company(g).level() < kLevelForGuards && s.profession == kGuards) s.profession = 0;
@@ -481,17 +487,26 @@ void fill_hire_staff(gui::Window& w, bool speaks) {
     w.press(kTrades + s.profession, true);
     hiring::show(w);
 }
+void forget_applicant(Applicant& a) {
+    auto& s = hiring::state();
+    if (s.applicant.get() == &a) s.applicant = nullptr;
+    for (int32_t i = 0; i < hiring::kApplicantTrades; ++i) if (s.applicants[i]) s.applicants[i]->remove_item(address_of(&a));
+}
 void end_hire_staff() { for (int32_t i = 0; i < hiring::kApplicantTrades; ++i) hiring::forget(hiring::state().applicants[i]); }
 void on_hire_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
     using namespace hiring;
     Game& g = game();
     auto& s = hiring::state();
     const List& restaurants = own_company(g).restaurants();
+    if (!restaurants.live && id != kHelp) return;           // there is nowhere to work; the original crashes
     switch (note) {
     case gui::Note::Button:
         switch (id) {
         case kLast: case kNext: turn_over(w, g, id); break;
-        case kHire: hiring::hire(w, g); break;
+        case kHire:
+            if (s.applicant) hiring::hire(w, g);
+            else fill_hire_staff(w, false);                 // see forget_applicant(): somebody else is shown
+            break;
         case kHireGuard: hire_guard(w, g); break;
         case kSendGuard:
             if (g.rivals()->place_guard(own_company(g), *g.shown_restaurant())) hiring::show(w);
@@ -535,7 +550,7 @@ void on_hire_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t va
         }
         break;
     case gui::Note::Slider: s.slot = int32_t(value); break;
-    case gui::Note::SliderChanged: place_shift(w, kLeftEnd[size_t(s.applicant->employee->profession())], int32_t(value)); break;
+    case gui::Note::SliderChanged: if (s.applicant) place_shift(w, kLeftEnd[size_t(s.applicant->employee->profession())], int32_t(value)); break;
     case gui::Note::Answer:
         if (id == kOtherRestaurant && chosen_restaurant(g, value)) fill_hire_staff(w, false);
         else if (id == kRestaurantWasChosen) if (Restaurant* const r = restaurants.at<Restaurant>(g.dialog_value())) change_restaurant(w, g, r);

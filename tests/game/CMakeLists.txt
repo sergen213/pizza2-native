@@ -21,3 +21,7 @@ set_tests_properties(LongPlay.FreeGame LongPlay.TwoMissions LongPlay.LostMission
 add_executable(test_without_program test_without_program.cpp)
 target_link_libraries(test_without_program PRIVATE pc2_app GTest::gtest)
 gtest_discover_tests(test_without_program PROPERTIES TIMEOUT 600 LABELS "live")
+
+add_executable(test_pages_of_the_gone test_pages_of_the_gone.cpp)
+target_link_libraries(test_pages_of_the_gone PRIVATE pc2_app GTest::gtest)
+gtest_discover_tests(test_pages_of_the_gone PROPERTIES TIMEOUT 1200 LABELS "live")

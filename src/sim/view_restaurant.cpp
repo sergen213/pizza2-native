@@ -139,7 +139,7 @@ void on_button(Game& g, gui::Window& w, int32_t id) {
     }
 }
 void on_floor_clicked(Game& g, const int32_t* mouse) {
-    if (g.placed_type() != -1) return;
+    if (g.placed_type() != -1 || !g.shown_restaurant()) return; // the last one was given up; the original crashes
     const Hit& hit = *g.shown_restaurant()->pick(mouse[0], mouse[1]);
     if (hit.kind == Hit::PersonHit && hit.what) {
         auto& p = *static_cast<Person*>(hit.what.get());

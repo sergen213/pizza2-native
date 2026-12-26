@@ -90,7 +90,7 @@ bool call_police(int32_t price) {
         own_company().pay(Expense::Crime, float(price), false, -1);
         return false;
     }
-    if (!city.raid(*g.shown_restaurant())) return warn(kPoliceIsBusy), false;
+    if (!g.shown_restaurant() || !city.raid(*g.shown_restaurant())) return warn(kPoliceIsBusy), false;
     own_company().pay(Expense::Crime, float(price), false, -1);
     return true;
 }

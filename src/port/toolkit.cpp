@@ -1,6 +1,7 @@
 // Windows, their elements and the menu system: puts src/sim/gui_* in the place of the original's functions.
 #include "port/system.h"
 #include "port/toolkit.h"
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -12,6 +13,8 @@
 #include "port/screen.h"
 #include "port/seam.h"
 #include "port/startup.h"
+#include "port/windows.h"
+#include "sim/game.h"
 #include "sim/gui_button.h"
 #include "sim/gui_canvas.h"
 #include "sim/gui_cursor.h"
@@ -24,6 +27,7 @@
 #include "sim/gui_tooltip.h"
 #include "sim/gui_window.h"
 #include "sim/host.h"
+#include "sim/page_subjects.h"
 
 namespace pc2::port {
 using namespace guest;
@@ -155,6 +159,12 @@ struct Adapter final : Ports {
         return at(std::memcpy(&scratch<uint8_t>(is_long ? kLong : kShared), p, is_long ? std::min(bytes, kMostLong) : bytes));
     }
     uint32_t call(uint32_t function, std::initializer_list<uint32_t> arguments) override { return guest::call(function, arguments); }
+    bool is_too_late(Window& w, int32_t id, Note note) override {
+        if (!sim::has_game()) return false;
+        const auto kinds = window_functions();
+        const auto kind = std::ranges::find(kinds, w.handler, &WindowFunction::handler);
+        return kind != kinds.end() && sim::is_too_late(kind->window, id, note);
+    }
     uint32_t box_handler() override { return 0x526830; }
     void report(const char* problem, ...) override {
         char text[1024];

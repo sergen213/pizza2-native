@@ -92,6 +92,10 @@ code says so.
 | Freed memory is read: the ways of a room are built again while somebody looks for a way | not compared | `Map::build_footpaths` | `TheWaysOfAChangedRoomStayReadable` |
 | Freed memory is read: a computer player changes the small map while the main loop goes through its elements | not compared | `delete_element` | `ARemovedElementStaysReadable` |
 | A change of an animation is lost when two threads change the table at the same time | read | `animation.cpp` | `NoChangeOfAFigureIsLost` |
+| Crash: the user clicks something on a page whose restaurant, warehouse, headquarters or employee is already gone, and the message about it still waits. 1,177 of 11,451 such clicks | seen in the port with the check left out; the pages equal the original's, but this was not run in it | one check where messages are delivered: `is_too_late` in `page_subjects.cpp`. The click is dropped. All the others would change nothing either | `PagesOfTheGone.DoNotCrash` |
+| Crash: a page is opened after what it is about is gone | the same | `has_subject`, asked by `fill_page` and `change_to_next_view` | the same |
+| Crash or freed memory: the page about hiring shows somebody who is too old or found other work | the same | `forget_applicant`, called where he is deleted | the same |
+| Crash: pages stay open after the last restaurant, recipe, employee or letter that they list is gone | the same | in the pages of staff, statistics, posters, recipes and letters | the same |
 
 What was looked at because it waits for something, or follows something, that can disappear:
 
@@ -104,6 +108,7 @@ What was looked at because it waits for something, or follows something, that ca
 | People on their way to a building that is closed or torn down | the building | the building and its door stay; `replace_in_plans` and `send_visitors_away` give them another one |
 | Waiters, cooks and errand boys with a guest | the guest | guests in a restaurant are never deleted; errand boys ask whether he is there |
 | An employee who is abducted | his kidnapper, or the headquarters of the gang | repaired |
+| Every window, in every way it can be opened | what it shows: restaurants, warehouses, headquarters, people, employees, applicants, furniture, recipes, posters, letters, the contest, competitors | `test_pages_of_the_gone` tries them all; repaired |
 | Everybody, when a game is loaded | everything | all are created anew from the file; who was lost is brought back |
 
 Not certain: `count_guests_near` takes the lock of the figures. A single crash was seen there and never again in over 40 attempts. That another thread changed the

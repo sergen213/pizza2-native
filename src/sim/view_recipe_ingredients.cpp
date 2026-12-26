@@ -37,6 +37,7 @@ void show_lines(gui::Window& w, IngredientTable& t, int32_t first) {
 }
 void sort_by(gui::Window& w, IngredientTable& t, bool weight) {
     t.by_weight = weight;
+    if (!t.recipe) return;                                  // it was deleted; the original crashes
     sort(t);
     show_lines(w, t, t.first);
 }
@@ -126,6 +127,7 @@ void fill_contest_ingredients(gui::Window& w) {
     table::fill(w, t, kCost);
 }
 static void delete_shown_recipe(gui::Window& w, Game& g) {
+    if (!branch_views().table.recipe) return;               // somebody else was faster; the original crashes
     Company& company = own_company(g);
     Recipe& edited = *branch_views().table.recipe;
     const bool is_special = company.is_special(&edited);
