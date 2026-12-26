@@ -79,6 +79,8 @@ TEST_F(MapFiguresCompare, Traffic) {
                 f.times_waited() = int32_t(engine() % 3) * 100 + int32_t(engine() % 2);
                 f.waiting_side() = int32_t(engine() % 3) - 1;
                 if (f.is_car() && !f.car()) f.times_waited() = 0;
+                // Here the original has a fault: see WhoHasArrivedDoesNotGoOn.
+                if (!f.is_car() && f.path_position() == sim::Figure::kNoPath) f.awaited_cell() = f.awaited_next_cell() = -1;
                 return true;
             };
             const auto each = [&](auto&& act) {
@@ -116,6 +118,42 @@ TEST_F(MapFiguresCompare, Traffic) {
                 });
             });
         }
+    });
+}
+
+// Somebody arrived in the moment in which the car that he waited for left. The original starts him again although he has no way any more; long_play found
+// that he then walks off the map, where the original crashes.
+TEST_F(MapFiguresCompare, WhoHasArrivedDoesNotGoOn) {
+    ASSERT_NO_FATAL_FAILURE(load("third-quarter.piz"));
+    on_guest([&] {
+        sim::Map& m = *all_maps().front();
+        int people = 0;
+        for (sim::Figure* const f : figures_of(m)) {
+            sim::AnimationSet& set = *f->animations();
+            if (f->is_car() || f->path_position() != sim::Figure::kNoPath || !set.valid(f->animation())) continue;
+            int32_t x = 0, y = 0;
+            set.position(f->animation(), x, y);
+            sim::Cell* const here = m.cell_at(x + m.feet_x(), y + m.feet_y(), sim::Map::From::Map);
+            if (!here || !here->state) continue;
+            const int32_t cars = std::exchange(here->state->cars, 0);
+            const auto goes_on = [&](auto&& must_wait) {
+                f->stop();
+                f->sequence() = 0;
+                f->waiting_side() = 0;
+                f->awaited_cell() = here->state->number;
+                f->awaited_next_cell() = -1;
+                must_wait();
+                EXPECT_EQ(f->waiting_side(), -1);
+                EXPECT_EQ(f->awaited_cell(), -1);
+                return f->moves();
+            };
+            EXPECT_TRUE(goes_on([&] { thiscall(0x4f1b60, at(&m), {at(f)}); })) << "the original";
+            EXPECT_FALSE(goes_on([&] { m.must_wait(*f); }));
+            here->state->cars = cars;
+            ++people;
+        }
+        EXPECT_GT(people, 0);
+        std::printf("%d people\n", people);
     });
 }
 

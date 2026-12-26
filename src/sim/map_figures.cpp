@@ -154,7 +154,10 @@ bool Map::must_wait(Figure& figure) {
         for (int32_t* const number : {&figure.awaited_cell(), &figure.awaited_next_cell()}) {
             if (*number < 0 || cell(*number)->state->cars) continue;
             *number = kNoCell;
-            go_on();
+            // Who arrives in the moment in which the car leaves still waits for it afterwards. The original then lets him go on without a way: he
+            // walks straight on until he leaves the map, and it crashes.
+            if (figure.path_position() != Figure::kNoPath) go_on();
+            else figure.waiting_side() = kNotWaiting;
         }
         return false;
     }
