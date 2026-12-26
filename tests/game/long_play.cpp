@@ -587,7 +587,11 @@ class Run {
     }
     void load(const fs::path& file) {
         fs::create_directories(saved().parent_path());
-        if (file != saved()) fs::copy_file(file, saved(), fs::copy_options::overwrite_existing);
+        if (file != saved()) {
+            fs::copy_file(file, saved(), fs::copy_options::overwrite_existing);
+            std::error_code none;                               // what language models remember, when there is something
+            fs::copy_file(file.string() + ".minds", saved().string() + ".minds", fs::copy_options::overwrite_existing, none);
+        }
         user_.go(sim::Game::CityView);
         const auto year = [] () -> uint16_t& { return running_game()->clock().year; };
         constexpr uint16_t kNoYear = 60'000;                    // only the loaded game has another one

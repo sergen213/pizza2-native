@@ -272,7 +272,7 @@ TEST_F(ProgramTest, TheCheckAsksForTheLoginFirstAndNamesKeys) {
     ::unsetenv("ANTHROPIC_API_KEY");
     EXPECT_EQ(c.trouble, Trouble::None) << c.error;
     EXPECT_EQ(c.keys, std::vector<std::string>{"ANTHROPIC_API_KEY"});
-    EXPECT_EQ(c.context, 32'768);
+    EXPECT_EQ(c.context, 16'384);
     EXPECT_EQ(c.read, 4'902);
     EXPECT_TRUE(line(file("args", 1), "--no-session-persistence"));
     std::ofstream(folder / "logged-out");
@@ -298,6 +298,7 @@ TEST_F(ProgramTest, SessionsThatNoSavedGameNeedsAreRemoved) {
             std::ofstream(folder / "saves/save_000.piz.minds") << mind.memory(1);
             turn(mind, 2);
         }
+        config.saves = folder / "state/../saves"; // the same one
         Program(config).tidy(never);
         if (kind == Who::Claude) {
             EXPECT_TRUE(fs::exists(files / (id(1) + ".jsonl")));

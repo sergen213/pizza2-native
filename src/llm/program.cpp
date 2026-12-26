@@ -15,7 +15,7 @@
 namespace pc2::llm {
 namespace fs = std::filesystem;
 namespace {
-constexpr int64_t kSession = 32'768;            // the cheapest length for both programs: docs/llm-opponent.md
+constexpr int64_t kSession = 16'384;            // the cheapest length for both programs, measured with 22 questions in a row
 constexpr const char* kSmallModels[] = {"", "haiku", "gpt-6-luna", ""};
 
 bool has(std::string text, std::initializer_list<std::string_view> words) {
@@ -237,7 +237,7 @@ void Program::remember_session(const std::string& id) {
     const std::lock_guard lock(g_list);
     const int fd = ::open(list_.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
     if (fd < 0) return;
-    const std::string line = std::format("{} {} {}\n", folder_.filename().string(), id, config_.saves.string());
+    const std::string line = std::format("{} {} {}\n", folder_.filename().string(), id, fs::absolute(config_.saves).string());
     [[maybe_unused]] const ssize_t written = ::write(fd, line.data(), line.size());
     ::close(fd);
 }
@@ -248,6 +248,7 @@ void Program::tidy(const std::atomic<bool>& cancelled) {
     for (fs::recursive_directory_iterator f(config_.saves, ec), end; !ec && f != end; f.increment(ec)) if (f->path().extension() == ".minds") needed += read_file(f->path());
     if (ec) return;
     const std::string mine = folder_.filename().string();
+    const fs::path mine_saves = fs::weakly_canonical(config_.saves, ec);
     std::vector<std::string> removed;
     std::istringstream lines(read_file(list_));
     for (std::string line; !cancelled && std::getline(lines, line);) {
@@ -255,7 +256,7 @@ void Program::tidy(const std::atomic<bool>& cancelled) {
         std::string program, id, saves;
         in >> program >> id;
         std::getline(in >> std::ws, saves);
-        if (!is_id(id) || program != mine || saves != config_.saves.string() || needed.contains(id)) continue;
+        if (!is_id(id) || program != mine || fs::weakly_canonical(saves, ec) != mine_saves || needed.contains(id)) continue;
         if (config_.kind == Who::Codex) start({"delete", "--force", id}, {}, cancelled);
         else {                                  // Claude Code has no command for one session: documented place, own folder, own id
             const char *own = std::getenv("CLAUDE_CONFIG_DIR"), *home = std::getenv("HOME");

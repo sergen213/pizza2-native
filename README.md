@@ -12,7 +12,7 @@ videos. What was tested is in [TEST_RESULTS.md](TEST_RESULTS.md), what was not i
   times per second instead of 12, and edge scrolling is available. Game rules and speed stay the same.
 - Vulkan or OpenGL, high refresh rates, any window size, fractional desktop scales, quick save (F6) and quick load (F8),
   overlay (F10), full screen (F11), screenshot (F12).
-- A language model on your own network can play computer players against you: [docs/llm-opponent.md](docs/llm-opponent.md).
+- A language model can play computer players against you, on a server of your own or through your own Claude Code or Codex: [docs/llm-opponent.md](docs/llm-opponent.md).
 - Saves are exchangeable with the original program in both directions.
 
 **Artwork.** The AppImage of a release contains redrawn art for the interface, the menus and the backgrounds that let menus,

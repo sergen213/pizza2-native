@@ -368,7 +368,7 @@ Decision read_message(const Json& message, const MindView& v) {
     for (size_t i = 0; i < calls.size(); ++i) {
         auto& [full_name, arguments] = calls[i];
         const size_t before = d.error.size();
-        const auto refused = [&] { d.results[i] = d.error.substr(before); };
+        const auto refused = [&] { d.results[i] = one_line(d.error.substr(before), 300); };
         if (const auto* packed = arguments.get_ptr<const std::string*>()) arguments = packed->empty() ? Json::object() : Json::parse(std::string(*packed), nullptr, false);
         const std::string_view name = std::string_view(full_name).substr(full_name.rfind('.') + 1); // "functions.wait"
         if (same_word(name, "say") || same_word(name, "remember")) {
