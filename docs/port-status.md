@@ -43,7 +43,7 @@ Films and sound are native: `binkw32.dll` and the original's sound library are n
 | Windows of restaurants, recipes and the contest | 166 functions from 0x48F800 to 0x4A03FF | `src/sim/view_branch*`, `view_recipe*` | `compare_views_branch`: 23 tests; six functions have a small part that is only read |
 | Windows of the town, headquarters, statistics, glossary, options and saved games | 159 functions from 0x4A0400 to 0x4B63FF | `src/sim/view_town*`, `view_headquarters`, `view_statistics*`, `view_glossary`, `view_saves` | `compare_views_town`: 194 tests; 66 functions ran only through their callers |
 | Windows of rivals, people, warehouses, furniture and other things that are clicked | 120 functions from 0x4B6400 to 0x4C5EFF | `src/sim/view_rival`, `view_crime`, `view_people`, `view_places`, `view_warehouse`, `view_furniture` | `compare_views_objects`: 39 tests; 33 functions ran only through their callers |
-| People: movement, work, guests, crime, fights, saving; players and advertising | most of 0x406E90 to 0x40B8FF and 0x504000 to 0x50FFFF; not yet in the counts above | `src/sim/movement*`, `duties*`, `fights`, `player*` and others | `compare_people`: 27 tests, `compare_players`: 16 tests |
+| People: movement, work, guests, crime, fights, saving; players and advertising | most of 0x406E90 to 0x40B8FF and 0x504000 to 0x50FFFF | `src/sim/movement*`, `duties*`, `fights`, `player*` and others | `compare_people`: 27 tests, `compare_players`: 16 tests |
 
 The bytes overstate the window layouts: they are 35 % of the rewritten code, but simple. Without them
 817,908 of 873,355 bytes (94 %) are rewritten. Nothing that the running game reaches is
@@ -117,5 +117,11 @@ figures at that moment is read from the code only, and no test fails without the
 
 ## What is left
 
-1. Direct calls where native code still names native functions by their old address.
-2. Play a long game by hand, on a real sound device.
+Nothing that the game needs. `scripts/remaining-calls.py` finds 323 old addresses that native code still uses as names: each leads to a native
+function. Many of them are watched by `src/game` and `src/mirror`, and those have to stay callable by number.
+
+Not shown yet:
+
+1. A long game played by hand, on a real sound device.
+2. The game in other languages than English, with the texts of a real installation.
+3. Whether every report of the thread checker is harmless: only a part of them was looked at.
