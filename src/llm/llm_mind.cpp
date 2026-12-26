@@ -3,8 +3,9 @@
 #include <cstdio>
 #include <format>
 #include <sstream>
+#include <utility>
 #include "core/log.h"
-#include "llm/server.h"
+#include "llm/partner.h"
 
 namespace pc2::llm {
 using sim::MindView;
@@ -27,12 +28,12 @@ LlmMind::LlmMind(Config config, Say say) : config_(std::move(config)), say_(std:
         std::filesystem::create_directories(config_.log.parent_path(), ec);
         std::filesystem::rename(config_.log, config_.log.string() + ".1", ec);
     }
-    for (int i = 0; i < std::max(1, config_.parallel); ++i) threads_.emplace_back([this] { work(); });
+    for (int i = 0; i < std::max(1, config_.parallel); ++i) threads_.emplace_back([this, i] { work(i == 0); });
 }
 void LlmMind::stop() {
     {
         const std::lock_guard lock(mutex_);
-        stopping_ = true;
+        stopping_ = ending_ = true;
         for (auto& job : running_) job->cancelled = true;
     }
     wake_.notify_all();
@@ -74,15 +75,17 @@ Move LlmMind::take(int32_t player) {
     Next next = std::move(r.moves.front());
     r.moves.pop_front();
     r.taken = std::move(next.text);
+    r.taken_call = next.call;
     return next.move;
 }
 void LlmMind::tell(int32_t player, MoveResult&& result) {
     const std::lock_guard lock(mutex_);
     Rival& r = rivals_[size_t(player)];
-    if (result.move.kind == Move::Kind::Wait && result.kind == MoveResult::Kind::Done) return; // says nothing
     static constexpr const char* kWords[] = {"done", "failed", "impossible"};
-    const std::string reason = one_line(result.reason, 120);
-    r.memory.push_back(std::format("{}: {}: {}{}{}", r.when, r.taken, kWords[int(result.kind)], reason.empty() ? "" : ", ", reason));
+    const std::string reason = one_line(result.reason, 120), what = std::string(kWords[int(result.kind)]) + (reason.empty() ? "" : ", ") + reason;
+    if (r.taken_call >= 0 && size_t(r.taken_call) < r.talk.outcomes.size()) r.talk.outcomes[size_t(r.taken_call)].result = what;
+    if (result.move.kind == Move::Kind::Wait && result.kind == MoveResult::Kind::Done) return; // says nothing
+    r.memory.push_back(std::format("{}: {}: {}", r.when, r.taken, what));
     if (r.memory.size() > kRemembered) r.memory.pop_front();
     if (result.kind == MoveResult::Kind::Done) r.refused.clear();
     else ++r.refused[r.taken];
@@ -97,14 +100,18 @@ void LlmMind::forget_everything() {
     wake_.notify_all();
 }
 
-// Lines: "day 7 3", "note ...", "move ...".
+// Lines: "day 7 3", "note ...", "move ...", "talk ...".
 std::string LlmMind::memory(int32_t player) {
     const std::lock_guard lock(mutex_);
-    const Rival& r = rivals_[size_t(player)];
+    Rival& r = rivals_[size_t(player)];
     std::string out;
     if (r.day >= 0) out += std::format("day {} {}\n", r.day, r.turn);
     if (!r.note.empty()) out += "note " + r.note + "\n";
     for (const auto& m : r.memory) out += "move " + m + "\n";
+    if (r.talk.begun() && !(r.asked && !r.talk.session.empty())) {
+        r.talk.kept = true;                     // what is said from now on must not be in what was saved
+        out += "talk " + r.talk.text() + "\n";
+    }
     return out;
 }
 void LlmMind::remember(int32_t player, const std::string& text) {
@@ -114,6 +121,7 @@ void LlmMind::remember(int32_t player, const std::string& text) {
     for (std::string line; std::getline(in, line);) {
         if (line.starts_with("note ")) r.note = one_line(line.substr(5), kLongestNote);
         else if (line.starts_with("move ") && r.memory.size() < kRemembered) r.memory.push_back(one_line(line.substr(5), kLongestResult));
+        else if (line.starts_with("talk ")) r.talk = Talk::from(std::string_view(line).substr(5));
         else if (int day, turn; std::sscanf(line.c_str(), "day %d %d", &day, &turn) == 2) { r.day = day; r.turn = std::max(turn, 0); }
     }
 }
@@ -127,7 +135,7 @@ bool LlmMind::may_ask(const Job& job, std::unique_lock<std::mutex>& lock) {
     ++requests_;
     return true;
 }
-LlmMind::Outcome LlmMind::think(Server& server, Job& job, std::unique_lock<std::mutex>& lock) {
+LlmMind::Outcome LlmMind::think(Partner& partner, Job& job, std::unique_lock<std::mutex>& lock) {
     Outcome out;
     for (int attempt = 0; attempt < 2; ++attempt) { // an answer that cannot be used gets one more chance
         if (!may_ask(job, lock)) return out;
@@ -135,13 +143,19 @@ LlmMind::Outcome LlmMind::think(Server& server, Job& job, std::unique_lock<std::
         if (attempt && config_.requests_a_day && r.turn++ >= config_.requests_a_day) return out;
         const Memory memory{r.memory, r.note};
         const auto refused = r.refused;
-        out.asked = true;
+        Talk talk = r.talk;
+        out.asked = r.asked = true;
         job.began = clock::now();
         lock.unlock();
-        out.answer = server.ask(job.view, memory, out.answer.error, job.cancelled);
+        out.answer = partner.ask(job.view, memory, out.answer.error, talk, job.cancelled);
         lock.lock();
+        if (job.cancelled) return out;          // his player may be somebody else by now
+        r.asked = false;
+        r.talk = std::move(talk);
+        const Usage u = out.answer.usage;
+        if (u.written) log::debug(log::Cat::Simulation, "language model: {} new, {} cached and {} written tokens, a talk of {}", u.fresh, u.cached, u.written, r.talk.tokens);
         out.seconds = std::chrono::duration<double>(clock::now() - job.began).count();
-        auto& [trouble, error, decision] = out.answer;
+        auto& [trouble, error, decision, usage] = out.answer;
         if (trouble == Trouble::None && std::ranges::all_of(decision.moves, [&](const Planned& p) { const auto r = refused.find(p.text); return r != refused.end() && r->second >= kPatience; })) {
             trouble = Trouble::Unusable;
             error = "You have tried exactly this several times and it did not work. Choose something else.";
@@ -155,8 +169,9 @@ void LlmMind::fail(Failures& f) {
     f.until = clock::now() + std::min(config_.longest_rest, config_.rest * (1 << std::min(f.count, 10)));
     ++f.count;
 }
-void LlmMind::work() {
-    Server server(config_);
+void LlmMind::work(bool first) {
+    const auto partner = make_partner(config_);
+    if (first) partner->tidy(ending_);
     std::unique_lock lock(mutex_);
     for (;;) {
         wake_.wait(lock, [&] { return stopping_ || !waiting_.empty(); });
@@ -164,24 +179,25 @@ void LlmMind::work() {
         const auto job = std::move(waiting_.front());
         waiting_.pop_front();
         running_.push_back(job);
-        Outcome out = think(server, *job, lock);
+        Outcome out = think(*partner, *job, lock);
         std::erase(running_, job);
         if (job->cancelled) continue;           // his player may be somebody else by now
 
         Rival& r = rivals_[size_t(job->view.player)];
         r.thinking = false;
         if (!out.asked) continue;
-        auto& [trouble, error, decision] = out.answer;
+        auto& [trouble, error, decision, usage] = out.answer;
         last_.answers = trouble == Trouble::None;
         last_.seconds = out.seconds;
         last_.player = job->view.name;
         last_.error = error;
         if (trouble == Trouble::None) {
             r.failures = server_ = {};
+            told_user_ = false;
             last_.last_move.clear();
-            for (auto& [move, text] : decision.moves) {
+            for (auto& [move, text, call] : decision.moves) {
                 last_.last_move += (last_.last_move.empty() ? "" : ", ") + text;
-                r.moves.push_back({move, std::move(text)});
+                r.moves.push_back({move, std::move(text), call});
             }
             if (!decision.note.empty()) r.note = std::move(decision.note);
             if (!decision.error.empty()) r.memory.push_back(std::format("{}: not possible: {}", r.when, one_line(decision.error, 200)));
@@ -196,8 +212,18 @@ void LlmMind::work() {
         if (trouble == Trouble::Unusable) { server_ = {}; fail(r.failures); continue; }
         // The others would only wait for the same failure.
         fail(server_);
+        const bool user_can_help = trouble == Trouble::Limit || trouble == Trouble::Login || trouble == Trouble::Program;
+        if (user_can_help) server_.until = clock::now() + config_.long_rest;
         for (const auto& w : waiting_) rivals_[size_t(w->view.player)].thinking = false;
         waiting_.clear();
+        if (say_ && user_can_help && !std::exchange(told_user_, true)) {
+            const std::string who = name_of(config_.kind);
+            const std::string text = trouble == Trouble::Limit ? std::format("The limit of your plan is reached ({}).", who)
+                                   : trouble == Trouble::Login ? std::format("{} wants you to log in: run \"{}\" in a terminal.", who, login_command(config_.kind)) : error + ".";
+            lock.unlock();
+            say_({}, text + " The game plays the computer players for now.");
+            lock.lock();
+        }
     }
 }
 
@@ -221,7 +247,7 @@ Status LlmMind::status() const {
 std::unique_ptr<LlmMind> make_mind(const Settings& settings, const Paths& paths, LlmMind::Say say) {
     if (!settings.llm) return nullptr;
     Config c = config_from(settings, paths);
-    if (c.address.empty()) { log::warn(log::Cat::App, "language model: the address is missing or cannot be used; the game plays all computer players"); return nullptr; }
+    if (!usable(c)) { log::warn(log::Cat::App, "language model: the address or the command is missing or cannot be used; the game plays all computer players"); return nullptr; }
     return std::make_unique<LlmMind>(std::move(c), std::move(say));
 }
 } // namespace pc2::llm

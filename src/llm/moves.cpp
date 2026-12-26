@@ -65,7 +65,7 @@ Json properties(unsigned p, int money, const MindView& v, Json& required) {
     if (p & Money) add("money", number(0, money));
     if (p & Posters) add("posters", number(0, Move::kMostPosters));
     if (p & Hours) add("hours", number(1, Move::kMostHours));
-    if (p & Crime) add("kind", one_of(v.possible_sabotage, [](Move::Sabotage s) { return kCrimes[int(s)]; }));
+    if (p & Crime) add("kind", one_of(kCrimes, [](const char* n) { return n; }));
     return out;
 }
 Json function(const char* name, const char* does, Json parameters, Json required) {
@@ -188,6 +188,7 @@ std::optional<Planned> to_move(Kind kind, const Json& arguments, const MindView&
 }
 
 // ---- calls in text ----
+} // namespace
 std::string without_thoughts(std::string_view text) {
     std::string out(text);
     for (const std::string_view word : {"think", "thinking"}) {
@@ -201,6 +202,7 @@ std::string without_thoughts(std::string_view text) {
     }
     return out;
 }
+namespace {
 // The end of the JSON value that begins at `at`, or npos.
 size_t end_of_value(std::string_view s, size_t at) {
     int depth = 0;
@@ -262,7 +264,6 @@ Json tools(const MindView& v) {
     Json out = Json::array();
     for (int i = 0; i < Move::kKinds; ++i) {
         const auto kind = Kind(i);
-        if (std::ranges::find(v.possible, kind) == v.possible.end()) continue;
         Json required = Json::array();
         Json parameters = properties(kTools[i].parameters, most_money(kind), v, required);
         out.push_back(function(kTools[i].name, kTools[i].does, std::move(parameters), std::move(required)));
@@ -274,20 +275,46 @@ Json tools(const MindView& v) {
 }
 Json answer_schema(const MindView& v) {
     unsigned all = 0;
-    for (const auto k : v.possible) all |= tool_of(k).parameters;
+    for (const Tool& t : kTools) all |= t.parameters;
     Json ignored = Json::array();
-    Json move = {{"move", one_of(v.possible, [](Kind k) { return tool_of(k).name; })}};
+    Json move = {{"move", one_of(kTools, [](const Tool& t) { return t.name; })}};
     move.update(properties(all, Move::kMostForMayor, v, ignored));
     const Json text = {{"type", "string"}};
     return {{"type", "object"},
             {"properties", {{"moves", {{"type", "array"}, {"minItems", 1}, {"maxItems", kMostMoves}, {"items", {{"type", "object"}, {"properties", std::move(move)}, {"required", Json::array({"move"})}}}}}, {"say", text}, {"note", text}}},
             {"required", Json::array({"moves"})}};
 }
+Json strict_schema(const MindView& v) {
+    Json moves = Json::array();
+    for (int i = 0; i < Move::kKinds; ++i) {
+        const Tool& t = kTools[i];
+        Json needed = Json::array({"move"}), all = Json::array();
+        Json fields = {{"move", {{"type", "string"}, {"enum", Json::array({t.name})}}}};
+        fields.update(properties(t.parameters, most_money(Kind(i)), v, needed));
+        for (auto& [name, what] : fields.items()) {
+            all.push_back(name);
+            if (std::ranges::any_of(needed, [&](const Json& n) { return n == name; })) continue;
+            what["type"] = Json::array({what["type"], "null"});
+            if (what.contains("enum")) what["enum"].push_back(nullptr);
+        }
+        moves.push_back({{"type", "object"}, {"properties", std::move(fields)}, {"required", std::move(all)}, {"additionalProperties", false}});
+    }
+    const Json text = {{"type", Json::array({"string", "null"})}};
+    return {{"type", "object"},
+            {"properties", {{"moves", {{"type", "array"}, {"items", {{"anyOf", std::move(moves)}}}}}, {"say", text}, {"note", text}}},
+            {"required", Json::array({"moves", "say", "note"})}, {"additionalProperties", false}};
+}
+std::string possible_moves(const MindView& v) {
+    std::string out, crimes;
+    for (const auto k : v.possible) out += (out.empty() ? "" : ", ") + std::string(tool_of(k).name);
+    for (const auto s : v.possible_sabotage) crimes += (crimes.empty() ? "" : ", ") + std::string(kCrimes[int(s)]);
+    return "Possible now: " + (out.empty() ? "nothing" : out) + "." + (crimes.empty() ? "" : " Sabotage: " + crimes + ".");
+}
 std::string list_of_moves(const MindView& v) {
     std::string out;
     const auto names = [](const std::vector<std::string>& all) { std::string s; for (const auto& n : all) s += (s.empty() ? "" : "|") + n; return s; };
-    for (const auto k : v.possible) {
-        const Tool& t = tool_of(k);
+    for (int i = 0; i < Move::kKinds; ++i) {
+        const Tool& t = kTools[i];
         std::string p;
         const auto add = [&](const std::string& s) { p += (p.empty() ? "" : ", ") + s; };
         if (t.parameters & (Own | Foreign)) add("restaurant");
@@ -297,14 +324,10 @@ std::string list_of_moves(const MindView& v) {
         if (t.parameters & Grade) add("grade (optional: cheap|normal|expensive)");
         if (t.parameters & Percent) add(std::format("percent ({} to {})", +Move::kLeastPercent, +Move::kMostPercent));
         if (t.parameters & Guests) add("guests (optional)");
-        if (t.parameters & Money) add(std::format("money (0 to {})", most_money(k)));
+        if (t.parameters & Money) add(std::format("money (0 to {})", most_money(Kind(i))));
         if (t.parameters & Posters) add(std::format("posters (0 to {})", +Move::kMostPosters));
         if (t.parameters & Hours) add(std::format("hours (1 to {})", +Move::kMostHours));
-        if (t.parameters & Crime) {
-            std::vector<std::string> crimes;
-            for (const auto s : v.possible_sabotage) crimes.emplace_back(kCrimes[int(s)]);
-            add("kind (" + names(crimes) + ")");
-        }
+        if (t.parameters & Crime) add("kind (" + names({std::begin(kCrimes), std::end(kCrimes)}) + ")");
         out += std::format("{}: {} Fields: {}\n", t.name, t.does, p.empty() ? "none" : p);
     }
     if (!v.styles.empty()) out += "Styles: " + names(just_names(v.styles)) + "\n";
@@ -341,7 +364,11 @@ Decision read_message(const Json& message, const MindView& v) {
         if (const auto* content = text_in(message, "content")) { calls = calls_in_text(*content); d.as_text = !calls.empty(); }
     if (calls.empty()) { d.error = "There was no call in your answer. "; return d; }
 
-    for (auto& [full_name, arguments] : calls) {
+    d.results.assign(calls.size(), {});
+    for (size_t i = 0; i < calls.size(); ++i) {
+        auto& [full_name, arguments] = calls[i];
+        const size_t before = d.error.size();
+        const auto refused = [&] { d.results[i] = d.error.substr(before); };
         if (const auto* packed = arguments.get_ptr<const std::string*>()) arguments = packed->empty() ? Json::object() : Json::parse(std::string(*packed), nullptr, false);
         const std::string_view name = std::string_view(full_name).substr(full_name.rfind('.') + 1); // "functions.wait"
         if (same_word(name, "say") || same_word(name, "remember")) {
@@ -350,11 +377,16 @@ Decision read_message(const Json& message, const MindView& v) {
             continue;
         }
         const auto* t = std::ranges::find_if(kTools, [&](const Tool& k) { return same_word(name, k.name); });
-        if (t == std::end(kTools)) { d.error += std::format("There is no move \"{}\". ", one_line(name, 40)); continue; }
+        if (t == std::end(kTools)) { d.error += std::format("There is no move \"{}\". ", one_line(name, 40)); refused(); continue; }
         const auto kind = Kind(t - kTools);
-        if (std::ranges::find(v.possible, kind) == v.possible.end()) { d.error += std::format("{} is not possible now. ", t->name); continue; }
-        if (!arguments.is_object()) { d.error += std::format("{}: the arguments are not a JSON object. ", t->name); continue; }
-        if (auto move = to_move(kind, arguments, v, d.error); move && d.moves.size() < kMostMoves && std::ranges::find(d.moves, move->text, &Planned::text) == d.moves.end()) d.moves.push_back(std::move(*move));
+        if (std::ranges::find(v.possible, kind) == v.possible.end()) { d.error += std::format("{} is not possible now. ", t->name); refused(); continue; }
+        if (!arguments.is_object()) { d.error += std::format("{}: the arguments are not a JSON object. ", t->name); refused(); continue; }
+        auto move = to_move(kind, arguments, v, d.error);
+        if (!move) { refused(); continue; }
+        d.results[i] = "not carried out";       // until the game says something else
+        if (d.moves.size() == kMostMoves || std::ranges::find(d.moves, move->text, &Planned::text) != d.moves.end()) continue;
+        move->call = int(i);
+        d.moves.push_back(std::move(*move));
     }
     if (d.moves.empty() && d.error.empty()) { // he only talked: everything shall stay as it is
         const Move wait{.kind = Kind::Wait, .hours = kHoursOfTalk};

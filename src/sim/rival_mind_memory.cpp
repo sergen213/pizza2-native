@@ -11,7 +11,7 @@
 namespace pc2::sim {
 namespace {
 constexpr std::string_view kBegin = "minds 1\n";
-constexpr int32_t kLongestText = 100'000;
+constexpr int32_t kLongestText = 1'500'000;
 struct Kept { MindMemory memory; std::string text; };       // text: of the mind
 using All = std::array<Kept, Rivals::kPlayers>;
 

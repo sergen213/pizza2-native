@@ -29,12 +29,15 @@ Display
 
 Language model as opponent (docs/llm-opponent.md)
   --llm [ADDRESS]               let a model play the computer players, for example --llm 192.168.1.5:11434
+  --llm claude|codex            the same with a program that you have installed and logged in to; it uses up your plan
+  --llm-command "PROGRAM ..."   the same with any program: question on its input, JSON on its output
   --no-llm                      the game plays them, whatever the settings say
-  --llm-model NAME              default: the first model of the server
+  --llm-model NAME              default: the first model of the server, a small one of the program
+  --llm-context TOKENS          most tokens of one conversation; default: automatic
   --llm-thinking LEVEL          none, low, medium, high or what the server offers; default: as the server likes
   --llm-players all|1,3         which computer players, 1 to 5
   --llm-log                     write requests and answers to llm.log beside the log file
-  --test-llm [ADDRESS]          test the connection and the model, without the game
+  --test-llm [ADDRESS|claude|codex]  test the connection and the model, without the game
 
 Installation
   --import-gog SETUP.exe        import the GOG offline installer
@@ -116,8 +119,14 @@ CommandLine parse(int argc, char** argv, Paths& paths, Settings& s) {
         else if (a == "--benchmark") { c.benchmark = true; if (i + 1 < args.size() && !args[i + 1].starts_with("--")) number(value(i), c.benchmark_seconds); }
         else if (a == "--llm" || a == "--test-llm") {
             (a == "--llm" ? s.llm : c.test_llm) = true;
-            if (i + 1 < args.size() && !args[i + 1].starts_with("--")) s.llm_address = value(i);
+            if (i + 1 < args.size() && !args[i + 1].starts_with("--")) {
+                const std::string who = value(i);
+                s.llm_partner = who == "claude" || who == "codex" ? who : "server";
+                if (s.llm_partner == "server") s.llm_address = who;
+            }
         } else if (a == "--no-llm") s.llm = false;
+        else if (a == "--llm-command") { s.llm_partner = "command"; s.llm_command = value(i); }
+        else if (a == "--llm-context") number(value(i), s.llm_context);
         else if (a == "--llm-model") s.llm_model = value(i);
         else if (a == "--llm-thinking") s.llm_thinking = value(i);
         else if (a == "--llm-players") s.llm_players = value(i);

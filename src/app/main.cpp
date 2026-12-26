@@ -137,6 +137,7 @@ int main(int argc, char** argv) {
     }
     const auto say = [d = display.get()](const std::string& who, const std::string& text) {
         log::info(log::Cat::Simulation, "{}: {}", who, text);
+        if (who.empty()) { if (d) d->show_remark(text); return; }
         static std::atomic<std::chrono::steady_clock::time_point> next{};   // some models talk with every move
         const auto now = std::chrono::steady_clock::now();
         if (!d || now < next.load()) return;
