@@ -116,7 +116,7 @@ void on_poster_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
         case kChoosePosterIngredient: choose_ingredient(w, line); break;
         // The line is taken for the number of the company, which is wrong when one is missing.
         case kChooseCompetitor: choose_rival(w, line ? line : AdCampaign::kNone); break;
-        case kChooseAdvertised: show_advertised(w, g.dialog_value()); break;
+        case kChooseAdvertised: if (own_company().restaurants().at<Restaurant>(g.dialog_value())) show_advertised(w, g.dialog_value()); break; // closed while the user chose
         default: break;
         }
         return;

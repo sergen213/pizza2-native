@@ -370,7 +370,7 @@ void show(gui::Window& w) {
     rate_employee(e, ratings);
     show_moods(w, kMood, texts()[1671], [&](int32_t group) { return ratings[group]; });
     constexpr Profession kCounted[] = {Profession::Cook, Profession::Waiter, Profession::ErrandBoy, Profession::Manager};
-    for (int32_t i = 0; i < kApplicantTrades; ++i) print(w, kCounts + i, "%d", g.shown_restaurant()->count_staff(uint32_t(kCounted[i])));
+    for (int32_t i = 0; i < kApplicantTrades; ++i) print(w, kCounts + i, "%d", g.shown_restaurant() ? g.shown_restaurant()->count_staff(uint32_t(kCounted[i])) : 0);
 }
 void show_restaurant_name(gui::Window& w, Restaurant& r) { w.set_button_text(kRestaurant, r.name()); }
 void change_restaurant(gui::Window& w, Game& g, Restaurant* r) {
@@ -463,7 +463,7 @@ void fill_hire_staff(gui::Window& w, bool speaks) {
             g.shown_restaurant() = own_company(g).restaurants().at<Restaurant>(0);
             window_ports().sound().choose_music();
         }
-        show_restaurant_name(w, *g.shown_restaurant());
+        if (g.shown_restaurant()) show_restaurant_name(w, *g.shown_restaurant());   // none: the original crashes
         w.hide_now(kBack);
     }
     if (own_company(g).level() < kLevelForGuards && s.profession == kGuards) s.profession = 0;
@@ -498,7 +498,7 @@ void on_hire_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t va
     Game& g = game();
     auto& s = hiring::state();
     const List& restaurants = own_company(g).restaurants();
-    if (!restaurants.live) return;                          // nobody can be hired any more; the original crashes
+    if (!restaurants.live && id != kHelp) return;           // there is nowhere to work; the original crashes
     switch (note) {
     case gui::Note::Button:
         switch (id) {

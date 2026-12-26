@@ -89,7 +89,6 @@ bool has_subject(Window kind) {
     case Window::RivalManager: return bool(g.shown_restaurant());
     case Window::RivalAnnoyances:                           // these two also show who waits in the user's headquarters
     case Window::RivalAttacks: return g.shown_restaurant() && user().headquarters();
-    case Window::HireStaff: return user().restaurants().live > 0;
     case Window::HireCriminals:
     case Window::Syndicate:
     case Window::HeadquartersGuards:

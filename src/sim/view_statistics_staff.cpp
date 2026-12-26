@@ -348,6 +348,7 @@ void on_staff_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint3
         fill_staff_statistics(w);
         if (note != gui::Note::Answer || is_measure) return;
     }
+    if (note == gui::Note::Answer && is_measure && !shift(*shown_restaurant(), s.employee)) return;     // the question was about somebody who is gone
     switch (note) {
     case gui::Note::Button: on_button(g, w, id); break;
     case gui::Note::Slider:

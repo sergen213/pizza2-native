@@ -38,6 +38,7 @@ bool Person::turn_to(Node* to) {
 }
 void Person::stop_walking() {
     const Locked lock(game().figures_lock());           // the original has it only from the changes on, when the figure can already be a node further
+    if (!figure()) return;                                  // he has left the game, but not yet every list; the original crashes
     Figure& s = *figure();
     if (s.path_position() < 0) return;
     Node* const behind = s.path().at(s.path_position());

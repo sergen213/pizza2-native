@@ -127,6 +127,7 @@ void fill_contest_ingredients(gui::Window& w) {
     table::fill(w, t, kCost);
 }
 static void delete_shown_recipe(gui::Window& w, Game& g) {
+    if (!branch_views().table.recipe) return;               // somebody else was faster; the original crashes
     Company& company = own_company(g);
     Recipe& edited = *branch_views().table.recipe;
     const bool is_special = company.is_special(&edited);

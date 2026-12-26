@@ -45,7 +45,7 @@ tests/game/long_play.py speed    --program ... --out DIR
 
 `test_pages_of_the_gone` opens every window of the game in every way it can be opened, lets something go away (a restaurant, an employee, a competitor...), and sends
 everything that can happen in a window. Every combination runs in a copy of the process, so one crash hides no other. `WindowsOfAGame.AreAllOpened` fails when a new kind
-of window is not opened there. The usual run takes about four minutes on six cores. `PC2_GONE_ALL=1` also presses each button first, which takes hours; `PC2_GONE_ONLY=text`
+of window is not opened there. The usual run takes about four minutes on six cores. `PC2_GONE_ALL=1` also presses each button first, which takes about 35 minutes; `PC2_GONE_ONLY=text`
 runs only the ways whose name contains the text, `PC2_GONE_LIST=file` writes down every single crash, and `PC2_GONE_SECONDS` is the time limit of a part.
 
 `compare` cannot expect equal games, because of threads and random numbers. It compares about 160 values over several runs of each saved game with a rank test and

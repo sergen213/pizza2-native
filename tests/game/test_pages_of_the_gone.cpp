@@ -138,6 +138,13 @@ void open_files_again() {
         close(own);
     }
 }
+// Some questions wait for their answer in a loop of their own: the user says yes.
+int g_passes = 0;                                           // of that loop since the step began
+void answer_like_a_user() {
+    constexpr int kThinks = 20;
+    constexpr int32_t kYes = 1073;
+    if (++g_passes % kThinks == 0 && sim::has_game() && g().dialog()) g().dialog()->notify(kYes, gui::Note::Button, 1);
+}
 // Runs it in a copy. Returns how the copy ended.
 int in_copy(const std::function<void()>& work) {
     const pid_t copy = fork();
@@ -377,6 +384,7 @@ std::vector<Way> ways_of_the_menu() {
 struct Loss { const char* name; std::function<bool()> happen; };    // false: there is nothing to lose
 bool close_down(Restaurant* r, bool blown_up = false) {
     if (!r) return false;
+    for (Person* const p : all_of<Person>(g().people())) if (p->inside() && p->map() == r->map()) p->leave_restaurant();     // the game waits until everybody has left
     if (blown_up) r->pending_change() = Restaurant::BlowUp;
     g().remove_restaurant(*r);
     return true;
@@ -405,6 +413,7 @@ bool dismiss_everybody(Restaurant& r) {
     for (sim::Shift* const s : shifts) r.dismiss(s, 0);
     return !shifts.empty();
 }
+void move_figures(int steps) { for (int32_t phase = 0; steps > 0; --steps) g().step(phase); }
 bool take_posters_down(Company& c) {                        // the other campaigns end with their restaurants or never
     bool any = false;
     for (AdCampaign* const a : all_of<AdCampaign>(c.campaigns())) if (a->kind() == AdCampaign::Kind::Poster) {
@@ -419,6 +428,7 @@ bool build_there(Building* b) {                             // a competitor
     return true;
 }
 Person* shown_person() { return g().shown_person().get(); }
+bool is_employee(Person& p) { return p.role() >= Role::JobSeeker && p.role() <= Role::ErrandBoy; }     // they are abducted, but nobody shoots them
 
 const std::vector<Loss>& losses() {
     static const std::vector<Loss> all = {
@@ -438,7 +448,7 @@ const std::vector<Loss>& losses() {
         {"own headquarters", [] { own().go_bankrupt(false); return true; }},
         {"competitors are bankrupt", [] { return for_rivals([](Company& c) { close_all(c); g().rivals()->close_down(c); return true; }); }},
         {"the shown person leaves", [] { return shown_person() && (sim::remove_person(g(), *shown_person()), true); }},
-        {"the shown person is dead", [] { return shown_person() && (shown_person()->set_state(sim::State::Gone), g().people_left() = 1, true); }},
+        {"the shown person is dead", [] { return shown_person() && !is_employee(*shown_person()) && (shown_person()->set_state(sim::State::Gone), g().people_left() = 1, move_figures(1), true); }},
         {"the shown person is arrested", [] { return shown_person() && (shown_person()->condition() = sim::Condition::Arrested, shown_person()->hidden() = 1, true); }},
         {"the shown person is abducted", [] { return shown_person() && (shown_person()->condition() = sim::Condition::Abducted, true); }},
         {"the shown person has another role", [] { return shown_person() && (shown_person()->role() = Role::Resident, true); }},
@@ -590,7 +600,7 @@ bool take_step(const Step& s, std::vector<gui::Event>& waiting) {
     case Step::Wheel: menu().turn_wheel(kForward, 300u << 16 | 700); break;
     case Step::Move: for (int32_t y = 40; y < 760; y += 60) for (int32_t x = 20; x < 1020; x += 50) menu().mouse(int32_t(gui::InputMessage::kMouseMove), x, y, 0); break;
     case Step::Hour: g().end_hour(); break;
-    case Step::Figures: for (int32_t phase = 0, i = 0; i < 10; ++i) g().step(phase); break;
+    case Step::Figures: move_figures(10); break;
     case Step::Again: g().next_view() = g().view(); break;
     case Step::View: g().next_view() = s.note.id; break;
     }
@@ -608,6 +618,7 @@ void take_all(const std::vector<Step>& steps, std::vector<gui::Event>& waiting) 
             for (int i = first; i < n; ++i) {
                 *at = i;
                 alarm(kPatience);
+                g_passes = 0;
                 g_now.crash.step = steps[size_t(i)];
                 g_now.crash.is_first = i == first;
                 if (take_step(steps[size_t(i)], waiting)) continue;
@@ -785,6 +796,7 @@ protected:
             if (judge) return;
             prctl(PR_SET_PDEATHSIG, SIGKILL);
             MainThread::begin_copy();
+            MainThread::each_pass = answer_like_a_user;
             setpgid(0, 0);                                  // so that all copies can be ended together
             watch_faults();
             const char* const only = std::getenv("PC2_GONE_ONLY");

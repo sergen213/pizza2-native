@@ -120,6 +120,7 @@ void ask_for_deletion(Game& g) { ask(g, kDeleteRecipe, texts()[22], texts()[233]
 bool delete_marked(Game& g) {
     int32_t& marked = state().order.marked;
     Company& company = own_company(g);
+    if (!company.recipes().at<Recipe>(marked)) return false;    // somebody else was faster; the original crashes
     auto& recipe = *company.recipes().at<Recipe>(marked);
     const bool is_special = company.is_special(&recipe);
     if (!may_delete(g, recipe, is_special, state().answer)) return false;
@@ -236,6 +237,7 @@ void on_recipe_book_event(gui::Window& w, int32_t id, gui::Note note, uint32_t v
         switch (id) {
         case kDeleteRecipe: delete_line(w, g); break;
         case kSaveRecipe: {                                 // looks wrong: the one in the editor, not the marked one
+            if (!branch_views().editor.recipe) break;       // there is none any more; the original crashes
             const bool saved = save_recipe(*branch_views().editor.recipe);
             show_message(g, kHelpWasRead, texts()[saved ? 266 : 22], texts()[saved ? 236 : 238], nullptr);
             break;

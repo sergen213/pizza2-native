@@ -301,6 +301,7 @@ void save(gui::Window& w, Game& g) {
     ask(g, kSaveRecipe, texts()[22], question, kNoAnswer, nullptr, -1, false);
 }
 void rename(gui::Window& w, Game& g, const char* name) {
+    if (!editor().recipe) return;                           // it was deleted while the user typed
     const List& recipes = own_company(g).recipes();
     Recipe* const shown = g.shown_recipe().get();
     for (int32_t i = 0; i < recipes.count; ++i) if (auto* const r = recipes.at<Recipe>(i); r != shown && has_name(*r, name)) {
