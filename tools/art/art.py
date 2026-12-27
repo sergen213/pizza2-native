@@ -102,7 +102,7 @@ def main():
     c.add_argument("--workers", type=int, default=6)
     c.add_argument("--again", action="store_true", help="assemble finished scenes again; finished requests are not repeated")
     c.set_defaults(run=in_game)
-    sub.add_parser("ground", help="city ground pictures at 2x").set_defaults(run=city)
+    sub.add_parser("ground", help="city grounds: writes the blocks for Kandinsky, joins the cities whose blocks are redrawn, at 3x").set_defaults(run=city)
     sub.add_parser("fonts", help="glyphs from fitted outlines").set_defaults(run=lambda a: fonts.run())
     c = sub.add_parser("pack", help="write .local/art/pack")
     c.add_argument("--verify", action="store_true")
