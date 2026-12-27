@@ -22,7 +22,7 @@ constexpr uint32_t kFragmentSpirv[] = {
 
 constexpr VkFormat kImageFormat = VK_FORMAT_R8G8B8A8_UNORM, kBlockFormats[] = {VK_FORMAT_BC7_UNORM_BLOCK, VK_FORMAT_BC1_RGB_UNORM_BLOCK}; // by BlockFormat
 constexpr VkDeviceSize kStreamOnCard = 24u << 20;      // enough for the frames in flight, but not for large pictures
-constexpr VkDeviceSize kMemoryBlock = 64u << 20;        // the allocator's own 256 MiB leave a lot unused
+constexpr VkDeviceSize kMemoryBlock = 32u << 20;        // the allocator's own 256 MiB leave a lot unused; images above half of it get memory of their own
 constexpr uint32_t kSlots = 2;                         // frames the CPU may be ahead
 constexpr uint64_t kAcquireTimeout = 100'000'000;      // ns; an occluded FIFO window may never get an image back
 constexpr VkAccessFlags kWrites = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
