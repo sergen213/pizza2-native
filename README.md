@@ -4,8 +4,8 @@ Runs your own copy of *Pizza Connection 2* (2001, also sold as *Fast Food Tycoon
 Proton. The game has been rewritten as Linux source code; the original program does not run ([port status](docs/port-status.md)). The
 import reads a few texts, pictures and tables out of it once.
 
-**Status: first release.** The game can be imported, played, saved and loaded with sound and
-videos. What was tested is in [TEST_RESULTS.md](TEST_RESULTS.md), what was not in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+**Status:** 0.1.0 is released; this is the state after it, in which the rewrite replaced the original program. The game can be imported, played, saved and
+loaded with sound and videos. What was tested is in [TEST_RESULTS.md](TEST_RESULTS.md), what was not in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 - **Classic**: the 4:3 picture of 2001, sharp pixels, original timing.
 - **Enhanced**: the city and restaurants fill windows from 4:3 to 32:9 without stretching, the picture is redrawn about 60

@@ -81,6 +81,8 @@ Played by a script without a window, where time jumps over waiting. `fbd9e0d`, n
 | Without a model: computer players against those without this feature, 15 seeds, two saved games | PASS: same memory |
 | A model with 35 billion parameters, 10 days: 6 games with one opponent, 2 with three | with one opponent about as good as the computer player, with three worse |
 | One such game in the shipped program at 8x speed | PASS: no error |
+| Claude Code and Codex with a real subscription, small models: the connection test, and one game of 3 days with each, 6 decisions in each game | PASS: no error. Too few to judge how well they play |
+| The limit of a subscription is reached | PASS with a made-up program; UNVERIFIED with a real plan |
 | Human player, other models, more than 10 days | UNVERIFIED |
 
 ## Display, input, sound

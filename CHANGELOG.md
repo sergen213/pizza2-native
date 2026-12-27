@@ -6,6 +6,19 @@
   LM Studio or vLLM, or your own Claude Code or Codex, which uses up your plan with its provider. Off by default; new page "Opponents" in the launcher, with a test of the connection; `--llm` and `--test-llm` on the
   command line. Every game is one conversation with each computer player, which is kept beside the saved game. How to: [docs/llm-opponent.md](docs/llm-opponent.md)
 - The settings file can be read only by you while a key is stored in it
+- The game is rewritten as Linux source code. The program from your copy no longer runs: the import reads a few texts, pictures and tables out of it once,
+  and afterwards `fastfood2.exe` is not needed any more. Saved games stay exchangeable with the original in both directions
+- Fixed faults of the original: people and cars no longer get lost and wander off the map after they waited for each other, which
+  could end the game after some time. Saved games in which that already happened repair themselves when they are loaded
+- Fixed crashes of the original when you leave the town while zooming, enter a restaurant from far above, dismiss employees,
+  click on a name of an earlier baking contest, have the page of a restaurant open while it closes, or when the kidnapper of an
+  employee is shot
+- Fixed further crashes of the original in long games: advertising for a restaurant that is given up, the balance of a restaurant that is
+  gone, errand boys when no way leads to a guest, and towns in which a kind of building is missing
+- Fixed the crashes of the original when you click on a page while its restaurant, warehouse, headquarters or employee is just disappearing
+- Fixed a fault of the original: "yes" to a question could dismiss another employee, give up another restaurant, or build on the plot of a competitor when
+  what the question was about had gone in the meantime. Now nothing happens then
+- Chance is different after every start again, as in the original
 
 ## 0.1.0
 
@@ -18,14 +31,3 @@
 - Quick save and quick load, optional game speeds from 1x to 8x
 - Lost clicks and lost distance while dragging the map are fixed
 - Fixed a crash of the original when another page is opened while furniture is on the pointer
-- Fixed faults of the original: people and cars no longer get lost and wander off the map after they waited for each other, which
-  could end the game after some time. Saved games in which that already happened repair themselves when they are loaded
-- Fixed crashes of the original when you leave the town while zooming, enter a restaurant from far above, dismiss employees,
-  click on a name of an earlier baking contest, have the page of a restaurant open while it closes, or when the kidnapper of an
-  employee is shot
-- Fixed further crashes of the original in long games: advertising for a restaurant that is given up, the balance of a restaurant that is
-  gone, errand boys when no way leads to a guest, and towns in which a kind of building is missing
-- Fixed the crashes of the original when you click on a page while its restaurant, warehouse, headquarters or employee is just disappearing
-- Fixed a fault of the original: "yes" to a question could dismiss another employee, give up another restaurant, or build on the plot of a competitor when
-  what the question was about had gone in the meantime. Now nothing happens then
-- Chance is different after every start again, as in the original
