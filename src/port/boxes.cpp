@@ -27,7 +27,7 @@ void show_note(Call& c) {
 constexpr Replacement kFunctions[] = {
     {0x406910, "show loading box", {0x6a, 0xff, 0x68, 0x3b, 0x7d}, [](Call& c) { sim::show_loading_box(c.args[0]); }, 0, true},
     {0x406a60, "hide loading box", {0x8b, 0x0d, 0xe0, 0xc5, 0x57}, [](Call&) { sim::hide_loading_box(); }, 0, true},
-    {0x406d70, "show note", {0xb8, 0x04, 0x10, 0x00, 0x00}, show_note, 0, true},
+    {0x406d70, "show note",        {0xb8, 0x04, 0x10, 0x00, 0x00}, show_note, 0, true},
 };
 } // namespace
 std::span<const Replacement> boxes_functions() { return kFunctions; }

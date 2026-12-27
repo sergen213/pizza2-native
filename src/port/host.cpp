@@ -1,3 +1,4 @@
+// Memory and class tables for src/sim, and the installation of all parts.
 #include "sim/host.h"
 #include <chrono>
 #include <deque>

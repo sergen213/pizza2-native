@@ -1,3 +1,4 @@
+// Films, which the Bink library of the original showed.
 #include "port/films.h"
 #include "port/guest_io.h"
 #include "port/port.h"
@@ -75,7 +76,8 @@ struct Frames final : sim::FilmFrames {
         sim::Picture& picture = *element.image();
         const addr pixels = picture.data().value;
         const uint32_t row = uint32_t(picture.width()) * 2;
-        system_call(0x55c2a4, {to_guest(&f), pixels, row, uint32_t(f.height), 0, 0, (six_bits_of_green ? k565 : k555) | (doubled ? kDoubled : 0) | kWholePicture});
+        system_call(0x55c2a4, {to_guest(&f), pixels, row, uint32_t(f.height), 0, 0,
+            (six_bits_of_green ? k565 : k555) | (doubled ? kDoubled : 0) | kWholePicture});
     }
     void advance(sim::OpenFilm& f) override { system_call(0x55c2a8, {to_guest(&f)}); }
     void rewind(sim::OpenFilm& f) override { system_call(0x55c2b4, {to_guest(&f), 1, 0}); }
@@ -101,9 +103,9 @@ struct Screen final : sim::FilmScreenPorts {
 
 constexpr Replacement kFunctions[] = {
     {0x52bbc0, "show film frame", {0x56, 0x8b, 0xf1, 0x8b, 0x86}, show_frame, 8, true},
-    {0x4ce720, "film of defeat", {0x56, 0xc7, 0x05, 0x0c, 0xb4}, [](Call& c) { sim::play_defeat(c.args[0]); }, 0, true},
-    {0x4ce950, "event of film", {0x8b, 0x44, 0x24, 0x0c, 0x83}, [](Call& c) { sim::film_event(c.args[0], c.args[1], c.args[2]); }, 0, true},
-    {0x4ce9d0, "play film", {0x6a, 0xff, 0x68, 0xeb, 0x8c}, [](Call& c) { sim::play_film(c.args[0], ptr<char>(c.args[1])); }, 0, true},
+    {0x4ce720, "film of defeat",  {0x56, 0xc7, 0x05, 0x0c, 0xb4}, [](Call& c) { sim::play_defeat(c.args[0]); }, 0, true},
+    {0x4ce950, "event of film",   {0x8b, 0x44, 0x24, 0x0c, 0x83}, [](Call& c) { sim::film_event(c.args[0], c.args[1], c.args[2]); }, 0, true},
+    {0x4ce9d0, "play film",       {0x6a, 0xff, 0x68, 0xeb, 0x8c}, [](Call& c) { sim::play_film(c.args[0], ptr<char>(c.args[1])); }, 0, true},
 };
 } // namespace
 

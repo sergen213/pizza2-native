@@ -1,3 +1,4 @@
+// Maps, animations and furniture on them.
 #include "port/map.h"
 #include <algorithm>
 #include <cstdio>
@@ -7,6 +8,7 @@
 #include "game/internal.h"
 #include "port/internal.h"
 #include "port/port.h"
+#include "port/replacement.h"
 #include "sim/archives.h"
 #include "sim/furniture.h"
 #include "sim/host.h"
@@ -73,6 +75,182 @@ private:
     addr stream_;
     std::vector<uint8_t> collected_;
 };
+const Replacement kFunctions[] = {
+    {0x533310, "convert old sequence", {0x53, 0x8b, 0x5c, 0x24, 0x08}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        sim::convert_sequence(ref<sim::OldSequence>(a[0]), ref<sim::Sequence>(a[1]));
+    }, 8, true},
+    native<&sim::AnimationSet::load_frames>(0x533400, "load frames", {0x56, 0x8b, 0xf1, 0x8a, 0x46}),
+    native<&sim::AnimationSet::drop_frames>(0x5334d0, "drop frames", {0x53, 0x56, 0x8b, 0xf1, 0x32}),
+    {0x5336f0, "bounds of an animation", {0x8b, 0x41, 0x54, 0x83, 0xec}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        const auto b = self<sim::AnimationSet>(c).bounds();
+        out(a[0], b.width);
+        out(a[1], b.height);
+        out(a[2], b.left);
+        out(a[3], b.top);
+    }, 16, true},
+    native<&sim::AnimationSet::add>  (0x5338c0, "add animation",   {0x51, 0x53, 0x55, 0x8b, 0xe9}),
+    native<&sim::AnimationSet::start>(0x533aa0, "start animation", {0x56, 0x57, 0x8b, 0x7c, 0x24}),
+    {0x533af0, "start segment", {0x53, 0x55, 0x56, 0x57, 0x8b}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        c.r.eax = self<sim::AnimationSet>(c).start_segment(int32_t(a[0]), int32_t(a[1]), uint8_t(a[2]));
+    }, 12, true},
+    {0x534150, "advance animation", {0x53, 0x8b, 0x5c, 0x24, 0x08}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        c.r.eax = self<sim::AnimationSet>(c).advance(int32_t(a[0]), sim::map_ports().game_ms());
+    }, 4, true},
+    {0x534c30, "set animation speed", {0x8b, 0x44, 0x24, 0x04, 0x85}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        self<sim::AnimationSet>(c).set_speed(int32_t(a[0]), ref<double>(to_guest(&a[1])));
+    }, 12, true},
+    {0x534d60, "create changed area", {0x8b, 0x44, 0x24, 0x04, 0x56}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        self<sim::ChangedArea>(c).vtable() = kChangedAreaVtable;
+        self<sim::ChangedArea>(c).create(int32_t(a[0]), int32_t(a[1]), int32_t(a[2]));
+        c.r.eax = c.r.ecx;
+    }, 12, true},
+    native<&sim::ChangedArea::clear>(0x534df0, "clear changed area", {0x8b, 0xd1, 0x57, 0x83, 0xc8}),
+    {0x534e20, "add to changed area", {0x83, 0xec, 0x20, 0x8b, 0x54}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        self<sim::ChangedArea>(c).add(ref<sim::Rect>(a[0]));
+    }, 4, true},
+    {0x4e5eb0, "load furniture", {0x53, 0x56, 0x8b, 0xf1, 0x57}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        GuestReader r(a[0]);
+        self<sim::Furniture>(c).load(r);
+    }, 4, true},
+    {0x4e5e30, "save furniture", {0x56, 0x8b, 0xf1, 0x57, 0x8b}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        GuestWriter w(a[0]);
+        self<sim::Furniture>(c).save(w);
+    }, 4, true},
+    native<&sim::Furniture::repair>         (0x4e6020, "repair furniture",           {0x83, 0xec, 0x24, 0x55, 0x56}),
+    native<&sim::Furniture::break_down>     (0x4e6170, "break furniture",            {0x8b, 0x44, 0x24, 0x04, 0x83}),
+    native<&sim::Furniture::set_condition>  (0x4e6300, "set condition of furniture", {0x8b, 0x44, 0x24, 0x04, 0x25}),
+    native<&sim::Furniture::redraw>         (0x4e6340, "redraw furniture",           {0x8b, 0x41, 0x20, 0x83, 0xec}),
+    native<&sim::SpriteLibrary::drop_frames>(0x4e9d90, "drop frames of figures",     {0x53, 0x56, 0x57, 0x8b, 0xf9}),
+    {0x4eaaa0, "save sprite names", {0x83, 0xec, 0x34, 0x53, 0x55}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        GuestWriter w(a[0]);
+        self<sim::SpriteLibrary>(c).write_names(w);
+    }, 4, true},
+    {0x4eab00, "load sprite names", {0x83, 0xec, 0x64, 0x53, 0x8b}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        GuestReader r(a[0]);
+        self<sim::SpriteLibrary>(c).read_renumbering(r);
+    }, 4, true},
+    {0x4ead00, "move all figures", {0xa1, 0x70, 0xc6, 0x57, 0x00}, [](Call& c) {
+        if (!paused()) for (int32_t i = 0; i < maps(c).live; ++i) maps(c).at<sim::Map>(i)->move_figures();
+    }, 0, true},
+    native<&sim::SpriteLibrary::restart_clocks>(0x4ead50, "restart clocks of figures", {0x56, 0x57, 0x8b, 0xf9, 0x33}),
+    native<&sim::Map::set_view_margins>        (0x4eae00, "view margins",              {0x83, 0x79, 0x0c, 0x10, 0x75}),
+    {0x4eae60, "drop hidden cells", {0x83, 0xec, 0x24, 0x53, 0x8b}, [](Call& c) {
+        self<sim::Map>(c).drop_hidden_cells({sim::map_ports().view_columns(), sim::map_ports().view_rows()});
+    }, 0, true},
+    {0x4eb0f0, "create map from file", {0x6a, 0xff, 0x68, 0x20, 0x9f}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        sim::Map& m = self<sim::Map>(c);
+        m.vtable() = kMapVtable;
+        m.create(ref<sim::SpriteLibrary>(a[0]), ptr<char>(a[1]));
+        c.r.eax = c.r.ecx;
+    }, 8, true},
+    {0x4eb280, "create map from saved game", {0x6a, 0xff, 0x68, 0x4c, 0x9f}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        sim::Map& m = self<sim::Map>(c);
+        GuestReader r(a[1]);
+        m.vtable() = kMapVtable;
+        m.create(ref<sim::SpriteLibrary>(a[0]), r);
+        c.r.eax = c.r.ecx;
+    }, 8, true},
+    {0x4eb350, "destroy map", {0x6a, 0xff, 0x68, 0x7c, 0x9f}, [](Call& c) { sim::Map& m = self<sim::Map>(c); m.vtable() = kMapVtable; m.destroy(); }, 0, true},
+    native<&sim::Map::apply_style>(0x4eb4f0, "apply style", {0x6a, 0xff, 0x68, 0xba, 0x9f}),
+    {0x4eb900, "load map", {0x6a, 0xff, 0x68, 0xec, 0x9f}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        GuestReader r(a[0]);
+        self<sim::Map>(c).load(r);
+    }, 4, true},
+    {0x4ec4f0, "save map", {0x81, 0xec, 0x80, 0x00, 0x00}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        GuestWriter w(a[0]);
+        self<sim::Map>(c).save(w);
+    }, 8, true},
+    {0x4ecb30, "save figure", {0x83, 0xec, 0x1c, 0x53, 0x56}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        GuestWriter w(a[0]);
+        self<sim::Map>(c).save_figure(w, ref<sim::Figure>(a[1]));
+    }, 8, true},
+    {0x4ecd70, "load figure", {0x83, 0xec, 0x18, 0x53, 0x55}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        GuestReader r(a[0]);
+        self<sim::Map>(c).load_figure(r, ref<sim::Figure>(a[1]));
+    }, 8, true},
+    {kSetViewLimits, "limits of the view", {0x83, 0xec, 0x20, 0x56, 0x8b}, [](Call& c) {
+        sim::Map& m = self<sim::Map>(c);
+        m.find_view_limits(ref<sim::Size>(m.is_room() ? kBufferSize : kViewSize), ref<sim::Size>(kCellsAround));
+    }, 0, true},
+    native<&sim::Map::move_view>(0x4ed440, "move view", {0x8b, 0x44, 0x24, 0x04, 0x56}),
+    {0x4ed5a0, "cell at place", {0x83, 0xec, 0x34, 0x53, 0x55}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        c.r.eax = to_guest(self<sim::Map>(c).cell_at(int32_t(a[0]), int32_t(a[1]), a[2] ? sim::Map::From::Map : sim::Map::From::View, a[3]));
+    }, 16, true},
+    native<&sim::Map::open_nodes>(0x4edb70, "open nodes", {0x51, 0x6a, 0x00, 0x8d, 0x44}),
+    {0x4eeef0, "drop animations of a layer", {0xa1, 0x70, 0xc6, 0x57, 0x00}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        sim::drop_animations(ref<sim::Layer>(a[0]));
+    }, 4, true},
+    {0x4eef40, "load animations of a layer", {0x51, 0x53, 0x55, 0x8b, 0x6c}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        self<sim::Map>(c).load_animations(ref<sim::Layer>(a[1]), int32_t(a[0]));
+    }, 8, true},
+    native<&sim::Map::put_in_drawing_order>(0x4ef110, "put figure in drawing order", {0x51, 0x8b, 0x44, 0x24, 0x08}),
+    native<&sim::Map::random_node>         (0x4f1280, "random node",                 {0x51, 0x6a, 0x00, 0x8d, 0x44}),
+    {0x4f12c0, "random plain node", {0x56, 0x8b, 0x74, 0x24, 0x08}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        c.r.eax = to_guest(self<sim::Map>(c).random_plain_node(sim::Graph(a[0])));
+    }, 12, true},
+    native<&sim::Map::nodes_near>   (0x4f12e0, "nodes near",        {0x51, 0x53, 0x55, 0x56, 0x57}),
+    native<&sim::Map::add_figure>   (0x4f1370, "add figure",        {0x8b, 0x81, 0xbc, 0x00, 0x00}),
+    native<&sim::Map::remove_figure>(0x4f13d0, "remove figure",     {0x53, 0x55, 0x56, 0x8b, 0xf1}),
+    native<&sim::Map::distance>     (0x4f14a0, "distance of nodes", {0xb8, 0x6c, 0x19, 0x01, 0x00}),
+    native<&sim::Map::find_path>    (0x4f1750, "find path",         {0xb8, 0x8c, 0x1c, 0x01, 0x00}),
+    native<&sim::Map::plan_path>    (0x4f1ab0, "plan path",         {0x53, 0x55, 0x56, 0x8b, 0x74}),
+    native<&sim::Map::must_wait>    (0x4f1b60, "wait for traffic",  {0x83, 0xec, 0x08, 0x53, 0x55}),
+    native<&sim::Map::move_figure>  (0x4f21e0, "move figure",       {0x55, 0x8b, 0xec, 0x83, 0xe4}),
+    {0x4f2ac0, "cells under a new piece", {0x6a, 0xff, 0x68, 0x0b, 0xa0}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        c.r.eax = to_guest(self<sim::Map>(c).cells_under(ref<sim::FurnitureType>(a[0]), int32_t(a[1]), int32_t(a[2])));
+    }, 16, true},
+    {0x4f2b60, "cells under furniture", {0x6a, 0xff, 0x68, 0x2b, 0xa0}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        c.r.eax = to_guest(self<sim::Map>(c).cells_under(ref<sim::Furniture>(a[0])));
+    }, 8, true},
+    {0x4f2e50, "mark furniture", {0x51, 0x55, 0x8b, 0xe9, 0x33}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        self<sim::Map>(c).mark_furniture(ref<sim::Restaurant>(a[0]));
+    }, 8, true},
+    {0x4f2fc0, "block footpaths", {0x83, 0xec, 0x28, 0x53, 0x55}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        sim::Map& m = self<sim::Map>(c);
+        const auto& cells = ref<sim::List>(a[1]);
+        if (a[0]) m.block(cells);
+        else m.unblock(cells);
+    }, 8, true},
+    {0x4f3200, "build footpaths", {0x83, 0xec, 0x2c, 0x53, 0x55}, [](Call& c) {
+        const uint32_t* const a = c.args;
+        self<sim::Map>(c).mark_furniture(ref<sim::Restaurant>(a[0]));
+        self<sim::Map>(c).build_footpaths();
+    }, 4, true},
+    native<&sim::Map::random_entrance>     (0x4f3a90, "random entrance",      {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
+    native<&sim::Map::random_exit>         (0x4f3ad0, "random exit",          {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
+    native<&sim::Map::random_kitchen_cell> (0x4f3ce0, "random kitchen cell",  {0x83, 0xec, 0x10, 0x53, 0x55}),
+    native<&sim::Map::connect_door>        (0x4f3ec0, "connect door",         {0x55, 0x8b, 0xec, 0x83, 0xe4}),
+    native<&sim::Map::redraw_ground>       (0x4f43c0, "redraw ground later",  {0x56, 0x57, 0x8b, 0xf1, 0x6a}),
+    native<&sim::Map::close_isolated_nodes>(0x4f4ed0, "close isolated nodes", {0x56, 0x57, 0x8b, 0xf1, 0x6a}),
+    native<&sim::Map::random_place>        (0x4f4f20, "random place",         {0x81, 0xec, 0xdc, 0x07, 0x00}),
+    native<&sim::Map::car_can_start>       (0x4f5cd0, "can a car start",      {0x53, 0x56, 0x57, 0x8b, 0x7c}),
+    native<&sim::Map::give_up_claims>      (0x4f5ae0, "give up claims",       {0x8b, 0x54, 0x24, 0x04, 0x8b}),
+};
 } // namespace
 
 MapPorts::MapPorts() : scratch_(alloc(kScratchBytes)), stream_buffer_(alloc(kStreamBytes)) {}
@@ -111,72 +289,6 @@ void MapPorts::set_view_limits(sim::Map& m) { thiscall(kSetViewLimits, to_guest(
 
 void install_map() {
     sim::set_map_ports(map_ports());
-    replace(0x533310, "convert old sequence", {0x53, 0x8b, 0x5c, 0x24, 0x08}, [](Call& c) { const uint32_t* const a = c.args; sim::convert_sequence(ref<sim::OldSequence>(a[0]), ref<sim::Sequence>(a[1])); }, 8);
-    replace(0x533400, "load frames", {0x56, 0x8b, 0xf1, 0x8a, 0x46}, [](Call& c) { self<sim::AnimationSet>(c).load_frames(); }, 0);
-    replace(0x5334d0, "drop frames", {0x53, 0x56, 0x8b, 0xf1, 0x32}, [](Call& c) { self<sim::AnimationSet>(c).drop_frames(); }, 0);
-    replace(0x5336f0, "bounds of an animation", {0x8b, 0x41, 0x54, 0x83, 0xec}, [](Call& c) { const uint32_t* const a = c.args; const auto b = self<sim::AnimationSet>(c).bounds(); out(a[0], b.width); out(a[1], b.height); out(a[2], b.left); out(a[3], b.top); }, 16);
-    replace(0x5338c0, "add animation", {0x51, 0x53, 0x55, 0x8b, 0xe9}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = uint32_t(self<sim::AnimationSet>(c).add(int32_t(a[0]))); }, 4);
-    replace(0x533aa0, "start animation", {0x56, 0x57, 0x8b, 0x7c, 0x24}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = self<sim::AnimationSet>(c).start(int32_t(a[0]), int32_t(a[1])); }, 8);
-    replace(0x533af0, "start segment", {0x53, 0x55, 0x56, 0x57, 0x8b}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = self<sim::AnimationSet>(c).start_segment(int32_t(a[0]), int32_t(a[1]), uint8_t(a[2])); }, 12);
-    replace(0x534150, "advance animation", {0x53, 0x8b, 0x5c, 0x24, 0x08}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = self<sim::AnimationSet>(c).advance(int32_t(a[0]), sim::map_ports().game_ms()); }, 4);
-    replace(0x534c30, "set animation speed", {0x8b, 0x44, 0x24, 0x04, 0x85}, [](Call& c) { const uint32_t* const a = c.args; self<sim::AnimationSet>(c).set_speed(int32_t(a[0]), ref<double>(to_guest(&a[1]))); }, 12);
-    replace(0x534d60, "create changed area", {0x8b, 0x44, 0x24, 0x04, 0x56}, [](Call& c) { const uint32_t* const a = c.args; self<sim::ChangedArea>(c).vtable() = kChangedAreaVtable; self<sim::ChangedArea>(c).create(int32_t(a[0]), int32_t(a[1]), int32_t(a[2])); c.r.eax = c.r.ecx; }, 12);
-    replace(0x534df0, "clear changed area", {0x8b, 0xd1, 0x57, 0x83, 0xc8}, [](Call& c) { self<sim::ChangedArea>(c).clear(); }, 0);
-    replace(0x534e20, "add to changed area", {0x83, 0xec, 0x20, 0x8b, 0x54}, [](Call& c) { const uint32_t* const a = c.args; self<sim::ChangedArea>(c).add(ref<sim::Rect>(a[0])); }, 4);
-    replace(0x4e5eb0, "load furniture", {0x53, 0x56, 0x8b, 0xf1, 0x57}, [](Call& c) { const uint32_t* const a = c.args; GuestReader r(a[0]); self<sim::Furniture>(c).load(r); }, 4);
-    replace(0x4e5e30, "save furniture", {0x56, 0x8b, 0xf1, 0x57, 0x8b}, [](Call& c) { const uint32_t* const a = c.args; GuestWriter w(a[0]); self<sim::Furniture>(c).save(w); }, 4);
-    replace(0x4e6020, "repair furniture", {0x83, 0xec, 0x24, 0x55, 0x56}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Furniture>(c).repair(ref<sim::Map>(a[0])); }, 4);
-    replace(0x4e6170, "break furniture", {0x8b, 0x44, 0x24, 0x04, 0x83}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Furniture>(c).break_down(ref<sim::Restaurant>(a[0])); }, 4);
-    replace(0x4e6300, "set condition of furniture", {0x8b, 0x44, 0x24, 0x04, 0x25}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Furniture>(c).set_condition(uint8_t(a[0])); }, 4);
-    replace(0x4e6340, "redraw furniture", {0x8b, 0x41, 0x20, 0x83, 0xec}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Furniture>(c).redraw(ref<sim::Map>(a[0])); }, 4);
-    replace(0x4e9d90, "drop frames of figures", {0x53, 0x56, 0x57, 0x8b, 0xf9}, [](Call& c) { self<sim::SpriteLibrary>(c).drop_frames(); }, 0);
-    replace(0x4eaaa0, "save sprite names", {0x83, 0xec, 0x34, 0x53, 0x55}, [](Call& c) { const uint32_t* const a = c.args; GuestWriter w(a[0]); self<sim::SpriteLibrary>(c).write_names(w); }, 4);
-    replace(0x4eab00, "load sprite names", {0x83, 0xec, 0x64, 0x53, 0x8b}, [](Call& c) { const uint32_t* const a = c.args; GuestReader r(a[0]); self<sim::SpriteLibrary>(c).read_renumbering(r); }, 4);
-    replace(0x4ead00, "move all figures", {0xa1, 0x70, 0xc6, 0x57, 0x00}, [](Call& c) { if (!paused()) for (int32_t i = 0; i < maps(c).live; ++i) maps(c).at<sim::Map>(i)->move_figures(); }, 0);
-    replace(0x4ead50, "restart clocks of figures", {0x56, 0x57, 0x8b, 0xf9, 0x33}, [](Call& c) { self<sim::SpriteLibrary>(c).restart_clocks(); }, 0);
-    replace(0x4eae00, "view margins", {0x83, 0x79, 0x0c, 0x10, 0x75}, [](Call& c) { self<sim::Map>(c).set_view_margins(); }, 0);
-    replace(0x4eae60, "drop hidden cells", {0x83, 0xec, 0x24, 0x53, 0x8b}, [](Call& c) { self<sim::Map>(c).drop_hidden_cells({sim::map_ports().view_columns(), sim::map_ports().view_rows()}); }, 0);
-    replace(0x4eb0f0, "create map from file", {0x6a, 0xff, 0x68, 0x20, 0x9f}, [](Call& c) { const uint32_t* const a = c.args; sim::Map& m = self<sim::Map>(c); m.vtable() = kMapVtable; m.create(ref<sim::SpriteLibrary>(a[0]), ptr<char>(a[1])); c.r.eax = c.r.ecx; }, 8);
-    replace(0x4eb280, "create map from saved game", {0x6a, 0xff, 0x68, 0x4c, 0x9f}, [](Call& c) { const uint32_t* const a = c.args; sim::Map& m = self<sim::Map>(c); GuestReader r(a[1]); m.vtable() = kMapVtable; m.create(ref<sim::SpriteLibrary>(a[0]), r); c.r.eax = c.r.ecx; }, 8);
-    replace(0x4eb350, "destroy map", {0x6a, 0xff, 0x68, 0x7c, 0x9f}, [](Call& c) { sim::Map& m = self<sim::Map>(c); m.vtable() = kMapVtable; m.destroy(); }, 0);
-    replace(0x4eb4f0, "apply style", {0x6a, 0xff, 0x68, 0xba, 0x9f}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Map>(c).apply_style(sim::Map::RoomSize(a[0]), sim::Map::Style(a[1])); }, 8);
-    replace(0x4eb900, "load map", {0x6a, 0xff, 0x68, 0xec, 0x9f}, [](Call& c) { const uint32_t* const a = c.args; GuestReader r(a[0]); self<sim::Map>(c).load(r); }, 4);
-    replace(0x4ec4f0, "save map", {0x81, 0xec, 0x80, 0x00, 0x00}, [](Call& c) { const uint32_t* const a = c.args; GuestWriter w(a[0]); self<sim::Map>(c).save(w); }, 8);
-    replace(0x4ecb30, "save figure", {0x83, 0xec, 0x1c, 0x53, 0x56}, [](Call& c) { const uint32_t* const a = c.args; GuestWriter w(a[0]); self<sim::Map>(c).save_figure(w, ref<sim::Figure>(a[1])); }, 8);
-    replace(0x4ecd70, "load figure", {0x83, 0xec, 0x18, 0x53, 0x55}, [](Call& c) { const uint32_t* const a = c.args; GuestReader r(a[0]); self<sim::Map>(c).load_figure(r, ref<sim::Figure>(a[1])); }, 8);
-    replace(kSetViewLimits, "limits of the view", {0x83, 0xec, 0x20, 0x56, 0x8b}, [](Call& c) {
-        sim::Map& m = self<sim::Map>(c);
-        m.find_view_limits(ref<sim::Size>(m.is_room() ? kBufferSize : kViewSize), ref<sim::Size>(kCellsAround));
-    }, 0);
-    replace(0x4ed440, "move view", {0x8b, 0x44, 0x24, 0x04, 0x56}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = self<sim::Map>(c).move_view(int32_t(a[0]), int32_t(a[1])); }, 8);
-    replace(0x4ed5a0, "cell at place", {0x83, 0xec, 0x34, 0x53, 0x55}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = to_guest(self<sim::Map>(c).cell_at(int32_t(a[0]), int32_t(a[1]), a[2] ? sim::Map::From::Map : sim::Map::From::View, a[3])); }, 16);
-    replace(0x4edb70, "open nodes", {0x51, 0x6a, 0x00, 0x8d, 0x44}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Map>(c).open_nodes(sim::Graph(a[0])); }, 4);
-    replace(0x4eeef0, "drop animations of a layer", {0xa1, 0x70, 0xc6, 0x57, 0x00}, [](Call& c) { const uint32_t* const a = c.args; sim::drop_animations(ref<sim::Layer>(a[0])); }, 4);
-    replace(0x4eef40, "load animations of a layer", {0x51, 0x53, 0x55, 0x8b, 0x6c}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Map>(c).load_animations(ref<sim::Layer>(a[1]), int32_t(a[0])); }, 8);
-    replace(0x4ef110, "put figure in drawing order", {0x51, 0x8b, 0x44, 0x24, 0x08}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Map>(c).put_in_drawing_order(ref<sim::Cell>(a[0]), ref<sim::Figure>(a[1])); }, 8);
-    replace(0x4f1280, "random node", {0x51, 0x6a, 0x00, 0x8d, 0x44}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = to_guest(self<sim::Map>(c).random_node(sim::Graph(a[0]))); }, 4);
-    replace(0x4f12c0, "random plain node", {0x56, 0x8b, 0x74, 0x24, 0x08}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = to_guest(self<sim::Map>(c).random_plain_node(sim::Graph(a[0]))); }, 12);
-    replace(0x4f12e0, "nodes near", {0x51, 0x53, 0x55, 0x56, 0x57}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Map>(c).nodes_near(ref<sim::List>(a[0]), ref<sim::Node>(a[1]), int32_t(a[2]), int32_t(a[3])); }, 16);
-    replace(0x4f1370, "add figure", {0x8b, 0x81, 0xbc, 0x00, 0x00}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Map>(c).add_figure(ref<sim::Figure>(a[0])); }, 4);
-    replace(0x4f13d0, "remove figure", {0x53, 0x55, 0x56, 0x8b, 0xf1}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = self<sim::Map>(c).remove_figure(ref<sim::Figure>(a[0])); }, 4);
-    replace(0x4f14a0, "distance of nodes", {0xb8, 0x6c, 0x19, 0x01, 0x00}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = uint32_t(self<sim::Map>(c).distance(ref<sim::Node>(a[0]), ref<sim::Node>(a[1]), ptr<uint16_t>(a[2]))); }, 12);
-    replace(0x4f1750, "find path", {0xb8, 0x8c, 0x1c, 0x01, 0x00}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = self<sim::Map>(c).find_path(ref<sim::Node>(a[0]), ref<sim::Node>(a[1]), ref<sim::Figure>(a[2]), sim::Graph(a[3])); }, 16);
-    replace(0x4f1ab0, "plan path", {0x53, 0x55, 0x56, 0x8b, 0x74}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = self<sim::Map>(c).plan_path(sim::Graph(a[0]), ref<sim::Figure>(a[1]), ref<sim::Node>(a[2]), ref<sim::Node>(a[3])); }, 16);
-    replace(0x4f1b60, "wait for traffic", {0x83, 0xec, 0x08, 0x53, 0x55}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = self<sim::Map>(c).must_wait(ref<sim::Figure>(a[0])); }, 4);
-    replace(0x4f21e0, "move figure", {0x55, 0x8b, 0xec, 0x83, 0xe4}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Map>(c).move_figure(ref<sim::Figure>(a[0]), a[1]); }, 8);
-    replace(0x4f2ac0, "cells under a new piece", {0x6a, 0xff, 0x68, 0x0b, 0xa0}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = to_guest(self<sim::Map>(c).cells_under(ref<sim::FurnitureType>(a[0]), int32_t(a[1]), int32_t(a[2]))); }, 16);
-    replace(0x4f2b60, "cells under furniture", {0x6a, 0xff, 0x68, 0x2b, 0xa0}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = to_guest(self<sim::Map>(c).cells_under(ref<sim::Furniture>(a[0]))); }, 8);
-    replace(0x4f2e50, "mark furniture", {0x51, 0x55, 0x8b, 0xe9, 0x33}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Map>(c).mark_furniture(ref<sim::Restaurant>(a[0])); }, 8);
-    replace(0x4f2fc0, "block footpaths", {0x83, 0xec, 0x28, 0x53, 0x55}, [](Call& c) { const uint32_t* const a = c.args; sim::Map& m = self<sim::Map>(c); const auto& cells = ref<sim::List>(a[1]); if (a[0]) m.block(cells); else m.unblock(cells); }, 8);
-    replace(0x4f3200, "build footpaths", {0x83, 0xec, 0x2c, 0x53, 0x55}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Map>(c).mark_furniture(ref<sim::Restaurant>(a[0])); self<sim::Map>(c).build_footpaths(); }, 4);
-    replace(0x4f3a90, "random entrance", {0x56, 0x8b, 0xf1, 0x8b, 0x86}, [](Call& c) { c.r.eax = to_guest(self<sim::Map>(c).random_entrance()); }, 0);
-    replace(0x4f3ad0, "random exit", {0x56, 0x8b, 0xf1, 0x8b, 0x86}, [](Call& c) { c.r.eax = to_guest(self<sim::Map>(c).random_exit()); }, 0);
-    replace(0x4f3ce0, "random kitchen cell", {0x83, 0xec, 0x10, 0x53, 0x55}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = to_guest(self<sim::Map>(c).random_kitchen_cell(ref<sim::Restaurant>(a[0]))); }, 4);
-    replace(0x4f3ec0, "connect door", {0x55, 0x8b, 0xec, 0x83, 0xe4}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = to_guest(self<sim::Map>(c).connect_door(int32_t(a[0]), int32_t(a[1]), int32_t(a[2]))); }, 12);
-    replace(0x4f43c0, "redraw ground later", {0x56, 0x57, 0x8b, 0xf1, 0x6a}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Map>(c).redraw_ground(ref<sim::Rect>(a[0])); }, 4);
-    replace(0x4f4ed0, "close isolated nodes", {0x56, 0x57, 0x8b, 0xf1, 0x6a}, [](Call& c) { self<sim::Map>(c).close_isolated_nodes(); }, 0);
-    replace(0x4f4f20, "random place", {0x81, 0xec, 0xdc, 0x07, 0x00}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = to_guest(self<sim::Map>(c).random_place(sim::Map::Place(a[0]))); }, 4);
-    replace(0x4f5cd0, "can a car start", {0x53, 0x56, 0x57, 0x8b, 0x7c}, [](Call& c) { const uint32_t* const a = c.args; c.r.eax = self<sim::Map>(c).car_can_start(ref<sim::Node>(a[0])); }, 4);
-    replace(0x4f5ae0, "give up claims", {0x8b, 0x54, 0x24, 0x04, 0x8b}, [](Call& c) { const uint32_t* const a = c.args; self<sim::Map>(c).give_up_claims(ref<sim::Figure>(a[0])); }, 4);
+    install(kFunctions);
 }
 } // namespace pc2::port

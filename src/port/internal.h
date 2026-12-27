@@ -1,4 +1,5 @@
 #pragma once
+// What the files of src/port share.
 #include <array>
 #include <vector>
 #include "runtime/guest.h"

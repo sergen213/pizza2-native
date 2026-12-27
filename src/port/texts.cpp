@@ -40,9 +40,11 @@ void publish_phrases() {
 void publish_lists() {
     using namespace sim::phrases;
     static constexpr struct { addr to; sim::PhraseList list; } kLists[] = {
-        {0x583900, kStaffGroups}, {0x583504, kAdvertisingStyles}, {0x582fc0, kPeriods}, {0x583538, kMedals}, {0x58319c, kFurnitureStyles}, {0x583190, kOvenSizes},
+        {0x583900, kStaffGroups}, {0x583504, kAdvertisingStyles}, {0x582fc0, kPeriods}, {0x583538, kMedals}, {0x58319c, kFurnitureStyles},
+        {0x583190, kOvenSizes},
         {0x583058, kColours}, {0x58374c, kMusic}, {0x5834d4, kGuestGroups}, {0x583544, kIngredients}, {0x583298, kSalesLimits}, {0x5832b8, kExpenses},
-        {0x5832a8, kProfessions}, {0x5832d4, kDuties}, {0x5840d4, kBuildings}, {0x583078, kRestaurantNames}, {0x583bb0, kCompanyNames}, {0x58325c, kSupplierNames},
+        {0x5832a8, kProfessions}, {0x5832d4, kDuties}, {0x5840d4, kBuildings}, {0x583078, kRestaurantNames}, {0x583bb0, kCompanyNames},
+        {0x58325c, kSupplierNames},
         {0x5840a8, kRanks}, {0x583878, kLevels}, {0x582fd8, kEvents}, {0x583770, kFurniture}, {0x583048, kEmployeesReached}, {0x583038, kAttacksReached},
         {0x583008, kMedalsReached}, {0x582ff8, kRestaurantsReached}, {0x583028, kSalesReached}, {0x583018, kDefencesReached}, {0x583c58, kOffers},
         {0x583d28, kOfferTasks}, {0x583e14, kRewards}, {0x583ef4, kPenalties}, {0x58369c, kGoalNames}, {0x5831ac, kGoalTexts}, {0x583384, kGoalShortTexts},
@@ -52,10 +54,10 @@ void publish_lists() {
     for (const auto& l : kLists) std::copy_n(sim::texts().all.get() + l.list.first, l.list.count, ptr<sim::Ptr<const char>>(l.to));
 }
 constexpr Replacement kFunctions[] = {
-    {0x5145a0, "load texts", {0x8b, 0x0d, 0xd8, 0xc5, 0x57}, [](Call&) { load_texts(); }, 0, true},
-    {kFreeTexts, "free texts", {0xa1, 0xd8, 0x0a, 0x58, 0x00}, [](Call& c) { sim::texts().destroy(); c.r.eax = 0; }, 0, true},
-    {kPublishPhrases, "publish phrases", {0x55, 0x8b, 0xec, 0xa1, 0xd4}, [](Call&) { publish_phrases(); }, 0, true},
-    {0x51e650, "publish lists of phrases", {0xa1, 0xe4, 0x2e, 0x58, 0x00}, [](Call&) { publish_lists(); }, 0, true},
+    {0x5145a0,        "load texts",               {0x8b, 0x0d, 0xd8, 0xc5, 0x57}, [](Call&) { load_texts(); }, 0, true},
+    {kFreeTexts,      "free texts",               {0xa1, 0xd8, 0x0a, 0x58, 0x00}, [](Call& c) { sim::texts().destroy(); c.r.eax = 0; }, 0, true},
+    {kPublishPhrases, "publish phrases",          {0x55, 0x8b, 0xec, 0xa1, 0xd4}, [](Call&) { publish_phrases(); }, 0, true},
+    {0x51e650,        "publish lists of phrases", {0xa1, 0xe4, 0x2e, 0x58, 0x00}, [](Call&) { publish_lists(); }, 0, true},
 };
 } // namespace
 

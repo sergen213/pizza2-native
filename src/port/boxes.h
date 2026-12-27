@@ -1,4 +1,5 @@
 #pragma once
+// Boxes and notes, see boxes.cpp.
 #include <span>
 #include "port/replacement.h"
 

@@ -1,4 +1,5 @@
 #pragma once
+// Smaller parts of the screen, see screen_parts.cpp.
 #include <cstdint>
 #include <span>
 

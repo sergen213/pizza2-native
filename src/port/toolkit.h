@@ -1,4 +1,5 @@
 #pragma once
+// The window system, see toolkit.cpp.
 #include <span>
 #include "port/replacement.h"
 #include "sim/gui_ports.h"

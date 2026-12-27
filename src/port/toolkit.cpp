@@ -48,7 +48,8 @@ Seam g_add(0x530f80), g_move(0x531400), g_position(0x5314a0), g_area(0x5314f0), 
 struct Adapter final : Ports {
     static constexpr addr kListsLock = 0x584180, kEnd = 0x57c0d8, kHasFocus = 0x584504, kMouse = 0x5841f8, kGameClick = 0x584220, kWindowClick = 0x584228;
     static constexpr uint32_t kShared = 0x100, kPoint = 0xc0;       // places in the scratch memory
-    static constexpr addr kTimeGetTime = 0x55c294, kQueryPerformanceCounter = 0x55c054, kQueryPerformanceFrequency = 0x55c078, kSleep = 0x55c08c, kWaitForSingleObject = 0x55c090, kSetEvent = 0x55c094,
+    static constexpr addr kTimeGetTime = 0x55c294, kQueryPerformanceCounter = 0x55c054, kQueryPerformanceFrequency = 0x55c078, kSleep = 0x55c08c,
+        kWaitForSingleObject = 0x55c090, kSetEvent = 0x55c094,
                           kSetCursorPos = 0x55c1fc, kClientToScreen = 0x55c228, kScreenToClient = 0x55c24c;
 
     uint32_t list_vtable() override { return 0x55c774; }
@@ -78,7 +79,9 @@ struct Adapter final : Ports {
     void end_program() override { system_call(kSetEvent, {ref<uint32_t>(kEnd)}); }
 
     void add(Window& w, Element* e, int32_t id) override { g_add.hooked() ? void(g_add.call(at(&w), {at(e), u(id)})) : w.insert(e, id); }
-    bool move(Window& w, int32_t id, int32_t x, int32_t y) override { return g_move.hooked() ? g_move.call(at(&w), {u(id), u(x), u(y)}) != 0 : w.put(id, x, y); }
+    bool move(Window& w, int32_t id, int32_t x, int32_t y) override {
+        return g_move.hooked() ? g_move.call(at(&w), {u(id), u(x), u(y)}) != 0 : w.put(id, x, y);
+    }
     bool position(Window& w, int32_t id, int32_t& x, int32_t& y) override {
         if (!g_position.hooked()) return w.true_position(id, x, y);
         Point& p = scratch<Point>(kPoint) = {x, y};
@@ -128,7 +131,9 @@ struct Adapter final : Ports {
         if (!g_draw_cursor.hooked()) c.draw(to, nullptr, nullptr);
         else g_draw_cursor.call(at(&c), {at(&to), u(Cursor::kKeep), u(Cursor::kKeep), 0});
     }
-    void process(MenuSystem& s, const InputMessage& m) override { g_process.hooked() ? void(g_process.call(at(&s), {u(m.message), m.first, m.second})) : s.process(m); }
+    void process(MenuSystem& s, const InputMessage& m) override {
+        g_process.hooked() ? void(g_process.call(at(&s), {u(m.message), m.first, m.second})) : s.process(m);
+    }
     void draw_if_changed(MenuSystem& s) override { g_draw_if_changed.hooked() ? void(g_draw_if_changed.call(at(&s), {})) : s.draw_if_changed(); }
     void draw_background(Sprite& s, Surface& to, int32_t x, int32_t y) override { game::draw_window_skin(at(&s), at(&to), x, y); }
     void draw_background(sim::Picture& p, Surface& to, int32_t x, int32_t y) override { game::draw_window_picture(at(&p), at(&to), x, y); }
@@ -175,7 +180,10 @@ struct Adapter final : Ports {
 } g_ports;
 
 // ---- functions whose arguments the original passes in another way -----------------------------------------------------------
-constexpr Replacement free_arguments(addr function, const char* name, std::array<uint8_t, 5> expected, Handler h) { return {function, name, expected, h, 0, true}; } // printf and its like
+// printf and its like
+constexpr Replacement free_arguments(addr function, const char* name, std::array<uint8_t, 5> expected, Handler h) {
+    return {function, name, expected, h, 0, true};
+}
 
 template <class T> uint32_t delete_object(T& t, uint32_t flags) {
     t.destroy();
@@ -225,7 +233,9 @@ int32_t kind_of(Window& w, int32_t id) {
     return e ? int32_t(e->kind) : -1;
 }
 uint32_t add_sprite(Window& w, int32_t id, int32_t x, int32_t y, Sprite* s, int32_t owned) { return w.add_sprite(id, x, y, s, owned != 0); }
-uint32_t add_button(Window& w, int32_t id, int32_t x, int32_t y, const char* file, int32_t has_fourth, int32_t down) { return w.add_button(id, x, y, file, has_fourth != 0, down != 0); }
+uint32_t add_button(Window& w, int32_t id, int32_t x, int32_t y, const char* file, int32_t has_fourth, int32_t down) {
+    return w.add_button(id, x, y, file, has_fourth != 0, down != 0);
+}
 uint32_t add_text_button(Window& w, int32_t id, int32_t x, int32_t y, const char* font, const char* text, int32_t toggles, const char* file) {
     return w.add_text_button(id, x, y, font, text, toggles != 0, file);
 }
@@ -235,7 +245,9 @@ uint32_t add_slider(Window& w, int32_t id, int32_t x, int32_t y, int32_t length,
 uint32_t add_animation_set(Window& w, int32_t id, int32_t x, int32_t y, AnimationSet* s) { return w.add_animation(id, x, y, *s); }
 uint32_t add_animation(Window& w, int32_t id, int32_t x, int32_t y, const char* file) { return w.add_animation(id, x, y, file); }
 uint32_t add_film(Window& w, int32_t id, int32_t x, int32_t y, const char* file, int32_t doubled) { return w.add_film(id, x, y, file, doubled != 0); }
-uint32_t add_canvas(Window& w, int32_t id, int32_t x, int32_t y, int32_t width, int32_t height, int32_t /*bits per pixel*/) { return at(w.add_canvas(id, x, y, width, height)); }
+uint32_t add_canvas(Window& w, int32_t id, int32_t x, int32_t y, int32_t width, int32_t height, int32_t /*bits per pixel*/) {
+    return at(w.add_canvas(id, x, y, width, height));
+}
 uint32_t find(Window& w, int32_t id) { return at(w.find(id)); }
 uint32_t find_or_report(Window& w, int32_t id) { return at(w.find_or_report(id)); }
 uint32_t element_at_position(Window& w, int32_t position, int32_t* id) { return at(w.at(position, *id)); }
@@ -254,8 +266,14 @@ void set_end_function(Window& w, uint32_t function, uint32_t argument) { w.end_f
 int32_t add_group(Window& w, Group::Kind kind, int32_t count, const int32_t* ids) { return w.add_group(kind, {ids, size_t(count < 0 ? 0 : count)}); }
 int32_t count_elements(Window& w) { return w.count; }
 int32_t number_of(Window* w) { return w ? w->number : -1; }
-void print_text(Call& c) { ref<Window>(c.args[0]).tell(int32_t(c.args[1]), Kind{}, Message::SetText, 0, g_ports.share_text(format(ptr<char>(c.args[2]), c.args + 3).c_str())); } // (window, id, format, ...)
-void add_group_of(Call& c) { c.r.eax = u(add_group(ref<Window>(c.args[0]), Group::Kind(c.args[1]), int32_t(c.args[2]), reinterpret_cast<const int32_t*>(c.args + 3))); } // (window, kind, count, ids...)
+// (window, id, format, ...)
+void print_text(Call& c) {
+    ref<Window>(c.args[0]).tell(int32_t(c.args[1]), Kind{}, Message::SetText, 0, g_ports.share_text(format(ptr<char>(c.args[2]), c.args + 3).c_str()));
+}
+// (window, kind, count, ids...)
+void add_group_of(Call& c) {
+    c.r.eax = u(add_group(ref<Window>(c.args[0]), Group::Kind(c.args[1]), int32_t(c.args[2]), reinterpret_cast<const int32_t*>(c.args + 3)));
+}
 
 // Canvas
 void canvas_line(Canvas& c, int32_t x0, int32_t y0, int32_t x1, int32_t y1, Colour colour) { c.line(x0, y0, x1, y1, colour); }
@@ -320,204 +338,204 @@ uint32_t create_cursor(Cursor& c, MenuSystem& m) { c.create(m); return at(&c); }
 
 constexpr Replacement kFunctions[] = {
     // Elements: the functions in the tables of their classes
-    method<delete_base>(0x520af0, "delete element", {0x56, 0x8b, 0xf1, 0xe8, 0x18}),
-    method<tick_element>(0x520fb0, "tick of an element", {0x8b, 0x41, 0x44, 0x85, 0xc0}),
-    method<always_hit>(0x520ff0, "hit of an element", {0xb8, 0x01, 0x00, 0x00, 0x00}),
-    method<hit_for_hint>(0x51fa60, "hit for a hint", {0x8b, 0x54, 0x24, 0x08, 0x8b}),
-    method<delete_object<Button>>(0x51f210, "delete button", {0x56, 0x8b, 0xf1, 0xe8, 0x18}),
-    native<&Button::draw>(0x51f2b0, "draw button", {0x8b, 0x81, 0x64, 0x01, 0x00}),
-    native<&Button::message>(0x51f310, "message to button", {0x8b, 0x44, 0x24, 0x04, 0x53}),
-    native<&Button::hit>(0x51f980, "hit of a button", {0x8b, 0x81, 0x64, 0x01, 0x00}),
-    method<delete_object<TextButton>>(0x52d690, "delete text button", {0x56, 0x8b, 0xf1, 0xe8, 0x18}),
-    native<&TextButton::draw>(0x52d750, "draw text button", {0x83, 0xec, 0x30, 0x53, 0x55}),
-    native<&TextButton::message>(0x52dac0, "message to text button", {0x8b, 0x44, 0x24, 0x04, 0x53}),
-    method<delete_object<Text>>(0x52bd50, "delete text", {0x56, 0x8b, 0xf1, 0xe8, 0x18}),
-    native<&Text::draw>(0x52be20, "draw text", {0x83, 0xec, 0x10, 0x53, 0x55}),
-    native<&Text::message>(0x52bfe0, "message to text", {0x8b, 0x44, 0x24, 0x04, 0x55}),
-    native<draw_bullet>(0x52d1c0, "draw bullet", {0x83, 0xec, 0x24, 0x8b, 0x44}),
-    method<delete_object<Input>>(0x5221c0, "delete input", {0x56, 0x8b, 0xf1, 0xe8, 0x18}),
-    native<&Input::draw>(0x522250, "draw input", {0x83, 0xec, 0x14, 0x53, 0x55}),
-    native<&Input::message>(0x522360, "message to input", {0x8b, 0x44, 0x24, 0x04, 0x55}),
-    method<delete_object<Slider>>(0x529140, "delete slider", {0x56, 0x8b, 0xf1, 0xe8, 0x38}),
-    native<&Slider::draw>(0x529370, "draw slider", {0x83, 0xec, 0x2c, 0x53, 0x55}),
-    native<&Slider::message>(0x5299c0, "message to slider", {0x8b, 0x44, 0x24, 0x04, 0x83}),
-    native<&Slider::hit>(0x52ab00, "hit of a slider", {0x83, 0xec, 0x14, 0x53, 0x55}),
-    method<hit_for_hint>(0x52ac40, "hit of a slider for a hint", {0xb8, 0x01, 0x00, 0x00, 0x00}),
-    native<&Slider::bake>(0x52a440, "bake slider", {0x55, 0x8b, 0xec, 0x83, 0xe4}),
-    method<delete_object<PictureElement>>(0x52b210, "delete picture", {0x56, 0x8b, 0xf1, 0xe8, 0x18}),
-    native<&PictureElement::draw>(0x52b390, "draw picture", {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
-    native<&PictureElement::message>(0x52b4c0, "message to picture", {0x8b, 0x44, 0x24, 0x04, 0x83}),
-    native<&PictureElement::hit>(0x52b9e0, "hit of a picture", {0x8b, 0x81, 0xa4, 0x00, 0x00}),
-    native<&PictureElement::tick>(0x52bad0, "tick of a picture", {0x56, 0x8b, 0xf1, 0x57, 0x83}),
-    method<delete_object<Canvas>>(0x521160, "delete canvas", {0x56, 0x8b, 0xf1, 0xe8, 0x38}),
-    native<&Canvas::draw>(0x521270, "draw canvas", {0x53, 0x56, 0x8b, 0xf1, 0x57}),
-    native<&Canvas::message>(0x521390, "message to canvas", {0x51, 0x8b, 0x44, 0x24, 0x08}),
-    native<&Canvas::hit>(0x521630, "hit of a canvas", {0x83, 0xec, 0x0c, 0x53, 0x8b}),
-    native<&Canvas::tick>(0x521e50, "tick of a canvas", {0x51, 0x53, 0x55, 0x8b, 0xe9}),
+    method<delete_base>                  (0x520af0, "delete element",             {0x56, 0x8b, 0xf1, 0xe8, 0x18}),
+    method<tick_element>                 (0x520fb0, "tick of an element",         {0x8b, 0x41, 0x44, 0x85, 0xc0}),
+    method<always_hit>                   (0x520ff0, "hit of an element",          {0xb8, 0x01, 0x00, 0x00, 0x00}),
+    method<hit_for_hint>                 (0x51fa60, "hit for a hint",             {0x8b, 0x54, 0x24, 0x08, 0x8b}),
+    method<delete_object<Button>>        (0x51f210, "delete button",              {0x56, 0x8b, 0xf1, 0xe8, 0x18}),
+    native<&Button::draw>                (0x51f2b0, "draw button",                {0x8b, 0x81, 0x64, 0x01, 0x00}),
+    native<&Button::message>             (0x51f310, "message to button",          {0x8b, 0x44, 0x24, 0x04, 0x53}),
+    native<&Button::hit>                 (0x51f980, "hit of a button",            {0x8b, 0x81, 0x64, 0x01, 0x00}),
+    method<delete_object<TextButton>>    (0x52d690, "delete text button",         {0x56, 0x8b, 0xf1, 0xe8, 0x18}),
+    native<&TextButton::draw>            (0x52d750, "draw text button",           {0x83, 0xec, 0x30, 0x53, 0x55}),
+    native<&TextButton::message>         (0x52dac0, "message to text button",     {0x8b, 0x44, 0x24, 0x04, 0x53}),
+    method<delete_object<Text>>          (0x52bd50, "delete text",                {0x56, 0x8b, 0xf1, 0xe8, 0x18}),
+    native<&Text::draw>                  (0x52be20, "draw text",                  {0x83, 0xec, 0x10, 0x53, 0x55}),
+    native<&Text::message>               (0x52bfe0, "message to text",            {0x8b, 0x44, 0x24, 0x04, 0x55}),
+    native<draw_bullet>                  (0x52d1c0, "draw bullet",                {0x83, 0xec, 0x24, 0x8b, 0x44}),
+    method<delete_object<Input>>         (0x5221c0, "delete input",               {0x56, 0x8b, 0xf1, 0xe8, 0x18}),
+    native<&Input::draw>                 (0x522250, "draw input",                 {0x83, 0xec, 0x14, 0x53, 0x55}),
+    native<&Input::message>              (0x522360, "message to input",           {0x8b, 0x44, 0x24, 0x04, 0x55}),
+    method<delete_object<Slider>>        (0x529140, "delete slider",              {0x56, 0x8b, 0xf1, 0xe8, 0x38}),
+    native<&Slider::draw>                (0x529370, "draw slider",                {0x83, 0xec, 0x2c, 0x53, 0x55}),
+    native<&Slider::message>             (0x5299c0, "message to slider",          {0x8b, 0x44, 0x24, 0x04, 0x83}),
+    native<&Slider::hit>                 (0x52ab00, "hit of a slider",            {0x83, 0xec, 0x14, 0x53, 0x55}),
+    method<hit_for_hint>                 (0x52ac40, "hit of a slider for a hint", {0xb8, 0x01, 0x00, 0x00, 0x00}),
+    native<&Slider::bake>                (0x52a440, "bake slider",                {0x55, 0x8b, 0xec, 0x83, 0xe4}),
+    method<delete_object<PictureElement>>(0x52b210, "delete picture",             {0x56, 0x8b, 0xf1, 0xe8, 0x18}),
+    native<&PictureElement::draw>        (0x52b390, "draw picture",               {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
+    native<&PictureElement::message>     (0x52b4c0, "message to picture",         {0x8b, 0x44, 0x24, 0x04, 0x83}),
+    native<&PictureElement::hit>         (0x52b9e0, "hit of a picture",           {0x8b, 0x81, 0xa4, 0x00, 0x00}),
+    native<&PictureElement::tick>        (0x52bad0, "tick of a picture",          {0x56, 0x8b, 0xf1, 0x57, 0x83}),
+    method<delete_object<Canvas>>        (0x521160, "delete canvas",              {0x56, 0x8b, 0xf1, 0xe8, 0x38}),
+    native<&Canvas::draw>                (0x521270, "draw canvas",                {0x53, 0x56, 0x8b, 0xf1, 0x57}),
+    native<&Canvas::message>             (0x521390, "message to canvas",          {0x51, 0x8b, 0x44, 0x24, 0x08}),
+    native<&Canvas::hit>                 (0x521630, "hit of a canvas",            {0x83, 0xec, 0x0c, 0x53, 0x8b}),
+    native<&Canvas::tick>                (0x521e50, "tick of a canvas",           {0x51, 0x53, 0x55, 0x8b, 0xe9}),
     // Elements: functions that windows and the game call
-    native<&Element::move>(0x520c20, "move element", {0x55, 0x8b, 0x6c, 0x24, 0x08}),
-    native<&Element::start_timer>(0x520f30, "start timer of an element", {0x56, 0x8b, 0xf1, 0x8b, 0x46}),
-    native<&Canvas::clear>(0x521380, "clear canvas", {0x8b, 0x49, 0x60, 0x6a, 0xff}),
-    method<canvas_line>(0x521740, "line on canvas", {0x83, 0xec, 0x0c, 0x8b, 0x44}),
-    method<canvas_brush>(0x521790, "line on canvas with a brush", {0x83, 0xec, 0x08, 0x53, 0x55}),
-    native<&Canvas::fill_pixels>(0x5219a0, "fill canvas", {0x83, 0xec, 0x08, 0x53, 0x55}),
-    native<&Canvas::frame>(0x521a50, "frame on canvas", {0x83, 0xec, 0x0c, 0x8b, 0x44}),
-    method<canvas_size>(0x521ae0, "size of canvas", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<canvas_context>(0x521b10, "context of canvas", {0x8b, 0x51, 0x6c, 0x85, 0xd2}),
-    native<&Element::redraw>(0x521b30, "redraw element", {0x8d, 0x41, 0x28, 0x8b, 0x49}),
-    method<canvas_function>(0x521b40, "set draw function of canvas", {0x56, 0x8b, 0xf1, 0x8b, 0x46}),
+    native<&Element::move>       (0x520c20, "move element",                 {0x55, 0x8b, 0x6c, 0x24, 0x08}),
+    native<&Element::start_timer>(0x520f30, "start timer of an element",    {0x56, 0x8b, 0xf1, 0x8b, 0x46}),
+    native<&Canvas::clear>       (0x521380, "clear canvas",                 {0x8b, 0x49, 0x60, 0x6a, 0xff}),
+    method<canvas_line>          (0x521740, "line on canvas",               {0x83, 0xec, 0x0c, 0x8b, 0x44}),
+    method<canvas_brush>         (0x521790, "line on canvas with a brush",  {0x83, 0xec, 0x08, 0x53, 0x55}),
+    native<&Canvas::fill_pixels> (0x5219a0, "fill canvas",                  {0x83, 0xec, 0x08, 0x53, 0x55}),
+    native<&Canvas::frame>       (0x521a50, "frame on canvas",              {0x83, 0xec, 0x0c, 0x8b, 0x44}),
+    method<canvas_size>          (0x521ae0, "size of canvas",               {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<canvas_context>       (0x521b10, "context of canvas",            {0x8b, 0x51, 0x6c, 0x85, 0xd2}),
+    native<&Element::redraw>     (0x521b30, "redraw element",               {0x8d, 0x41, 0x28, 0x8b, 0x49}),
+    method<canvas_function>      (0x521b40, "set draw function of canvas",  {0x56, 0x8b, 0xf1, 0x8b, 0x46}),
     native<&Canvas::stop_drawing>(0x521b90, "stop draw function of canvas", {0x56, 0x8b, 0xf1, 0x57, 0x33}),
-    native<&Canvas::round_brush>(0x521bc0, "round brush", {0x6a, 0xff, 0x68, 0xeb, 0xa5}),
-    native<Canvas::delete_brush>(0x521da0, "delete brush", {0x56, 0x8b, 0x74, 0x24, 0x08}),
+    native<&Canvas::round_brush> (0x521bc0, "round brush",                  {0x6a, 0xff, 0x68, 0xeb, 0xa5}),
+    native<Canvas::delete_brush> (0x521da0, "delete brush",                 {0x56, 0x8b, 0x74, 0x24, 0x08}),
     // Lists of numbers
-    method<delete_object<NumberList>>(0x522ed0, "delete list of numbers", {0x56, 0x8b, 0xf1, 0xe8, 0x48}),
-    native<&NumberList::destroy>(0x522f20, "end list of numbers", {0xc7, 0x01, 0x74, 0xc7, 0x55}),
-    native<static_cast<int32_t (NumberList::*)(uint32_t)>(&NumberList::add)>(0x522f40, "add number", {0x53, 0x8b, 0xd9, 0x56, 0xb9}),
+    method<delete_object<NumberList>>                                       (0x522ed0, "delete list of numbers", {0x56, 0x8b, 0xf1, 0xe8, 0x48}),
+    native<&NumberList::destroy>                                            (0x522f20, "end list of numbers",    {0xc7, 0x01, 0x74, 0xc7, 0x55}),
+    native<static_cast<int32_t (NumberList::*)(uint32_t)>(&NumberList::add)>(0x522f40, "add number",             {0x53, 0x8b, 0xd9, 0x56, 0xb9}),
     // Windows
     method<delete_window_object>(0x52e9b0, "delete window", {0x56, 0x8b, 0xf1, 0xe8, 0x38}),
     free_arguments(0x52f080, "print text of an element", {0x8b, 0x4c, 0x24, 0x0c, 0x81}, print_text),
-    method<tell<Kind{}, Message::GetPictures>>(0x52f0d0, "pictures of an element", {0x8b, 0x44, 0x24, 0x04, 0x6a}),
-    method<add_button>(0x52f5b0, "add button", {0x6a, 0xff, 0x68, 0xab, 0xaa}),
-    method<add_text_button>(0x52f690, "add text button", {0x6a, 0xff, 0x68, 0xcb, 0xaa}),
-    method<set_button_colours>(0x52f750, "set colours of a text button", {0x8b, 0x44, 0x24, 0x08, 0x56}),
-    method<set_button_format>(0x52f7a0, "set format of a text button", {0x83, 0xec, 0x10, 0x66, 0x8b}),
-    method<set_state<Kind::TextButton>>(0x52f800, "set state of a text button", {0x8b, 0x44, 0x24, 0x08, 0x6a}),
-    method<tell_data<Kind::TextButton, Message::SetText>>(0x52f830, "set text of a text button", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    native<&Window::add_text>(0x52f850, "add text", {0x6a, 0xff, 0x68, 0xeb, 0xaa}),
-    method<tell_value<Kind::Text, Message::SetColour>>(0x52f910, "set colour of a text", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<tell<Kind::Text, Message::GetFont>>(0x52f930, "font of a text", {0x8b, 0x44, 0x24, 0x04, 0x6a}),
-    method<tell<Kind::Text, Message::GetLines>>(0x52f950, "lines of a text", {0x8b, 0x44, 0x24, 0x04, 0x6a}),
-    method<tell<Kind::Text, Message::GetHeight>>(0x52f970, "height of a text", {0x8b, 0x44, 0x24, 0x04, 0x6a}),
-    method<tell_value<Kind::Text, Message::SetFirstLine>>(0x52f990, "set first line of a text", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<tell_data<Kind::Text, Message::SetText>>(0x52f9b0, "set text", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<set_text_format>(0x52f9d0, "set format of a text", {0x83, 0xec, 0x10, 0x66, 0x8b}),
-    method<tell_value<Kind::Text, Message::SetVertical>>(0x52fa20, "set vertical place of a text", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    native<&Window::add_input>(0x52fa40, "add input", {0x6a, 0xff, 0x68, 0x0b, 0xab}),
-    method<tell_value<Kind::Input, Message::SetAllowed>>(0x52fb00, "set characters of an input", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<tell<Kind::Input, Message::GetAllowed>>(0x52fb20, "characters of an input", {0x8b, 0x44, 0x24, 0x04, 0x6a}),
-    method<tell_value<Kind::Input, Message::SetColour>>(0x52fb40, "set colour of an input", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<tell_value<Kind::Input, Message::SetActiveColour>>(0x52fb60, "set active colour of an input", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<tell_value<Kind::Input, Message::SetHoverColour>>(0x52fb80, "set hover colour of an input", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<tell_value<Kind::Input, Message::SetCursorColour>>(0x52fba0, "set cursor colour of an input", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<tell_data<Kind::Input, Message::SetText>>(0x52fbc0, "set text of an input", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<tell<Kind::Input, Message::GetText>>(0x52fbe0, "text of an input", {0x8b, 0x44, 0x24, 0x04, 0x6a}),
-    method<add_slider>(0x52fc00, "add slider", {0x6a, 0xff, 0x68, 0x2b, 0xab}),
-    method<tell_data<Kind::Slider, Message::SetColours>>(0x52fcc0, "set colours of a slider", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<tell_value<Kind::Slider, Message::SetFollowing>>(0x52fce0, "set following of a slider", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<set_range>(0x52fd00, "set range of a slider", {0x53, 0x8b, 0x5c, 0x24, 0x0c}),
-    method<tell_both<Kind::Slider, Message::SetValue>>(0x52fd70, "set value of a slider", {0x8b, 0x44, 0x24, 0x0c, 0x8b}),
-    method<tell_data<Kind::Slider, Message::GetValue>>(0x52fd90, "value of a slider", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<tell_both<Kind::Slider, Message::AttachText>>(0x52fdb0, "attach text to a slider", {0x8b, 0x44, 0x24, 0x0c, 0x8b}),
-    method<find_or_report>(0x52fef0, "find element or report", {0x56, 0x57, 0x8b, 0x7c, 0x24}),
-    method<find>(0x52ff20, "find element", {0x8b, 0x44, 0x24, 0x04, 0x50}),
-    method<kind_of>(0x52ff30, "kind of an element", {0x8b, 0x44, 0x24, 0x04, 0x50}),
-    method<set_state<Kind::Button>>(0x52ff50, "set state of a button", {0x8b, 0x44, 0x24, 0x08, 0x6a}),
-    method<set_repeating>(0x52ff80, "make button repeat", {0x8b, 0x44, 0x24, 0x04, 0x6a}),
-    native<&Window::notify>(0x5301c0, "notify window", {0x8b, 0x41, 0x48, 0x85, 0xc0}),
-    native<&Window::insert>(0x530f80, "add element", {0x53, 0x8b, 0xd9, 0x55, 0x56}),
-    native<&Window::remove>(0x5311a0, "remove element", {0x53, 0x56, 0x8b, 0xf1, 0x57}),
-    method<count_elements>(0x5312e0, "count elements", {0x8b, 0x81, 0xf0, 0x00, 0x00}),
-    method<element_at_position>(0x5312f0, "element at a position", {0x8b, 0x44, 0x24, 0x04, 0x85}),
-    method<find>(0x5313d0, "find element", {0x8b, 0x44, 0x24, 0x04, 0x56}),
-    native<&Window::put>(0x531400, "move element of a window", {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
-    native<&Window::set_feels_mouse>(0x531470, "let element feel the mouse", {0x8b, 0x44, 0x24, 0x04, 0x56}),
-    method<position>(0x5314a0, "position of an element", {0x8b, 0x44, 0x24, 0x04, 0x56}),
-    method<area_of>(0x5314f0, "area of an element", {0x8b, 0x44, 0x24, 0x04, 0x56}),
-    method<size_of>(0x531570, "size of an element", {0x8b, 0x44, 0x24, 0x04, 0x56}),
-    method<lock_or_unlock>(0x531620, "lock or unlock element", {0x8b, 0x44, 0x24, 0x04, 0x56}),
-    method<lock>(0x531670, "lock element", {0x8b, 0x44, 0x24, 0x04, 0x56}),
-    method<show>(0x5316b0, "show element", {0x8b, 0x44, 0x24, 0x04, 0x56}),
-    method<show_or_hide>(0x5316f0, "show or hide element", {0x8b, 0x44, 0x24, 0x04, 0x56}),
-    native<&Window::hide_now>(0x531740, "hide element at once", {0x8b, 0x44, 0x24, 0x04, 0x56}),
-    method<is_visible>(0x531780, "is an element visible", {0x8b, 0x44, 0x24, 0x04, 0x56}),
-    method<add_sprite>(0x5317b0, "add sprite", {0x6a, 0xff, 0x68, 0x6b, 0xab}),
-    native<&Window::add_picture>(0x531850, "add picture", {0x64, 0xa1, 0x00, 0x00, 0x00}),
-    native<&Window::set_picture>(0x531910, "set picture", {0x83, 0xec, 0x44, 0x8d, 0x44}),
-    method<tell_value<Kind::Picture, Message::SetTurn>>(0x531960, "turn picture", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<sprite_of>(0x531980, "sprite of a picture", {0x8b, 0x44, 0x24, 0x04, 0x6a}),
-    method<tell<Kind::Picture, Message::GetPicture>>(0x5319a0, "picture of an element", {0x8b, 0x44, 0x24, 0x04, 0x6a}),
-    method<add_animation_set>(0x5319c0, "add animation set", {0x6a, 0xff, 0x68, 0xab, 0xab}),
-    method<add_animation>(0x531a50, "add animation", {0x6a, 0xff, 0x68, 0xd6, 0xab}),
-    method<tell<Kind::Picture, Message::StopAnimation>>(0x531b50, "stop animation", {0x8b, 0x44, 0x24, 0x04, 0x6a}),
-    method<tell_value<Kind::Picture, Message::StartAnimation>>(0x531b70, "start animation", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<tell_data<Kind::Picture, Message::GetContent>>(0x531b90, "content of a picture", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<add_film>(0x531bb0, "add film", {0x6a, 0xff, 0x68, 0xeb, 0xab}),
-    method<tell_value<Kind::Picture, Message::StartFilm>>(0x531c40, "start film", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<add_canvas>(0x531c60, "add canvas", {0x6a, 0xff, 0x68, 0x0b, 0xac}),
-    method<tell<Kind::Canvas, Message::GetContent>>(0x531cf0, "content of a canvas", {0x8b, 0x44, 0x24, 0x04, 0x6a}),
-    native<&Window::put_at>(0x531d10, "put element at a position", {0x8b, 0x44, 0x24, 0x04, 0x53}),
-    method<to_outside>(0x531dd0, "to outside", {0x8b, 0x44, 0x24, 0x04, 0x8b}),
-    method<to_inside>(0x531df0, "to inside", {0x8b, 0x44, 0x24, 0x04, 0x8b}),
-    native<&Window::set_hint>(0x531f50, "set hint", {0x8b, 0x44, 0x24, 0x04, 0x56}),
-    native<&Window::clear_hint>(0x531f80, "clear hint", {0x8b, 0x44, 0x24, 0x04, 0x56}),
-    native<&Window::set_help>(0x531fb0, "set help", {0x8b, 0x44, 0x24, 0x04, 0x56}),
-    method<redraw>(0x5321f0, "redraw part of a window", {0x8b, 0x44, 0x24, 0x04, 0x53}),
-    method<set_end_function>(0x532310, "set end function", {0x8b, 0x44, 0x24, 0x04, 0x8b}),
+    method<tell<Kind{}, Message::GetPictures>>                (0x52f0d0, "pictures of an element",        {0x8b, 0x44, 0x24, 0x04, 0x6a}),
+    method<add_button>                                        (0x52f5b0, "add button",                    {0x6a, 0xff, 0x68, 0xab, 0xaa}),
+    method<add_text_button>                                   (0x52f690, "add text button",               {0x6a, 0xff, 0x68, 0xcb, 0xaa}),
+    method<set_button_colours>                                (0x52f750, "set colours of a text button",  {0x8b, 0x44, 0x24, 0x08, 0x56}),
+    method<set_button_format>                                 (0x52f7a0, "set format of a text button",   {0x83, 0xec, 0x10, 0x66, 0x8b}),
+    method<set_state<Kind::TextButton>>                       (0x52f800, "set state of a text button",    {0x8b, 0x44, 0x24, 0x08, 0x6a}),
+    method<tell_data<Kind::TextButton, Message::SetText>>     (0x52f830, "set text of a text button",     {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    native<&Window::add_text>                                 (0x52f850, "add text",                      {0x6a, 0xff, 0x68, 0xeb, 0xaa}),
+    method<tell_value<Kind::Text, Message::SetColour>>        (0x52f910, "set colour of a text",          {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<tell<Kind::Text, Message::GetFont>>                (0x52f930, "font of a text",                {0x8b, 0x44, 0x24, 0x04, 0x6a}),
+    method<tell<Kind::Text, Message::GetLines>>               (0x52f950, "lines of a text",               {0x8b, 0x44, 0x24, 0x04, 0x6a}),
+    method<tell<Kind::Text, Message::GetHeight>>              (0x52f970, "height of a text",              {0x8b, 0x44, 0x24, 0x04, 0x6a}),
+    method<tell_value<Kind::Text, Message::SetFirstLine>>     (0x52f990, "set first line of a text",      {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<tell_data<Kind::Text, Message::SetText>>           (0x52f9b0, "set text",                      {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<set_text_format>                                   (0x52f9d0, "set format of a text",          {0x83, 0xec, 0x10, 0x66, 0x8b}),
+    method<tell_value<Kind::Text, Message::SetVertical>>      (0x52fa20, "set vertical place of a text",  {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    native<&Window::add_input>                                (0x52fa40, "add input",                     {0x6a, 0xff, 0x68, 0x0b, 0xab}),
+    method<tell_value<Kind::Input, Message::SetAllowed>>      (0x52fb00, "set characters of an input",    {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<tell<Kind::Input, Message::GetAllowed>>            (0x52fb20, "characters of an input",        {0x8b, 0x44, 0x24, 0x04, 0x6a}),
+    method<tell_value<Kind::Input, Message::SetColour>>       (0x52fb40, "set colour of an input",        {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<tell_value<Kind::Input, Message::SetActiveColour>> (0x52fb60, "set active colour of an input", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<tell_value<Kind::Input, Message::SetHoverColour>>  (0x52fb80, "set hover colour of an input",  {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<tell_value<Kind::Input, Message::SetCursorColour>> (0x52fba0, "set cursor colour of an input", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<tell_data<Kind::Input, Message::SetText>>          (0x52fbc0, "set text of an input",          {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<tell<Kind::Input, Message::GetText>>               (0x52fbe0, "text of an input",              {0x8b, 0x44, 0x24, 0x04, 0x6a}),
+    method<add_slider>                                        (0x52fc00, "add slider",                    {0x6a, 0xff, 0x68, 0x2b, 0xab}),
+    method<tell_data<Kind::Slider, Message::SetColours>>      (0x52fcc0, "set colours of a slider",       {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<tell_value<Kind::Slider, Message::SetFollowing>>   (0x52fce0, "set following of a slider",     {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<set_range>                                         (0x52fd00, "set range of a slider",         {0x53, 0x8b, 0x5c, 0x24, 0x0c}),
+    method<tell_both<Kind::Slider, Message::SetValue>>        (0x52fd70, "set value of a slider",         {0x8b, 0x44, 0x24, 0x0c, 0x8b}),
+    method<tell_data<Kind::Slider, Message::GetValue>>        (0x52fd90, "value of a slider",             {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<tell_both<Kind::Slider, Message::AttachText>>      (0x52fdb0, "attach text to a slider",       {0x8b, 0x44, 0x24, 0x0c, 0x8b}),
+    method<find_or_report>                                    (0x52fef0, "find element or report",        {0x56, 0x57, 0x8b, 0x7c, 0x24}),
+    method<find>                                              (0x52ff20, "find element",                  {0x8b, 0x44, 0x24, 0x04, 0x50}),
+    method<kind_of>                                           (0x52ff30, "kind of an element",            {0x8b, 0x44, 0x24, 0x04, 0x50}),
+    method<set_state<Kind::Button>>                           (0x52ff50, "set state of a button",         {0x8b, 0x44, 0x24, 0x08, 0x6a}),
+    method<set_repeating>                                     (0x52ff80, "make button repeat",            {0x8b, 0x44, 0x24, 0x04, 0x6a}),
+    native<&Window::notify>                                   (0x5301c0, "notify window",                 {0x8b, 0x41, 0x48, 0x85, 0xc0}),
+    native<&Window::insert>                                   (0x530f80, "add element",                   {0x53, 0x8b, 0xd9, 0x55, 0x56}),
+    native<&Window::remove>                                   (0x5311a0, "remove element",                {0x53, 0x56, 0x8b, 0xf1, 0x57}),
+    method<count_elements>                                    (0x5312e0, "count elements",                {0x8b, 0x81, 0xf0, 0x00, 0x00}),
+    method<element_at_position>                               (0x5312f0, "element at a position",         {0x8b, 0x44, 0x24, 0x04, 0x85}),
+    method<find>                                              (0x5313d0, "find element",                  {0x8b, 0x44, 0x24, 0x04, 0x56}),
+    native<&Window::put>                                      (0x531400, "move element of a window",      {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
+    native<&Window::set_feels_mouse>                          (0x531470, "let element feel the mouse",    {0x8b, 0x44, 0x24, 0x04, 0x56}),
+    method<position>                                          (0x5314a0, "position of an element",        {0x8b, 0x44, 0x24, 0x04, 0x56}),
+    method<area_of>                                           (0x5314f0, "area of an element",            {0x8b, 0x44, 0x24, 0x04, 0x56}),
+    method<size_of>                                           (0x531570, "size of an element",            {0x8b, 0x44, 0x24, 0x04, 0x56}),
+    method<lock_or_unlock>                                    (0x531620, "lock or unlock element",        {0x8b, 0x44, 0x24, 0x04, 0x56}),
+    method<lock>                                              (0x531670, "lock element",                  {0x8b, 0x44, 0x24, 0x04, 0x56}),
+    method<show>                                              (0x5316b0, "show element",                  {0x8b, 0x44, 0x24, 0x04, 0x56}),
+    method<show_or_hide>                                      (0x5316f0, "show or hide element",          {0x8b, 0x44, 0x24, 0x04, 0x56}),
+    native<&Window::hide_now>                                 (0x531740, "hide element at once",          {0x8b, 0x44, 0x24, 0x04, 0x56}),
+    method<is_visible>                                        (0x531780, "is an element visible",         {0x8b, 0x44, 0x24, 0x04, 0x56}),
+    method<add_sprite>                                        (0x5317b0, "add sprite",                    {0x6a, 0xff, 0x68, 0x6b, 0xab}),
+    native<&Window::add_picture>                              (0x531850, "add picture",                   {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    native<&Window::set_picture>                              (0x531910, "set picture",                   {0x83, 0xec, 0x44, 0x8d, 0x44}),
+    method<tell_value<Kind::Picture, Message::SetTurn>>       (0x531960, "turn picture",                  {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<sprite_of>                                         (0x531980, "sprite of a picture",           {0x8b, 0x44, 0x24, 0x04, 0x6a}),
+    method<tell<Kind::Picture, Message::GetPicture>>          (0x5319a0, "picture of an element",         {0x8b, 0x44, 0x24, 0x04, 0x6a}),
+    method<add_animation_set>                                 (0x5319c0, "add animation set",             {0x6a, 0xff, 0x68, 0xab, 0xab}),
+    method<add_animation>                                     (0x531a50, "add animation",                 {0x6a, 0xff, 0x68, 0xd6, 0xab}),
+    method<tell<Kind::Picture, Message::StopAnimation>>       (0x531b50, "stop animation",                {0x8b, 0x44, 0x24, 0x04, 0x6a}),
+    method<tell_value<Kind::Picture, Message::StartAnimation>>(0x531b70, "start animation",               {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<tell_data<Kind::Picture, Message::GetContent>>     (0x531b90, "content of a picture",          {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<add_film>                                          (0x531bb0, "add film",                      {0x6a, 0xff, 0x68, 0xeb, 0xab}),
+    method<tell_value<Kind::Picture, Message::StartFilm>>     (0x531c40, "start film",                    {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<add_canvas>                                        (0x531c60, "add canvas",                    {0x6a, 0xff, 0x68, 0x0b, 0xac}),
+    method<tell<Kind::Canvas, Message::GetContent>>           (0x531cf0, "content of a canvas",           {0x8b, 0x44, 0x24, 0x04, 0x6a}),
+    native<&Window::put_at>                                   (0x531d10, "put element at a position",     {0x8b, 0x44, 0x24, 0x04, 0x53}),
+    method<to_outside>                                        (0x531dd0, "to outside",                    {0x8b, 0x44, 0x24, 0x04, 0x8b}),
+    method<to_inside>                                         (0x531df0, "to inside",                     {0x8b, 0x44, 0x24, 0x04, 0x8b}),
+    native<&Window::set_hint>                                 (0x531f50, "set hint",                      {0x8b, 0x44, 0x24, 0x04, 0x56}),
+    native<&Window::clear_hint>                               (0x531f80, "clear hint",                    {0x8b, 0x44, 0x24, 0x04, 0x56}),
+    native<&Window::set_help>                                 (0x531fb0, "set help",                      {0x8b, 0x44, 0x24, 0x04, 0x56}),
+    method<redraw>                                            (0x5321f0, "redraw part of a window",       {0x8b, 0x44, 0x24, 0x04, 0x53}),
+    method<set_end_function>                                  (0x532310, "set end function",              {0x8b, 0x44, 0x24, 0x04, 0x8b}),
     free_arguments(0x532330, "add group of ids", {0x6a, 0xff, 0x68, 0x2b, 0xac}, add_group_of),
-    method<add_group>(0x532400, "add group", {0x6a, 0xff, 0x68, 0x4b, 0xac}),
-    native<&Window::remove_group>(0x5324c0, "remove group", {0x53, 0x8b, 0x5c, 0x24, 0x08}),
+    method<add_group>             (0x532400, "add group",     {0x6a, 0xff, 0x68, 0x4b, 0xac}),
+    native<&Window::remove_group> (0x5324c0, "remove group",  {0x53, 0x8b, 0x5c, 0x24, 0x08}),
     native<&Window::remove_groups>(0x532520, "remove groups", {0x51, 0x55, 0x8b, 0xa9, 0x58}),
-    native<&Window::add_hotkey>(0x532a30, "add hot key", {0x53, 0x55, 0x56, 0x57, 0x8b}),
+    native<&Window::add_hotkey>   (0x532a30, "add hot key",   {0x53, 0x55, 0x56, 0x57, 0x8b}),
     // The menu system: windows
-    native<&MenuSystem::drop_background>(0x5238c0, "drop background", {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
-    native<&MenuSystem::set_background>(0x523900, "set background", {0x56, 0x8b, 0xf1, 0xe8, 0xb8}),
-    method<open_plain>(0x523ad0, "open window", {0x6a, 0xff, 0x68, 0x1b, 0xa7}),
-    method<open_with_sprite>(0x523bb0, "open window with sprite", {0x6a, 0xff, 0x68, 0x3b, 0xa7}),
-    method<open_with_image>(0x523c90, "open window with image", {0x6a, 0xff, 0x68, 0x5b, 0xa7}),
-    native<&MenuSystem::show>(0x523d60, "show window", {0x83, 0xec, 0x10, 0x53, 0x8b}),
-    native<&MenuSystem::take_screen>(0x523de0, "take screen", {0x56, 0x8b, 0xf1, 0x8b, 0x8e}),
-    native<&MenuSystem::hide>(0x523f10, "hide window", {0x83, 0xec, 0x10, 0x55, 0x8b}),
-    native<&MenuSystem::draw>(0x523fe0, "draw windows", {0x83, 0xec, 0x20, 0x53, 0x8b}),
-    native<number_of>(0x5260e0, "number of a window", {0x8b, 0x44, 0x24, 0x04, 0x85}),
-    native<&MenuSystem::draw_if_changed>(0x526100, "draw if changed", {0x56, 0x8b, 0xf1, 0x57, 0x83}),
-    method<load_box_border>(0x526480, "load border of boxes", {0x6a, 0xff, 0x68, 0x9e, 0xa7}),
-    method<box_style>(0x526590, "style of boxes", {0x8d, 0x81, 0x88, 0x02, 0x00}),
-    native<&MenuSystem::close>(0x526700, "close window", {0x53, 0x55, 0x56, 0x8b, 0xf1}),
+    native<&MenuSystem::drop_background>(0x5238c0, "drop background",         {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
+    native<&MenuSystem::set_background> (0x523900, "set background",          {0x56, 0x8b, 0xf1, 0xe8, 0xb8}),
+    method<open_plain>                  (0x523ad0, "open window",             {0x6a, 0xff, 0x68, 0x1b, 0xa7}),
+    method<open_with_sprite>            (0x523bb0, "open window with sprite", {0x6a, 0xff, 0x68, 0x3b, 0xa7}),
+    method<open_with_image>             (0x523c90, "open window with image",  {0x6a, 0xff, 0x68, 0x5b, 0xa7}),
+    native<&MenuSystem::show>           (0x523d60, "show window",             {0x83, 0xec, 0x10, 0x53, 0x8b}),
+    native<&MenuSystem::take_screen>    (0x523de0, "take screen",             {0x56, 0x8b, 0xf1, 0x8b, 0x8e}),
+    native<&MenuSystem::hide>           (0x523f10, "hide window",             {0x83, 0xec, 0x10, 0x55, 0x8b}),
+    native<&MenuSystem::draw>           (0x523fe0, "draw windows",            {0x83, 0xec, 0x20, 0x53, 0x8b}),
+    native<number_of>                   (0x5260e0, "number of a window",      {0x8b, 0x44, 0x24, 0x04, 0x85}),
+    native<&MenuSystem::draw_if_changed>(0x526100, "draw if changed",         {0x56, 0x8b, 0xf1, 0x57, 0x83}),
+    method<load_box_border>             (0x526480, "load border of boxes",    {0x6a, 0xff, 0x68, 0x9e, 0xa7}),
+    method<box_style>                   (0x526590, "style of boxes",          {0x8d, 0x81, 0x88, 0x02, 0x00}),
+    native<&MenuSystem::close>          (0x526700, "close window",            {0x53, 0x55, 0x56, 0x8b, 0xf1}),
     free_arguments(0x526830, "answer box", {0x8b, 0x44, 0x24, 0x0c, 0x48}, answer_box),
     free_arguments(0x526870, "tell player", {0x8b, 0x4c, 0x24, 0x08, 0x81}, tell_player),
     free_arguments(0x5268c0, "ask player", {0x81, 0xec, 0xc4, 0x00, 0x00}, ask),
-    method<set_modal>(0x526cf0, "set modal window", {0x8b, 0x44, 0x24, 0x04, 0x89}),
-    method<end_modal>(0x526d00, "end modal window", {0xc7, 0x81, 0x28, 0x02, 0x00}),
-    method<set_clearing>(0x526d10, "set clearing of the screen", {0x8b, 0x44, 0x24, 0x04, 0xc7}),
-    method<changed_values>(0x526d30, "part has changed", {0x8b, 0x81, 0xa4, 0x01, 0x00}),
-    native<&MenuSystem::changed_part>(0x526dc0, "rectangle has changed", {0x8b, 0x91, 0xa4, 0x01, 0x00}),
-    native<&MenuSystem::changed_whole>(0x526e50, "everything has changed", {0xc7, 0x05, 0x08, 0x45, 0x58}),
-    native<&MenuSystem::put_to_back>(0x527ee0, "put window to the back", {0x51, 0x56, 0x8b, 0xf1, 0x8b}),
-    native<&MenuSystem::put_to_front>(0x527f80, "put window to the front", {0x51, 0x53, 0x56, 0x8b, 0xf1}),
-    method<find_window>(0x528040, "find window", {0x56, 0x8b, 0xb1, 0x3c, 0x02}),
+    method<set_modal>                 (0x526cf0, "set modal window",           {0x8b, 0x44, 0x24, 0x04, 0x89}),
+    method<end_modal>                 (0x526d00, "end modal window",           {0xc7, 0x81, 0x28, 0x02, 0x00}),
+    method<set_clearing>              (0x526d10, "set clearing of the screen", {0x8b, 0x44, 0x24, 0x04, 0xc7}),
+    method<changed_values>            (0x526d30, "part has changed",           {0x8b, 0x81, 0xa4, 0x01, 0x00}),
+    native<&MenuSystem::changed_part> (0x526dc0, "rectangle has changed",      {0x8b, 0x91, 0xa4, 0x01, 0x00}),
+    native<&MenuSystem::changed_whole>(0x526e50, "everything has changed",     {0xc7, 0x05, 0x08, 0x45, 0x58}),
+    native<&MenuSystem::put_to_back>  (0x527ee0, "put window to the back",     {0x51, 0x56, 0x8b, 0xf1, 0x8b}),
+    native<&MenuSystem::put_to_front> (0x527f80, "put window to the front",    {0x51, 0x53, 0x56, 0x8b, 0xf1}),
+    method<find_window>               (0x528040, "find window",                {0x56, 0x8b, 0xb1, 0x3c, 0x02}),
     // The menu system: pictures, fonts, hints and the cursor
-    method<load_font>(0x527090, "load font", {0x81, 0xec, 0x08, 0x02, 0x00}),
-    native<&MenuSystem::release_font>(0x5271d0, "release font", {0x56, 0x8b, 0xb1, 0xc4, 0x82}),
-    native<&MenuSystem::drop_fonts>(0x527250, "drop fonts", {0x53, 0x8b, 0xd9, 0x56, 0x8b}),
-    native<&MenuSystem::show_hint>(0x5272f0, "show hint", {0x56, 0x8b, 0xf1, 0x8b, 0x8e}),
-    method<set_hint_font>(0x5272a0, "set font of hints", {0x8b, 0x44, 0x24, 0x04, 0x8b}),
-    method<hint_font>(0x52e8e0, "font of hints", {0x8b, 0x41, 0x18, 0xc3, 0x90}),
-    method<set_hint_place>(0x5272d0, "set place of hints", {0x8b, 0x44, 0x24, 0x04, 0x8b}),
-    method<load_picture>(0x527580, "load picture", {0x64, 0xa1, 0x00, 0x00, 0x00}),
-    method<release_picture>(0x5277d0, "release picture", {0x56, 0x8b, 0xf1, 0x8b, 0x4c}),
-    native<&MenuSystem::drop_unused_pictures>(0x527850, "drop unused pictures", {0x83, 0xec, 0x0c, 0x53, 0x8b}),
-    method<load_cursor>(0x527950, "load cursor", {0x64, 0xa1, 0x00, 0x00, 0x00}),
-    method<show_cursor>(0x527a10, "show cursor", {0x8b, 0x44, 0x24, 0x04, 0x85}),
-    native<&MenuSystem::drop_cursor>(0x527a50, "drop cursor", {0x56, 0x8b, 0xf1, 0x8b, 0x8e}),
-    method<turn_cursor>(0x527a80, "turn cursor", {0x8b, 0x44, 0x24, 0x08, 0x8b}),
-    method<cursor_turned>(0x527aa0, "direction of the cursor", {0x8b, 0x89, 0x10, 0x83, 0x00}),
-    method<cursor_is_checkered>(0x527ab0, "is the cursor checkered", {0x8b, 0x81, 0x10, 0x83, 0x00}),
-    method<cursor_position>(0x527ad0, "position of the cursor", {0x8b, 0x81, 0x10, 0x83, 0x00}),
-    method<create_cursor>(0x51e9d0, "create cursor", {0x8b, 0x54, 0x24, 0x04, 0x8b}),
-    method<erase_cursor>(0x51eb50, "erase cursor", {0x83, 0xec, 0x08, 0x56, 0x8b}),
-    method<draw_cursor>(0x51ebf0, "draw cursor", {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    method<load_font>                        (0x527090, "load font",               {0x81, 0xec, 0x08, 0x02, 0x00}),
+    native<&MenuSystem::release_font>        (0x5271d0, "release font",            {0x56, 0x8b, 0xb1, 0xc4, 0x82}),
+    native<&MenuSystem::drop_fonts>          (0x527250, "drop fonts",              {0x53, 0x8b, 0xd9, 0x56, 0x8b}),
+    native<&MenuSystem::show_hint>           (0x5272f0, "show hint",               {0x56, 0x8b, 0xf1, 0x8b, 0x8e}),
+    method<set_hint_font>                    (0x5272a0, "set font of hints",       {0x8b, 0x44, 0x24, 0x04, 0x8b}),
+    method<hint_font>                        (0x52e8e0, "font of hints",           {0x8b, 0x41, 0x18, 0xc3, 0x90}),
+    method<set_hint_place>                   (0x5272d0, "set place of hints",      {0x8b, 0x44, 0x24, 0x04, 0x8b}),
+    method<load_picture>                     (0x527580, "load picture",            {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    method<release_picture>                  (0x5277d0, "release picture",         {0x56, 0x8b, 0xf1, 0x8b, 0x4c}),
+    native<&MenuSystem::drop_unused_pictures>(0x527850, "drop unused pictures",    {0x83, 0xec, 0x0c, 0x53, 0x8b}),
+    method<load_cursor>                      (0x527950, "load cursor",             {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    method<show_cursor>                      (0x527a10, "show cursor",             {0x8b, 0x44, 0x24, 0x04, 0x85}),
+    native<&MenuSystem::drop_cursor>         (0x527a50, "drop cursor",             {0x56, 0x8b, 0xf1, 0x8b, 0x8e}),
+    method<turn_cursor>                      (0x527a80, "turn cursor",             {0x8b, 0x44, 0x24, 0x08, 0x8b}),
+    method<cursor_turned>                    (0x527aa0, "direction of the cursor", {0x8b, 0x89, 0x10, 0x83, 0x00}),
+    method<cursor_is_checkered>              (0x527ab0, "is the cursor checkered", {0x8b, 0x81, 0x10, 0x83, 0x00}),
+    method<cursor_position>                  (0x527ad0, "position of the cursor",  {0x8b, 0x81, 0x10, 0x83, 0x00}),
+    method<create_cursor>                    (0x51e9d0, "create cursor",           {0x8b, 0x54, 0x24, 0x04, 0x8b}),
+    method<erase_cursor>                     (0x51eb50, "erase cursor",            {0x83, 0xec, 0x08, 0x56, 0x8b}),
+    method<draw_cursor>                      (0x51ebf0, "draw cursor",             {0x64, 0xa1, 0x00, 0x00, 0x00}),
     // The menu system: input and messages
-    method<give_keyboard>(0x524fd0, "give keyboard", {0x53, 0x8b, 0x5c, 0x24, 0x08}),
-    method<run_once>(0x525a10, "run once", {0x83, 0xec, 0x10, 0x53, 0x55}),
-    native<&MenuSystem::post>(0x525bc0, "post", {0x51, 0x53, 0x55, 0x56, 0x8b}),
-    method<add_input>(0x525cf0, "add input message", {0x83, 0xec, 0x10, 0x53, 0x55}),
-    method<process>(0x525fd0, "process input message", {0x8b, 0x44, 0x24, 0x04, 0x56}),
-    method<set_handler>(0x527940, "set handler of the game", {0x8b, 0x44, 0x24, 0x04, 0x89}),
-    method<set_sound>(0x5281f0, "set sound function", {0x8b, 0x44, 0x24, 0x04, 0x89}),
-    method<set_mouse>(0x527e20, "set mouse", {0x83, 0xec, 0x08, 0x8b, 0x44}),
-    method<drop_input>(0x528090, "drop input", {0x55, 0x8b, 0x6c, 0x24, 0x08}),
-    native<&MenuSystem::drop_events>(0x528160, "drop events", {0x56, 0x8b, 0xf1, 0x57, 0x8d}),
-    method<tell_game>(0x528190, "tell game", {0x8b, 0x81, 0x04, 0x83, 0x00}),
+    method<give_keyboard>           (0x524fd0, "give keyboard",           {0x53, 0x8b, 0x5c, 0x24, 0x08}),
+    method<run_once>                (0x525a10, "run once",                {0x83, 0xec, 0x10, 0x53, 0x55}),
+    native<&MenuSystem::post>       (0x525bc0, "post",                    {0x51, 0x53, 0x55, 0x56, 0x8b}),
+    method<add_input>               (0x525cf0, "add input message",       {0x83, 0xec, 0x10, 0x53, 0x55}),
+    method<process>                 (0x525fd0, "process input message",   {0x8b, 0x44, 0x24, 0x04, 0x56}),
+    method<set_handler>             (0x527940, "set handler of the game", {0x8b, 0x44, 0x24, 0x04, 0x89}),
+    method<set_sound>               (0x5281f0, "set sound function",      {0x8b, 0x44, 0x24, 0x04, 0x89}),
+    method<set_mouse>               (0x527e20, "set mouse",               {0x83, 0xec, 0x08, 0x8b, 0x44}),
+    method<drop_input>              (0x528090, "drop input",              {0x55, 0x8b, 0x6c, 0x24, 0x08}),
+    native<&MenuSystem::drop_events>(0x528160, "drop events",             {0x56, 0x8b, 0xf1, 0x57, 0x8d}),
+    method<tell_game>               (0x528190, "tell game",               {0x8b, 0x81, 0x04, 0x83, 0x00}),
 };
 } // namespace
 
@@ -529,6 +547,7 @@ void connect_toolkit() {
 void install_toolkit() {
     connect_toolkit();
     install(kFunctions);
-    for (Seam* const s : {&g_add, &g_move, &g_position, &g_area, &g_line, &g_fill, &g_bake, &g_bullet, &g_erase_cursor, &g_draw_cursor, &g_process, &g_draw_if_changed}) s->connect();
+    for (Seam* const s : {&g_add, &g_move, &g_position, &g_area, &g_line, &g_fill, &g_bake, &g_bullet, &g_erase_cursor, &g_draw_cursor, &g_process,
+        &g_draw_if_changed}) s->connect();
 }
 } // namespace pc2::port

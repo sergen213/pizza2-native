@@ -1,4 +1,5 @@
 #pragma once
+// The start of the program and of a game, see start.cpp.
 #include <span>
 #include "port/replacement.h"
 

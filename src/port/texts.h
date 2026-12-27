@@ -1,4 +1,5 @@
 #pragma once
+// Texts, see texts.cpp.
 #include <span>
 #include "port/replacement.h"
 
