@@ -17,6 +17,9 @@ namespace pc2::mirror {
 namespace {
 using clock = std::chrono::steady_clock;
 constexpr size_t kTextureBudget = size_t(1) << 30; // bytes of cached textures before the oldest are dropped
+constexpr size_t kMostTextures = 1 << 15;           // and how many: a driver has a limit of its own, however small they are
+constexpr uint64_t kMainMenu = 0xfb8ed888fb56ad7f;  // the picture that every start shows first
+constexpr std::chrono::seconds kLongestWait{3};    // for the art of the first page
 constexpr size_t kMaxPending = 90;                 // batches kept for a player that does not run
 
 struct Texture {
@@ -137,7 +140,10 @@ public:
             bool work = false;
             {
                 std::unique_lock l(g_queue.mutex);
-                if (!g_queue.wake.wait(l, stop, [] { return !g_queue.work.empty() || !g_queue.loaded.empty() || g_queue.attach; })) return;
+                const auto something = [] { return !g_queue.work.empty() || !g_queue.loaded.empty() || g_queue.attach; };
+                if (waits_since_ == clock::time_point{}) g_queue.wake.wait(l, stop, something);
+                else g_queue.wake.wait_until(l, stop, waits_since_ + kLongestWait, something);
+                if (stop.stop_requested()) return;
                 attach = std::exchange(g_queue.attach, 0);
                 if (attach) wide_menu_ = g_queue.wide_menu;
                 loaded.swap(g_queue.loaded);
@@ -148,7 +154,8 @@ public:
             g_queue.drained.notify_all();
             const auto begin = clock::now();
             if (attach) restart(attach);
-            for (auto& a : loaded) use_art(std::move(a));
+            for (auto& a : loaded) { --loading_; use_art(std::move(a)); }
+            if (waits_since_ != clock::time_point{} && clock::now() >= waits_since_ + kLongestWait) { started_ = true; waits_since_ = {}; show(); }
             if (work) {
                 if (auto* ui = std::get_if<UiBatch>(&job)) frame(*ui);
                 else iso(std::get<IsoBatch>(job));
@@ -194,6 +201,7 @@ private:
         std::unique_lock l(g_queue.mutex);
         Stats& s = g_queue.stats;
         if (ms >= 0) s.worker_ms += (ms - s.worker_ms) / 16;
+        if (waits_since_ != clock::time_point{}) return;    // the player draws into the picture that is on the screen: it gets all at once
         if (scale_ > 0 && !g_queue.attach && !out_.ops.empty()) {
             const bool shown = out_.shown;
             if (g_queue.out.size() >= kMaxPending) { g_queue.out.clear(); g_queue.attach = scale_; g_queue.wake.notify_one(); } // start over
@@ -207,11 +215,14 @@ private:
         scale_ = scale > 0 ? scale : 0;
         out_ = {};
         textures_.clear();
+        passing_.clear();
+        patches_.clear();
         texture_bytes_ = 0;
         for (auto& [a, g] : grounds_) { g.plain = g.shades = 0; g.stale.clear(); }
         frame_layer_ = iso_layer_ = light_texture_ = 0;
         menu_ready_ = false;
         iso_canvas_ = 0;
+        if (scale_ && !started_) load_first_page();
         if (!scale_) { for (auto& [a, s] : surfaces_) if (s.layer) s.layer = ~0u; return; }
         out_.reset = true;
         for (auto& [a, s] : surfaces_) if (s.layer) { s.layer = new_layer(s.w, s.h); upload_view(s.layer, s.view(), {0, 0, s.w, s.h}); }
@@ -233,16 +244,42 @@ private:
         return slot = t;
     }
     void trim() {
-        if (texture_bytes_ <= kTextureBudget) return;
+        for (const uint64_t key : passing_) if (const auto it = textures_.find(key); it != textures_.end()) discard(it);
+        passing_.clear();
+        std::erase_if(patches_, [&](const auto& p) {
+            if (!p.second.expired()) return false;
+            if (const auto it = textures_.find(p.first); it != textures_.end()) discard(it);
+            return true;
+        });
+        if (texture_bytes_ <= kTextureBudget && textures_.size() <= kMostTextures) return;
         std::vector<std::pair<uint64_t, uint64_t>> order;
         for (const auto& [k, t] : textures_) if (t.used < batch_start_) order.push_back({t.used, k});
         std::sort(order.begin(), order.end());
         for (const auto& [used, k] : order) {
-            if (texture_bytes_ <= kTextureBudget / 4 * 3) break;
-            const auto it = textures_.find(k);
-            op(GpuOp::DestroyTexture, it->second.handle);
-            texture_bytes_ -= it->second.bytes;
-            textures_.erase(it);
+            if (texture_bytes_ <= kTextureBudget / 4 * 3 && textures_.size() <= kMostTextures / 4 * 3) break;
+            discard(textures_.find(k));
+        }
+    }
+    void discard(std::unordered_map<uint64_t, Texture>::iterator it) {
+        op(GpuOp::DestroyTexture, it->second.handle);
+        texture_bytes_ -= it->second.bytes;
+        textures_.erase(it);
+    }
+    void load(uint64_t key, const std::string& file, Pending how = {}) {
+        if (!pending_.try_emplace(key, how).second) return;
+        ++loading_;
+        art_.request(key, file);
+    }
+    static uint64_t key_of(const WideArt& a) { return std::hash<std::string>{}(a.file) | 3ull << 62; } // pages share the scene around them
+    void load_piece(const WideArt& a) { sides_of_.insert(key_of(a)); load(key_of(a), a.file); }
+    // Before the game shows it: large pictures take a moment, and the original would be seen meanwhile.
+    void load_first_page() {
+        if (const MenuArt* menu = wide_menu_ ? art_.menu(kMainMenu) : nullptr) {
+            for (const auto* pieces : {&menu->scene, &menu->overlay}) for (const WideArt& a : *pieces) load_piece(a);
+            for (const auto& [hash, file] : menu->replace) load(hash, file);
+        } else {
+            if (const auto* wide = art_.wide(kMainMenu)) for (const WideArt& a : *wide) load_piece(a);
+            if (const auto* file = art_.image(kMainMenu)) load(kMainMenu, *file);
         }
     }
     // Art for an image, directly or through what it was recoloured or rotated from.
@@ -263,8 +300,9 @@ private:
     const Texture& texture_of(Image& m, bool mipmaps) {
         if (const auto it = textures_.find(m.texture); it != textures_.end()) { it->second.used = ++ticks_; return it->second; }
         Pending how;
-        if (art_.size())
-            if (const auto* file = find_art(m, how); file && !pending_.contains(m.texture)) { pending_[m.texture] = how; art_.request(m.texture, *file); }
+        if (m.passing) passing_.push_back(m.texture);
+        else if (art_.size())
+            if (const auto* file = find_art(m, how)) load(m.texture, *file, how);
         const size_t n = size_t(m.w) * size_t(m.h);
         Texture t{0, m.w, m.h, 0, 0, false};
         if (m.opaque) {
@@ -296,6 +334,7 @@ private:
         t.handle = new_texture(w, h, PixelFormat::RGBA8, std::make_shared<std::vector<uint32_t>>(std::move(a.image.rgba)), true);
         remember(a.key, t);
         if (sides_of_.contains(a.key)) { show(); return; }
+        redraw_expected_ = true;
         request_full_redraw();
     }
 
@@ -348,6 +387,7 @@ private:
                 Texture t{0, p.w, p.h, p.px.size() * 4, 0, false};
                 t.handle = new_texture(p.w, p.h, PixelFormat::RGBA8, std::move(px), false);
                 remember(p.texture, t);
+                patches_.emplace_back(p.texture, c.pixels);
                 it = textures_.find(p.texture);
             }
             it->second.used = ++ticks_;
@@ -531,6 +571,7 @@ private:
             if (scale_) emit(frame_layer_, c, 0, 0, all, -1);
         }
         picture_ = picture;
+        if (full) redraw_expected_ = false;
         check(b);
         if (scale_) { show(); trim(); }
         {
@@ -582,6 +623,18 @@ private:
     }
     void show() {
         if (!frame_layer_) return;
+        compose();
+        if (started_ || !(art_.wide(picture_) || art_.image(picture_) || (wide_menu_ && art_.menu(picture_)))) return;
+        // The first page of the game appears with all of its art.
+        if (loading_ || redraw_expected_) {
+            out_.shown = false;
+            if (waits_since_ == clock::time_point{}) waits_since_ = clock::now();
+            return;
+        }
+        started_ = true;
+        waits_since_ = {};
+    }
+    void compose() {
         op(GpuOp::Show, frame_layer_);
         out_.shown = true;
         out_.screen = frame_layer_;
@@ -608,11 +661,10 @@ private:
     bool pieces(const std::vector<WideArt>& from, std::vector<Side>& out) {
         for (size_t i = 0; i < from.size(); ++i) {
             const WideArt& a = from[i];
-            const uint64_t key = std::hash<std::string>{}(a.file) | 3ull << 62; // pages share the scene around them
-            if (const auto it = textures_.find(key); it != textures_.end()) {
+            if (const auto it = textures_.find(key_of(a)); it != textures_.end()) {
                 it->second.used = ++ticks_;
                 out.push_back({it->second.handle, {0, 0, float(it->second.w), float(it->second.h)}, {a.x, a.y, a.w, a.h}});
-            } else if (!pending_.contains(key)) { pending_[key] = {}; sides_of_.insert(key); art_.request(key, a.file); }
+            } else load_piece(a);
         }
         if (out.size() == from.size()) return true;
         out.clear();
@@ -800,6 +852,8 @@ private:
     Handle handles_ = 0;
     uint64_t serial_ = 0, ticks_ = 0, batch_start_ = 0, b_count_ = 0, replaced_ = 0;
     std::unordered_map<uint64_t, Texture> textures_;
+    std::vector<uint64_t> passing_; // textures that only this batch needs
+    std::vector<std::pair<uint64_t, std::weak_ptr<const Pixels>>> patches_; // textures of pixels that are drawn as long as a surface has them
     std::unordered_map<uint64_t, Pending> pending_;
     std::set<uint64_t> sides_of_;
     size_t texture_bytes_ = 0;
@@ -809,6 +863,10 @@ private:
     std::vector<uint16_t> frame_;
     Handle frame_layer_ = 0;
     Cmd cursor_;
+    int loading_ = 0;               // files requested and not yet here
+    bool started_ = false;          // a page was shown with its art
+    bool redraw_expected_ = false;  // art has come that is not in the picture yet
+    clock::time_point waits_since_{};
     uint64_t picture_ = 0;          // last full-screen picture
     ImagePtr picture_image_;
     Box box_;                       // last one that crosses the split of a live menu
@@ -826,6 +884,7 @@ bool start_replay(const Options& o) {
     g_thread = std::jthread([o](std::stop_token s) { Replay(o).run(s); });
     return true;
 }
+bool replay_alive() { return g_alive; }
 void replace_image(uint64_t hash, std::string file) { std::lock_guard l(g_queue.mutex); g_queue.replacements.emplace_back(hash, std::move(file)); }
 void submit(UiBatch&& b) {
     {

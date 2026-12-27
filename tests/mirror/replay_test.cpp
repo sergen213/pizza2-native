@@ -19,7 +19,8 @@ class SoftCanvas : public Canvas {
 public:
     struct Plane { int w = 0, h = 0, scale = 1; PixelFormat format = PixelFormat::RGBA8; std::vector<uint32_t> px; };
     std::map<uint32_t, Plane> textures, layers;
-    TextureId create_texture(int w, int h, PixelFormat f, bool) override { textures[++next] = {w, h, 1, f, std::vector<uint32_t>(size_t(w * h))}; return next; }
+    size_t most_textures = ~size_t(0);
+    TextureId create_texture(int w, int h, PixelFormat f, bool) override { if (textures.size() >= most_textures) return 0; textures[++next] = {w, h, 1, f, std::vector<uint32_t>(size_t(w * h))}; return next; }
     void update_texture(TextureId t, Rect r, const void* data, size_t stride) override { write(textures.at(t), r, data, stride, textures.at(t).format); }
     void destroy_texture(TextureId t) override { EXPECT_EQ(textures.erase(t), 1u); }
     LayerId create_layer(int w, int h, int scale) override { layers[++next] = {w * scale, h * scale, scale, PixelFormat::RGBA8, std::vector<uint32_t>(size_t(w * h * scale * scale), 0xff000000u)}; return next; }
@@ -140,6 +141,32 @@ struct Replay : testing::Test {
 };
 } // namespace
 
+// Has to be the first one here: the replay lives as long as the process. The user saw the original menu for a moment after every start.
+TEST_F(Replay, TheFirstPageAppearsTogetherWithItsArt) {
+    const std::vector<uint16_t> px(size_t(MW * MH), kRed);
+    SoftCanvas c;
+    Player p(c, 1, true);
+    LayerId shown = 0;
+    // A picture without art comes before it and stays on the screen meanwhile.
+    const std::vector<uint16_t> loading(size_t(MW * MH), kBlue);
+    const auto publish_page = [&](uint16_t color, const std::vector<uint16_t>& page) {
+        const uint64_t before = recorder_stats().frames;
+        submit(UiBatch{kFrame, MW, MH, {draw(kFrame, picture(MW, MH, color), 0, 0)}, page});
+        wait([&] { return recorder_stats().frames > before; });
+    };
+    publish_page(kBlue, loading);
+    ASSERT_TRUE(wait([&] { return (shown = p.update()) != 0; }));
+    ASSERT_EQ(c.layers.at(shown).px[0], rgba_565(kBlue));
+    EXPECT_TRUE(wait([&] {
+        publish_page(kRed, px);
+        shown = p.update();
+        if (p.menu().split) return true;
+        EXPECT_EQ(c.layers.at(shown).px[0], rgba_565(kBlue)) << "the menu is seen without its art";
+        return false;
+    }));
+    EXPECT_EQ(p.menu().split, 596);
+    EXPECT_EQ(p.menu().scene.size(), 1u);
+}
 TEST_F(Replay, DrawsCanvasesCopiesAndKeysLikeTheGuest) {
     SoftCanvas c;
     Player p(c, 2);
@@ -193,6 +220,83 @@ TEST_F(Replay, ShowsReplacementArtInPlaceOfTheOriginal) {
     EXPECT_EQ(px[size_t(15 * W * 2 + 25)], 0xff00ffffu);
     EXPECT_EQ(px[size_t(15 * W * 2 + 26)], 0xff000000u); // nothing outside the original rectangle
     EXPECT_EQ(frame(), 0u);                               // the reference check still uses the original
+}
+// Every outline of somebody behind a building is another picture. In a busy town the card had no room for more after 20 minutes.
+TEST_F(Replay, OutlinesOfEarlierFramesAreGivenBack) {
+    SoftCanvas c;
+    Player p(c, 1);
+    guest_fill({0, 0, W, H}, 0);
+    size_t most = 0;
+    for (int i = 0; i < 300; ++i) {
+        ImagePtr outline = picture(3, 2, uint16_t(i * 32 + 2), {4});
+        outline->passing = true;
+        guest_fill({5, 5, 8, 7}, uint16_t(i * 32 + 2));
+        screen[size_t(6 * W + 6)] = 0;
+        ASSERT_EQ(publish({fill(kFrame, {0, 0, W, H}, 0), draw(kFrame, outline, 5, 5)}), 0u);
+        if (i % 50 == 49) expect_guest_picture(shown(c, p), 1);
+        else p.update();
+        most = std::max(most, c.textures.size());
+    }
+    EXPECT_EQ(most, 0u);    // the player has run whole frames
+}
+// The same with pixels that are read out of the game's memory, as the signs on the small map.
+TEST_F(Replay, PixelsOfEarlierFramesAreGivenBack) {
+    SoftCanvas c;
+    Player p(c, 1);
+    guest_fill({0, 0, W, H}, 0);
+    size_t most = 0;
+    for (int i = 0; i < 300; ++i) {
+        const auto color = uint16_t(i * 32 + 2);
+        Cmd k;
+        k.op = Cmd::Patch; k.target = kFrame; k.x = 5; k.y = 5; k.clip = {5, 5, 8, 7}; k.key = 1;
+        k.pixels = std::make_shared<Pixels>(Pixels{3, 2, {color, color, color, color, 1, color}});
+        guest_fill({5, 5, 8, 7}, color);
+        screen[size_t(6 * W + 6)] = 0;
+        ASSERT_EQ(publish({fill(kFrame, {0, 0, W, H}, 0), std::move(k)}), 0u);
+        if (i % 50 == 49) expect_guest_picture(shown(c, p), 1);
+        else p.update();
+        most = std::max(most, c.textures.size());
+    }
+    EXPECT_LE(most, 3u);    // given back with the next frame
+}
+TEST_F(Replay, ACardWithoutRoomForMorePicturesRecovers) {
+    SoftCanvas c;
+    c.most_textures = 4;
+    Player p(c, 1);
+    const auto frame = [&](int first) {
+        std::vector<Cmd> all{fill(kFrame, {0, 0, W, H}, 0)};
+        guest_fill({0, 0, W, H}, 0);
+        for (int i = 0; i < 4; ++i) {
+            const auto color = uint16_t((first + i) * 64 + 2);
+            all.push_back(draw(kFrame, picture(4, 4, color, {5}), i * 6, 2));
+            guest_fill({i * 6, 2, i * 6 + 4, 6}, color);
+            screen[size_t(3 * W + i * 6 + 1)] = 0;
+        }
+        publish(std::move(all));
+    };
+    frame(1);
+    expect_guest_picture(shown(c, p), 1);
+    frame(11);
+    shown(c, p);                                            // refused: the old four are still there
+    const auto complete = [&](int first) {
+        frame(first);
+        const auto px = shown(c, p);
+        for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) if (px[size_t(y * W + x)] != rgba_565(screen[size_t(y * W + x)])) return false;
+        return true;
+    };
+    EXPECT_TRUE(wait([&] { return complete(11); }));
+    EXPECT_EQ(c.textures.size(), 4u);
+    frame(11);
+    expect_guest_picture(shown(c, p), 1);
+    // Refused again before the next restart is allowed: it has to come later, although nothing is refused then.
+    c.most_textures = 0;
+    frame(21);
+    shown(c, p);
+    c.most_textures = 1000;
+    EXPECT_FALSE(complete(21));
+    EXPECT_TRUE(wait([&] { return complete(21); }));
+    frame(21);
+    expect_guest_picture(shown(c, p), 1);
 }
 TEST_F(Replay, IsoViewHidesPeopleBehindLaterObjectsAndAppliesLight) {
     SoftCanvas c;

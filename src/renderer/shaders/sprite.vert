@@ -22,10 +22,17 @@ FLAT(1) out vec4 v_bounds;
 FLAT(2) out vec4 v_tint;
 FLAT(3) out uvec3 v_data;
 FLAT(4) out float v_lod;
+#ifndef VULKAN
+// Instead of gl_FragCoord: Mesa since 22.3 turns that one upside down when a frame buffer is cleared right after it was bound.
+noperspective out vec2 v_pixel;
+#endif
 
 void main() {
     vec2 corner = vec2(VERTEX & 1, VERTEX >> 1);
     gl_Position = vec4(mix(a_rect.xy, a_rect.zw, corner) * pixel_to_ndc - 1.0, 0.0, 1.0);
+#ifndef VULKAN
+    v_pixel = mix(a_rect.xy, a_rect.zw, corner);
+#endif
     v_map = a_map;
     v_bounds = a_bounds;
     v_tint = a_tint;

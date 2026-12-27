@@ -18,7 +18,7 @@ uint64_t glyph_hash(int width, int height, const uint8_t* data, size_t size, siz
 
 struct WideArt { std::string file; float x = 0, y = 0, w = 0, h = 0; };
 // A menu picture whose controls, from column `split` on, move to the right edge of a wide window (mirror.h).
-struct MenuArt { int split = 0; bool live = false; std::vector<WideArt> scene, overlay; };
+struct MenuArt { int split = 0; bool live = false; std::vector<WideArt> scene, overlay; std::vector<std::pair<uint64_t, std::string>> replace; };
 struct SceneArt { WideArt art; std::string base; };
 
 class Art {

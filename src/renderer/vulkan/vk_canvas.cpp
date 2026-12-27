@@ -3,6 +3,7 @@
 #include <SDL3/SDL_vulkan.h>
 #include <dlfcn.h>
 #include <algorithm>
+#include <bit>
 #include <cstdlib>
 #include <cstring>
 #include "core/log.h"
@@ -129,6 +130,8 @@ private:
     struct Target { VkFormat format = VK_FORMAT_UNDEFINED; VkPipeline pipeline = VK_NULL_HANDLE; VkRenderPass passes[2] = {}; }; // [clear]
 
     bool check(VkResult, const char* what);
+    std::string_view failing_;
+    uint64_t failures_ = 0;
     bool create_surface(std::string& error);
     bool pick_device(bool allow_software, std::string& error);
     bool create_device(std::string& error);
@@ -196,7 +199,9 @@ VKAPI_ATTR VkBool32 VKAPI_CALL VulkanCanvas::on_message(VkDebugUtilsMessageSever
 
 bool VulkanCanvas::check(VkResult r, const char* what) {
     if (r >= 0) return true;
-    log::error(Cat::Renderer, "{} failed: VkResult {}", what, int(r));
+    failures_ = what == failing_ ? failures_ + 1 : 1;
+    failing_ = what;
+    if (std::has_single_bit(failures_)) log::error(Cat::Renderer, "{} failed: VkResult {}, {} times in a row", what, int(r), failures_); // not for every picture of every frame
     if (r == VK_ERROR_DEVICE_LOST) lost_ = true;
     return false;
 }
