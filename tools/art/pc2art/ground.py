@@ -146,21 +146,24 @@ def settle(got, src):
 
 
 def materials(src):
-    """Where gravel and lawn are, at S times the size. The model makes curls like letters of the one and a woven pattern of the other."""
+    """Where lawn is, and gravel on the paths between lawns, at S times the size. The model makes curls like letters of the one and a woven pattern
+    of the other. Paving can have the colours of gravel (London, Rome), so only what lies inside a park counts."""
     f = src.astype(np.float32)
-    grey, near = f.mean(axis=2), cv2.medianBlur(src, 7).astype(np.float32)
-    rough = cv2.blur(np.abs(grey - cv2.blur(grey, (3, 3))), (7, 7))
+    grey, near, soft = f.mean(axis=2), cv2.medianBlur(src, 7).astype(np.float32), cv2.GaussianBlur(f, (0, 0), 2)
+    disc = lambda d: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (d, d))
+    large = lambda m, least: np.isin((k := cv2.connectedComponentsWithStats(m))[1], [i for i in range(1, k[0]) if k[2][i][4] >= least]).astype(np.uint8)
+    green = ((near[..., 1] - near[..., 0] > 32) & (near[..., 1] - near[..., 2] > -4) & (near.mean(axis=2) > 60)).astype(np.uint8)
+    green = large(cv2.morphologyEx(green, cv2.MORPH_OPEN, disc(5)), 150)
+    mean = cv2.GaussianBlur(grey, (0, 0), 2.5)
+    calm = np.sqrt(np.maximum(cv2.GaussianBlur(grey * grey, (0, 0), 2.5) - mean * mean, 0)) < 11
+    park = cv2.morphologyEx(large(cv2.morphologyEx(green, cv2.MORPH_OPEN, disc(25)), 1500), cv2.MORPH_CLOSE, disc(31))
+    rough = cv2.blur(np.abs(grey - cv2.blur(grey, (3, 3))), (7, 7)) > 5
     level = near.mean(axis=2)
-    gravel = (near[..., 2] - near[..., 0] < 34) & (np.abs(near[..., 1] - level) < 9) & (rough > 7) & (level > 85) & (level < 165) & (cv2.dilate(grey, np.ones((5, 5))) < 222)
-    gravel = cv2.morphologyEx(gravel.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
-    gravel = cv2.morphologyEx(gravel, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
-    n, label, stats, _ = cv2.connectedComponentsWithStats(gravel)
-    gravel = cv2.dilate(np.isin(label, [i for i in range(1, n) if stats[i][4] >= 250]).astype(np.uint8), np.ones((3, 3), np.uint8))
-    mean, soft = cv2.GaussianBlur(grey, (0, 0), 2.5), cv2.GaussianBlur(f, (0, 0), 2)
-    rough_ = np.sqrt(np.maximum(cv2.GaussianBlur(grey * grey, (0, 0), 2.5) - mean * mean, 0))
-    lawn = (soft[..., 1] > soft[..., 2] + 5) & (soft[..., 1] > soft[..., 0] + 35) & (rough_ < 9)
+    stones = (near[..., 2] - near[..., 0] < 42) & (near[..., 1] - near[..., 0] < 28) & rough & (level > 70) & (level < 175)
+    gravel = cv2.morphologyEx((stones & (park > 0)).astype(np.uint8), cv2.MORPH_CLOSE, disc(7))
+    gravel = cv2.dilate(large(cv2.morphologyEx(gravel, cv2.MORPH_OPEN, disc(9)), 200), disc(3))
     grown = lambda m: np.clip(cv2.resize(cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1), None, fx=S, fy=S, interpolation=cv2.INTER_LINEAR), 0, 1)[..., None]
-    return grown(gravel), grown(lawn)
+    return grown(gravel), grown((green > 0) & calm)
 
 
 def mended(big, img):
