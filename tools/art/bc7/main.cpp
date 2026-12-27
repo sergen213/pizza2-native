@@ -115,7 +115,7 @@ int main(int argc, char** argv) {
 
     if (!report.empty()) {
         std::ofstream out(report);
-        for (const auto& [name, r] : rows) out << std::format("{:.2f} {:.2f} {} {} {} {}\n", r.difference.psnr, r.difference.worst_block, r.size.width, r.size.height, r.blocks ? "bc7" : "png", name);
+        for (const auto& [name, r] : rows) out << std::format("{:.2f} {:.2f} {} {} {} {}\n", r.difference.psnr, r.difference.worst_block, r.size.width, r.size.height, !r.blocks ? "png" : pictures.at(name).ground ? "bc1" : "bc7", name);
     }
     std::println("{}: {} pictures, {} of them stay PNG, {} pages, {} small copies", to.string(), rows.size(), std::ranges::count_if(rows, [](const auto& r) { return !r.second.blocks; }), pages.size(), bases.size());
     return 0;
