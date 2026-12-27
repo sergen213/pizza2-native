@@ -154,7 +154,7 @@ def shadows():
 def ground(i, rgba):
     """The game's shadow on the ground leaves out the pixels of the house. Where the smoother outline shows a corner of such a pixel, it would be
     bright, a row of dots at the foot of the wall: these corners get the shadow of the ground beside them."""
-    e = shadows().get(i.name[:-4] + ".s.spr")
+    e = shadows().get(FOLDER + re.split(r"[-.]", i.name.rsplit("/", 1)[-1])[0] + ".s.spr")
     if not e:
         return rgba
     picture = assets._load(e["png"])
@@ -226,9 +226,18 @@ def backdrop(picture):
     return max(muted, key=lambda c: np.percentile(np.linalg.norm(colours - c, axis=1), 8))
 
 
+def within(cover, alpha):
+    """`cover` (0 to 1) at S times the size, kept within a source pixel of the original outline."""
+    k = np.ones((3, 3), np.uint8)
+    seen = np.pad((alpha > 0).astype(np.uint8), 1)
+    cover = np.clip(cover, 0, 1)
+    cover[U.grow(cv2.dilate(seen, k)[1:-1, 1:-1], S, cv2.INTER_NEAREST) == 0] = 0
+    cover[U.grow(cv2.erode(seen, k)[1:-1, 1:-1], S, cv2.INTER_NEAREST) == 1] = 1
+    return (cover * 255 + 0.5).astype(np.uint8)
+
+
 def matte(got, back, alpha):
-    """Coverage of a redrawn picture on the colour `back`: Kandinsky's own outline where it stands out from the ground, else that of the original.
-    It stays within a source pixel of the original's."""
+    """Coverage of a redrawn picture on the colour `back`: Kandinsky's own outline where it stands out from the ground, else that of the original."""
     k = np.ones((3, 3), np.uint8)
     plain = outline(alpha).astype(np.float32) / 255
     seen = (alpha > 0).astype(np.uint8)
@@ -238,11 +247,8 @@ def matte(got, back, alpha):
     ink = cv2.GaussianBlur(merge.border_fill(got, core), (0, 0), 1.5) - back
     size = np.linalg.norm(ink, axis=2)
     own = np.clip((((got - back) * ink).sum(axis=2) / np.maximum(size, 1) ** 2 - 0.5) * 1.6 + 0.5, 0, 1)
-    around = np.pad(seen, 1)
-    own[U.grow(cv2.dilate(around, k)[1:-1, 1:-1], S, cv2.INTER_NEAREST) == 0] = 0
-    own[U.grow(cv2.erode(around, k)[1:-1, 1:-1], S, cv2.INTER_NEAREST) == 1] = 1
     sure = np.clip((cv2.GaussianBlur(size, (0, 0), S) - 25) / 25, 0, 1)
-    return ((own * sure + plain * (1 - sure)) * 255 + 0.5).astype(np.uint8)
+    return within(own * sure + plain * (1 - sure), alpha)
 
 
 def sheets_of(drawings, gap=10):
@@ -311,14 +317,39 @@ def enlarge(drawings, grain=0.2):
 
 
 def sway(first, d):
-    """The redrawn first frame of an animation bent into another frame, so leaves move instead of flickering."""
-    size = lambda a: cv2.resize(U.bleed(a, 0), (first.w * 2, first.h * 2), interpolation=cv2.INTER_CUBIC)
-    flow = cv2.calcOpticalFlowFarneback(sheet.grey(size(d.day)), sheet.grey(size(first.day)), None, 0.5, 3, 15, 5, 7, 1.5, 0)
-    flow = cv2.resize(flow, (d.w * S, d.h * S), interpolation=cv2.INTER_LINEAR) * (S / 2)
-    y, x = np.mgrid[0:d.h * S, 0:d.w * S].astype(np.float32)
-    rgb = cv2.remap(U.bleed(U.read(first.file("redrawn")), 0), x + flow[..., 0], y + flow[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-    rgb = U.back_project(rgb, U.bleed(d.day, 0), 0.25, 0.02 + d.day[..., 3].astype(np.float32) / 255)
-    return np.dstack([(rgb + 0.5).astype(np.uint8), outline(d.day[..., 3])])
+    """The redrawn first frame of an animation bent into another frame, so leaves move instead of flickering. Frames can differ by a pixel in size."""
+    (a, b), at = (first.parts[0][0], d.parts[0][0]), lambda i, k: (i.pos[0] - x0) * k
+    x0, y0 = min(a.pos[0], b.pos[0]), min(a.pos[1], b.pos[1])
+    w, h = max(i.pos[0] + i.w for i in (a, b)) - x0, max(i.pos[1] + i.h for i in (a, b)) - y0
+
+    def placed(i, picture, k):
+        x, y = at(i, k), (i.pos[1] - y0) * k
+        c = np.zeros((h * k, w * k, 4), np.uint8)
+        c[y:y + i.h * k, x:x + i.w * k] = picture
+        return U.bleed(c, 0)
+    small = [sheet.grey(cv2.resize(placed(i, p.day, 1), (w * 2, h * 2), interpolation=cv2.INTER_CUBIC)) for i, p in ((b, d), (a, first))]
+    flow = cv2.calcOpticalFlowFarneback(*small, None, 0.5, 3, 15, 5, 7, 1.5, 0)
+    flow = cv2.resize(flow, (w * S, h * S), interpolation=cv2.INTER_LINEAR) * (S / 2)
+    y, x = np.mgrid[0:h * S, 0:w * S].astype(np.float32)
+    move = lambda picture: cv2.remap(picture, x + flow[..., 0], y + flow[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    redrawn = U.read(first.file("redrawn"))
+    own = np.s_[(b.pos[1] - y0) * S:(b.pos[1] - y0 + b.h) * S, (b.pos[0] - x0) * S:(b.pos[0] - x0 + b.w) * S]
+    rgb = U.back_project(move(placed(a, redrawn, S))[own], U.bleed(d.day, 0), 0.25, 0.02 + d.day[..., 3].astype(np.float32) / 255)
+    alpha = np.zeros((h * S, w * S), np.float32)
+    alpha[(a.pos[1] - y0) * S:(a.pos[1] - y0 + a.h) * S, (a.pos[0] - x0) * S:(a.pos[0] - x0 + a.w) * S] = redrawn[..., 3]
+    return np.dstack([(rgb + 0.5).astype(np.uint8), within(move(alpha)[own] / 255, d.day[..., 3])])
+
+
+def follow(name):
+    """The other frames of a tree whose first frame is redrawn, and its still picture; returns them."""
+    first, out = drawing(name + "#0"), []
+    rest = [drawing(f"{name}#{k}") for k in frames()[name] if k]
+    if f"{FOLDER}{name.split('-')[0]}.spr" in assets.by_name():
+        rest.append(drawing(name.split("-")[0]))
+    for d in rest:
+        U.write(d.file("redrawn"), sway(first, d))
+        out.append(d)
+    return out
 
 
 INDEX = OUT / "pack.json"
