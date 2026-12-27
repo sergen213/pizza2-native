@@ -1,3 +1,4 @@
+// What the guests think of a restaurant: menu, prices, staff and room.
 #include "sim/ad_campaign.h"
 #include "sim/influence.h"
 #include "sim/restaurant_internal.h"
@@ -40,7 +41,8 @@ constexpr int kPoorCookMalus[kGuestGroups][9] = {{15, 10, 5, 0, 0, 0, 0, 0, 0}, 
 struct PresenceEffect { Role role; ByType points; };
 constexpr PresenceEffect kPeople[] = {{Role::Guard, {0, -3, -5, 0, 4, 5, 3, 2}}, {Role::Punk, {-7, 0, -5, -3, -17, -20, -15, -11}},
                               {Role::Celebrity, {4, 16, 12, 8, 28, 32, 24, 20}}, {Role::CelebrityGuest, {4, 16, 12, 8, 28, 32, 24, 20}}};
-constexpr PresenceEffect kVermin[] = {{Role::Rat, {-1, -2, -2, -3, -6, -7, -5, -4}}, {Role::Cockroach, {-1, -3, -2, -4, -7, -8, -6, -5}}, {Role::Woodworm, {-1, -1, -1, -1, -2, -3, -2, -2}}};
+constexpr PresenceEffect kVermin[] = {{Role::Rat, {-1, -2, -2, -3, -6, -7, -5, -4}}, {Role::Cockroach, {-1, -3, -2, -4, -7, -8, -6, -5}},
+    {Role::Woodworm, {-1, -1, -1, -1, -2, -3, -2, -2}}};
 constexpr ByType kStars = {1, 1, 2, 2, 4, 5, 3, 3};
 
 int with_malus(Restaurant& r, int rating) {
@@ -154,7 +156,8 @@ void Restaurant::rate_staff() {
         for (int q = 0; q < kQualities; ++q) rating += quality_points(mean[q], kWantedQuality[q][t]);
         rating -= std::abs(age - kBestAge[t]);
         if (const int spare = usual_staff - kWantedStaff[t]; spare < 0) rating += 3 * spare;
-        if (const int guards = building()->count_visitors(Role::Guard) * company_of(*this).guard_level() - kToleratedGuards[t]; guards > 0) rating -= 3 * guards;
+        if (const int guards = building()->count_visitors(Role::Guard) * company_of(*this).guard_level() - kToleratedGuards[t]; guards > 0)
+            rating -= 3 * guards;
         rating += courtesy_bonus();
     }
 }
@@ -217,7 +220,8 @@ void Restaurant::rate_style() {
     const int32_t* const share = style_shares();
     for (int t = 0; t < kGuestGroups; ++t) {
         // The middle two styles are mixed up between city and furniture. Floor and walls count with their number.
-        const int liked = (c.furniture_taste(0)[t] * share[0] + c.furniture_taste(1)[t] * share[2] + c.furniture_taste(2)[t] * share[1] + c.furniture_taste(3)[t] * share[3]) / 100;
+        const int liked = (c.furniture_taste(0)[t] * share[0] + c.furniture_taste(1)[t] * share[2] + c.furniture_taste(2)[t] * share[1]
+            + c.furniture_taste(3)[t] * share[3]) / 100;
         style_ratings()[t] = (9 * liked + style_of_room() + flooring()) / 5;
     }
 }
@@ -284,8 +288,9 @@ int Restaurant::baking_rating(int /*never used*/, int type) {
 int Restaurant::cleanliness() { return std::max(100 - 3 * litter().count, 0); }
 
 int Restaurant::condition() {
-    float sum[20] = {};
-    int count[20] = {}, all = 0;
+    constexpr int kKinds = 20;
+    float sum[kKinds] = {};
+    int count[kKinds] = {}, all = 0;
     for (int i = 0; i < furniture().count; ++i) {
         Furniture* const f = furniture().at<Furniture>(i);
         if (!f) continue;

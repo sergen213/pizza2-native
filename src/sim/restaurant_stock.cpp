@@ -1,3 +1,4 @@
+// The stores of a restaurant, and baking and serving from them.
 #include <cstring>
 #include "sim/restaurant_internal.h"
 
@@ -24,7 +25,8 @@ Stock* Restaurant::stock(int id) { return stocks().at<Stock>(id); }
 
 // Errand boys who are about to fill one should not count, but the original compares their duty with the number of a job.
 int Restaurant::choose_empty_stock() {
-    int empty[100], count = 0;
+    constexpr int kMostStocks = 100;
+    int empty[kMostStocks], count = 0;
     int32_t id = 0;
     for (int i = 0; i < stocks().count; ++i) {
         if (entry<Stock>(stocks(), i, id)->delivered) continue;
@@ -127,12 +129,13 @@ double Restaurant::ingredient_factor() {
     return c.ingredient_price(town, w && w->supplier() >= 0 ? &town.suppliers()[w->supplier()] : nullptr);
 }
 
-int Restaurant::bake(Order* o, int /*always 1*/) {
-    if (!o) return 0;
-    Person& guest = *game().people().at<Person>(o->guest);
-    const int wanted = guest.role() == Role::FatMan ? 200 : 100;
+int Restaurant::bake(Order* order, int /*always 1*/) {
+    if (!order) return 0;
+    Person& guest = *game().people().at<Person>(order->guest);
+    constexpr int kWhole = 100, kDouble = 200;
+    const int wanted = guest.role() == Role::FatMan ? kDouble : kWhole;
     const int tip = std::max((rating(guest.guest_group(), true) - guest.expected_rating()) >> 1, 0);
-    Recipe& recipe = *o->recipe;
+    Recipe& recipe = *order->recipe;
     const int32_t* const amounts = &recipe.amount(0);
     int grams = 0, in_store = 0;
     for (int i = 0; i < kIngredients; ++i) grams += amounts[i];
@@ -162,11 +165,11 @@ int Restaurant::bake(Order* o, int /*always 1*/) {
     else earn(int(Income::Other), float(-difference), kAll);
     spend(int(guest.state() == State::WaitingForCourier ? Expense::FreeMeals : Expense::Ingredients), float(paid - haggled), false, kAll);
 
-    const double revenue = double(count) * o->price * (tip + 100.0) * 0.01;
-    o->sale = {.count = count, .profit = float(revenue - paid + 0.5), .revenue = float(revenue + 0.5), .wanted = wanted,
-               .day = std::min<int>(game().clock().days, 99), .restaurant = number(), .group = o->guest_group};
+    const double revenue = double(count) * order->price * (tip + 100.0) * 0.01;
+    order->sale = {.count = count, .profit = float(revenue - paid + 0.5), .revenue = float(revenue + 0.5), .wanted = wanted,
+               .day = std::min<int>(game().clock().days, 99), .restaurant = number(), .group = order->guest_group};
     stocks_changed();
-    recipe.add_sale(o->sale);
+    recipe.add_sale(order->sale);
     return count;
 }
 void Restaurant::add_served(Order* o) {

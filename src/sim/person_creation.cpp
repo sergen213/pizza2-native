@@ -1,3 +1,4 @@
+// The making of a person: name, age, opinions, needs and looks.
 #include <algorithm>
 #include <iterator>
 #include "sim/building.h"
@@ -39,12 +40,12 @@ BuildingType quarters(Role r) {
 }
 } // namespace
 
-void Person::create(Role r, int32_t city_id, int32_t new_look, Restaurant* in, Profession of_applicant) {
+void Person::create(Role new_role, int32_t city_id, int32_t new_look, Restaurant* in, Profession of_applicant) {
     orders().create(0);
     seen().create(0);
     vtable() = host().vtable(Class::Person);
-    City& c = *game().city(city_id);
-    role() = r;
+    City& town = *game().city(city_id);
+    role() = new_role;
     city() = city_id;
     look() = new_look;
     off_duty() = 1;
@@ -56,20 +57,20 @@ void Person::create(Role r, int32_t city_id, int32_t new_look, Restaurant* in, P
     errand() = Errand::None;
     next_role() = Role(0);
     job() = Job::None;
-    health() = 100;
+    health() = kFullHealth;
     building() = assignment() = listed_in() = nullptr;
     expected_rating() = int32_t(random().in_range(30, 50));
     state() = State::Travelling;
-    map() = in ? in->map() : c.map();
+    map() = in ? in->map() : town.map();
     guest_group() = int32_t(Role::Lout);
-    create_figure(in != nullptr, r, in ? Profession::Any : of_applicant);
+    create_figure(in != nullptr, new_role, in ? Profession::Any : of_applicant);
     set_bubble(Bubble::None);
-    if (is_guest()) guest_group() = int32_t(r);
+    if (is_guest()) guest_group() = int32_t(new_role);
     if (is_special_guest()) guest_group() = int32_t(Role::BigShot);
-    if (r == Role::Mayor) set_bubble(Bubble::Mayor);
+    if (new_role == Role::Mayor) set_bubble(Bubble::Mayor);
     if (is_guest() || is_special_guest()) has_plan() = 1;
 
-    home() = aim() = c.random_building(BuildingType::Residence, nullptr, false);
+    home() = aim() = town.random_building(BuildingType::Residence, nullptr, false);
     pizzeria() = nullptr;
     destination() = nullptr;
     make_plan();
@@ -77,7 +78,7 @@ void Person::create(Role r, int32_t city_id, int32_t new_look, Restaurant* in, P
     start_countdown(Countdown::UntilHungry);
     bubble() = Bubble::None;                    // the mayor's badge stays visible
     for (int32_t i = 0; i < kCompanies; ++i) visits(i) = last_rating(i) = opinion(i) = 0;
-    if (const BuildingType q = quarters(r); q != BuildingType::Residence) home() = c.random_building(q, nullptr, false);
+    if (const BuildingType q = quarters(new_role); q != BuildingType::Residence) home() = town.random_building(q, nullptr, false);
     if (in) {
         building() = pizzeria() = in->building();
         inside() = 1;
@@ -86,7 +87,7 @@ void Person::create(Role r, int32_t city_id, int32_t new_look, Restaurant* in, P
         place_at(map()->node(Graph::Footpaths, need_home().door()));
         building() = home();
     }
-    if (r == Role::Explosion) home() = building() = nullptr;
+    if (new_role == Role::Explosion) home() = building() = nullptr;
 }
 void Person::create(Reader& from) {
     orders().create(0);
@@ -103,9 +104,9 @@ void Person::destroy() {
 }
 
 void Person::create_figure(bool in_restaurant, Role shown_as, Profession of_applicant) {
-    auto& f = *static_cast<Figure*>(host().allocate(Figure::kBytes));
-    f.path().create();
-    figure() = &f;
+    auto& shown = *static_cast<Figure*>(host().allocate(Figure::kBytes));
+    shown.path().create();
+    figure() = &shown;
     if (shown_as == Role::ErrandBoy) look() = 0;                // there are no girls
     if (!map()) return;
     const bool is_guard = shown_as == Role::Policeman || shown_as == Role::Guard, is_gang = shown_as == Role::Gangster || shown_as == Role::Thug;
@@ -116,30 +117,32 @@ void Person::create_figure(bool in_restaurant, Role shown_as, Profession of_appl
     const bool has_own_figure = shown_as == Role::Resident || (shown_as >= Role::Angel && shown_as <= Role::Bomb);
     if (role() == Role::JobSeeker && !has_own_figure) shown_as = Role(int32_t(Role::Applicant) + int8_t(of_applicant));
     AnimationSet* const set = figure_of(shown_as, in_restaurant, look());
-    f.animations() = set;
+    shown.animations() = set;
     {
         const Locked lock(game().figures_lock());
         if (!set) { figure() = nullptr; return; }
-        f.animation() = set->add(-1);
-        f.person() = map_ports().library().signs()->add(-1);
+        shown.animation() = set->add(-1);
+        shown.person() = map_ports().library().signs()->add(-1);
     }
-    f.bubble() = f.second_bubble() = 0xffff;
-    f.next_on_cell() = f.next() = nullptr;
-    f.path_position() = Figure::kNoPath;
-    f.sequence() = -1;
-    f.flags() = 0;
-    f.node() = f.previous_node() = nullptr;
-    for (int32_t* const none : {&f.cell(), &f.next_cell(), &f.awaited_cell(), &f.awaited_next_cell(), &f.waiting_side(), &f.claimed_cell(), &f.claimed_next_cell(),
-                                &f.blocked_cell(), &f.blocked_next_cell(), &f.times_waited()}) *none = -1;
+    shown.bubble() = shown.second_bubble() = 0xffff;
+    shown.next_on_cell() = shown.next() = nullptr;
+    shown.path_position() = Figure::kNoPath;
+    shown.sequence() = -1;
+    shown.flags() = 0;
+    shown.node() = shown.previous_node() = nullptr;
+    for (int32_t* const none : {&shown.cell(), &shown.next_cell(), &shown.awaited_cell(), &shown.awaited_next_cell(), &shown.waiting_side(),
+        &shown.claimed_cell(),
+        &shown.claimed_next_cell(),
+                                &shown.blocked_cell(), &shown.blocked_next_cell(), &shown.times_waited()}) *none = -1;
     set_gait(role() == Role::Waiter && in_restaurant ? kLoadedGait : 0);
     {
         const Locked lock(game().figures_lock());               // as in remove_figure()
-        map()->add_figure(f);
+        map()->add_figure(shown);
     }
-    if (in_restaurant) set->set_position(f.animation(), -1, -1);
-    f.drawn() = {0xffff, 0xffff, -1, -1};
-    f.field_74() = int32_t(address_of(this));
-    f.car() = nullptr;
+    if (in_restaurant) set->set_position(shown.animation(), -1, -1);
+    shown.drawn() = Figure::kDrawnNowhere;
+    shown.owner() = this;
+    shown.car() = nullptr;
 }
 
 void Person::start_countdown(Countdown c) {

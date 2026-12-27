@@ -13,6 +13,7 @@
 #include "sim/person.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/visits.h"
 #include "sim/warehouse.h"
@@ -54,7 +55,9 @@ Warehouse* step_through_warehouses(int32_t& position, int32_t step) {
     else if (position >= all.count) position = 0;
     return all.at<Warehouse>(position);
 }
-void ask_to_give_up(bool sells) { ask(game(), kGiveUpWarehouse, texts()[kDeliveriesTitle], texts()[sells ? kEnoughSell : kEnoughTerminate], kNoAnswer, nullptr, -1, false); }
+void ask_to_give_up(bool sells) {
+    ask(game(), kGiveUpWarehouse, texts()[kDeliveriesTitle], texts()[sells ? kEnoughSell : kEnoughTerminate], kNoAnswer, nullptr, -1, false);
+}
 // The page goes on with the one before, or closes with the last one.
 bool give_up(Ptr<Warehouse>& shown, int32_t& position) {
     Company& own = own_company();
@@ -75,6 +78,8 @@ bool give_up(Ptr<Warehouse>& shown, int32_t& position) {
 // ---- a warehouse of a competitor ----------------------------------------------------------------------------------------------------------
 static void show_rival_warehouse_now(gui::Window& w) {
     enum { kFreshness = 1089, kPrice, kFill, kSize, kCustomers = 1293, kSupplier };
+    enum { kSendBomb = 8004, kCouriers = 8011, kCouriersInside = 8021, kCouriersComing = 8027 };
+    constexpr int32_t kOfBomb[] = {8029, 8030, 8012, kCouriers, kSendBomb, 8020, 8024, 8025, kCouriersComing, kCouriersInside, 8031}; // with their labels
     constexpr int32_t kLevelForBomb = 6;
     Game& g = game();
     Warehouse& house = *object_windows().rival_warehouse;
@@ -84,12 +89,12 @@ static void show_rival_warehouse_now(gui::Window& w) {
     show_supplier_of(w, *g.company_or_none(house.company()), played_city().supplier(house.supplier()), kSupplier, kFreshness, kPrice);
     Company& own = own_company();
     const bool may_bomb = own.level() >= kLevelForBomb;
-    for (const int32_t id : {8029, 8030, 8012, 8011, 8004, 8020, 8024, 8025, 8027, 8021, 8031}) w.show(id, may_bomb);
+    for (const int32_t id : kOfBomb) w.show(id, may_bomb);
     if (!may_bomb) return;
-    show_helpers(w, 8011, own, Role::Courier);
+    show_helpers(w, kCouriers, own, Role::Courier);
     Building* const b = g.shown_building().get();
-    show_number(w, 8021, count_at_work(g, Job::BlowUpWarehouse, Role::Courier, b, g.own_player_company()));
-    show_number(w, 8027, count_on_the_way(g, Job::BlowUpWarehouse, Role::Courier, b, g.own_player_company()));
+    show_number(w, kCouriersInside, count_at_work(g, Job::BlowUpWarehouse, Role::Courier, b, g.own_player_company()));
+    show_number(w, kCouriersComing, count_on_the_way(g, Job::BlowUpWarehouse, Role::Courier, b, g.own_player_company()));
 }
 void show_rival_warehouse(gui::Window& w) {
     enum { kName = 1281, kLogo = 8013, kPriceOfBomb = 8030 };
@@ -113,7 +118,7 @@ void on_rival_warehouse_event(gui::Window& w, int32_t id, gui::Note note, uint32
     if (note != gui::Note::Button) return;
     Warehouse& house = *object_windows().rival_warehouse;
     switch (id) {
-    case kHelp: help("In_fremdes Lager.txt", 410); break;
+    case kHelp: help("In_fremdes Lager.txt", text_id::kWarehouseOfCompetitor); break;
     case kVisitItsSupplier: visit_supplier(played_city().supplier(house.supplier())); break;
     case kSendBomb: {
         if (!is_attackable(g.shown_building().get())) return;
@@ -134,21 +139,21 @@ void on_rival_warehouse_event(gui::Window& w, int32_t id, gui::Note note, uint32
 
 // ---- the store room of a restaurant -------------------------------------------------------------------------------------------------------
 static void show_stock_now(gui::Window& w) {
-    enum { kFill = 1091, kFreshness, kSize = 1297, kWarehouse = 1305, kHelpers = 1313, kFetchers, kLoad, kStocked };
+    enum { kFill = 1091, kFreshness, kSize = 1297, kWarehouseLabel, kWarehouse = 1305, kHelpers = 1313, kFetchers, kLoad, kStocked };
     enum { kVisitIt = 8002, kSupplier = 8033, kVisitItsSupplier, kSupplierLabel = 8041, kSupplierFreshness, kFillLabel, kWarehouseFill, kFaces = 8316 };
-    Restaurant& r = *game().shown_restaurant();
-    w.set_value(kSize, kRoom[r.size()]);
-    w.set_value(kFill, kSmallRoom[r.size()]);
-    w.set_value(kFreshness, r.mean_freshness());
-    Warehouse* const house = own_company().warehouse_for(&r);
+    Restaurant& restaurant = *game().shown_restaurant();
+    w.set_value(kSize, kRoom[restaurant.size()]);
+    w.set_value(kFill, kSmallRoom[restaurant.size()]);
+    w.set_value(kFreshness, restaurant.mean_freshness());
+    Warehouse* const house = own_company().warehouse_for(&restaurant);
     Supplier* supplier = nullptr;
     const char* const nothing = texts()[kNothing];
     if (!house) {
-        show_visible(w, {1298, kVisitItsSupplier, kSupplierLabel, kVisitIt, kFillLabel}, false);
+        show_visible(w, {kWarehouseLabel, kVisitItsSupplier, kSupplierLabel, kVisitIt, kFillLabel}, false);
         for (const int32_t id : {int32_t(kWarehouse), int32_t(kWarehouseFill), int32_t(kSupplierFreshness), int32_t(kSupplier)}) w.set_text(id, nothing);
     } else {
         w.set_text(kWarehouse, house->name());
-        show_visible(w, {kVisitIt, 1298, kFillLabel}, true);
+        show_visible(w, {kVisitIt, kWarehouseLabel, kFillLabel}, true);
         show_percent(w, kWarehouseFill, house->fill_percent());
         if (house->supplier() == Warehouse::kNone) {
             w.hide_now(kVisitItsSupplier);
@@ -163,16 +168,16 @@ static void show_stock_now(gui::Window& w) {
         }
     }
     int32_t helpers = 0, fetchers = 0;
-    for (int32_t i = 0; i < r.count_staff(kAll); ++i) {
-        Employee& e = *r.staff().at<Shift>(i)->employee;
+    for (int32_t i = 0; i < restaurant.count_staff(kAll); ++i) {
+        Employee& e = *restaurant.staff().at<Shift>(i)->employee;
         if (e.profession() != Profession::ErrandBoy || e.person()->off_duty()) continue;
         ++helpers;
         fetchers += e.duty() == Duty::FetchStock;
     }
     show_number(w, kHelpers, helpers);
     show_number(w, kFetchers, fetchers);
-    show_percent(w, kLoad, r.job_load(int(Profession::ErrandBoy)));
-    show_percent(w, kStocked, r.stock_level());
+    show_percent(w, kLoad, restaurant.job_load(int(Profession::ErrandBoy)));
+    show_percent(w, kStocked, restaurant.stock_level());
     show_satisfaction(w, kFaces, supplier, supplier ? percent_fresh(*supplier) : 0);
 }
 void show_stock(gui::Window& w) {
@@ -192,11 +197,15 @@ void on_stock_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) 
     } else if (note == gui::Note::Button) {
         Restaurant* const r = game().shown_restaurant().get();
         switch (id) {
-        case kHelp: help("In_kisten.txt", 416); break;
-        case kVisitIt: if (Warehouse* const house = own_company().warehouse_for(r)) game().main_window()->notify(kShowWarehouse, gui::Note::Answer, address_of(house->building().get())); break;
+        case kHelp: help("In_kisten.txt", text_id::kStockOfRestaurant); break;
+        case kVisitIt:
+            if (Warehouse* const house = own_company().warehouse_for(r))
+                game().main_window()->notify(kShowWarehouse, gui::Note::Answer, address_of(house->building().get()));
+            break;
         case kThrowAway: r->throw_away_stale(least_freshness); break;
         case kVisitItsSupplier:
-            if (Warehouse* const house = own_company().warehouse_for(r); house && house->supplier() != Warehouse::kNone) visit_supplier(played_city().supplier(house->supplier()), kShowSupplier);
+            if (Warehouse* const house = own_company().warehouse_for(r); house && house->supplier() != Warehouse::kNone)
+                visit_supplier(played_city().supplier(house->supplier()), kShowSupplier);
             break;
         default: break;
         }
@@ -204,7 +213,9 @@ void on_stock_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) 
 }
 
 // ---- a warehouse of the user ---------------------------------------------------------------------------------------------------------------
-namespace { enum { kWarehouseBefore = 1339, kChooseAnother, kWarehouseAfter, kRentText = 1343, kRent, kGiveUp, kChooseItsSupplier = 1356, kVisitChosen = 1363 }; }
+namespace {
+    enum { kWarehouseBefore = 1339, kChooseAnother, kWarehouseAfter, kRentText = 1343, kRent, kGiveUp, kChooseItsSupplier = 1356, kVisitChosen = 1363 };
+}
 static void show_warehouse_now(gui::Window& w) {
     enum { kSize = 1348, kSmallSize, kFreshness = 1352, kFill, kSupplierFreshness = 1358, kSupplierPrice, kSupplier = 8001, kFaces = 9135 };
     ObjectWindows& state = object_windows();
@@ -256,7 +267,7 @@ void on_warehouse_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     }
     if (note != gui::Note::Button) return;
     switch (id) {
-    case kHelp: help("In_lagerinfo.txt", 417); break;
+    case kHelp: help("In_lagerinfo.txt", text_id::kWarehouse); break;
     case kWarehouseBefore:
     case kWarehouseAfter:
         if (Warehouse* const next = step_through_warehouses(state.warehouse_position, id == kWarehouseBefore ? -1 : 1)) {
@@ -266,14 +277,14 @@ void on_warehouse_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
             next->building()->show();
         }
         break;
-    case kChooseAnother: choose_from_warehouses(kChooseWarehouse, 399, 400); break;
+    case kChooseAnother: choose_from_warehouses(kChooseWarehouse, text_id::kChoiceOfWarehouses, text_id::kChooseWarehouse); break;
     case kGiveUp: ask_to_give_up(state.warehouse->is_built()); break;
     case kChooseItsSupplier: {
         constexpr int32_t kNoSupplier = 150;
         List* const lines = new_list();
         add_line(*lines, texts()[kNoSupplier], uint32_t(Warehouse::kNone));
         for (int32_t i = 0; i < City::kSuppliers; ++i) add_line(*lines, played_city().supplier(i)->name, uint32_t(i));
-        choose_from_list(g, kChooseWarehouseSupplier, texts()[397], texts()[398], lines, 0, nullptr);
+        choose_from_list(g, kChooseWarehouseSupplier, texts()[text_id::kChoiceOfSuppliers], texts()[text_id::kChooseSupplier], lines, 0, nullptr);
         break;
     }
     case kVisitChosen: visit_supplier(played_city().supplier(state.chosen_supplier)); break;
@@ -286,7 +297,7 @@ namespace {
 constexpr SpecialPrice kExtensionPrice{Reward::CheapExtension, false, Reward::None, Punishment::None};
 int32_t extension_price(City& city, Warehouse& house) {
     const int32_t price = city.extension_cost(Work::Warehouse, house.level());
-    return user_missions().rewards()[int(Reward::CheapExtension)] ? price * 5 / 10 : kExtensionPrice.of(price); // not for nothing, as others
+    return user_missions().rewards()[int(Reward::CheapExtension)] ? price / 2 : kExtensionPrice.of(price); // not for nothing, as others
 }
 } // namespace
 void show_warehouse_expansion(gui::Window& w) {
@@ -307,7 +318,7 @@ void on_warehouse_expansion_event(gui::Window&, int32_t id, gui::Note note, uint
         return;
     }
     if (note != gui::Note::Button) return;
-    if (id == kHelp) help("In_lager ausbauen.txt", 418);
+    if (id == kHelp) help("In_lager ausbauen.txt", text_id::kExpandWarehouse);
     else if (id == kBegin) {
         Game& g = game();
         Company& own = own_company();
@@ -336,7 +347,9 @@ void sort_customers(int32_t count) {
     state.customers = static_cast<int32_t*>(host().allocate(uint32_t(count) * sizeof(int32_t)));
     const std::span positions(state.customers.get(), size_t(count));
     for (int32_t i = 0; i < count; ++i) positions[size_t(i)] = i;
-    if (state.customer_order == 0) original_sort(positions, [](int32_t a, int32_t b) { return compare_names(own_restaurant(a).name(), own_restaurant(b).name()); });
+    if (state.customer_order == 0) original_sort(positions, [](int32_t a, int32_t b) {
+        return compare_names(own_restaurant(a).name(), own_restaurant(b).name());
+    });
     else original_sort(positions, [&](int32_t a, int32_t b) {
         const int32_t x = state.deliveries->share_of(own_restaurant(a).number()), y = state.deliveries->share_of(own_restaurant(b).number());
         return x == y ? 0 : x < y ? 1 : -1;
@@ -433,7 +446,7 @@ void on_deliveries_event(gui::Window& w, int32_t id, gui::Note note, uint32_t va
         }
         switch (id) {
         case kHelp: help("In_transporter.txt", kDeliveriesTitle); break;
-        case kChooseDeliveriesOf: choose_from_warehouses(kChooseDeliveries, kDeliveriesTitle, 430); break;
+        case kChooseDeliveriesOf: choose_from_warehouses(kChooseDeliveries, kDeliveriesTitle, text_id::kChooseWarehouseOfDeliveries); break;
         case kDeliveriesBefore:
         case kDeliveriesAfter:
             if (Warehouse* const next = step_through_warehouses(state.deliveries_position, id == kDeliveriesBefore ? -1 : 1)) {
@@ -483,7 +496,8 @@ static void show_supplier_now(gui::Window& w) {
     w.set_button_text(kSupplierName, s.name);
     w.set_value(kFreshness, percent_fresh(s));
     w.set_value(kQuality, s.quality);
-    w.set_value(kDiscount, truncate(100 - double(s.rise_per_warehouse) * 500));
+    constexpr int32_t kPercentPerRise = 500;                // the bar is empty at a fifth more for each warehouse
+    w.set_value(kDiscount, truncate(100 - double(s.rise_per_warehouse) * kPercentPerRise));
     w.set_value(kPrice, truncate(double(s.price) * 100));
     show_supplier_customers(w);
     city.building_at(s.place)->show();
@@ -508,11 +522,11 @@ void on_supplier_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     }
     if (note != gui::Note::Button) return;
     switch (id) {
-    case kHelp: help("In_Lieferant.txt", 420); break;
+    case kHelp: help("In_Lieferant.txt", text_id::kSupplier); break;
     case kSupplierName: {
         List* const lines = new_list();
         for (int32_t i = 0; i < City::kSuppliers; ++i) add_line(*lines, played_city().supplier(i)->name, uint32_t(i));
-        choose_from_list(game(), kChooseSupplier, texts()[420], texts()[431], lines, number, nullptr);
+        choose_from_list(game(), kChooseSupplier, texts()[text_id::kSupplier], texts()[text_id::kChooseSupplierOfWarehouse], lines, number, nullptr);
         break;
     }
     case kSupplierBefore:

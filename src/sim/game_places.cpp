@@ -1,3 +1,4 @@
+// What else happens when a restaurant or warehouse is given up.
 #include <algorithm>
 #include "sim/building.h"
 #include "sim/city.h"
@@ -18,21 +19,21 @@
 
 namespace pc2::sim {
 // Its house can be rented again, or is a ruin when it was blown up.
-void Game::remove_restaurant(Restaurant& r) {
+void Game::remove_restaurant(Restaurant& lost) {
     constexpr int32_t kNoStation = 19'101'910;                  // an odd mark of the original
     constexpr int32_t kPagesAboutRestaurants[] = {0x15, 0x1a}, kFirstPage = 1;
-    const bool blown_up = r.pending_change() == Restaurant::BlowUp;
-    Company& owner = *company_or_none(r.company());
-    City& town = *city(r.city());
-    Building& house = *r.building();
-    const int32_t size = r.size();
+    const bool blown_up = lost.pending_change() == Restaurant::BlowUp;
+    Company& owner = *company_or_none(lost.company());
+    City& town = *city(lost.city());
+    Building& house = *lost.building();
+    const int32_t size = lost.size();
     const int32_t picture = house.sprite_from(building_sprite::of_size(building_sprite::kEmptyRestaurant, size));
     lock(true);
-    r.clear_room(blown_up);
-    r.close_books();
-    owner.remove_restaurant(&r);
-    r.remove_all_stocks();
-    if (shown_restaurant().get() == &r) {
+    lost.clear_room(blown_up);
+    lost.close_books();
+    owner.remove_restaurant(&lost);
+    lost.remove_all_stocks();
+    if (shown_restaurant().get() == &lost) {
         Restaurant* const other = owner.restaurants().count > 0 ? owner.restaurants().at<Restaurant>(0) : nullptr;
         if (view() == RestaurantView) {
             {
@@ -68,7 +69,7 @@ void Game::remove_restaurant(Restaurant& r) {
     }
     draw_small_map(*this);
     unlock();
-    host().destroy(&r);
+    host().destroy(&lost);
     town.map()->changed() = 1;
 }
 void Game::remove_warehouse(Warehouse& w) {

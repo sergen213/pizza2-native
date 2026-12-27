@@ -16,7 +16,9 @@
 #include "sim/player.h"
 #include "sim/portraits.h"
 #include "sim/restaurant.h"
+#include "sim/rounding.h"
 #include "sim/sprite_library.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/visits.h"
 #include "sim/window_ports.h"
@@ -42,7 +44,7 @@ void show_visible(gui::Window& w, std::initializer_list<int32_t> ids, bool visib
     }
 }
 void show_satisfaction(gui::Window& w, int32_t id, bool has_goods, int32_t quality) {
-    show_ratings(w, id, texts()[1673], [&](int32_t group) { return has_goods ? satisfaction(game(), group, quality) : 0; });
+    show_ratings(w, id, texts()[text_id::kQualityRating], [&](int32_t group) { return has_goods ? satisfaction(game(), group, quality) : 0; });
 }
 void show_helpers(gui::Window& w, int32_t id, Company& c, Role role) {
     Building* const home = c.headquarters().get();
@@ -52,13 +54,13 @@ void show_helpers(gui::Window& w, int32_t id, Company& c, Role role) {
 }
 void show_portrait(gui::Window& w, int32_t id, Employee& e) { object_window_ports().portraits().show(address_of(&w), id, e); }
 void show_strength(gui::Window& w, Company& c, Role role, const StrengthTexts& ids) {
-    print(w, ids.level, "%s %d", texts()[159], role == Role::Guard ? c.guard_level() : role == Role::Thug ? c.thug_level() : c.gangster_level());
+    print(w, ids.level, "%s %d", texts()[text_id::kLevel], role == Role::Guard ? c.guard_level() : role == Role::Thug ? c.thug_level() : c.gangster_level());
     show_number(w, ids.success, c.trait(role, Trait::Success));
     show_number(w, ids.strength, c.trait(role, Trait::Strength));
     show_number(w, ids.health, c.trait(role, Trait::Health));
 }
 void help(const char* file, int32_t title) { show_help(game(), kHelpWasRead, file, texts()[title], nullptr); }
-void warn(const char* text) { show_message(game(), kHelpWasRead, texts()[22], text, nullptr); }
+void warn(const char* text) { show_message(game(), kHelpWasRead, texts()[text_id::kAttention], text, nullptr); }
 void warn(int32_t phrase) { warn(texts()[phrase]); }
 bool is_attackable(Building* building, Person* guard) {
     constexpr int32_t kProtectionIsPaid = 1713;
@@ -149,7 +151,7 @@ void take_up_furniture(Furniture& f) {
     f.redraw(m);
     Cell& cell = m.cells()[f.tile()];
     clear_marks(cell);
-    m.field_60() = 1;
+    m.is_placing() = 1;
     m.ghost_sprite() = cell.state->object.sprite;
     g.placed_direction() = type.direction_of(cell.state->object.sprite, f.variant());
     m.put_sprite(cell, kNoSprite, 1);
@@ -169,7 +171,7 @@ void sell_shown_furniture(Furniture& f) {
     Map& m = *r.map();
     if (cannot_be_moved(r, f, *g.furniture_types().at<FurnitureType>(f.type()))) return;
     g.placed_type() = -1;
-    m.field_60() = 0;
+    m.is_placing() = 0;
     r.sell_from_room(&f);
     m.changed() = 1;
 }
@@ -182,7 +184,7 @@ int32_t SpecialPrice::of(int32_t price) const {
     if ((is_annoyance && has(Reward::FreeAttacks)) || has(own)) return 0;
     if (has(half)) return price / 2;
     const bool costs_more = (own != Reward::None && punishments[int(own)]) || (dear != Punishment::None && punishments[int(dear)]);
-    return costs_more ? price * 15 / 10 : price;
+    return costs_more ? half_as_much_again(price) : price;
 }
 void SpecialPrice::use_up() const {
     int32_t* const rewards = user_missions().rewards();
@@ -198,7 +200,7 @@ bool pay_for_crime(Company& c, int32_t price) {
     return false;
 }
 int32_t talent_of(Company& c, int32_t talent) { return c.leader()->talent(Talent(talent)); }
-int32_t guard_wage(Company& c) { return (100 - 30 * talent_of(c, int32_t(Talent::Guard))) * 500 / 100; }
+int32_t guard_wage(Company& c) { return guard_wage(talent_of(c, int32_t(Talent::Guard))); }
 
 // ---- somebody else's staff
 void show_employee(gui::Window& w, Employee& e) {
@@ -227,29 +229,29 @@ void show_bribes(gui::Window& w, Employee& e, bool also_beating) {
     show_visible(w, {kSkill, kSpeed, kMotivation}, possible);
     if (also_beating) show_visible(w, {kBeating}, possible);
 }
-static int32_t bribe_price(Employee& e) { return e.motivation() * 20; }
+static int32_t bribe_price(Employee& e) { constexpr int32_t kPerPercent = 20; return e.motivation() * kPerPercent; }
 void ask_to_bribe(Employee& e, int32_t answer) {
     char question[0x80];
-    std::snprintf(question, sizeof question, texts()[354], bribe_price(e));
-    ask(game(), answer, texts()[342], question, kNoAnswer, nullptr, -1, false);
+    std::snprintf(question, sizeof question, texts()[text_id::kReallyBribe], bribe_price(e));
+    ask(game(), answer, texts()[text_id::kEmployee], question, kNoAnswer, nullptr, -1, false);
 }
 void ask_to_beat_up() {
     Henchman* const thug = own_company().find_idle(Role::Thug);
-    if (!thug) return warn(42);
+    if (!thug) return warn(text_id::kNoThugAvailable);
     char question[0x80];
-    std::snprintf(question, sizeof question, texts()[1677], kBeating);
-    ask(game(), kBeatUp, texts()[1676], question, kNoAnswer, nullptr, -1, false);
+    std::snprintf(question, sizeof question, texts()[text_id::kReallyBeatUp], kBeating);
+    ask(game(), kBeatUp, texts()[text_id::kBeatUpEmployee], question, kNoAnswer, nullptr, -1, false);
 }
 bool ask_to_entice(Employee& e) {
     if (e.company() == Employee::kNobody) return false;
-    const char* const title = texts()[349];
+    const char* const title = texts()[text_id::kRecruitEmployee];
     const int32_t price = e.price_to_entice();
     if (own_company().money() < price) {
-        show_message(game(), kHelpWasRead, title, texts()[32], nullptr);
+        show_message(game(), kHelpWasRead, title, texts()[text_id::kNotEnoughMoney], nullptr);
         return true;
     }
     char question[0x100];
-    std::snprintf(question, sizeof question, texts()[350], price);
+    std::snprintf(question, sizeof question, texts()[text_id::kReallyRecruit], price);
     ask(game(), kEntice, title, question, kNoAnswer, nullptr, -1, false);
     return true;
 }
@@ -260,7 +262,7 @@ void send_to_beat_up(Person& thug, Restaurant& r, Person& victim) {
 void tell_about(Person& p, int32_t phrase) {
     char text[0x100];
     std::snprintf(text, sizeof text, texts()[phrase], p.name());
-    show_message(game(), kHelpWasRead, texts()[349], text, nullptr);
+    show_message(game(), kHelpWasRead, texts()[text_id::kRecruitEmployee], text, nullptr);
 }
 // He gets worse: half of what he can now, the rest comes back with time.
 bool bribe(Employee& e, int32_t answer) {

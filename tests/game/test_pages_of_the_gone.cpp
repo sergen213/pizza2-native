@@ -234,23 +234,23 @@ void change_view(int32_t view) {
 struct Way { std::string name; std::function<void()> open; bool with_frame; }; // with_frame: also the events of the screen and its tabs
 uint32_t open_page_of_view() {
     switch (g().view()) {
-    case sim::kHeadquartersView: return sim::open_headquarters_page(g());
-    case sim::kAdministrationView: return sim::open_administration_page(g());
+    case sim::Game::HeadquartersView: return sim::open_headquarters_page(g());
+    case sim::Game::OfficeView: return sim::open_administration_page(g());
     default: return sim::open_town_page(g(), true);
     }
 }
 void open_town_page_about(int32_t page, Building* b) {
-    change_view(sim::kTownView);
+    change_view(sim::Game::CityView);
     sim::close_page(g());
     g().shown_building() = b;
-    g().page_number(sim::kTownView) = page;
+    g().page_number(sim::Game::CityView) = page;
     menu().show(int32_t(open_page_of_view()));
 }
 void open_subject(sim::Subject s) {
-    change_view(sim::kTownView);
+    change_view(sim::Game::CityView);
     sim::close_page(g());
     g().subject() = int32_t(s);
-    g().page_number(sim::kTownView) = sim::kSubjectPage;
+    g().page_number(sim::Game::CityView) = sim::kSubjectPage;
     menu().show(int32_t(open_page_of_view()));
 }
 std::string name_of(Company* c) { return !c ? "nobody" : c == &own() ? "own" : "rival"; }
@@ -265,19 +265,19 @@ std::vector<Way> ways() {
             change_view(view);
         }, n == *numbers.begin());
     };
-    pages("town", sim::kTownView, {1, 2, 4, 5, 6});
-    pages("headquarters", sim::kHeadquartersView, {1, 2, 4, 5, 6, 7, 8, 9, 10}, [] { g().shown_building() = own().headquarters(); });
-    pages("administration", sim::kAdministrationView, {1, 2, 4, 5, 6, 8, 9, 12}, [] { g().shown_building() = town().random_building(BuildingType::Administration, nullptr, false); });
-    pages("own restaurant", sim::kRestaurantView, {1, 2, 3, 4, 5, 6, 7, 8, 9, 11}, [] { g().shown_restaurant() = own().restaurants().at<Restaurant>(0); });
-    if (!rivals().empty()) pages("rival's restaurant", sim::kRestaurantView, {1, 2, 3, 4, 5, 6, 7, 8}, [] { g().shown_restaurant() = rivals()[0]->restaurants().at<Restaurant>(0); });
-    pages("recipes", sim::kRecipeView, {1, 2, 3, 4, 5, 6, 7, 8, 10});
-    pages("statistics", sim::kStatisticsView, {1, 2, 3, 4, 5});
+    pages("town", sim::Game::CityView, {1, 2, 4, 5, 6});
+    pages("headquarters", sim::Game::HeadquartersView, {1, 2, 4, 5, 6, 7, 8, 9, 10}, [] { g().shown_building() = own().headquarters(); });
+    pages("administration", sim::Game::OfficeView, {1, 2, 4, 5, 6, 8, 9, 12}, [] { g().shown_building() = town().random_building(BuildingType::Administration, nullptr, false); });
+    pages("own restaurant", sim::Game::RestaurantView, {1, 2, 3, 4, 5, 6, 7, 8, 9, 11}, [] { g().shown_restaurant() = own().restaurants().at<Restaurant>(0); });
+    if (!rivals().empty()) pages("rival's restaurant", sim::Game::RestaurantView, {1, 2, 3, 4, 5, 6, 7, 8}, [] { g().shown_restaurant() = rivals()[0]->restaurants().at<Restaurant>(0); });
+    pages("recipes", sim::Game::PizzaView, {1, 2, 3, 4, 5, 6, 7, 8, 10});
+    pages("statistics", sim::Game::StatisticsView, {1, 2, 3, 4, 5});
     for (int32_t topic = 0; topic < 4; ++topic) add(std::format("glossary {}", topic), [=] {
         g().glossary_topic() = topic;
-        g().page_number(sim::kStatisticsView) = 6;
-        change_view(sim::kStatisticsView);
+        g().page_number(sim::Game::StatisticsView) = 6;
+        change_view(sim::Game::StatisticsView);
     });
-    pages("options", sim::kOptionView, {1, 2, 3, 4, 5});
+    pages("options", sim::Game::SystemView, {1, 2, 3, 4, 5});
 
     Building* const house = town().random_building(BuildingType::Residence, nullptr, false);
     add("town, build", [=] { open_town_page_about(3, house); });
@@ -289,7 +289,7 @@ std::vector<Way> ways() {
     for (Building* const b : all_of<Building>(town().buildings())) {
         const std::string name = std::format("building of type {}, {}{}", int32_t(b->type()), name_of(g().company_or_none(b->company())), b->hours_of_work() ? ", in work" : "");
         if (known.insert(name).second) add(name, [=] {
-            change_view(sim::kTownView);
+            change_view(sim::Game::CityView);
             sim::show_subject(g(), b, nullptr, nullptr, true);
         });
     }
@@ -300,8 +300,8 @@ std::vector<Way> ways() {
         if (p->role() <= Role::FlyerBoy && !p->is_dead() && known.insert(name).second) add(name, [=] {
             if (p->inside()) {
                 g().shown_restaurant() = g().restaurant_in(*p->pizzeria());
-                change_view(sim::kRestaurantView);
-            } else change_view(sim::kTownView);
+                change_view(sim::Game::RestaurantView);
+            } else change_view(sim::Game::CityView);
             sim::show_subject(g(), nullptr, p, nullptr, true);
         });
     }
@@ -309,18 +309,18 @@ std::vector<Way> ways() {
         const std::string name = std::format("furniture of kind {}", f->kind());
         if (known.insert(name).second) add(name, [=] {
             g().shown_restaurant() = r;
-            g().page_number(sim::kRestaurantView) = 3;
-            change_view(sim::kRestaurantView);
+            g().page_number(sim::Game::RestaurantView) = 3;
+            change_view(sim::Game::RestaurantView);
             sim::show_subject(g(), nullptr, nullptr, f, true);
         });
     }
     add("stock", [] {
         g().shown_restaurant() = own().restaurants().at<Restaurant>(0);
-        g().page_number(sim::kRestaurantView) = 1;
-        change_view(sim::kRestaurantView);
+        g().page_number(sim::Game::RestaurantView) = 1;
+        change_view(sim::Game::RestaurantView);
         sim::close_page(g());
         g().subject() = int32_t(sim::Subject::Stock);
-        g().page_number(sim::kRestaurantView) = sim::kSubjectPage;
+        g().page_number(sim::Game::RestaurantView) = sim::kSubjectPage;
         menu().show(int32_t(sim::open_restaurant_page(g())));
     });
     add("crime", [] {
@@ -329,7 +329,7 @@ std::vector<Way> ways() {
     });
 
     // Dialogs. The owner is the page of the town.
-    const auto dialog = [&](const char* name, std::function<void()> open) { add(name, [=] { change_view(sim::kTownView); open(); }); };
+    const auto dialog = [&](const char* name, std::function<void()> open) { add(name, [=] { change_view(sim::Game::CityView); open(); }); };
     dialog("message", [] { sim::show_message(g(), sim::kNoAnswer, "Title", "Text", nullptr); });
     dialog("question", [] { sim::ask(g(), sim::kNoAnswer, "Title", "Text", sim::kNoAnswer, nullptr, -1, false); });
     dialog("question about a letter", [] { sim::open_letter(g(), 1, all_of<sim::Message>(g().messages().all()).back()->element); });
@@ -546,7 +546,7 @@ void add_common(std::vector<Step>& steps) {
     steps.push_back({Step::Deliver, 0, {}});
     if (!sim::has_game()) return;
     for (const Step::Kind k : {Step::Again, Step::Draw, Step::Hour, Step::Figures, Step::Draw}) steps.push_back({k, 0, {}});
-    for (int32_t view = sim::kTownView; view <= sim::kStatisticsView; ++view) steps.push_back({Step::View, 0, {view, {}, 0}});
+    for (int32_t view = sim::Game::CityView; view <= sim::Game::StatisticsView; ++view) steps.push_back({Step::View, 0, {view, {}, 0}});
 }
 std::vector<gui::Event> take_messages() {
     std::vector<gui::Event> all;
@@ -918,8 +918,8 @@ bool say_yes() {
 }
 void open_restaurant(Company& c, int32_t page_number) {
     g().shown_restaurant() = c.restaurants().at<Restaurant>(0);
-    g().page_number(sim::kRestaurantView) = page_number;
-    change_view(sim::kRestaurantView);
+    g().page_number(sim::Game::RestaurantView) = page_number;
+    change_view(sim::Game::RestaurantView);
 }
 std::vector<const sim::Employee*> staff_of(Restaurant& r) {
     std::vector<const sim::Employee*> all;
@@ -1002,8 +1002,8 @@ TEST_F(WindowsOfAGame, AnswersAreForWhatWasMeant) {
     const auto staff_page = [] { open_restaurant(own(), 2); };
     const auto statistics = [] {
         g().shown_restaurant() = own().restaurants().at<Restaurant>(0);
-        g().page_number(sim::kStatisticsView) = 2;
-        change_view(sim::kStatisticsView);
+        g().page_number(sim::Game::StatisticsView) = 2;
+        change_view(sim::Game::StatisticsView);
     };
     const auto furniture = [] {
         open_restaurant(own(), 3);

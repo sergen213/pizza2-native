@@ -1,3 +1,4 @@
+// What the passing of time does, and the locks between the threads that change the game.
 #include <cstdio>
 #include <thread>
 #include "sim/building.h"
@@ -20,6 +21,7 @@
 #include "sim/restaurant.h"
 #include "sim/rivals.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/visits.h"
 #include "sim/window_events.h"
@@ -35,8 +37,8 @@ Thread acting_thread(Game& g) {
 }
 void tell_of_celebrity(Restaurant& r) {
     char text[256];
-    std::snprintf(text, sizeof text, texts()[59], r.name());
-    game().messages().tell(-1, MessageKind::General, 4, 1, r.building().get(), false, texts()[60], text);
+    std::snprintf(text, sizeof text, texts()[text_id::kCelebrityWillVisit], r.name());
+    game().messages().tell(statement::kNone, MessageKind::General, 4, 1, r.building().get(), false, texts()[text_id::kVisitByCelebrity], text);
 }
 } // namespace
 
@@ -99,7 +101,7 @@ void Game::resume() {
     if (clock_object()) clock().resume();
     map_ports().library().restart_clocks();
     paused() = 0;
-    field<int32_t>(0x150c) = 1;
+    restarts_figures() = 1;
     show_time(*this, nullptr);
 }
 
@@ -141,7 +143,7 @@ void Game::end_hour() {
         p->id() = -1;
         if (shown_person().get() == p) {
             shown_person() = nullptr;
-            field<int32_t>(0x2da8) = 1;
+            person_was_chosen() = 1;
             tell_window(main_window(), kPersonIsGone);
         }
         host().destroy(p);

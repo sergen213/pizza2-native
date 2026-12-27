@@ -97,7 +97,7 @@ void MenuSystem::hide(int32_t number) {
     windows_changed = 1;
     w->set_shown(0);
     if (hover_window.get() == w && hover_element) {
-        hover_element->message(Message::MouseLeave, 0, address_of(&leave_point));
+        hover_element->message(Message::MouseLeave, 0, address_of(&unused_cursor.name));
         mouse_element = {};
         mouse_window = {};
     }
@@ -231,7 +231,8 @@ int32_t MenuSystem::ask(const char* text, std::span<const char* const> buttons) 
     modal = &w;
     while (!box_is_answered && !ports().is_ending()) {
         run_once(false);
-        ports().wait_for_input(10);
+        constexpr uint32_t kPauseMs = 10;
+        ports().wait_for_input(kPauseMs);
     }
     modal = {};
     close(&w);
@@ -272,7 +273,9 @@ void short_name(const char* file, char (&to)[64]) {
 } // namespace
 bool MenuSystem::picture_position(const char* name, int32_t& position) const {
     const PictureEntry* const begin = pictures.get();
-    const PictureEntry* const found = std::lower_bound(begin, begin + picture_count, name, [](const PictureEntry& p, const char* n) { return std::strcmp(p.picture.name, n) < 0; });
+    const PictureEntry* const found = std::lower_bound(begin, begin + picture_count, name, [](const PictureEntry& p, const char* n) {
+        return std::strcmp(p.picture.name, n) < 0;
+    });
     position = int32_t(found - begin);
     return position < picture_count && std::strcmp(found->picture.name, name) == 0;
 }
@@ -369,7 +372,9 @@ void MenuSystem::drop_fonts() {
 
 // ---- drawing ------------------------------------------------------------------------------------------------------------
 static bool is_empty(const Rect& r) { return r.left == kNoWhere; }
-static Rect around(const Rect& a, const Rect& b) { return {std::min(a.left, b.left), std::min(a.top, b.top), std::max(a.right, b.right), std::max(a.bottom, b.bottom)}; }
+static Rect around(const Rect& a, const Rect& b) {
+    return {std::min(a.left, b.left), std::min(a.top, b.top), std::max(a.right, b.right), std::max(a.bottom, b.bottom)};
+}
 static std::mutex g_changed;                                // of MenuSystem::changed, as the map is drawn on another thread. The original can forget a part
 void MenuSystem::changed_part(const Rect& r) {
     const std::lock_guard lock(g_changed);
@@ -401,7 +406,7 @@ void MenuSystem::hide_hint() {
 void MenuSystem::draw(Surface& to) {
     cursor_was_erased = ports().erase_cursor(*cursor, to, cursor_area);
     drawn.left = kNoWhere;
-    const bool everything = changed_all || reserved_83e4;
+    const bool everything = changed_all || draws_all_always;
     bool draws = everything;                                // from here on every window that lies on something new is drawn again
     if (everything) {
         changed_all = 0;

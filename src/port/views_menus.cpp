@@ -62,7 +62,8 @@ struct Ports final : MenuPorts {
     NameTable& names() override { return ref<NameTable>(ref<addr>(kNames)); }
     NameTable* load_names(const char* file) override {
         auto* const names = static_cast<NameTable*>(sim::host().allocate(sizeof(NameTable)));
-        return names->create(ref<sim::Archives>(ref<addr>(kArchives)), file) == NameTable::Error::None ? names : nullptr;    // the original forgets the memory then
+        // the original forgets the memory then
+        return names->create(ref<sim::Archives>(ref<addr>(kArchives)), file) == NameTable::Error::None ? names : nullptr;
     }
 
     int32_t& marked_line() override { return ref<int32_t>(0x56b154); }
@@ -70,70 +71,67 @@ struct Ports final : MenuPorts {
     uint8_t& holds_ingredient() override { return ref<uint8_t>(0x57ca2c); }
 } g_ports;
 
-const std::vector<Replacement>& functions() {
-    static const std::vector<Replacement> all{
-        // Dialogs
-        plain<fill_player_status>(0x4c5fc0, "fill status of the computer players", {0x56, 0x8b, 0x74, 0x24, 0x08}),
-        plain<show_chosen_player>(0x4c5e80, "show status of a computer player", {0x8b, 0x0d, 0x70, 0xc6, 0x57}),
-        events<on_player_status_event>(Window::ComputerPlayerStatus, "events of the computer players", {0x8b, 0x44, 0x24, 0x0c, 0x83}),
-        events<on_not_fulfilled_event>(Window::MissionNotFulfilled, "events of the end of a mission", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        plain<on_pause_event>(0x4c63f0, "events of a pause", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        events<on_question_event>(Window::ConfirmEndGame, "events of a question", {0x8b, 0x0d, 0x70, 0xc6, 0x57}),
-        events<on_text_request_event>(Window::Request, "events of a line of text", {0x8b, 0x44, 0x24, 0x0c, 0x83}),
-        events<on_line_list_event>(Window::ChooseFromList, "events of a list", {0x8b, 0x44, 0x24, 0x0c, 0x56}),
-        events<on_town_list_event>(Window::ChooseTown, "events of a list of towns", {0x8b, 0x44, 0x24, 0x0c, 0x53}),
-        events<on_tutorial_event>(Window::MissionText, "events of the tutorial", {0x8b, 0x44, 0x24, 0x0c, 0x56}),
-        events<on_offer_event>(Window::MissionOffer, "events of an offered mission", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        events<on_mission_failed_event>(Window::MissionFailed, "events of a lost mission", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        events<on_notice_event>(Window::PleaseWaitWithProgress, "events of a notice", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        // The main menu
-        plain<on_main_menu_event>(0x4ceb80, "events of the main menu", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        plain<fill_briefing>(0x4cdac0, "fill briefing", {0xa1, 0xc0, 0xc5, 0x57, 0x00}),
-        plain<on_briefing_event>(0x4cdcb0, "events of the briefing", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        plain<fill_character>(0x4c7110, "fill character", {0x53, 0x8b, 0x5c, 0x24, 0x08}),
-        events<on_character_event>(Window::CharacterSelection, "events of the character", {0x8b, 0x44, 0x24, 0x0c, 0x56}),
-        plain<fill_start_options>(0x4c7d80, "fill options", {0x8b, 0x0d, 0x0c, 0xba, 0x57}),
-        events<on_start_options_event>(Window::StartOptions, "events of the options", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        plain<fill_free_game>(0x4cbcd0, "fill free game", {0x83, 0xec, 0x24, 0x53, 0x55}),
-        events<on_free_game_event>(Window::FreeGame, "events of a free game", {0x64, 0xa1, 0x00, 0x00, 0x00}),
-        events<on_free_game_list_event>(Window::MissionGoals, "events of the list of a free game", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        {0x4cb950, "read record", {0x6a, 0xff, 0x68, 0xb8, 0x8b}, [](Call& c) { c.r.eax = read_record(ptr<char>(c.args[0]), ptr(c.args[1])); }, 0, true},
-        {0x4cba60, "write record", {0x6a, 0xff, 0x68, 0xd8, 0x8b}, [](Call& c) { write_record(ptr<char>(c.args[0]), ptr(c.args[1])); c.r.eax = 1; }, 0, true},
-        method<keep_player>(0x48e0b0, "keep player", {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
-        method<enter_record>(0x48e270, "enter record", {0x64, 0xa1, 0x00, 0x00, 0x00}),
-        // Saved games
-        plain<fill_start_load_game>(0x4cded0, "fill list of saved games", {0x64, 0xa1, 0x00, 0x00, 0x00}),
-        plain<fill_load_game_screen>(0x4ce450, "fill list of saved games in game", {0x64, 0xa1, 0x00, 0x00, 0x00}),
-        plain<forget_saved_games>(kEndOfStartList, "end of list of saved games", {0x68, 0x84, 0xdf, 0x57, 0x00}),
-        plain<forget_saved_games_in_view>(kEndOfViewList, "end of list of saved games in game", {0x68, 0x88, 0xdf, 0x57, 0x00}),
-        plain<on_menu_question_event>(kMenuQuestion, "events of a question in the main menu", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        events<on_start_load_game_event>(Window::StartLoadGame, "events of the saved games", {0x8b, 0x44, 0x24, 0x0c, 0x81}),
-        events<on_load_game_screen_event>(Window::LoadGameScreen, "events of the saved games in game", {0x8b, 0x44, 0x24, 0x0c, 0x56}),
-        // Results
-        plain<fill_result_curves>(0x4c86f0, "fill curves of the companies", {0x81, 0xec, 0x08, 0x01, 0x00}),
-        events<on_result_curves_event>(Window::ResultCurves, "events of the curves", {0x8b, 0x44, 0x24, 0x0c, 0x55}),
-        plain<fill_result_points>(0x4ca880, "fill points of the companies", {0x81, 0xec, 0x0c, 0x01, 0x00}),
-        events<on_result_points_event>(Window::ResultPoints, "events of the points", {0x8b, 0x44, 0x24, 0x0c, 0x53}),
-        // Tabs
-        plain<mark_town_tabs>(0x4cec60, "tabs of a town", {0x51, 0xa1, 0x70, 0xc6, 0x57}),
-        plain<mark_headquarters_tabs>(0x4cefe0, "tabs of the headquarters", {0x51, 0xa1, 0x70, 0xc6, 0x57}),
-        plain<mark_administration_tabs>(0x4cf380, "tabs of the administration", {0x51, 0xa1, 0x70, 0xc6, 0x57}),
-        plain<mark_restaurant_tabs>(0x4cf690, "tabs of a restaurant", {0x83, 0xec, 0x08, 0xa1, 0x70}),
-        plain<mark_rival_tabs>(0x4cfa20, "tabs of a rival", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
-        plain<mark_recipe_tabs>(0x4cfc80, "tabs of the recipes", {0x51, 0xa1, 0x70, 0xc6, 0x57}),
-        plain<mark_statistics_tabs>(0x4d0040, "tabs of the statistics", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
-        plain<mark_option_tabs>(0x4d01c0, "tabs of the options", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
-        events<on_town_tabs_event>(Window::TownTabs, "events of the tabs of a town", {0x8b, 0x44, 0x24, 0x0c, 0x56}),
-        events<on_headquarters_tabs_event>(Window::HeadquartersTabs, "events of the tabs of the headquarters", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        events<on_administration_tabs_event>(Window::AdministrationTabs, "events of the tabs of the administration", {0x8b, 0x44, 0x24, 0x0c, 0x56}),
-        events<on_restaurant_tabs_event>(Window::BranchTabs, "events of the tabs of a restaurant", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        events<on_rival_tabs_event>(Window::RivalTabs, "events of the tabs of a rival", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-    };
-    return all;
-}
+const Replacement kFunctions[] = {
+    // Dialogs
+    plain<fill_player_status>      (0x4c5fc0,                       "fill status of the computer players", {0x56, 0x8b, 0x74, 0x24, 0x08}),
+    plain<show_chosen_player>      (0x4c5e80,                       "show status of a computer player",    {0x8b, 0x0d, 0x70, 0xc6, 0x57}),
+    events<on_player_status_event> (Window::ComputerPlayerStatus,   "events of the computer players",      {0x8b, 0x44, 0x24, 0x0c, 0x83}),
+    events<on_not_fulfilled_event> (Window::MissionNotFulfilled,    "events of the end of a mission",      {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    plain<on_pause_event>          (0x4c63f0,                       "events of a pause",                   {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    events<on_question_event>      (Window::ConfirmEndGame,         "events of a question",                {0x8b, 0x0d, 0x70, 0xc6, 0x57}),
+    events<on_text_request_event>  (Window::Request,                "events of a line of text",            {0x8b, 0x44, 0x24, 0x0c, 0x83}),
+    events<on_line_list_event>     (Window::ChooseFromList,         "events of a list",                    {0x8b, 0x44, 0x24, 0x0c, 0x56}),
+    events<on_town_list_event>     (Window::ChooseTown,             "events of a list of towns",           {0x8b, 0x44, 0x24, 0x0c, 0x53}),
+    events<on_tutorial_event>      (Window::MissionText,            "events of the tutorial",              {0x8b, 0x44, 0x24, 0x0c, 0x56}),
+    events<on_offer_event>         (Window::MissionOffer,           "events of an offered mission",        {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    events<on_mission_failed_event>(Window::MissionFailed,          "events of a lost mission",            {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    events<on_notice_event>        (Window::PleaseWaitWithProgress, "events of a notice",                  {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    // The main menu
+    plain<on_main_menu_event>      (0x4ceb80,                   "events of the main menu",           {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    plain<fill_briefing>           (0x4cdac0,                   "fill briefing",                     {0xa1, 0xc0, 0xc5, 0x57, 0x00}),
+    plain<on_briefing_event>       (0x4cdcb0,                   "events of the briefing",            {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    plain<fill_character>          (0x4c7110,                   "fill character",                    {0x53, 0x8b, 0x5c, 0x24, 0x08}),
+    events<on_character_event>     (Window::CharacterSelection, "events of the character",           {0x8b, 0x44, 0x24, 0x0c, 0x56}),
+    plain<fill_start_options>      (0x4c7d80,                   "fill options",                      {0x8b, 0x0d, 0x0c, 0xba, 0x57}),
+    events<on_start_options_event> (Window::StartOptions,       "events of the options",             {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    plain<fill_free_game>          (0x4cbcd0,                   "fill free game",                    {0x83, 0xec, 0x24, 0x53, 0x55}),
+    events<on_free_game_event>     (Window::FreeGame,           "events of a free game",             {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    events<on_free_game_list_event>(Window::MissionGoals,       "events of the list of a free game", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    {0x4cb950, "read record",  {0x6a, 0xff, 0x68, 0xb8, 0x8b}, [](Call& c) { c.r.eax = read_record(ptr<char>(c.args[0]), ptr(c.args[1])); }, 0, true},
+    {0x4cba60, "write record", {0x6a, 0xff, 0x68, 0xd8, 0x8b}, [](Call& c) { write_record(ptr<char>(c.args[0]), ptr(c.args[1])); c.r.eax = 1; }, 0, true},
+    method<keep_player> (0x48e0b0, "keep player",  {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
+    method<enter_record>(0x48e270, "enter record", {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    // Saved games
+    plain<fill_start_load_game>      (0x4cded0,               "fill list of saved games",              {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    plain<fill_load_game_screen>     (0x4ce450,               "fill list of saved games in game",      {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    plain<forget_saved_games>        (kEndOfStartList,        "end of list of saved games",            {0x68, 0x84, 0xdf, 0x57, 0x00}),
+    plain<forget_saved_games_in_view>(kEndOfViewList,         "end of list of saved games in game",    {0x68, 0x88, 0xdf, 0x57, 0x00}),
+    plain<on_menu_question_event>    (kMenuQuestion,          "events of a question in the main menu", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    events<on_start_load_game_event> (Window::StartLoadGame,  "events of the saved games",             {0x8b, 0x44, 0x24, 0x0c, 0x81}),
+    events<on_load_game_screen_event>(Window::LoadGameScreen, "events of the saved games in game",     {0x8b, 0x44, 0x24, 0x0c, 0x56}),
+    // Results
+    plain<fill_result_curves>     (0x4c86f0,             "fill curves of the companies", {0x81, 0xec, 0x08, 0x01, 0x00}),
+    events<on_result_curves_event>(Window::ResultCurves, "events of the curves",         {0x8b, 0x44, 0x24, 0x0c, 0x55}),
+    plain<fill_result_points>     (0x4ca880,             "fill points of the companies", {0x81, 0xec, 0x0c, 0x01, 0x00}),
+    events<on_result_points_event>(Window::ResultPoints, "events of the points",         {0x8b, 0x44, 0x24, 0x0c, 0x53}),
+    // Tabs
+    plain<mark_town_tabs>               (0x4cec60,                   "tabs of a town",                           {0x51, 0xa1, 0x70, 0xc6, 0x57}),
+    plain<mark_headquarters_tabs>       (0x4cefe0,                   "tabs of the headquarters",                 {0x51, 0xa1, 0x70, 0xc6, 0x57}),
+    plain<mark_administration_tabs>     (0x4cf380,                   "tabs of the administration",               {0x51, 0xa1, 0x70, 0xc6, 0x57}),
+    plain<mark_restaurant_tabs>         (0x4cf690,                   "tabs of a restaurant",                     {0x83, 0xec, 0x08, 0xa1, 0x70}),
+    plain<mark_rival_tabs>              (0x4cfa20,                   "tabs of a rival",                          {0xa1, 0x70, 0xc6, 0x57, 0x00}),
+    plain<mark_recipe_tabs>             (0x4cfc80,                   "tabs of the recipes",                      {0x51, 0xa1, 0x70, 0xc6, 0x57}),
+    plain<mark_statistics_tabs>         (0x4d0040,                   "tabs of the statistics",                   {0xa1, 0x70, 0xc6, 0x57, 0x00}),
+    plain<mark_option_tabs>             (0x4d01c0,                   "tabs of the options",                      {0xa1, 0x70, 0xc6, 0x57, 0x00}),
+    events<on_town_tabs_event>          (Window::TownTabs,           "events of the tabs of a town",             {0x8b, 0x44, 0x24, 0x0c, 0x56}),
+    events<on_headquarters_tabs_event>  (Window::HeadquartersTabs,   "events of the tabs of the headquarters",   {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    events<on_administration_tabs_event>(Window::AdministrationTabs, "events of the tabs of the administration", {0x8b, 0x44, 0x24, 0x0c, 0x56}),
+    events<on_restaurant_tabs_event>    (Window::BranchTabs,         "events of the tabs of a restaurant",       {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    events<on_rival_tabs_event>         (Window::RivalTabs,          "events of the tabs of a rival",            {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+};
 } // namespace
 
-std::span<const Replacement> menu_view_functions() { return functions(); }
+std::span<const Replacement> menu_view_functions() { return kFunctions; }
 void connect_menu_views() { set_menu_ports(g_ports); }
-void install_menu_views() { install(functions()); }
+void install_menu_views() { install(kFunctions); }
 } // namespace pc2::port

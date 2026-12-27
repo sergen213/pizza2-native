@@ -1,4 +1,5 @@
 #pragma once
+// The tables of all windows, by Window.
 #include "sim/window.h"
 
 namespace pc2::sim::windows {

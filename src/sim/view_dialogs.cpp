@@ -10,6 +10,7 @@
 #include "sim/page_subjects.h"
 #include "sim/player.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/window_events.h"
 #include "sim/window_ports.h"
@@ -97,7 +98,7 @@ void ask(Game& g, int32_t yes, const char* title, const char* text, int32_t no, 
     g.dialog_subject() = letter;
     if (letter != kNoLetter) {
         int32_t position;
-        if (g.messages().with_element(letter, position)->values[0] != -1) w->set_button_text(kYes, texts()[98]);
+        if (g.messages().with_element(letter, position)->values[0] != -1) w->set_button_text(kYes, texts()[text_id::kGoTo]);
     }
     w->set_text(kTitle, title);
     w->set_text(kText, text);
@@ -122,7 +123,7 @@ void open_letter(Game& g, int32_t kind, int32_t button) {
             show_offer(g, position);
         } else {
             if (window_ports().asked_letter() != button && g.dialog()) close_dialog(g);
-            ask(g, kNoAnswer, texts()[31], letter.text, 1, nullptr, button, false);
+            ask(g, kNoAnswer, texts()[text_id::kMessage], letter.text, 1, nullptr, button, false);
         }
         sound.play(kLetterOpens);
         letters.mark_as_read(position);
@@ -269,7 +270,8 @@ void show_towns(Game& g, int32_t first) {
 }
 
 // ---- a line of text -----------------------------------------------------------------------------------------------------------
-void ask_for_text(Game& g, bool first_field, int32_t yes, const char* title, const char* text, const char* value, int32_t no, gui::Window* owner, int32_t characters) {
+void ask_for_text(Game& g, bool first_field, int32_t yes, const char* title, const char* text, const char* value, int32_t no, gui::Window* owner,
+    int32_t characters) {
     enum { kOk = 1070, kTitle, kText = 1073, kCancel = 1076, kDone, kFirstField, kSecondField };
     uint32_t number;
     gui::Window* const w = open(g, Window::Request, number);
@@ -296,21 +298,22 @@ void show_offer(Game& g, int32_t letter) {
     Missions& m = *g.player(0)->missions();
     uint32_t number;
     gui::Window* const w = open(g, Window::MissionOffer, number);
-    w->set_text(kTitle, texts()[49]);
+    w->set_text(kTitle, texts()[text_id::kMissionOffer]);
     w->set_text(kGreeting, texts()[kGreetings + m.giver() * kLevels + m.level()]);
     w->set_text(kMission, texts()[kMissions + int32_t(m.mission())]);
     w->set_text(kReward, texts()[kRewards + int32_t(m.reward()) - 1]);
     const Clock& now = g.clock();
     int32_t hour = now.hour + m.hours_left(), quarter = now.shown_quarter, year = now.year;
-    if (hour > 24) for (int32_t days = (hour - 1) / 24; days; --days) {
-        hour -= 24;
+    constexpr int32_t kDay = 24;
+    if (hour > kDay) for (int32_t days = (hour - 1) / kDay; days; --days) {
+        hour -= kDay;
         if (++quarter > 3) {
             quarter = 0;
             ++year;
         }
     }
     char until[512];
-    std::snprintf(until, sizeof until, "%d. %s %d %02d.00 %s", quarter + 1, texts()[289], year, hour, texts()[57]);
+    std::snprintf(until, sizeof until, "%d. %s %d %02d.00 %s", quarter + 1, texts()[text_id::kQuarter], year, hour, texts()[text_id::kOClock]);
     w->set_text(kUntil, until);
     m.letter() = letter;
     expect(g, letter, kOffer, nullptr);
@@ -334,7 +337,8 @@ void show_or_hide_tutorial(Game& g, int32_t shown) {
 void show_tutorial(Game& g, bool opens) {
     enum { kNext = 1075, kText = 1081, kTitle, kPicture = 1130 };
     constexpr int32_t kIcons[] = {1112, 1121, 1128};
-    constexpr const char* kIconFiles[] = {nullptr, "new_gebaeudemieten.spr", "new_stadtverwicon.spr", "new_arbeitsamt.spr", "new_rezeptneu.spr", "new_speisekarte.spr",
+    constexpr const char* kIconFiles[] = {nullptr, "new_gebaeudemieten.spr", "new_stadtverwicon.spr", "new_arbeitsamt.spr", "new_rezeptneu.spr",
+        "new_speisekarte.spr",
                                           "new_wohnhausicon.spr", "new_lupe.spr", "new_hq1icon.spr", "new_missionen.spr"};
     struct Step { bool has_adviser; uint8_t icons[3]; };
     constexpr Step kSteps[Player::Tasks::kTutorialEnd] = {{true, {}},  {true, {1}},     {true, {2}},  {true, {2, 3}},   {true, {2, 3}},
@@ -348,9 +352,9 @@ void show_tutorial(Game& g, bool opens) {
     }
     gui::Window& w = *g.tutorial();
     const Step& step = kSteps[number_of_step];
-    w.set_button_text(kNext, texts()[number_of_step == 0 ? 167 : 168]);
-    w.set_text(kTitle, texts()[1161 + number_of_step]);
-    w.set_text(kText, texts()[1171 + number_of_step]);
+    w.set_button_text(kNext, texts()[number_of_step == 0 ? text_id::kNextStep : text_id::kGoToStep]);
+    w.set_text(kTitle, texts()[text_id::kFirstTutorialTitle + number_of_step]);
+    w.set_text(kText, texts()[text_id::kFirstTutorialText + number_of_step]);
     window_ports().sound().tell_tutorial(number_of_step, false, true);
     for (int i = 0; i < 3; ++i) {
         if (!step.icons[i]) {

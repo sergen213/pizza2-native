@@ -1,3 +1,4 @@
+// Memory and class tables for src/sim, and the installation of all parts.
 #include "sim/host.h"
 #include <chrono>
 #include <deque>
@@ -95,7 +96,6 @@ void install_host() {
     sim::set_host(g_host);
     set_system_ports();         // native parts call each other, whichever of them are installed
     connect_texts();
-    connect_preferences();
     sim::set_drawing_ports(drawing_ports());
     connect_restaurant();
     connect_city();

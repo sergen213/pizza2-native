@@ -20,7 +20,7 @@ struct Text : Element {
     int32_t lines;                                          // with marks: the height in pixels
     int32_t first_line;                                     // that is shown; with marks: in pixels
     int16_t width, height;                                  // 0 or less: as large as the text
-    int32_t reserved_68;
+    int32_t unused_68;                                      // width to vertical have the form of a Format, of which a text ignores this part
     Font::Align align;
     TextVertical vertical;
     Ptr<char> text;

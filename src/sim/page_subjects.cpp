@@ -1,3 +1,4 @@
+// Whether what a window is about still exists.
 #include "sim/page_subjects.h"
 #include <algorithm>
 #include <iterator>
@@ -47,7 +48,8 @@ bool can_do(Window kind, int32_t id) {
     }
     case Window::RivalStaff: {
         constexpr int32_t kRecruit = 1292, kBeat = 1296;    // the buttons that ask first
-        return shown && is_open(others.staff_restaurant.get()) && ((id >= kRecruit && id <= kBeat) || has_shift(*others.staff_restaurant, others.staff_position));
+        return shown && is_open(others.staff_restaurant.get()) && ((id >= kRecruit && id <= kBeat)
+            || has_shift(*others.staff_restaurant, others.staff_position));
     }
     case Window::RivalMenu: return true;
     case Window::RivalAnnoyances: {
@@ -68,7 +70,8 @@ bool can_do(Window kind, int32_t id) {
 
 namespace {
 struct Subject { const void* what = nullptr; int32_t state = 0; bool operator==(const Subject&) const = default; };
-struct Question { Window page{}; int32_t yes = 0; Subject about; bool is_open = false, is_answered = false; } g_question;    // only the thread of the windows asks
+// only the thread of the windows asks
+struct Question { Window page{}; int32_t yes = 0; Subject about; bool is_open = false, is_answered = false; } g_question;
 
 int32_t* chosen_line(Window page) {                         // of a list of shifts
     switch (page) {
@@ -102,7 +105,8 @@ Subject subject_of(Window page, int32_t yes) {
         if (Person* const p = page == Window::SelectedRivalEmployee ? g.shown_person().get() : nullptr)
             if (Employee* const e = g.staff().at<Employee>(p->employee())) return {e, e->company()};
     }
-    if ((page == Window::BranchInformation && yes == kRestaurantGivenUp) || (page == Window::SelectedFurniture && yes == kSellEverything)) return {g.shown_restaurant().get()};
+    if ((page == Window::BranchInformation && yes == kRestaurantGivenUp) || (page == Window::SelectedFurniture && yes == kSellEverything))
+        return {g.shown_restaurant().get()};
     if (page == Window::ConstructBuilding && yes == kBuild && g.shown_building()) return {g.shown_building().get(), g.shown_building()->company()};
     return {};
 }

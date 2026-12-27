@@ -1,3 +1,4 @@
+// The people in a restaurant, and its orders.
 #include <cstdlib>
 #include <cstring>
 #include "sim/game_people.h"
@@ -23,17 +24,22 @@ Person* Restaurant::cleaner() {
 }
 int Restaurant::count_guards() { return building()->count_visitors(Role::Guard); }
 int Restaurant::count_police() { return building()->count_visitors(Role::Policeman); }
-int Restaurant::count_waiting_gangsters() { return count(*this, [](Person& p) { return p.role() == Role::Gangster && p.job() == Job::DemandProtectionMoney; }); }
+int Restaurant::count_waiting_gangsters() {
+    return count(*this, [](Person& p) { return p.role() == Role::Gangster && p.job() == Job::DemandProtectionMoney; });
+}
 int Restaurant::count_attackers() {
     return count(*this, [](Person& p) {
-        return p.role() == Role::Thug || (p.role() == Role::Gangster && p.job() != Job::Abduct && p.job() != Job::DemandProtectionMoney && p.job() != Job::CollectProtectionMoney);
+        return p.role() == Role::Thug || (p.role() == Role::Gangster && p.job() != Job::Abduct && p.job() != Job::DemandProtectionMoney
+            && p.job() != Job::CollectProtectionMoney);
     });
 }
 int Restaurant::count_suspects(Job raid) {
     return count(*this, [raid](Person& p) {
         const bool fighter = p.is(Role::Gangster) || p.is(Role::Thug);
-        const bool suspect = raid == Job::RaidGangsters ? fighter : (raid == Job::RaidAll || raid == Job::RaidStockroom) && (fighter || p.is(Role::Courier) || p.is(Role::Punk));
-        return suspect && !p.is(State::Surrendered) && !p.is(State::LedAway) && p.condition() != Condition::Arrested && p.job() != Job::DemandProtectionMoney && p.job() != Job::CollectProtectionMoney;
+        const bool suspect = raid == Job::RaidGangsters ? fighter : (raid == Job::RaidAll || raid == Job::RaidStockroom)
+            && (fighter || p.is(Role::Courier) || p.is(Role::Punk));
+        return suspect && !p.is(State::Surrendered) && !p.is(State::LedAway) && p.condition() != Condition::Arrested && p.job() != Job::DemandProtectionMoney
+            && p.job() != Job::CollectProtectionMoney;
     });
 }
 int Restaurant::count_vermin() {
@@ -65,7 +71,8 @@ Person* Restaurant::nearest_vermin(Person& hunter) {
         x += map()->feet_x();
         y += map()->feet_y();
     };
-    int x = 0, y = 0, shortest = 90'000'000;
+    constexpr int kFartherThanAny = 90'000'000;
+    int x = 0, y = 0, shortest = kFartherThanAny;
     position(hunter, x, y);
     Person* nearest = nullptr;
     int px = 0, py = 0;
@@ -130,7 +137,8 @@ void Restaurant::breed_vermin() {
     if (is_locked() || closed() || building()->count_visitors(Role::Cockroach) >= kMostVermin) return;
     List parents;
     parents.create(0);
-    for (int i = 0; i < building()->visitors().count; ++i) if (Person* const p = person(i); p->role() == Role::Cockroach && p->state() != State::DeadVermin) parents.add(p);
+    for (int i = 0; i < building()->visitors().count; ++i) if (Person* const p = person(i); p->role() == Role::Cockroach && p->state() != State::DeadVermin)
+        parents.add(p);
     if (parents.count > 0) {
         Person* const parent = parents.at<Person>(int(random().in_range(0, uint32_t(parents.count - 1))));
         Person& young = *game().city(game().current_city())->send_to(*this, Role::Cockroach);
@@ -183,6 +191,7 @@ void Restaurant::frighten_guests(Bubble bubble) {
 }
 // The chair breaks under a guest.
 void Restaurant::lose_chair(Furniture& chair) {
+    constexpr int kWithoutChair = 20;                       // his rating
     for (int i = 0; i < building()->visitors().count; ++i) {
         Person& p = *person(i);
         if (p.role() < Role(0) || p.role() > Role::Tourist || p.goal() != chair.tile()) continue;
@@ -191,7 +200,7 @@ void Restaurant::lose_chair(Furniture& chair) {
         p.set_bubble(Bubble::Disgusted);
         p.start_countdown(Countdown(7));
         rate_restaurant(p, *this, 0);
-        p.last_rating(company()) = 20;
+        p.last_rating(company()) = kWithoutChair;
     }
 }
 

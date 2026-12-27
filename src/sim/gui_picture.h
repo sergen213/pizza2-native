@@ -1,15 +1,8 @@
 #pragma once
+#include "sim/film_playback.h"
 #include "sim/gui_element.h"
 
 namespace pc2::sim::gui {
-struct Film {                                               // of the film library
-    uint32_t film;                                          // begins with width, height
-    uint32_t sound;                                         // 0: the films have their own (src/port/films.cpp)
-    int32_t reserved_08;
-    int32_t stopped, loops, paused, doubled;
-};
-static_assert(sizeof(Film) == 0x1c);
-
 // Shows a sprite, an animation, an image or a film.
 struct PictureElement : Element {
     enum class Shows : int32_t { Sprite, Animation, Image, Film };
@@ -24,7 +17,7 @@ struct PictureElement : Element {
     int32_t owns;                                           // what it shows
     int32_t animation_ended;
     uint32_t elapsed;
-    Ptr<Film> film;
+    Ptr<FilmPlayback> film;
 
     void create_sprite(int32_t id, int32_t x, int32_t y, const PictureRef&, bool owns, Window&);
     void create_animation(int32_t id, int32_t x, int32_t y, AnimationSet&, const char* file, bool owns, Window&);

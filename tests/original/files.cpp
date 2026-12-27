@@ -9,7 +9,7 @@
 namespace fs = std::filesystem;
 namespace pc2::win32 {
 namespace {
-constexpr uint32_t kNotFound = 2, kNoPath = 3, kNoAccess = 5, kNoHandle = 6, kGeneral = 31, kExists = 183;
+constexpr uint32_t kNoPath = 3, kNoHandle = 6, kGeneral = 31, kExists = 183;
 uint32_t fail(uint32_t error) { set_last_error(error); return 0; }
 addr g_create_file;
 // The original writes C:\test.spr after the opening films, and would go on with a null FILE* without it.

@@ -64,19 +64,19 @@ void Text::translate_marks(const char* source) {
         for (++in; uint8_t(*in) >= ' ' && *in != '}';) ++in;
         char mark[128] = {};
         std::copy_n(begin, std::min<ptrdiff_t>(in - begin, sizeof mark - 1), mark);
-        Arguments a{mark + 1};
+        Arguments arguments{mark + 1};
         const char name = capital(mark[0]);
         if (!*in) --in;                                     // a mark that is not closed ends the text
         if (head) {
             if (name == 'D') {
-                const int32_t number = a.next_number();
-                a.skip_separators();
-                (&style->fonts[0])[number] = menu().load_font(a.at);
+                const int32_t number = arguments.next_number();
+                arguments.skip_separators();
+                (&style->fonts[0])[number] = menu().load_font(arguments.at);
             } else if (name == 'H') {
-                while (*a.at > ' ') ++a.at;
-                if (const int32_t indent = a.next_number(); indent != kNone) style->indent = indent;
-                if (const int32_t radius = a.next_number(); radius != kNone) style->bullet_radius = std::min(radius, 20);
-                if (const int32_t colour_of_bullet = a.next_number(); colour_of_bullet != kNone) style->bullet_colour = Colour(colour_of_bullet);
+                while (*arguments.at > ' ') ++arguments.at;
+                if (const int32_t indent = arguments.next_number(); indent != kNone) style->indent = indent;
+                if (const int32_t radius = arguments.next_number(); radius != kNone) style->bullet_radius = std::min(radius, 20);
+                if (const int32_t colour_of_bullet = arguments.next_number(); colour_of_bullet != kNone) style->bullet_colour = Colour(colour_of_bullet);
             } else if (name == 'T') head = false;
             continue;
         }
@@ -84,23 +84,23 @@ void Text::translate_marks(const char* source) {
         case '-': put({kMark, 1, MarkDivision}); break;
         case 'A': {
             put({kMark, 2, MarkAlign});
-            const char where = a.next_letter();
+            const char where = arguments.next_letter();
             if (where == 'C') put({int32_t(Font::Align::Middle)});
             else if (where == 'L') put({int32_t(Font::Align::Left)});
             else if (where == 'R') put({int32_t(Font::Align::Right)});
             break;
         }
         case 'C': {
-            const int32_t red = a.number(), green = a.next_number(), blue = a.next_number();
+            const int32_t red = arguments.number(), green = arguments.next_number(), blue = arguments.next_number();
             put({kMark, 4, MarkColour, red, green, blue});
             break;
         }
         case 'E': {
-            const bool bullet = a.next_letter() == 'D';
-            put({kMark, 2, bullet ? MarkBullet : MarkIndented, a.next_number()});
+            const bool bullet = arguments.next_letter() == 'D';
+            put({kMark, 2, bullet ? MarkBullet : MarkIndented, arguments.next_number()});
             break;
         }
-        case 'F': put({kMark, 2, MarkFont, a.number()}); break;
+        case 'F': put({kMark, 2, MarkFont, arguments.number()}); break;
         default: break;
         }
     }
@@ -108,18 +108,18 @@ void Text::translate_marks(const char* source) {
 }
 
 // One line from the position from, as far as the width allows.
-Text::Line Text::measure_marks(Font* f, int32_t from, Font::Align& line_align) {
-    const auto* const t = reinterpret_cast<const uint8_t*>(text.get());
+Text::Line Text::measure_marks(Font* font_now, int32_t from, Font::Align& line_align) {
+    const auto* const letters = reinterpret_cast<const uint8_t*>(text.get());
     int32_t at = from, line_width = in_list ? style->indent : 0;
     int32_t division = -1, width_there = 0;                 // where the line can end
     int32_t tallest = 0;
     Font* tallest_font = nullptr;
-    while (t[at]) {
-        if (t[at] == kMark) {
-            const uint8_t* const mark = t + at;
+    while (letters[at]) {
+        if (letters[at] == kMark) {
+            const uint8_t* const mark = letters + at;
             at += 2 + mark[1];
             switch (mark[2]) {
-            case MarkFont: f = mark[3] < Style::kFonts && style->fonts[mark[3]] ? style->fonts[mark[3]].get() : style->fonts[0].get(); break;
+            case MarkFont: font_now = mark[3] < Style::kFonts && style->fonts[mark[3]] ? style->fonts[mark[3]].get() : style->fonts[0].get(); break;
             case MarkIndented: case MarkBullet:
                 if (in_list) break;
                 in_list = 1;
@@ -128,8 +128,8 @@ Text::Line Text::measure_marks(Font* f, int32_t from, Font::Align& line_align) {
                 break;
             case MarkAlign: line_align = Font::Align(mark[3]); break;
             case MarkDivision:
-                if (const int32_t with_hyphen = f->width_of(uint8_t('-')) + line_width; with_hyphen <= width) {
-                    division = int32_t(mark - t) + 3;
+                if (const int32_t with_hyphen = font_now->width_of(uint8_t('-')) + line_width; with_hyphen <= width) {
+                    division = int32_t(mark - letters) + 3;
                     width_there = with_hyphen;
                 }
                 break;
@@ -137,18 +137,18 @@ Text::Line Text::measure_marks(Font* f, int32_t from, Font::Align& line_align) {
             }
             continue;
         }
-        if (t[at] >= ' ' && tallest < f->line_height()) {
-            tallest = f->line_height();
-            tallest_font = f;
+        if (letters[at] >= ' ' && tallest < font_now->line_height()) {
+            tallest = font_now->line_height();
+            tallest_font = font_now;
         }
-        if (t[at] != '\n') {
-            if (t[at] == ' ') {
+        if (letters[at] != '\n') {
+            if (letters[at] == ' ') {
                 division = at;
                 width_there = line_width;
             }
-            if (t[at] == kParagraph) break;
-            int32_t w = f->width_of(t[at]);
-            if (!w) w = f->width_of(uint8_t(' '));
+            if (letters[at] == kParagraph) break;
+            int32_t w = font_now->width_of(letters[at]);
+            if (!w) w = font_now->width_of(uint8_t(' '));
             if (line_width + w > width) {
                 if (division != -1) {
                     at = division;
@@ -164,21 +164,21 @@ Text::Line Text::measure_marks(Font* f, int32_t from, Font::Align& line_align) {
 }
 
 int32_t Text::flow_marks(Surface* to) {
-    const auto* const t = reinterpret_cast<const uint8_t*>(text.get());
-    Font* f = font.get();
+    const auto* const letters = reinterpret_cast<const uint8_t*>(text.get());
+    Font* font_now = font.get();
     in_list = has_bullet = 0;
-    style->fonts[0] = f;
+    style->fonts[0] = font_now;
     Point begin{x, y};
     Font::Align line_align = align;
     if (to) {
-        begin = f->pen();
-        line_align = f->align();
+        begin = font_now->pen();
+        line_align = font_now->align();
     }
-    Colour now = f->colour();
+    Colour now = font_now->colour();
     int32_t line_top = begin.y - first_line, total = 0;
     for (int32_t at = 0;;) {
-        const Line line = measure_marks(f, at, line_align);
-        Font& tallest = line.tallest ? *line.tallest : *f;
+        const Line line = measure_marks(font_now, at, line_align);
+        Font& tallest = line.tallest ? *line.tallest : *font_now;
         const int32_t line_height = tallest.line_height();
         // Fonts of different heights stand on one line.
         const int32_t base = line_height - tallest.baseline() + line_top;
@@ -186,58 +186,59 @@ int32_t Text::flow_marks(Surface* to) {
         int32_t left = begin.x + (line_align == Font::Align::Middle ? (width - line.width) >> 1 : line_align == Font::Align::Right ? width - line.width : 0);
         if (in_list) {
             if (!has_bullet) {
-                if (to) ports().draw_bullet(*to, style->bullet_radius + left, f->line_height() / 2 + line_top, style->bullet_radius, style->bullet_colour);
+                if (to)
+                    ports().draw_bullet(*to, style->bullet_radius + left, font_now->line_height() / 2 + line_top, style->bullet_radius, style->bullet_colour);
                 has_bullet = 1;
             }
             left += style->indent;
         }
-        int32_t top = top_for(*f);
+        int32_t top = top_for(*font_now);
         bool has_characters = false, has_mark = false;
         const auto draw = [&](uint8_t c) {
             if (!to) return;
-            f->set_pen({left, top});
-            f->draw(*to, char(c));
+            font_now->set_pen({left, top});
+            font_now->draw(*to, char(c));
         };
         for (; at < line.end; ++at) {
-            const uint8_t c = t[at];
+            const uint8_t c = letters[at];
             if (c != kMark) {
                 has_characters = true;
-                const int32_t w = f->width_of(c);
+                const int32_t w = font_now->width_of(c);
                 if (w) draw(c);
-                left += w ? w : f->width_of(uint8_t(' '));
+                left += w ? w : font_now->width_of(uint8_t(' '));
                 continue;
             }
-            const uint8_t* const mark = t + at;
+            const uint8_t* const mark = letters + at;
             has_mark = true;
             at += 1 + mark[1];
             if (mark[2] == MarkFont) {
-                f = mark[3] < Style::kFonts && style->fonts[mark[3]] ? style->fonts[mark[3]].get() : style->fonts[0].get();
-                f->colour() = now;
-                top = top_for(*f);
+                font_now = mark[3] < Style::kFonts && style->fonts[mark[3]] ? style->fonts[mark[3]].get() : style->fonts[0].get();
+                font_now->colour() = now;
+                top = top_for(*font_now);
             } else if (mark[2] == MarkColour) {
                 now = Colour(mark[3] | mark[4] << 8 | mark[5] << 16);
-                f->colour() = now;
+                font_now->colour() = now;
             } else if (mark[2] == MarkDivision && at + 1 >= line.end) {
                 draw('-');
-                left += f->width_of(uint8_t('-'));
+                left += font_now->width_of(uint8_t('-'));
             }
         }
-        if (!t[at]) break;
+        if (!letters[at]) break;
         if (!has_mark || has_characters) {                  // a line with marks only takes no room
             line_top += line_height;
             total += line_height;
         }
-        if (t[at] <= ' ') {
-            if (t[at] == kParagraph) {
+        if (letters[at] <= ' ') {
+            if (letters[at] == kParagraph) {
                 in_list = has_bullet = 0;
                 line_align = Font::Align::Left;
             }
             ++at;
         }
-        if (t[at] == '\n') ++at;
-        if (!t[at]) break;
+        if (letters[at] == '\n') ++at;
+        if (!letters[at]) break;
     }
-    return total + f->line_height() * 2;
+    return total + font_now->line_height() * 2;
 }
 
 void draw_bullet(Surface& to, int32_t x, int32_t y, int32_t radius, Colour colour) {

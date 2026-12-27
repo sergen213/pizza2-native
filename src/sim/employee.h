@@ -1,4 +1,5 @@
 #pragma once
+// Somebody who works in a restaurant, or looks for work.
 #include "sim/list.h"
 #include "sim/person.h"
 #include "sim/stream.h"
@@ -66,6 +67,7 @@ struct Employee : Object {
     bool is_stable() { return !pending(Skill) && !pending(Speed) && !pending(Motivation); }
     int32_t price_of(Measure);
     void apply(Measure);
+    static constexpr int32_t kExhaustedBelow = 20, kUnmotivatedBelow = 20;      // he does not work
     int32_t price_to_entice() { return motivation() / 10 * wage() * 10; } // away from his employer
 
     void leave_restaurant();                                            // with a last wage; looks for work again

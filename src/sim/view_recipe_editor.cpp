@@ -13,6 +13,7 @@
 #include "sim/messages.h"
 #include "sim/number_display.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/window_events.h"
 
@@ -33,7 +34,8 @@ void add_topping(gui::Window& w, int32_t position, int32_t x, int32_t y, const c
 
 // ---- the shelf -------------------------------------------------------------------------------------------------------------
 namespace shelf {
-enum { kScrollBar = 1064, kTitle = 1096, kPriceName = 1097, kWeightName = 1100, kMood = 1247, kPrice = 1257, kWeight, kPieces = 1261, kCut = 1273, kName, kPictures = 1289 };
+enum { kScrollBar = 1064, kTitle = 1096, kPriceName = 1097, kWeightName = 1100, kMood = 1247, kPrice = 1257, kWeight, kPieces = 1261, kCut = 1273, kName,
+    kPictures = 1289 };
 constexpr int32_t kColumns = 3, kSeen = 12;
 constexpr int32_t kKinds[] = {1259, 1260, 1073, 1075, 1077, 1076};   // buttons by kind, from kind::Vegetable on
 
@@ -46,13 +48,14 @@ Ingredient* ingredient_at(IngredientShelf& s, int32_t position) { return s.ingre
 void show_details(gui::Window& w, IngredientShelf& s, int32_t hovered) {
     const int32_t position = s.held >= 0 ? s.held : hovered;
     Ingredient* const i = position < 0 ? nullptr : ingredient_at(s, position);
-    for (const int32_t id : {int32_t(kName), int32_t(kCut), int32_t(kPrice), int32_t(kWeight), int32_t(kPriceName), int32_t(kWeightName)}) w.show(id, i != nullptr);
+    for (const int32_t id : {int32_t(kName), int32_t(kCut), int32_t(kPrice), int32_t(kWeight), int32_t(kPriceName), int32_t(kWeightName)})
+        w.show(id, i != nullptr);
     if (!i) return;
     const int32_t weight = i->weight(s.cut);
     w.set_text(kName, i->recipe_name());
     print(w, kPrice, "%0.2f $", halves_up(i->price() * weight * 0.001));
     print(w, kWeight, "%d g", weight);
-    w.set_text(kCut, texts()[244 + s.cut]);
+    w.set_text(kCut, texts()[text_id::kFirstCut + s.cut]);
 }
 void show_pieces(gui::Window& w, IngredientShelf& s, int32_t first_row) {
     const int32_t count = s.ingredients->count;
@@ -125,7 +128,7 @@ void place(IngredientShelf& s, int32_t x, int32_t y) {
     const gui::MenuSystem& menu = window_ports().menu();
     Recipe& recipe = *s.recipe;
     List& toppings = recipe.toppings();
-    recipe.flag_1dd() = 1;
+    recipe.is_changed() = 1;
     for (int32_t i = toppings.count - 1; i >= 0; --i) {
         auto* const topping = toppings.at<Topping>(i);
         if (topping->removed() != 1) continue;
@@ -164,13 +167,13 @@ bool take_back(IngredientShelf& s) {
     --s.placed;
     game().main_window()->hide_now(kFirstTopping + s.placed);
     s.recipe->toppings().at<Topping>(s.placed)->removed() = 1;
-    s.recipe->flag_1dd() = 1;
+    s.recipe->is_changed() = 1;
     return true;
 }
 bool repeat(IngredientShelf& s) {
     if (s.placed >= s.recipe->toppings().count) return false;
     s.recipe->toppings().at<Topping>(s.placed)->removed() = 0;
-    s.recipe->flag_1dd() = 1;
+    s.recipe->is_changed() = 1;
     game().main_window()->show(kFirstTopping + s.placed, true);
     ++s.placed;
     return true;
@@ -269,7 +272,7 @@ void start_new_recipe(gui::Window& w, Game& g) {
     remove_toppings(*g.main_window());
     Recipe* const recipe = new_recipe(nullptr, 0);
     editor().recipe = recipe;
-    make_name_unique(g.own_player_company(), recipe->name(), texts()[232]);
+    make_name_unique(g.own_player_company(), recipe->name(), texts()[text_id::kNamelessPizza]);
     own_company(g).recipes().add(recipe);
     g.shown_recipe() = recipe;
     g.main_window()->notify(kNameHasChanged, gui::Note::Answer, 1);
@@ -281,14 +284,14 @@ void ask_for_name(Game& g) {
     if (!editor().recipe) return;                           // it was deleted; the original crashes
     char name[64];
     std::snprintf(name, sizeof name, "%s", editor().recipe->name());
-    ask_for_text(g, false, kRecipeNamed, texts()[235], texts()[248], name, kNoAnswer, nullptr, 0);
+    ask_for_text(g, false, kRecipeNamed, texts()[text_id::kCreateRecipes], texts()[text_id::kEnterName], name, kNoAnswer, nullptr, 0);
 }
 void save(gui::Window& w, Game& g) {
     Recipe& recipe = *editor().recipe;
     if (tutorial_waits_at(g, kNeedsRecipe)) {
-        if (recipe.toppings().count < 2) return tell(g, 22, 170);
+        if (recipe.toppings().count < 2) return tell(g, text_id::kAttention, text_id::kNeedsTwoToppings);
         Company& company = own_company(g);
-        if (company.recipes().count == company.recipes_on_menu()) return tell(g, 22, 1709);
+        if (company.recipes().count == company.recipes_on_menu()) return tell(g, text_id::kAttention, text_id::kCreateNewRecipe);
     }
     rate(g, recipe);
     show_recipe_moods(w, kMood, &recipe);
@@ -297,15 +300,15 @@ void save(gui::Window& w, Game& g) {
         return;
     }
     char question[256];
-    std::snprintf(question, sizeof question, texts()[234], recipe.name());
-    ask(g, kSaveRecipe, texts()[22], question, kNoAnswer, nullptr, -1, false);
+    std::snprintf(question, sizeof question, texts()[text_id::kRecipeFileExists], recipe.name());
+    ask(g, kSaveRecipe, texts()[text_id::kAttention], question, kNoAnswer, nullptr, -1, false);
 }
 void rename(gui::Window& w, Game& g, const char* name) {
     if (!editor().recipe) return;                           // it was deleted while the user typed
     const List& recipes = own_company(g).recipes();
     Recipe* const shown = g.shown_recipe().get();
     for (int32_t i = 0; i < recipes.count; ++i) if (auto* const r = recipes.at<Recipe>(i); r != shown && has_name(*r, name)) {
-        show_message(g, kAskRecipeName, texts()[235], texts()[269], nullptr);
+        show_message(g, kAskRecipeName, texts()[text_id::kCreateRecipes], texts()[text_id::kChooseOtherRecipeName], nullptr);
         return;
     }
     std::strcpy(editor().recipe->name(), name);
@@ -317,7 +320,7 @@ void clear_pizza(gui::Window& w, Game& g) {
     Recipe& recipe = *editor().recipe;
     remove_toppings(*g.main_window());
     recipe.clear_toppings();
-    recipe.flag_1dd() = 1;
+    recipe.is_changed() = 1;
     rate(g, recipe);
     w.show(kSave, true);
     editor().placed = 0;
@@ -339,13 +342,13 @@ void fill_create_recipe(gui::Window& w, bool is_new) {
     if (Recipe* const recipe = s.recipe.get()) {
         w.set_text(kTitle, recipe->name());
         s.placed = recipe->visible_toppings();
-        if (recipe->flag_1dd() == 1) w.show(kSave, true);
+        if (recipe->is_changed() == 1) w.show(kSave, true);
     } else {
-        w.set_text(kTitle, texts()[235]);
+        w.set_text(kTitle, texts()[text_id::kCreateRecipes]);
         s.placed = 0;
     }
     fill(w, s);
-    w.set_button_text(kRename, texts()[273]);
+    w.set_button_text(kRename, texts()[text_id::kChangeRecipeName]);
     show_recipe_moods(w, kMood, game().shown_recipe().get());
 }
 void end_create_recipe() {
@@ -364,12 +367,12 @@ void on_create_recipe_event(gui::Window& w, int32_t id, gui::Note note, uint32_t
     case kRename: drop(s); ask_for_name(g); break;
     case create::kSave: create::save(w, g); break;
     case kNew: if (branch_views().new_recipe_is_empty != 1) start_new_recipe(w, g); break;
-    case kHelp: show_help(g, kHelpWasRead, "re_rezepte.txt", texts()[235], nullptr); break;
+    case kHelp: show_help(g, kHelpWasRead, "re_rezepte.txt", texts()[text_id::kCreateRecipes], nullptr); break;
     default: break;
     } else if (note == gui::Note::Answer) switch (id) {
     case kSaveRecipe:
-        if (!save_recipe(*s.recipe)) return tell(g, 22, 238);
-        tell(g, 266, 236);
+        if (!save_recipe(*s.recipe)) return tell(g, text_id::kAttention, text_id::kRecipeNotSaved);
+        tell(g, text_id::kRecipeInformation, text_id::kRecipeWasSaved);
         drop(s);
         if (tutorial_waits_at(g, kNeedsRecipe)) finish_tutorial_step(g);
         branch_views().new_recipe_is_empty = 0;
@@ -414,7 +417,7 @@ void fill_create_contest_recipe(gui::Window& w) {
     s.recipe = own_company(g).contest_recipe();
     if (g.shown_recipe() != s.recipe) g.main_window()->notify(kShowContestRecipe, gui::Note::Answer, address_of(s.recipe.get()));
     prepare_pieces(w);
-    w.set_text(kTitle, s.recipe ? s.recipe->name() : texts()[235]);
+    w.set_text(kTitle, s.recipe ? s.recipe->name() : texts()[text_id::kCreateRecipes]);
     s.placed = s.recipe ? s.recipe->visible_toppings() : 0;
     fill(w, s);
     show_contest_moods(w, g);
@@ -432,7 +435,7 @@ void on_create_contest_recipe_event(gui::Window& w, int32_t id, gui::Note note, 
     if (note == gui::Note::Button) leave_dialog(g);
     if (shelf::on_event(w, s, id, note, value)) return;
     if (note == gui::Note::Button) {
-        if (id == kHelp) show_help(g, kHelpWasRead, "re_wettbewerb_rezepte.txt", texts()[235], nullptr);
+        if (id == kHelp) show_help(g, kHelpWasRead, "re_wettbewerb_rezepte.txt", texts()[text_id::kCreateRecipes], nullptr);
         else if (id == kFinish) {
             own_company(g).contest_entry() = -1;
             if (gui::Window* const pizza = g.main_window().get()) pizza->notify(kContestIsOver, gui::Note::Answer);
@@ -447,7 +450,7 @@ void on_create_contest_recipe_event(gui::Window& w, int32_t id, gui::Note note, 
     case kClearPizza:
         remove_toppings(*g.main_window());
         s.recipe->clear_toppings();
-        s.recipe->flag_1dd() = 1;
+        s.recipe->is_changed() = 1;
         s.placed = 0;
         show_contest_moods(w, g);
         break;
@@ -460,10 +463,10 @@ void on_create_contest_recipe_event(gui::Window& w, int32_t id, gui::Note note, 
 // ---- the window with the pizza ------------------------------------------------------------------------------------------------------
 namespace {
 namespace pizza {
-enum { kLast = 1013, kNext, kCity = 1018, kRestaurant, kRecipes, kStatistics, kRivals, kList = 1036, kName = 1039, kFirstFilm = 1041, kLastFilm = 1045, kClear = 1070, kRedo, kUndo,
-       kClock = 1076, kTime, kClockName = 1079, kChopper, kBin = 1083, kFirstLetter = 7000, kLastLetter = 7010, kMoney = 8002, kLogo = 8006, kUnused = 8007 };
+enum { kLast = 1013, kNext, kCity = 1018, kRestaurant, kRecipes, kStatistics, kRivals, kList = 1036, kName = 1039, kFirstFilm = 1041, kLastFilm = 1045,
+       kClear = 1070, kRedo, kUndo, kClock = 1076, kTime, kClockName = 1079, kChopper, kBin = 1083, kFirstLetter = 7000, kLastLetter = 7010, kMoney = 8002,
+       kLogo = 8006, kUnused = 8007 };
 constexpr int32_t kUnusedCount = 95;
-enum View : int32_t { kCityView = 1, kRestaurantView = 4, kRecipeView = 5, kStatisticsView = 6, kRivalView = 7 };
 constexpr int32_t kLeftKey = 0x131, kRightKey = 0x133;
 
 auto& state() { return branch_views().pizza; }
@@ -493,10 +496,11 @@ void show_contest_pizza(gui::Window& w, Game& g, Recipe& recipe) {
     int32_t percent = city.contest_duration() ? 100 - city.contest_hours() * 100 / city.contest_duration() : 100;
     if (own_company(g).contest_recipe().get() == &recipe) percent = 100;
     remove_toppings(w);
-    for (int32_t i = 0, n = recipe.toppings().count * percent / 100; i < n; ++i) if (auto& t = *recipe.toppings().at<Topping>(i); !t.removed()) draw_topping(w, t, i);
+    for (int32_t i = 0, n = recipe.toppings().count * percent / 100; i < n; ++i) if (auto& t = *recipe.toppings().at<Topping>(i); !t.removed())
+        draw_topping(w, t, i);
     w.changed_all = 1;
 }
-void show_name(gui::Window& w, Recipe* recipe) { w.set_text(kName, recipe ? recipe->name() : texts()[28]); }
+void show_name(gui::Window& w, Recipe* recipe) { w.set_text(kName, recipe ? recipe->name() : texts()[text_id::kNoRecipes]); }
 Recipe* recipe_at_position() { return state().company->recipes().at<Recipe>(state().position); }
 void show_position(gui::Window& w, Game& g) {
     Recipe* const recipe = recipe_at_position();
@@ -505,7 +509,7 @@ void show_position(gui::Window& w, Game& g) {
     g.shown_recipe() = recipe;
     if (gui::Window* const page = g.page().get()) page->notify(kShowRecipe, gui::Note::Answer, 1);
 }
-void show_time_left(gui::Window& w, Game& g) { print(w, kTime, "%d %s", g.played_city().contest_hours(), texts()[55]); }
+void show_time_left(gui::Window& w, Game& g) { print(w, kTime, "%d %s", g.played_city().contest_hours(), texts()[text_id::kHourSign]); }
 void go_on(gui::Window& w, Game& g, int32_t by) {
     const int32_t count = state().company->recipes().count;
     if (count <= 0) return;
@@ -522,7 +526,7 @@ void choose_recipe(gui::Window& w, Game& g) {
     w.press(kRecipes, true);
     List& choices = *new_choices();
     for (int32_t i = 0; i < recipes.count; ++i) add_choice(choices, recipes.at<Recipe>(i)->name(), uint32_t(i));
-    choose_town(g, kEditedRecipeChosen, texts()[26], texts()[27], &choices, state().position, &w);
+    choose_town(g, kEditedRecipeChosen, texts()[text_id::kChoiceOfRecipes], texts()[text_id::kChooseRecipe], &choices, state().position, &w);
 }
 // The machine that cuts the ingredient on the mouse opens and shuts.
 void move_chopper(gui::Window& w, bool opens) {
@@ -538,14 +542,14 @@ void move_chopper(gui::Window& w, bool opens) {
     w.tell(kChopper, gui::Kind::Picture, gui::Message::StartAnimation, kAnimation);
 }
 void tell_page(Game& g, int32_t news) { if (gui::Window* const page = g.page().get()) page->notify(news, gui::Note::Answer, 1); }
-void leave(Game& g, View to) {
+void leave(Game& g, Game::View to) {
     shelf::drop(editor());
     if (page(g) == kSelectedPage) {                         // the page that was there before comes back next time
         const int32_t before = g.last_page_number(g.view());
-        g.last_page_number(kRecipeView) = g.page_number(kRecipeView);
-        g.page_number(kRecipeView) = before;
+        g.last_page_number(Game::PizzaView) = g.page_number(Game::PizzaView);
+        g.page_number(Game::PizzaView) = before;
     }
-    if (to == kRestaurantView) show_own_restaurant(g);
+    if (to == Game::RestaurantView) show_own_restaurant(g);
     g.person_was_chosen() = 0;
     g.shown_person() = nullptr;
     change_view(g, to, 0);
@@ -556,13 +560,13 @@ void ask_to_clear(gui::Window& w, Game& g) {
         rate(g, *editor().recipe);
         if (editor().recipe->toppings().count < 1) return;
     }
-    ask(g, kClearPizza, texts()[235], texts()[267], kNoAnswer, nullptr, -1, false);
+    ask(g, kClearPizza, texts()[text_id::kCreateRecipes], texts()[text_id::kReallyRemoveToppings], kNoAnswer, nullptr, -1, false);
 }
 void end_contest(gui::Window& w, Game& g) {
     constexpr int32_t kFirstPage = 1;
     close_page(g);
-    g.last_page_number(kRecipeView) = g.page_number(kRecipeView);
-    g.page_number(kRecipeView) = kFirstPage;
+    g.last_page_number(Game::PizzaView) = g.page_number(Game::PizzaView);
+    g.page_number(Game::PizzaView) = kFirstPage;
     const uint32_t number = open_recipe_page(g);
     mark_recipe_tabs(*g.tabs());
     window_ports().menu().show(int32_t(number));
@@ -577,10 +581,10 @@ void on_button(gui::Window& w, Game& g, int32_t id) {
         if (id == kList) choose_recipe(w, g);
         else go_on(w, g, id == kLast ? -1 : 1);
         break;
-    case kCity: leave(g, kCityView); break;
-    case kRestaurant: leave(g, kRestaurantView); break;
-    case kStatistics: leave(g, kStatisticsView); break;
-    case kRivals: leave(g, kRivalView); break;
+    case kCity: leave(g, Game::CityView); break;
+    case kRestaurant: leave(g, Game::RestaurantView); break;
+    case kStatistics: leave(g, Game::StatisticsView); break;
+    case kRivals: leave(g, Game::SystemView); break;
     case kClear: ask_to_clear(w, g); break;
     case kRedo: w.press(kRecipes, true); tell_page(g, kRepeatTopping); break;
     case kUndo: w.press(kRecipes, true); tell_page(g, kTakeBackTopping); break;
@@ -610,10 +614,10 @@ void on_answer(gui::Window& w, Game& g, int32_t id, uint32_t value) {
         break;
     }
     case kNameHasChanged: show_name(w, g.shown_recipe().get()); break;
-    case kClickCity: change_view(g, kCityView, 0); break;
-    case kClickRestaurant: show_own_restaurant(g); change_view(g, kRestaurantView, 0); break;
-    case kClickStatistics: change_view(g, kStatisticsView, 0); break;
-    case kClickRivals: change_view(g, kRivalView, 0); break;
+    case kClickCity: change_view(g, Game::CityView, 0); break;
+    case kClickRestaurant: show_own_restaurant(g); change_view(g, Game::RestaurantView, 0); break;
+    case kClickStatistics: change_view(g, Game::StatisticsView, 0); break;
+    case kClickRivals: change_view(g, Game::SystemView, 0); break;
     case kClickRecipes: w.press(kRecipes, true); break;
     case kClickPreviousRecipe: go_on(w, g, -1); break;
     case kClickNextRecipe: go_on(w, g, 1); break;
@@ -636,11 +640,11 @@ void fill_pizza_editor(gui::Window& w) {
     w.add_hotkey(kNext, kRightKey);
     Company& company = own_company(g);
     if (!company.restaurants_in(g.current_city())) {
-        w.add_group(gui::Group::Kind::OneDown, std::array{1020, 1018, 1021, 1022});
+        w.add_group(gui::Group::Kind::OneDown, std::array<int32_t, 4>{kRecipes, kCity, kStatistics, kRivals});
         w.press(kRestaurant, false);
         w.show(kRestaurant, false);
     } else {
-        w.add_group(gui::Group::Kind::OneDown, std::array{1020, 1019, 1018, 1021, 1022});
+        w.add_group(gui::Group::Kind::OneDown, std::array<int32_t, 5>{kRecipes, kRestaurant, kCity, kStatistics, kRivals});
         if (!g.shown_restaurant() && company.restaurants().count) {
             g.shown_restaurant() = company.restaurants().at<Restaurant>(0);
             window_ports().sound().choose_music();

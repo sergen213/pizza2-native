@@ -1,3 +1,4 @@
+// The staff of a restaurant: shifts, service, and what its manager does.
 #include <utility>
 #include "sim/restaurant_internal.h"
 
@@ -51,7 +52,8 @@ int Restaurant::hire(Shift* s, uint32_t job, int slot) {
     City& c = *game().city(city());
     // Somewhere to live, as near as possible.
     Building* home = nullptr;
-    for (int radius = 200; !home; radius += 100) {
+    constexpr int kFirstRadius = 200, kFarther = 100;
+    for (int radius = kFirstRadius; !home; radius += kFarther) {
         List* const homes = c.buildings_near(*c.map(), BuildingType(0), *c.map()->node(Graph::Footpaths, building()->door()), radius, false);
         if (homes->count) home = homes->at<Building>(int(random().in_range(0, uint32_t(homes->count - 1))));
         delete_list(homes);
@@ -90,13 +92,15 @@ void Restaurant::dismiss(Shift* s, int keep_view) {
     check_staff();
 }
 
+static constexpr int kWarnings = 0xff;                      // the higher ones are not used and go with every change
 void Restaurant::staff_changed() {
     std::fill_n(open_hours(), 24, uint8_t(0));
     for (int i = 0; i < staff().count; ++i) {
         const Shift& s = *staff().at<Shift>(i);
         if (s.employee->profession() != Profession::Cook) continue;
         // For a cook without a shift, slot -1, the first three writes hit style_of_room() in front of the table.
-        for (int hour = s.slot * 3, left = 9; left; --left, hour = hour >= 23 ? 0 : hour + 1) open_hours()[hour] = 1;
+        constexpr int kHoursOfShift = 9;
+        for (int hour = s.slot * 3, left = kHoursOfShift; left; --left, hour = hour >= 23 ? 0 : hour + 1) open_hours()[hour] = 1;
     }
     tell_window(game().page(), kStaffHasChanged);
     tell_window(game().main_window(), kStaffHasChanged);
@@ -121,7 +125,7 @@ void Restaurant::check_staff() {
     check(Profession::Cook, NoCook);
     check(Profession::Waiter, NoWaiter);
     check(Profession::ErrandBoy, NoHelper);
-    warnings() = complete ? warnings() & (0xff & ~StaffMissing) : warnings() | StaffMissing;
+    warnings() = complete ? warnings() & (kWarnings & ~StaffMissing) : warnings() | StaffMissing;
 }
 void Restaurant::check_stock() {
     constexpr int kEnough = 400'000;
@@ -133,12 +137,12 @@ void Restaurant::check_menu() {
     bool any = bool(own_pizza());
     if (!any) if (Company* const c = game().company_or_none(company())) any = c->recipes_on_menu() > 0;
     warn(*this, NoPizza, !any);
-    warnings() = any ? warnings() & (0xff & ~PizzaMissing) : warnings() | PizzaMissing;
+    warnings() = any ? warnings() & (kWarnings & ~PizzaMissing) : warnings() | PizzaMissing;
 }
 bool Restaurant::check_equipment() {
     const bool missing = count_usable_chairs() < 4 || count_furniture(uint32_t(FurnitureKind::Oven)) < 1;
     warn(*this, NoEquipment, missing);
-    warnings() = missing ? warnings() | EquipmentMissing : warnings() & (0xff & ~EquipmentMissing);
+    warnings() = missing ? warnings() | EquipmentMissing : warnings() & (kWarnings & ~EquipmentMissing);
     return missing;
 }
 void Restaurant::check_all() {
@@ -210,7 +214,8 @@ int Restaurant::baking_time(Employee* cook, int pizzas) {
     int count = 0, steps = 0;
     for (int i = 0; i < ovens->count; ++i) if (Furniture* const f = ovens->at<Furniture>(i)) { steps += baking_steps(*f->type_of()); ++count; }
     delete_list(ovens);
-    if (count < 1) return 180;
+    constexpr int kWithoutOven = 180;
+    if (count < 1) return kWithoutOven;
     float oven = float(double(steps) / count);
     if (busy >= count) oven = float(double(busy + 1) * oven / count);
     const double work = pizzas * 15.0 / std::max(cook->ability(), 30);
@@ -241,8 +246,7 @@ void Restaurant::send_staff(int hour) {
         if (p.inside() && !is_on_shift(e, uint32_t(slot) & 7) && !is_on_shift(e, uint32_t(slot + 1) & 7)) {
             p.end_shift(this, true);
             p.until_slot() = (slot + 1) % 8;
-            constexpr int kGoodbye = 5;
-            window_ports().sound().say_in_restaurant(this, int32_t(p.role()), kGoodbye, p.is_man());
+            window_ports().sound().say_in_restaurant(this, int32_t(p.role()), sentence::kGoodbye, p.is_man());
             continue;
         }
         if (p.until_slot() == slot) {

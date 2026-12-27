@@ -1,6 +1,7 @@
 // Page of a restaurant of the user: its advertising.
 #include "sim/branch_views.h"
 #include "sim/city.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_tools.h"
@@ -8,8 +9,9 @@
 
 namespace pc2::sim {
 namespace {
-enum { kMeans = 1082, kLastMeans = 1085, kPreviousSlogan = 1090, kNextSlogan = 1092, kSlogan = 1154, kPreviousIngredient = 1162, kIngredient, kNextIngredient, kPreviousRival, kRival, kNextRival,
-       kMood = 1305, kHelp = 8000, kCostBar = 8004, kCost, kEffect, kStart };
+constexpr int32_t kElements = 1000, kElementsEnd = 1200;
+enum { kMeans = 1082, kLastMeans = 1085, kPreviousSlogan = 1090, kNextSlogan = 1092, kSlogan = 1154, kPreviousIngredient = 1162, kIngredient, kNextIngredient,
+       kPreviousRival, kRival, kNextRival, kMood = 1305, kHelp = 8000, kCostBar = 8004, kCost, kEffect, kStart };
 constexpr int32_t kSlogans = 13, kMostCost = 5000, kNobody = -1;
 constexpr int kNoRival = 192, kNoIngredient = 193, kFirstSlogan = 179, kFirstIngredient = 487;     // phrases
 constexpr int32_t kAllMeans = 0xf;
@@ -30,7 +32,9 @@ void show_rival(gui::Window& w, Game& g) {
 }
 void show_cost(gui::Window& w) { print(w, kCost, "%d $", state().campaign->daily_cost()); }
 void show_advertising_moods(gui::Window& w, Game& g) {
-    show_moods(w, kMood, texts()[1672], [&](int32_t group) { return bar_length(state().campaign->rating_for(g.own_player_company(), group)); });
+    show_moods(w, kMood, texts()[text_id::kAdvertisingRating], [&](int32_t group) {
+        return bar_length(state().campaign->rating_for(g.own_player_company(), group));
+    });
 }
 void show_effect(gui::Window& w, Game& g) {
     print(w, kEffect, "%d", state().campaign->expected_effect(g.own_player_company()));
@@ -60,7 +64,7 @@ void start(gui::Window& w, Game& g) {
     constexpr int32_t kStrong = 45;
     auto& s = state();
     s.is_off = 0;
-    w.set_button_text(kStart, texts()[328]);
+    w.set_button_text(kStart, texts()[text_id::kQuitCampaign]);
     const int32_t strength = s.campaign->strength(AdCampaign::kNone);
     g.played_city().send_flyer_boy(*g.shown_restaurant());
     s.campaign->start(true, g.own_player_company());
@@ -73,7 +77,7 @@ void stop(gui::Window& w, Game& g) {
     auto& s = state();
     s.is_off = 1;
     own_company(g).stop_advertising(s.campaign.get(), false);
-    w.set_button_text(kStart, texts()[327]);
+    w.set_button_text(kStart, texts()[text_id::kStartCampaign]);
     ChangedPrice{g.missions().free_advertising(), g.missions().dear_advertising(), 0}.use();
 }
 void press(gui::Window& w, Game& g, int32_t id, bool down) {
@@ -89,7 +93,7 @@ void press(gui::Window& w, Game& g, int32_t id, bool down) {
     case kSlogan: {
         List& choices = *new_choices();
         for (int32_t i = 0; i < kSlogans; ++i) add_choice(choices, texts()[kFirstSlogan + s.slogans[i]]);
-        choose_from_list(g, kSloganChosen, texts()[208], texts()[210], &choices, campaign.slogan(), nullptr);
+        choose_from_list(g, kSloganChosen, texts()[text_id::kRestaurantAdvertising], texts()[text_id::kChooseSlogan], &choices, campaign.slogan(), nullptr);
         break;
     }
     case kPreviousIngredient: step_ingredient(w, -1); break;
@@ -98,7 +102,7 @@ void press(gui::Window& w, Game& g, int32_t id, bool down) {
         List& choices = *new_choices();
         add_choice(choices, texts()[kNoIngredient]);
         for (int32_t i = 0; i < kIngredients; ++i) add_choice(choices, texts()[kFirstIngredient + s.ingredients[i]]);
-        choose_from_list(g, kAdvertisedIngredientChosen, texts()[208], texts()[211], &choices, 0, nullptr);
+        choose_from_list(g, kAdvertisedIngredientChosen, texts()[text_id::kRestaurantAdvertising], texts()[text_id::kChooseIngredient], &choices, 0, nullptr);
         break;
     }
     case kPreviousRival: campaign.against() = game().previous_company(campaign.against(), false); show_rival(w, g); break;
@@ -107,7 +111,8 @@ void press(gui::Window& w, Game& g, int32_t id, bool down) {
         List& choices = *new_choices();
         add_choice(choices, texts()[kNoRival]);
         for (int32_t i = 1; i < kCompanies; ++i) if (Company* const c = g.company_or_none(i)) add_choice(choices, c->name());
-        choose_from_list(g, kComparedRivalChosen, texts()[208], texts()[212], &choices, campaign.against() == kNobody ? 0 : campaign.against(), nullptr);
+        choose_from_list(g, kComparedRivalChosen, texts()[text_id::kRestaurantAdvertising], texts()[text_id::kChooseCompetitor], &choices,
+            campaign.against() == kNobody ? 0 : campaign.against(), nullptr);
         break;
     }
     default: break;
@@ -125,7 +130,7 @@ void fill_branch_advertising(gui::Window& w) {
     AdCampaign& campaign = *s.campaign;
     campaign.restaurant() = r.number();
     s.is_off = !campaign.running();
-    w.set_button_text(kStart, texts()[s.is_off ? 327 : 328]);
+    w.set_button_text(kStart, texts()[s.is_off ? text_id::kStartCampaign : text_id::kQuitCampaign]);
     show_slogan(w);
     for (int32_t id = kMeans; id <= kLastMeans; ++id) w.press(id, campaign.praises() & means_of(id));
     if (campaign.ingredient()) s.ingredient = ingredient_at(campaign.ingredient()); // looks wrong: the arrows go on from somewhere else
@@ -142,11 +147,11 @@ void on_branch_advertising_event(gui::Window& w, int32_t id, gui::Note note, uin
     auto& s = state();
     switch (note) {
     case gui::Note::Button:
-        if (id == kHelp) show_help(g, kHelpWasRead, "fi_werbung.txt", texts()[331], nullptr);
+        if (id == kHelp) show_help(g, kHelpWasRead, "fi_werbung.txt", texts()[text_id::kAdvertisingOfRestaurant], nullptr);
         else if (id == kStart) {
             if (s.is_off) start(w, g);
             else stop(w, g);
-        } else if (id > 1000 && id < 1200) {
+        } else if (id > kElements && id < kElementsEnd) {
             press(w, g, id, value == 1);
             show_effect(w, g);
         }

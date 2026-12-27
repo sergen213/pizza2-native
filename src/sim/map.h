@@ -27,7 +27,7 @@ struct CellState {
     int32_t marks;                                  // of a chair: from its type and direction; of a building: bits, the signs above it; -1 = none
     Ptr<Figure> figures;                            // that are drawn with this cell, back to front
     int16_t node;                                   // of the footpaths, rooms only; -1 = none
-    uint16_t reserved_26;
+    uint16_t padding_26;
     int32_t walkable;                               // rooms only
     uint8_t flags[4];                               // [0]: progress of a telephone call; [1]: windows are lit at night; [2]: 1 = nobody is inside, 2 = somebody
     int32_t cars;                                   // -1 = no road
@@ -45,15 +45,15 @@ static_assert(sizeof(Cell) == 0xc);
 struct Node {
     static constexpr int kLinks = 8;
     uint8_t flags;                                  // kClosed: a room's floor that nobody can reach
-    uint8_t reserved_01;
+    uint8_t padding_01;
     uint16_t id;                                    // in files and saved games
     uint16_t index;
     uint8_t kind;
-    uint8_t reserved_07;
+    uint8_t padding_07;
     int32_t cell;
     int32_t x, y;                                   // on the map
     int16_t links[kLinks];                          // indices; -1 = unused
-    uint8_t unknown_24, reserved_25[3];
+    uint8_t unused_24, padding_25[3];               // the first is only saved
 
     static constexpr uint8_t kClosed = 1;           // flags
     static constexpr uint8_t kAddress = 1, kStation = 2;   // kind
@@ -106,12 +106,12 @@ struct Map : Object {
     Ptr<Cell>& cells() { return field<Ptr<Cell>>(0x4c); }
     Ptr<Cell>& ghost() { return field<Ptr<Cell>>(0x64); }           // copy of a cell with the sprite that the player is placing
     int32_t& ghost_sprite() { return field<int32_t>(0x68); }
-    // Not understood: always null, null, -1, -1 and 0 after loading. While furniture is being placed, 0x60 is not 0.
-    Ptr<Object>& field_50() { return field<Ptr<Object>>(0x50); }
-    Ptr<Object>& field_54() { return field<Ptr<Object>>(0x54); }
-    int32_t& field_58() { return field<int32_t>(0x58); }
-    int32_t& field_5c() { return field<int32_t>(0x5c); }
-    int32_t& field_60() { return field<int32_t>(0x60); }
+    // Two more lists of cells and a place in each: always null and -1. Drawing could show the cell at 0x5c of the list at 0x54 alone, but nobody asks for it.
+    Ptr<Object>& unused_50() { return field<Ptr<Object>>(0x50); }
+    Ptr<Object>& unused_54() { return field<Ptr<Object>>(0x54); }
+    int32_t& unused_58() { return field<int32_t>(0x58); }
+    int32_t& unused_5c() { return field<int32_t>(0x5c); }
+    int32_t& is_placing() { return field<int32_t>(0x60); }          // the player is placing furniture: its picture follows the mouse
     int32_t& has_picture() { return field<int32_t>(0x6c); }
     Ptr<Picture>& picture() { return field<Ptr<Picture>>(0x70); }     // ground of a city
     Ptr<Sprite>& ground() { return field<Ptr<Sprite>>(0x74); }      // ground of a room
@@ -125,7 +125,7 @@ struct Map : Object {
     int32_t& link_colour() { return field<int32_t>(0xac); }
     Ptr<Node>& pointed_at() { return field<Ptr<Node>>(0xb0); }      // a place for the end of a link that is being drawn
     Ptr<Node>& chosen_node() { return field<Ptr<Node>>(0xb4); }     // new nodes are linked with it
-    uint8_t& field_b8() { return field<uint8_t>(0xb8); }            // not understood: 0
+    uint8_t& hides_ghost() { return field<uint8_t>(0xb8); }         // always 0
     uint16_t& last_node_id() { return field<uint16_t>(0xba); }
     Ptr<Figure>& figures() { return field<Ptr<Figure>>(0xbc); }
     void* path_section() { return &field<uint32_t>(0xc0); }
@@ -135,7 +135,7 @@ struct Map : Object {
     int32_t& three_cells_high() { return field<int32_t>(0xe4); }
     int32_t& wanted_view_x() { return field<int32_t>(0xe8); }
     int32_t& wanted_view_y() { return field<int32_t>(0xec); }
-    int32_t& field_f0() { return field<int32_t>(0xf0); }            // not understood: from the file
+    int32_t& unused_f0() { return field<int32_t>(0xf0); }           // from the file, and only saved again
     int32_t& changed() { return field<int32_t>(0xf4); }             // has to be drawn again as a whole
     int32_t& feet_x() { return field<int32_t>(0xf8); }              // from a person's position to its feet
     int32_t& feet_y() { return field<int32_t>(0xfc); }
@@ -159,7 +159,7 @@ struct Map : Object {
     int32_t& view_margin_bottom() { return field<int32_t>(0x10170); }
     int32_t& view_margin_top() { return field<int32_t>(0x10174); }
 
-    static constexpr int32_t kRoomCell = 16;
+    static constexpr int32_t kRoomCell = 16, kCityCell = 64;
     // The position of a car is the corner of a picture; its wheels are here. People have feet_x and feet_y.
     static constexpr int32_t kWheelsX = 160, kWheelsY = 208;
     bool is_room() { return cell_width() == kRoomCell; }

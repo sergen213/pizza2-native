@@ -82,7 +82,8 @@ struct Missions : Object {
     int32_t& letter() { return field<int32_t>(0x64); }                          // position among the messages, or id
     List& counted() { return field<List>(0x68); }                               // guests, deliveries and so on; or the building where it has to happen
     int32_t& amount() { return field<int32_t>(0x84); }                          // that is asked for
-    int32_t* rewards() { return &field<int32_t>(0x88); }                        // [kEffects], by Reward. Most are counters: how often it may still happen, or how strong it is
+    // [kEffects], by Reward. Most are counters: how often it may still happen, or how strong it is
+    int32_t* rewards() { return &field<int32_t>(0x88); }
     int32_t& half_price_annoyances() { return field<int32_t>(0x9c); }
     int32_t& free_thug_training() { return field<int32_t>(0xa0); }
     int32_t& free_gangster_training() { return field<int32_t>(0xa4); }
@@ -152,13 +153,14 @@ struct Missions : Object {
 
     // ---- offers: missions.cpp
     static constexpr int32_t kChoose = -1;
+    static int32_t hours_until_next();          // drawn when one has ended
     void offer(int32_t giver, int32_t level, Mission, int32_t hours, int32_t amount, Reward, Punishment);   // kChoose or None: left to the game
     static int32_t level_for(int32_t giver);
     // How a giver judges the user, 0..3: these thirteen by number of the giver.
     static int32_t underworld_talent();
     static int32_t underworld_staff();
     static int32_t wealth();
-    static int32_t score_share();
+    static int32_t medal_share();
     static int32_t best_restaurant();
     static int32_t best_staff();
     static int32_t bad_reputation();

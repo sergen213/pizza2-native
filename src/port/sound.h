@@ -1,4 +1,5 @@
 #pragma once
+// Sound, see sound.cpp.
 #include <span>
 #include "sim/sound.h"
 

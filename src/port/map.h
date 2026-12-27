@@ -22,7 +22,7 @@ public:
     sim::SpriteLibrary& library() override;
     int32_t save_version() override;
     void read_map_file(const char* name, const std::function<void(sim::Reader&)>& use) override;
-    void unknown_sprite(const char* name) override;
+    void report_unknown_sprite(const char* name) override;
     void set_view_limits(sim::Map&) override;
     int32_t view_columns() override;
     int32_t view_rows() override;

@@ -78,7 +78,9 @@ void Image::light_up(Surface& s, ChangedArea& changed, const uint8_t* data, int3
     if (bits_per_pixel() != 8) return;
     if (has_position()) { x += left(); y += top(); }
     const Part part(changed, x, y, row_bytes(), rows());
-    if (part) draw_runs<uint8_t, false>(s, changed, part, data, row_bytes(), uint8_t(key()), [](ViewPixel& to, const uint8_t* p) { to.light = std::max(to.light, *p); });
+    if (part) draw_runs<uint8_t, false>(s, changed, part, data, row_bytes(), uint8_t(key()), [](ViewPixel& to, const uint8_t* p) {
+        to.light = std::max(to.light, *p);
+    });
 }
 
 // ---- people ----------------------------------------------------------------------------------------------------

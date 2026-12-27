@@ -23,7 +23,6 @@
 
 namespace pc2::sim {
 namespace {
-enum View : int32_t { kCity = 1, kHeadquarters, kAdministration, kRestaurant, kRecipes };
 void go_to_page(Game& g, int32_t view, int32_t page) {
     g.last_page_number(view) = g.page_number(view);
     g.page_number(view) = page;
@@ -34,7 +33,8 @@ constexpr int32_t kLine = 100;                              // scroll bars count
 
 // ---- the computer players, for the authors ----------------------------------------------------------------------------------------------------
 namespace player_status {
-enum { kName = 8012, kLogo = 8015, kPrevious, kNext, kIsComputer = 8019, kBoldness = 8021, kMoney, kLessMoney, kMoreMoney, kLife = 8026, kPlay, kNumber = 8030, kCompanyNumber, kClose, kAnger = 8034 };
+enum { kName = 8012, kLogo = 8015, kPrevious, kNext, kIsComputer = 8019, kBoldness = 8021, kMoney, kLessMoney, kMoreMoney, kLife = 8026, kPlay, kNumber = 8030,
+    kCompanyNumber, kClose, kAnger = 8034 };
 constexpr float kStep = 5000;
 constexpr int32_t kThisQuarter = -1;
 // The authors book the money under crime.
@@ -69,10 +69,10 @@ void fill_player_status(gui::Window& w) {
 void on_player_status_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
     using namespace player_status;
     Game& g = game();
-    Rival& r = g.rivals()->rival(shown());
+    Rival& shown_player = g.rivals()->rival(shown());
     if (note == gui::Note::Slider) {
-        if (id == kBoldness) r.boldness() = int16_t(value);
-        else if (id == kAnger) r.anger() = int16_t(value);
+        if (id == kBoldness) shown_player.boldness() = int16_t(value);
+        else if (id == kAnger) shown_player.anger() = int16_t(value);
     } else if (note == gui::Note::Edit && id == kMoney) {
         Company& c = company(g);
         const auto change = float(std::atof(w.input(kMoney)) - c.money());
@@ -90,7 +90,7 @@ void on_player_status_event(gui::Window& w, int32_t id, gui::Note note, uint32_t
         if (++shown() == g.company_count()) shown() = 0;
         show_chosen_player(w);
         break;
-    case kIsComputer: r.is_computer() = int32_t(value); break;
+    case kIsComputer: shown_player.is_computer() = int32_t(value); break;
     case kLessMoney:
     case kMoreMoney: {
         Company& c = company(g);
@@ -101,9 +101,9 @@ void on_player_status_event(gui::Window& w, int32_t id, gui::Note note, uint32_t
         break;
     }
     case kLife:
-        if (r.state() == Plan::CloseDown) g.rivals()->restart(company(g));
+        if (shown_player.state() == Plan::CloseDown) g.rivals()->restart(company(g));
         else g.rivals()->close_down(company(g));
-        show_life(w, r);
+        show_life(w, shown_player);
         break;
     case kPlay: become_company(g, shown()); break;
     case kClose: close_dialog(g); break;
@@ -163,8 +163,8 @@ bool follow_letter(Game& g) {
     const Message& letter = *found;
     const int32_t view = letter.values[0], page = letter.values[1];
     if (view == -1) return true;
-    Building* const b = view == kRestaurant || view == kHeadquarters ? g.played_city().buildings().at<Building>(letter.building) : nullptr;
-    if (b && view == kRestaurant) {
+    Building* const b = view == Game::RestaurantView || view == Game::HeadquartersView ? g.played_city().buildings().at<Building>(letter.building) : nullptr;
+    if (b && view == Game::RestaurantView) {
         Restaurant* const r = restaurant_of(g, b->company(), b->premises());
         if (!r) return false;
         g.shown_restaurant() = r;
@@ -313,29 +313,29 @@ void on_tutorial_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
     const auto administration = [&] { return g.played_city().random_building(BuildingType::Administration, nullptr, false); };
     switch (step) {                                         // most steps end when the user has done what they say
     case 0: next_step(1); break;
-    case 1: go_to_page(g, kCity, kRent); break;
+    case 1: go_to_page(g, Game::CityView, kRent); break;
     case 2:
         administration()->show();
         if (g.page_number(g.view()) == kRent) {
-            g.last_page_number(kCity) = g.page_number(kCity);
-            g.page_number(kCity) = kInformation;
+            g.last_page_number(Game::CityView) = g.page_number(Game::CityView);
+            g.page_number(Game::CityView) = kInformation;
         }
-        change_view(g, kCity, 0);
+        change_view(g, Game::CityView, 0);
         break;
     case 3:
     case 4:
-        go_to_page(g, kAdministration, kStaff);
+        go_to_page(g, Game::OfficeView, kStaff);
         g.shown_building() = administration();
         break;
     case 5:
-        go_to_page(g, kRecipes, kCreate);
+        go_to_page(g, Game::PizzaView, kCreate);
         next_step(6);
         break;
-    case 6: go_to_page(g, kRecipes, kCreate); break;
-    case 7: go_to_page(g, kRecipes, kMenu); break;
-    case 8: change_view(g, kCity, 0); break;
+    case 6: go_to_page(g, Game::PizzaView, kCreate); break;
+    case 7: go_to_page(g, Game::PizzaView, kMenu); break;
+    case 8: change_view(g, Game::CityView, 0); break;
     case 9:
-        go_to_page(g, kCity, kAims);
+        go_to_page(g, Game::CityView, kAims);
         next_step(Player::Tasks::kTutorialEnd);
         break;
     default: break;
@@ -349,7 +349,7 @@ void on_offer_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
         if (id == kYes) m.accepted() = 1;
         else if (id == kNo) {
             m.offered() = 0;
-            m.hours_to_offer() = int32_t(random().in_range(19, 29));
+            m.hours_to_offer() = Missions::hours_until_next();
         } else return;
         close_dialog(g);
     } else if (note == gui::Note::WindowHide && !m.accepted()) {    // also without an answer

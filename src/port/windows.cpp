@@ -1,3 +1,4 @@
+// Opens windows from their tables, and says which function belongs to which window.
 #include "port/windows.h"
 #include <algorithm>
 #include <array>
@@ -161,7 +162,8 @@ struct Toolkit final : sim::WindowToolkit {
         const addr handler = kFunctions[size_t(w)].handler, background = sim::gui::ports().share_text(l.background);
         // By address: the wide screen moves windows when they are created. See src/game/widescreen.cpp.
         constexpr addr kOpen = 0x523bb0, kOpenWholeScreen = 0x523c90;
-        return l.x == sim::windows::kWholeScreen ? thiscall(kOpenWholeScreen, to_guest(&menu()), {background, handler}) : thiscall(kOpen, to_guest(&menu()), {u(l.x), u(l.y), background, handler});
+        return l.x == sim::windows::kWholeScreen ? thiscall(kOpenWholeScreen, to_guest(&menu()), {background, handler})
+            : thiscall(kOpen, to_guest(&menu()), {u(l.x), u(l.y), background, handler});
     }
     bool select(uint32_t number) override { return (window = menu().find(int32_t(number))) != nullptr; }
     void add(const sim::windows::Picture& p) override { window->add_picture(p.id, p.x, p.y, p.file); }

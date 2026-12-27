@@ -28,21 +28,26 @@ BranchViews views_in_memory() {
         .balance_of = var<Ptr<Restaurant>>(0x57c69c),
         .furnishing = {var<Ptr<Restaurant>>(0x57c6a0), var<int32_t>(0x57c6a4), var<int32_t>(0x57c6a8), var<int32_t>(0x57c6ac), var<int32_t>(0x568404)},
         .information = {var<Ptr<gui::Font>>(0x57c6b0), ptr<int32_t>(0x568628)},
-        .decorator = {var<Ptr<Restaurant>>(0x57c6b4), var<int32_t>(0x57c6b8), var<int32_t>(0x57c6bc), var<int32_t>(0x57c6c0), var<int32_t>(0x57c6c4), var<int32_t>(0x57c6c8)},
+        .decorator = {var<Ptr<Restaurant>>(0x57c6b4), var<int32_t>(0x57c6b8), var<int32_t>(0x57c6bc), var<int32_t>(0x57c6c0), var<int32_t>(0x57c6c4),
+        var<int32_t>(0x57c6c8)},
         .managed = var<Ptr<Restaurant>>(0x57c6cc),
         .staff = {var<Ptr<Company>>(0x57c6d0), var<int32_t>(0x568728), var<int32_t>(0x57c6d4), var<int32_t>(0x56872c)},
-        .hiring = {var<int32_t>(0x57c6d8), var<int32_t>(0x57c6dc), ptr<Ptr<List>>(0x57c6e0), var<Ptr<Applicant>>(0x57c6f0), var<Ptr<Person>>(0x57c6f4), var<int32_t>(0x568790)},
+        .hiring = {var<int32_t>(0x57c6d8), var<int32_t>(0x57c6dc), ptr<Ptr<List>>(0x57c6e0), var<Ptr<Applicant>>(0x57c6f0), var<Ptr<Person>>(0x57c6f4),
+        var<int32_t>(0x568790)},
         .menu = {order(0x57c714, 0x57c6f8, 0x57c70c), var<Ptr<Company>>(0x57c700), var<int32_t>(0x57c704), var<int32_t>(0x57c708), var<Ptr<List>>(0x57c710)},
         .advertising = {var<uint8_t>(0x57c718), ptr<int32_t>(0x57c71c), ptr<int32_t>(0x57c884), var<Ptr<AdCampaign>>(0x57c9ec), var<int32_t>(0x57c9f0)},
         .book = {var<Deletion>(0x57c9f4), var<int32_t>(0x57c9f8), order(0x57ca08, 0x57ca00, 0x57c9fc), var<Ptr<List>>(0x57ca04)},
-        .editor = {var<int32_t>(0x568910), var<int32_t>(0x568914), var<int32_t>(0x57ca28), var<int32_t>(0x57ca14), var<int32_t>(0x57ca18), var<Ptr<List>>(0x57ca20),
+        .editor = {var<int32_t>(0x568910), var<int32_t>(0x568914), var<int32_t>(0x57ca28), var<int32_t>(0x57ca14), var<int32_t>(0x57ca18),
+        var<Ptr<List>>(0x57ca20),
                    var<int32_t>(0x57ca24), var<int32_t>(0x57ca10), var<Ptr<Recipe>>(0x57cda0)},
-        .contest_editor = {var<int32_t>(0x568af8), var<int32_t>(0x568af4), var<int32_t>(0x57cacc), var<int32_t>(0x57cabc), var<int32_t>(0x57cac0), var<Ptr<List>>(0x57cac8),
+        .contest_editor = {var<int32_t>(0x568af8), var<int32_t>(0x568af4), var<int32_t>(0x57cacc), var<int32_t>(0x57cabc), var<int32_t>(0x57cac0),
+        var<Ptr<List>>(0x57cac8),
                            var<int32_t>(0x57cad0), var<int32_t>(0x57cab8), var<Ptr<Recipe>>(0x57cac4)},
         .holds_ingredient = var<uint8_t>(0x57ca2c),
         .new_recipe_is_empty = var<uint8_t>(0x57ca1c),
         .inventor = {var<int32_t>(0x57ca30), var<int32_t>(0x57ca34), var<float>(0x57ca38), var<int32_t>(0x568994)},
-        .card = {order(0x57ca94, 0x57ca40, 0x57ca90), var<int32_t>(0x57ca44), var<int32_t>(0x57ca48), ptr<char>(0x57ca4c), var<Ptr<List>>(0x57ca8c), var<uint8_t>(0x5689f0)},
+        .card = {order(0x57ca94, 0x57ca40, 0x57ca90), var<int32_t>(0x57ca44), var<int32_t>(0x57ca48), ptr<char>(0x57ca4c), var<Ptr<List>>(0x57ca8c),
+        var<uint8_t>(0x5689f0)},
         .contest = {var<Ptr<Recipe>>(0x57ca98), ptr<Ptr<Company>>(0x57ca9c), var<int32_t>(0x57cab4)},
         .contest_table = {var<Ptr<Recipe>>(0x57cc34), var<int32_t>(0x57cad8), var<int32_t>(0x568b48), ptr<int32_t>(0x57cadc)},
         .table = {var<Ptr<Recipe>>(0x57cda0), var<int32_t>(0x57cc3c), var<int32_t>(0x568bdc), ptr<int32_t>(0x57cc40)},
@@ -62,7 +67,9 @@ std::string named(SavedKind kind, const char* name) { return std::string(name) +
 class File {                                                // an ofstream or ifstream of the original
 public:
     enum Mode : uint32_t { Read = 0xa1, Write = 0x82 };
-    File(Mode mode, addr path) : stream_(call(0x54e221, {mode == Read ? 0x5cu : 0x58u})) { thiscall(mode == Read ? 0x54cc99 : 0x54d140, stream_, {path, mode, ref<uint32_t>(kShareMode), 1}); }
+    File(Mode mode, addr path) : stream_(call(0x54e221, {mode == Read ? 0x5cu : 0x58u})) {
+        thiscall(mode == Read ? 0x54cc99 : 0x54d140, stream_, {path, mode, ref<uint32_t>(kShareMode), 1});
+    }
     ~File() { thiscall(ref<addr>(ref<addr>(ios())), ios(), {1}); }
     File(const File&) = delete;
     File& operator=(const File&) = delete;
@@ -126,87 +133,84 @@ template <void (*Fn)(Reader&)> Replacement loads(addr function, const char* name
     return {function, name, expected, [](Call& c) { FileReader from(c.args[0]); Fn(from); }, 0, true};
 }
 
-const std::vector<Replacement>& functions() {
-    static const std::vector<Replacement> all{
-        // What fills the pages
-        plain<fill_branch_expansion>(0x48f860, "fill page branch expansion", {0x56, 0x57, 0x8b, 0x7c, 0x24}),
-        plain<fill_branch_balance>(0x48fad0, "fill page branch balance", {0x55, 0x8b, 0xec, 0x83, 0xe4}),
-        plain<fill_branch_furnishing>(0x490b00, "fill page branch furnishing", {0xa1, 0xe0, 0xc5, 0x57, 0x00}),
-        plain<fill_branch_information>(0x491ea0, "fill page branch information", {0x56, 0x8b, 0x74, 0x24, 0x08}),
-        plain<fill_branch_decorator>(0x492440, "fill page branch decorator", {0x56, 0x8b, 0x74, 0x24, 0x08}),
-        plain<fill_branch_manager>(0x492b20, "fill page branch manager", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
-        plain<fill_branch_staff>(0x493110, "fill page branch staff", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
-        plain<fill_hire_staff>(0x4951f0, "fill page hire staff", {0x8b, 0x0d, 0x70, 0xc6, 0x57}),
-        plain<fill_branch_menu>(0x4962e0, "fill page branch menu", {0x8a, 0x44, 0x24, 0x08, 0x83}),
-        plain<fill_branch_advertising>(0x497180, "fill page branch advertising", {0x83, 0xec, 0x20, 0x53, 0x56}),
-        plain<fill_recipe_book>(0x4983f0, "fill page recipe book", {0x53, 0x55, 0x56, 0x8b, 0x74}),
-        plain<fill_create_recipe>(0x4999f0, "fill page create recipe", {0x53, 0x55, 0x56, 0x8b, 0x74}),
-        plain<fill_automatic_recipes>(0x49af20, "fill page automatic recipes", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
-        plain<fill_menu_card>(0x49bd90, "fill page menu card", {0x53, 0x55, 0x56, 0x8b, 0x74}),
-        plain<fill_contest_task>(0x49cf90, "fill page contest task", {0xa1, 0xb4, 0xca, 0x57, 0x00}),
-        plain<fill_create_contest_recipe>(0x49d770, "fill page create contest recipe", {0xa1, 0xe0, 0xc5, 0x57, 0x00}),
-        plain<fill_recipe_ingredients>(0x49e270, "fill page recipe ingredients", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
-        plain<fill_contest_ingredients>(0x49e940, "fill page contest ingredients", {0x8b, 0x0d, 0xa0, 0xcd, 0x57}),
-        plain<fill_pizza_editor>(0x49f6e0, "fill page pizza editor", {0x56, 0x8b, 0x74, 0x24, 0x08}),
-        // Their parts that others show too
-        plain<draw_capacity>(0x4919f0, "draw use of capacity", {0x83, 0xec, 0x28, 0xa1, 0x70}),
-        plain<sim::show_guests>(0x491c80, "show guests of a branch", {0x81, 0xec, 0x04, 0x01, 0x00}),
-        plain<drop_ingredient_in_editor>(0x499d20, "drop ingredient on the pizza", {0x64, 0xa1, 0x00, 0x00, 0x00}),
-        plain<drop_ingredient_in_contest>(0x49da50, "drop ingredient on the contest pizza", {0x64, 0xa1, 0x00, 0x00, 0x00}),
-        plain<remove_toppings>(0x49d280, "remove pictures of the toppings", {0x56, 0x57, 0x8b, 0x7c, 0x24}),
-        plain<forget_recipe>(0x49f190, "forget a recipe", {0x8b, 0x4c, 0x24, 0x04, 0xa1}),
-        plain<make_recipe_name>(0x499f30, "make name of recipe unique", {0x81, 0xec, 0x04, 0x01, 0x00}),
-        // The ends of the pages
-        plain<end_branch_furnishing>(0x4900e0, "end branch furnishing", {0xa1, 0xe0, 0xc5, 0x57, 0x00}),
-        plain<end_branch_information>(0x491990, "end branch information", {0xa1, 0xb0, 0xc6, 0x57, 0x00}),
-        plain<end_hire_staff>(0x494970, "end hire staff", {0x56, 0xbe, 0xe0, 0xc6, 0x57}),
-        plain<end_branch_menu>(0x495f80, "end branch menu", {0xa1, 0x14, 0xc7, 0x57, 0x00}),
-        plain<end_recipe_book>(0x498160, "end recipe book", {0xa1, 0x08, 0xca, 0x57, 0x00}),
-        plain<end_create_recipe>(0x4995b0, "end create recipe", {0x8b, 0x0d, 0xa0, 0xcd, 0x57}),
-        plain<end_menu_card>(0x49b4c0, "end menu card", {0xa1, 0x94, 0xca, 0x57, 0x00}),
-        plain<end_create_contest_recipe>(0x49d2b0, "end create contest recipe", {0x8b, 0x0d, 0xe0, 0xc5, 0x57}),
-        plain<end_pizza_editor>(0x49f200, "end pizza editor", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
-        // Saved games
-        saves<save_furnishing_view>(0x4900c0, "save view of furnishing", {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
-        loads<load_furnishing_view>(0x4900a0, "load view of furnishing", {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
-        saves<save_information_view>(0x4919d0, "save view of information", {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
-        loads<load_information_view>(0x4919b0, "load view of information", {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
-        saves<save_decorator_view>(0x492250, "save view of decorator", {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
-        loads<load_decorator_view>(0x492230, "load view of decorator", {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
-        saves<save_recipe_book_view>(0x498130, "save view of recipe book", {0x56, 0x8b, 0x74, 0x24, 0x08}),
-        loads<load_recipe_book_view>(0x498100, "load view of recipe book", {0x56, 0x8b, 0x74, 0x24, 0x08}),
-        saves<save_create_recipe_view>(0x499590, "save view of create recipe", {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
-        loads<load_create_recipe_view>(0x499570, "load view of create recipe", {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
-        saves<save_automatic_recipes_view>(0x49ad00, "save view of automatic recipes", {0x56, 0x8b, 0x74, 0x24, 0x08}),
-        loads<load_automatic_recipes_view>(0x49acd0, "load view of automatic recipes", {0x56, 0x8b, 0x74, 0x24, 0x08}),
-        saves<save_menu_card_view>(0x49b490, "save view of menu card", {0x56, 0x8b, 0x74, 0x24, 0x08}),
-        loads<load_menu_card_view>(0x49b460, "load view of menu card", {0x56, 0x8b, 0x74, 0x24, 0x08}),
-        // What happens in the windows
-        events<on_branch_expansion_event>(Window::BranchExpansion, "events of branch expansion", {0x8b, 0x44, 0x24, 0x0c, 0x56}),
-        events<on_branch_balance_event>(Window::BranchBalance, "events of branch balance", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        events<on_branch_furnishing_event>(Window::BranchFurnishing, "events of branch furnishing", {0x64, 0xa1, 0x00, 0x00, 0x00}),
-        events<on_branch_information_event>(Window::BranchInformation, "events of branch information", {0x8b, 0x44, 0x24, 0x0c, 0x83}),
-        events<on_branch_decorator_event>(Window::BranchDecorator, "events of branch decorator", {0x64, 0xa1, 0x00, 0x00, 0x00}),
-        events<on_branch_manager_event>(Window::BranchManager, "events of branch manager", {0x8b, 0x44, 0x24, 0x0c, 0x83}),
-        events<on_branch_staff_event>(Window::BranchStaff, "events of branch staff", {0x8b, 0x44, 0x24, 0x0c, 0x81}),
-        events<on_hire_staff_event>(Window::HireStaff, "events of hire staff", {0x64, 0xa1, 0x00, 0x00, 0x00}),
-        events<on_branch_menu_event>(Window::BranchMenu, "events of branch menu", {0x8b, 0x44, 0x24, 0x0c, 0x83}),
-        events<on_branch_advertising_event>(Window::BranchAdvertising, "events of branch advertising", {0x64, 0xa1, 0x00, 0x00, 0x00}),
-        events<on_recipe_book_event>(Window::RecipeBook, "events of recipe book", {0x8b, 0x44, 0x24, 0x0c, 0x81}),
-        events<on_create_recipe_event>(Window::CreateRecipe, "events of create recipe", {0x8b, 0x44, 0x24, 0x0c, 0x81}),
-        events<on_automatic_recipes_event>(Window::AutomaticRecipes, "events of automatic recipes", {0x64, 0xa1, 0x00, 0x00, 0x00}),
-        events<on_menu_card_event>(Window::MenuCard, "events of menu card", {0x8b, 0x44, 0x24, 0x0c, 0x56}),
-        events<on_contest_task_event>(Window::ContestTask, "events of contest task", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        events<on_create_contest_recipe_event>(Window::CreateContestRecipe, "events of create contest recipe", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        events<on_recipe_ingredients_event>(Window::RecipeIngredients, "events of recipe ingredients", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        events<on_contest_ingredients_event>(Window::ContestIngredients, "events of contest ingredients", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
-        events<on_pizza_editor_event>(Window::PizzaEditor, "events of pizza editor", {0x53, 0x56, 0x8b, 0x74, 0x24}),
-    };
-    return all;
-}
+const Replacement kFunctions[] = {
+    // What fills the pages
+    plain<fill_branch_expansion>     (0x48f860, "fill page branch expansion",      {0x56, 0x57, 0x8b, 0x7c, 0x24}),
+    plain<fill_branch_balance>       (0x48fad0, "fill page branch balance",        {0x55, 0x8b, 0xec, 0x83, 0xe4}),
+    plain<fill_branch_furnishing>    (0x490b00, "fill page branch furnishing",     {0xa1, 0xe0, 0xc5, 0x57, 0x00}),
+    plain<fill_branch_information>   (0x491ea0, "fill page branch information",    {0x56, 0x8b, 0x74, 0x24, 0x08}),
+    plain<fill_branch_decorator>     (0x492440, "fill page branch decorator",      {0x56, 0x8b, 0x74, 0x24, 0x08}),
+    plain<fill_branch_manager>       (0x492b20, "fill page branch manager",        {0xa1, 0x70, 0xc6, 0x57, 0x00}),
+    plain<fill_branch_staff>         (0x493110, "fill page branch staff",          {0xa1, 0x70, 0xc6, 0x57, 0x00}),
+    plain<fill_hire_staff>           (0x4951f0, "fill page hire staff",            {0x8b, 0x0d, 0x70, 0xc6, 0x57}),
+    plain<fill_branch_menu>          (0x4962e0, "fill page branch menu",           {0x8a, 0x44, 0x24, 0x08, 0x83}),
+    plain<fill_branch_advertising>   (0x497180, "fill page branch advertising",    {0x83, 0xec, 0x20, 0x53, 0x56}),
+    plain<fill_recipe_book>          (0x4983f0, "fill page recipe book",           {0x53, 0x55, 0x56, 0x8b, 0x74}),
+    plain<fill_create_recipe>        (0x4999f0, "fill page create recipe",         {0x53, 0x55, 0x56, 0x8b, 0x74}),
+    plain<fill_automatic_recipes>    (0x49af20, "fill page automatic recipes",     {0xa1, 0x70, 0xc6, 0x57, 0x00}),
+    plain<fill_menu_card>            (0x49bd90, "fill page menu card",             {0x53, 0x55, 0x56, 0x8b, 0x74}),
+    plain<fill_contest_task>         (0x49cf90, "fill page contest task",          {0xa1, 0xb4, 0xca, 0x57, 0x00}),
+    plain<fill_create_contest_recipe>(0x49d770, "fill page create contest recipe", {0xa1, 0xe0, 0xc5, 0x57, 0x00}),
+    plain<fill_recipe_ingredients>   (0x49e270, "fill page recipe ingredients",    {0xa1, 0x70, 0xc6, 0x57, 0x00}),
+    plain<fill_contest_ingredients>  (0x49e940, "fill page contest ingredients",   {0x8b, 0x0d, 0xa0, 0xcd, 0x57}),
+    plain<fill_pizza_editor>         (0x49f6e0, "fill page pizza editor",          {0x56, 0x8b, 0x74, 0x24, 0x08}),
+    // Their parts that others show too
+    plain<draw_capacity>             (0x4919f0, "draw use of capacity",                 {0x83, 0xec, 0x28, 0xa1, 0x70}),
+    plain<sim::show_guests>          (0x491c80, "show guests of a branch",              {0x81, 0xec, 0x04, 0x01, 0x00}),
+    plain<drop_ingredient_in_editor> (0x499d20, "drop ingredient on the pizza",         {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    plain<drop_ingredient_in_contest>(0x49da50, "drop ingredient on the contest pizza", {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    plain<remove_toppings>           (0x49d280, "remove pictures of the toppings",      {0x56, 0x57, 0x8b, 0x7c, 0x24}),
+    plain<forget_recipe>             (0x49f190, "forget a recipe",                      {0x8b, 0x4c, 0x24, 0x04, 0xa1}),
+    plain<make_recipe_name>          (0x499f30, "make name of recipe unique",           {0x81, 0xec, 0x04, 0x01, 0x00}),
+    // The ends of the pages
+    plain<end_branch_furnishing>    (0x4900e0, "end branch furnishing",     {0xa1, 0xe0, 0xc5, 0x57, 0x00}),
+    plain<end_branch_information>   (0x491990, "end branch information",    {0xa1, 0xb0, 0xc6, 0x57, 0x00}),
+    plain<end_hire_staff>           (0x494970, "end hire staff",            {0x56, 0xbe, 0xe0, 0xc6, 0x57}),
+    plain<end_branch_menu>          (0x495f80, "end branch menu",           {0xa1, 0x14, 0xc7, 0x57, 0x00}),
+    plain<end_recipe_book>          (0x498160, "end recipe book",           {0xa1, 0x08, 0xca, 0x57, 0x00}),
+    plain<end_create_recipe>        (0x4995b0, "end create recipe",         {0x8b, 0x0d, 0xa0, 0xcd, 0x57}),
+    plain<end_menu_card>            (0x49b4c0, "end menu card",             {0xa1, 0x94, 0xca, 0x57, 0x00}),
+    plain<end_create_contest_recipe>(0x49d2b0, "end create contest recipe", {0x8b, 0x0d, 0xe0, 0xc5, 0x57}),
+    plain<end_pizza_editor>         (0x49f200, "end pizza editor",          {0xa1, 0x70, 0xc6, 0x57, 0x00}),
+    // Saved games
+    saves<save_furnishing_view>       (0x4900c0, "save view of furnishing",        {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
+    loads<load_furnishing_view>       (0x4900a0, "load view of furnishing",        {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
+    saves<save_information_view>      (0x4919d0, "save view of information",       {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
+    loads<load_information_view>      (0x4919b0, "load view of information",       {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
+    saves<save_decorator_view>        (0x492250, "save view of decorator",         {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
+    loads<load_decorator_view>        (0x492230, "load view of decorator",         {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
+    saves<save_recipe_book_view>      (0x498130, "save view of recipe book",       {0x56, 0x8b, 0x74, 0x24, 0x08}),
+    loads<load_recipe_book_view>      (0x498100, "load view of recipe book",       {0x56, 0x8b, 0x74, 0x24, 0x08}),
+    saves<save_create_recipe_view>    (0x499590, "save view of create recipe",     {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
+    loads<load_create_recipe_view>    (0x499570, "load view of create recipe",     {0x8b, 0x4c, 0x24, 0x04, 0x6a}),
+    saves<save_automatic_recipes_view>(0x49ad00, "save view of automatic recipes", {0x56, 0x8b, 0x74, 0x24, 0x08}),
+    loads<load_automatic_recipes_view>(0x49acd0, "load view of automatic recipes", {0x56, 0x8b, 0x74, 0x24, 0x08}),
+    saves<save_menu_card_view>        (0x49b490, "save view of menu card",         {0x56, 0x8b, 0x74, 0x24, 0x08}),
+    loads<load_menu_card_view>        (0x49b460, "load view of menu card",         {0x56, 0x8b, 0x74, 0x24, 0x08}),
+    // What happens in the windows
+    events<on_branch_expansion_event>     (Window::BranchExpansion,     "events of branch expansion",      {0x8b, 0x44, 0x24, 0x0c, 0x56}),
+    events<on_branch_balance_event>       (Window::BranchBalance,       "events of branch balance",        {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    events<on_branch_furnishing_event>    (Window::BranchFurnishing,    "events of branch furnishing",     {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    events<on_branch_information_event>   (Window::BranchInformation,   "events of branch information",    {0x8b, 0x44, 0x24, 0x0c, 0x83}),
+    events<on_branch_decorator_event>     (Window::BranchDecorator,     "events of branch decorator",      {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    events<on_branch_manager_event>       (Window::BranchManager,       "events of branch manager",        {0x8b, 0x44, 0x24, 0x0c, 0x83}),
+    events<on_branch_staff_event>         (Window::BranchStaff,         "events of branch staff",          {0x8b, 0x44, 0x24, 0x0c, 0x81}),
+    events<on_hire_staff_event>           (Window::HireStaff,           "events of hire staff",            {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    events<on_branch_menu_event>          (Window::BranchMenu,          "events of branch menu",           {0x8b, 0x44, 0x24, 0x0c, 0x83}),
+    events<on_branch_advertising_event>   (Window::BranchAdvertising,   "events of branch advertising",    {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    events<on_recipe_book_event>          (Window::RecipeBook,          "events of recipe book",           {0x8b, 0x44, 0x24, 0x0c, 0x81}),
+    events<on_create_recipe_event>        (Window::CreateRecipe,        "events of create recipe",         {0x8b, 0x44, 0x24, 0x0c, 0x81}),
+    events<on_automatic_recipes_event>    (Window::AutomaticRecipes,    "events of automatic recipes",     {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    events<on_menu_card_event>            (Window::MenuCard,            "events of menu card",             {0x8b, 0x44, 0x24, 0x0c, 0x56}),
+    events<on_contest_task_event>         (Window::ContestTask,         "events of contest task",          {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    events<on_create_contest_recipe_event>(Window::CreateContestRecipe, "events of create contest recipe", {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    events<on_recipe_ingredients_event>   (Window::RecipeIngredients,   "events of recipe ingredients",    {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    events<on_contest_ingredients_event>  (Window::ContestIngredients,  "events of contest ingredients",   {0x8b, 0x44, 0x24, 0x0c, 0x48}),
+    events<on_pizza_editor_event>         (Window::PizzaEditor,         "events of pizza editor",          {0x53, 0x56, 0x8b, 0x74, 0x24}),
+};
 } // namespace
 
-std::span<const Replacement> branch_view_functions() { return functions(); }
+std::span<const Replacement> branch_view_functions() { return kFunctions; }
 void connect_branch_views() { set_branch_ports(g_ports); }
-void install_branch_views() { install(functions()); }
+void install_branch_views() { install(kFunctions); }
 } // namespace pc2::port

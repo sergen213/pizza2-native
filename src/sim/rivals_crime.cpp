@@ -1,5 +1,7 @@
+// What computer players do against each other: annoyances, attacks, bombs and abductions.
 #include <algorithm>
 #include <iterator>
+#include "sim/annoyance_prices.h"
 #include "sim/building.h"
 #include "sim/settings.h"
 #include "sim/city_work_ports.h"
@@ -68,7 +70,8 @@ int32_t Rivals::most_crooks(Company& c, Role role) {
     return std::min(c.most_staff(role), (rival_of(c).anger() >> 5) + base);
 }
 float Rivals::crook_price(Company& c, Role role) {
-    const int32_t price = role == Role::Gangster ? 20'000 : role == Role::Thug ? 10'000 : 5'000;
+    constexpr int32_t kGangster = 20'000, kThug = 10'000, kOther = 5'000;
+    const int32_t price = role == Role::Gangster ? kGangster : role == Role::Thug ? kThug : kOther;
     const int32_t percent = (10 - talent(c, Talent::Gangster)) * 10;
     return float(double(percent) * float(price) * 0.01f);
 }
@@ -106,51 +109,51 @@ Outcome Rivals::check_protection(int32_t player) {
 int32_t Rivals::hours_between_annoyances(int32_t player) { return ((100 - rival(player).anger()) >> 1) + 1; }
 Outcome Rivals::annoy(int32_t player) {
     constexpr int32_t kMostAttempts = 10;
-    Rival& r = rival(player);
+    Rival& self = rival(player);
     const int32_t now = int32_t(game().clock().total_hours);
-    if (now < r.next_annoyance()) return Outcome::Done;
-    r.next_annoyance() = now + hours_between_annoyances(player);
-    Company& c = *game().company_or_none(r.company_number());
-    const int32_t level = c.level();
+    if (now < self.next_annoyance()) return Outcome::Done;
+    self.next_annoyance() = now + hours_between_annoyances(player);
+    Company& company = *game().company_or_none(self.company_number());
+    const int32_t level = company.level();
     if (!level) return Outcome::Done;
-    if (r.annoyance() == Annoyance::None) {
-        r.annoyance() = Annoyance(random().in_range(1, uint32_t(level)));   // the headquarters decide what is possible
-        int32_t& variant = r.annoyance_variant();
-        switch (r.annoyance()) {
+    if (self.annoyance() == Annoyance::None) {
+        self.annoyance() = Annoyance(random().in_range(1, uint32_t(level)));   // the headquarters decide what is possible
+        int32_t& variant = self.annoyance_variant();
+        switch (self.annoyance()) {
         case Annoyance::Official: variant = random().next() & 3; break;
         case Annoyance::Punks: case Annoyance::Vermin: case Annoyance::Kidnapping: variant = random().next() & 1; break;
         case Annoyance::Gang: variant = random().next() & 1 ? 3 : random().next() % 3; break;
         case Annoyance::Destruction: variant = 0; break;
         default: break;
         }
-        r.annoyance_attempts() = 0;
+        self.annoyance_attempts() = 0;
     }
     int32_t result = kNothing;
     if (Restaurant* const victim = choose_victim(player)) {
-        const int32_t variant = r.annoyance_variant();
-        switch (r.annoyance()) {
-        case Annoyance::Official: result = order_inspection(c, *victim); break;
+        const int32_t variant = self.annoyance_variant();
+        switch (self.annoyance()) {
+        case Annoyance::Official: result = order_inspection(company, *victim); break;
         case Annoyance::Punks:
-            if (variant == 0) result = send_punk(c, *victim);
-            else if (variant == 1) result = send_punks(c, *victim);
+            if (variant == 0) result = send_punk(company, *victim);
+            else if (variant == 1) result = send_punks(company, *victim);
             break;
         case Annoyance::Vermin:
-            if (variant == 0) result = send_courier(c, *victim, kCockroaches);
-            else if (variant == 1) result = send_courier(c, *victim, kWoodworms);
+            if (variant == 0) result = send_courier(company, *victim, kCockroaches);
+            else if (variant == 1) result = send_courier(company, *victim, kWoodworms);
             break;
         case Annoyance::Gang:
-            if (variant == 0) result = send_courier(c, *victim, kRats);
-            else if (variant == 1) result = send_courier(c, *victim, kStinkBomb);
-            else if (variant == 2) result = send_thugs(c, *victim);
-            else if (variant == 3) result = extort(c, *victim);
+            if (variant == 0) result = send_courier(company, *victim, kRats);
+            else if (variant == 1) result = send_courier(company, *victim, kStinkBomb);
+            else if (variant == 2) result = send_thugs(company, *victim);
+            else if (variant == 3) result = extort(company, *victim);
             break;
         // The original does not look at the results of these two, so the anger stays and the next idea follows at once.
-        case Annoyance::Kidnapping: if (variant == 0) kidnap(c, *victim); break;
-        case Annoyance::Destruction: if (variant == 0) destroy(c, *victim); break;
+        case Annoyance::Kidnapping: if (variant == 0) kidnap(company, *victim); break;
+        case Annoyance::Destruction: if (variant == 0) destroy(company, *victim); break;
         default: break;
         }
     }
-    const auto forget_it = [&] { r.annoyance() = Annoyance::None; r.annoyance_variant() = -1; };
+    const auto forget_it = [&] { self.annoyance() = Annoyance::None; self.annoyance_variant() = -1; };
     switch (result) {
     case kSucceeded:
         change_anger(player, -kAngerPerCrime);
@@ -158,16 +161,16 @@ Outcome Rivals::annoy(int32_t player) {
         return Outcome::Done;
     case kNoMoney: return Outcome::Done;        // the same thing later
     case kNotNow:
-        ++r.annoyance_attempts();
-        if (int32_t(random().in_range(0, kMostAttempts)) < r.annoyance_attempts()) forget_it();
-        else r.next_annoyance() = now + 1;
+        ++self.annoyance_attempts();
+        if (int32_t(random().in_range(0, kMostAttempts)) < self.annoyance_attempts()) forget_it();
+        else self.next_annoyance() = now + 1;
         return Outcome::Done;
     case kLater:
-        r.next_annoyance() = now + 1;
+        self.next_annoyance() = now + 1;
         return Outcome::Done;
     default:
         forget_it();
-        r.next_annoyance() = now;
+        self.next_annoyance() = now;
         return Outcome::TryAgain;
     }
 }
@@ -252,7 +255,9 @@ int32_t Rivals::send_punks(Company& c, Restaurant& r) {
 int32_t Rivals::send_courier(Company& c, Restaurant& r, int32_t load) {
     struct Load { int32_t kind; Job job; Move::Sabotage sabotage; };
     static constexpr Load kLoads[] = {{kRats, Job::ReleaseRats, Move::Sabotage::Rats}, {kCockroaches, Job::ReleaseCockroaches, Move::Sabotage::Cockroaches},
-                                      {kWoodworms, Job::ReleaseWoodworms, Move::Sabotage::Woodworms}, {kStinkBomb, Job::PlantStinkBomb, Move::Sabotage::StinkBomb}};
+                                      {kWoodworms, Job::ReleaseWoodworms, Move::Sabotage::Woodworms},
+                                      {kStinkBomb, Job::PlantStinkBomb, Move::Sabotage::StinkBomb}
+                                      };
     if (c.available(int32_t(Role::Courier)) < 2) hire_crook(c, Role::Courier);
     const Henchman* const h = c.find_idle(Role::Courier);
     if (!h) return kNotNow;
@@ -366,14 +371,16 @@ int32_t Rivals::blow_up(Company& c, Restaurant& r, bool headquarters) {
 
 int32_t Rivals::price_of(Company& c, Restaurant& r, Move::Sabotage s) {
     // Guards who know their business make couriers dearer.
-    const auto courier = [&](int32_t price) { return with_percent(price, 100 + 30 * talent(*game().company_or_none(r.company()), Talent::Guard)); };
+    const auto courier = [&](int32_t price) {
+        return with_percent(price, 100 + kVerminPercentForTalent * talent(*game().company_or_none(r.company()), Talent::Guard));
+    };
     switch (s) {
     using enum Move::Sabotage;
     case Inspection: return with_percent(kInspectionPrice, 100 - 3 * talent(c, Talent::Politician));
-    case Punk: return with_percent(kPunkPrice, 10 - talent(c, Talent::Gangster));
-    case Graffiti: return with_percent(kPunksPrice, 10 - talent(c, Talent::Gangster));      // for each one
-    case Rats: case StinkBomb: return courier(5'000);
-    case Cockroaches: case Woodworms: return courier(10'000);
+    case Punk: return with_percent(kPunkPrice, kPunkPercent - talent(c, Talent::Gangster));
+    case Graffiti: return with_percent(kPunksPrice, kPunkPercent - talent(c, Talent::Gangster));      // for each one
+    case Rats: case StinkBomb: return courier(kSmallVermin);
+    case Cockroaches: case Woodworms: return courier(kLargeVermin);
     case Extortion: return 0;
     case Kidnapping: return kKidnappingPrice;
     case DestroyRestaurant: case DestroyHeadquarters: return kDestructionPrice;

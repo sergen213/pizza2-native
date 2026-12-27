@@ -18,7 +18,8 @@ using namespace guest;
 namespace {
 constexpr addr kProgramWindow = 0x57c5d0, kSaveVersion = 0x57c668, kStartYear = 0x57dfbc, kShownRecipe = 0x57cda0;
 // Functions of Windows, called through the program's table of imports.
-namespace windows { constexpr addr LoadCursorA = 0x55c278, SetClassLongA = 0x55c254, PostMessageA = 0x55c264, Sleep = 0x55c08c, GetLocalTime = 0x55c05c, GetDateFormatA = 0x55c0ac,
+namespace windows { constexpr addr LoadCursorA = 0x55c278, SetClassLongA = 0x55c254, PostMessageA = 0x55c264, Sleep = 0x55c08c, GetLocalTime = 0x55c05c,
+    GetDateFormatA = 0x55c0ac,
     GetTimeFormatA = 0x55c060, GetFileAttributesA = 0x55c064, SetFileAttributesA = 0x55c058; }
 template <class... A> uint32_t import(SystemFunction f, A... args) { return system_call(f, {uint32_t(args)...}); }
 
@@ -85,7 +86,8 @@ struct Ports final : sim::GamePorts {
 } g_ports;
 
 // What the player is told when a saved game is damaged, by LoadStage, in memory that original code can read. The original names some in German.
-constexpr const char* kStages[] = {"begin", "version conflict", "gamedata", "character", "city", "person", "car", "player", "company", "computer players", "wrong file size"};
+constexpr const char* kStages[] = {"begin", "version conflict", "gamedata", "character", "city", "person", "car", "player", "company", "computer players",
+    "wrong file size"};
 std::array<addr, std::size(kStages)> g_stages;
 
 sim::Game& game(const Call& c) { return ref<sim::Game>(c.r.ecx); }
@@ -97,34 +99,34 @@ void load_planes(Call& c) { FileReader in(c.args[0]); game(c).load_planes(in); }
 void ask_to_wait(Call& c) { ref<sim::Restaurant>(c.args[0]).request_change(sim::Restaurant::Hold); }
 
 constexpr Replacement kFunctions[] = {
-    native<&sim::Game::company_count>(0x482720, "companies in the game", {0x33, 0xc0, 0x81, 0xc1, 0x00}, false),
-    native<&sim::Game::own_player_company>(0x482820, "company of the user", {0x8b, 0x81, 0xf0, 0x02, 0x00}, false),
-    native<&sim::Game::end_hour>(0x486590, "end of an hour", {0x83, 0xec, 0x0c, 0x53, 0x55}),
-    native<&sim::Game::end_day>(0x4867e0, "end of a day", {0x51, 0x55, 0x8b, 0xe9, 0x56}),
-    native<&sim::Game::count_people>(0x486910, "count people", {0x51, 0x55, 0x8b, 0x69, 0x50}),
-    native<&sim::Game::send_celebrities>(0x486960, "send celebrities", {0x81, 0xec, 0x08, 0x01, 0x00}),
-    native<&sim::Game::count_people_present>(0x486b80, "count people present", {0x51, 0x55, 0x8b, 0x69, 0x50}),
-    native<&sim::Game::lock>(0x486be0, "lock game", {0x51, 0x53, 0x56, 0x57, 0x8b}),
-    native<&sim::Game::unlock>(0x486e00, "unlock game", {0xc7, 0x81, 0x58, 0x02, 0x00}),
-    native<&sim::Game::restaurants_in>(0x486e20, "restaurants in a city", {0x8b, 0x44, 0x24, 0x08, 0x83}),
-    native<&sim::Game::next_company>(0x486e60, "next company", {0x8b, 0x44, 0x24, 0x04, 0x53}),
-    native<&sim::Game::previous_company>(0x486ec0, "previous company", {0x8b, 0x44, 0x24, 0x04, 0x53}),
+    native<&sim::Game::company_count>       (0x482720, "companies in the game", {0x33, 0xc0, 0x81, 0xc1, 0x00}, false),
+    native<&sim::Game::own_player_company>  (0x482820, "company of the user",   {0x8b, 0x81, 0xf0, 0x02, 0x00}, false),
+    native<&sim::Game::end_hour>            (0x486590, "end of an hour",        {0x83, 0xec, 0x0c, 0x53, 0x55}),
+    native<&sim::Game::end_day>             (0x4867e0, "end of a day",          {0x51, 0x55, 0x8b, 0xe9, 0x56}),
+    native<&sim::Game::count_people>        (0x486910, "count people",          {0x51, 0x55, 0x8b, 0x69, 0x50}),
+    native<&sim::Game::send_celebrities>    (0x486960, "send celebrities",      {0x81, 0xec, 0x08, 0x01, 0x00}),
+    native<&sim::Game::count_people_present>(0x486b80, "count people present",  {0x51, 0x55, 0x8b, 0x69, 0x50}),
+    native<&sim::Game::lock>                (0x486be0, "lock game",             {0x51, 0x53, 0x56, 0x57, 0x8b}),
+    native<&sim::Game::unlock>              (0x486e00, "unlock game",           {0xc7, 0x81, 0x58, 0x02, 0x00}),
+    native<&sim::Game::restaurants_in>      (0x486e20, "restaurants in a city", {0x8b, 0x44, 0x24, 0x08, 0x83}),
+    native<&sim::Game::next_company>        (0x486e60, "next company",          {0x8b, 0x44, 0x24, 0x04, 0x53}),
+    native<&sim::Game::previous_company>    (0x486ec0, "previous company",      {0x8b, 0x44, 0x24, 0x04, 0x53}),
     {0x486f20, "restaurant waits", {0x8b, 0x4c, 0x24, 0x04, 0x6a}, ask_to_wait, 4, true},
     native<&sim::Game::remove_restaurant>(0x486f30, "remove restaurant from game", {0x83, 0xec, 0x10, 0x53, 0x55}),
-    native<&sim::Game::remove_warehouse>(0x4871a0, "remove warehouse from game", {0x83, 0xec, 0x08, 0x53, 0x8b}),
-    native<&sim::Game::stop_planes>(0x4872b0, "stop planes", {0xa1, 0xcc, 0xc5, 0x57, 0x00}),
-    native<&sim::Game::clear>(0x487310, "clear game", {0x51, 0x53, 0x56, 0x8b, 0xf1}),
-    native<&sim::Game::save_to>(0x487520, "save game to file", {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    native<&sim::Game::remove_warehouse> (0x4871a0, "remove warehouse from game",  {0x83, 0xec, 0x08, 0x53, 0x8b}),
+    native<&sim::Game::stop_planes>      (0x4872b0, "stop planes",                 {0xa1, 0xcc, 0xc5, 0x57, 0x00}),
+    native<&sim::Game::clear>            (0x487310, "clear game",                  {0x51, 0x53, 0x56, 0x8b, 0xf1}),
+    native<&sim::Game::save_to>          (0x487520, "save game to file",           {0x64, 0xa1, 0x00, 0x00, 0x00}),
     {0x487940, "save planes", {0x83, 0xec, 0x0c, 0xa1, 0xcc}, save_planes, 4, true},
     {0x487a30, "load planes", {0x55, 0x8b, 0xec, 0x83, 0xe4}, load_planes, 4, true},
-    {0x487b50, "save game", {0x83, 0xec, 0x34, 0x53, 0x55}, save, 4, true},
-    {0x488110, "load game", {0x64, 0xa1, 0x00, 0x00, 0x00}, load, 8, true},
-    native<&sim::Game::ingredients_of>(0x488b30, "ingredients of a kind", {0x6a, 0xff, 0x68, 0xcb, 0x82}),
-    native<&sim::Game::number_of>(0x488bc0, "number of a company", {0x8b, 0x54, 0x24, 0x04, 0x33}),
-    native<&sim::Game::company_or_none>(0x488be0, "company by number", {0x8b, 0x44, 0x24, 0x04, 0x85}, false),
+    {0x487b50, "save game",   {0x83, 0xec, 0x34, 0x53, 0x55}, save, 4, true},
+    {0x488110, "load game",   {0x64, 0xa1, 0x00, 0x00, 0x00}, load, 8, true},
+    native<&sim::Game::ingredients_of> (0x488b30, "ingredients of a kind", {0x6a, 0xff, 0x68, 0xcb, 0x82}),
+    native<&sim::Game::number_of>      (0x488bc0, "number of a company",   {0x8b, 0x54, 0x24, 0x04, 0x33}),
+    native<&sim::Game::company_or_none>(0x488be0, "company by number",     {0x8b, 0x44, 0x24, 0x04, 0x85}, false),
     {0x488c00, "step of the figures", {0x56, 0x8b, 0xf1, 0x8b, 0x86}, step, 0, true},
-    native<&sim::Game::pause>(0x488cc0, "pause", {0x56, 0x8b, 0xf1, 0x57, 0x8b}),
-    native<&sim::Game::resume>(0x488d20, "resume", {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
+    native<&sim::Game::pause>      (0x488cc0, "pause",           {0x56, 0x8b, 0xf1, 0x57, 0x8b}),
+    native<&sim::Game::resume>     (0x488d20, "resume",          {0x56, 0x8b, 0xf1, 0x8b, 0x86}),
     native<&sim::Game::three_hours>(0x488d90, "part of the day", {0x8b, 0x81, 0x94, 0x00, 0x00}, false),
 };
 } // namespace

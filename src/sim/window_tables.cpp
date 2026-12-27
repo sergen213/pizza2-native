@@ -1,3 +1,4 @@
+// The tables of all windows, by Window.
 #include "sim/window_tables.h"
 
 namespace pc2::sim {

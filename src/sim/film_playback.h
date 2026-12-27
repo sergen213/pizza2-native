@@ -10,8 +10,8 @@ struct OpenFilm {
 // The state of a film in a window.
 struct FilmPlayback {
     Ptr<OpenFilm> film;
-    uint32_t sound;
-    uint32_t reserved;
+    uint32_t sound;                     // 0: the films have their own (src/port/films.cpp)
+    uint32_t unused;                    // no code touches it
     int32_t stopped;                    // not started yet, or at its end
     int32_t loops;
     int32_t paused;

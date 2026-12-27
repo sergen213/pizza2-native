@@ -3,6 +3,7 @@
 #include "sim/game_windows.h"
 #include "sim/program.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/window_events.h"
 #include "sim/window_ports.h"
@@ -15,8 +16,8 @@ void on_sound_options_event(gui::Window&, int32_t id, gui::Note note, uint32_t v
     const bool is_volume = id >= kEffects && id <= kSpeech;
     switch (note) {
     case gui::Note::Button:
-        if (id == kHelp) show_help(g, kHelpWasRead, "op_sound.txt", texts()[231], nullptr);
-        else if (id == kLeave) ask(g, kLeaveProgram, texts()[22], texts()[230], kNoAnswer, nullptr, -1, false);
+        if (id == kHelp) show_help(g, kHelpWasRead, "op_sound.txt", texts()[text_id::kSoundSettings], nullptr);
+        else if (id == kLeave) ask(g, kLeaveProgram, texts()[text_id::kAttention], texts()[text_id::kReallyQuit], kNoAnswer, nullptr, -1, false);
         else if (id == kOwnLanguage) sound.choose_language(value != 1);
         break;
     case gui::Note::SliderStart: if (is_volume) sound.begin_volume_test(Volume(id - kEffects + int32_t(Volume::Effects))); break;

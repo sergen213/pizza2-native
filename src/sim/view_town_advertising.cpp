@@ -7,15 +7,19 @@
 #include "sim/city.h"
 #include "sim/new_list.h"
 #include "sim/sprite_library.h"
+#include "sim/text_numbers.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_internal.h"
 
 namespace pc2::sim {
 namespace {
-enum { kCost = 1068, kFirstMeans = 1082, kSloganBefore = 1090, kSloganNext = 1092, kSlogan = 1154, kIngredientBefore = 1162, kIngredient, kIngredientNext, kRivalBefore, kRival, kRivalNext,
-       kCostText, kEffect, kMoods = 1305, kHelp = 8000, kStart = 8003 };
+constexpr int32_t kElements = 1000, kElementsEnd = 1200;
+enum { kCost = 1068, kFirstMeans = 1082, kSloganBefore = 1090, kSloganNext = 1092, kSlogan = 1154, kIngredientBefore = 1162, kIngredient, kIngredientNext,
+       kRivalBefore, kRival, kRivalNext, kCostText, kEffect, kMoods = 1305, kHelp = 8000, kStart = 8003 };
 constexpr int32_t kSlogans = 13, kMeans = 4;
-constexpr int32_t kFirstSlogan = 179, kFirstIngredient = 487, kTitle = 207, kNoRival = 192, kNoIngredient = 193, kStartText = 327, kStopText = 328, kRating = 1672; // phrases
+// phrases
+constexpr int32_t kFirstSlogan = 179, kFirstIngredient = 487, kTitle = 207, kNoRival = 192, kNoIngredient = 193, kStartText = 327, kStopText = 328,
+    kRating = 1672;
 
 AdCampaign& campaign() { return *town_view_state().advertising.campaign; }
 const char* slogan(int32_t position) { return texts()[kFirstSlogan + town_view_state().advertising.slogans[position]]; }
@@ -68,19 +72,20 @@ void start_or_stop(Game& g, gui::Window& w) {
 void list_slogans(Game& g) {
     List* const lines = new_list();
     for (int32_t i = 0; i < kSlogans; ++i) lines->add(new_entry(slogan(i), 0));
-    choose_from_list(g, kSloganChosen, texts()[kTitle], texts()[210], lines, campaign().slogan(), nullptr);
+    choose_from_list(g, kSloganChosen, texts()[kTitle], texts()[text_id::kChooseSlogan], lines, campaign().slogan(), nullptr);
 }
 void list_ingredients(Game& g) {
     List* const lines = new_list();
     lines->add(new_entry(texts()[kNoIngredient], 0));
     for (int32_t i = 1; i <= kIngredients; ++i) lines->add(new_entry(ingredient(advertised_ingredient(i)), 0));
-    choose_from_list(g, kAdvertisedIngredientChosen, texts()[kTitle], texts()[211], lines, 0, nullptr);
+    choose_from_list(g, kAdvertisedIngredientChosen, texts()[kTitle], texts()[text_id::kChooseIngredient], lines, 0, nullptr);
 }
 void list_rivals(Game& g) {
     List* const lines = new_list();
     lines->add(new_entry(texts()[kNoRival], 0));
     for (int32_t i = 1; i < kCompanies; ++i) if (Company* const c = g.company_or_none(i)) lines->add(new_entry(c->name(), 0));
-    choose_from_list(g, kComparedRivalChosen, texts()[kTitle], texts()[212], lines, campaign().against() == -1 ? 0 : campaign().against(), nullptr);
+    choose_from_list(g, kComparedRivalChosen, texts()[kTitle], texts()[text_id::kChooseCompetitor], lines, campaign().against() == -1 ? 0
+        : campaign().against(), nullptr);
 }
 } // namespace
 
@@ -89,7 +94,8 @@ void sort_ingredients(int32_t* sorted, int32_t* second) {
     std::iota(sorted, sorted + kRoom, 0);
     std::iota(second, second + kRoom, 0);
     for (int32_t end = kIngredients - 1; end > 0; --end)
-        for (int32_t i = 0; i < end; ++i) if (compare_names(texts()[kFirstIngredient + sorted[i]], texts()[kFirstIngredient + sorted[i + 1]]) > 0) std::swap(sorted[i], sorted[i + 1]);
+        for (int32_t i = 0; i < end; ++i) if (compare_names(texts()[kFirstIngredient + sorted[i]], texts()[kFirstIngredient + sorted[i + 1]]) > 0)
+            std::swap(sorted[i], sorted[i + 1]);
 }
 int32_t advertised_ingredient(int32_t position) { return position ? town_view_state().advertising.ingredients[position - 1] + 1 : 0; }
 
@@ -114,14 +120,14 @@ void fill_town_advertising(gui::Window& w) {
 }
 void on_town_advertising_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
     Game& g = game();
-    AdCampaign& c = campaign();
+    AdCampaign& advertising = campaign();
     switch (note) {
     case gui::Note::Button:
         if (id == kHelp) return help(g, "st_werbung.txt", kTitle);
         if (id == kStart) return start_or_stop(g, w);
         if (id >= kFirstMeans && id < kFirstMeans + kMeans) {
             const int32_t bit = 1 << (kMeans - 1 - (id - kFirstMeans)), all = (1 << kMeans) - 1;
-            c.praises() = value == 1 ? c.praises() | bit : c.praises() & (all ^ bit);
+            advertising.praises() = value == 1 ? advertising.praises() | bit : advertising.praises() & (all ^ bit);
         }
         switch (id) {
         case kSlogan: list_slogans(g); break;
@@ -130,27 +136,27 @@ void on_town_advertising_event(gui::Window& w, int32_t id, gui::Note note, uint3
         case kIngredientBefore: turn_ingredients(w, -1); break;
         case kIngredient: list_ingredients(g); break;
         case kIngredientNext: turn_ingredients(w, 1); break;
-        case kRivalBefore: set_rival(g, w, g.previous_company(c.against(), false)); break;
+        case kRivalBefore: set_rival(g, w, g.previous_company(advertising.against(), false)); break;
         case kRival: list_rivals(g); break;
-        case kRivalNext: set_rival(g, w, g.next_company(c.against(), false)); break;
+        case kRivalNext: set_rival(g, w, g.next_company(advertising.against(), false)); break;
         default: break;
         }
-        if (id <= 1000 || id >= 1200) return;               // a button of another kind of window
+        if (id <= kElements || id >= kElementsEnd) return;               // a button of another kind of window
         break;
     case gui::Note::Slider:
         if (id != kCost) return;
-        c.daily_cost() = int32_t(value);
-        c.start(true, g.own_player_company()); // also when it was stopped
+        advertising.daily_cost() = int32_t(value);
+        advertising.start(true, g.own_player_company()); // also when it was stopped
         return show_ratings(g, w);
     case gui::Note::SliderChanged:
         if (id != kCost) return;
-        c.daily_cost() = int32_t(value);
-        show_price(w, kCostText, c.daily_cost());
+        advertising.daily_cost() = int32_t(value);
+        show_price(w, kCostText, advertising.daily_cost());
         break;
     case gui::Note::Answer:
         if (id == kSloganChosen) {
-            c.slogan() = g.dialog_position();
-            w.set_button_text(kSlogan, slogan(c.slogan()));
+            advertising.slogan() = g.dialog_position();
+            w.set_button_text(kSlogan, slogan(advertising.slogan()));
         } else if (id == kAdvertisedIngredientChosen) {
             choose_ingredient(w, g.dialog_position());
             return show_ratings(g, w);

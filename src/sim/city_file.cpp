@@ -85,7 +85,7 @@ void read_city_file(CityFile& to, LineReader& from) {
         if (name[0] == '\\' || name[1] == '/' || !name[0]) continue;
         for (char& c : name) if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
         const Word* const word = std::ranges::find_if(kWords, [&](const Word& w) { return !std::strcmp(w.name, name); });
-        if (word == std::end(kWords)) { from.unknown_word(name); continue; }
+        if (word == std::end(kWords)) { from.report_unknown_word(name); continue; }
         std::byte* const field = reinterpret_cast<std::byte*>(&to) + word->offset;
         switch (word->kind) {
         case Word::Text:
@@ -116,7 +116,7 @@ CityFile* load_city_file(Archives& archives, const char* name) {
     struct Lines final : LineReader {
         Lines(Archives& a, OpenFile& f) : archives(a), file(f) {}
         bool next_line(char (&line)[kLongestLine]) override { return archives.read_line(line, kLongestLine, file) != Archives::kNone; }
-        void unknown_word(const char* word) override { city_work_ports().unknown_word(word); }
+        void report_unknown_word(const char* word) override { city_work_ports().report_unknown_word(word); }
         Archives& archives;
         OpenFile& file;
     } lines(archives, *file);

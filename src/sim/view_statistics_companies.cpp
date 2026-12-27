@@ -4,6 +4,7 @@
 #include <numeric>
 #include "sim/game_queries.h"
 #include "sim/score.h"
+#include "sim/text_numbers.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_internal.h"
 
@@ -23,7 +24,9 @@ int32_t points(const Score& s) {
 }
 int32_t name_of(int32_t company) { return kFirstText + company * 3; } // then a sign and the score, as ids
 
-void show_scores(Game& g, gui::Window& w) { for (int32_t i = 0; i < kCompanies; ++i) if (g.company_or_none(i)) show_number(w, name_of(i) + 2, state().scores[i]->sums.total); }
+void show_scores(Game& g, gui::Window& w) {
+    for (int32_t i = 0; i < kCompanies; ++i) if (g.company_or_none(i)) show_number(w, name_of(i) + 2, state().scores[i]->sums.total);
+}
 void mark_subject(gui::Window& w) {
     if (state().subject == kEverything) w.press_text_button(kTotal, true);
     else w.press(kSubjectButtons[state().subject], true);
@@ -43,7 +46,9 @@ void draw_graph(Game& g, gui::Window& w) {
     const float scale = most > 0 ? float(double(height) / float(most)) : 0, step = float(double(width) / played);
     print(w, kEnd, "%d/%d", g.clock().shown_quarter, g.clock().year);
     for (int32_t i = 0; i < kCompanies; ++i) if (Company* const company = g.company_or_none(i); company && state().shown[i] == 1)
-        draw_curve(c, height, step, 1, float(height), 0, played, company->colour(), [&](int32_t quarter) { return points(*company->scores().at<Score>(quarter)) * double(scale); });
+        draw_curve(c, height, step, 1, float(height), 0, played, company->colour(), [&](int32_t quarter) {
+            return points(*company->scores().at<Score>(quarter)) * double(scale);
+        });
     c.redraw();
     gui::Canvas::delete_brush(unused);
 }
@@ -103,7 +108,7 @@ void on_company_statistics_event(gui::Window& w, int32_t id, gui::Note note, uin
     }
     if (note != gui::Note::Button) return;
     if (g.dialog()) close_dialog(g);
-    if (id == kHelp) return help(g, "sk_unternehmensvergleich.txt", 311);
+    if (id == kHelp) return help(g, "sk_unternehmensvergleich.txt", text_id::kBenchmarking);
     if (id == kTotal) return choose_subject(g, w, kEverything);
     if (id >= kFirstCompany && id < kFirstCompany + kCompanies) {
         state().shown[id - kFirstCompany] = value == 1;

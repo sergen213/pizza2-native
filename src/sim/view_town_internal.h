@@ -34,7 +34,9 @@ inline Goals& tasks(Game& g) { return *g.player(0)->tasks(); }
 inline void tell_main_window(Game& g, int32_t what, uint32_t value = 0) { g.main_window()->notify(what, gui::Note::Answer, value); }
 inline void help(Game& g, const char* file, int32_t title) { show_help(g, kHelpWasRead, file, texts()[title], nullptr); }
 inline void refuse(Game& g, int32_t title, int32_t reason) { show_message(g, kHelpWasRead, texts()[title], texts()[reason], nullptr); }
-inline void question(Game& g, int32_t yes, int32_t title, const char* text, gui::Window* owner = nullptr) { ask(g, yes, texts()[title], text, kNoAnswer, owner, -1, false); }
+inline void question(Game& g, int32_t yes, int32_t title, const char* text, gui::Window* owner = nullptr) {
+    ask(g, yes, texts()[title], text, kNoAnswer, owner, -1, false);
+}
 inline void show_restaurant(Game& g, Restaurant& r) {       // for all pages, not on the screen yet
     g.shown_restaurant() = &r;
     window_ports().sound().choose_music();
@@ -43,7 +45,7 @@ inline void show_restaurant(Game& g, Restaurant& r) {       // for all pages, no
 // Rewards and punishments of missions change prices. Both are counters.
 struct PriceRule {
     int32_t &free, &dear;
-    int32_t applied_to(int32_t price) const { return free ? 0 : dear ? price * 15 / 10 : price; }
+    int32_t applied_to(int32_t price) const { return free ? 0 : dear ? half_as_much_again(price) : price; }
     void use_up() const {
         if (free) --free;
         else if (dear) --dear;
@@ -102,7 +104,8 @@ struct Quarters {                                           // of which a graph 
     int32_t count() const { return end - first; }
 };
 // A line with a shadow. y: where it begins. height(i) is what it shows at each step.
-template <class Height> void draw_curve(gui::Canvas& c, int32_t bottom, float step, int32_t offset, float y, int32_t first, int32_t end, Colour colour, Height height) {
+template <class Height> void draw_curve(gui::Canvas& c, int32_t bottom, float step, int32_t offset, float y, int32_t first, int32_t end, Colour colour,
+    Height height) {
     float left = 0;
     for (int32_t i = first; i < end; ++i) {
         const float right = float(double(left) + step);

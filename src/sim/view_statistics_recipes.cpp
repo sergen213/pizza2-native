@@ -7,12 +7,14 @@
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
 #include "sim/stream.h"
+#include "sim/text_numbers.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_internal.h"
 
 namespace pc2::sim {
 namespace {
-enum { kFirstLine = 1002, kScrollBar = 1010, kRestaurantName = 1014, kFirstOrder = 1016, kFirstGroup = 1019, kFirstName = 1037, kCanvas = 1053, kEnd, kMost, kHelp = 8000, kFirstShown };
+enum { kFirstLine = 1002, kScrollBar = 1010, kRestaurantName = 1014, kFirstOrder = 1016, kFirstGroup = 1019, kFirstName = 1037, kCanvas = 1053, kEnd, kMost,
+    kHelp = 8000, kFirstShown };
 constexpr int32_t Sold = 0, Profit = 1, Rating = 2, Orders = 3; // by which they are listed
 constexpr int32_t kRows = 8, kValues[kRows] = {1045, 1046, 1048, 1047, 1052, 1051, 1050, 1049};
 constexpr int32_t kGroups = 9, kGroupOfButton[kGroups] = {0, 3, 6, 1, 4, 7, 2, 5, 8};
@@ -87,16 +89,16 @@ void show_recipes(Game& g, gui::Window& w, int32_t first) {
 void draw_graph(Game& g, gui::Window& w) {
     constexpr int32_t kEdge = 5;
     auto& s = state();
-    gui::Canvas& c = canvas(w, kCanvas);
-    c.clear();
+    gui::Canvas& curves = canvas(w, kCanvas);
+    curves.clear();
     const int32_t played = g.clock().days;
-    if (!played) return show_no_data(c, *s.font);
-    if (!s.all || !s.all->live) return c.redraw();
+    if (!played) return show_no_data(curves, *s.font);
+    if (!s.all || !s.all->live) return curves.redraw();
     Company& own = own_company(g);
     Restaurant* const branch = shown_branch(own);
     const Quarters quarters(played);
-    const int32_t count = s.all->live, width = c.size().width - kEdge, height = c.size().height - kEdge;
-    gui::Brush* const unused = c.round_brush(0, kEdge);     // as in the original
+    const int32_t count = s.all->live, width = curves.size().width - kEdge, height = curves.size().height - kEdge;
+    gui::Brush* const unused = curves.round_brush(0, kEdge);     // as in the original
     float most = 0;
     if (s.order == Sold) {
         if (Recipe* const best = own.most_sold_to(s.groups, branch)) most = float(best->most_sold_on_a_day(s.groups));
@@ -113,15 +115,17 @@ void draw_graph(Game& g, gui::Window& w) {
             Recipe& r = recipe(i);
             const float right = float(double(left) + step), size = float(r.average_rating(s.groups) * scale);
             const Colour colour = colour_of(own, branch, r);
-            c.fill(truncate(left), height - truncate(size), truncate(right), height, colour);
+            curves.fill(truncate(left), height - truncate(size), truncate(right), height, colour);
             left = right;
         }
     } else for (int32_t i = 0; i < count; ++i) if (is_shown(i)) {
         Recipe& r = recipe(i);
         const float begin = quarters.first ? float(height - value_of(r, quarters.first - 1) * scale) : float(height);
-        draw_curve(c, height, step, 2, begin, quarters.first, quarters.end, colour_of(own, branch, r), [&](int32_t quarter) { return value_of(r, quarter) * scale; });
+        draw_curve(curves, height, step, 2, begin, quarters.first, quarters.end, colour_of(own, branch, r), [&](int32_t quarter) {
+            return value_of(r, quarter) * scale;
+        });
     }
-    c.redraw();
+    curves.redraw();
     gui::Canvas::delete_brush(unused);
 }
 void show_again(Game& g, gui::Window& w) {
@@ -176,7 +180,7 @@ void on_recipe_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint
     if ((note == gui::Note::Button || note == gui::Note::Slider || note == gui::Note::SliderChanged) && g.dialog()) close_dialog(g);
     switch (note) {
     case gui::Note::Button:
-        if (id == kHelp) help(g, "sk_rezepte.txt", 275);
+        if (id == kHelp) help(g, "sk_rezepte.txt", text_id::kRecipes);
         else if (id >= kFirstGroup && id < kFirstGroup + kGroups) {
             s.groups[kGroupOfButton[id - kFirstGroup]] = value != 0;
             show_again(g, w);
@@ -190,8 +194,9 @@ void on_recipe_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint
         } else if (id == kRestaurantName) {
             List* const lines = new_list();
             lines->add(new_entry(texts()[kAllRestaurants], uint32_t(kEverywhere)));
-            for (int32_t i = 0; i < branches.live; ++i) lines->add(new_entry(branches.at<Restaurant>(i)->name(), uint32_t(branches.at<Restaurant>(i)->number())));
-            choose_from_list(g, kRecipesOfChosen, texts()[275], texts()[30], lines, 0, nullptr);
+            for (int32_t i = 0; i < branches.live; ++i)
+                lines->add(new_entry(branches.at<Restaurant>(i)->name(), uint32_t(branches.at<Restaurant>(i)->number())));
+            choose_from_list(g, kRecipesOfChosen, texts()[text_id::kRecipes], texts()[text_id::kChooseRestaurant], lines, 0, nullptr);
         }
         break;
     case gui::Note::Slider: if (id == kScrollBar) s.first = int32_t(value) / kSliderStep; break;

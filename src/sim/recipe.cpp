@@ -1,3 +1,4 @@
+// A recipe: its toppings, sales and place on the menus.
 #include "sim/recipe.h"
 #include <algorithm>
 #include <cstdio>
@@ -6,6 +7,7 @@
 #include "sim/new_list.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 
 namespace pc2::sim {
@@ -67,7 +69,8 @@ int32_t Recipe::sold(int32_t day, const uint8_t* groups, int32_t restaurant) {
 }
 int32_t Recipe::first_day() {
     if (!sales()) return 0;
-    int32_t day = 99'999'999;
+    constexpr int32_t kLaterThanAny = 99'999'999;
+    int32_t day = kLaterThanAny;
     for_sales(sales().get(), kAll, kAll, [&](const Sale& s) { day = std::min(day, s.day); });
     return day;
 }
@@ -151,11 +154,12 @@ void Recipe::create(bool with_toppings) {
     toppings().create(0);
     vtable() = host().vtable(Class::Recipe);
     sales() = nullptr;
-    on_menu() = flag_1dd() = 0;
+    on_menu() = is_changed() = 0;
     target_group() = guest_group::BigShots;
     recently_sold() = 0;
-    std::strcpy(name(), texts()[232]);
+    std::strcpy(name(), texts()[text_id::kNamelessPizza]);
     start_empty();
+    constexpr int32_t kMiddle = 35;                     // of the picture of an ingredient
     const uint32_t count = random().in_range(7, 7);     // also drawn for an empty recipe
     for (uint32_t i = 0; with_toppings && i < count; ++i) {
         Topping* const t = new_topping();
@@ -164,8 +168,8 @@ void Recipe::create(bool with_toppings) {
         t->ingredient() = uint8_t(ingredient);
         t->kind() = game().ingredient(int32_t(ingredient))->kind();
         t->cut() = uint8_t(random().in_range(0, kCuts - 1));
-        t->left() = int32_t(random().in_range(45, 400)) - 35;
-        t->top() = int32_t(random().in_range(53, 400)) - 35;
+        t->left() = int32_t(random().in_range(45, 400)) - kMiddle;
+        t->top() = int32_t(random().in_range(53, 400)) - kMiddle;
         toppings().add(t);
     }
     sum_up();

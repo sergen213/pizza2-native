@@ -1,3 +1,4 @@
+// Furnishes a restaurant as a decorator does: walls, kitchen, tables, music and decoration.
 #include "sim/furnishing.h"
 #include <algorithm>
 #include <cstring>
@@ -11,6 +12,7 @@
 
 namespace pc2::sim {
 namespace {
+enum WallSide : uint8_t { WallAbove, WallRight, WallBelow, WallLeft };          // of a room; furniture stands with its back to it
 // Marks on the grid. Letters of the tables' patterns: s chair, t table.
 constexpr char kOutside = '@', kForGuests = '.', kKitchen = '-', kStock = '+', kFree = ' ', kWallOfGuests = 'W', kWallOfOthers = '1', kUsed = 'x';
 constexpr char kChair = 's', kTable = 't';
@@ -112,7 +114,8 @@ void Furnisher::read_room() {
         if (!type) return;
         width.set(type->width());
         depth.set(type->depth());
-        for (int32_t r = row - depth.before; r <= row + depth.after; ++r) for (int32_t c = column - width.before; c <= column + width.after; ++c) grid_[r][c] = kUsed;
+        for (int32_t r = row - depth.before; r <= row + depth.after; ++r) for (int32_t c = column - width.before; c <= column + width.after; ++c)
+            grid_[r][c] = kUsed;
     });
 }
 
@@ -211,12 +214,12 @@ bool Furnisher::lay_tables() {
 int32_t Furnisher::count_table_cells() const { return int32_t(std::count(&grid_[0][0], &grid_[0][0] + sizeof grid_, kTable)); }
 
 bool Furnisher::plan_room() {
-    constexpr int kAttempts = 20;
+    constexpr int kAttempts = 20, kLeastTables = 10, kMorePerSize = 6;     // cells
     char empty[kRoomCells][kRoomCells];
     std::memcpy(empty, grid_, sizeof empty);
     for (int attempt = 0;;) {
         if (!lay_tables()) return false;
-        if (count_table_cells() >= restaurant_.size() * 6 + 10 || ++attempt == kAttempts) break;
+        if (count_table_cells() >= restaurant_.size() * kMorePerSize + kLeastTables || ++attempt == kAttempts) break;
         std::memcpy(grid_, empty, sizeof grid_);
     }
     add_ovens(restaurant_.size() == 2 ? 2 : 1);
@@ -394,9 +397,10 @@ void Furnisher::add_decoration() {
         choose(group, style, c, size, size);
         return sprites_of(c);
     };
+    constexpr uint32_t kPlants = 10;                        // always fewer
     switch (restaurant_.style()) {
     case 0:
-        for (uint32_t i = random().below(10); i > 0; --i) if (choose(FurnitureType::Decoration, kNoStyle, c, 2, 2)) {
+        for (uint32_t i = random().below(kPlants); i > 0; --i) if (choose(FurnitureType::Decoration, kNoStyle, c, 2, 2)) {
             letters[0] = sprites_of(c);
             place(6, 4, kPlant, letters, Where::AnyWall, false);
         }
@@ -421,11 +425,25 @@ void Furnisher::add_decoration() {
 }
 
 // Finds free places for a pattern of furniture and uses the first or a random one. The first line of the pattern is at the wall.
+// The pattern as it lies in the room when it begins at this side.
+static std::vector<char> turn_pattern(const char* pattern, int32_t width, int32_t depth, WallSide side) {
+    const int32_t row_width = side == WallRight || side == WallLeft ? depth : width;
+    std::vector<char> plan(size_t(width * depth));
+    for (int32_t line = 0; line < depth; ++line) for (int32_t i = 0; i < width; ++i) {
+        const char c = pattern[line * width + i];
+        switch (side) {
+        case WallAbove: plan[size_t(line * row_width + i)] = c; break;
+        case WallBelow: plan[size_t((depth - 1 - line) * row_width + i)] = c; break;
+        case WallLeft: plan[size_t(i * row_width + line)] = c; break;
+        case WallRight: plan[size_t(i * row_width + depth - 1 - line)] = c; break;
+        }
+    }
+    return plan;
+}
 // The letters a, b, c stand for the furniture; a rectangle of the same letter becomes one piece.
 bool Furnisher::place(int32_t width, int32_t depth, const char* pattern, const Sprites* letters, Where where, bool in_kitchen) {
     constexpr int kMostPlaces = 30, kLargest = 10;
-    enum Side : uint8_t { WallAbove, WallRight, WallBelow, WallLeft };
-    struct Place { int32_t row, column; Side side; };
+    struct Place { int32_t row, column; WallSide side; };
     Place places[kMostPlaces];
     int32_t count = 0;
     const char floor = in_kitchen ? kKitchen : kFree;
@@ -433,9 +451,9 @@ bool Furnisher::place(int32_t width, int32_t depth, const char* pattern, const S
         const char c = cell(row, column);
         return c == '#' || c == (in_kitchen ? kWallOfOthers : kWallOfGuests);
     };
-    const Bounds b = bounds(map_);
-    const int32_t rows = b.end_row - b.row, columns = b.end_column - b.column;
-    const auto add = [&](int32_t row, int32_t column, Side side) { places[count++] = {row, column, side}; return count < kMostPlaces; };
+    const Bounds room = bounds(map_);
+    const int32_t rows = room.end_row - room.row, columns = room.end_column - room.column;
+    const auto add = [&](int32_t row, int32_t column, WallSide side) { places[count++] = {row, column, side}; return count < kMostPlaces; };
     // Both return false when there is no more room for places.
     const auto along_walls = [&](int32_t row, int32_t column) {
         if (!is_wall(row, column)) return true;
@@ -463,28 +481,18 @@ bool Furnisher::place(int32_t width, int32_t depth, const char* pattern, const S
     if (!count) return false;
     const Place chosen = places[where == Where::FirstWall ? 0 : random().below(uint32_t(count))];
 
-    // The pattern as it lies in the room.
     const bool turned = chosen.side == WallRight || chosen.side == WallLeft;
-    const int32_t w = turned ? depth : width, d = turned ? width : depth;
-    std::vector<char> plan(size_t(w * d));
-    for (int32_t line = 0; line < depth; ++line) for (int32_t i = 0; i < width; ++i) {
-        const char c = pattern[line * width + i];
-        switch (chosen.side) {
-        case WallAbove: plan[size_t(line * w + i)] = c; break;
-        case WallBelow: plan[size_t((depth - 1 - line) * w + i)] = c; break;
-        case WallLeft: plan[size_t(i * w + line)] = c; break;
-        case WallRight: plan[size_t(i * w + depth - 1 - line)] = c; break;
-        }
-    }
+    const int32_t plan_width = turned ? depth : width, plan_depth = turned ? width : depth;
+    std::vector<char> plan = turn_pattern(pattern, width, depth, chosen.side);
     FurnitureType* type = nullptr;
     Found found{-1, 0};
-    for (int32_t row = 0; row < d; ++row) for (int32_t column = 0; column < w; ++column) {
+    for (int32_t row = 0; row < plan_depth; ++row) for (int32_t column = 0; column < plan_width; ++column) {
         grid_[chosen.row + row][chosen.column + column] = kUsed;
-        const char letter = plan[size_t(row * w + column)];
+        const char letter = plan[size_t(row * plan_width + column)];
         if (letter == ' ') continue;
         int32_t right = 0, down = 0;                // how far the letter goes
-        while (column + right < w && plan[size_t(row * w + column + right)] == letter) ++right;
-        while (row + down < d && plan[size_t((row + down) * w + column)] == letter) ++down;
+        while (column + right < plan_width && plan[size_t(row * plan_width + column + right)] == letter) ++right;
+        while (row + down < plan_depth && plan[size_t((row + down) * plan_width + column)] == letter) ++down;
         const Sprites sprites = letters[letter - 'a'];
         const int32_t others = sprites.last - sprites.first;    // directions besides the first one
         int32_t sprite = sprites.first;
@@ -502,8 +510,8 @@ bool Furnisher::place(int32_t width, int32_t depth, const char* pattern, const S
         // The cell on which the sprite stands. Below a wall the original puts it one row higher than the cells it marked.
         const int32_t x = wide == 3 ? 1 : wide == 4 || wide == 5 ? 2 : 0;
         const int32_t y = (deep == 2 || deep == 3 ? 1 : deep == 4 ? 3 : deep == 5 ? 2 : 0) - (chosen.side == WallAbove && where != Where::Anywhere);
-        add_piece(sprite, b.column + chosen.column + column + x, b.row + chosen.row + row + y, false);
-        for (int32_t r = row; r < row + deep; ++r) for (int32_t c = column; c < column + wide; ++c) plan[size_t(r * w + c)] = ' ';
+        add_piece(sprite, room.column + chosen.column + column + x, room.row + chosen.row + row + y, false);
+        for (int32_t r = row; r < row + deep; ++r) for (int32_t c = column; c < column + wide; ++c) plan[size_t(r * plan_width + c)] = ' ';
     }
     return true;
 }

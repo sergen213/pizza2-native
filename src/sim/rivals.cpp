@@ -1,3 +1,4 @@
+// The thread that thinks for the computer players.
 #include "sim/rivals.h"
 #include "sim/settings.h"
 #include <algorithm>
@@ -78,7 +79,8 @@ void Rivals::stop_thinking() {
     pause_wanted() = 1;
     for (int i = 0; i < kMostNaps; ++i) {
         if (!is_thinking() && !game().rivals_act()) return;
-        rival_ports().sleep(50);
+        constexpr uint32_t kNapMs = 50;
+        rival_ports().sleep(kNapMs);
         if (is_paused()) return;
     }
 }

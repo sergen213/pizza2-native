@@ -108,15 +108,19 @@ TEST_F(StartCompare, Options) {
     on_guest([&] {
         prepare();
         const Installed native(install);
-        for (uint32_t s = 1; s <= 5; ++s) expect_same(native, "for the first time", [s] { win32::g_options.registry_file = "/nonexistent/none"; seed(s); call(0x406a90); });
+        const auto spoil = [] {                                     // every field has to be set, or read
+            std::memset(ptr(0x57b8a8), 0x77, 0x164);
+            std::memset(ptr(0x575090), 0x77, 16);
+        };
+        for (uint32_t s = 1; s <= 20; ++s)
+            expect_same(native, "for the first time", [&, s] { win32::g_options.registry_file = "/nonexistent/none"; seed(s); spoil(); call(0x406a90); });
         for (uint32_t s = 1; s <= 5; ++s)
-            expect_same(native, "written and read", [s] {
+            expect_same(native, "written and read", [&, s] {
                 seed(s);
                 for (uint32_t i = 0; i < 0x164; ++i) ref<uint8_t>(0x57b8a8 + i) = uint8_t(i * s);
                 for (uint32_t i = 0; i < 16; ++i) ref<uint8_t>(0x575090 + i) = uint8_t(i ^ s);
                 call(0x406cd0);
-                std::memset(ptr(0x57b8a8), 0x77, 0x164);
-                std::memset(ptr(0x575090), 0x77, 16);
+                spoil();
                 call(0x406a90);
                 g_record.hash.add_bytes(ptr(0x57b8a8), 0x164);
                 g_record.hash.add_bytes(ptr(0x575090), 16);

@@ -50,7 +50,10 @@ struct Surface : Object {
     int32_t& magnified_y() { return field<int32_t>(0x60); }
     Rect& bounds() { return field<Rect>(0x64); }
     int32_t& processor_has_mmx() { return field<int32_t>(0x74); }
-    Rect on_window(const Rect& r) { return {r.left / magnified() + magnified_x(), r.top / magnified() + magnified_y(), (r.right - 1 + magnified()) / magnified() + magnified_x(), (r.bottom - 1 + magnified()) / magnified() + magnified_y()}; }
+    Rect on_window(const Rect& r) {
+        return {r.left / magnified() + magnified_x(), r.top / magnified() + magnified_y(), (r.right - 1 + magnified()) / magnified() + magnified_x(),
+            (r.bottom - 1 + magnified()) / magnified() + magnified_y()};
+    }
     int32_t& origin_x() { return field<int32_t>(0x78); }
     int32_t& origin_y() { return field<int32_t>(0x7c); }
     int32_t& shown_page() { return field<int32_t>(0x80); }

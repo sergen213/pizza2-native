@@ -1,3 +1,4 @@
+// A piece of memory or of the screen that is drawn on.
 #include "sim/surface.h"
 #include <algorithm>
 #include <cstring>

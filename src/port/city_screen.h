@@ -1,4 +1,5 @@
 #pragma once
+// The screen of the town, see city_screen.cpp.
 #include <span>
 #include "port/replacement.h"
 

@@ -24,12 +24,14 @@ void furniture_worth(Call& c) {
 }
 constexpr std::array<uint8_t, 5> kLoadsNote{0x8b, 0x44, 0x24, 0x0c, 0x48};
 constexpr Replacement kFunctions[] = {
-    native<&sim::Building::show_on_small_map>(0x4d2600, "show building on small map", {0x81, 0xec, 0x30, 0x01, 0x00}),
+    native<&sim::Building::show_on_small_map>    (0x4d2600, "show building on small map",     {0x81, 0xec, 0x30, 0x01, 0x00}),
     native<&sim::Building::remove_from_small_map>(0x4d28b0, "remove building from small map", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
-    native<&sim::City::load_small_picture>(0x4d4880, "load small picture of city", {0x6a, 0xff, 0x68, 0x4e, 0x8e}),
-    {0x4d6570, "clicked people", {0x83, 0xec, 0x1c, 0xa1, 0x70}, [](Call& c) { city(c).people_at(ref<sim::List>(c.args[0]), point(c.args + 1)); }, 12, true},
-    {0x4d64b0, "clicked buildings", {0x51, 0x53, 0x55, 0x8b, 0x6c}, [](Call& c) { city(c).buildings_at(ref<sim::List>(c.args[0]), point(c.args + 1)); }, 12, true},
-    {0x4d6770, "click target", {0x6a, 0xff, 0x68, 0x5b, 0x90}, [](Call& c) {
+    native<&sim::City::load_small_picture>       (0x4d4880, "load small picture of city",     {0x6a, 0xff, 0x68, 0x4e, 0x8e}),
+    {0x4d6570, "clicked people",    {0x83, 0xec, 0x1c, 0xa1, 0x70}, [](Call& c) { city(c).people_at(ref<sim::List>(c.args[0]), point(c.args + 1)); }, 12, true},
+    {0x4d64b0, "clicked buildings", {0x51, 0x53, 0x55, 0x8b, 0x6c}, [](Call& c) {
+        city(c).buildings_at(ref<sim::List>(c.args[0]), point(c.args + 1));
+    }, 12, true},
+    {0x4d6770, "click target",      {0x6a, 0xff, 0x68, 0x5b, 0x90}, [](Call& c) {
         const sim::ClickTarget t = city(c).target_at(point(c.args));
         auto& result = ref<sim::ClickTarget>(kClickTarget);
         result.kind = t.kind;
@@ -37,7 +39,7 @@ constexpr Replacement kFunctions[] = {
         c.r.eax = kClickTarget;
     }, 8, true},
     {0x40b900, "step of all people", {0x83, 0xec, 0x10, 0x53, 0x55}, [](Call& c) { sim::move_people(ref<sim::Game>(c.r.ecx), int32_t(c.args[0])); }, 4, true},
-    {0x40bab0, "step of all cars", {0x55, 0x8b, 0xe9, 0x57, 0x33}, [](Call& c) { sim::move_cars(ref<sim::Game>(c.r.ecx)); }, 0, true},
+    {0x40bab0, "step of all cars",   {0x55, 0x8b, 0xe9, 0x57, 0x33}, [](Call& c) { sim::move_cars(ref<sim::Game>(c.r.ecx)); }, 0, true},
     {0x4d14d0, "event of recipe tabs", kLoadsNote, event<sim::on_recipe_tabs_event>, 0, true},
     {0x4d1830, "event of statistics tabs", kLoadsNote, event<sim::on_statistics_tabs_event>, 0, true},
     {0x4d19d0, "event of option tabs", kLoadsNote, event<sim::on_option_tabs_event>, 0, true},
@@ -49,7 +51,7 @@ constexpr Replacement kFunctions[] = {
         x = corner.x;
         y = corner.y;
     }, 8, true},
-    native<&sim::Map::left_corner>(0x4eda60, "left corner", {0x56, 0x8b, 0x74, 0x24, 0x08}),
+    native<&sim::Map::left_corner> (0x4eda60, "left corner",  {0x56, 0x8b, 0x74, 0x24, 0x08}),
     native<&sim::Map::right_corner>(0x4edaf0, "right corner", {0x53, 0x8b, 0x5c, 0x24, 0x08}),
 };
 } // namespace

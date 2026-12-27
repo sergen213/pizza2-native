@@ -1,3 +1,4 @@
+// Pictures with gaps: drawing, shadows and conversion.
 #include "sim/sprite.h"
 #include <algorithm>
 #include <cstring>
@@ -46,7 +47,7 @@ void Sprite::create(int32_t new_width, int32_t new_height, int32_t new_key, int3
     file() = nullptr;
     data() = static_cast<uint8_t*>(host().allocate(uint32_t(data_bytes())));
 }
-Sprite::Error Sprite::create(Surface& s, Archives& a, const char* name, bool late, bool drop_file_palette) {
+Sprite::Error Sprite::create(Surface& surface, Archives& a, const char* name, bool late, bool drop_file_palette) {
     loads_late() = 0;
     loaded() = 1;
     file() = nullptr;
@@ -85,7 +86,7 @@ Sprite::Error Sprite::create(Surface& s, Archives& a, const char* name, bool lat
         from = data().get() + header.data_bytes;
     }
     if (palette_bytes) {
-        palette() = new_palette(s.six_green_bits() && !(flags() & kCoverage), from, drop_file_palette);
+        palette() = new_palette(surface.six_green_bits() && !(flags() & kCoverage), from, drop_file_palette);
         palette_in_use() = 0;
         colours() = palette()->colours;
     }

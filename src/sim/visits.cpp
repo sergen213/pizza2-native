@@ -6,6 +6,7 @@
 #include "sim/names.h"
 #include "sim/people_internal.h"
 #include "sim/program.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/visits.h"
 
@@ -294,10 +295,10 @@ bool Person::return_stock(Restaurant& r) {
 StaffProblem staff_problem(Person& p) {
     Employee& e = *game().staff().at<Employee>(p.employee());
     if (e.company() != game().own_player_company()) return StaffProblem::None;
-    if (e.health() < 20) return StaffProblem::Exhausted;
+    if (e.health() < Employee::kExhaustedBelow) return StaffProblem::Exhausted;
     if (e.pending(Employee::Skill) > 0 || e.pending(Employee::Speed) > 0) return StaffProblem::InTraining;
     if (e.pending(Employee::Health) > 0) return StaffProblem::InTreatment;
-    if (e.motivation() < 20) return StaffProblem::Unmotivated;
+    if (e.motivation() < Employee::kUnmotivatedBelow) return StaffProblem::Unmotivated;
     return p.is(Role::ErrandBoy) && e.duty() != Duty::FetchStock ? StaffProblem::DeliversPizza : StaffProblem::None;
 }
 
@@ -373,7 +374,7 @@ void forget_fight(Person& p) {
 }
 Person& create_gangster(Role role, int32_t city) {
     Person& p = new_person(role, city);
-    const int32_t title = role == Role::Thug ? 1201 : role == Role::Gangster ? 1196 : 1206;
+    const int32_t title = role == Role::Thug ? text_id::kThugName : role == Role::Gangster ? text_id::kGangsterName : text_id::kGuardName;
     program().names->with_first_name(0, p.name(), texts()[title]);
     return p;
 }
@@ -408,15 +409,16 @@ void blow_up(Person& p, Building& b, Blast kind) {
     game().played_city().start_explosion(int32_t(kind), b);
     give_up_jobs_at(game(), &b, true, &p);
 }
-void attack_headquarters(Person& p) {
-    Building& b = *p.building();
-    p.hide_in(&b);
-    if (b.destroyed()) return p.turn_back(false);
-    forget_fight(p);
-    const bool gangster = p.is(Role::Gangster);
+void attack_headquarters(Person& attacker) {
+    Building& b = *attacker.building();
+    attacker.hide_in(&b);
+    if (b.destroyed()) return attacker.turn_back(false);
+    forget_fight(attacker);
+    const bool gangster = attacker.is(Role::Gangster);
     if (gangster) {
-        p.set_state(State::AmbushOutside);
-        if (b.company() == game().own_player_company()) tell_of_attack(b, 4, 2, 10);
+        attacker.set_state(State::AmbushOutside);
+        constexpr int32_t kPage = 10;
+        if (b.company() == game().own_player_company()) tell_of_attack(b, statement::kAttackOnHeadquarters, Game::HeadquartersView, kPage);
     }
     int defenders = 0;
     for (int i = 0; i < b.visitors().count; ++i) {
@@ -425,24 +427,24 @@ void attack_headquarters(Person& p) {
         ++defenders;
         if (gangster) v.set_state(State::DefenceOutside);
     }
-    if (!p.is(Role::Courier)) return;
-    Company& c = *game().company_or_none(p.hired_by());
+    if (!attacker.is(Role::Courier)) return;
+    Company& c = *game().company_or_none(attacker.hired_by());
     if (defenders) {
-        p.set_state(State::Gone);
+        attacker.set_state(State::Gone);
         game().people_left() = true;
-        c.lose(p.id());
-        b.leave(p, false);
+        c.lose(attacker.id());
+        b.leave(attacker, false);
         ++c.bombs_foiled();
         ++game().player_of(*game().company_or_none(b.company())).crimes();
         return;
     }
-    blow_up(p, b, Blast::Headquarters);
+    blow_up(attacker, b, Blast::Headquarters);
     b.destroyed() = true;
     b.station() = kExploding;
-    p.settle_in(*c.headquarters());
-    p.set_gait(kEmptyHands);
+    attacker.settle_in(*c.headquarters());
+    attacker.set_gait(kEmptyHands);
     ++c.bombs_set();
-    if (p.hired_by() == game().own_player_company()) {
+    if (attacker.hired_by() == game().own_player_company()) {
         constexpr int kBlowUpHeadquarters = 20, kBlowUpAnything = 29;
         users_goals().add_progress(kBlowUpHeadquarters);
         users_goals().add_progress(kBlowUpAnything);
@@ -462,7 +464,7 @@ void arrive_at_warehouse(Person& p) {
     b.station() = kExploding;
     p.settle_in(*c.headquarters());
     p.set_gait(kEmptyHands);
-    if (b.company() == game().own_player_company()) tell_of_attack(b, 5, -1, -1);
+    if (b.company() == game().own_player_company()) tell_of_attack(b, statement::kAttackOnWarehouse, -1, -1);
 }
 
 void disappear(Person& p) {

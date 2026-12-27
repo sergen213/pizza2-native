@@ -1,6 +1,7 @@
 // The person who leads a company: saved games, and what happens to him every hour.
 #include "sim/player.h"
 #include "sim/settings.h"
+#include <array>
 #include <string>
 #include "sim/animation.h"
 #include "sim/city_work_ports.h"
@@ -12,25 +13,29 @@
 #include "sim/player_ports.h"
 #include "sim/random.h"
 #include "sim/restaurant.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 
 namespace pc2::sim {
 namespace {
 PlayerPorts* g_ports;
-// Fields in the order of the file.
-struct Part { uint16_t offset, bytes; };
-constexpr Part kParts[] = {{0x84, 4}, {0x88, 4}, {0x08, 4}, {0x0c, 0x20}, {0x2c, 4}, {0x30, 4}, {0x3c, 24}, {0x54, 24}, {0x6c, 24}, {0x34, 4}, {0x38, 4}};
-int32_t& unknown_84(Player& p) { return p.field<int32_t>(0x84); }
+auto fields_in_file(Player& p) {
+    return std::to_array<SavedField>({
+        saved(p.unused_84()), saved(p.is_human()), saved(p.company()), saved(p.name(), Player::kNameBytes), saved(p.missions_ended()), saved(p.campaigns_won()),
+        saved(p.born_talents(), Player::kTalents), saved(p.learned_talents(), Player::kTalents), saved(p.levels(), Player::kTalents), saved(p.unused_34()),
+        saved(p.crimes()),
+    });
+}
 } // namespace
 void set_player_ports(PlayerPorts& p) { g_ports = &p; }
 
 void Player::create() {
     medals().create(0);
     vtable() = host().vtable(Class::Player);
-    unknown_84(*this) = is_human() = 1;
+    unused_84() = is_human() = 1;
     company() = -1;
     for (int t = 0; t < kTalents; ++t) born_talents()[t] = learned_talents()[t] = levels()[t] = 0;
-    for (const size_t unknown : {0x2c, 0x34}) field<int32_t>(unknown) = 0;
+    missions_ended() = unused_34() = 0;
     campaigns_won() = 0;
     crimes() = 0;
     missions() = nullptr;
@@ -46,7 +51,7 @@ template <class T> T* make(auto&&... from) {
 void Player::create(Reader& in) {
     medals().create(0);
     vtable() = host().vtable(Class::Player);
-    for (const Part& p : kParts) in.read(&field<uint8_t>(p.offset), p.bytes);
+    for (const SavedField& f : fields_in_file(*this)) in.read(f.at, f.bytes);
     Employee* const e = static_cast<Employee*>(host().allocate(Employee::kBytes));
     e->vtable() = host().vtable(Class::Employee);
     e->load(in);
@@ -58,7 +63,7 @@ void Player::create(Reader& in) {
     tasks() = in.get<int32_t>() ? make<Goals>(in) : nullptr;
 }
 void Player::save(Writer& out) {
-    for (const Part& p : kParts) out.write(&field<uint8_t>(p.offset), p.bytes);
+    for (const SavedField& f : fields_in_file(*this)) out.write(f.at, f.bytes);
     record()->save(out);
     out.put(medals().count);
     for (int32_t i = 0; i < medals().count; ++i) medals().at<Medal>(i)->save(out);
@@ -78,7 +83,7 @@ void* Player::destroy_and_release(int32_t release) {
     return this;
 }
 void Player::become_computer() {
-    unknown_84(*this) = 1;
+    unused_84() = 1;
     is_human() = 0;
 }
 void Player::create_missions() {
@@ -92,7 +97,7 @@ void Player::take_choice() {
         learned_talents()[t] = c.learned_talents[t];
         levels()[t] = c.levels[t];
     }
-    field<int32_t>(0x2c) = c.field_2c;
+    missions_ended() = c.missions_ended;
     campaigns_won() = c.campaigns_won;
     record()->hours() = c.hours;
 }
@@ -113,7 +118,8 @@ void run_missions(Player& p) {
             return;
         }
         m.offer(Missions::kChoose, Missions::kChoose, Mission::None, Missions::kChoose, Missions::kChoose, Reward::None, Punishment::None);
-        m.letter() = game().messages().tell(33, MessageKind::Mission, -1, -1, nullptr, true, texts()[51], texts()[16]);
+        m.letter() = game().messages().tell(statement::kNewMission, MessageKind::Mission, -1, -1, nullptr, true, texts()[text_id::kNewMission],
+            texts()[text_id::kSpace]);
         m.offered() = true;
         return;
     }
@@ -131,7 +137,7 @@ void run_missions(Player& p) {
         tell_of_punishment(m.punishment());
     }
     m.forget();
-    m.hours_to_offer() = int32_t(random().in_range(19, 29));
+    m.hours_to_offer() = Missions::hours_until_next();
 }
 int32_t count_staff(Company& c) {
     int32_t all = 0;
@@ -140,10 +146,11 @@ int32_t count_staff(Company& c) {
 }
 void tell_of_talent(Talent t, int32_t level) {
     using namespace phrases;
-    constexpr struct { PhraseList levels; int32_t talent; } kTexts[] = {{kEmployeesReached, 767}, {kAttacksReached, 768}, {kMedalsReached, 769}, {kRestaurantsReached, 770}, {kSalesReached, 771}, {kDefencesReached, 772}};
+    constexpr struct { PhraseList levels; int32_t talent; } kTexts[] = {{kEmployeesReached, 767}, {kAttacksReached, 768}, {kMedalsReached, 769},
+        {kRestaurantsReached, 770}, {kSalesReached, 771}, {kDefencesReached, 772}};
     const auto& [levels, talent] = kTexts[int(t)];
     const std::string text = std::string(levels[level - 1]) + " \n " + texts()[talent];
-    game().messages().tell(21, MessageKind::General, 1, 2, nullptr, false, texts()[742], text.c_str());
+    game().messages().tell(statement::kCharacterImproved, MessageKind::General, 1, 2, nullptr, false, texts()[text_id::kCharacterImproved], text.c_str());
 }
 // A talent grows with every goal of its kind that is reached, four times.
 void learn(Player& p, Company& c, Talent talent, const int32_t (&goals)[Player::kMostLevel], const auto& reached) {

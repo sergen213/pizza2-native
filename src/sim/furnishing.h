@@ -13,7 +13,7 @@ struct RoomCell {
     enum Kind : int16_t { Nothing = -1, Floor = 0, Kitchen = -2, Stock = -3, Wall = 9 };    // or the kind of the furniture
     Ptr<FurnitureType> furniture;
     int16_t kind;
-    int16_t reserved;                               // not set
+    int16_t padding;                                // not set
 };
 static_assert(sizeof(RoomCell) == 8);
 using RoomCells = RoomCell[kRoomCells][kRoomCells];
@@ -40,7 +40,7 @@ private:
     struct Piece {
         int32_t sprite, price, grade, type, variant;
         int16_t column, row;                        // on the map
-        uint8_t layer, reserved[3];                 // 2: objects, 1: ground
+        uint8_t layer, padding[3];                  // 2: objects, 1: ground
         int32_t essential;
         int32_t is_furniture;
     };

@@ -49,8 +49,8 @@ using sim::gui::MenuSystem;
 using sim::gui::Note;
 using sim::gui::Window;
 namespace {
-constexpr addr kRunWindow = 0x4047b0, kElementSound = 0x405640, kGameEvent = 0x4058d0, kRunGame = 0x404af0, kShowLoading = 0x406910, kReadOptions = 0x406a90, kStepGame = 0x481190,
-               kDrawGame = 0x485120, kDrawMap = 0x485140, kSmallMapEvent = 0x481840, kGameVtable = 0x55c44c;
+constexpr addr kRunWindow = 0x4047b0, kElementSound = 0x405640, kGameEvent = 0x4058d0, kRunGame = 0x404af0, kShowLoading = 0x406910, kReadOptions = 0x406a90,
+               kStepGame = 0x481190, kDrawGame = 0x485120, kDrawMap = 0x485140, kSmallMapEvent = 0x481840, kGameVtable = 0x55c44c;
 constexpr addr kEnd = 0x57c0d8, kWakesLoop = 0x57c5ac, kGame = 0x57c670;
 
 addr at(const void* p) { return to_guest(p); }
@@ -65,12 +65,15 @@ addr readable(const char* text) { return reinterpret_cast<uintptr_t>(text) < kAr
 struct Program final : sim::ProgramPorts {
     sim::ProgramState& state() override {
         static sim::ProgramState s{
-            .window_thread = ref<uint32_t>(0x57ba14), .window = ref<uint32_t>(0x57c5d0), .window_is_ready = ref<int32_t>(0x57c5d4), .window_ends = ref<int32_t>(0x57c480),
+            .window_thread = ref<uint32_t>(0x57ba14), .window = ref<uint32_t>(0x57c5d0), .window_is_ready = ref<int32_t>(0x57c5d4),
+            .window_ends = ref<int32_t>(0x57c480),
             .menu = ref<sim::Ptr<MenuSystem>>(0x57c5e0), .display = ref<sim::Ptr<sim::Surface>>(0x57c5c8), .files = ref<sim::Ptr<sim::Archives>>(0x57c5d8),
-            .map_files = ref<sim::Ptr<sim::Archives>>(0x57c5dc), .library = ref<sim::Ptr<sim::SpriteLibrary>>(0x57c5cc), .names = ref<sim::Ptr<sim::NameTable>>(0x57ba10),
+            .map_files = ref<sim::Ptr<sim::Archives>>(0x57c5dc), .library = ref<sim::Ptr<sim::SpriteLibrary>>(0x57c5cc),
+            .names = ref<sim::Ptr<sim::NameTable>>(0x57ba10),
             .portraits = ref<sim::Ptr<sim::Portraits>>(0x57c5ec), .sound = ref<sim::Ptr<sim::Sound>>(0x57ba0c), .campaign_cities = ref<sim::List>(0x57c590),
             .page = ref<sim::MenuPage>(0x57c5b8), .next_page = ref<sim::MenuPage>(0x56386c), .upper_page = ref<sim::Ptr<Window>>(0x57c5f0),
-            .loading_window = ref<sim::Ptr<Window>>(0x57c5f4), .notice_is_read = ref<int32_t>(0x57de70), .is_busy = ref<int32_t>(0x56b40c), .game_is_left = ref<int32_t>(0x57c5c0),
+            .loading_window = ref<sim::Ptr<Window>>(0x57c5f4), .notice_is_read = ref<int32_t>(0x57de70), .is_busy = ref<int32_t>(0x56b40c),
+            .game_is_left = ref<int32_t>(0x57c5c0),
             .options = ref<sim::UserOptions>(0x57b8a8), .sound_options = ref<sim::SoundOptions>(0x575090), .settings = ref<sim::GameSettings>(0x57bb20),
             .logos = ref<int32_t[8]>(0x57b768), .colours = ref<int32_t[8]>(0x57c258)};
         return s;
@@ -190,10 +193,11 @@ struct Start final : sim::GameStartPorts {
     }
 
     bool can_place(sim::Game& g, int32_t x, int32_t y, bool commits, bool is_cell, int32_t view_x, int32_t view_y) override {
-        return thiscall(0x489180, at(&g), {u(x), u(y), commits, is_cell, u(view_x), u(view_y)}) != 0;     // src/game/fixes.cpp and widescreen.cpp have hooks here
+        // src/game/fixes.cpp and widescreen.cpp have hooks here
+        return thiscall(0x489180, at(&g), {u(x), u(y), commits, is_cell, u(view_x), u(view_y)}) != 0;
     }
     bool lies_on_dough(sim::Game& g, sim::Sprite& s, sim::Point p) override {
-        return thiscall(0x53d720, at(&s), {u(p.x), u(p.y), static_cast<sim::Picture&>(g.pizza_view()).data().value}) != 0;     // so has widescreen.cpp here
+        return thiscall(0x53d720, at(&s), {u(p.x), u(p.y), g.pizza_mask()->data().value}) != 0;     // so has widescreen.cpp here
     }
     int32_t extra_width() override { return game::extra_pizza_width(); }
     uint8_t& shows_ingredient() override { return ref<uint8_t>(0x57c5e4); }
@@ -222,37 +226,44 @@ void show_notice(Call& c) {                                 // (button, format, 
 }
 constexpr Replacement kFunctions[] = {
     {0x403d90, "start the program", {0x81, 0xec, 0x38, 0x02, 0x00}, [](Call& c) { sim::run_program(); c.r.eax = 0; }, 16, true},
-    native<sim::open_archives>(0x404500, "open archives", {0x6a, 0xff, 0x68, 0x56, 0x7c}),
-    native<sim::run_window>(kRunWindow, "run window", {0x64, 0xa1, 0x00, 0x00, 0x00}),
-    native<sim::run_game>(kRunGame, "run game", {0x6a, 0xff, 0x68, 0xcc, 0x7c}),
+    native<sim::open_archives>(0x404500,   "open archives", {0x6a, 0xff, 0x68, 0x56, 0x7c}),
+    native<sim::run_window>   (kRunWindow, "run window",    {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    native<sim::run_game>     (kRunGame,   "run game",      {0x6a, 0xff, 0x68, 0xcc, 0x7c}),
     {0x4050e0, "choose defaults", {0x33, 0xc9, 0xb8, 0x68, 0xb7}, [](Call&) { sim::choose_defaults(sim::program().settings); }, 0, true},
     native<sim::close_upper_page>(0x4052a0, "close upper page", {0xa1, 0xf0, 0xc5, 0x57, 0x00}),
-    native<sim::run_main_menu>(0x4052c0, "run main menu", {0x8b, 0x0d, 0xd8, 0xc5, 0x57}),
-    native<sim::end_drawing>(0x4055d0, "end drawing", {0x8b, 0x0d, 0xe0, 0xc5, 0x57}),
-    {kElementSound, "sound of an element", {0x8b, 0x44, 0x24, 0x10, 0x83}, [](Call& c) { sim::play_element_sound(ptr<Window>(c.args[0]), int32_t(c.args[1]), Kind(c.args[2]), c.args[3]); }, 0, true},
-    {kGameEvent, "event for the game", {0x6a, 0xff, 0x68, 0xfc, 0x7c}, [](Call& c) { sim::game_event(ptr<Window>(c.args[0]), int32_t(c.args[1]), Note(c.args[2]), c.args[3]); }, 0, true},
+    native<sim::run_main_menu>   (0x4052c0, "run main menu",    {0x8b, 0x0d, 0xd8, 0xc5, 0x57}),
+    native<sim::end_drawing>     (0x4055d0, "end drawing",      {0x8b, 0x0d, 0xe0, 0xc5, 0x57}),
+    {kElementSound, "sound of an element", {0x8b, 0x44, 0x24, 0x10, 0x83}, [](Call& c) {
+        sim::play_element_sound(ptr<Window>(c.args[0]), int32_t(c.args[1]), Kind(c.args[2]), c.args[3]);
+    }, 0, true},
+    {kGameEvent, "event for the game", {0x6a, 0xff, 0x68, 0xfc, 0x7c}, [](Call& c) {
+        sim::game_event(ptr<Window>(c.args[0]), int32_t(c.args[1]), Note(c.args[2]), c.args[3]);
+    }, 0, true},
     native<sim::create_menu>(0x4067d0, "create menu", {0x6a, 0xff, 0x68, 0x1b, 0x7d}),
     {kShowLoading, "show loading", {0x6a, 0xff, 0x68, 0x3b, 0x7d}, [](Call& c) { sim::show_loading(c.args[0] != 0); }, 0, true},
-    native<sim::end_loading>(0x406a60, "end loading", {0x8b, 0x0d, 0xe0, 0xc5, 0x57}),
-    native<sim::read_options>(kReadOptions, "read options", {0x57, 0xb9, 0x59, 0x00, 0x00}),
-    native<sim::write_options>(0x406cd0, "write options", {0x6a, 0xff, 0x68, 0x78, 0x7d}),
-    {0x406d70, "show notice", {0xb8, 0x04, 0x10, 0x00, 0x00}, show_notice, 0, true},
-    {kStepGame, "step of the game", {0x8b, 0x0d, 0x70, 0xc6, 0x57}, [](Call& c) { sim::step_game(); c.r.eax = 1; }, 0, true},
-    {kDrawGame, "draw the map", {0x8b, 0x44, 0x24, 0x04, 0x8b}, [](Call& c) { c.r.eax = thiscall(kDrawMap, ref<addr>(kGame), {c.args[0]}); }, 0, true}, // src/game hooks both
-    {kDrawMap, "draw the map of the game", {0x55, 0x8b, 0xec, 0x83, 0xe4}, [](Call& c) { sim::draw_map_picture(game(c)); c.r.eax = 1; }, 4, true},
-    {0x4811b0, "create game", {0x6a, 0xff, 0x68, 0xa6, 0x81}, [](Call& c) { sim::create_game(game(c)); c.r.eax = c.r.ecx; }, 4, true},
-    {0x4817a0, "delete game", {0x56, 0x8b, 0xf1, 0xe8, 0x78}, [](Call& c) {
+    native<sim::end_loading>  (0x406a60,     "end loading",   {0x8b, 0x0d, 0xe0, 0xc5, 0x57}),
+    native<sim::read_options> (kReadOptions, "read options",  {0x57, 0xb9, 0x59, 0x00, 0x00}),
+    native<sim::write_options>(0x406cd0,     "write options", {0x6a, 0xff, 0x68, 0x78, 0x7d}),
+    {0x406d70,  "show notice",              {0xb8, 0x04, 0x10, 0x00, 0x00}, show_notice, 0, true},
+    {kStepGame, "step of the game",         {0x8b, 0x0d, 0x70, 0xc6, 0x57}, [](Call& c) { sim::step_game(); c.r.eax = 1; }, 0, true},
+    // src/game hooks both
+    {kDrawGame, "draw the map", {0x8b, 0x44, 0x24, 0x04, 0x8b}, [](Call& c) { c.r.eax = thiscall(kDrawMap, ref<addr>(kGame), {c.args[0]}); }, 0, true},
+    {kDrawMap,  "draw the map of the game", {0x55, 0x8b, 0xec, 0x83, 0xe4}, [](Call& c) { sim::draw_map_picture(game(c)); c.r.eax = 1; }, 4, true},
+    {0x4811b0,  "create game",              {0x6a, 0xff, 0x68, 0xa6, 0x81}, [](Call& c) { sim::create_game(game(c)); c.r.eax = c.r.ecx; }, 4, true},
+    {0x4817a0,  "delete game",              {0x56, 0x8b, 0xf1, 0xe8, 0x78}, [](Call& c) {
         sim::destroy_game(game(c));
         if (c.args[0] & 1) sim::host().release(&game(c));
         c.r.eax = c.r.ecx;
     }, 4, true},
-    {0x488e20, "destroy game", {0x6a, 0xff, 0x68, 0x33, 0x83}, [](Call& c) { sim::destroy_game(game(c)); }, 0, true},
+    {0x488e20,       "destroy game",       {0x6a, 0xff, 0x68, 0x33, 0x83}, [](Call& c) { sim::destroy_game(game(c)); }, 0, true},
     {kSmallMapEvent, "event of small map", {0x8b, 0x0d, 0x70, 0xc6, 0x57}, [](Call& c) {
         if (sim::Game* const g = g_start.game_slot().get()) sim::small_map_event(*g, ref<Window>(c.args[0]), int32_t(c.args[1]), Note(c.args[2]), c.args[3]);
     }, 0, true},
-    {0x481870, "event of small map in game", {0x83, 0xec, 0x10, 0x53, 0x55}, [](Call& c) { sim::small_map_event(game(c), ref<Window>(c.args[0]), int32_t(c.args[1]), Note(c.args[2]), c.args[3]); }, 16, true},
-    {0x481d30, "let signs feel the mouse", {0x51, 0x8b, 0x81, 0xac, 0x2d}, [](Call& c) { sim::let_signs_feel(game(c), c.args[0] != 0); }, 4, true},
-    {0x481d90, "begin new game", {0x55, 0x8b, 0xec, 0x83, 0xe4}, [](Call& c) { sim::begin_new_game(game(c)); }, 0, true},
+    {0x481870, "event of small map in game", {0x83, 0xec, 0x10, 0x53, 0x55}, [](Call& c) {
+        sim::small_map_event(game(c), ref<Window>(c.args[0]), int32_t(c.args[1]), Note(c.args[2]), c.args[3]);
+    }, 16, true},
+    {0x481d30, "let signs feel the mouse",   {0x51, 0x8b, 0x81, 0xac, 0x2d}, [](Call& c) { sim::let_signs_feel(game(c), c.args[0] != 0); }, 4, true},
+    {0x481d90, "begin new game",             {0x55, 0x8b, 0xec, 0x83, 0xe4}, [](Call& c) { sim::begin_new_game(game(c)); }, 0, true},
 };
 } // namespace
 

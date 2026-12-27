@@ -1,3 +1,4 @@
+// A warehouse: its stock, deliveries and customers.
 #include "sim/warehouse.h"
 #include <algorithm>
 #include <span>
@@ -16,14 +17,14 @@ void Warehouse::create() {
     vtable() = host().vtable(Class::Warehouse);
     company() = city() = supplier() = kNone;
     level() = 1;
-    unknown_38() = rent() = 0;
+    unused_38() = rent() = 0;
     building() = nullptr;
     is_built() = 1;
     std::fill_n(customers(), kCustomers, Customer{});
 }
 void Warehouse::load(Reader& r) {
     r.read(name(), kNameBytes);
-    for (int32_t* const v : {&company(), &city(), &level(), &unknown_38()}) r.get(*v);
+    for (int32_t* const v : {&company(), &city(), &level(), &unused_38()}) r.get(*v);
     r.get(is_built());
     r.get(rent());
     r.get(supplier());
@@ -37,7 +38,7 @@ void Warehouse::load(Reader& r) {
 }
 void Warehouse::save(Writer& w) {
     w.write(name(), kNameBytes);
-    for (const int32_t v : {company(), city(), level(), unknown_38()}) w.put(v);
+    for (const int32_t v : {company(), city(), level(), unused_38()}) w.put(v);
     w.put(is_built());
     w.put(rent());
     w.put(supplier());
@@ -76,7 +77,8 @@ void Warehouse::restock() {
     from->delivered_today[company()] += piles;
     for (int32_t i = 0; i < piles; ++i) {
         auto* const s = static_cast<Stock*>(host().allocate(sizeof(Stock)));
-        *s = {.grams = Stock::kFull, .freshness = from->freshness, .fresh_when_bought = 0, .keeping = from->quality, .price = float(owner.ingredient_price(c, from)), .column = 0, .row = 0, .delivered = 0};
+        *s = {.grams = Stock::kFull, .freshness = from->freshness, .fresh_when_bought = 0, .keeping = from->quality,
+            .price = float(owner.ingredient_price(c, from)), .column = 0, .row = 0, .delivered = 0};
         stock().add(s);
     }
     charge(c.price_level() * 100, Cost::Delivery);
@@ -84,7 +86,8 @@ void Warehouse::restock() {
 }
 void Warehouse::order_if_empty() {
     const auto is_on_its_way = [this] { return count_on_the_way(game(), Job::DeliverStock, Role::Supplier, building().get(), kAnyCompany) > 0; };
-    if (fill_percent() > 33 || is_on_its_way() || building()->hours_of_work() || supplier() == kNone) return;
+    constexpr int32_t kEnough = 33;
+    if (fill_percent() > kEnough || is_on_its_way() || building()->hours_of_work() || supplier() == kNone) return;
     City& c = *game().city(city());
     c.send_suppliers(*this, *c.building_at(c.supplier(supplier())->place));
 }
@@ -144,6 +147,7 @@ void Warehouse::charge(float amount, Cost kind) {
     const int32_t payers = count_customers();
     if (!payers) return void(owner.pay(Expense(kind), amount, false, kAll));
     const auto part = float(double(amount) / payers);
-    for (const Customer& c : std::span(customers(), kCustomers)) if (c.used) owner.restaurants().at<Restaurant>(c.restaurant)->spend(int(kind), part, false, kAll);
+    for (const Customer& c : std::span(customers(), kCustomers)) if (c.used)
+        owner.restaurants().at<Restaurant>(c.restaurant)->spend(int(kind), part, false, kAll);
 }
 } // namespace pc2::sim

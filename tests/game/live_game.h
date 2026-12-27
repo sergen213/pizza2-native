@@ -62,7 +62,7 @@ public:
     }
     static void pause(int t) { std::this_thread::sleep_for(ms(t)); }
     static uint32_t object() { return ref<uint32_t>(game::kGame); }
-    static uint32_t view() { return object() ? ref<uint32_t>(object() + game::kView) : 0; }
+    static uint32_t view() { return object() ? uint32_t(ref<sim::Game>(object()).view()) : 0; }
     static bool menu_ready() { return ref<uint32_t>(0x57c5b8) == 0x15 && ref<uint32_t>(0x56386c) == 0; }
     static bool running() { return game::in_game() && ref<uint32_t>(ref<uint32_t>(object() + 0x94) + 0x1c); }
     // Five-minute steps since the year 0 of the game's calendar.

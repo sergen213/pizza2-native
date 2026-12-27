@@ -11,12 +11,13 @@
 #include "sim/sprite_library.h"
 #include "sim/surface.h"
 #include "sim/menu_windows.h"
+#include "sim/text_numbers.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_saves.h"
 #include "sim/view_town_internal.h"
 
 namespace pc2::sim {
-void ask_to_leave_program(Game& g) { question(g, kLeaveProgram, kAttention, texts()[230]); }
+void ask_to_leave_program(Game& g) { question(g, kLeaveProgram, kAttention, texts()[text_id::kReallyQuit]); }
 void leave_program(Game& g) {
     window_ports().leave_program();
     tell_main_window(g, kLeaveProgram);
@@ -63,7 +64,8 @@ void fill_graphic_options(gui::Window& w) {
         archives.read(data, kPreviewBytes, *file);
         archives.close(*file);
         if (!town_view_ports().display().six_green_bits())
-            for (auto* p = reinterpret_cast<ViewPixel*>(data); p != reinterpret_cast<ViewPixel*>(data) + kPreviewPixels; ++p) p->colour = (p->colour >> 1 & 0x7fe0) | (p->colour & 0x1f);
+            for (auto* p = reinterpret_cast<ViewPixel*>(data); p != reinterpret_cast<ViewPixel*>(data) + kPreviewPixels; ++p)
+                p->colour = (p->colour >> 1 & 0x7fe0) | (p->colour & 0x1f);
     }
     set_slider(w, kDarkness, 50, truncate(double(town_view_ports().darkness()) * 100));
     const int32_t detail = std::min(int32_t(town_view_ports().library().detail()), kDetails - 1);
@@ -85,7 +87,7 @@ void on_graphic_options_event(gui::Window& w, int32_t id, gui::Note note, uint32
     TownViewState& state = town_view_state();
     switch (note) {
     case gui::Note::Button:
-        if (id == kHelp) help(g, "op_grafik.txt", 1715);
+        if (id == kHelp) help(g, "op_grafik.txt", text_id::kGraphicSettings);
         else if (id == kLeave) ask_to_leave_program(g);
         break;
     case gui::Note::Slider: if (id == kDarkness) set_daylight(g, float(int32_t(value) * kHundredth)); break;
@@ -123,7 +125,7 @@ void on_game_options_event(gui::Window& w, int32_t id, gui::Note note, uint32_t 
     TownViewState& state = town_view_state();
     switch (note) {
     case gui::Note::Button:
-        if (id == kHelp) help(g, "op_spiel.txt", 1718);
+        if (id == kHelp) help(g, "op_spiel.txt", text_id::kGameSettings);
         else if (id == kLeave) ask_to_leave_program(g);
         else if (id == kFewer && state.autosaves > 1) show_number(w, kCount, --state.autosaves);
         else if (id == kMore && state.autosaves < kMostAutosaves) show_number(w, kCount, ++state.autosaves);

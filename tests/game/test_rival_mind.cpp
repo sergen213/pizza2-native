@@ -275,7 +275,9 @@ TEST_F(RivalMindTest, EveryMoveWorks) {
     });
     // The guests leave, then the room is furnished as it was ordered.
     game::set_speed(8);
-    EXPECT_TRUE(live::Game::wait([] { return place().pending_change() == Restaurant::NoChange && !place().closed() && place().furniture().count > 7; }, 60'000));
+    // The order is taken back first, with the old furniture still there; the house is locked until everything is done.
+    EXPECT_TRUE(live::Game::wait([] { return !place().is_locked() && !place().closed() && place().furniture().count > 7; }, 60'000));
+    EXPECT_EQ(place().pending_change(), Restaurant::NoChange);
     EXPECT_EQ(place().style(), 3);
     EXPECT_GT(place().furniture().count, 7);
     mind->run([&] {

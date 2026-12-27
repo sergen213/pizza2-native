@@ -23,29 +23,32 @@ Rivals& rivals(const Call& c) { return ref<Rivals>(c.r.ecx); }
 
 constexpr Replacement kFunctions[] = {
     // --- goals
-    {0x4f5df0, "create goals", {0x8b, 0x44, 0x24, 0x04, 0x56}, [](Call& c) { if (c.args[0]) { FileReader r(c.args[0]); goals(c).create(r); } else goals(c).create(); c.r.eax = c.r.ecx; }, 4, true},
-    {0x4f5e50, "load goals", {0x56, 0x8b, 0xf1, 0x57, 0x8b}, [](Call& c) { FileReader r(c.args[0]); goals(c).load(r); }, 4, true},
-    {0x4f5ee0, "save goals", {0x56, 0x8b, 0xf1, 0x57, 0x8b}, [](Call& c) { FileWriter w(c.args[0]); goals(c).save(w); }, 4, true},
-    native<&Goals::set_progress>(0x4f5f70, "progress of goal", {0x8b, 0x54, 0x24, 0x04, 0x56}),
+    {0x4f5df0, "create goals", {0x8b, 0x44, 0x24, 0x04, 0x56}, [](Call& c) {
+        if (c.args[0]) { FileReader r(c.args[0]); goals(c).create(r); } else goals(c).create();
+        c.r.eax = c.r.ecx;
+    }, 4, true},
+    {0x4f5e50, "load goals",   {0x56, 0x8b, 0xf1, 0x57, 0x8b}, [](Call& c) { FileReader r(c.args[0]); goals(c).load(r); }, 4, true},
+    {0x4f5ee0, "save goals",   {0x56, 0x8b, 0xf1, 0x57, 0x8b}, [](Call& c) { FileWriter w(c.args[0]); goals(c).save(w); }, 4, true},
+    native<&Goals::set_progress>(0x4f5f70, "progress of goal",  {0x8b, 0x54, 0x24, 0x04, 0x56}),
     native<&Goals::add_progress>(0x4f5fa0, "one more for goal", {0x8b, 0x54, 0x24, 0x04, 0x56}),
-    native<&Goals::break_series>(0x4f5fc0, "series is broken", {0xc7, 0x41, 0x28, 0x00, 0x00}),
-    native<&Goals::check>(0x4f5fd0, "check goals", {0x83, 0xec, 0x38, 0x53, 0x55}),
-    native<&lose_campaign>(0x4f6b50, "campaign is lost", {0xa0, 0x20, 0xbb, 0x57, 0x00}),
-    native<&Goals::pass_hour>(0x4f6b80, "goals pass hour", {0x56, 0x8b, 0xf1, 0x8a, 0x86}),
+    native<&Goals::break_series>(0x4f5fc0, "series is broken",  {0xc7, 0x41, 0x28, 0x00, 0x00}),
+    native<&Goals::check>       (0x4f5fd0, "check goals",       {0x83, 0xec, 0x38, 0x53, 0x55}),
+    native<&lose_campaign>      (0x4f6b50, "campaign is lost",  {0xa0, 0x20, 0xbb, 0x57, 0x00}),
+    native<&Goals::pass_hour>   (0x4f6b80, "goals pass hour",   {0x56, 0x8b, 0xf1, 0x8a, 0x86}),
     // --- maps
-    native<&Map::random_floor>(0x4f50d0, "random floor", {0xb8, 0x94, 0x3e, 0x00, 0x00}),
-    native<&Map::random_store_floor>(0x4f5260, "random floor of store", {0xb8, 0xe8, 0x2e, 0x00, 0x00}),
+    native<&Map::random_floor>            (0x4f50d0, "random floor",             {0xb8, 0x94, 0x3e, 0x00, 0x00}),
+    native<&Map::random_store_floor>      (0x4f5260, "random floor of store",    {0xb8, 0xe8, 0x2e, 0x00, 0x00}),
     native<&Map::beside_nearest_furniture>(0x4f5310, "beside nearest furniture", {0x6a, 0xff, 0x68, 0x8b, 0xa0}),
-    native<&Map::store_places>(0x4f55e0, "places in store", {0x51, 0x8b, 0x51, 0x20, 0x53}),
-    native<&Map::load_floor>(0x4f5660, "load floor", {0x64, 0xa1, 0x00, 0x00, 0x00}),
+    native<&Map::store_places>            (0x4f55e0, "places in store",          {0x51, 0x8b, 0x51, 0x20, 0x53}),
+    native<&Map::load_floor>              (0x4f5660, "load floor",               {0x64, 0xa1, 0x00, 0x00, 0x00}),
     {0x4f5730, "place of picture", {0x8b, 0x44, 0x24, 0x14, 0x56}, [](Call& c) {
         Size size;
         const Cell& cell = ref<Cell>(c.args[0]);
         const Point p = map(c).place_in_view(cell, *map(c).largest_sprite(cell, size));
         for (int i = 0; const int32_t v : {p.x, p.y, size.width, size.height}) ref<int32_t>(c.args[++i]) = v;
     }, 20, true},
-    native<&Map::show_colour>(0x4f5770, "show colour", {0x8b, 0x44, 0x24, 0x04, 0x8b}),
-    native<&Map::show_lights>(0x4f57a0, "show lights", {0x8b, 0x44, 0x24, 0x04, 0x56}),
+    native<&Map::show_colour> (0x4f5770, "show colour",  {0x8b, 0x44, 0x24, 0x04, 0x8b}),
+    native<&Map::show_lights> (0x4f57a0, "show lights",  {0x8b, 0x44, 0x24, 0x04, 0x56}),
     native<&Map::redraw_ghost>(0x4f58e0, "redraw ghost", {0xa1, 0x70, 0xc6, 0x57, 0x00}),
     {0x4f5990, "area of object", {0x83, 0xec, 0x24, 0x53, 0x8b}, [](Call& c) {
         if (!c.args[0] || !ref<Cell>(c.args[0]).state) return;
@@ -56,18 +59,27 @@ constexpr Replacement kFunctions[] = {
     }, 8, true},
     native<&Map::redraw_table>(0x4f5bb0, "redraw table", {0x83, 0xec, 0x14, 0x8b, 0x54}),
     {0x4f5c20, "visible part", {0x8b, 0x91, 0x6c, 0x01, 0x01}, [](Call& c) { ref<Rect>(c.args[0]) = map(c).visible_part(); }, 4, true},
-    {0x4f5db0, "clear marks", {0x8b, 0x44, 0x24, 0x04, 0x33}, [](Call& c) { if (c.args[0]) clear_marks(ref<Cell>(c.args[0])); }, 4, true},
+    {0x4f5db0, "clear marks",  {0x8b, 0x44, 0x24, 0x04, 0x33}, [](Call& c) { if (c.args[0]) clear_marks(ref<Cell>(c.args[0])); }, 4, true},
     // --- people
-    {0x504610, "create person", {0x6a, 0xff, 0x68, 0x1c, 0xa2}, [](Call& c) { person(c).create(Role(c.args[0]), int32_t(c.args[1]), int32_t(c.args[2]), ptr<Restaurant>(c.args[3]), Profession(c.args[4])); c.r.eax = c.r.ecx; }, 20, true},
-    {0x5049a0, "create saved person", {0x6a, 0xff, 0x68, 0x4c, 0xa2}, [](Call& c) { FileReader r(c.args[0]); person(c).create(r); c.r.eax = c.r.ecx; }, 4, true},
-    native<&Person::destroy>(0x504a20, "destroy person", {0x6a, 0xff, 0x68, 0x7c, 0xa2}),
+    {0x504610, "create person", {0x6a, 0xff, 0x68, 0x1c, 0xa2}, [](Call& c) {
+        person(c).create(Role(c.args[0]), int32_t(c.args[1]), int32_t(c.args[2]), ptr<Restaurant>(c.args[3]), Profession(c.args[4]));
+        c.r.eax = c.r.ecx;
+    }, 20, true},
+    {0x5049a0, "create saved person", {0x6a, 0xff, 0x68, 0x4c, 0xa2}, [](Call& c) {
+        FileReader r(c.args[0]);
+        person(c).create(r);
+        c.r.eax = c.r.ecx;
+    }, 4, true},
+    native<&Person::destroy>        (0x504a20, "destroy person",  {0x6a, 0xff, 0x68, 0x7c, 0xa2}),
     native<&Person::start_countdown>(0x504a90, "start countdown", {0x8b, 0x44, 0x24, 0x04, 0x56}),
-    {0x504e90, "create figure", {0x64, 0xa1, 0x00, 0x00, 0x00}, [](Call& c) { person(c).create_figure(c.args[0], c.args[1] == kEverything ? person(c).role() : Role(c.args[1]), Profession(c.args[2])); }, 12, true},
+    {0x504e90, "create figure", {0x64, 0xa1, 0x00, 0x00, 0x00}, [](Call& c) {
+        person(c).create_figure(c.args[0], c.args[1] == kEverything ? person(c).role() : Role(c.args[1]), Profession(c.args[2]));
+    }, 12, true},
     // --- computer players
     {0x4f6da0, "thread of the computer players", {0xff, 0x15, 0x74, 0xc0, 0x55}, [](Call& c) { ref<Rivals>(c.args[0]).run(); }, 0, true},
-    {0x4f6d30, "create computer players", {0x56, 0x57, 0x8b, 0xf1, 0x33}, [](Call& c) { rivals(c).construct(); c.r.eax = c.r.ecx; }, 0, true},
-    {0x4f6dd0, "load computer players", {0x53, 0x8b, 0x5c, 0x24, 0x08}, [](Call& c) { FileReader r(c.args[0]); rivals(c).load(r); }, 4, true},
-    {0x4f6e20, "save computer players", {0x51, 0x53, 0x8b, 0x5c, 0x24}, [](Call& c) { FileWriter w(c.args[0]); rivals(c).save(w); }, 4, true},
+    {0x4f6d30, "create computer players",        {0x56, 0x57, 0x8b, 0xf1, 0x33}, [](Call& c) { rivals(c).construct(); c.r.eax = c.r.ecx; }, 0, true},
+    {0x4f6dd0, "load computer players",          {0x53, 0x8b, 0x5c, 0x24, 0x08}, [](Call& c) { FileReader r(c.args[0]); rivals(c).load(r); }, 4, true},
+    {0x4f6e20, "save computer players",          {0x51, 0x53, 0x8b, 0x5c, 0x24}, [](Call& c) { FileWriter w(c.args[0]); rivals(c).save(w); }, 4, true},
     native<&Rivals::destruct>(0x4fc720, "destroy computer players", {0x53, 0x56, 0x8b, 0xf1, 0x57}),
 };
 } // namespace

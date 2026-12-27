@@ -11,6 +11,7 @@
 #include "sim/lock.h"
 #include "sim/map_ports.h"
 #include "sim/messages.h"
+#include "sim/motions.h"
 #include "sim/ingredient.h"
 #include "sim/new_list.h"
 #include "sim/player.h"

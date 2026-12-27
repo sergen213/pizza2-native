@@ -35,7 +35,7 @@ struct Window {
     int32_t shown;
     Ptr<Sprite> composed;                                   // background with border, made at the beginning
     PictureRef background;                                  // without a name: the sprite belongs to the window
-    PictureRef reserved_98;
+    PictureRef unused_tile_overlay;                         // drawn over the tiles, see unused_tiles
     Ptr<Surface> context;                                   // draws on composed
     int32_t changed_all;
     int32_t is_filled;
@@ -45,26 +45,35 @@ struct Window {
     Ptr<char> file;                                         // of the background
     Colour colours[4];                                      // of a background without a picture: at the corners, or only the first
     int32_t colour_count;
-    int32_t reserved_110;
+    int32_t unused_110;                                     // no code touches it
     Ptr<Sprite> border[BorderParts];                        // belong to the menu system
     Ptr<MenuSystem> menu;
     Ptr<Picture> image;                                       // background that fills the screen, or a copy of what lies behind the window
-    int32_t reserved_13c[3];
+    int32_t unused_keeps_area;                              // the window does not take the size of its tiles
+    Point unused_tiles_offset;                              // where they begin then
     NumberList groups;                                      // of Group*
-    uint32_t reserved_15c[7];                               // a background of tiles that the game does not use
-    uint8_t reserved_178[0x104];
-    uint32_t reserved_27c[4];
+    // A background that is put together from numbered pictures. The code draws one, but the game never makes one.
+    struct Tiles {
+        uint32_t places, pictures;                          // of memory: x, y and number of each tile; a file name and a sprite for each number
+        int32_t changed, is_on, is_being_drawn;
+        int32_t place_count, picture_count;
+        char file[260];
+    } unused_tiles;
+    uint32_t unused_draw_after, unused_draw_after_argument; // of original code: called after the window is drawn, and before
+    uint32_t unused_draw_before, unused_draw_before_argument;
     uint32_t end_function, end_argument;                    // of original code: called when the window ends
-    uint32_t reserved_294, reserved_298;
+    uint32_t unused_294;                                    // no code touches it
+    uint32_t unused_new_ids;                                // a list that would get the id of every new element
     int32_t has_timer, timer_ms, timer_left;                // Note::Timer again and again
     NumberList hotkeys;                                     // of Hotkey*
-    int32_t reserved_2bc;
+    int32_t unused_2bc;                                     // only set to 0
     int32_t image_is_copy;                                  // of what lies behind the window
-    int32_t reserved_2c4;
+    int32_t unused_2c4;                                     // only set to 0, of a window with a border
 
     // Creation
     void create_plain(MenuSystem&, Surface&, const Rect& place, uint32_t handler);  // right and bottom of place: the size
-    void create_box(MenuSystem&, Surface&, const Rect& place, uint32_t handler, std::span<const Ptr<Sprite>, BorderParts>, std::span<const Colour, 4>); // place without the border
+    // place without the border
+    void create_box(MenuSystem&, Surface&, const Rect& place, uint32_t handler, std::span<const Ptr<Sprite>, BorderParts>, std::span<const Colour, 4>);
     void create_with_sprite(MenuSystem&, Surface&, const char* file, int32_t x, int32_t y, uint32_t handler);
     void create_with_image(MenuSystem&, Surface&, const char* file, uint32_t handler);
     void destroy();

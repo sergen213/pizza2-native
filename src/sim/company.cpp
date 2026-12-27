@@ -1,3 +1,4 @@
+// A company: its lists, its name and sign, and its end.
 #include "sim/company.h"
 #include <algorithm>
 #include <cstring>
@@ -36,16 +37,15 @@ Company* Company::create(int32_t leader) {
     contest_recipe() = nullptr;
     headquarters() = nullptr;
     contests_won() = contests_started() = headquarters_level_since() = hours_in_debt() = missions_achieved() = missions_failed() = 0;
-    std::fill_n(&annoyances(), 9, 0);                                   // nine kinds of crimes
+    std::fill_n(&annoyances(), kCrimeCounters, 0);
     std::fill_n(protection_price(), kCompanies, 0);
     std::fill_n(protects(), kCompanies, uint8_t(0));
     std::fill_n(protection_hours(), kCompanies, 0);
     std::fill_n(protection_income(), kCompanies, 0);
-    // Nobody knows yet what these are. They are part of saved games.
-    field<int32_t>(0x1e4) = 1;
-    field<int32_t>(0x1e0) = 0;
-    std::fill_n(&field<int32_t>(0xf0), 3, kFull);
-    std::fill_n(&field<uint8_t>(0xe4), 10, uint8_t(0));
+    shows_ranges() = 1;
+    logo() = 0;
+    std::ranges::fill(reputations(), kFull);
+    std::ranges::fill(medal_counts(), uint8_t(0));
 
     open_account();
     auto* const a = static_cast<AdCampaign*>(host().allocate(AdCampaign::kBytes));

@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include "sim/building.h"
+#include "sim/ad_campaign.h"
 #include "sim/car.h"
 #include "sim/company.h"
 #include "sim/drawing_ports.h"
@@ -21,15 +22,12 @@
 namespace pc2::sim {
 namespace {
 ChangedArea& changed_area() { return *drawing_ports().changed_area(); }
-Rect united(const Rect& a, const Rect& b) { return {std::min(a.left, b.left), std::min(a.top, b.top), std::max(a.right, b.right), std::max(a.bottom, b.bottom)}; }
+Rect united(const Rect& a, const Rect& b) {
+    return {std::min(a.left, b.left), std::min(a.top, b.top), std::max(a.right, b.right), std::max(a.bottom, b.bottom)};
+}
 Rect box(int32_t left, int32_t top, int32_t width, int32_t height) { return {left, top, left + width, top + height}; }
 constexpr int32_t kNight = 0xa0, kLampsWithLateLight = 0x78, kSignsWithLateLight = 0x8c; // lights are on when the daylight is not brighter
 constexpr uint32_t kWhite = 0xffffff;
-struct Campaign : Object {                          // of a company
-    static constexpr int32_t kByPlane = 1;
-    int32_t& runs() { return field<int32_t>(0x04); }
-    int32_t& medium() { return field<int32_t>(0x08); }
-};
 constexpr int32_t kObjects = 1;                     // the layer
 } // namespace
 
@@ -82,7 +80,8 @@ Map::Walk Map::walk(Rect& area) {
 }
 Rect Map::view_area() {
     const Size view = drawing_ports().view_size();
-    return {view_x() - two_cells_wide(), view_y() - two_cells_high(), view_x() + two_cells_wide_again() + view.width, view_y() + three_cells_high() + view.height};
+    return {view_x() - two_cells_wide(), view_y() - two_cells_high(), view_x() + two_cells_wide_again() + view.width,
+        view_y() + three_cells_high() + view.height};
 }
 int32_t Map::lines_in(const Rect& area) {
     const int32_t line = cell_height() >> 1;
@@ -106,13 +105,14 @@ void recolour(Sprite& s, uint8_t variant) { if (variant && s.palette()) drawing_
 void Map::draw_lights(const Cell& c) {
     CellState& s = *c.state;
     const int32_t sprite = s.object.sprite, late = s.number & 7; // not all windows at once
+    constexpr int32_t kFirstLamp = 0x6e8, kLastLamp = 0x6f3, kFirstSign = 0x6f4, kLastSign = 0x6fb, kFirstDark = 0x868, kLastDark = 0x87d;    // pictures
     const auto is = [&](int32_t first, int32_t last) { return sprite >= first && sprite <= last; };
     const int32_t daylight = drawing_ports().daylight();
     uint8_t& lights = s.flags[2];
-    if (is(0x868, 0x87d)) lights = 0;
+    if (is(kFirstDark, kLastDark)) lights = 0;
     if (daylight > late + kNight || lights == 1) return;
-    if (is(0x6e8, 0x6f3) && daylight > late + kLampsWithLateLight) return;
-    if (is(0x6f4, 0x6fb) && daylight > late + kSignsWithLateLight) return;
+    if (is(kFirstLamp, kLastLamp) && daylight > late + kLampsWithLateLight) return;
+    if (is(kFirstSign, kLastSign) && daylight > late + kSignsWithLateLight) return;
     const LibrarySprite& entry = library()->sprites()[sprite];
     if (entry.lights) {
         recolour(*entry.lights, s.flags[1]);
@@ -120,17 +120,17 @@ void Map::draw_lights(const Cell& c) {
     }
     light_up(c, entry.glow.get());
 }
-void Map::draw_layer(Cell& c, int32_t layer, Depth depth) {
-    Layer& l = c.state->layer(layer);
+void Map::draw_layer(Cell& cell, int32_t layer, Depth depth) {
+    Layer& l = cell.state->layer(layer);
     Sprite* const sprite = library()->sprite(l.sprite);
     if (!sprite) return;
     if (depth != Depth::All) {
-        const int32_t bottom = place_in_view(c, *sprite).y + view_y() + sprite->position().y + sprite->picture().height;
-        if ((bottom <= middle(c).y) != (depth == Depth::BehindPeople)) return;
+        const int32_t bottom = place_in_view(cell, *sprite).y + view_y() + sprite->position().y + sprite->picture().height;
+        if ((bottom <= middle(cell).y) != (depth == Depth::BehindPeople)) return;
     }
     const auto draw = [&](CellAnimation& a, Image::Figure way) {
         AnimationSet& set = *a.kind->set;
-        const Point at = place_in_view(c, set);
+        const Point at = place_in_view(cell, set);
         set.draw_in_view(*canvas(), changed_area(), a.animation, at.x, at.y, way, 0);
         set.advance(a.animation, map_ports().game_ms());
     };
@@ -139,8 +139,8 @@ void Map::draw_layer(Cell& c, int32_t layer, Depth depth) {
     CellAnimation* const instead = std::find_if(begin, end, [](const CellAnimation& a) { return a.runs && a.kind->place == SpriteAnimation::Instead; });
     if (instead != end) draw(*instead, Image::Figure::Shadow);
     else {
-        if (begin != end) recolour(*sprite, c.state->flags[1]);
-        draw_sprite(c, sprite);
+        if (begin != end) recolour(*sprite, cell.state->flags[1]);
+        draw_sprite(cell, sprite);
     }
     for (CellAnimation* a = begin; a != end; ++a) {
         AnimationSet& set = *a->kind->set;
@@ -153,7 +153,7 @@ void Map::draw_layer(Cell& c, int32_t layer, Depth depth) {
             set.start_segment(a->animation, 0, true);
         }
     }
-    if (instead == end && layer == kObjects) draw_lights(c);
+    if (instead == end && layer == kObjects) draw_lights(cell);
 }
 void Map::draw_marks(const Cell& c, Task task) {
     Sprite* const sprite = library()->sprite(is_room() ? c.state->marks : c.state->object.sprite);
@@ -195,7 +195,8 @@ void Map::draw_dirt(const Cell& c) {
         dirt.set_frame(animation, value - place * kFrames);
         const AnimationSet::Bounds size = dirt.bounds();
         const Point m = middle(c);
-        dirt.draw_in_view(*canvas(), changed_area(), animation, m.x - (size.width >> 1) - view_x() + kPlaces[place - 1].x, m.y - (size.height >> 1) - view_y() + kPlaces[place - 1].y,
+        dirt.draw_in_view(*canvas(), changed_area(), animation, m.x - (size.width >> 1) - view_x() + kPlaces[place - 1].x,
+            m.y - (size.height >> 1) - view_y() + kPlaces[place - 1].y,
                           Image::Figure::Plain, kWhite);
     }
 }
@@ -206,7 +207,7 @@ constexpr int32_t kBubbleDistance = 3;              // above a head
 bool is_hidden(Figure& f) { return f.flags() & Figure::kHidden; }
 int32_t bubble(Figure& f) { return f.bubble(); }
 int32_t second_bubble(Figure& f) { return f.second_bubble(); }
-Car* car_of(Figure& f) { return f.field_74() ? nullptr : reinterpret_cast<Car*>(f.car().get()); }
+Car* car_of(Figure& f) { return f.owner() ? nullptr : reinterpret_cast<Car*>(f.car().get()); }
 AnimationSet* lights_of(SpriteLibrary& l, Car& c) { return l.people(2, Car::kModels + c.model()).get(); }
 Rect frame_place(AnimationSet& set, int32_t animation, Point at) {
     int32_t left = 0, top = 0;
@@ -243,42 +244,44 @@ void Map::collect(const Rect& r) { changed_area().add({r.left - view_x(), r.top 
 void Map::draw_figures(Cell& c, Image::Figure way) {
     const int32_t zoom = drawing_ports().zoom();
     if (zoom == 2) return;                          // too small
-    Surface& s = *canvas();
+    Surface& surface = *canvas();
     ChangedArea& changed = changed_area();
     const bool first_pass = way == Image::Figure::Mark;
-    for (Figure* f = c.state->figures.get(); f; f = f->next_on_cell().get()) {
-        if (is_hidden(*f)) continue;
-        const Point at = position_of(*f);
+    for (Figure* figure = c.state->figures.get(); figure; figure = figure->next_on_cell().get()) {
+        if (is_hidden(*figure)) continue;
+        const Point at = position_of(*figure);
         const Point in_view{at.x - view_x(), at.y - view_y()};
-        AnimationSet& set = *f->animations();
-        const int32_t animation = f->animation();
+        AnimationSet& set = *figure->animations();
+        const int32_t animation = figure->animation();
         const uint32_t outline = way == Image::Figure::Outline ? 0xffff : 0; // yellow
         link_colour() = int32_t(outline);
-        if (&set == library()->explosion().get()) set.draw_in_view(s, changed, animation, in_view.x, in_view.y, Image::Figure::Plain, outline);
-        else if (Car* const car = car_of(*f)) {
+        if (&set == library()->explosion().get()) set.draw_in_view(surface, changed, animation, in_view.x, in_view.y, Image::Figure::Plain, outline);
+        else if (Car* const car = car_of(*figure)) {
             if (first_pass) {
-                set.draw_in_view(s, changed, animation, in_view.x, in_view.y, Image::Figure::Plain, outline);
+                set.draw_in_view(surface, changed, animation, in_view.x, in_view.y, Image::Figure::Plain, outline);
                 if (AnimationSet* const lights = lights_of(*library(), *car)) {
                     lights->set_frame(car->lights(), set.frame(animation));
-                    lights->light_up(s, changed, car->lights(), in_view.x, in_view.y);
+                    lights->light_up(surface, changed, car->lights(), in_view.x, in_view.y);
                 }
             }
         } else if (zoom == 0) {
-            set.draw_in_view(s, changed, animation, in_view.x, in_view.y, way, outline);
-            if (Sprite* const shadow = drawing_ports().person_shadow().get(); shadow && first_pass) shadow->cast_shadow(s, feet_x() + in_view.x - 64, feet_y() + in_view.y - 77);
-        } else if (first_pass) set.draw_in_view(s, changed, animation, in_view.x, in_view.y, Image::Figure::Plain, outline);
+            set.draw_in_view(surface, changed, animation, in_view.x, in_view.y, way, outline);
+            constexpr int32_t kShadowX = 64, kShadowY = 77;     // the feet in its picture
+            if (Sprite* const shadow = drawing_ports().person_shadow().get(); shadow && first_pass)
+                shadow->cast_shadow(surface, feet_x() + in_view.x - kShadowX, feet_y() + in_view.y - kShadowY);
+        } else if (first_pass) set.draw_in_view(surface, changed, animation, in_view.x, in_view.y, Image::Figure::Plain, outline);
 
-        if (bubble(*f) == -1 || bubble(*f) == 0) continue;
+        if (bubble(*figure) == -1 || bubble(*figure) == 0) continue;
         AnimationSet& signs = *library()->signs();
         Point head = in_view;
         set.add_frame_corner(animation, head.x, head.y);
         head.x -= signs.canvas_width() >> 2;
         head.y -= signs.canvas_height() + kBubbleDistance;
         link_colour() = kWhite;
-        for (const int32_t frame : {bubble(*f), second_bubble(*f)}) {
+        for (const int32_t frame : {bubble(*figure), second_bubble(*figure)}) {
             if (frame == -1) break;
-            signs.set_frame(f->person(), frame);
-            signs.draw_in_view(s, changed, f->person(), head.x, head.y, way, kWhite);
+            signs.set_frame(figure->person(), frame);
+            signs.draw_in_view(surface, changed, figure->person(), head.x, head.y, way, kWhite);
         }
     }
 }
@@ -311,7 +314,7 @@ void Map::put_figures_on_cells(bool keep_places) {
             if (bubble(*f) != -1 && !is_hidden(*f)) add_bubble(*f, f->drawn());
         }
         if (at.x == -1) continue;                   // nowhere
-        if (f->animations() == library()->angel()) at.y = from_address<Object>(uint32_t(f->field_74()))->field<int32_t>(0x98); // it flies above its place
+        if (f->animations() == library()->angel()) at.y = f->owner()->counter(); // it flies above its place
         Cell* const c = f->is_car() ? cell_at(at.x + kWheelsX, at.y + kWheelsY, From::Map) : cell_at(at.x + feet_x(), at.y + feet_y(), From::Map);
         if (c && c->state) put_in_drawing_order(*c, *f);
     }
@@ -319,11 +322,11 @@ void Map::put_figures_on_cells(bool keep_places) {
 
 // ---- changes ---------------------------------------------------------------------------------------------------
 bool Map::shows_ghost_on(const Cell& c) {
-    return drawing_ports().shows_ghost() && !field_b8() && field_60() && ghost() && c.state->number == ghost()->state->number &&
+    return drawing_ports().shows_ghost() && !hides_ghost() && is_placing() && ghost() && c.state->number == ghost()->state->number &&
            library()->sprites()[ghost_sprite()].layer == kObjects;
 }
 void Map::collect_changes() {
-    if (field_60()) {
+    if (is_placing()) {
         Cell* const c = game().can_be_placed() ? cell(game().placed_column(), game().placed_row()) : nullptr;
         drawing_ports().shows_ghost() = c && c->state;
         if (c && c->state) set_ghost(*c);
@@ -386,7 +389,8 @@ Point Map::place_in_picture(int32_t x, int32_t y) {
 }
 void Map::draw_ground(const Rect& clip) {
     if (is_room() && ground()) {
-        const int32_t x = view_min_x() - kRoomCell * map_ports().view_columns() - view_x(), y = view_min_y() - cell_height() * map_ports().view_rows() - view_y();
+        const int32_t x = view_min_x() - kRoomCell * map_ports().view_columns() - view_x(),
+            y = view_min_y() - cell_height() * map_ports().view_rows() - view_y();
         drawing_ports().draw_room_ground(*ground(), *canvas(), changed_area(), x - clip.left, y - clip.top);
         if (floor()) floor()->draw_in_view(*canvas(), changed_area(), x - clip.left, y - clip.top, Sprite::kDaylight);
     } else if (picture()) {
@@ -476,8 +480,8 @@ void Map::draw_planes() {
 
         List& campaigns = company->campaigns();
         int32_t n = 0;
-        while (n < campaigns.live && campaigns.at<Campaign>(n)->medium() != Campaign::kByPlane) ++n;
-        if (n >= campaigns.live || !campaigns.at<Campaign>(n)->runs()) continue;
+        while (n < campaigns.live && campaigns.at<AdCampaign>(n)->kind() != AdCampaign::Kind::Company) ++n;
+        if (n >= campaigns.live || !campaigns.at<AdCampaign>(n)->running()) continue;
         constexpr int32_t kSides[] = {3, 1, 0, 3, 1, 5, 2}; // by sequence; it only flies along the axes of the grid
         const int32_t sequence = planes.named_sequence(plane), side = sequence >= 0 && sequence < int32_t(std::size(kSides)) ? kSides[sequence] : sequence;
         const auto label = [&](AnimationSet& set, int32_t animation, int32_t frame) {
@@ -485,7 +489,7 @@ void Map::draw_planes() {
             set.draw_in_view(*canvas(), changed_area(), animation, at.x, at.y, Image::Figure::Plain, 0);
         };
         label(*library()->plane_shield(side), library()->plane_shield_animation(i, side), company->colour_index());
-        label(*library()->plane_label(side), library()->plane_label_animation(i, side), company->field<int32_t>(0x1e0)); // the company's emblem
+        label(*library()->plane_label(side), library()->plane_label_animation(i, side), company->logo());
     }
 }
 
@@ -496,7 +500,8 @@ void Map::draw_range(int32_t x, int32_t y, int32_t radius, int32_t colour) {
     constexpr std::array kDots{48, 72, 90, 120, 120, 120, 180, 180, 180, 180, 180, 180};
     static const auto kSine = [] {
         std::array<double, kQuarter + 1> sine{};
-        for (int32_t i = 0; i <= kQuarter; ++i) sine[size_t(i)] = double(std::sin(static_cast<long double>(i * (3.1415926 / 180)))); // as rough as in the original
+        // as rough as in the original
+        for (int32_t i = 0; i <= kQuarter; ++i) sine[size_t(i)] = double(std::sin(static_cast<long double>(i * (3.1415926 / 180))));
         return sine;
     }();
     const auto sine = [](int32_t degrees) {
@@ -560,6 +565,7 @@ void Map::draw_graph(Graph g) {
     host().leave(path_section());
 }
 void Map::draw_cross(int32_t x, int32_t y, uint32_t colour) {
-    for (int32_t dy = -2; dy <= 2; ++dy) for (int32_t dx = -2; dx <= 2; ++dx) if (std::abs(dx) + std::abs(dy) <= 2) canvas()->plot_in_view(x + dx, y + dy, to_16_bits(colour));
+    for (int32_t dy = -2; dy <= 2; ++dy) for (int32_t dx = -2; dx <= 2; ++dx) if (std::abs(dx) + std::abs(dy) <= 2)
+        canvas()->plot_in_view(x + dx, y + dy, to_16_bits(colour));
 }
 } // namespace pc2::sim

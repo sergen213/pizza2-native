@@ -60,13 +60,21 @@ void install_recipes() {
     replace(0x50fe70, "cost of recipe", {0x51, 0xd9, 0x05, 0xe4, 0xc2}, [](Call& c) { give_float(recipe(c).ingredient_cost()); }, 0);
     replace(0x50fec0, "sum up recipe", {0x53, 0x55, 0x56, 0x8b, 0xf1}, [](Call& c) { recipe(c).sum_up(); }, 0);
     replace(0x50ff80, "sale of recipe", {0x6a, 0xff, 0x68, 0x1b, 0xa4}, [](Call& c) { recipe(c).add_sale(ref<sim::Sale>(c.args[0] + kOrderSale)); }, 8);
-    replace(0x510030, "revenue of recipe", {0x51, 0x53, 0x8b, 0xd9, 0xc7}, [](Call& c) { give_float(recipe(c).revenue(int32_t(c.args[0]), int32_t(c.args[1]))); }, 8);
-    replace(0x5100b0, "profit of recipe", {0x83, 0xec, 0x2c, 0x8b, 0x81}, [](Call& c) { give_float(recipe(c).profit(int32_t(c.args[0]), ptr<uint8_t>(c.args[1]), int32_t(c.args[2]))); }, 12);
-    replace(0x5101d0, "pizzas sold", {0x83, 0xec, 0x2c, 0x8b, 0x81}, [](Call& c) { c.r.eax = uint32_t(recipe(c).sold(int32_t(c.args[0]), ptr<uint8_t>(c.args[1]), int32_t(c.args[2]))); }, 12);
+    replace(0x510030, "revenue of recipe", {0x51, 0x53, 0x8b, 0xd9, 0xc7}, [](Call& c) {
+        give_float(recipe(c).revenue(int32_t(c.args[0]), int32_t(c.args[1])));
+    }, 8);
+    replace(0x5100b0, "profit of recipe", {0x83, 0xec, 0x2c, 0x8b, 0x81}, [](Call& c) {
+        give_float(recipe(c).profit(int32_t(c.args[0]), ptr<uint8_t>(c.args[1]), int32_t(c.args[2])));
+    }, 12);
+    replace(0x5101d0, "pizzas sold", {0x83, 0xec, 0x2c, 0x8b, 0x81}, [](Call& c) {
+        c.r.eax = uint32_t(recipe(c).sold(int32_t(c.args[0]), ptr<uint8_t>(c.args[1]), int32_t(c.args[2])));
+    }, 12);
     replace(0x5102f0, "first sale", {0x53, 0x8b, 0xd9, 0x57, 0xbf}, [](Call& c) { c.r.eax = uint32_t(recipe(c).first_day()); }, 0);
     replace(0x510340, "last sale", {0x53, 0x8b, 0xd9, 0x57, 0x83}, [](Call& c) { c.r.eax = uint32_t(recipe(c).last_day()); }, 0);
     replace(0x510390, "best revenue", {0x51, 0x57, 0x8b, 0xf9, 0xc7}, [](Call& c) { give_float(recipe(c).best_daily_revenue(int32_t(c.args[0]))); }, 4);
-    replace(0x510400, "most pizzas sold", {0x51, 0x53, 0x57, 0x8b, 0xf9}, [](Call& c) { c.r.eax = uint32_t(recipe(c).most_sold_on_a_day(ptr<uint8_t>(c.args[0]))); }, 4);
+    replace(0x510400, "most pizzas sold", {0x51, 0x53, 0x57, 0x8b, 0xf9}, [](Call& c) {
+        c.r.eax = uint32_t(recipe(c).most_sold_on_a_day(ptr<uint8_t>(c.args[0])));
+    }, 4);
     replace(0x510460, "best profit", {0x51, 0x57, 0x8b, 0xf9, 0xc7}, [](Call& c) { give_float(recipe(c).best_daily_profit(ptr<uint8_t>(c.args[0]))); }, 4);
     replace(0x5104d0, "rating of recipe", {0x8b, 0x44, 0x24, 0x04, 0x83}, rating, 4);
     replace(0x5104f0, "average rating", {0x83, 0xec, 0x28, 0x53, 0x55}, [](Call& c) { give_float(recipe(c).average_rating(ptr<uint8_t>(c.args[0]))); }, 4);
@@ -79,10 +87,16 @@ void install_recipes() {
     replace(0x510c90, "invent recipe", {0x6a, 0xff, 0x68, 0x7b, 0xa4}, invent, 20);
     replace(0x512620, "rate recipe", {0x56, 0x8b, 0xf1, 0x57, 0xb9}, [](Call& c) { recipe(c).rate(int32_t(c.args[0])); }, 4);
     replace(0x513980, "rating of recipe", {0x8b, 0x54, 0x24, 0x04, 0x33}, rating, 4);
-    replace(0x5139e0, "rating at price", {0x51, 0x53, 0x56, 0x8b, 0x74}, [](Call& c) { c.r.eax = uint32_t(recipe(c).rating_at_price(ref<sim::Restaurant>(c.args[0]), std::bit_cast<float>(c.args[1]), int32_t(c.args[2]))); }, 12);
+    replace(0x5139e0, "rating at price", {0x51, 0x53, 0x56, 0x8b, 0x74}, [](Call& c) {
+        c.r.eax = uint32_t(recipe(c).rating_at_price(ref<sim::Restaurant>(c.args[0]), std::bit_cast<float>(c.args[1]), int32_t(c.args[2])));
+    }, 12);
     replace(0x513a90, "name recipe", {0x83, 0xec, 0x50, 0x53, 0x8b}, [](Call& c) { recipe(c).name_after_main_ingredient(int32_t(c.args[0])); }, 4);
-    replace(0x513b00, "rating in city", {0x83, 0xec, 0x0c, 0x53, 0x55}, [](Call& c) { c.r.eax = uint32_t(recipe(c).rating_in_city(ref<sim::Restaurant>(c.args[0]), int32_t(c.args[1]), std::bit_cast<float>(c.args[2]))); }, 12);
-    replace(0x513bf0, "menu price", {0x8b, 0x44, 0x24, 0x08, 0x56}, [](Call& c) { give_float(recipe(c).menu_price(ref<sim::Restaurant>(c.args[0]), int32_t(c.args[1]))); }, 8);
+    replace(0x513b00, "rating in city", {0x83, 0xec, 0x0c, 0x53, 0x55}, [](Call& c) {
+        c.r.eax = uint32_t(recipe(c).rating_in_city(ref<sim::Restaurant>(c.args[0]), int32_t(c.args[1]), std::bit_cast<float>(c.args[2])));
+    }, 12);
+    replace(0x513bf0, "menu price", {0x8b, 0x44, 0x24, 0x08, 0x56}, [](Call& c) {
+        give_float(recipe(c).menu_price(ref<sim::Restaurant>(c.args[0]), int32_t(c.args[1])));
+    }, 8);
     replace(0x513c40, "parts of the price", {0x8b, 0x44, 0x24, 0x10, 0x56}, price_parts, 20);
 }
 } // namespace pc2::port

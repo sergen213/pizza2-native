@@ -7,37 +7,48 @@
 
 namespace pc2::sim {
 // The lists of buildings and applicants exist and are empty. The order is that of the file.
-void City::load(Reader& r) {
-    const auto get = [&](size_t offset, uint32_t bytes) { r.read(&field<uint8_t>(offset), bytes); };
-    auto number = r.get<int32_t>();
+void City::load(Reader& in) {
+    auto place_of_map = in.get<int32_t>();
     const List& maps = map_ports().library().maps();
-    maps.to_position(number);
-    map() = maps.at<Map>(number);
-    get(0xc1c, 4);
-    get(0x04, 32);
-    get(0x44, 4);
-    get(0xc20, 24);
-    const auto bytes = r.get<uint32_t>();
+    maps.to_position(place_of_map);
+    map() = maps.at<Map>(place_of_map);
+    in.get(number());
+    in.get(file().name);
+    in.get(file().short_name);
+    in.read(headquarters_level(), kCompanies * 4);
+    const auto bytes = in.get<uint32_t>();
     if (bytes != sizeof(CityFile)) file() = {}; // an older version, with less
-    get(0x04, bytes);
-    struct Part { uint16_t offset, bytes; };
-    for (const Part p : {Part{0xdac, 24}, {0xdc4, 4}, {0xdc8, 0x1e0}, {0xc38, 0x60}, {0xc98, 24}, {0xcc8, 24}, {0xd40, 24}, {0xd58, 48}, {0xd88, 36}, {0xce0, 0x60},
-                         {0xcb0, 24}, {0xfe4, 0xc0}, {0x10ac, 4}, {0x10b0, 4}, {0x10b4, 4}, {0x10b8, 4}, {0x10c4, 4}, {0x10d0, 0x78}, {0x10c0, 4}, {0x10bc, 4},
-                         {0x10cc, 4}, {0x10c8, 4}, {0x1148, 4}, {0x114c, 4}, {0x1150, 4}, {0x1154, 4}}) get(p.offset, p.bytes);
-    for (int32_t left = r.get<int32_t>(); left > 0; --left) {
+    in.read(&file(), bytes);
+    in.read(mayor_donations(), kCompanies * 4);
+    in.get(warehouses_built());
+    in.read(suppliers(), kSuppliers * sizeof(Supplier));
+    in.get(official_consent());
+    in.read(police_attention(), kCompanies * 4);
+    in.read(mayor_favour(), kCompanies * 4);
+    in.read(official_favour(), kCompanies * 4);
+    in.read(violations(), kViolations * sizeof(Violations));
+    in.read(inspections_by_place(), kOffices * sizeof(Inspections));
+    in.get(events());
+    in.read(police_donations(), kCompanies * 4);
+    in.get(favourites());
+    for (int32_t* const f : {&people_killed(), &gangsters_jailed(), &employees_killed(), &fire_bombs(), &police_stations()}) in.get(*f);
+    in.read(squads(), kSquads * sizeof(PoliceSquad));
+    for (int32_t* const f : {&hours_to_event(), &event(), &hours_to_change(), &hours_to_fashion(), &contest_group(), &contest_hours(), &contest_prize(),
+                             &contest_duration()}) in.get(*f);
+    for (int32_t left = in.get<int32_t>(); left > 0; --left) {
         auto& b = *static_cast<Building*>(host().allocate(Building::kBytes));
-        b.load(r);
+        b.load(in);
         buildings().add(&b);
     }
-    const auto looking = r.get<int32_t>();
-    if (looking < 0 || looking > kMostSavedEntries) return r.fail();
+    const auto looking = in.get<int32_t>();
+    if (looking < 0 || looking > kMostSavedEntries) return in.fail();
     for (int32_t i = 0; i < looking; ++i) {
-        const auto place = r.get<int32_t>(), file = r.get<int32_t>();
+        const auto place = in.get<int32_t>(), file = in.get<int32_t>();
         auto* const a = static_cast<Applicant*>(host().allocate(sizeof(Applicant)));
         *a = {game().staff().at<Employee>(file), place};
         applicants().add(a);
     }
-    get(0x10a4, 4);
+    in.get(unused_10a4());
     find_stations();
     load_small_picture();
 }

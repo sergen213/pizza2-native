@@ -19,10 +19,10 @@ template <class T> T* allocate(uint32_t bytes = sizeof(T)) { return static_cast<
 } // namespace
 
 void MenuSystem::create(Surface& display, uint32_t new_window, Archives& files, Size screen) {
-    Ports& p = ports();
+    Ports& system = ports();
     queue_lock.create();
     ticking.create();
-    vtable = p.menu_vtable();
+    vtable = system.menu_vtable();
     clears_screen = 0;
     archives = &files;
     std::fill(std::begin(windows), std::end(windows), Ptr<Window>{});
@@ -47,7 +47,7 @@ void MenuSystem::create(Surface& display, uint32_t new_window, Archives& files, 
     fonts = {};
     hover_window = hint_window = {};
     hover_element = hint_element = {};
-    reserved_82cc = reserved_82d8 = 0;
+    unused_82cc = unused_82d8 = 0;
     hint_time = 0;
     hint_x = 0;
     hint_y = 24;
@@ -58,7 +58,7 @@ void MenuSystem::create(Surface& display, uint32_t new_window, Archives& files, 
     handler = sound_function = 0;
     thread = host().thread_id();
     cursor_sprite = {};
-    reserved_8318 = tells_moves = 0;
+    unused_8318 = tells_moves = 0;
     system_window = new_window;
     repeat_window = {};
     repeat_element = {};
@@ -67,15 +67,16 @@ void MenuSystem::create(Surface& display, uint32_t new_window, Archives& files, 
     repeat_left = right_is_down = left_is_down = 0;
     cursor_event = 0;
     has_image = 0;
-    reserved_839c[0] = reserved_839c[3] = 0;
-    reserved_839c[1] = reserved_839c[2] = uint32_t(Cursor::kKeep);
-    reserved_83ac = 0;
-    counts_per_second = p.counts_per_second();
+    unused_cursor.sprite = {};
+    unused_cursor_is_shown = 0;
+    unused_cursor_place = {Cursor::kKeep, Cursor::kKeep};
+    unused_transition = 0;
+    counts_per_second = system.counts_per_second();
     windows_changed = 0;
     next_number = 4000;
-    reserved_83e4 = 0;
+    draws_all_always = 0;
 
-    p.receive_messages(this);
+    system.receive_messages(this);
     context = display.new_child();
     lock = allocate<Lock>();
     lock->create("MenuCriticalSection");
@@ -158,9 +159,13 @@ namespace {
 int32_t number_of_key(uint32_t system_key) {
     struct Key { uint8_t system; int16_t number; };
     constexpr Key kKeys[] = {
-        {0x08, 0x12c}, {0x24, 0x12e}, {0x26, 0x12f}, {0x21, 0x130}, {0x25, 0x131}, {0x65, 0x132}, {0x27, 0x133}, {0x23, 0x134}, // backspace, home, up, page up, left, 5, right, end
-        {0x28, 0x135}, {0x22, 0x136}, {0x2d, 0x137}, {0x2e, 0x138},                                                             // down, page down, insert, delete
-        {0x70, 0x139}, {0x71, 0x13a}, {0x72, 0x13b}, {0x73, 0x13c}, {0x74, 0x13d}, {0x75, 0x13e}, {0x76, 0x13f}, {0x77, 0x140}, {0x78, 0x141}, {0x79, 0x142}, {0x7a, 0x143}, {0x7b, 0x144}, // F1 to F12
+        // backspace, home, up, page up, left, 5, right, end
+        {0x08, 0x12c}, {0x24, 0x12e}, {0x26, 0x12f}, {0x21, 0x130}, {0x25, 0x131}, {0x65, 0x132}, {0x27, 0x133}, {0x23, 0x134},
+        // down, page down, insert, delete
+        {0x28, 0x135}, {0x22, 0x136}, {0x2d, 0x137}, {0x2e, 0x138},
+        // F1 to F12
+        {0x70, 0x139}, {0x71, 0x13a}, {0x72, 0x13b}, {0x73, 0x13c}, {0x74, 0x13d}, {0x75, 0x13e}, {0x76, 0x13f}, {0x77, 0x140}, {0x78, 0x141}, {0x79, 0x142},
+        {0x7a, 0x143}, {0x7b, 0x144},
         {0x13, 0x191}, {0x2f, 0x190}};                                                                                          // pause, help
     const Key* const k = std::ranges::find(kKeys, system_key, &Key::system);
     return k == std::end(kKeys) ? 0 : k->number;

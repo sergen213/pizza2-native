@@ -10,6 +10,7 @@
 #include "sim/missions.h"
 #include "sim/player.h"
 #include "sim/restaurant.h"
+#include "sim/rounding.h"
 
 namespace pc2::sim {
 inline Company& own_company(Game& g) { return *g.company(g.own_company()); }
@@ -39,7 +40,7 @@ struct ChangedPrice {
     int32_t& cheap;
     int32_t& dear;
     int32_t percent_if_cheap;
-    int32_t of(int32_t price) const { return cheap ? price * percent_if_cheap / 100 : dear ? price * 15 / 10 : price; }
+    int32_t of(int32_t price) const { return cheap ? price * percent_if_cheap / 100 : dear ? half_as_much_again(price) : price; }
     void use() const {
         if (cheap) --cheap;
         else if (dear) --dear;

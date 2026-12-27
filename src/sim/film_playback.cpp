@@ -1,3 +1,4 @@
+// Shows the frames of a film in a window.
 #include "sim/film_playback.h"
 
 namespace pc2::sim {

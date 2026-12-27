@@ -1,4 +1,5 @@
 #pragma once
+// The functions of the windows, see windows.cpp.
 #include <span>
 #include "runtime/guest.h"
 #include "sim/window.h"

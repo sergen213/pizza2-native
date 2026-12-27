@@ -16,6 +16,7 @@ constexpr int8_t kLightPattern[4][4] = {{0, -1, 1, -2}, {-2, 3, -3, 2}, {2, -1, 
 inline uint16_t mixed(uint16_t pixel, uint16_t colour_555, int32_t level) {
     const int8_t* const part = &kPartOfDifference[size_t(level)][31];
     const int32_t red = pixel >> 11, green = pixel >> 6 & 31, blue = pixel & 31;
-    return uint16_t((red + part[(colour_555 >> 10 & 31) - red]) << 11 | (green + part[(colour_555 >> 5 & 31) - green]) << 6 | (blue + part[(colour_555 & 31) - blue]));
+    return uint16_t((red + part[(colour_555 >> 10 & 31) - red]) << 11 | (green + part[(colour_555 >> 5 & 31) - green]) << 6 | (blue
+        + part[(colour_555 & 31) - blue]));
 }
 } // namespace pc2::sim

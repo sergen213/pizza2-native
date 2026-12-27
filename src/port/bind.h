@@ -36,7 +36,8 @@ private:
 
 namespace detail {
 template <class T> struct Argument {
-    static constexpr uint32_t bytes = std::is_reference_v<T> || std::is_pointer_v<T> ? 4 : (sizeof(std::conditional_t<std::is_reference_v<T>, int, T>) + 3) / 4 * 4;
+    static constexpr uint32_t bytes = std::is_reference_v<T> || std::is_pointer_v<T> ? 4 : (sizeof(std::conditional_t<std::is_reference_v<T>, int,
+                              T>) + 3) / 4 * 4;
     static decltype(auto) take(const uint32_t*& a) {
         const uint32_t* const at = a;
         a += bytes / 4;
@@ -61,7 +62,10 @@ template <class R, class... A, class Function> void run(guest::Call& c, Function
 template <auto Fn> struct Bound;
 template <class R, class T, class... A, R (T::*Fn)(A...)> struct Bound<Fn> {
     static constexpr uint32_t bytes = (0 + ... + Argument<A>::bytes);
-    static void handle(guest::Call& c) { T& self = guest::ref<T>(c.r.ecx); run<R, A...>(c, [&self](A... args) -> R { return (self.*Fn)(static_cast<A>(args)...); }); }
+    static void handle(guest::Call& c) {
+        T& self = guest::ref<T>(c.r.ecx);
+        run<R, A...>(c, [&self](A... args) -> R { return (self.*Fn)(static_cast<A>(args)...); });
+    }
 };
 template <class R, class... A, R (*Fn)(A...)> struct Bound<Fn> {  // ecx is not used
     static constexpr uint32_t bytes = (0 + ... + Argument<A>::bytes);

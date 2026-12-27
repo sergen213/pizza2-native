@@ -12,10 +12,10 @@ namespace {
 using log::Cat;
 
 constexpr const char* kVertexSource =
-#include "sprite.vert.glsl.inc"
+    #include "sprite.vert.glsl.inc"
     ;
 constexpr const char* kFragmentSource =
-#include "sprite.frag.glsl.inc"
+    #include "sprite.frag.glsl.inc"
     ;
 
 constexpr int kSlots = 3; // frames whose streaming memory may still be read

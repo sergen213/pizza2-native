@@ -1,3 +1,4 @@
+// The recipes of a company and how well they sell.
 #include <algorithm>
 #include <array>
 #include <cstring>

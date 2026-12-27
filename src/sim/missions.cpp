@@ -16,6 +16,7 @@
 #include "sim/player.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 
 namespace pc2::sim {
@@ -50,7 +51,8 @@ void tell_result(int32_t statement, int32_t title, int32_t text, const char* eff
 }
 void tell_of_reward(Reward r) {
     constexpr int32_t kNoReward = 1286;     // check() tells of a success without one; the original then shows this text, which is about houses
-    tell_result(35, 154, 53, r == Reward::None ? texts()[kNoReward] : phrases::kRewards[int32_t(r) - 1]);
+    tell_result(statement::kMissionDone, text_id::kMissionDone, text_id::kMissionDoneText, r == Reward::None ? texts()[kNoReward]
+        : phrases::kRewards[int32_t(r) - 1]);
 }
 } // namespace
 
@@ -59,7 +61,9 @@ void close_mission_letter() {
     constexpr int32_t kMission = 4567;                                          // what the dialog of a mission answers to "no"
     if (game().dialog() && game().dialog_no() == kMission) close_dialog(game());
 }
-void tell_of_punishment(Punishment p) { tell_result(36, 153, 52, phrases::kPenalties[int32_t(p) - 1]); }
+void tell_of_punishment(Punishment p) {
+    tell_result(statement::kMissionFailed, text_id::kMissionFailed, text_id::kMissionFailedText, phrases::kPenalties[int32_t(p) - 1]);
+}
 
 // ---- The object -------------------------------------------------------------------------------------------------------------
 void Missions::create() {
@@ -147,11 +151,11 @@ int32_t Missions::underworld_staff() {
     return level_above(all, 20, 10, 4);
 }
 int32_t Missions::wealth() { return level_above(user().money(), 1'000'000.0, 500'000.0, 100'000.0); }
-int32_t Missions::score_share() {
+int32_t Missions::medal_share() {                       // in those of all companies
     int32_t all = 0;
-    for (int i = 0; i < kCompanies; ++i) if (Company* const c = game().company_or_none(i)) all += game().player_of(*c).points();
+    for (int i = 0; i < kCompanies; ++i) if (Company* const c = game().company_or_none(i)) all += game().player_of(*c).medals().live;
     if (all <= 0) return 0;
-    const int32_t share = 100 / all * game().player_of(user()).points();        // the first division is rounded already
+    const int32_t share = 100 / all * game().player_of(user()).medals().live;   // the first division is rounded already
     return share > 60 ? 3 : share > 48 ? 2 : share != 0;
 }
 int32_t Missions::best_restaurant() {
@@ -205,7 +209,7 @@ int32_t Missions::level_for(int32_t giver) {
     case 0: return underworld_talent();
     case 1: return underworld_staff();
     case 2: return wealth();
-    case 3: return score_share();
+    case 3: return medal_share();
     case 4: return best_restaurant();
     case 5: return best_staff();
     case 6: return bad_reputation();
@@ -241,7 +245,11 @@ Mission Missions::choose_from_underworld() {
 Mission Missions::choose_about_business() {
     constexpr int32_t kMostRestaurants = 20, kLargest = 2;
     Company& c = user();
-    const auto largest = [&] { return int32_t(std::ranges::count_if(std::views::iota(0, c.restaurants().count), [&](int32_t i) { return c.restaurants().at<Restaurant>(i)->size() == kLargest; })); };
+    const auto largest = [&] {
+        return int32_t(std::ranges::count_if(std::views::iota(0, c.restaurants().count), [&](int32_t i) {
+            return c.restaurants().at<Restaurant>(i)->size() == kLargest;
+        }));
+    };
     int32_t first = 0, last = 2;
     if (level() == 0 && c.restaurants().count == 0) first = c.warehouses().count ? 1 : 2;
     if (level() == 1 && c.restaurants().count == kMostRestaurants) last = largest() == kMostRestaurants ? 0 : 1;
@@ -256,9 +264,10 @@ Mission Missions::choose_about_business() {
         if (level() == 1 && largest() == c.restaurants().count) choice = c.restaurants().count == kMostRestaurants ? 0 : 2;
         else if (level() == 0 && c.warehouses().count == 0) choice = between(0, 1) ? 0 : 2;
     }
-    if (choice == 2 && level() == 2) amount() = 200'000;
-    if (choice == 2 && level() == 3) amount() = 300'000;
-    if (choice == 0 && level() == 3) amount() = 20;
+    constexpr int32_t kMoney = 200'000, kMuchMoney = 300'000, kManyRestaurants = 20;
+    if (choice == 2 && level() == 2) amount() = kMoney;
+    if (choice == 2 && level() == 3) amount() = kMuchMoney;
+    if (choice == 0 && level() == 3) amount() = kManyRestaurants;
     return take(Mission::ExtendRestaurant, choice);
 }
 Mission Missions::choose_about_quality() {
@@ -278,9 +287,10 @@ Mission Missions::choose_about_quality() {
     case 3: if (no_rating_below(kGood)) first = 1; break;
     }
     const auto choice = int32_t(between(first, last));
-    if (choice == 2 && level() == 1) amount() = 20;
-    if (choice == 1 && level() == 3) amount() = 20;
-    if (choice == 1 && level() == 0) amount() = 5;
+    constexpr int32_t kFew = 5, kMany = 20;
+    if (choice == 2 && level() == 1) amount() = kMany;
+    if (choice == 1 && level() == 3) amount() = kMany;
+    if (choice == 1 && level() == 0) amount() = kFew;
     return take(Mission::GoodRecipe, choice);
 }
 Mission Missions::choose_mission() {
@@ -293,8 +303,9 @@ Mission Missions::choose_mission() {
     case Kind::BusinessOrQuality: return half() ? choose_about_business() : choose_about_quality();
     case Kind::QualityOrUnderworld: return half() ? choose_about_quality() : choose_from_underworld();
     case Kind::Any: {
-        const uint32_t n = between(0, 300);
-        return n < 100 ? choose_from_underworld() : n <= 200 ? choose_about_business() : choose_about_quality();
+        constexpr uint32_t kThird = 100;
+        const uint32_t n = between(0, 3 * kThird);
+        return n < kThird ? choose_from_underworld() : n <= 2 * kThird ? choose_about_business() : choose_about_quality();
     }
     case Kind::None: break;
     }
@@ -303,7 +314,8 @@ Mission Missions::choose_mission() {
 
 void Missions::offer(int32_t giver, int32_t level, Mission mission, int32_t hours, int32_t amount, Reward reward, Punishment punishment) {
     static constexpr Kind kKinds[kGivers] = {
-        Kind::Underworld, Kind::Underworld, Kind::Business, Kind::Business, Kind::Quality, Kind::Quality, Kind::UnderworldOrBusiness, Kind::UnderworldOrBusiness,
+        Kind::Underworld, Kind::Underworld, Kind::Business, Kind::Business, Kind::Quality, Kind::Quality, Kind::UnderworldOrBusiness,
+        Kind::UnderworldOrBusiness,
         Kind::BusinessOrQuality, Kind::BusinessOrQuality, Kind::QualityOrUnderworld, Kind::QualityOrUnderworld, Kind::Any,
     };
     this->amount() = 0;
@@ -353,17 +365,18 @@ void Missions::note(Mission m, int32_t item) {
     noted() = m;
     if (item != -1) counted().add(uint32_t(item));
 }
+int32_t Missions::hours_until_next() { return int32_t(between(19, 29)); }
 void Missions::succeed() {
     give_reward();
     game().messages().remove(letter(), true);
-    hours_to_offer() = int32_t(between(19, 29));
+    hours_to_offer() = hours_until_next();
     tell_of_reward(reward());
     forget();
     close_mission_letter();
 }
 void Missions::fail() {
     game().messages().remove(letter(), true);
-    hours_to_offer() = int32_t(between(19, 29));
+    hours_to_offer() = hours_until_next();
     offered() = false;
     close_mission_letter();
     punish();
@@ -409,7 +422,9 @@ void Missions::work_hour(int32_t hour) {
     case Mission::GoodMenu: reached(mission(), [] { return has_menu_above(kGood); }); break;
     case Mission::GoodStaff: reached(mission(), [] { return has_staff_above(kGood); }); break;
     case Mission::NothingBad:
-        reached(mission(), [] { return has_recipe_above(kNotBad) && has_room_above(kNotBad) && has_menu_above(kNotBad) && has_staff_above(kNotBad) && no_rating_below(kNotBad); });
+        reached(mission(), [] {
+            return has_recipe_above(kNotBad) && has_room_above(kNotBad) && has_menu_above(kNotBad) && has_staff_above(kNotBad) && no_rating_below(kNotBad);
+        });
         break;
     case Mission::GoodRestaurant: reached(mission(), [] { return no_rating_below(kNotBad); }); break;
     default: break;

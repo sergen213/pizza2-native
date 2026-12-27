@@ -34,7 +34,8 @@ public:
 private:
     guest::addr slot_;
 };
-inline uint32_t system_call(SystemFunction f, std::initializer_list<uint32_t> arguments = {}, const std::source_location& from = std::source_location::current()) {
+inline uint32_t system_call(SystemFunction f, std::initializer_list<uint32_t> arguments = {},
+    const std::source_location& from = std::source_location::current()) {
     return guest::call(f.address(), arguments, from);
 }
 } // namespace pc2::port

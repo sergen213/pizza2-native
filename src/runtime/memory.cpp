@@ -66,7 +66,7 @@ PC2_UNCHECKED void reuse(addr a) {                      // gives a freed block b
     g_free[h.cls] = a;
 }
 // Freed blocks wait here while the heap is checked, so that a late use finds them closed. Returns one whose time is over, or 0.
-PC2_UNCHECKED addr keep_for_a_while(addr a) {
+[[maybe_unused]] PC2_UNCHECKED addr keep_for_a_while(addr a) {
     static std::deque<addr>& kept = *new std::deque<addr>;
     static uint64_t bytes = 0;
     std::lock_guard lock(g_mutex);

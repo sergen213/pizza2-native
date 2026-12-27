@@ -1,3 +1,4 @@
+// What all elements of windows have in common.
 #include "sim/gui_element.h"
 #include <cstdio>
 #include <cstdlib>

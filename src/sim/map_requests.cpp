@@ -41,7 +41,8 @@ template <class Test> std::vector<Node*> Map::walkable_nodes(Test on) {
 Node* Map::random_floor(bool only_clean, bool also_kitchen, bool also_store) {
     return any_of(walkable_nodes([&](const CellState& s) {
         const int32_t ground = s.ground.sprite, dirt = s.object.sprite;
-        return (ground == kConcrete || (also_kitchen && is_kitchen(ground)) || (also_store && ground == kStock)) && !(only_clean && dirt >= kFirstDirt && dirt <= kLastDirt);
+        return (ground == kConcrete || (also_kitchen && is_kitchen(ground)) || (also_store && ground == kStock))
+            && !(only_clean && dirt >= kFirstDirt && dirt <= kLastDirt);
     }));
 }
 Node* Map::random_store_floor() { return any_of(walkable_nodes([](const CellState& s) { return s.ground.sprite == kStock; })); }

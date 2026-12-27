@@ -1,3 +1,4 @@
+// The types of furniture and what they cost.
 #include "sim/furniture.h"
 #include <algorithm>
 #include <cstring>

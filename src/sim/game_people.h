@@ -14,6 +14,7 @@ List* list_free_guests(Game&);                              // who has no job an
 void replace_in_plans(Game&, Building&);                    // it goes: everybody who lives there or wants to go there gets another one
 void send_visitors_away(Game&, Building&);                  // to what they plan for this time of the day
 void share_guests(Game&, Building& opened);                 // it takes some places in the plans from others of its type
+constexpr int32_t kTravellers = 10;                                             // the usual number of guests
 void send_travelling(Game&, int32_t guests, int32_t company, int32_t change); // see the definition
 void change_opinions(Game&, int32_t company, int32_t percent, int32_t guest_group);     // group -1: all
 void give_up_jobs_at(Game&, Building*, bool everybody, Person* except);  // criminals; everybody: also policemen, punks, guards and couriers

@@ -15,14 +15,14 @@ struct SpriteAnimation {
     uint8_t detail;                                 // it only runs when the player wants at least this much
     char name[15];
     char file[50];
-    uint8_t reserved_45[3];
+    uint8_t padding_45[3];
     Ptr<AnimationSet> set;
 };
 static_assert(sizeof(SpriteAnimation) == 0x4c);
 struct LibrarySprite {
     uint8_t layer;                                  // in which it is put; 0 = ground marks, which are not drawn
     char name[50];
-    uint8_t reserved_33;
+    uint8_t padding_33;
     Ptr<Sprite> sprite, lights, shadow, glow;
     Ptr<List> animations;                           // of SpriteAnimation, or null
 };

@@ -1,3 +1,4 @@
+// The mouse pointer.
 #include "sim/gui_cursor.h"
 #include <algorithm>
 #include "sim/gui_menu.h"
@@ -88,7 +89,8 @@ bool Cursor::draw(Surface& to, const Point* mouse, Rect* changed) {
     sprite->draw(to, at.x, at.y);
     if (!changed) return true;
     const Rect now{at.x, at.y, size.width + at.x, size.height + at.y};
-    *changed = !erased || changed->left == kKeep ? now : Rect{std::min(changed->left, now.left), std::min(changed->top, now.top), std::max(changed->right, now.right), std::max(changed->bottom, now.bottom)};
+    *changed = !erased || changed->left == kKeep ? now : Rect{std::min(changed->left, now.left), std::min(changed->top, now.top),
+        std::max(changed->right, now.right), std::max(changed->bottom, now.bottom)};
     return true;
 }
 void Cursor::turn(uint32_t eighths, bool checkered) {

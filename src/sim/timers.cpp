@@ -1,3 +1,4 @@
+// Functions that are called again and again, on a thread of their own.
 #include "sim/timers.h"
 #include <algorithm>
 #include <atomic>

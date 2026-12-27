@@ -1,4 +1,5 @@
 #pragma once
+// The number with rolling digits that shows the money.
 #include <cstddef>
 #include <cstdint>
 #include "sim/gui_element.h"
@@ -25,7 +26,8 @@ struct NumberDisplay {
 
     Ptr<gui::MenuSystem> menu;
     Ptr<gui::Canvas> canvas;                                            // null: not shown
-    gui::PictureRef pictures[2][3];                                     // strips with all digits below each other: positive or negative; sharp, blurred, more blurred
+    // strips with all digits below each other: positive or negative; sharp, blurred, more blurred
+    gui::PictureRef pictures[2][3];
     int64_t amount;                                                     // without sign
     Ptr<gui::Window> window;
     uint32_t last_step;                                                 // time, 0: the next picture begins now

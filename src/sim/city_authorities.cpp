@@ -1,3 +1,4 @@
+// The mayor, the officials, medals and contests of a town.
 #include <algorithm>
 #include <cstdio>
 #include <vector>
@@ -13,6 +14,7 @@
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/visits.h"
 #include "sim/window_events.h"
@@ -28,11 +30,11 @@ Medal* new_medal() {
 constexpr int32_t kOrdered = 2;             // an inspection that a competitor ordered
 constexpr int32_t kUnscheduled = -1;
 constexpr int32_t kMayor = 12;              // in the place of an office
-constexpr int32_t kInspector = 10, kViolationFound = 11, kNothingFound = 12;    // a voice, and what it says
 
 void announce_medal(MedalKind kind, Restaurant& r) {
-    const int32_t statement = kind == MedalKind::BestRestaurant ? 17 : 18;
-    game().messages().tell(statement, MessageKind::General, 4, 1, r.building().get(), false, texts()[139], texts()[140]);
+    const int32_t statement = kind == MedalKind::BestRestaurant ? statement::kBestRestaurant : statement::kBestRoom;
+    game().messages().tell(statement, MessageKind::General, 4, 1, r.building().get(), false, texts()[text_id::kMedalAwarded],
+        texts()[text_id::kBestRestaurantOfYear]);
 }
 
 void add_percent(int32_t& value, int32_t change) { value = std::clamp(value + change, 0, 100); }
@@ -59,7 +61,8 @@ int32_t City::best_sponsor() {
 }
 int32_t City::smallest_sponsor() {
     int32_t smallest = kNobody;
-    uint32_t least = 999'999'999;
+    constexpr int32_t kMoreThanAny = 999'999'999;
+    uint32_t least = kMoreThanAny;
     for (int32_t i = 0; i < kCompanies; ++i) {
         if (!game().company_or_none(i) || mayor_donations()[i] >= least) continue;
         least = mayor_donations()[i];
@@ -91,8 +94,9 @@ void City::update_mayor_favour() {
         if (!c) continue;
         const uint32_t donation = mayor_donations()[i];
         int32_t change = 0;
-        if (i == best) change = 8;
-        else if (!donation) change = -12;
+        constexpr int32_t kForTheBest = 8, kForNothing = -12;
+        if (i == best) change = kForTheBest;
+        else if (!donation) change = kForNothing;
         else {
             const uint32_t highest = mayor_donations()[best];
             change = donation < highest / 4 ? -8 : donation < highest / 2 ? -5 : donation < highest * 2 / 3 ? -3 : donation > highest * 3 / 4 ? 2 : 0;
@@ -103,7 +107,8 @@ void City::update_mayor_favour() {
 void City::send_mayor() {
     if (!restaurants_in(*this)) return;
     const int32_t sponsor = best_sponsor();
-    const bool to_sponsor = int32_t(random().in_range(0, 100)) <= 36 && sponsor != kNobody;
+    constexpr int32_t kPercentToSponsor = 36;
+    const bool to_sponsor = int32_t(random().in_range(0, 100)) <= kPercentToSponsor && sponsor != kNobody;
     Company& c = *game().company_or_none(to_sponsor ? sponsor : int32_t(random().in_range(0, uint32_t(game().company_count() - 1))));
     Restaurant* const r = any_restaurant(c);
     if (!r) return;
@@ -119,9 +124,10 @@ void City::send_mayor() {
 
 // --- Officials
 int32_t City::inspection_share(int32_t company) {
+    constexpr int32_t kFullShare = 101;                         // so that nobody is without a share
     int32_t all = 0;
-    for (int i = 0; i < kCompanies; ++i) if (game().company_or_none(i)) all += 101 - official_favour()[i];
-    return (101 - official_favour()[company]) * 100 / all;
+    for (int i = 0; i < kCompanies; ++i) if (game().company_or_none(i)) all += kFullShare - official_favour()[i];
+    return (kFullShare - official_favour()[company]) * 100 / all;
 }
 void City::send_official() {
     Person* official = nullptr;
@@ -142,8 +148,8 @@ void City::send_official() {
     if (Restaurant* const r = any_restaurant(*game().company_or_none(company))) sim::send_official(*official, *r, office, -1, false);
 }
 City::Inspections& City::inspections(Office o) {
-    constexpr size_t kRow[kOffices] = {1, 0, 2};
-    return field<Inspections>(0xd88 + kRow[size_t(o)] * sizeof(Inspections));
+    constexpr size_t kPlace[kOffices] = {1, 0, 2};
+    return inspections_by_place()[kPlace[size_t(o)]];
 }
 void City::finish_inspection(Office office, Restaurant& r, int32_t order, int32_t client) {
     const int32_t skill = client == kNobody ? 0 : game().player_of(*game().company_or_none(client)).talent(Talent::Purchaser);
@@ -161,13 +167,15 @@ void City::finish_inspection(Office office, Restaurant& r, int32_t order, int32_
         game().company_or_none(r.company())->lose_official_favour();
         if (consent) *consent = std::max(0, *consent * 5 / 10 + skill * 3);
     } else if (consent) *consent = std::min(100, *consent * 18 / 10);
-    if (&r == game().shown_restaurant().get()) window_ports().sound().say(kInspector, violation ? kViolationFound : kNothingFound, true);
+    if (&r == game().shown_restaurant().get())
+        window_ports().sound().say(int32_t(Role::Official), violation ? sentence::kViolationFound : sentence::kNothingFound, true);
 }
 
 // --- Prizes
 void City::award_medals() {
     // The mayor's favour lowers what a restaurant must reach.
-    const auto enough = [this](Restaurant& r) { return (60 - mayor_favour()[r.company()]) / 8 + 50; };
+    constexpr int32_t kUsualDemand = 50;
+    const auto enough = [this](Restaurant& r) { return (kUsualMayorFavour - mayor_favour()[r.company()]) / 8 + kUsualDemand; };
     if (Restaurant* const r = best_restaurant(-1); r && r->rating(-1, true) > enough(*r)) {
         Company& c = *game().company_or_none(r->company());
         Player& player = game().player_of(c);
@@ -200,8 +208,9 @@ void City::start_contest() {
     int32_t rivals = -1;
     for (int i = 0; i < kCompanies; ++i) if (Company* const c = game().company_or_none(i)) rivals += c->contest_entry() == 0;
     contest_group() = int32_t(random().in_range(0, kGuestGroups - 1));
-    contest_prize() = rivals * 5000;
-    contest_hours() = contest_duration() = 12 / rivals + 3; // the page of the contest wants at least one rival
+    constexpr int32_t kPrizePerRival = 5000, kHoursAgainstOne = 12, kLeastHours = 3;
+    contest_prize() = rivals * kPrizePerRival;
+    contest_hours() = contest_duration() = kHoursAgainstOne / rivals + kLeastHours; // the page of the contest wants at least one rival
 }
 void City::finish_contest() {
     int32_t highest = 0, best = 0;
@@ -225,8 +234,8 @@ void City::finish_contest() {
     game().player_of(winner).medals().add(medal);
     {
         char text[256];
-        std::snprintf(text, sizeof text, texts()[1684], winner.name());
-        game().messages().tell(-1, MessageKind::Town, 1, 2, nullptr, false, texts()[1683], text);
+        std::snprintf(text, sizeof text, texts()[text_id::kContestWinner], winner.name());
+        game().messages().tell(statement::kNone, MessageKind::Town, 1, 2, nullptr, false, texts()[text_id::kContestIsOver], text);
     }
     contest_group() = contest_hours() = contest_prize() = contest_duration() = 0;
     for (int i = 0; i < kCompanies; ++i) if (Company* const c = game().company_or_none(i)) c->contest_entry() = -1;

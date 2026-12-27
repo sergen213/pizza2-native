@@ -5,6 +5,7 @@
 
 namespace pc2::sim {
 struct Node;
+struct Person;
 
 // Directions on the screen. Added to a figure's first sequence they give the sequence that walks there.
 enum class Heading : int32_t { DownLeft, Down, DownRight, Right, UpRight, Up, UpLeft, Left };
@@ -35,10 +36,11 @@ struct Figure : Object {
     int32_t& blocked_next_cell() { return field<int32_t>(0x50); }
     int32_t& times_waited() { return field<int32_t>(0x54); }
     Ptr<AnimationSet>& animations() { return field<Ptr<AnimationSet>>(0x58); }
+    static constexpr Rect kDrawnNowhere{0xffff, 0xffff, -1, -1};
     Rect& drawn() { return field<Rect>(0x5c); }                     // where it was last drawn, on the map
     Ptr<Figure>& next_on_cell() { return field<Ptr<Figure>>(0x6c); }
     Ptr<Figure>& next() { return field<Ptr<Figure>>(0x70); }        // on the same map
-    int32_t& field_74() { return field<int32_t>(0x74); }
+    Ptr<Person>& owner() { return field<Ptr<Person>>(0x74); }       // whose figure it is; null: a car, see car()
     Ptr<Object>& car() { return field<Ptr<Object>>(0x78); }
 
     static constexpr int32_t kCar = -1;

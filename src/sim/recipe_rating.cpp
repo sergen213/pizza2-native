@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <iterator>
+#include "sim/picture.h"
 #include "sim/city.h"
 #include "sim/company.h"
 #include "sim/map_ports.h"
@@ -40,7 +41,8 @@ constexpr Pair kClashing[] = {
 // Pieces that look different when they are turned. For the two bigger cuts the list names those that do not.
 constexpr uint8_t kRoundWhole[] = {0, 17, 28, 30, 36, 39, 42, 43, 44, 45, 48, 49, 57, 58, 59, 65};
 constexpr uint8_t kRoundHalved[] = {0, 8, 10, 13, 14, 15, 16, 22, 28, 36, 39, 43, 44, 45, 48, 51, 53, 54, 55, 59, 60, 62, 63};
-constexpr uint8_t kDirectedSliced[] = {0, 1, 2, 3, 7, 9, 10, 13, 17, 18, 19, 20, 21, 24, 27, 32, 34, 35, 37, 38, 40, 45, 48, 49, 51, 54, 55, 56, 57, 58, 60, 61, 65};
+constexpr uint8_t kDirectedSliced[] = {0, 1, 2, 3, 7, 9, 10, 13, 17, 18, 19, 20, 21, 24, 27, 32, 34, 35, 37, 38, 40, 45, 48, 49, 51, 54, 55, 56, 57, 58, 60, 61,
+    65};
 constexpr uint8_t kDirectedChopped[] = {9, 17, 38, 53, 59, 62, 65};
 bool has_direction(Topping& t) {
     const auto in = [&](const auto& list) { return std::ranges::contains(list, t.ingredient()); };
@@ -51,7 +53,7 @@ bool has_direction(Topping& t) {
     default: return in(kDirectedChopped);
     }
 }
-uint8_t pizza_at(int32_t x, int32_t y) { return game().pizza_view().field<Ptr<uint8_t>>(0x18)[y * kViewWidth + x]; }
+uint8_t pizza_at(int32_t x, int32_t y) { return game().pizza_mask()->data()[y * kViewWidth + x]; }
 
 // The piece opposite to another one: from the piece through the centre and on, for as long as it was to the centre.
 Topping* opposite(List& toppings, Topping& topping) {
@@ -129,7 +131,7 @@ void Recipe::cover(Topping& t) {
     const int32_t x = t.x(), y = t.y();
     int32_t row = y < 0 ? -y : 0;
     if (y > kLastY) row = y - kLastY;
-    const uint8_t* const mask = game().pizza_view().field<Ptr<uint8_t>>(0x18).get();
+    const uint8_t* const mask = game().pizza_mask()->data().get();
     const int32_t* const circle = map_ports().library().circle_widths();
     int32_t pixels[kSectors]{};
     const auto count_row = [&](int32_t at, int32_t half) {

@@ -4,23 +4,27 @@
 #include "sim/ad_campaign.h"
 #include "sim/restaurant.h"
 #include "sim/stream.h"
+#include "sim/text_numbers.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_internal.h"
 
 namespace pc2::sim {
 namespace {
-enum { kCompanyButton = 1001, kScrollBar = 1010, kAllName = 1016, kTotal = 1019, kDayTitle = 1036, kEnter = 1202, kFirstGraphButton = 1203, kGraphLimit = 2112, kGraphEnd, kFirstIncome = 2117, kChosenName = 2145,
-       kGraphTitle, kCanvas = 2155, kGraphsTitle = 2186, kFirstLost = 2200, kFirstEarned = 2210, kHelp = 8000 };
+enum { kCompanyButton = 1001, kScrollBar = 1010, kAllName = 1016, kTotal = 1019, kDayTitle = 1036, kEnter = 1202, kFirstGraphButton = 1203, kGraphLimit = 2112,
+       kGraphEnd, kFirstIncome = 2117, kChosenName = 2145, kGraphTitle, kCanvas = 2155, kGraphsTitle = 2186, kFirstLost = 2200, kFirstEarned = 2210,
+       kHelp = 8000 };
 enum { kSignOfOne = 1213, kCold, kWarm, kCleanliness, kCondition, kMotivation, kStock };
 constexpr int32_t kRows = 5;
-constexpr struct { int32_t button, name, profit; } kBranches[kRows] = {{1002, 1017, 1018}, {1003, 1020, 1021}, {1004, 1022, 1023}, {1005, 1024, 1025}, {1209, 1210, 1211}};
+constexpr struct { int32_t button, name, profit; } kBranches[kRows] = {{1002, 1017, 1018}, {1003, 1020, 1021}, {1004, 1022, 1023}, {1005, 1024, 1025},
+    {1209, 1210, 1211}};
 constexpr int32_t kGroups = 9, kColumns = kGroups + 1;      // with celebrities; the last column is for all
 constexpr int32_t kRatings = 5, kFaces = 17;
 constexpr int32_t kMoods[kColumns] = {1236, 1338, 1423, 1508, 1593, 1678, 1763, 1848, 1933, 2018}; // the last face of the first rating
 constexpr int32_t kGuestTexts[kColumns] = {2114, 2118, 2121, 2124, 2127, 2130, 2133, 2136, 2139, 2142}; // the next id: guests that were lost
 constexpr int32_t kGuestBars[kGroups] = {2190, 2191, 2193, 2192, 2194, 2195, 2196, 2197, 2198};
 constexpr int32_t kLines = 9;
-constexpr int32_t kLineNames[kLines] = {2097, 2099, 2101, 2100, 2105, 2104, 2103, 2102, 2106}, kLineColours[kLines] = {2222, 2223, 2224, 2225, 2227, 2226, 2228, 2229, 2230};
+constexpr int32_t kLineNames[kLines] = {2097, 2099, 2101, 2100, 2105, 2104, 2103, 2102, 2106},
+    kLineColours[kLines] = {2222, 2223, 2224, 2225, 2227, 2226, 2228, 2229, 2230};
 constexpr Colour kColours[kLines] = {0xf80008, 0xf8b800, 0x20f800, 0x18a8a0, 0xaef8, 0xf8, 0xd800f8, 0x289010, 0x556886};
 constexpr int32_t kGraphButtons[] = {1203, 1204, 1205, 2220, 2221, 1208}; // order of Course
 constexpr int32_t kEverywhere = kAll;
@@ -57,7 +61,7 @@ void show_branches(Company& own, gui::Window& w, int32_t first) {
     const int32_t count = own.restaurants().live;
     if (count <= kRows) first = 0;
     w.press(kCompanyButton, state().restaurant == kEverywhere);
-    show_phrase(w, kAllName, 290);
+    show_phrase(w, kAllName, text_id::kTotal);
     show_amount(w, kTotal, state().total);
     w.show(kEnter, state().restaurant != kEverywhere);
     for (int32_t row = 0; row < std::min(count, kRows); ++row) {
@@ -100,7 +104,7 @@ void show_state(Company& own, gui::Window& w) {
     };
     const int32_t count = own.restaurants().live;
     if (!count) {
-        show_phrase(w, kChosenName, 29);
+        show_phrase(w, kChosenName, text_id::kNoRestaurants);
         w.hide_now(kSignOfOne);
         for (const int32_t id : {kCold, kWarm, kCleanliness, kCondition, kStock, kMotivation}) w.set_value(id, 0);
         return;
@@ -110,13 +114,14 @@ void show_state(Company& own, gui::Window& w) {
         add(*only);
     } else {
         w.show(kSignOfOne, true);
-        show_phrase(w, kChosenName, 274);
+        show_phrase(w, kChosenName, text_id::kAllRestaurants);
         for (int32_t i = 0; i < count; ++i) add(*own.restaurants().at<Restaurant>(i));
         for (int32_t* const value : {&sum.temperature, &sum.cleanliness, &sum.condition, &sum.stock, &sum.motivation}) *value /= count;
     }
     const bool cold = sum.temperature < kPleasant;          // two sliders, the left one for less than pleasant
-    w.set_value(kCold, cold ? (sum.temperature * 5 - 50) * 2 : 0);
-    w.set_value(kWarm, cold ? 0 : (sum.temperature * 5 - 100) * 2);
+    constexpr int32_t kFreezing = 10, kPercentPerDegree = 10;
+    w.set_value(kCold, cold ? (sum.temperature - kFreezing) * kPercentPerDegree : 0);
+    w.set_value(kWarm, cold ? 0 : (sum.temperature - kPleasant) * kPercentPerDegree);
     w.set_value(kCleanliness, sum.cleanliness);
     w.set_value(kCondition, sum.condition);
     w.set_value(kStock, sum.stock);
@@ -137,12 +142,13 @@ void show_figures(gui::Window& w, const Figures& f, int32_t column, bool with_ra
 }
 void show_bars(gui::Window& w, const int32_t (&guests)[kGroups], const int32_t (&lost)[kGroups], const int32_t (&earned)[kGroups]) {
     constexpr int32_t kBottom = 15, kSmall = 36, kLarge = 94; // pixels
+    constexpr int32_t kQuarter = 25, kRed = 0x0000ff, kYellow = 0x00ffff, kGreen = 0x00a000;
     const auto draw = [&w](int32_t id, int32_t value, int32_t most, int32_t length) {
         gui::Canvas& c = canvas(w, id);
         c.clear();
         if (most) {
             const int32_t percent = value * 100 / most;
-            c.fill(0, 0, percent * length / 100, kBottom, percent < 26 ? 0x0000ff : percent < 76 ? 0x00ffff : 0x00a000);
+            c.fill(0, 0, percent * length / 100, kBottom, percent <= kQuarter ? kRed : percent <= 3 * kQuarter ? kYellow : kGreen);
         }
         c.redraw();
     };
@@ -235,12 +241,13 @@ void draw_graph(Game& g, gui::Window& w) {
 }
 void show_graph(Game& g, gui::Window& w) {
     constexpr int32_t kGroupNames = 475, kCapacityNames = 573, kCostNames = 577; // phrases
-    int32_t names = kGroupNames, count = kLines, title = 297;
+    constexpr int32_t kCapacities = 4, kCosts = 7;
+    int32_t names = kGroupNames, count = kLines, title = text_id::kGuestsOverTime;
     switch (course()) {
     case Course::GuestsOfDay: case Course::Guests: break;
-    case Course::SalesOfDay: case Course::Sales: title = 298; break;
-    case Course::CapacityOfDay: names = kCapacityNames, count = 4, title = 299; break;
-    case Course::FixedCosts: names = kCostNames, count = 7, title = 300; break;
+    case Course::SalesOfDay: case Course::Sales: title = text_id::kSalesOverTime; break;
+    case Course::CapacityOfDay: names = kCapacityNames, count = kCapacities, title = text_id::kCapacityOverTime; break;
+    case Course::FixedCosts: names = kCostNames, count = kCosts, title = text_id::kFixedCostsOverTime; break;
     }
     for (const int32_t id : kLineColours) w.hide_now(id);
     for (int32_t i = 0; i < count; ++i) {
@@ -303,8 +310,8 @@ void fill_branches(gui::Window& w, bool opens) {
         w.add_group(gui::Group::Kind::OneDown, kGraphButtons);
     }
     w.press(kGraphButtons[s.graph], true);
-    show_phrase(w, kDayTitle, 294);
-    show_phrase(w, kGraphsTitle, 295);
+    show_phrase(w, kDayTitle, text_id::kLastQuarter);
+    show_phrase(w, kGraphsTitle, text_id::kSinceOpening);
     show_profits(g, w, s.shown);
     show_branches(own, w, s.first);
     show_graph(g, w);
@@ -317,13 +324,16 @@ void on_branch_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint
     auto& s = state();
     if ((note == gui::Note::Button || note == gui::Note::Slider || note == gui::Note::SliderChanged) && g.dialog()) close_dialog(g);
     // A restaurant was given up since the page was filled. It then shows what there is, as it would when it is opened; the original crashes.
-    const int32_t count = own_company(g).restaurants().live, row_of_button = int32_t(std::ranges::find(kBranches, id, [](const auto& b) { return b.button; }) - std::begin(kBranches));
+    const int32_t count = own_company(g).restaurants().live, row_of_button = int32_t(std::ranges::find(kBranches, id, [](const auto& b) {
+        return b.button;
+    }) - std::begin(kBranches));
     const int32_t first = id == kScrollBar ? int32_t(value) / kSliderStep : s.first;
-    const bool is_row = note == gui::Note::Button && row_of_button < kRows, scrolls = id == kScrollBar && (note == gui::Note::Slider || note == gui::Note::SliderChanged);
+    const bool is_row = note == gui::Note::Button && row_of_button < kRows, scrolls = id == kScrollBar
+        && (note == gui::Note::Slider || note == gui::Note::SliderChanged);
     if ((is_row && first + row_of_button >= count) || (scrolls && first + std::min(count, kRows) > count)) return fill_branches(w, false);
     switch (note) {
     case gui::Note::Button:
-        if (id == kHelp) return help(g, "sk_filiale.txt", 309);
+        if (id == kHelp) return help(g, "sk_filiale.txt", text_id::kBranchStatistics);
         if (id == kCompanyButton) {
             w.press(kCompanyButton, true);
             w.hide_now(kEnter);

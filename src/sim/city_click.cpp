@@ -25,7 +25,8 @@ void add(List& to, ClickTarget::Kind kind, Object* object) {
 bool can_be_clicked(Person& p) {
     switch (p.role()) {
     case Role::Policeman: case Role::Exterminator: case Role::FlyerBoy: case Role::Cleaner: case Role::Explosion: return false;
-    case Role::Cook: case Role::Waiter: case Role::ErrandBoy: case Role::Manager: return game().staff().at<Employee>(p.employee())->company() != Employee::kNobody;
+    case Role::Cook: case Role::Waiter: case Role::ErrandBoy: case Role::Manager:
+        return game().staff().at<Employee>(p.employee())->company() != Employee::kNobody;
     default: return true;
     }
 }

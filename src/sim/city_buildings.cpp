@@ -1,3 +1,4 @@
+// The houses of a town: finding them, changing them, new ones and those that fall into ruin.
 #include <algorithm>
 #include <cstring>
 #include <limits>
@@ -75,7 +76,8 @@ int32_t City::count(BuildingType type) {
 Building* City::nearest_department_store(Building& from) {
     Node* const start = map()->node(Graph::Footpaths, from.door());
     Building* nearest = nullptr;
-    int32_t least = 10'000'000;
+    constexpr int32_t kFartherThanAny = 10'000'000;
+    int32_t least = kFartherThanAny;
     for (Building* b : items<Building>(buildings())) {
         if (b->type() != BuildingType::DepartmentStore || b->door() == -1) continue;
         const int32_t distance = map()->distance(*start, *map()->node(Graph::Footpaths, b->door()), nullptr);
@@ -104,7 +106,8 @@ List* City::advertised_restaurants(int32_t group, int32_t x, int32_t y) {
             AdCampaign* poster = nullptr;
             for (AdCampaign* a : items<AdCampaign>(c.campaigns()))
                 if (a->kind() == AdCampaign::Kind::Poster && a->place() == b->place()) { poster = a; break; }
-            if (!poster->running() || poster->rating_for(c.number(), group) <= 50) continue;
+            constexpr int32_t kUsualRating = 50;
+            if (!poster->running() || poster->rating_for(c.number(), group) <= kUsualRating) continue;
             b = c.restaurants().at<Restaurant>(poster->restaurant())->building().get();
         }
         if (found->id_of(address_of(b)) == -1) found->add(b);
@@ -154,16 +157,16 @@ void City::add_station(Building& b) {
     open_stations(&b);
     ++police_stations();
 }
-int32_t City::start_work(Building& b, Work work, int32_t company, BuildingType type, int32_t sprite) {
+int32_t City::start_work(Building& building, Work work, int32_t company, BuildingType type, int32_t sprite) {
     using namespace building_sprite;
-    Map& its_map = *game().cities().at<City>(b.city())->map();
+    Map& its_map = *game().cities().at<City>(building.city())->map();
     BuildingType now = BuildingType::BuildingSite;
     int32_t taken_size = 0;
-    const auto build = [&b](BuildingType what, int32_t looks, int32_t hours) {
-        b.hours_of_work() = hours;
-        b.for_sale() = b.for_rent() = 0;
-        b.next_type() = what;
-        b.next_sprite() = looks;
+    const auto build = [&building](BuildingType what, int32_t looks, int32_t hours) {
+        building.hours_of_work() = hours;
+        building.for_sale() = building.for_rent() = 0;
+        building.next_type() = what;
+        building.next_sprite() = looks;
     };
     switch (work) {
     case Work::Restaurant:
@@ -171,59 +174,59 @@ int32_t City::start_work(Building& b, Work work, int32_t company, BuildingType t
         const bool restaurant = work == Work::Restaurant;
         const BuildingType wanted = restaurant ? BuildingType::Restaurant : BuildingType::Warehouse;
         const int32_t site = restaurant ? kRestaurantSite : kWarehouseSite, finished = restaurant ? kRestaurant : kWarehouse, hours = restaurant ? 2 : 3;
-        if (b.type() == wanted) { // an extension; business goes on
+        if (building.type() == wanted) { // an extension; business goes on
             now = wanted;
-            const int32_t larger = b.size_by_sprite() + 1;
-            b.hours_of_work() = hours;
-            b.next_type() = wanted;
-            b.next_sprite() = b.sprite_from(of_size(finished, larger));
-            sprite = b.sprite_from(of_size(site, larger));
-        } else if (is_empty_restaurant(b.type())) { // also for a warehouse; empty warehouses have other types and end up below
+            const int32_t larger = building.size_by_sprite() + 1;
+            building.hours_of_work() = hours;
+            building.next_type() = wanted;
+            building.next_sprite() = building.sprite_from(of_size(finished, larger));
+            sprite = building.sprite_from(of_size(site, larger));
+        } else if (is_empty_restaurant(building.type())) { // also for a warehouse; empty warehouses have other types and end up below
             now = wanted;
-            taken_size = int32_t(b.type()) - int32_t(BuildingType::EmptyRestaurant);
-            sprite = b.sprite_from(of_size(site, taken_size));
+            taken_size = int32_t(building.type()) - int32_t(BuildingType::EmptyRestaurant);
+            sprite = building.sprite_from(of_size(site, taken_size));
         } else {
-            const int32_t looks = sprite == -1 ? b.sprite_from(finished) : sprite;
-            sprite = b.sprite_from(site);
-            b.evict();
+            const int32_t looks = sprite == -1 ? building.sprite_from(finished) : sprite;
+            sprite = building.sprite_from(site);
+            building.evict();
             build(wanted, looks, hours);
         }
         break;
     }
     case Work::PoliceStation:
-        sprite = b.sprite_from(kPoliceSite);
-        b.evict();
-        build(BuildingType::Police, b.sprite_from(kPolice), 5);
+        sprite = building.sprite_from(kPoliceSite);
+        building.evict();
+        build(BuildingType::Police, building.sprite_from(kPolice), 5);
         break;
     case Work::Headquarters: {
         const int32_t level = headquarters_level()[company];
-        sprite = b.sprite_from(of_size(kHeadquartersSite, level));
-        const int32_t looks = b.sprite_from(of_size(kHeadquarters, level));
-        if (!level) b.evict();
+        sprite = building.sprite_from(of_size(kHeadquartersSite, level));
+        const int32_t looks = building.sprite_from(of_size(kHeadquarters, level));
+        if (!level) building.evict();
         build(BuildingType::Headquarters, looks, 4);
         break;
     }
     case Work::OtherBuilding:
-        b.evict();
-        b.hours_of_work() = int32_t(random().in_range(6, 10));
-        b.next_type() = type;
-        b.next_sprite() = sprite;
-        sprite = b.sprite_from(kSite);
+        building.evict();
+        building.hours_of_work() = int32_t(random().in_range(6, 10));
+        building.next_type() = type;
+        building.next_sprite() = sprite;
+        sprite = building.sprite_from(kSite);
         break;
     case Work::Change:
         now = type;
-        if (!b.looks_like_empty_restaurant()) b.evict();
-        if (type == BuildingType::Police) add_station(b);
+        if (!building.looks_like_empty_restaurant()) building.evict();
+        if (type == BuildingType::Police) add_station(building);
         break;
     case Work::Demolition:
         now = type;
-        sprite = b.sprite_from(kRuin);
-        b.evict();
+        sprite = building.sprite_from(kRuin);
+        building.evict();
         break;
     }
-    if (now == BuildingType::BuildingSite) b.set_owner(its_map, company);
-    else set_owner(b, company);
-    b.change_to(now, sprite);
+    if (now == BuildingType::BuildingSite) building.set_owner(its_map, company);
+    else set_owner(building, company);
+    building.change_to(now, sprite);
     draw_small_map(game());
     its_map.changed() = 1;
     return taken_size;
@@ -268,7 +271,8 @@ void City::develop(int32_t company, bool better) {
     std::fill_n(visits, count, 0);
     for (uint32_t i = 0; i < count; ++i) order[i] = int32_t(i);
     for (Person* p : items<Person>(game().people()))
-        if (p->is_guest()) for (uint32_t i = 0; i < count; ++i) visits[i] += int32_t(std::count(&p->plan(0), &p->plan(0) + Person::kTimeZones, Ptr(near->at<Building>(int32_t(i)))));
+        if (p->is_guest()) for (uint32_t i = 0; i < count; ++i)
+            visits[i] += int32_t(std::count(&p->plan(0), &p->plan(0) + Person::kTimeZones, Ptr(near->at<Building>(int32_t(i)))));
     original_sort(std::span(order, count), [&](int32_t a, int32_t b) { return visits[a] == visits[b] ? 0 : visits[a] < visits[b] ? -1 : 1; });
     // In both cases the building that the fewest guests visit has to go; a residence attracts nobody.
     Building& b = *near->at<Building>(order[0]);
@@ -282,13 +286,14 @@ void City::develop(int32_t company, bool better) {
     host().release(visits);
 }
 void City::move_guests() {
+    constexpr int32_t kPercentWhoStay = 80, kPercentAtFactories = 50;
     const WorkList guests(list_free_guests(game()));
     for (Person* p : items<Person>(*guests)) {
-        if (random().in_range(1, 100) <= 80) continue;
+        if (random().in_range(1, 100) <= kPercentWhoStay) continue;
         for (int i = 0; i < Person::kTimeZones - 1; ++i) { // the last one stays, as homes do
             Building& old = *p->plan(i);
             if (old.type() == BuildingType::Residence) continue;
-            const BuildingType type = old.type() == BuildingType::Factory && random().in_range(1, 100) > 50 ? BuildingType::Dock : old.type();
+            const BuildingType type = old.type() == BuildingType::Factory && random().in_range(1, 100) > kPercentAtFactories ? BuildingType::Dock : old.type();
             const WorkList others(buildings_of(type, &old, false));
             if (others->count <= 0) continue;
             if (Building* const b = others->at<Building>(int32_t(random().in_range(0, uint32_t(others->count - 1))))) p->plan(i) = b;
@@ -346,7 +351,8 @@ Restaurant* best_room() { return best_of_all([](Restaurant& r) { return r.room_r
 Building* favourite_of(Person& p, List& restaurants) {
     // Of several equal ones the last. An empty list comes back itself; callers do not ask with one.
     Building* favourite = reinterpret_cast<Building*>(&restaurants);
-    int32_t highest = -10'000;
+    constexpr int32_t kWorseThanAny = -10'000;
+    int32_t highest = kWorseThanAny;
     for (Building* b : items<Building>(restaurants)) {
         const int32_t opinion = p.opinion(game().restaurant(b->company(), b->premises())->company());
         if (opinion >= highest) { highest = opinion; favourite = b; }

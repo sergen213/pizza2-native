@@ -1,3 +1,4 @@
+// What a player has to reach in a campaign, and whether he has.
 #include "sim/goals.h"
 #include <algorithm>
 #include <limits>
@@ -19,6 +20,7 @@
 #include "sim/rivals.h"
 #include "sim/settings.h"
 #include "sim/stream.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/warehouse.h"
 #include "sim/window_ports.h"
@@ -207,7 +209,8 @@ void Goals::check(int32_t hour, bool give_all) {
     }
     if (others == given_up) is_won() = 1;
     if (!is_won()) return;
-    game().messages().tell(37, MessageKind::Victory, 1, 4, nullptr, false, texts()[165], texts()[166]);
+    game().messages().tell(statement::kCampaignWon, MessageKind::Victory, 1, 4, nullptr, false, texts()[text_id::kCampaignWon],
+        texts()[text_id::kAllGoalsAchieved]);
     ++game().player_of(own).campaigns_won();
 }
 void Goals::pass_hour(int32_t hour) {

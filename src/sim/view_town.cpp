@@ -10,21 +10,23 @@
 #include "sim/game_people.h"
 #include "sim/map_picture.h"
 #include "sim/map_view.h"
+#include "sim/menu_windows.h"
 #include "sim/page_subjects.h"
 #include "sim/messages.h"
 #include "sim/new_list.h"
 #include "sim/person.h"
 #include "sim/portraits.h"
 #include "sim/restaurant.h"
+#include "sim/text_numbers.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_internal.h"
 
 namespace pc2::sim {
 namespace {
 constexpr int32_t kHelp = 8000;
-constexpr int32_t kResultView = 9, kNextCityView = 22;
+
 // Pages of these views, and what Game::subject() names.
-enum Page : int32_t { kFirstPage = 1, kBuildPage = 3, kGuardsPage = 8, kSelectedPage = 10, kRentPage = 11, kAdministrationPage = 12 };
+enum Page : int32_t { kFirstPage = 1, kBuildPage = 3, kGuardsPage = 8, kSelectedPage = 10, kRentPage = 11 };
 enum Selected : int32_t { kPoster = 8, kWarehouse = 10, kRestaurant = 15, kUnderConstruction = 20, kPosterMade = 25, kPublicBuilding = 29 };
 
 void select(Game& g, Building& b) {
@@ -69,7 +71,7 @@ static void zoom_in(Game& g, gui::Window& w) {
 static void ask_for_town(Game& g, gui::Window& w) {
     List* const towns = new_list();
     for (int32_t i = 0; i < g.cities().live; ++i) towns->add(new_entry(g.city(i)->file().name, 0));
-    choose_town(g, kTownChosen, texts()[24], texts()[25], towns, g.current_city(), &w);
+    choose_town(g, kTownChosen, texts()[text_id::kChoiceOfCities], texts()[text_id::kChooseDestination], towns, g.current_city(), &w);
 }
 static void pick(Game& g, const gui::Mouse& mouse) {
     const ClickTarget hit = g.played_city().target_at(mouse.at);
@@ -82,7 +84,7 @@ static void leave_city(Game& g) {
     TownViewState& state = town_view_state();
     if (state.settings.free_game) {
         state.after_game = kMainMenu;
-        change_view(g, kResultView, 0);
+        change_view(g, result_view::kLost, 0);
         return;
     }
     ++state.campaign_city;
@@ -91,7 +93,7 @@ static void leave_city(Game& g) {
     state.file_to_load[0] = 0;
     keep_player(g);
     if (state.campaign_city == kLastCity) state.protection_money = truncate(own_company(g).income(int32_t(Income::ProtectionMoney), kAll, kAll));
-    change_view(g, kNextCityView, 0);
+    change_view(g, result_view::kCampaigns, 0);
 }
 // As if the user had clicked somebody or something on the map.
 static void visit(Game& g, Building& b, bool gives_orders) {
@@ -109,7 +111,8 @@ static void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
     switch (id) {
     case kPosterPutUp: open_selected_page(g, kPosterMade); break;
     case kPosterChosen:
-        if (!own_company(g).restaurants().count && g.page_number(kTownView) == kSelectedPage) return on_answer(g, w, kPageLeft, 0); // nothing to advertise for; the original crashes
+        // nothing to advertise for; the original crashes
+        if (!own_company(g).restaurants().count && g.page_number(Game::CityView) == kSelectedPage) return on_answer(g, w, kPageLeft, 0);
         open_selected_page(g, kPoster);
         break;
     case kPublicBuildingShown: open_selected_page(g, kPublicBuilding); break;
@@ -117,27 +120,28 @@ static void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
         close_page(g);
         g.subject() = kWarehouse;
         select(g, *from_address<Building>(value));
-        mark_tab(kTownView, *g.tabs());
+        mark_tab(Game::CityView, *g.tabs());
         reopen_page(g, false);
         break;
     case kBuildHere:
         close_page(g);
-        open_page_number(g, kTownView, kBuildPage);
+        open_page_number(g, Game::CityView, kBuildPage);
         reopen_page(g, false);
         break;
     case kPageLeft: case kPageClosed:
         close_page(g);
-        open_page_number(g, kTownView, kFirstPage);
+        open_page_number(g, Game::CityView, kFirstPage);
         reopen_page(g, true);
         break;
     case kWorkBegan: case kExtensionBegan: {
-        const int32_t view = id == kWorkBegan ? int32_t(kTownView) : g.view();
-        if (!g.shown_building() && view == kHeadquartersView) g.shown_building() = own_company(g).headquarters();   // a click on a tab has made the user forget it
+        const int32_t view = id == kWorkBegan ? int32_t(Game::CityView) : g.view();
+        // a click on a tab has made the user forget it
+        if (!g.shown_building() && view == Game::HeadquartersView) g.shown_building() = own_company(g).headquarters();
         if (!g.shown_building()) return on_answer(g, w, kPageLeft, 0);      // the original crashes
         close_page(g);
         open_page_number(g, view, kSelectedPage);
         g.subject() = kUnderConstruction;
-        mark_tab(id == kWorkBegan ? kTownView : kHeadquartersView, *g.tabs());
+        mark_tab(id == kWorkBegan ? Game::CityView : Game::HeadquartersView, *g.tabs());
         reopen_page(g, false);
         break;
     }
@@ -146,7 +150,7 @@ static void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
     case kEnterRestaurant:
         if (!is_open(from_address<Restaurant>(value))) break;   // was given up since the click; the original works on with it
         show_restaurant(g, *from_address<Restaurant>(value));
-        change_view(g, kRestaurantView, 0);
+        change_view(g, Game::RestaurantView, 0);
         break;
     case kEnterWarehouse: {
         Building& b = *from_address<Building>(value);
@@ -168,12 +172,12 @@ static void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
         break;
     }
     case kTabsChanged:
-        if (g.view() == kHeadquartersView) {                // it is gone
+        if (g.view() == Game::HeadquartersView) {                // it is gone
             g.shown_building() = nullptr;
             g.subject() = 0;
-            open_page_number(g, kHeadquartersView, kFirstPage);
+            open_page_number(g, Game::HeadquartersView, kFirstPage);
         }
-        if (g.view() >= kTownView && g.view() <= kAdministrationView) mark_tab(g.view(), *g.tabs());
+        if (g.view() >= Game::CityView && g.view() <= Game::OfficeView) mark_tab(g.view(), *g.tabs());
         break;
     default: break;
     }
@@ -235,35 +239,35 @@ void on_town_screen_event(gui::Window& w, int32_t id, gui::Note note, uint32_t v
     }
 }
 
-void show_building_page(Building& b, bool gives_orders) {
+void show_building_page(Building& house, bool gives_orders) {
     Game& g = game();
-    if (b.type() == BuildingType::Administration) {
+    if (house.type() == BuildingType::Administration) {
         constexpr int32_t kVisitAdministration = 2;         // step of the tutorial
         if (g.subject() == kAdministrationPage) return;
-        select(g, b);
+        select(g, house);
         g.subject() = kAdministrationPage;
-        open_page_number(g, kAdministrationView, kAdministrationPage);
-        change_view(g, kAdministrationView, 0);
+        open_page_number(g, Game::OfficeView, kAdministrationPage);
+        change_view(g, Game::OfficeView, 0);
         if (Goals& t = tasks(g); !t.is_over() && t.tutorial_step() == kVisitAdministration) {
             ++t.tutorial_step();
             show_tutorial(g, false);
         }
         return;
     }
-    if (b.type() == BuildingType::Headquarters && b.company() == g.own_player_company()) {
+    if (house.type() == BuildingType::Headquarters && house.company() == g.own_player_company()) {
         if (g.subject() == kSelectedPage) return;
-        g.shown_building() = &b;
+        g.shown_building() = &house;
         g.shown_person() = nullptr;
         g.person_was_chosen() = 1;
-        b.show();
+        house.show();
         const int32_t page = gives_orders ? kGuardsPage : kSelectedPage;
         g.subject() = page;
-        open_page_number(g, kHeadquartersView, page);
-        change_view(g, kHeadquartersView, 0);
+        open_page_number(g, Game::HeadquartersView, page);
+        change_view(g, Game::HeadquartersView, 0);
         return;
     }
-    if (b.for_rent() && b.company() == City::kNobody) {
-        g.shown_building() = &b;
+    if (house.for_rent() && house.company() == City::kNobody) {
+        g.shown_building() = &house;
         open_page_number(g, g.view(), kRentPage);
         g.tabs()->notify(kTabsHaveChanged, gui::Note::Answer);
         g.subject() = 0;
@@ -272,20 +276,21 @@ void show_building_page(Building& b, bool gives_orders) {
         return;
     }
     constexpr int32_t kLevelForCriminals = 3, kLevelForPosters = 2;
-    if (b.type() == BuildingType::Jail && g.played_city().headquarters_level()[g.own_player_company()] < kLevelForCriminals) return refuse(g, kAttention, 35);
-    if (b.type() == BuildingType::Poster && b.company() == City::kNobody) {
-        if (own_company(g).level() < kLevelForPosters) return refuse(g, kAttention, 47);
-        if (!own_company(g).restaurants().live) return refuse(g, kAttention, 396);
+    if (house.type() == BuildingType::Jail && g.played_city().headquarters_level()[g.own_player_company()] < kLevelForCriminals)
+        return refuse(g, kAttention, text_id::kNoCriminalsAllowedYet);
+    if (house.type() == BuildingType::Poster && house.company() == City::kNobody) {
+        if (own_company(g).level() < kLevelForPosters) return refuse(g, kAttention, text_id::kNoPostersAllowedYet);
+        if (!own_company(g).restaurants().live) return refuse(g, kAttention, text_id::kYouHaveNoRestaurants);
     }
-    if (show_subject(g, &b, nullptr, nullptr, false) != kRestaurant) return;
-    const List& all = g.company_or_none(b.company())->restaurants();
+    if (show_subject(g, &house, nullptr, nullptr, false) != kRestaurant) return;
+    const List& all = g.company_or_none(house.company())->restaurants();
     Restaurant* here = nullptr;
     for (int32_t i = 0; i < all.live; ++i) {
         here = all.at<Restaurant>(i);
-        if (here->building().get() == &b) break;
+        if (here->building().get() == &house) break;
     }
     show_restaurant(g, *here);
-    change_view(g, kRestaurantView, 0);
+    change_view(g, Game::RestaurantView, 0);
 }
 
 // ---- the balance of the present quarter in this town -----------------------------------------------------------------------------------
@@ -309,42 +314,48 @@ void fill_town_balance(gui::Window& w) {
     for (int32_t i = 0; i < own.restaurants().live; ++i) {
         Restaurant& r = *own.restaurants().at<Restaurant>(i);
         if (r.city() != town) continue;
-        const auto spent = [&](int32_t kind) { return r.expenses(kind, year, quarter); };
+        const auto spent = [&](Expense kind) { return r.expenses(int32_t(kind), year, quarter); };
         const auto earned = [&](int32_t kind) { return r.income(kind, year, quarter); };
-        all_costs.add(spent(kAll));
-        cost(Cost::Ingredients).add(spent(12));
-        cost(Cost::WarehouseRent).add(spent(0) + float(spent(14)));
-        cost(Cost::Rent).add(spent(1));
-        cost(Cost::Building).add(spent(2));
-        cost(Cost::Furniture).add(spent(4));
+        all_costs.add(r.expenses(kAll, year, quarter));
+        cost(Cost::Ingredients).add(spent(Expense::Ingredients));
+        cost(Cost::WarehouseRent).add(spent(Expense::WarehouseRent) + float(spent(Expense::Deliveries)));
+        cost(Cost::Rent).add(spent(Expense::Rent));
+        cost(Cost::Building).add(spent(Expense::Building));
+        cost(Cost::Furniture).add(spent(Expense::Furniture));
         cost(Cost::Staff).add(r.expense_group(kStaffGroup, quarter));
         cost(Cost::Advertising).add(r.expense_group(kAdvertisingGroup, quarter));
-        cost(Cost::Rest).add(spent(9) + float(spent(18) + float(spent(5))));
-        cost(Cost::Purchasing).add(spent(19));
-        cost(Cost::Training).add(spent(11));
+        cost(Cost::Rest).add(spent(Expense::Planning) + float(spent(Expense::FreeMeals) + float(spent(Expense::Repairs))));
+        cost(Cost::Purchasing).add(spent(Expense::Purchasing));
+        cost(Cost::Training).add(spent(Expense::Training));
         all_income.add(earned(kAll));
         Sum guests;
         for (int32_t group = 0; group < kGuestGroups; ++group) guests.add(earned(group));
         sales.add(guests.value);
-        delivery.add(earned(22));
-        manager.add(earned(23));
-        other.add(earned(21));
+        delivery.add(earned(int32_t(Income::Deliveries)));
+        manager.add(earned(int32_t(Income::Other)));
+        other.add(earned(int32_t(Income::Furniture)));
     }
-    constexpr struct { int32_t kind; Cost line; } kOfCompany[] = {{20, Cost::Donations}, {21, Cost::Donations}, {11, Cost::Training}, {12, Cost::Ingredients}, {10, Cost::Staff},
-        {6, Cost::Staff}, {7, Cost::Staff}, {8, Cost::Staff}, {13, Cost::Staff}, {3, Cost::Rent}, {1, Cost::Rent}, {2, Cost::Building}, {0, Cost::WarehouseRent}, {14, Cost::WarehouseRent},
-        {4, Cost::Furniture}, {19, Cost::Purchasing}, {15, Cost::Advertising}, {17, Cost::Advertising}, {16, Cost::Advertising}, {9, Cost::Rest}, {5, Cost::Rest}, {24, Cost::Rest},
-        {18, Cost::Rest}, {23, Cost::Rest}, {22, Cost::Rest}};
+    constexpr struct { Expense kind; Cost line; } kOfCompany[] = {
+        {Expense::MayorDonation, Cost::Donations}, {Expense::PoliceDonation, Cost::Donations}, {Expense::Training, Cost::Training},
+        {Expense::Ingredients, Cost::Ingredients},
+        {Expense::Guards, Cost::Staff}, {Expense::Cooks, Cost::Staff}, {Expense::Waiters, Cost::Staff}, {Expense::Managers, Cost::Staff},
+        {Expense::Helpers, Cost::Staff},
+        {Expense::Headquarters, Cost::Rent}, {Expense::Rent, Cost::Rent}, {Expense::Building, Cost::Building}, {Expense::WarehouseRent, Cost::WarehouseRent},
+        {Expense::Deliveries, Cost::WarehouseRent}, {Expense::Furniture, Cost::Furniture}, {Expense::Purchasing, Cost::Purchasing},
+        {Expense::CompanyAdvertising, Cost::Advertising}, {Expense::PosterAdvertising, Cost::Advertising}, {Expense::RestaurantAdvertising, Cost::Advertising},
+        {Expense::Planning, Cost::Rest}, {Expense::Repairs, Cost::Rest}, {Expense::MissionPenalty, Cost::Rest}, {Expense::FreeMeals, Cost::Rest},
+        {Expense::Crime, Cost::Rest},
+        {Expense::Interest, Cost::Rest}};
     Sum of_company;
     for (const auto& [kind, line] : kOfCompany) {
-        constexpr int32_t kPlanning = 9, kRepairs = 5;
-        of_company.add(own.expenses(kind, year, quarter));
+        of_company.add(own.expenses(int32_t(kind), year, quarter));
         // The original counts planning twice in this line, in the place of repairs.
-        cost(line).add(own.expenses(kind == kRepairs ? kPlanning : kind, year, quarter));
+        cost(line).add(own.expenses(int32_t(kind == Expense::Repairs ? Expense::Planning : kind), year, quarter));
     }
     all_costs.add(of_company.value);
     Sum besides;
-    for (const int32_t kind : {21, 24, 25}) besides.add(own.income(kind, year, quarter));
-    const double earned_by_company = own.income(20, year, quarter) + besides.value;
+    for (const Income kind : {Income::Furniture, Income::MissionReward, Income::ProtectionMoney}) besides.add(own.income(int32_t(kind), year, quarter));
+    const double earned_by_company = own.income(int32_t(Income::FormerRestaurants), year, quarter) + besides.value;
     all_income.value = float(all_income.value + earned_by_company);
     show_amount(w, kAllCosts, all_costs.value);
     for (int32_t i = 0; i < int(Cost::Count); ++i) show_amount(w, kLines[i], costs[i].value);
@@ -356,13 +367,13 @@ void fill_town_balance(gui::Window& w) {
     const double profit = double(all_income.value) - all_costs.value;
     const bool lost = profit < 0;
     w.set_text_colour(kLabel, lost ? kBad : kGood);
-    show_phrase(w, kLabel, lost ? 291 : 292);
+    show_phrase(w, kLabel, lost ? text_id::kLoss : text_id::kProfit);
     w.set_text_colour(kResult, lost ? kBad : kGood);
     show_amount(w, kResult, std::fabs(profit));
 }
 void on_town_balance_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     if (note == gui::Note::Button) {
-        if (id == kHelp) help(game(), "st_bilanz.txt", 278);
+        if (id == kHelp) help(game(), "st_bilanz.txt", text_id::kBalance);
     } else if (note == gui::Note::Answer && (id == kMoneyHasChanged || id == kDayHasPassed || id == kHourHasPassed)) fill_town_balance(w);
 }
 
@@ -374,6 +385,7 @@ void show_talent(gui::Window& w, int32_t id, int32_t value) {
 // A row of medals in the middle of the canvas, closer to each other when there are too many.
 void show_medals(gui::Window& w, int32_t id, int32_t count, int32_t kind) {
     constexpr int32_t kWidth = 18, kFirstName = 448;
+    constexpr int32_t kFirstMedal = 200'000, kMedalsOfKind = 500;     // ids of the pictures
     constexpr const char* kFiles[] = {"Medallien_filiale.spr", "Medallien_pizza.spr", "Medallien_speisekarte.spr"};
     if (!w.tell(id, gui::Kind::Canvas, gui::Message::GetContent)) return;
     const int32_t width = canvas(w, id).size().width;
@@ -387,7 +399,7 @@ void show_medals(gui::Window& w, int32_t id, int32_t count, int32_t kind) {
         left = float(double((width - count * kWidth) >> 1) + left);
         if (count > 1) step = kWidth;
     }
-    int32_t medal = (kind * 5 + 2000) * 100;
+    int32_t medal = kFirstMedal + kind * kMedalsOfKind;
     for (int32_t i = 0; i < count; ++i, ++medal) {
         bool is_new = !w.find(medal);
         if (is_new) w.add_picture(medal, truncate(left), y, kFiles[kind]);
@@ -406,14 +418,15 @@ void show_medals(gui::Window& w, int32_t id, int32_t count, int32_t kind) {
     for (; w.find(medal); ++medal) w.remove(medal);
 }
 void fill_town_character(gui::Window& w) {
-    enum { kCampaign = 9009, kBorn = 9020, kLearned = 9026, kTogether = 9032, kMedals = 9039, kMedalCounts = 9042, kPortrait = 9047, kLogo, kMissions = 1299, kAge, kName, kCompany = 1307 };
+    enum { kCampaign = 9009, kBorn = 9020, kLearned = 9026, kTogether = 9032, kMedals = 9039, kMedalCounts = 9042, kPortrait = 9047, kLogo, kMissions = 1299,
+        kAge, kName, kCompany = 1307 };
     constexpr int32_t kTalents = 6, kMedalKinds = 3;
     Game& g = game();
     Player& user = *g.player(g.user());
     Company& own = own_company(g);
     program().portraits->show(address_of(&w), kPortrait, *user.record());
     w.set_text(kName, user.name());
-    show_count(w, kAge, user.record()->hours(), 55);
+    show_count(w, kAge, user.record()->hours(), text_id::kHourSign);
     show_number(w, kMissions, user.missions_ended());
     show_number(w, kCampaign, user.campaigns_won() + 1);
     for (int32_t i = 0; i < kTalents; ++i) {
@@ -440,7 +453,7 @@ void fill_town_character(gui::Window& w) {
 }
 void on_town_character_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     if (note == gui::Note::Button) {
-        if (id == kHelp) help(game(), "st_charakter.txt", 373);
+        if (id == kHelp) help(game(), "st_charakter.txt", text_id::kCharacter);
     } else if (note == gui::Note::Answer && id == kHourHasPassed) fill_town_character(w);
 }
 
@@ -449,16 +462,21 @@ void fill_town_information(gui::Window& w) {
     enum { kShares = 1106, kPopulation = 8011, kFirstTrend = 1079, kTrendsEnd = 1097 };
     constexpr int32_t kFavourites = 200'000;                // ids of new pictures
     constexpr int32_t kIngredientName = 487, kGroupName = 475, kPictureWidth = 21;
-    constexpr int32_t kTrends[][6] = {{1092, 1093, 1094, 1091, 1095, 1096}, {1080, 1081, 1082, 1079, 1083, 1084}, {1086, 1087, 1088, 1085, 1089, 1090}}; // no, in and out of fashion
-    constexpr int32_t kRows[kGuestGroups] = {1123, 1124, 1126, 1125, 1129, 1130, 1128, 1127}, kFaces[kGuestGroups] = {8013, 8016, 8015, 8014, 8018, 8012, 8019, 8017};
+    // no, in and out of fashion
+    constexpr int32_t kTrends[][6] = {{1092, 1093, 1094, 1091, 1095, 1096}, {1080, 1081, 1082, 1079, 1083, 1084}, {1086, 1087, 1088, 1085, 1089, 1090}};
+    constexpr int32_t kRows[kGuestGroups] = {1123, 1124, 1126, 1125, 1129, 1130, 1128, 1127},
+        kFaces[kGuestGroups] = {8013, 8016, 8015, 8014, 8018, 8012, 8019, 8017};
     Game& g = game();
     City& town = g.played_city();
     int32_t counts[kGuestGroups], all = 0;
     for (int32_t i = 0; i < kGuestGroups; ++i) all += counts[i] = g.count_people(i);
     for (int32_t i = 0; i < kGuestGroups; ++i) show_number(w, kShares + i, counts[i] * 100 / all);
     const CityFile& file = town.file();
-    const struct { int32_t slider; float value; } kValues[] = {{1074, file.rents}, {1073, file.prices}, {1071, file.quality}, {1077, file.patience}, {1076, file.income}, {1075, file.comfort}};
-    for (const auto& v : kValues) w.set_value(v.slider, truncate(double(v.value) * 50));
+    enum { kQuality = 1071, kPrices = 1073, kRents, kComfort, kIncome, kPatience };
+    constexpr int32_t kUsual = 50;                          // of the sliders
+    const struct { int32_t slider; float value; } kValues[] = {{kRents, file.rents}, {kPrices, file.prices}, {kQuality, file.quality},
+        {kPatience, file.patience}, {kIncome, file.income}, {kComfort, file.comfort}};
+    for (const auto& v : kValues) w.set_value(v.slider, truncate(double(v.value) * kUsual));
     hide_range(w, kFirstTrend, kTrendsEnd);
     for (int32_t i = 0; i < int32_t(std::size(file.trend)); ++i) w.show(kTrends[file.trend[i] == 0 ? 0 : file.trend[i] == 1 ? 1 : 2][i], true);
     int32_t picture = kFavourites;
@@ -478,15 +496,18 @@ void fill_town_information(gui::Window& w) {
     for (int32_t i = 0; i < kGuestGroups; ++i) w.set_hint(kFaces[i], texts()[kGroupName + i]);
 }
 void on_town_information_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
-    if (note == gui::Note::Button && id == kHelp) help(game(), "st_info.txt", 374);
+    if (note == gui::Note::Button && id == kHelp) help(game(), "st_info.txt", text_id::kCityInformation);
 }
 
 // ---- what has to be reached in this town ---------------------------------------------------------------------------------------------------
-namespace aims { enum { kText = 1067, kFinish = 8002, kListTitle, kGoals, kNumbers = 8007, kNumbersEnd = 8010, kTimeTitle = 8010, kTime, kMoneyTitle, kMoney }; }
+namespace aims {
+    enum { kText = 1067, kFinish = 8002, kListTitle, kGoals, kNumbers = 8007, kNumbersEnd = 8010, kTimeTitle = 8010, kTime, kMoneyTitle, kMoney };
+}
 void fill_town_aims(gui::Window& w, bool tells) {
     using namespace aims;
     constexpr int32_t kFirstGoal = 1111, kNoLimit = 11, kLastCity = 8;
-    const auto is_a_limit = [](int32_t kind) { return kind == Goals::kStayUntilTheEnd || kind == Goals::kStayInBusiness; }; // reached as long as the game goes on
+    // reached as long as the game goes on
+    const auto is_a_limit = [](int32_t kind) { return kind == Goals::kStayUntilTheEnd || kind == Goals::kStayInBusiness; };
     Game& g = game();
     TownViewState& state = town_view_state();
     Goals& t = tasks(g);
@@ -503,23 +524,23 @@ void fill_town_aims(gui::Window& w, bool tells) {
         const Colour colour = is_a_limit(kind) || t.achieved(i) ? kGood : kBad;
         w.set_text_colour(kGoals + row, colour);
         w.set_text_colour(kNumbers + row, colour);
-        show_phrase(w, kGoals + row, kind == Goals::kHeadquarters && !free_game ? 1157 : kFirstGoal + kind);
+        show_phrase(w, kGoals + row, kind == Goals::kHeadquarters && !free_game ? text_id::kBuildFullHeadquarters : kFirstGoal + kind);
         ++row;
     }
     if (!row) {
-        show_phrase(w, kListTitle, 1159);
+        show_phrase(w, kListTitle, text_id::kNoGoals);
         hide_range(w, kGoals, kNumbersEnd);
     }
     if (!row || state.settings.play_time == kNoLimit) {
         w.hide_now(kTime);
-        show_phrase(w, kTimeTitle, 1160);
-    } else show_count(w, kTime, t.hours_left(), 55);
+        show_phrase(w, kTimeTitle, text_id::kNoTimeLimit);
+    } else show_count(w, kTime, t.hours_left(), text_id::kHourSign);
     CityFile& file = g.played_city().file();
-    w.set_text(kText, free_game ? texts()[t.is_won() ? 1156 : 1155] : t.is_won() ? file.debriefing : file.briefing);
+    w.set_text(kText, free_game ? texts()[t.is_won() ? text_id::kFreeGameIsWon : text_id::kFreeGameBriefing] : t.is_won() ? file.debriefing : file.briefing);
     if (!free_game && t.is_won() && tells) window_ports().sound().tell_mission(state.campaign_city, true);
     if (t.is_won()) {
         w.show(kFinish, true);
-        w.set_button_text(kFinish, texts()[392]);
+        w.set_button_text(kFinish, texts()[text_id::kLeaveCity]);
         hide_all(w, {kListTitle, kTimeTitle, kTime});
     } else w.hide_now(kFinish);
     if (state.campaign_city == kLastCity) {
@@ -530,8 +551,8 @@ void fill_town_aims(gui::Window& w, bool tells) {
 void on_town_aims_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     Game& g = game();
     if (note == gui::Note::Button) {
-        if (id == kHelp) help(g, "st_mission.txt", 375);
-        else if (id == aims::kFinish) question(g, kLeaveCity, kAttention, texts()[393]);
+        if (id == kHelp) help(g, "st_mission.txt", text_id::kMission);
+        else if (id == aims::kFinish) question(g, kLeaveCity, kAttention, texts()[text_id::kReallyLeaveCity]);
     } else if (note == gui::Note::Answer) {
         if (id == kLeaveCity) tell_main_window(g, kCityLeft);
         else if (id == kHourHasPassed) fill_town_aims(w, false);
@@ -539,7 +560,10 @@ void on_town_aims_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
 }
 
 // ---- the administration ----------------------------------------------------------------------------------------------------------------------
-namespace administration { enum { kFavour = 8104, kInspections = 8108, kInfluence = 8112, kMood = 8131, kPrices = 8133, kStars = 8135, kSponsor = 8137, kStopPaying = 8142, kPayMore, kPaid = 8147, kLogo }; }
+namespace administration {
+    enum { kFavour = 8104, kInspections = 8108, kInfluence = 8112, kMood = 8131, kPrices = 8133, kStars = 8135, kSponsor = 8137, kStopPaying = 8142, kPayMore,
+        kPaid = 8147, kLogo };
+}
 void fill_town_administration(gui::Window& w) {
     using namespace administration;
     window_ports().sound().play_building(int32_t(BuildingType::Administration), 0);
@@ -554,10 +578,11 @@ void fill_town_administration(gui::Window& w) {
     Company* const sponsor = g.company_or_none(town.best_sponsor());
     w.set_text(kSponsor, sponsor ? sponsor->name() : texts()[kNothing]);
     show_logo(w, kLogo, sponsor);
-    const int32_t mood = town.mayor_favour()[own], dearer = 60 - mood;
+    const int32_t mood = town.mayor_favour()[own], dearer = City::kUsualMayorFavour - mood;
     if (dearer / 2 < 0) show_percent(w, kPrices, dearer / 2);
     else print(w, kPrices, "+%d %%", dearer / 2);
-    show_number(w, kStars, dearer / 8 + 75);
+    constexpr int32_t kUsualDemand = 75;                             // of the first star, see Restaurant::update_stars()
+    show_number(w, kStars, dearer / 8 + kUsualDemand);
     w.set_value(kMood, mood);
     constexpr struct { int32_t all, ordered, found; } kRows[kOffices] = {{8121, 8114, 8124}, {8122, 8116, 8125}, {8123, 8118, 8126}};
     for (int32_t i = 0; i < kOffices; ++i) {
@@ -575,7 +600,7 @@ void on_town_administration_event(gui::Window& w, int32_t id, gui::Note note, ui
     if (note == gui::Note::Button) {
         City& town = g.played_city();
         const int32_t own = g.own_player_company();
-        if (id == kHelp) help(g, "vw_b\xfcrgermeister.txt", 370);
+        if (id == kHelp) help(g, "vw_b\xfcrgermeister.txt", text_id::kAdministration);
         else if (id == kStopPaying && town.mayor_donations()[own]) {
             town.donate_to_mayor(own, 0);
             town.mayor_favour()[own] = 0;

@@ -1,3 +1,4 @@
+// The players, companies and people of a game.
 #include "sim/game.h"
 #include <algorithm>
 #include "sim/building.h"

@@ -1,3 +1,4 @@
+// What of the program file the game needs: its texts and archives.
 #include "port/program_content.h"
 #include <cstring>
 #include <utility>

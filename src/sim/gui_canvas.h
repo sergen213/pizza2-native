@@ -15,16 +15,19 @@ static_assert(sizeof(Brush) == 12);
 // A picture that the window's code draws itself.
 struct Canvas : Element {
     int32_t left_held, right_held;
-    int32_t reserved_5c;
+    int32_t unused_5c;                                      // no code touches it
     Ptr<Sprite> sprite;
-    int32_t reserved_64;
+    Ptr<Sprite> unused_second_sprite;                       // to draw on one while the other is shown; the game never asks for it
     Ptr<Surface> context;                                   // draws on the sprite
-    int32_t reserved_6c;
+    Ptr<Surface> unused_second_context;
     uint32_t draw_function;                                 // of original code: (canvas, argument); returns 0 when it is finished
     uint32_t draw_argument;
-    int32_t reserved_78, reserved_7c, reserved_80;
-    NumberList reserved_84;                                 // effects that the game does not use
-    int32_t reserved_98;
+    int32_t unused_swap;                                    // the two contexts change places at the next tick
+    // Effects that move over the picture of another element. The game never starts one.
+    Ptr<Element> unused_effect_element;
+    Ptr<Sprite> unused_effect_sprite;                       // its picture
+    NumberList unused_effects;
+    int32_t unused_effect_is_old;                           // the element has changed
     uint32_t elapsed;                                       // ms since the last redraw by the timer
     static constexpr uint32_t kRedrawMs = 40;
 

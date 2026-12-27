@@ -1,3 +1,4 @@
+// What a town begins with: houses, inhabitants and the first dates.
 #include <algorithm>
 #include <cstring>
 #include <string>
@@ -55,17 +56,17 @@ void City::create(char* file_name) {
     CityFile* const read = load_city_file(*program().files, (std::string(file_name) + ".ini").c_str());
     if (read) file() = *read;
     host().release(read);
-    people_killed() = gangsters_jailed() = unknown_10b4() = fire_bombs() = police_stations() = 0;
-    hours_to_fashion() = draw(48, 192);
-    hours_to_change() = draw(24, 96);
+    people_killed() = gangsters_jailed() = employees_killed() = fire_bombs() = police_stations() = 0;
+    hours_to_fashion() = draw(kLeastHoursToFashion, kMostHoursToFashion);
+    hours_to_change() = draw(kLeastHoursToChange, kMostHoursToChange);
     contest_group() = contest_hours() = contest_prize() = contest_duration() = 0;
     event() = kNone;
     plan_event();
-    warehouses_built() = unknown_10a4() = 0;
+    warehouses_built() = unused_10a4() = 0;
     for (int c = 0; c < kCompanies; ++c) {
         std::ranges::fill(official_consent()[c], 100);
         police_attention()[c] = official_favour()[c] = 100;
-        mayor_favour()[c] = 60;
+        mayor_favour()[c] = kUsualMayorFavour;
         police_donations()[c] = headquarters_level()[c] = 0;
         mayor_donations()[c] = 0;
         for (auto& event : events()) event[c] = 0;
@@ -76,7 +77,7 @@ void City::create(char* file_name) {
         PoliceSquad& s = squads()[i];
         s.state = s.restaurant = s.officers = kNone;
         s.killed = s.returned = 0;
-        s.unknown_14 = s.has_station = 0;
+        s.unused_14 = s.has_station = 0;
     }
     for (int g = 0; g < kGuestGroups; ++g) for (int i = 0; i < kFavourites; ++i) favourites()[g][i] = draw(0, kIngredients - 1);
     map() = load_map((std::string(file_name) + ".iso").c_str());
@@ -111,7 +112,8 @@ void City::create_buildings() {
             const bool on_its_place = type == BuildingType::UndergroundStation || type == BuildingType::Playground || type == BuildingType::Pavilion;
             const Point before = m.middle(on_its_place ? c : *m.neighbour(&c, Side(b.facing())));
             b.set_door(*m.connect_door(before.x - m.view_x(), before.y - m.view_y(), b.facing()));
-            m.nodes_near(b.more_doors(), *m.node(Graph::Footpaths, b.door()), 10, 250);
+            constexpr int32_t kMostDoors = 10, kFarthest = 250;
+            m.nodes_near(b.more_doors(), *m.node(Graph::Footpaths, b.door()), kMostDoors, kFarthest);
         }
         if (type == BuildingType::Poster) b.create_influence(3);
         buildings().add(&b);
@@ -189,13 +191,13 @@ Person* City::start_explosion(int32_t kind, Building& b) {
     return &p;
 }
 bool City::send_exterminator(int32_t kind, Restaurant& r) {
-    constexpr int32_t kCheap = 1;
+    constexpr int32_t kCheap = 1, kThoroughPrice = 10'000, kCheapPrice = 1'000;
     Person& p = new_person(Role::Exterminator, number());
     arrive(p, text(CityText::Exterminator));
     p.go_to(*r.building(), Errand::Visit);
     p.set_job(Job(kind));
-    if (kind != kCheap) return r.spend(int(Expense::Repairs), 10'000, true, kAll);
-    r.spend(int(Expense::Repairs), 1'000, false, kAll);
+    if (kind != kCheap) return r.spend(int(Expense::Repairs), kThoroughPrice, true, kAll);
+    r.spend(int(Expense::Repairs), kCheapPrice, false, kAll);
     return true;
 }
 void City::send_cleaner(Restaurant& r) {

@@ -1,3 +1,4 @@
+// Films that fill the screen.
 #include "sim/film_screen.h"
 #include "sim/gui_menu.h"
 #include "sim/gui_ports.h"

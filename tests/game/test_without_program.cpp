@@ -584,11 +584,11 @@ TEST_F(WithoutProgram, GuardsHaveFacesWhereTheyAreHired) {
         g.played_city().headquarters_level()[g.own_player_company()] = 4;
         sim::let_guards_have_faces(true);
         const auto open = [&]() -> gui::Window& {
-            g.next_view() = sim::kAdministrationView;
+            g.next_view() = sim::Game::OfficeView;
             sim::change_to_next_view(g);
             sim::program().menu->deliver();
             sim::close_page(g);
-            g.page_number(sim::kAdministrationView) = kHiringPage;
+            g.page_number(sim::Game::OfficeView) = kHiringPage;
             sim::program().menu->show(int32_t(sim::open_administration_page(g)));
             return *g.page();
         };

@@ -1,3 +1,4 @@
+// A house of the town: what it is, who may enter, its sign and its influence on advertising.
 #include "sim/building.h"
 #include <algorithm>
 #include "sim/building_entrances.h"
@@ -116,7 +117,9 @@ void Building::set_sprite(int32_t s) {
 void Building::change_to(BuildingType new_type, int32_t new_sprite) {
     Map* const m = home()->map().get();
     if (!m) return;
-    const auto show_sign = [&](bool on) { if (Company* const c = game().company_or_none(company())) game().city(game().current_city())->show_signs(on, *this, *c); };
+    const auto show_sign = [&](bool on) {
+        if (Company* const c = game().company_or_none(company())) game().city(game().current_city())->show_signs(on, *this, *c);
+    };
     if (type() == BuildingType::Restaurant && new_type != BuildingType::Restaurant) show_sign(false);
     hide_signs(*m, kAllSigns);
     sprite() = new_sprite;
@@ -144,7 +147,8 @@ bool Building::is_inside_city() {
     const Size size = s->picture();
     const Rect painted = moved({start.x, start.y, start.x + size.width, start.y + size.height}, corner.x + m->view_x(), corner.y + m->view_y());
     const Rect part = m->visible_part();
-    return painted.left >= part.left - kTolerance && painted.right <= part.right + kTolerance && painted.top >= part.top - kTolerance && painted.bottom <= part.bottom + kTolerance;
+    return painted.left >= part.left - kTolerance && painted.right <= part.right + kTolerance && painted.top >= part.top - kTolerance
+        && painted.bottom <= part.bottom + kTolerance;
 }
 
 // ---- owner and price -----------------------------------------------------------------------------------------------------
@@ -183,7 +187,8 @@ bool Building::looks_like_empty_warehouse() { return in_group(sprite(), building
 int32_t Building::size_by_sprite() {
     using namespace building_sprite;
     if (in_group(sprite(), kHeadquarters, kHeadquartersGroups)) return std::min((sprite() - kHeadquarters) / kDirections, kHeadquartersSizes - 1);
-    for (const int32_t first : {kWarehouse, kEmptyWarehouse, kEmptyRestaurant, kRestaurant}) if (in_group(sprite(), first, kSizes)) return (sprite() - first) / kDirections;
+    for (const int32_t first : {kWarehouse, kEmptyWarehouse, kEmptyRestaurant, kRestaurant}) if (in_group(sprite(), first, kSizes))
+        return (sprite() - first) / kDirections;
     return kNone;
 }
 

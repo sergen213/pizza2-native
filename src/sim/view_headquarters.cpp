@@ -7,6 +7,8 @@
 #include "sim/person.h"
 #include "sim/restaurant.h"
 #include "sim/rivals.h"
+#include "sim/rounding.h"
+#include "sim/text_numbers.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_internal.h"
 #include "sim/warehouse.h"
@@ -27,7 +29,8 @@ namespace extension {
 enum { kExtend = 1101, kCost = 1103, kHours, kPictures = 1084, kLogosEnd = 1096, kBars = 1114 };
 constexpr int32_t kLevels = 6, kAdvantages = 5;
 constexpr int32_t kTexts[kAdvantages] = {1105, 1110, 1112, 1111, 1113};
-constexpr const char *kAdvertise = "newwerbung.spr", *kRival = "newkonkurent.spr", *kGangster = "newgangster.spr", *kPolice = "newpolizei.spr", *kAnnoy = "newaergern.spr",
+constexpr const char *kAdvertise = "newwerbung.spr", *kRival = "newkonkurent.spr", *kGangster = "newgangster.spr", *kPolice = "newpolizei.spr",
+    *kAnnoy = "newaergern.spr",
                      *kManager = "newmanager.spr", *kRecipes = "newrezeptauto.spr", *kAttack = "newangreifen.spr";
 struct Level { int32_t count, first_phrase; const char* pictures[kAdvantages]; };
 constexpr Level kNext[kLevels - 1] = {{5, 988, {kAdvertise, kRival, kGangster, kPolice, kAnnoy}},
@@ -57,7 +60,8 @@ static void show_levels(Game& g, gui::Window& w) {          // of all companies
 static int32_t cost(Game& g, int32_t level) {
     const int32_t usual = g.city(own_company(g).headquarters()->city())->extension_cost(Work::Headquarters, level);
     Missions& m = missions(g);
-    return m.free_headquarters_extension() ? 0 : m.cheap_headquarters_extension() ? usual / 2 : m.dear_headquarters_extension() ? usual * 15 / 10 : usual;
+    return m.free_headquarters_extension() ? 0 : m.cheap_headquarters_extension() ? usual / 2 : m.dear_headquarters_extension() ? half_as_much_again(usual)
+        : usual;
 }
 } // namespace extension
 void fill_extension(gui::Window& w) {
@@ -79,14 +83,14 @@ void fill_extension(gui::Window& w) {
     else {
         show_all(w, {kExtend, kCost, kHours});
         show_price(w, kCost, state.extension_cost);
-        show_count(w, kHours, 4, 55);
+        show_count(w, kHours, 4, text_id::kHourSign);
     }
     show_levels(g, w);
 }
 void on_headquarters_extension_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     Game& g = game();
     if (note == gui::Note::Button) {
-        if (id == kHelp) help(g, "hq_ausbauen.txt", 366);
+        if (id == kHelp) help(g, "hq_ausbauen.txt", text_id::kHeadquarters);
         if (id != extension::kExtend) return;
         Company& own = own_company(g);
         Building& house = *own.headquarters();
@@ -134,7 +138,7 @@ static void show_target(Game& g, gui::Window& w) {
             t.restaurant = c.restaurants().at<Restaurant>(t.place);
             w.set_text(kPlace, t.restaurant->name());
         } else if (t.place < kHeadquarters - 1) w.set_text(kPlace, c.warehouses().at<Warehouse>(t.place - kWarehouses)->name());
-        else print(w, kPlace, "%s %s", texts()[366], c.name()); // also for the last warehouse
+        else print(w, kPlace, "%s %s", texts()[text_id::kHeadquarters], c.name()); // also for the last warehouse
     }
     w.show(kVisit, bool(t.restaurant));                     // the last restaurant, even if this is something else
     constexpr int32_t kCounts[][2] = {{8049, 0}, {8044, 2}, {8045, 4}, {8046, 6}, {8048, 1}, {8037, 3}, {8039, 5}, {8041, 7}};
@@ -149,9 +153,10 @@ static void show_training(gui::Window& w, int32_t (&ids)[3], int32_t price, Pric
 static void show_people(Game& g, gui::Window& w) {
     Company& own = own_company(g);
     int32_t thugs[] = {kThugs, kThugPrice, kTrainThugs}, gangsters[] = {kGangsters, kGangsterPrice, kTrainGangsters};
-    show_training(w, thugs, own.thug_training_price(), thug_rule(g), 160, own.thug_level() + 1);
-    show_training(w, gangsters, own.gangster_training_price(), gangster_rule(g), 161, own.gangster_level() + 1);
-    constexpr struct { int32_t id; Role role; Trait trait; } kTraits[] = {{8055, Role::Thug, Trait::Success}, {8054, Role::Thug, Trait::Strength}, {8056, Role::Thug, Trait::Health},
+    show_training(w, thugs, own.thug_training_price(), thug_rule(g), text_id::kThugLevel, own.thug_level() + 1);
+    show_training(w, gangsters, own.gangster_training_price(), gangster_rule(g), text_id::kGangsterLevel, own.gangster_level() + 1);
+    constexpr struct { int32_t id; Role role; Trait trait; } kTraits[] = {{8055, Role::Thug, Trait::Success}, {8054, Role::Thug, Trait::Strength},
+        {8056, Role::Thug, Trait::Health},
         {8061, Role::Gangster, Trait::Success}, {8060, Role::Gangster, Trait::Strength}, {8062, Role::Gangster, Trait::Health}};
     for (const auto& t : kTraits) show_number(w, t.id, own.trait(t.role, t.trait));
     show_hired_criminals(w);
@@ -181,7 +186,7 @@ static void show_neighbour(Game& g, gui::Window& w, int32_t step) { // the next 
 }
 static void train(Game& g, gui::Window& w, int32_t price, PriceRule rule, void (Company::*train)()) {
     Company& own = own_company(g);
-    if (!own.pay(Expense::Crime, float(rule.applied_to(price)), true, kAll)) return refuse_for_money(g, 447);
+    if (!own.pay(Expense::Crime, float(rule.applied_to(price)), true, kAll)) return refuse_for_money(g, text_id::kGuardsTitle);
     rule.use_up();
     (own.*train)();
     show_people(g, w);
@@ -201,7 +206,7 @@ void on_syndicate_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     Game& g = game();
     const auto& t = town_view_state().target;
     if (note == gui::Note::Button) switch (id) {
-    case kHelp: help(g, "hq_syndikat.txt", 367); break;
+    case kHelp: help(g, "hq_syndikat.txt", text_id::kSyndicate); break;
     case kNext: show_neighbour(g, w, 1); break;
     case kBefore: show_neighbour(g, w, -1); break;
     case kVisit: if (t.restaurant) tell_main_window(g, kEnterRestaurant, address_of(t.restaurant.get())); break;
@@ -221,7 +226,8 @@ void on_syndicate_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
 namespace information {
 enum { kName = 1307, kLogo = 9200, kPayerLogos, kScrollBar = 9140 };
 constexpr int32_t kRows = 4;
-constexpr struct { int32_t button, name, demand, price; } kPayers[kRows] = {{9098, 9110, 9111, 9112}, {9128, 9129, 9130, 9131}, {9132, 9133, 9134, 9135}, {9136, 9137, 9138, 9139}};
+constexpr struct { int32_t button, name, demand, price; } kPayers[kRows] = {{9098, 9110, 9111, 9112}, {9128, 9129, 9130, 9131}, {9132, 9133, 9134, 9135},
+    {9136, 9137, 9138, 9139}};
 
 static bool is_payer(Game& g, int32_t company) { return company != g.own_player_company() && town_view_state().payers.prices[company]; }
 static int32_t count_payers(Game& g) {
@@ -261,14 +267,19 @@ static int32_t payer_in(Game& g, int32_t row) {             // the company in th
     return count;
 }
 static void show_facts(Game& g, gui::Window& w) {
+    enum { kLevel = 9076, kRestaurants = 9081, kIncome, kGuards = 9088, kThugs = 9090, kGangsters, kAnnoyances = 9186, kAttacks, kFights = 9194, kPoliceCalls,
+           kGangstersLost = 9198, kGangstersArrested, kWarehouses = 9206 };
     Company& own = own_company(g);
-    const struct { int32_t id, value; } kFacts[] = {{9186, own.annoyances()}, {9187, own.bombs_set() + own.attacks()}, {9194, own.fights()}, {9195, own.police_calls()},
-        {9198, own.gangsters_lost()}, {9199, own.gangsters_arrested()}, {9081, own.restaurants().live}, {9206, own.warehouses().live}};
+    const struct { int32_t id, value; } kFacts[] = {
+        {kAnnoyances, own.annoyances()}, {kAttacks, own.bombs_set() + own.attacks()}, {kFights, own.fights()}, {kPoliceCalls, own.police_calls()},
+        {kGangstersLost, own.gangsters_lost()}, {kGangstersArrested, own.gangsters_arrested()}, {kRestaurants, own.restaurants().live},
+        {kWarehouses, own.warehouses().live}
+        };
     for (const auto& f : kFacts) show_number(w, f.id, f.value);
-    show_amount(w, 9082, own.income(kAll, kAll, kAll));
-    show_number(w, 9076, g.played_city().headquarters_level()[own.number()]);
+    show_amount(w, kIncome, own.income(kAll, kAll, kAll));
+    show_number(w, kLevel, g.played_city().headquarters_level()[own.number()]);
     Building* const house = own.headquarters().get();
-    constexpr struct { int32_t id; Role role; } kDefenders[] = {{9088, Role::Guard}, {9090, Role::Thug}, {9091, Role::Gangster}};
+    constexpr struct { int32_t id; Role role; } kDefenders[] = {{kGuards, Role::Guard}, {kThugs, Role::Thug}, {kGangsters, Role::Gangster}};
     for (const auto& d : kDefenders) show_number(w, d.id, house ? house->count_visitors(d.role) : 0);
     const int32_t count = count_payers(g);
     show_payers(g, w, town_view_state().payers.first, count);
@@ -294,7 +305,8 @@ void fill_headquarters(gui::Window& w) {
     w.hide_now(kScrollBar);
     p.first = 0;
     const int32_t count = count_payers(g);
-    for (int32_t row = 0; row < std::min(count, kRows); ++row) show_all(w, {kPayerLogos + row, kPayers[row].button, kPayers[row].name, kPayers[row].demand, kPayers[row].price});
+    for (int32_t row = 0; row < std::min(count, kRows); ++row)
+        show_all(w, {kPayerLogos + row, kPayers[row].button, kPayers[row].name, kPayers[row].demand, kPayers[row].price});
     if (count > kRows) {
         w.show(kScrollBar, true);
         set_scroll_bar(w, kScrollBar, kCompanies - kRows, 0);
@@ -307,7 +319,7 @@ void on_headquarters_event(gui::Window& w, int32_t id, gui::Note note, uint32_t 
     auto& p = town_view_state().payers;
     switch (note) {
     case gui::Note::Button: {
-        if (id == kHelp) help(g, "hq_info.txt", 366);
+        if (id == kHelp) help(g, "hq_info.txt", text_id::kHeadquarters);
         const auto* const row = std::ranges::find(kPayers, id, [](const auto& r) { return r.button; });
         if (row == std::end(kPayers)) break;
         const int32_t payer = payer_in(g, int32_t(row - kPayers)), own = g.own_player_company();
@@ -334,31 +346,33 @@ void on_headquarters_event(gui::Window& w, int32_t id, gui::Note note, uint32_t 
 
 // ---- guards --------------------------------------------------------------------------------------------------------------------------
 namespace guards {
-enum { kTrain = 8013, kInside = 8025, kWage = 8052, kAllWages = 8056, kCount = 8058, kTrainText, kTrainPrice, kLevel = 8066, kDismissOne, kHireOne, kScrollBar = 8105, kUnemployed = 8124, kNextLevel = 8159 };
+enum { kTrain = 8013, kHealth = 8020, kStrength = 8039, kSuccess, kInside = 8025, kWage = 8052, kAllWages = 8056, kCount = 8058, kTrainText, kTrainPrice,
+    kLevel = 8066, kDismissOne, kHireOne, kScrollBar = 8105, kUnemployed = 8124, kNextLevel = 8159 };
 constexpr int32_t kRows = 8;
-constexpr struct { int32_t name, count, fewer, more; } kPlaces[kRows] = {{8107, 8127, 8125, 8126}, {8128, 8130, 8129, 8131}, {8132, 8134, 8133, 8135}, {8136, 8138, 8137, 8139},
+constexpr struct { int32_t name, count, fewer, more; } kPlaces[kRows] = {{8107, 8127, 8125, 8126}, {8128, 8130, 8129, 8131}, {8132, 8134, 8133, 8135},
+    {8136, 8138, 8137, 8139},
     {8140, 8142, 8141, 8143}, {8144, 8146, 8145, 8147}, {8148, 8150, 8149, 8151}, {8152, 8154, 8153, 8155}};
 
 static void show_training(Game& g, gui::Window& w) {
     Company& own = own_company(g);
     const int32_t house = g.played_city().headquarters_level()[own.number()], level = own.guard_level();
     show_number(w, kLevel, level);
-    show_number(w, 8040, own.trait(Role::Guard, Trait::Success));
-    show_number(w, 8039, own.trait(Role::Guard, Trait::Strength));
-    show_number(w, 8020, own.trait(Role::Guard, Trait::Health));
+    show_number(w, kSuccess, own.trait(Role::Guard, Trait::Success));
+    show_number(w, kStrength, own.trait(Role::Guard, Trait::Strength));
+    show_number(w, kHealth, own.trait(Role::Guard, Trait::Health));
     const bool possible = house >= 3 && level != 3 && (level != 2 || house >= 4);
     for (const int32_t id : {kTrainText, kTrainPrice, kNextLevel, kTrain}) {
         if (possible) w.show(id, true);
         else w.hide_now(id);
     }
-    print(w, kNextLevel, "%s %d", texts()[159], level + 1);
+    print(w, kNextLevel, "%s %d", texts()[text_id::kLevel], level + 1);
     const int32_t price = own.guard_training_price();
-    show_price(w, kTrainPrice, missions(g).dear_guard_training() ? price * 15 / 10 : price);
+    show_price(w, kTrainPrice, missions(g).dear_guard_training() ? half_as_much_again(price) : price);
 }
 static void show_staff(Game& g, gui::Window& w) {
     Company& own = own_company(g);
     const int32_t talent = g.player_of(own).talent(Talent::Guard), count = own.available(int32_t(Role::Guard));
-    const int32_t wage = (100 - 30 * talent) * 500 / 100;
+    const int32_t wage = guard_wage(talent);
     show_number(w, kWage, wage);
     show_number(w, kAllWages, wage * count);
     show_number(w, kCount, count);
@@ -386,7 +400,8 @@ static void move_guard(Game& g, gui::Window& w, int32_t row, bool more) {
     Company& own = own_company(g);
     Restaurant& r = *own.restaurants().at<Restaurant>(first + row);
     Rivals& rivals = *g.rivals();
-    if (!(more ? rivals.place_guard(own, r) : rivals.withdraw_guard(own, r))) refuse(g, kAttention, more ? 76 : 77);
+    if (!(more ? rivals.place_guard(own, r) : rivals.withdraw_guard(own, r)))
+        refuse(g, kAttention, more ? text_id::kNoGuardAtHeadquarters : text_id::kNoGuardInRestaurant);
     else show_places(g, w, first);
 }
 } // namespace guards
@@ -418,24 +433,26 @@ void on_guards_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
     int32_t& first = town_view_state().first_guarded;
     switch (note) {
     case gui::Note::Button:
-        if (id == kHelp) help(g, "hq_wachen.txt", 368);
+        if (id == kHelp) help(g, "hq_wachen.txt", text_id::kGuards);
         else if (id == kTrain) {
             if (own_company(g).buy_guard_training()) show_training(g, w);
-            else refuse_for_money(g, 447);
+            else refuse_for_money(g, text_id::kGuardsTitle);
         } else if (id == kDismissOne) {
             Company& own = own_company(g);
-            if (own.headquarters()->count_visitors(Role::Guard) < 1) refuse(g, kAttention, 76);
+            if (own.headquarters()->count_visitors(Role::Guard) < 1) refuse(g, kAttention, text_id::kNoGuardAtHeadquarters);
             else if (Person* const p = own.headquarters()->visitor_with(Role::Guard)) {
                 own.dismiss(p->id());
                 show_staff(g, w);
             }
         } else if (id == kHireOne) {
-            if (count_unemployed(g, Role::Guard) < 1) refuse(g, kAttention, 75);
+            if (count_unemployed(g, Role::Guard) < 1) refuse(g, kAttention, text_id::kNoGuardIsFree);
             else if (Person* const p = find_unemployed(g, Role::Guard)) {
                 own_company(g).hire(p->id(), Role::Guard);
                 show_staff(g, w);
             }
-        } else for (int32_t row = 0; row < kRows; ++row) if (id == kPlaces[row].fewer || id == kPlaces[row].more) move_guard(g, w, row, id == kPlaces[row].more);
+        } else for (int32_t row = 0;
+        row < kRows;
+        ++row) if (id == kPlaces[row].fewer || id == kPlaces[row].more) move_guard(g, w, row, id == kPlaces[row].more);
         break;
     case gui::Note::Slider: if (id == kScrollBar) first = int32_t(value) / kSliderStep; break;
     case gui::Note::SliderChanged: if (id == kScrollBar) show_places(g, w, int32_t(value) / kSliderStep); break;

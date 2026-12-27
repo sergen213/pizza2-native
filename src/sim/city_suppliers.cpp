@@ -1,3 +1,4 @@
+// The suppliers of ingredients.
 #include <algorithm>
 #include <cstring>
 #include "sim/city.h"
@@ -15,7 +16,8 @@ namespace pc2::sim {
 void City::create_suppliers() {
     // From the cheapest grade to the best. Everything varies a little; only freshness and quality become worse by it.
     struct Grade { int32_t freshness, quality; float rise, price; };
-    static constexpr Grade kGrades[] = {{350, 20, 0.02f, 0.3f}, {500, 40, 0.05f, 0.45f}, {650, 60, 0.1f, 0.6f}, {800, 80, 0.15f, 0.75f}, {1000, 100, 0.18f, 0.95f}};
+    static constexpr Grade kGrades[] = {{350, 20, 0.02f, 0.3f}, {500, 40, 0.05f, 0.45f}, {650, 60, 0.1f, 0.6f}, {800, 80, 0.15f, 0.75f},
+        {1000, 100, 0.18f, 0.95f}};
     const WorkList places(buildings_of(BuildingType::Supplier, nullptr, false));
     Supplier* s = suppliers();
     for (Building* b : items<Building>(*places)) {

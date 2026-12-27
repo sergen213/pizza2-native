@@ -1,3 +1,4 @@
+// The number with rolling digits that shows the money.
 #include "sim/number_display.h"
 #include <cmath>
 #include <cstdio>

@@ -30,7 +30,8 @@ struct CityFile {
     int32_t branch_count;
     struct Branch { int32_t company, size, interior, is_built; } branches[10]; // that exist when the game begins
     int32_t start_money;
-    int32_t rival_count, unknown_40c;
+    int32_t rival_count;
+    int32_t unused_40c;                         // no word of the file sets it
     int32_t rival_start_headquarters, rival_most_headquarters;
     char briefing[1024], debriefing[1024];
 
@@ -46,13 +47,14 @@ struct CityFile {
 };
 static_assert(offsetof(CityFile, population) == 0x44 && offsetof(CityFile, rents) == 0x88 && offsetof(CityFile, trend) == 0xc4 &&
               offsetof(CityFile, simple_taste) == 0x1fc && offsetof(CityFile, kind_taste) == 0x27c && offsetof(CityFile, difficulty) == 0x340 &&
-              offsetof(CityFile, branch_count) == 0x360 && offsetof(CityFile, start_money) == 0x404 && offsetof(CityFile, briefing) == 0x418 && sizeof(CityFile) == 0xc18);
+              offsetof(CityFile, branch_count) == 0x360 && offsetof(CityFile, start_money) == 0x404 && offsetof(CityFile, briefing) == 0x418
+              && sizeof(CityFile) == 0xc18);
 
 class LineReader {
 public:
     static constexpr uint32_t kLongestLine = 0x400;
     virtual bool next_line(char (&line)[kLongestLine]) = 0;
-    virtual void unknown_word(const char*) = 0;
+    virtual void report_unknown_word(const char*) = 0;
 protected:
     ~LineReader() = default;
 };

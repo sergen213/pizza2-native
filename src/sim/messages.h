@@ -28,6 +28,16 @@ struct Message {
 };
 static_assert(offsetof(Message, text) == 0x78);
 
+// What the adviser says with a message: the number of a spoken sentence.
+namespace statement {
+enum : int32_t {
+    kNone = -1, kAttack = 3, kAttackOnHeadquarters, kAttackOnWarehouse,
+    kBestRestaurant = 17, kBestRoom, kStarAwarded, kStarTakenAway, kCharacterImproved, kNewMission = 33, kMissionDone = 35,
+    kMissionFailed,
+    kCampaignWon, kTimeIsUp = 40, kDecoratorHasNoMoney, kCompanyLost = 43, kRivalLost = 49,
+};
+} // namespace statement
+
 class MessagePorts {
 public:
     virtual uint32_t move_function() = 0;           // address of Messages::move(), for the timer of an element
@@ -54,7 +64,8 @@ struct Messages : Object {
 
     // Returns the id, or -1 when there is no room on the screen.
     int32_t add(int32_t statement, MessageKind, int32_t value, int32_t value_2, Building*, bool stays, const char* title, const char* text);
-    int32_t tell(int32_t statement, MessageKind, int32_t value, int32_t value_2, Building*, bool stays, const char* title, const char* text); // the same with its sounds
+    // the same with its sounds
+    int32_t tell(int32_t statement, MessageKind, int32_t value, int32_t value_2, Building*, bool stays, const char* title, const char* text);
     bool remove(int32_t number, bool even_if_it_stays);
     void mark_as_read(int32_t number);
     void set_tag(int32_t number, int32_t tag);

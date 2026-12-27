@@ -56,7 +56,7 @@ enum class Note : int32_t {
 
 struct Format {
     int16_t width, height;
-    int16_t reserved_04;
+    int16_t unused_04;                                      // callers give one, nobody reads it
     int16_t text_offset;                                    // of a button's text; kKeepOffset or less: as it is
     int32_t align;
     int32_t vertical;

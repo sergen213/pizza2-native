@@ -1,3 +1,4 @@
+// The table of the ingredients.
 #include "sim/ingredient.h"
 #include <cstring>
 #include "sim/archives.h"

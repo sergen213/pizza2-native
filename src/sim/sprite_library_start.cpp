@@ -41,7 +41,8 @@ constexpr PersonFile kInRooms[] = {
 // The cars, in the order of their numbers. All variants of a body, A and the following letters, have the same lights.
 struct Body { const char* name; int32_t variants; };
 constexpr Body kBodies[] = {
-    {"KLEINWAG01", 6}, {"KLEINWAG02", 6}, {"LIMUSINE01", 6}, {"LIMUSINE02", 6}, {"LKW01", 1}, {"MITTELKLASSE01", 6}, {"MITTELKLASSE02", 6}, {"POLIZEI01", 1}, {"VAN01", 6},
+    {"KLEINWAG01", 6}, {"KLEINWAG02", 6}, {"LIMUSINE01", 6}, {"LIMUSINE02", 6}, {"LKW01", 1}, {"MITTELKLASSE01", 6}, {"MITTELKLASSE02", 6}, {"POLIZEI01", 1},
+    {"VAN01", 6},
 };
 } // namespace
 

@@ -37,7 +37,8 @@ void show_police_station(gui::Window&);                     // the same, view_pl
 // view_town_buildings.cpp
 void fill_construct_building(gui::Window&);
 void show_neighbours(gui::Window&, int32_t id);             // of the shown building: guests who live there
-void show_building_picture(gui::Window&, int32_t sprite, BuildingPicture, int32_t id, int32_t colour, Building&); // as small or in the size of a button. colour: number of the company, or -1. view_objects.cpp
+// as small or in the size of a button. colour: number of the company, or -1. view_objects.cpp
+void show_building_picture(gui::Window&, int32_t sprite, BuildingPicture, int32_t id, int32_t colour, Building&);
 void fill_rent_building(gui::Window&, bool opens);
 void end_rent_building();
 // view_town_advertising.cpp

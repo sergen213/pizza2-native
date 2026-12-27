@@ -1,17 +1,22 @@
 // People in saved games. The order of the fields is the file format.
+#include <array>
 #include "sim/host.h"
 #include "sim/map_ports.h"
 #include "sim/people_internal.h"
 
 namespace pc2::sim {
 namespace {
-struct Part { uint16_t offset, bytes; };
-// The fields before the figure, which are written as they are.
-constexpr Part kParts[] = {
-    {0x04, 0x20}, {0x24, 4}, {0x28, 4}, {0x30, 4}, {0x34, 4}, {0x38, 4}, {0x3c, 4}, {0x40, 2}, {0x44, 4}, {0x48, 4}, {0x4c, 4}, {0x50, 4}, {0x54, 4},
-    {0x58, 4}, {0x5c, 0x18}, {0x74, 4}, {0x78, 4}, {0x7c, 4}, {0x80, 1}, {0x81, 1}, {0x84, 4}, {0x88, 4}, {0x8c, 4}, {0x90, 4}, {0x10c, 4}, {0x94, 4},
-    {0x98, 4}, {0x9c, 4}, {0x14c, 0x18}, {0xa0, 4}, {0xa4, 4}, {0xa8, 4}, {0x110, 4}, {0x104, 1}, {0x108, 4}, {0xac, 0x18}, {0x2c, 4},
-};
+// The fields before the figure.
+auto fields_in_file(Person& p) {
+    return std::to_array<SavedField>({
+        saved(p.name(), Person::kNameBytes), saved(p.look()), saved(p.city()), saved(p.role()), saved(p.guest_group()), saved(p.state()), saved(p.time_zone()),
+        saved(p.bubble()), saved(p.countdown()), saved(p.countdown_start()), saved(p.searching()), saved(p.employee()), saved(p.found()), saved(p.squad()),
+        saved(&p.opinion(0), Person::kCompanies), saved(p.inside()), saved(p.next_role()), saved(p.until_slot()), saved(p.off_duty()), saved(p.sent_away()),
+        saved(p.facing()), saved(p.goal()), saved(p.target()), saved(p.errand()), saved(p.partner()), saved(p.pause()), saved(p.counter()), saved(p.verdict()),
+        saved(&p.visits(0), Person::kCompanies), saved(p.has_plan()), saved(p.job()), saved(p.health()), saved(p.hired_by()), saved(p.hidden()),
+        saved(p.condition()), saved(&p.last_rating(0), Person::kCompanies), saved(p.expected_rating()),
+    });
+}
 List& maps() { return map_ports().library().maps(); }
 int32_t number_of(City& c, Building* b) { return c.buildings().id_of(address_of(b)); }
 
@@ -25,7 +30,7 @@ Building* load_building(Reader& in, City& c) { return in.get<int32_t>() ? c.buil
 
 void Person::save(Writer& out) {
     City& c = *game().city(city());
-    for (const Part& p : kParts) out.write(&field<uint8_t>(p.offset), p.bytes);
+    for (const SavedField& f : fields_in_file(*this)) out.write(f.at, f.bytes);
     out.put(maps().id_of(address_of(map().get())));
     out.put(figure() ? 1 : 0);
     if (figure()) map()->save_figure(out, *figure());
@@ -44,7 +49,7 @@ void Person::save(Writer& out) {
 }
 // The lists exist and are empty.
 void Person::load(Reader& in) {
-    for (const Part& p : kParts) in.read(&field<uint8_t>(p.offset), p.bytes);
+    for (const SavedField& f : fields_in_file(*this)) in.read(f.at, f.bytes);
     map() = maps().at<Map>(in.get<int32_t>());
     const Profession job = is(Role::JobSeeker) ? game().staff().at<Employee>(employee())->profession() : Profession::Any;
     this->create_figure(inside(), this->role(), job);

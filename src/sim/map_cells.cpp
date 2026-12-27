@@ -1,9 +1,11 @@
+// The cells of a map: places, neighbours, and who can walk there.
 #include "sim/map.h"
 #include <algorithm>
 #include <cstdlib>
 #include "sim/drawing_ports.h"
 #include "sim/host.h"
 #include "sim/map_ports.h"
+#include "sim/motions.h"
 #include "sim/picture.h"
 
 namespace pc2::sim {
@@ -89,10 +91,10 @@ Cell* Map::neighbour(Cell* from, Side side) {
 Cell* Map::beside_seat(int32_t number, int32_t sequence) {
     const int32_t own = cell(number)->state->number, column = own % columns(), row = own / columns();
     switch (sequence) {
-    case 20: return cell(column + 1, row + 4);
-    case 21: return cell(column + 4, row + 1);
-    case 22: return cell(column + 1, row - 2);
-    case 23: return cell(column - 2, row + 1);
+    case motion::kGuestEats: return cell(column + 1, row + 4);
+    case motion::kGuestEats + 1: return cell(column + 4, row + 1);
+    case motion::kGuestEats + 2: return cell(column + 1, row - 2);
+    case motion::kGuestEats + 3: return cell(column - 2, row + 1);
     default: return cell(column, row);
     }
 }
@@ -176,10 +178,10 @@ void Map::set_cell_sizes() {
 }
 void Map::choose_empty_sprites() {
     SpriteLibrary& l = *library();
-    if (cell_width() == 64 && cell_height() == 32) {
+    if (cell_width() == kCityCell && cell_height() == kCityCell / 2) {
         l.nothing() = l.city_nothing();
         l.taken() = l.city_taken();
-    } else if (cell_width() == 16 && cell_height() == 8) {
+    } else if (cell_width() == kRoomCell && cell_height() == kRoomCell / 2) {
         l.nothing() = l.room_nothing();
         l.taken() = l.room_taken();
     }

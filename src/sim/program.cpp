@@ -1,3 +1,4 @@
+// The start of the program, its menu system and its settings.
 #include "sim/program.h"
 #include <cstdio>
 #include <cstring>
@@ -56,15 +57,18 @@ void open_archives() {
         a->create();
         a->files_first = 0;
         for (const Directory& d : directories) a->set_directory(d.path, d.type);
-        for (const char* const f : files) a->add_file((std::string(g_ports->directory()) + f).c_str()); // one that is missing does no harm. The original also looked on the CD
+        // one that is missing does no harm. The original also looked on the CD
+        for (const char* const f : files) a->add_file((std::string(g_ports->directory()) + f).c_str());
         return a;
     };
     ProgramState& s = program();
-    s.files = open({{"sprites\\", "spr"}, {"sprites\\", "ani"}, {"fonts\\", "fnt"}, {"pictures\\", "tga"}, {"pictures\\", "pcx"}, {"daten\\", "tab"}, {"daten\\", "ini"}, {"daten\\", "bin"},
+    s.files = open({{"sprites\\", "spr"}, {"sprites\\", "ani"}, {"fonts\\", "fnt"}, {"pictures\\", "tga"}, {"pictures\\", "pcx"}, {"daten\\", "tab"},
+        {"daten\\", "ini"}, {"daten\\", "bin"},
                     {"movies\\", "bik"}, {"update\\", "txt"}},
                    {"resources\\update.pak", "resources\\main.pak", "resources\\movie.pak"});
     s.files->add_resource("SpriteResource");
-    s.map_files = open({{"Isodaten\\Sprites\\", "spr"}, {"Isodaten\\Anims\\", "ani"}, {"Backgrounds\\", "pcx"}, {"Backgrounds\\", "tga"}, {"Isokarten\\", "iso"}, {"Isodaten\\", "db"}, {"Isodaten\\", "idx"}},
+    s.map_files = open({{"Isodaten\\Sprites\\", "spr"}, {"Isodaten\\Anims\\", "ani"}, {"Backgrounds\\", "pcx"}, {"Backgrounds\\", "tga"},
+        {"Isokarten\\", "iso"}, {"Isodaten\\", "db"}, {"Isodaten\\", "idx"}},
                        {"resources\\iso.pak"});
 }
 void create_menu() {
@@ -132,7 +136,8 @@ void run_program() {
     g_ports->start_window_thread();
     while (!shared(s.window_is_ready)) g_ports->wait_for_window();
 
-    constexpr const char* kOpenings[] = {"intro_bombe_s.bik", "intro_feuer_s.bik", "intro_haw_s.bik", "intro_money_s.bik", "intro_nix_s.bik", "intro_pistole_s.bik", "intro_pizza_s.bik"};
+    constexpr const char* kOpenings[] = {"intro_bombe_s.bik", "intro_feuer_s.bik", "intro_haw_s.bik", "intro_money_s.bik", "intro_nix_s.bik",
+        "intro_pistole_s.bik", "intro_pizza_s.bik"};
     if (g_ports->plays_opening()) play_film(0, "s2000_s.bik");
     const char* const opening = kOpenings[random().below(std::size(kOpenings))];
     if (g_ports->plays_opening()) play_film(0, opening);
@@ -181,21 +186,21 @@ void close_upper_page() {
     s.upper_page = nullptr;
 }
 void run_main_menu() {
-    ProgramState& s = program();
-    read_campaign_cities(s.campaign_cities);
-    s.upper_page = nullptr;
+    ProgramState& state = program();
+    read_campaign_cities(state.campaign_cities);
+    state.upper_page = nullptr;
     gui::Window* window = nullptr;
-    const auto close = [&] { if (window) s.menu->close(std::exchange(window, nullptr)); };
+    const auto close = [&] { if (window) state.menu->close(std::exchange(window, nullptr)); };
     const auto show = [&](gui::Window& w) {
-        s.menu->show(w.number);
-        s.next_page = MenuPage::Same;
+        state.menu->show(w.number);
+        state.next_page = MenuPage::Same;
     };
     while (!g_ports->wait_in_main_menu()) {
-        const MenuPage next = s.next_page;
-        if (next != MenuPage::Same) s.page = next;
+        const MenuPage next = state.next_page;
+        if (next != MenuPage::Same) state.page = next;
         switch (next) {
         case MenuPage::Main:
-            choose_defaults(s.settings);
+            choose_defaults(state.settings);
             [[fallthrough]];
         case MenuPage::Campaigns: case MenuPage::FreeGame: case MenuPage::Character:
             close();
@@ -203,33 +208,33 @@ void run_main_menu() {
             show(*window);
             break;
         case MenuPage::LoadGame: case MenuPage::Options:
-            if (s.upper_page) break;                    // until it is closed
-            s.upper_page = open_menu_page(next);
-            show(*s.upper_page);
+            if (state.upper_page) break;                    // until it is closed
+            state.upper_page = open_menu_page(next);
+            show(*state.upper_page);
             break;
         case MenuPage::Play:                            // the game decides what comes afterwards
             close();
-            s.game_is_left = 0;
+            state.game_is_left = 0;
             g_ports->run_game();
-            s.game_is_left = 0;
+            state.game_is_left = 0;
             break;
         case MenuPage::PlaySavedGame:
             close_upper_page();
             close();
-            s.menu->run_once(true);
-            if (s.settings.saved_game[0]) g_ports->run_game();
+            state.menu->run_once(true);
+            if (state.settings.saved_game[0]) g_ports->run_game();
             break;
         case MenuPage::Nothing:
             close();
-            s.next_page = MenuPage::Same;
+            state.next_page = MenuPage::Same;
             break;
         case MenuPage::Same: break;
         }
-        s.menu->run_once(true);
+        state.menu->run_once(true);
     }
     end_drawing();
-    g_ports->destroy(reinterpret_cast<Object*>(s.names.get()));
-    destroy(s.library);
+    g_ports->destroy(reinterpret_cast<Object*>(state.names.get()));
+    destroy(state.library);
 }
 
 // ---- settings of a new game ----------------------------------------------------------------------------------------------
@@ -237,7 +242,8 @@ void choose_defaults(GameSettings& to) {
     ProgramState& s = program();
     constexpr int32_t kLast = 7;                        // logo or colour
     for (int32_t i = 0; i <= kLast; ++i) s.logos[i] = s.colours[i] = i;
-    for (int32_t left = draw(10, 25); left > 0; --left)
+    constexpr int32_t kFewestSwaps = 10, kMostSwaps = 25;
+    for (int32_t left = draw(kFewestSwaps, kMostSwaps); left > 0; --left)
         for (int32_t* const all : {s.logos, s.colours}) {
             const int32_t a = draw(0, kLast), b = draw(0, kLast);
             std::swap(all[a], all[b]);
@@ -336,7 +342,8 @@ void show_notice(const char* button, const char* text) {
     s.menu->modal = &w;
     while (!s.notice_is_read && !gui::ports().is_ending()) {
         s.menu->run_once(false);
-        gui::ports().wait_for_input(10);
+        constexpr uint32_t kPauseMs = 10;
+        gui::ports().wait_for_input(kPauseMs);
     }
     s.menu->modal = {};
     s.menu->close(&w);

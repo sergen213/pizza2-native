@@ -1,3 +1,4 @@
+// What happens in a town every hour and every day.
 #include <algorithm>
 #include "sim/branch_views.h"
 #include "sim/city.h"
@@ -59,9 +60,10 @@ void City::plan_event() {
     const int32_t last = event();
     do event() = random().next() & (kEvents - 1); while (event() == last);
     int32_t& hours = hours_to_event();
-    hours = kStadiumEvents[event()].hour - game().clock().hour + 48;
-    if (hours < 25) hours += 24;
-    if (hours > 48) hours -= 24;
+    constexpr int32_t kDay = 24;                                      // more than one day ahead, two at the most
+    hours = kStadiumEvents[event()].hour - game().clock().hour + 2 * kDay;
+    if (hours <= kDay) hours += kDay;
+    if (hours > 2 * kDay) hours -= kDay;
 }
 const char* City::event_name() { return phrases::kEvents[event()]; }
 int32_t City::event_interest(int32_t group) { return file().event_goers[group] * kStadiumEvents[event()].interest[group] / 100; }
@@ -143,25 +145,26 @@ void City::headquarters_finished(int32_t company) {
     ++headquarters_level()[company];
     game().company_or_none(company)->headquarters_level_since() = uint16_t(game().clock().days);
 }
-void City::finish_work(Building& b) {
-    const int32_t owner = b.company();
+void City::finish_work(Building& house) {
+    const int32_t owner = house.company();
     const bool own = owner == game().own_player_company();
-    leave_page_of(b);
+    leave_page_of(house);
     if (own) window_ports().sound().play_statement(kBuildingDone);
     Restaurant* extended = nullptr;
-    switch (b.next_type()) {
+    switch (house.next_type()) {
     case BuildingType::Restaurant: {
         Company& c = *game().company_or_none(owner);
-        if (b.premises() == -1) {
+        if (house.premises() == -1) {
             // open_restaurant() has changed the building already.
-            Restaurant* const r = c.restaurants().at<Restaurant>(game().rivals()->open_restaurant(number(), b, c.player(), 0, true));
+            Restaurant* const r = c.restaurants().at<Restaurant>(game().rivals()->open_restaurant(number(), house, c.player(), 0, true));
             if (!r) return;
-            r->rent() = int32_t(double(file().prices) * 200);
+            constexpr int32_t kUsualRent = 200;
+            r->rent() = int32_t(double(file().prices) * kUsualRent);
             if (own) game().missions().check(Mission::BuildRestaurant);
             return;
         }
         if (own) game().missions().check(Mission::ExtendRestaurant);
-        extended = c.restaurants().at<Restaurant>(b.premises());
+        extended = c.restaurants().at<Restaurant>(house.premises());
         extended->finish_rebuilding();
         extended->check_all();
         if (extended->size() == 2 && extended->company() == game().own_player_company()) game().missions().check(Mission::LargestRestaurant);
@@ -170,22 +173,22 @@ void City::finish_work(Building& b) {
     }
     case BuildingType::Warehouse: {
         Company& c = *game().company_or_none(owner);
-        if (b.premises() == -1) {
-            c.warehouses().at<Warehouse>(game().rivals()->open_warehouse(number(), b, c.number(), 0, true))->is_built() = 1;
+        if (house.premises() == -1) {
+            c.warehouses().at<Warehouse>(game().rivals()->open_warehouse(number(), house, c.number(), 0, true))->is_built() = 1;
             if (own) game().missions().check(Mission::BuildWarehouse);
             break;
         }
         for (Warehouse* w : items<Warehouse>(c.warehouses()))
-            if (w->building().get() == &b) { w->level() = (b.next_sprite() - building_sprite::kWarehouse) >> 2; break; }
+            if (w->building().get() == &house) { w->level() = (house.next_sprite() - building_sprite::kWarehouse) >> 2; break; }
         if (own) game().missions().check(Mission::ExtendWarehouse);
         break;
     }
     case BuildingType::Police:
-        add_station(b);
+        add_station(house);
         if (own) game().missions().check(Mission::BuildPoliceStation);
         break;
     case BuildingType::Headquarters: {
-        game().company_or_none(owner)->headquarters() = &b;
+        game().company_or_none(owner)->headquarters() = &house;
         City& city = *game().city(game().current_city());
         if (own) game().missions().check(city.headquarters_level()[owner] ? Mission::ExtendHeadquarters : Mission::BuildHeadquarters);
         city.headquarters_finished(owner);
@@ -193,9 +196,9 @@ void City::finish_work(Building& b) {
         break;
     }
     default:
-        share_guests(game(), b);
+        share_guests(game(), house);
     }
-    b.change_to(b.next_type(), b.next_sprite());
+    house.change_to(house.next_type(), house.next_sprite());
     if (extended) extended->check_all();
     map()->changed() = 1;
 }
@@ -226,7 +229,7 @@ void City::work_hour(int32_t hour) {
     --hours_to_change();
     --hours_to_fashion();
     if (hours_to_change() <= 0) {
-        hours_to_change() = int32_t(random().in_range(24, 96));
+        hours_to_change() = int32_t(random().in_range(kLeastHoursToChange, kMostHoursToChange));
         develop(kNobody, false);
         develop(best_sponsor(), true);
         develop(smallest_sponsor(), true);
@@ -235,8 +238,8 @@ void City::work_hour(int32_t hour) {
         move_guests();
     }
     if (hours_to_fashion() <= 0) {
-        hours_to_fashion() = int32_t(random().in_range(48, 192));
-        send_travelling(game(), 10, kNobody, 0);
+        hours_to_fashion() = int32_t(random().in_range(kLeastHoursToFashion, kMostHoursToFashion));
+        send_travelling(game(), kTravellers, kNobody, 0);
         change_fashion();
     }
     balance_applicants();
@@ -251,7 +254,8 @@ void City::work_day(bool year_ends) {
     for (int32_t i = applicants().count - 1; i >= 0; --i) {
         Applicant* const a = applicants().at<Applicant>(i);
         const int32_t age = a->employee->age();
-        if (age > 60 && ((random().next() & 7) == 0 || int32_t(random().in_range(0, 100)) < (age - 60) * 20)) dismiss_applicant(a);
+        constexpr int32_t kOld = 60;
+        if (age > kOld && ((random().next() & 7) == 0 || int32_t(random().in_range(0, 100)) < (age - kOld) * 20)) dismiss_applicant(a);
     }
     for (int i = 0; i < kSuppliers; ++i) {
         std::ranges::copy(suppliers()[i].delivered_today, suppliers()[i].delivered_yesterday);

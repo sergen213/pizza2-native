@@ -15,6 +15,7 @@
 #include "sim/object_windows.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/window_ports.h"
 
@@ -26,7 +27,9 @@ enum { kPriceNew = 1423, kValue = 1425, kFaces = 1369 };
 
 Player& owner_of(Restaurant& r) { return *game().company_or_none(r.company())->leader(); }
 FurnitureType& type_of(Furniture& f) { return *game().furniture_types().at<FurnitureType>(f.type()); }
-void show_room_ratings(gui::Window& w, Restaurant& r) { show_ratings(w, kFaces, texts()[kFurnitureRating], [&](int32_t group) { return r.room_rating(group); }); }
+void show_room_ratings(gui::Window& w, Restaurant& r) {
+    show_ratings(w, kFaces, texts()[kFurnitureRating], [&](int32_t group) { return r.room_rating(group); });
+}
 } // namespace
 
 // ---- furniture -------------------------------------------------------------------------------------------------------------------------------------
@@ -34,13 +37,16 @@ namespace {
 enum { kRanges = 8035 };
 constexpr int32_t kRangeCount = 3, kThisPiece = 2;          // only with the last button the page shows the chosen piece
 void show_furniture_now(gui::Window& w) {
-    enum { kName = 1417, kStyleLabel, kStyle, kPicture = 8006, kCondition = 1465, kRepairs = 1468, kCount = 1474, kPriceOfAll, kValueOfAll, kCleanliness = 8009 };
+    enum { kName = 1417, kStyleLabel, kStyle, kPriceLabel = 1422, kValueLabel = 1424, kPicture = 8006, kCondition = 1465, kRepairs = 1468, kCount = 1474,
+        kPriceOfAll, kValueOfAll, kCleanliness = 8009 };
     constexpr int32_t kStyles = 451;
-    Restaurant& r = *game().shown_restaurant();
-    Player& owner = owner_of(r);
+    Restaurant& restaurant = *game().shown_restaurant();
+    Player& owner = owner_of(restaurant);
     Furniture* const f = game().shown_furniture().get();
-    const bool is_there = object_window_ports().furniture_range() == kThisPiece && r.owns(f);
-    for (const int32_t id : {int32_t(kPicture), int32_t(kName), int32_t(kStyleLabel), int32_t(kStyle), 1422, int32_t(kPriceNew), 1424, int32_t(kValue)}) w.show(id, is_there);
+    const bool is_there = object_window_ports().furniture_range() == kThisPiece && restaurant.owns(f);
+    for (const int32_t id : {int32_t(kPicture), int32_t(kName), int32_t(kStyleLabel), int32_t(kStyle), int32_t(kPriceLabel), int32_t(kPriceNew),
+        int32_t(kValueLabel), int32_t(kValue)})
+        w.show(id, is_there);
     if (is_there) {
         FurnitureType& type = type_of(*f);
         char file[0x100];
@@ -56,11 +62,11 @@ void show_furniture_now(gui::Window& w) {
         show_money(w, kPriceNew, worth.value + worth.repair);
         show_money(w, kValue, worth.value);
     }
-    const int32_t count = r.furniture().count;
+    const int32_t count = restaurant.furniture().count;
     print(w, kCount, "%d %s", count, texts()[kPieces]);
     int32_t value = 0, repairs = 0, condition = 0;
     for (int32_t i = 0; i < count; ++i) {
-        Furniture& piece = *r.furniture().at<Furniture>(i);
+        Furniture& piece = *restaurant.furniture().at<Furniture>(i);
         const Furniture::Worth worth = piece.worth(owner);
         value += worth.value;
         repairs += worth.repair;
@@ -69,9 +75,9 @@ void show_furniture_now(gui::Window& w) {
     show_money(w, kPriceOfAll, value + repairs);
     show_money(w, kValueOfAll, value);
     show_money(w, kRepairs, repairs);
-    w.set_value(kCleanliness, r.cleanliness());
+    w.set_value(kCleanliness, restaurant.cleanliness());
     w.set_value(kCondition, count ? condition / count : 0);
-    show_room_ratings(w, r);
+    show_room_ratings(w, restaurant);
 }
 void repair_everything(Restaurant& r) {
     const List& all = r.furniture();
@@ -90,7 +96,7 @@ void end_furniture() {
     Game& g = game();
     window_ports().menu().tells_moves = 0;
     g.placed_type() = -1;
-    if (g.shown_restaurant()) g.shown_restaurant()->map()->field_60() = 0;
+    if (g.shown_restaurant()) g.shown_restaurant()->map()->is_placing() = 0;
 }
 void show_furniture(gui::Window& w) {
     window_ports().menu().tells_moves = 1;
@@ -114,7 +120,7 @@ void on_furniture_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     if (note != gui::Note::Button || !g.shown_furniture()) return;
     if (id == kHelp) help("In_M\xf6" "bel.txt", kFurnitureTitle);
     else if (id == kRepairAll) repair_everything(*g.shown_restaurant());
-    else if (id == kSellAll) ask(g, kSellEverything, texts()[kFurnitureTitle], texts()[1705], kNoAnswer, nullptr, -1, false);
+    else if (id == kSellAll) ask(g, kSellEverything, texts()[kFurnitureTitle], texts()[text_id::kReallySellFurniture], kNoAnswer, nullptr, -1, false);
     else if (id >= kRanges && id < kRanges + kRangeCount) {
         object_window_ports().furniture_range() = id - kRanges;
         show_furniture_now(w);
@@ -124,30 +130,31 @@ void on_furniture_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
 // ---- ovens -------------------------------------------------------------------------------------------------------------------------------------------
 namespace {
 void show_oven_now(gui::Window& w) {
-    enum { kCondition = 1414, kSpeed = 1419, kSkill = 1421, kRepair = 1429, kMeanCondition = 1478, kRepairAll = 1482, kLoad = 1486, kCleanliness, kCount = 1490 };
+    enum { kCondition = 1414, kSpeed = 1419, kSkill = 1421, kRepair = 1429, kMeanCondition = 1478, kRepairAll = 1482, kLoad = 1486, kCleanliness,
+        kCount = 1490 };
     ObjectWindows& state = object_windows();
     Game& g = game();
-    Restaurant& r = *g.shown_restaurant();
-    Player& owner = owner_of(r);
-    w.set_value(kLoad, r.job_load(int(Profession::Cook)));
-    w.set_value(kCleanliness, r.cleanliness());
-    print(w, kCount, "%d %s", r.count_furniture(uint32_t(FurnitureKind::Oven)), texts()[kPieces]);
-    state.ovens = r.furniture_of(uint32_t(FurnitureKind::Oven));    // the original forgets the list that was there
+    Restaurant& restaurant = *g.shown_restaurant();
+    Player& owner = owner_of(restaurant);
+    w.set_value(kLoad, restaurant.job_load(int(Profession::Cook)));
+    w.set_value(kCleanliness, restaurant.cleanliness());
+    print(w, kCount, "%d %s", restaurant.count_furniture(uint32_t(FurnitureKind::Oven)), texts()[kPieces]);
+    state.ovens = restaurant.furniture_of(uint32_t(FurnitureKind::Oven));    // the original forgets the list that was there
     int32_t speed = 0, repairs = 0, condition = 0;
     Furniture* last = nullptr;
     const int32_t count = state.ovens->count;
     for (int32_t i = 0; i < count; ++i) {
         last = state.ovens->at<Furniture>(i);
         constexpr int32_t kUsualSteps = 15;
-        speed += std::max((kUsualSteps - r.baking_steps(type_of(*last))) * 10 / 3 + 100, 0);
+        speed += std::max((kUsualSteps - restaurant.baking_steps(type_of(*last))) * 10 / 3 + 100, 0);
         repairs += last->worth(owner).repair;
         condition += last->condition();
     }
     show_number(w, kSpeed, speed);
     int32_t skill = 0;
-    for (int32_t i = 0, n = r.count_staff(kAll); i < n; ++i) {
-        Employee* const e = r.staff().at<Shift>(i)->employee.get();
-        if (e->profession() == Profession::Cook && r.is_on_shift(e, uint32_t(g.three_hours()))) skill += e->ability();
+    for (int32_t i = 0, n = restaurant.count_staff(kAll); i < n; ++i) {
+        Employee* const e = restaurant.staff().at<Shift>(i)->employee.get();
+        if (e->profession() == Profession::Cook && restaurant.is_on_shift(e, uint32_t(g.three_hours()))) skill += e->ability();
     }
     show_number(w, kSkill, skill);
     show_money(w, kPriceNew, truncate(type_of(*state.oven).price(own_company().leader())));
@@ -157,7 +164,7 @@ void show_oven_now(gui::Window& w) {
     show_money(w, kRepairAll, repairs);
     w.set_value(kMeanCondition, count ? condition / count : 0);
     w.set_value(kCondition, last->condition());             // of the last oven, whichever is shown: a mistake of the original
-    show_room_ratings(w, r);
+    show_room_ratings(w, restaurant);
 }
 void show_picture_of_oven(gui::Window& w) {
     constexpr int32_t kPicture = 8001;
@@ -199,7 +206,7 @@ void on_oven_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
         show_oven_now(w);
     };
     switch (id) {
-    case kHelp: help("In_Ofen.txt", 422); break;
+    case kHelp: help("In_Ofen.txt", text_id::kKitchen); break;
     case kRepair: r.repair(*state.oven); break;
     case kBefore: show_at(state.oven_position == 0 ? state.ovens->count - 1 : state.oven_position - 1); break;
     case kAfter: show_at(state.oven_position + 1 == state.ovens->count ? 0 : state.oven_position + 1); break;
@@ -225,15 +232,17 @@ enum { kCallExpensive = 8017, kCallCheap = 8054 };
 constexpr int32_t kCheap = 1, kExpensive = 2;               // exterminators
 }
 void show_pests(gui::Window& w) {
+    enum { kRats = 8021, kWoodworms = 8028, kCockroaches, kPriceOfExpensive = 8015, kPriceOfCheap = 8053 };
     constexpr int32_t kCall = 428;
+    constexpr int32_t kCheapExterminator = 1'000, kExpensiveExterminator = 10'000;
     Building& b = *game().shown_restaurant()->building();
     set_text_of_button(w, kCallCheap, kCall);
     set_text_of_button(w, kCallExpensive, kCall);
-    show_number(w, 8021, b.count_visitors(Role::Rat));
-    show_number(w, 8028, b.count_visitors(Role::Woodworm));
-    show_number(w, 8029, b.count_visitors(Role::Cockroach));
-    show_money(w, 8053, 1'000);
-    show_money(w, 8015, 10'000);
+    show_number(w, kRats, b.count_visitors(Role::Rat));
+    show_number(w, kWoodworms, b.count_visitors(Role::Woodworm));
+    show_number(w, kCockroaches, b.count_visitors(Role::Cockroach));
+    show_money(w, kPriceOfCheap, kCheapExterminator);
+    show_money(w, kPriceOfExpensive, kExpensiveExterminator);
 }
 void on_pests_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     constexpr int32_t kTitle = 427, kNoMoney = 32, kIsOnHisWay = 1703;
@@ -249,7 +258,8 @@ void on_pests_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     Restaurant& r = *g.shown_restaurant();
     Building* const b = r.building().get();
     // An expensive one who is in the house already is not noticed.
-    const bool is_here = count_at_work(g, Job(kCheap), Role::Exterminator, b, kAnyCompany) > 0 || count_on_the_way(g, Job(kind), Role::Exterminator, b, kAnyCompany) > 0;
+    const bool is_here = count_at_work(g, Job(kCheap), Role::Exterminator, b, kAnyCompany) > 0
+        || count_on_the_way(g, Job(kind), Role::Exterminator, b, kAnyCompany) > 0;
     if (is_here) {
         if (kind == kExpensive) warn(kIsOnHisWay);
     } else if (!played_city().send_exterminator(kind, r)) show_message(g, kHelpWasRead, texts()[kTitle], texts()[kNoMoney], nullptr);

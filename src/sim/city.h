@@ -1,4 +1,5 @@
 #pragma once
+// A town with its houses, people, officials, taste and prices.
 #include "sim/building.h"
 #include "sim/city_file.h"
 #include "sim/employee.h"
@@ -19,7 +20,7 @@ struct PoliceSquad {
     int32_t state;
     int32_t restaurant;                                             // id
     int32_t officers, killed, returned;
-    uint8_t unknown_14;
+    uint8_t unused_14;                                              // set to 0 at the start and the end of a raid, and saved
     uint8_t has_station;
 };
 static_assert(sizeof(PoliceSquad) == 0x18);
@@ -60,6 +61,7 @@ struct City : Object {
     int32_t (&official_consent())[kCompanies][4] { return field<int32_t[kCompanies][4]>(0xc38); }  // percent: does the Office come when the company calls it?
     int32_t* police_attention() { return &field<int32_t>(0xc98); }          // percent; lower: raided first
     int32_t* police_donations() { return &field<int32_t>(0xcb0); }          // every day
+    static constexpr int32_t kUsualMayorFavour = 60;
     int32_t* mayor_favour() { return &field<int32_t>(0xcc8); }              // percent
     int32_t (&events())[4][kCompanies] { return field<int32_t[4][kCompanies]>(0xce0); } // by CityEvent, since the start
     int32_t* official_favour() { return &field<int32_t>(0xd40); }           // percent; lower: inspected more often
@@ -67,7 +69,8 @@ struct City : Object {
     static constexpr int kViolations = 6;
     Violations* violations() { return &field<Violations>(0xd58); }          // found by officials, by kind 1..6 less one
     struct Inspections { int32_t all, ordered, with_violation; };
-    Inspections& inspections(Office);                                       // 0xd88
+    Inspections* inspections_by_place() { return &field<Inspections>(0xd88); }  // [kOffices]: labour, hygiene, trade
+    Inspections& inspections(Office);
     uint32_t* mayor_donations() { return &field<uint32_t>(0xdac); }         // every day
     int32_t& warehouses_built() { return field<int32_t>(0xdc4); }
     Supplier* suppliers() { return &field<Supplier>(0xdc8); }
@@ -75,15 +78,16 @@ struct City : Object {
     List& buildings() { return field<List>(0xfac); }
     List& applicants() { return field<List>(0xfc8); }                       // of Applicant
     int32_t (&favourites())[kGuestGroups][kFavourites] { return field<int32_t[kGuestGroups][kFavourites]>(0xfe4); } // numbers of ingredients
-    int32_t& unknown_10a4() { return field<int32_t>(0x10a4); }
+    int32_t& unused_10a4() { return field<int32_t>(0x10a4); }               // always 0, and saved
     Ptr<Object>& small_picture() { return field<Ptr<Object>>(0x10a8); }
     int32_t& people_killed() { return field<int32_t>(0x10ac); }
     int32_t& gangsters_jailed() { return field<int32_t>(0x10b0); }
-    int32_t& unknown_10b4() { return field<int32_t>(0x10b4); }
+    int32_t& employees_killed() { return field<int32_t>(0x10b4); }          // of restaurants
     int32_t& fire_bombs() { return field<int32_t>(0x10b8); }
     int32_t& event() { return field<int32_t>(0x10bc); }                     // 0..7, the next or present one in the stadium
     int32_t& hours_to_event() { return field<int32_t>(0x10c0); }            // 0 or less: it runs
     int32_t& police_stations() { return field<int32_t>(0x10c4); }
+    static constexpr int32_t kLeastHoursToFashion = 48, kMostHoursToFashion = 192, kLeastHoursToChange = 24, kMostHoursToChange = 96;
     int32_t& hours_to_fashion() { return field<int32_t>(0x10c8); }          // until taste changes
     int32_t& hours_to_change() { return field<int32_t>(0x10cc); }           // until buildings and trends change
     PoliceSquad* squads() { return &field<PoliceSquad>(0x10d0); }
@@ -155,7 +159,8 @@ struct City : Object {
     // --- All buildings together: city_visits.cpp
     struct PosterDistance { int32_t position, distance, unused; };          // in buildings(); on the map
     void strike_off(Person&);                                               // from the lists of all visitors
-    void list_visitors();                                                   // after loading: tells people in which list they are, and forgets ids without a person
+    // after loading: tells people in which list they are, and forgets ids without a person
+    void list_visitors();
     List* posters_from(Building&);                                          // of PosterDistance on the game's heap; the caller deletes everything
 
     // --- Suppliers: city_suppliers.cpp
@@ -184,7 +189,8 @@ struct City : Object {
     void update_mayor_favour();
     void send_mayor();
     void send_official();
-    void finish_inspection(Office, Restaurant&, int32_t order, int32_t client); // order: -1 for unscheduled ones; client: the company that ordered it or kNobody
+    // order: -1 for unscheduled ones; client: the company that ordered it or kNobody
+    void finish_inspection(Office, Restaurant&, int32_t order, int32_t client);
     int32_t inspection_share(int32_t company);                              // percent
     void award_medals();
     int32_t event_count(CityEvent, int32_t company);                        // kNobody: all companies
@@ -231,6 +237,8 @@ struct City : Object {
     void buildings_at(List& found, Point in_view);                          // by the rectangles of their pictures
 
 private:
+    int32_t* trends_and_music() { return &field<int32_t>(0xc8); }           // CityFile::trend and what follows it, see trend_of()
+    int32_t* taste_table() { return &field<int32_t>(0x280); }               // CityFile::kind_taste and what follows it, see kind_appeal()
     int32_t& trend_of(int32_t kind);
     bool start_raid(Restaurant&, Job);
     void balance_applicants();

@@ -44,7 +44,7 @@ struct Warehouse : Object {
     int32_t& level() { return field<int32_t>(0x2c); }               // size, 0..2
     int32_t& supplier() { return field<int32_t>(0x30); }            // 0..4 or kNone
     Ptr<Building>& building() { return field<Ptr<Building>>(0x34); }
-    int32_t& unknown_38() { return field<int32_t>(0x38); }
+    int32_t& unused_38() { return field<int32_t>(0x38); }           // always 0, and saved
     uint8_t& is_built() { return field<uint8_t>(0x3c); }            // built, not leased
     int32_t& rent() { return field<int32_t>(0x40); }                // for a day
     List& stock() { return field<List>(0x44); }                     // of Stock

@@ -11,6 +11,7 @@
 #include "sim/program.h"
 #include "sim/rivals.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_tools.h"
@@ -24,7 +25,9 @@ constexpr int32_t kHelp = 8000;
 constexpr int32_t kStaffPage = 2, kHiringPage = 11;
 constexpr int kFirstTrade = 584, kFirstTradeWork = 588;     // phrases
 
-int32_t course_price(Game& g, Employee& e, Employee::Measure m) { return ChangedPrice{g.missions().free_courses(), g.missions().dear_courses(), 0}.of(e.price_of(m)); }
+int32_t course_price(Game& g, Employee& e, Employee::Measure m) {
+    return ChangedPrice{g.missions().free_courses(), g.missions().dear_courses(), 0}.of(e.price_of(m));
+}
 ChangedPrice treatment_price(Game& g) { return {g.missions().free_treatments(), g.missions().dear_treatments(), 0}; }
 void change_page(Game& g, int32_t page) {
     close_page(g);
@@ -42,8 +45,8 @@ int32_t right_end(int32_t slot) { return slot < kSlots - 1 ? kSlotWidth : -kDayW
 // ---- staff ---------------------------------------------------------------------------------------------------------------
 namespace {
 namespace staff {
-enum { kLast = 1103, kNext, kScrollBar, kTradeWork = 1138, kDismiss = 1151, kSkill, kSpeed = 1155, kBonus, kCure, kMood = 1304, kWage = 1321, kAbility, kName, kActive = 5000, kActiveName,
-       kShifts = 6000, kEnds = 6028, kMarks = 6036, kRestaurantName = 8001, kValues = 9000, kFace = 9010, kHire = 9011 };
+enum { kLast = 1103, kNext, kScrollBar, kTradeWork = 1138, kDismiss = 1151, kSkill, kSpeed = 1155, kBonus, kCure, kMood = 1304, kWage = 1321, kAbility, kName,
+       kActive = 5000, kActiveName, kShifts = 6000, kEnds = 6028, kMarks = 6036, kRestaurantName = 8001, kValues = 9000, kFace = 9010, kHire = 9011 };
 constexpr int32_t kLines = 7, kTrades = 4, kShiftSliders = kLines * kTrades, kNobody = -1;
 constexpr int32_t kLeftEnds = 50'000, kRightEnds = 51'000;  // pictures that the plan adds
 constexpr int32_t kPlanX = 49, kPlanY = 225, kLineHeight = 10;
@@ -57,7 +60,7 @@ void show_marked(gui::Window& w) { show_employee(w, *state().company, state().re
 void show_plan(gui::Window& w, int32_t first) { show_shifts(w, first, *state().company, state().restaurant, state().marked); }
 void show_treatment_price(gui::Window& w, Game& g) {
     char text[32];
-    std::snprintf(text, sizeof text, texts()[84], treatment_price(g).of(kUsualTreatment));
+    std::snprintf(text, sizeof text, texts()[text_id::kDollars], treatment_price(g).of(kUsualTreatment));
     w.set_button_text(kCure, text);
 }
 void fill_again(gui::Window& w, Game& g) { fill_branch_staff(w, g.page_state() == kOfChosenPerson, false); }
@@ -76,7 +79,7 @@ void go_on(gui::Window& w, int32_t by) {
 void offer(Game& g, int32_t reply, int text, int32_t price) {
     char question[256];
     std::snprintf(question, sizeof question, texts()[text], price);
-    ask(g, reply, texts()[307], question, kNoAnswer, nullptr, -1, false);
+    ask(g, reply, texts()[text_id::kStaff], question, kNoAnswer, nullptr, -1, false);
 }
 void pay_bonus(gui::Window& w, Game& g) {
     constexpr Expense kWages[] = {Expense::Cooks, Expense::Managers, Expense::Waiters, Expense::Helpers};
@@ -111,8 +114,8 @@ void show_empty_plan(gui::Window& w) {
     hide_all(w, kMarks, kLines);
     for (const int32_t value : {1, 3, 5, 7, 0, 2, 4, 6}) w.set_value(kValues + value, 0);
     state().marked = kNobody;
-    w.set_text(kName, texts()[301]);
-    w.set_text(kTradeWork, texts()[302]);
+    w.set_text(kName, texts()[text_id::kNoStaff]);
+    w.set_text(kTradeWork, texts()[text_id::kQualifications]);
     show_no_moods(w, kMood);
 }
 } // namespace staff
@@ -123,7 +126,7 @@ void fill_branch_staff(gui::Window& w, bool of_chosen_person, bool speaks) {
     auto& s = staff::state();
     if (Person* const p = g.shown_person().get(); p && speaks) window_ports().sound().say(int32_t(p->role()), int32_t(staff_problem(*p)), p->is_man());
     s.company = &own_company(g);
-    w.set_text(kActiveName, texts()[306]);
+    w.set_text(kActiveName, texts()[text_id::kActive]);
     for (int32_t i = 0; i < kShiftSliders; ++i) w.follow_slider(kShifts + i, true);
     Restaurant* r = g.shown_restaurant().get();
     // Somebody who was just dismissed works nowhere. The original then looks for his plan in the restaurant that was seen last, even in one of a rival, and crashes.
@@ -142,7 +145,9 @@ void fill_branch_staff(gui::Window& w, bool of_chosen_person, bool speaks) {
         return;
     }
     const int32_t count = r->count_staff(kAll);
-    for (const int32_t id : {1103, 1104, 1324, 1326, 1325, 1319, 1322, 1320, 1321, 1105, 1151}) w.show(id, count > 0);
+    // arrows, age, profession, performance, wage, scroll bar, dismissal
+    constexpr int32_t kAboutPerson[] = {1103, 1104, 1324, 1326, 1325, 1319, 1322, 1320, 1321, 1105, 1151};
+    for (const int32_t id : kAboutPerson) w.show(id, count > 0);
     show_treatment_price(w, g);
     char bonus[32];
     std::snprintf(bonus, sizeof bonus, "+%d $", kUsualBonus);
@@ -166,11 +171,64 @@ void fill_branch_staff(gui::Window& w, bool of_chosen_person, bool speaks) {
     }
     staff::show_plan(w, s.first);
     show_marked(w);
-    show_moods(w, kMood, texts()[1668], [&](int32_t group) { return r->staff_rating(group); });
+    show_moods(w, kMood, texts()[text_id::kStaffRating], [&](int32_t group) { return r->staff_rating(group); });
 }
+namespace {
+namespace staff {
+void on_button(Game& g, gui::Window& w, int32_t id, uint32_t value) {
+    using Measure = Employee::Measure;
+    if (staff::state().marked == kNobody && id < kHelp) return;
+    leave_dialog(g);
+    if (id == kHelp) {
+        show_help(g, kHelpWasRead, "fi_personal.txt", texts()[text_id::kStaff], nullptr);
+        return;
+    }
+    if (id == kHire) {
+        if (g.played_city().count_applicants(Profession::Any) > 0) change_page(g, kHiringPage);
+        else show_message(g, kHelpWasRead, texts()[text_id::kAttention], texts()[text_id::kNobodyLooksForWork], nullptr);
+        return;
+    }
+    if (id == kLast || id == kNext) go_on(w, id == kLast ? -1 : 1);
+    else if (id == kBonus) pay_bonus(w, g);
+    else if (id == kDismiss) {
+        char question[256];
+        std::snprintf(question, sizeof question, texts()[text_id::kReallyDismiss], marked_shift()->employee->person()->name());
+        ask(g, kDismissEmployee, texts()[text_id::kStaff], question, kNoAnswer, nullptr, -1, false);
+    } else if (id == kActive) marked_shift()->employee->set_duty(value ? Duty::AnswerPhone : Duty::FetchStock);
+    else if (id == kSkill || id == kSpeed || id == kCure) {
+        Employee& e = *marked_shift()->employee;
+        if (id == kSkill && e.skill() < 100) offer(g, kSkillCourse, text_id::kReallyTrain, course_price(g, e, Measure::TrainSkill));
+        else if (id == kSpeed && e.speed() < 100) offer(g, kSpeedCourse, text_id::kReallyTrain, course_price(g, e, Measure::TrainSpeed));
+        else if (id == kCure && e.health() < 100) offer(g, kTreatment, text_id::kReallyTreat, treatment_price(g).of(e.price_of(Measure::Treatment)));
+    }
+}
+void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
+    using Measure = Employee::Measure;
+    auto& s = staff::state();
+    switch (id) {
+    case kSkillCourse: pay_measure(w, g, Measure::TrainSkill); break;
+    case kSpeedCourse: pay_measure(w, g, Measure::TrainSpeed); break;
+    case kTreatment: pay_measure(w, g, Measure::Treatment); break;
+    case kStaffHasChanged: if (g.shown_restaurant()) fill_again(w, g); break;
+    case kOtherRestaurant:
+        if (int32_t(value) == -1) break;
+        if (Restaurant* const r = s.company->restaurants().at<Restaurant>(int32_t(value))) {
+            s.restaurant = r->number();
+            fill_again(w, g);
+        }
+        break;
+    case kHourHasPassed: fill_again(w, g); break;
+    case kDismissEmployee:
+        restaurant().dismiss(marked_shift(), true);
+        fill_again(w, g);
+        break;
+    default: break;
+    }
+}
+} // namespace staff
+} // namespace
 void on_branch_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
     using namespace staff;
-    using Measure = Employee::Measure;
     Game& g = game();
     auto& s = staff::state();
     const bool is_shift = id >= kShifts && id < kShifts + kShiftSliders;
@@ -180,33 +238,7 @@ void on_branch_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t 
         w.show(kMarks + line, true);
     };
     switch (note) {
-    case gui::Note::Button: {
-        if (s.marked == kNobody && id < kHelp) break;
-        leave_dialog(g);
-        if (id == kHelp) {
-            show_help(g, kHelpWasRead, "fi_personal.txt", texts()[307], nullptr);
-            break;
-        }
-        if (id == kHire) {
-            if (g.played_city().count_applicants(Profession::Any) > 0) change_page(g, kHiringPage);
-            else show_message(g, kHelpWasRead, texts()[22], texts()[376], nullptr);
-            break;
-        }
-        if (id == kLast || id == kNext) go_on(w, id == kLast ? -1 : 1);
-        else if (id == kBonus) pay_bonus(w, g);
-        else if (id == kDismiss) {
-            char question[256];
-            std::snprintf(question, sizeof question, texts()[308], marked_shift()->employee->person()->name());
-            ask(g, kDismissEmployee, texts()[307], question, kNoAnswer, nullptr, -1, false);
-        } else if (id == kActive) marked_shift()->employee->set_duty(value ? Duty::AnswerPhone : Duty::FetchStock);
-        else if (id == kSkill || id == kSpeed || id == kCure) {
-            Employee& e = *marked_shift()->employee;
-            if (id == kSkill && e.skill() < 100) offer(g, kSkillCourse, 332, course_price(g, e, Measure::TrainSkill));
-            else if (id == kSpeed && e.speed() < 100) offer(g, kSpeedCourse, 332, course_price(g, e, Measure::TrainSpeed));
-            else if (id == kCure && e.health() < 100) offer(g, kTreatment, 333, treatment_price(g).of(e.price_of(Measure::Treatment)));
-        }
-        break;
-    }
+    case gui::Note::Button: staff::on_button(g, w, id, value); break;
     case gui::Note::Slider:                                 // was let go
         leave_dialog(g);
         if (id == kScrollBar) s.first = int32_t(value) / kLine;
@@ -235,27 +267,7 @@ void on_branch_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t 
         show_marked(w);
         break;
     case gui::Note::Static: if (id == kFace) if (Shift* const shift = marked_shift()) show_person(g, *shift->employee->person()); break;
-    case gui::Note::Answer:
-        switch (id) {
-        case kSkillCourse: pay_measure(w, g, Measure::TrainSkill); break;
-        case kSpeedCourse: pay_measure(w, g, Measure::TrainSpeed); break;
-        case kTreatment: pay_measure(w, g, Measure::Treatment); break;
-        case kStaffHasChanged: if (g.shown_restaurant()) fill_again(w, g); break;
-        case kOtherRestaurant:
-            if (int32_t(value) == -1) break;
-            if (Restaurant* const r = s.company->restaurants().at<Restaurant>(int32_t(value))) {
-                s.restaurant = r->number();
-                fill_again(w, g);
-            }
-            break;
-        case kHourHasPassed: fill_again(w, g); break;
-        case kDismissEmployee:
-            restaurant().dismiss(marked_shift(), true);
-            fill_again(w, g);
-            break;
-        default: break;
-        }
-        break;
+    case gui::Note::Answer: staff::on_answer(g, w, id, value); break;
     default: break;
     }
 }
@@ -263,11 +275,13 @@ void on_branch_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t 
 // ---- hiring ----------------------------------------------------------------------------------------------------------------
 namespace {
 namespace hiring {
-enum { kLast = 1120, kNext, kHealth = 1125, kSkill, kSpeed = 1128, kMotivation, kPeople = 1130, kNames = 1160, kTradeWork = 1162, kHire = 1166, kMood = 1455, kAgeName = 1477, kWage = 1474,
-       kAbility, kName, kTrade = 1478, kAge, kCounts = 1481, kFace = 8003, kBack = 8005, kPlan = 8008, kSliders = 8019, kEnds = 8027, kAtHome = 8036, kSendGuard = 8039, kHireGuard,
-       kFree = 8042, kLevel = 8044, kPower = 8046, kAim = 8048, kArmour = 8050, kLastRestaurant = 8055, kRestaurant, kNextRestaurant, kTrades = 8100, kGuardTab = 8104 };
+enum { kLast = 1120, kNext, kHealth = 1125, kSkill, kSpeed = 1128, kMotivation, kPeople = 1130, kNames = 1160, kTradeWork = 1162, kHire = 1166, kMood = 1455,
+       kAgeName = 1477, kWage = 1474, kAbility, kName, kTrade = 1478, kAge, kCounts = 1481, kFace = 8003, kBack = 8005, kPlan = 8008, kSliders = 8019,
+       kEnds = 8027, kAtHome = 8036, kSendGuard = 8039, kHireGuard, kFree = 8042, kLevel = 8044, kPower = 8046, kAim = 8048, kArmour = 8050,
+       kLastRestaurant = 8055, kRestaurant, kNextRestaurant, kTrades = 8100, kGuardTab = 8104 };
 constexpr int32_t kApplicantTrades = 4, kGuards = 4;        // the button after those of the professions
-constexpr int32_t kSlider[kApplicantTrades] = {8021, 8019, 8020, 8022}, kLeftEnd[kApplicantTrades] = {8033, 8027, 8031, 8029}; // by Profession; the right end follows
+// by Profession; the right end follows
+constexpr int32_t kSlider[kApplicantTrades] = {8021, 8019, 8020, 8022}, kLeftEnd[kApplicantTrades] = {8033, 8027, 8031, 8029};
 constexpr int32_t kMostStaff[kApplicantTrades] = {30, 1, 60, 90};
 constexpr int32_t kLevelForManagers = 3, kLevelForGuards = 2;
 constexpr int kFirstGroupOfStaff = 127;                     // phrases
@@ -298,7 +312,8 @@ void place_shift(gui::Window& w, int32_t end, int32_t slot) {
 // Guards have other values than staff, in the same place.
 void show_elements(gui::Window& w, bool of_staff) {
     struct Range { int32_t first, count; };
-    constexpr Range kOfStaff[] = {{kPeople, 4}, {kNames, 4}, {kCounts, 4}, {kPlan, 10}, {kSliders, 4}, {kHealth, 2}, {kSpeed, 2}, {kHire, 1}, {1472, 1}, {kAbility, 1}, {kAgeName, 1}, {kAge, 1}, {kFace, 1}};
+    constexpr Range kOfStaff[] = {{kPeople, 4}, {kNames, 4}, {kCounts, 4}, {kPlan, 10}, {kSliders, 4}, {kHealth, 2}, {kSpeed, 2}, {kHire, 1}, {1472, 1},
+        {kAbility, 1}, {kAgeName, 1}, {kAge, 1}, {kFace, 1}};
     constexpr Range kOfGuards[] = {{kSendGuard, 12}, {8035, 2}};
     for (const auto [first, n] : kOfStaff) of_staff ? show_all(w, first, n) : hide_all(w, first, n);
     if (!of_staff) hide_all(w, kEnds, 2 * kApplicantTrades);
@@ -316,8 +331,8 @@ void show_guard(gui::Window& w, Game& g) {
     print(w, kLevel, "%d", c.guard_level());
     constexpr int32_t kTraits[] = {kPower, kAim, kArmour};
     for (int32_t i = 0; i < 3; ++i) print(w, kTraits[i], "%d", c.trait(Role::Guard, Trait(i)));
-    w.set_text(kTrade, texts()[408]);
-    print(w, kWage, "%d $", (100 - g.player(c.player())->talent(Talent::Guard) * 30) * 500 / 100);
+    w.set_text(kTrade, texts()[text_id::kGuard]);
+    print(w, kWage, "%d $", guard_wage(g.player(c.player())->talent(Talent::Guard)));
     w.set_text(kName, state().guard->name());
     if (guards_have_faces()) {
         w.show(kFace, true);
@@ -372,9 +387,10 @@ void show(gui::Window& w) {
     program().portraits->show(address_of(&w), kFace, e);
     int32_t ratings[kGuestGroups];
     rate_employee(e, ratings);
-    show_moods(w, kMood, texts()[1671], [&](int32_t group) { return ratings[group]; });
+    show_moods(w, kMood, texts()[text_id::kWorkerRating], [&](int32_t group) { return ratings[group]; });
     constexpr Profession kCounted[] = {Profession::Cook, Profession::Waiter, Profession::ErrandBoy, Profession::Manager};
-    for (int32_t i = 0; i < kApplicantTrades; ++i) print(w, kCounts + i, "%d", g.shown_restaurant() ? g.shown_restaurant()->count_staff(uint32_t(kCounted[i])) : 0);
+    for (int32_t i = 0; i < kApplicantTrades; ++i)
+        print(w, kCounts + i, "%d", g.shown_restaurant() ? g.shown_restaurant()->count_staff(uint32_t(kCounted[i])) : 0);
 }
 void show_restaurant_name(gui::Window& w, Restaurant& r) { w.set_button_text(kRestaurant, r.name()); }
 void change_restaurant(gui::Window& w, Game& g, Restaurant* r) {
@@ -388,7 +404,7 @@ void tell(Game& g, int title, int text) { show_message(g, kHelpWasRead, texts()[
 void refuse_guards(gui::Window& w, Game& g, int32_t button) {
     w.press(button, false);
     w.press(kTrades + state().profession, true);
-    tell(g, 22, 75);
+    tell(g, text_id::kAttention, text_id::kNoGuardIsFree);
 }
 void turn_over(gui::Window& w, Game& g, int32_t button) {
     auto& s = state();
@@ -415,32 +431,34 @@ void hire(gui::Window& w, Game& g) {
     const Profession trade = e.profession();
     if (r.count_staff(uint32_t(trade)) >= kMostStaff[size_t(trade)]) {
         char text[256];
-        std::snprintf(text, sizeof text, texts()[126], texts()[kFirstGroupOfStaff + int(trade)]);
-        show_message(g, kHelpWasRead, texts()[22], text, nullptr);
+        std::snprintf(text, sizeof text, texts()[text_id::kNoMoreStaffInRestaurant], texts()[kFirstGroupOfStaff + int(trade)]);
+        show_message(g, kHelpWasRead, texts()[text_id::kAttention], text, nullptr);
         return;
     }
     // Whoever is refused below has left the labour market already.
-    if (!g.played_city().remove_applicant(&e) || !e.person()->figure()) return tell(g, 22, 34);
-    if (trade == Profession::Manager && g.played_city().headquarters_level()[own_company(g).number()] < kLevelForManagers) return tell(g, 377, 46);
+    if (!g.played_city().remove_applicant(&e) || !e.person()->figure()) return tell(g, text_id::kAttention, text_id::kHasContractAlready);
+    if (trade == Profession::Manager && g.played_city().headquarters_level()[own_company(g).number()] < kLevelForManagers)
+        return tell(g, text_id::kHireStaff, text_id::kManagerNeedsHeadquarters);
     constexpr int32_t kNeedsCook = 3, kNeedsOthers = 4;     // steps of the tutorial
     if (tutorial_waits_at(g, kNeedsCook)) {
-        if (trade != Profession::Cook) return tell(g, 22, 169);
+        if (trade != Profession::Cook) return tell(g, text_id::kAttention, text_id::kHireCook);
         finish_tutorial_step(g);
     }
     r.hire(reinterpret_cast<Shift*>(s.applicant.get()), uint32_t(trade), (s.slot - 1) & (kSlots - 1));  // both begin with the employee
     window_ports().sound().greet(int32_t(role_of(trade)), e.person()->is_man());
-    if (tutorial_waits_at(g, kNeedsOthers) && r.count_staff(uint32_t(Profession::Waiter)) > 0 && r.count_staff(uint32_t(Profession::ErrandBoy)) > 1) finish_tutorial_step(g);
+    if (tutorial_waits_at(g, kNeedsOthers) && r.count_staff(uint32_t(Profession::Waiter)) > 0 && r.count_staff(uint32_t(Profession::ErrandBoy)) > 1)
+        finish_tutorial_step(g);
     fill_hire_staff(w, false);
 }
 void hire_guard(gui::Window& w, Game& g) {
     auto& s = state();
     if (!s.guard) return;
-    if (s.guard->hired_by() != -1) return tell(g, 22, 50);
+    if (s.guard->hired_by() != -1) return tell(g, text_id::kAttention, text_id::kSomebodyWasFaster);
     Person* const next = applicant_after(g, *s.guard);
     own_company(g).hire(s.guard->id(), Role::Guard);
     s.guard = next;
     if (count_unemployed(g, Role::Guard) >= 1) return show(w);
-    tell(g, 22, 75);
+    tell(g, text_id::kAttention, text_id::kNoGuardIsFree);
     s.profession = 0;
     fill_hire_staff(w, false);
 }
@@ -452,16 +470,14 @@ void fill_hire_staff(gui::Window& w, bool speaks) {
     auto& s = hiring::state();
     Person* const chosen = g.shown_person().get();
     if (chosen && speaks) {
-        constexpr int32_t kApplies = 6;                     // sentence
         const Profession trade = g.staff().at<Employee>(chosen->employee())->profession();
-        window_ports().sound().say(int32_t(role_of(trade)), kApplies, chosen->is_man());
+        window_ports().sound().say(int32_t(role_of(trade)), sentence::kApplies, chosen->is_man());
         s.profession = int32_t(trade);
     }
     branch_ports().at_end(w, PageEnd::HireStaff);
     w.remove_groups();
-    w.add_group(gui::Group::Kind::OneDown, std::array{8100, 8101, 8102, 8103, 8104});
-    constexpr int32_t kRestaurantView = 4;
-    if (g.view() == kRestaurantView) hide_all(w, kLastRestaurant, 3);
+    w.add_group(gui::Group::Kind::OneDown, std::array<int32_t, 5>{kTrades, kTrades + 1, kTrades + 2, kTrades + 3, kGuardTab});
+    if (g.view() == Game::RestaurantView) hide_all(w, kLastRestaurant, 3);
     else {
         if (!g.shown_restaurant() || g.shown_restaurant()->company() != g.own_player_company()) {
             g.shown_restaurant() = own_company(g).restaurants().at<Restaurant>(0);
@@ -514,7 +530,7 @@ void on_hire_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t va
         case kHireGuard: hire_guard(w, g); break;
         case kSendGuard:
             if (g.rivals()->place_guard(own_company(g), *g.shown_restaurant())) hiring::show(w);
-            else tell(g, 22, 76);
+            else tell(g, text_id::kAttention, text_id::kNoGuardAtHeadquarters);
             break;
         case kBack: change_page(g, kStaffPage); break;
         case kLastRestaurant: change_restaurant(w, g, restaurants.at<Restaurant>(restaurant_before(g, g.shown_restaurant()->number(), true))); break;
@@ -525,7 +541,7 @@ void on_hire_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t va
                 auto& r = *restaurants.at<Restaurant>(i);
                 add_choice(choices, r.name(), uint32_t(r.number()));
             }
-            choose_from_list(g, kRestaurantWasChosen, texts()[377], texts()[30], &choices, 0, &w);
+            choose_from_list(g, kRestaurantWasChosen, texts()[text_id::kHireStaff], texts()[text_id::kChooseRestaurant], &choices, 0, &w);
             break;
         }
         case kTrades: case kTrades + 1: case kTrades + 2: case kTrades + 3:
@@ -549,7 +565,7 @@ void on_hire_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t va
             s.position = 0;
             hiring::show(w);
             break;
-        case kHelp: show_help(g, kHelpWasRead, "fi_personal_arbeitsmarkt.txt", texts()[307], nullptr); break;
+        case kHelp: show_help(g, kHelpWasRead, "fi_personal_arbeitsmarkt.txt", texts()[text_id::kStaff], nullptr); break;
         default: break;
         }
         break;

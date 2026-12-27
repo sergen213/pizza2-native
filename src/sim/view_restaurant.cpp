@@ -24,6 +24,7 @@
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/view_pages_town.h"
 #include "sim/window_events.h"
@@ -72,7 +73,7 @@ void change_restaurant(Game& g, gui::Window& w, bool tells_page) {
     const auto show_first_page = [&g] {
         g.subject() = 0;
         close_page(g);
-        set_page(g, kRestaurantView, kInformationPage);
+        set_page(g, Game::RestaurantView, kInformationPage);
         window_ports().menu().show(int32_t(open_rival_page(g)));
     };
     if (g.shown_person()) {
@@ -93,7 +94,7 @@ void leave_person(Game& g) {
     constexpr int32_t kInformationTab = 1012, kSubjectTab = 1021;
     gui::Window& tabs = *g.tabs();
     forget_person(g);
-    set_page(g, kRestaurantView, kInformationPage);
+    set_page(g, Game::RestaurantView, kInformationPage);
     close_page(g);
     open_restaurant_page(g);                                // it is not shown: the original forgot that
     tabs.press(kInformationTab, true);
@@ -113,7 +114,8 @@ void choose_restaurant(Game& g, gui::Window& w) {
         line->create(r.name(), uint32_t(r.number()), 0);
         lines->add(line);
     }
-    if (lines->count) choose_from_list(g, kRestaurantWasChosen, texts()[30], texts()[16], lines, 0, &w);    // else the list stays in memory
+    // else the list stays in memory
+    if (lines->count) choose_from_list(g, kRestaurantWasChosen, texts()[text_id::kChooseRestaurant], texts()[text_id::kSpace], lines, 0, &w);
 }
 
 void on_button(Game& g, gui::Window& w, int32_t id) {
@@ -131,10 +133,10 @@ void on_button(Game& g, gui::Window& w, int32_t id) {
         change_restaurant(g, w, true);
         break;
     case kChoose: choose_restaurant(g, w); break;
-    case kToTown: change_to(kTownView); break;
-    case kToRecipes: change_to(kRecipeView); break;
-    case kToStatistics: change_to(kStatisticsView); break;
-    case kToOptions: change_to(kOptionView); break;
+    case kToTown: change_to(Game::CityView); break;
+    case kToRecipes: change_to(Game::PizzaView); break;
+    case kToStatistics: change_to(Game::StatisticsView); break;
+    case kToOptions: change_to(Game::SystemView); break;
     default: break;
     }
 }
@@ -143,7 +145,7 @@ void on_floor_clicked(Game& g, const int32_t* mouse) {
     const Hit& hit = *g.shown_restaurant()->pick(mouse[0], mouse[1]);
     if (hit.kind == Hit::PersonHit && hit.what) {
         auto& p = *static_cast<Person*>(hit.what.get());
-        if (p.condition() == Condition::Abducted) show_message(g, kHelpWasRead, texts()[22], texts()[155], nullptr);
+        if (p.condition() == Condition::Abducted) show_message(g, kHelpWasRead, texts()[text_id::kAttention], texts()[text_id::kPersonWasKidnapped], nullptr);
         else show_subject(g, nullptr, &p, nullptr, false);
     } else if (hit.kind == Hit::FurnitureHit) {
         using Tool = WindowPorts::FurnitureTool;
@@ -160,23 +162,23 @@ void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
     const auto show_other_page = [&g](int32_t number) {
         g.shown_furniture() = nullptr;
         forget_person(g);
-        set_page(g, kRestaurantView, number);
+        set_page(g, Game::RestaurantView, number);
         mark_tabs(g);
         close_page(g);
         show_page(g);
     };
     switch (id) {
-    case kRestaurantIsGone: change_view(g, g.company(g.own_company())->restaurants().count < 1 ? kTownView : kRestaurantView, 0); break;
+    case kRestaurantIsGone: change_view(g, g.company(g.own_company())->restaurants().count < 1 ? Game::CityView : Game::RestaurantView, 0); break;
     case kShowFirstPage:
     case kShowFirstPage2:
     case kShowFirstPage3:
         g.shown_furniture() = nullptr;
         forget_person(g);
-        if (g.view() == kRestaurantView) show_other_page(kInformationPage);
+        if (g.view() == Game::RestaurantView) show_other_page(kInformationPage);
         break;
     case kStaffHasChanged:
         if (page(g) != kManagerPage) {
-            if (g.view() == kRestaurantView) mark_tabs(g);
+            if (g.view() == Game::RestaurantView) mark_tabs(g);
         } else if (!g.shown_restaurant()->count_staff(1)) show_other_page(kInformationPage);
         break;
     case kNameHasChanged: w.set_text(kName, g.shown_restaurant()->name()); break;
@@ -188,19 +190,19 @@ void on_answer(Game& g, gui::Window& w, int32_t id, uint32_t value) {
         }
         break;
     case kRecipeChosen:
-        set_page(g, kRecipeView, 1);
+        set_page(g, Game::PizzaView, 1);
         g.shown_recipe() = gui::pointer<Recipe>(value);
-        change_view(g, kRecipeView, 0);
+        change_view(g, Game::PizzaView, 0);
         break;
     case kShowBuilding:
     case kShowBuilding2:
         g.shown_building() = gui::pointer<Building>(value);
         g.shown_building()->show();
-        change_view(g, kTownView, 1);
+        change_view(g, Game::CityView, 1);
         break;
     case kPersonIsGone:
         close_page(g);
-        set_page(g, kRestaurantView, kInformationPage);
+        set_page(g, Game::RestaurantView, kInformationPage);
         show_page(g);
         break;
     case kVisitBuilding:
@@ -220,7 +222,7 @@ void leave_restaurant_window() {
     window_ports().sound().leave_restaurant();
     g.money_display()->close();
     g_group = kNoGroup;
-    if (page(g) == kHiringPage) set_page(g, kRestaurantView, kStaffPage);
+    if (page(g) == kHiringPage) set_page(g, Game::RestaurantView, kStaffPage);
 }
 void fill_restaurant_window(gui::Window& w) {
     Game& g = game();
@@ -293,7 +295,7 @@ void show_extension(gui::Window& w) {
     Restaurant& r = *g.shown_restaurant();
     char text[64];
     const auto show_hours = [&](int32_t hours) {
-        std::snprintf(text, sizeof text, "%d %s", hours, texts()[55]);
+        std::snprintf(text, sizeof text, "%d %s", hours, texts()[text_id::kHourSign]);
         w.set_text(kDuration, text);
     };
     if (!r.closed() && !r.pending_change()) {
@@ -307,7 +309,7 @@ void show_extension(gui::Window& w) {
     int32_t price = g.cities().at<City>(r.city())->extension_cost(Work::Restaurant, r.size());
     Missions& m = *g.player(0)->missions();
     if (m.cheap_extension()) price = price * 5 / 10;
-    else if (m.dear_extension()) price = price * 15 / 10;
+    else if (m.dear_extension()) price = half_as_much_again(price);
     std::snprintf(text, sizeof text, "%d $", price);
     w.set_text(kPrice, text);
 }

@@ -1,3 +1,4 @@
+// Cars in the streets.
 #include "sim/car.h"
 #include "sim/city.h"
 #include "sim/game.h"
@@ -33,11 +34,12 @@ void Car::create_figure() {
     f.sequence() = f.first_sequence() = 0;
     f.flags() = 0;
     f.node() = f.previous_node() = nullptr;
-    for (int32_t* const number : {&f.cell(), &f.next_cell(), &f.awaited_cell(), &f.awaited_next_cell(), &f.waiting_side(), &f.claimed_cell(), &f.claimed_next_cell(), &f.blocked_cell(),
+    for (int32_t* const number : {&f.cell(), &f.next_cell(), &f.awaited_cell(), &f.awaited_next_cell(), &f.waiting_side(), &f.claimed_cell(),
+        &f.claimed_next_cell(), &f.blocked_cell(),
                                   &f.blocked_next_cell(), &f.times_waited()}) *number = kNone;
     map()->add_figure(f);
-    f.drawn() = {0xffff, 0xffff, -1, -1};
-    f.field_74() = 0;
+    f.drawn() = Figure::kDrawnNowhere;
+    f.owner() = nullptr;
     f.car() = this;
 }
 void Car::destroy() {

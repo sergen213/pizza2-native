@@ -4,13 +4,15 @@
 #include <cstdio>
 #include "sim/branch_views.h"
 #include "sim/recipe_pages.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/view_tools.h"
 #include "sim/window_events.h"
 
 namespace pc2::sim {
 namespace {
-enum { kScrollBar = 1064, kMargin = 1068, kMood = 1256, kMarginText = 1265, kSpecial = 1271, kOrders = 1272, kLastOrder = 1275, kLines = 1282, kFirstName = 1298 /* the next ones above it */,
+enum { kScrollBar = 1064, kMargin = 1068, kMood = 1256, kMarginText = 1265, kSpecial = 1271, kOrders = 1272, kLastOrder = 1275, kLines = 1282,
+    kFirstName = 1298 /* the next ones above it */,
        kSpecialPrice = 1309, kHelp = 8000, kLessFixed = 8002, kFixed, kMoreFixed };
 constexpr int32_t kRows = 6, kPrices[kRows] = {1303, 1304, 1305, 1306, 1299, 1300};
 constexpr int32_t kMostMargin = 500, kMostFixed = 99;
@@ -30,15 +32,18 @@ void sort_menu(Restaurant& r) {
     Company& company = own_company(game());
     sort_recipes(s.order, s.count, [&](int32_t position) { return value_of(*company.recipe_on_menu(position), r); });
 }
-void show_menu_moods(gui::Window& w, Restaurant& r) { show_moods(w, kMood, texts()[1669], [&](int32_t group) { return r.menu_rating(group); }); }
+void show_menu_moods(gui::Window& w, Restaurant& r) {
+    show_moods(w, kMood, texts()[text_id::kMenuRating], [&](int32_t group) { return r.menu_rating(group); });
+}
 void show_line(gui::Window& w, Restaurant& r, Recipe& recipe, int32_t name, int32_t price, int32_t button) {
     print(w, name, "%s", recipe.name());
     const double value = value_of(recipe, r);
     char hint[512] = "";
     if (state().sorted_by == kByPrice) {
         const auto parts = recipe.price_parts(r, r.margin_percent());
-        std::snprintf(hint, sizeof hint, "%.2f$ %s\n  x %03d%% %s\n  x %03d%% %s\n---------\n+ %d$ %s", halves_up(parts.cost), texts()[9], parts.level_percent, texts()[10],
-                      parts.margin_percent, texts()[11], parts.margin_fixed, texts()[12]);
+        std::snprintf(hint, sizeof hint, "%.2f$ %s\n  x %03d%% %s\n  x %03d%% %s\n---------\n+ %d$ %s", halves_up(parts.cost),
+            texts()[text_id::kIngredientCosts], parts.level_percent, texts()[text_id::kSupplierPart],
+                      parts.margin_percent, texts()[text_id::kExtra], parts.margin_fixed, texts()[text_id::kBasicPrice]);
     }
     w.set_hint(button, hint);
     print(w, price, "%0.2f", halves_up(value));
@@ -50,13 +55,14 @@ void show_lines(gui::Window& w, int32_t first) {
     const int32_t rows = std::min(s.count, kRows);
     if (s.count <= kRows) first = 0;
     for (int32_t row = 0; row < rows; ++row)
-        if (Recipe* const recipe = own_company(game()).recipe_on_menu(s.order.positions[row + first])) show_line(w, r, *recipe, kFirstName - row, kPrices[row], kLines + row);
+        if (Recipe* const recipe = own_company(game()).recipe_on_menu(s.order.positions[row + first]))
+            show_line(w, r, *recipe, kFirstName - row, kPrices[row], kLines + row);
 }
 void show_special(gui::Window& w, Restaurant& r) {
     Recipe* const special = r.own_pizza().get();
-    w.set_button_text(kSpecial, special ? special->name() : texts()[312]);
+    w.set_button_text(kSpecial, special ? special->name() : texts()[text_id::kNoSpecialRecipes]);
     if (special) print(w, kSpecialPrice, "%0.2f", halves_up(special->menu_price(r, Recipe::kOwnMargin)));
-    else w.set_text(kSpecialPrice, texts()[16]);
+    else w.set_text(kSpecialPrice, texts()[text_id::kSpace]);
 }
 void show_row(gui::Window& w, int32_t row, bool shown) {
     for (const int32_t id : {kLines + row, kFirstName - row, kPrices[row]}) {
@@ -68,15 +74,16 @@ void choose_special(Game& g, Restaurant& r) {
     Company& company = *state().company;
     const int32_t count = company.recipes().count;
     if (!count) {
-        show_message(g, kHelpWasRead, texts()[253], texts()[265], nullptr);
+        show_message(g, kHelpWasRead, texts()[text_id::kMenu], texts()[text_id::kNoRecipesAtAll], nullptr);
         return;
     }
     state().choices = new_choices();
     List& choices = *state().choices;
-    if (r.own_pizza()) add_choice(choices, texts()[313]);
-    for (int32_t i = 0; i < count; ++i) if (auto& recipe = *company.recipes().at<Recipe>(i); !recipe.on_menu()) add_choice(choices, recipe.name(), uint32_t(i + 1));
-    if (choices.count) choose_from_list(g, kRecipeForMenuChosen, texts()[253], texts()[254], &choices, 0, nullptr);
-    else show_message(g, kHelpWasRead, texts()[253], texts()[256], nullptr);    // the empty list stays in memory
+    if (r.own_pizza()) add_choice(choices, texts()[text_id::kDeleteSpecialRecipe]);
+    for (int32_t i = 0; i < count; ++i) if (auto& recipe = *company.recipes().at<Recipe>(i); !recipe.on_menu())
+        add_choice(choices, recipe.name(), uint32_t(i + 1));
+    if (choices.count) choose_from_list(g, kRecipeForMenuChosen, texts()[text_id::kMenu], texts()[text_id::kChooseRecipeOfMenu], &choices, 0, nullptr);
+    else show_message(g, kHelpWasRead, texts()[text_id::kMenu], texts()[text_id::kAllRecipesOnMenu], nullptr);    // the empty list stays in memory
 }
 void take_special(gui::Window& w, Game& g, Restaurant& r) {
     if (r.own_pizza()) r.remove_own_pizza();
@@ -94,7 +101,7 @@ void prices_changed(gui::Window& w, Restaurant& r, bool lines_too) {
 void fill_branch_menu(gui::Window& w, bool is_new) {
     Game& g = game();
     auto& s = state();
-    if (is_new) w.add_group(gui::Group::Kind::OneDown, std::array{1272, 1273, 1274, 1275});
+    if (is_new) w.add_group(gui::Group::Kind::OneDown, std::array<int32_t, 4>{kOrders, kOrders + 1, kOrders + 2, kOrders + 3});
     w.press(kOrders + s.sorted_by, true);
     branch_ports().at_end(w, PageEnd::BranchMenu);
     Restaurant& r = *g.shown_restaurant();
@@ -138,7 +145,7 @@ void on_branch_menu_event(gui::Window& w, int32_t id, gui::Note note, uint32_t v
     case gui::Note::Button: {
         leave_dialog(g);
         Restaurant& r = *g.shown_restaurant();
-        if (id == kHelp) show_help(g, kHelpWasRead, "fi_speisekarte.txt", texts()[253], nullptr);
+        if (id == kHelp) show_help(g, kHelpWasRead, "fi_speisekarte.txt", texts()[text_id::kMenu], nullptr);
         else if (id == kSpecial) choose_special(g, r);
         else if (id >= kOrders && id <= kLastOrder) {
             s.sorted_by = id - kOrders;

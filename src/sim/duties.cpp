@@ -18,6 +18,7 @@ namespace {
 using enum State;
 constexpr int32_t kTurnTo[8] = {0, 2, 4, 6, 1, 3, 5, 7}; // from the direction of a neighbour on the map to that of a motion
 constexpr int32_t kStrikeThing = 0x10;
+constexpr int32_t kAbducting = 10, kGnawing = 10, kEating = 20;     // how long, for Person::pause_for()
 
 bool is_own(Restaurant& r) { return r.company() == game().own_player_company(); }
 Employee& file_of(Person& p) { return *game().staff().at<Employee>(p.employee()); }
@@ -96,7 +97,8 @@ void give_back_chair(Person& p) {
 void enter_as_guest(Person& p, Restaurant& r) {
     r.guest_came(p.guest_group());
     if (p.fears_gangsters() && count_at_work(game(), Job::Harass, Role::Punk, r.building().get(), -1)) return look_around(p, AfraidOfGangsters);
-    if (!r.is_open(60)) {
+    constexpr int kMinutesAhead = 60;
+    if (!r.is_open(kMinutesAhead)) {
         look_around(p, State::ClosingSoon);
         ++r.report().closed;
         return;
@@ -132,7 +134,7 @@ void guest(Person& p, Restaurant& r) {
         return p.leave_restaurant();
     case GoingToWork: { // sits down
         if (p.leave_if_told()) return;
-        const int32_t sit = p.facing() + 0x10;
+        const int32_t sit = p.facing() + motion::kGuestSits;
         p.place_at(map.middle(*map.cell(p.goal())));
         p.start_motion(sit);
         p.set_bubble(Bubble::WantsWaiter);
@@ -193,12 +195,12 @@ void cook_next(Person& p, Restaurant& r) {
         p.set_state(State::Baking);
         play(r, Noise::Cooking);
         p.partner() = guest->id();
-        p.start_motion(0x0a);
+        p.start_motion(motion::facing(motion::kCookBakes, Heading::DownRight));
         p.set_bubble(Bubble::None);
     }
     r.orders().remove(0);
 }
-constexpr int32_t kCookWaits = 0x12;
+constexpr int32_t kCookWaits = motion::facing(motion::kCookStands, Heading::DownRight);
 void cook(Person& p, Restaurant& r) {
     ++r.report().present[int(Profession::Cook)];
     if (!p.is_moving()) switch (p.state()) {
@@ -287,7 +289,7 @@ void hand_over_plate(Person& p, Restaurant& r) {
     Person& guest = *person(p.partner());
     guest.set_bubble(Bubble::None);
     guest.set_state(Eating);
-    guest.start_motion(guest.facing() + 0x14);
+    guest.start_motion(guest.facing() + motion::kGuestEats);
     guest.set_bubble(Bubble::Empty);
     guest.start_countdown(Countdown::Eat);
     if (is_own(r)) {
@@ -312,13 +314,13 @@ void waiter(Person& p, Restaurant& r) {
         p.leave_restaurant();
         return p.end_shift(&r);
     case GoingToWork:
-        p.start_motion(0x32);
+        p.start_motion(motion::facing(motion::kWaiterStands, Heading::DownRight));
         p.set_state(Working);
         return hand_back_orders(p, r);
     case GoingToGuest: {
         Person& guest = *person(p.partner());
         if (!guest.is(WaitingForPizza)) return take_order_or_wait(p, r);
-        p.start_motion(toward_guest(guest) + 0x18);
+        p.start_motion(toward_guest(guest) + motion::kWaiterTakesOrder);
         guest.set_bubble(Bubble::None);
         return p.pause_for(5);
     }
@@ -330,7 +332,7 @@ void waiter(Person& p, Restaurant& r) {
         p.set_bubble(Bubble::Served);
         p.pause_for(2);
         play(r, Noise::PlateOnTable);
-        return p.start_motion(toward_guest(guest) + (p.orders().count < 1 ? 0x28 : 0x20)); // the last plate or one of several
+        return p.start_motion(toward_guest(guest) + (p.orders().count < 1 ? motion::kWaiterPutsDownLastPizza : motion::kWaiterPutsDownPizza));
     }
     case State::Abducted: return go_away_with_kidnapper(p);
     default: return p.halt_and_leave();
@@ -377,7 +379,8 @@ Person* nearest_caller(Person& p, Restaurant& r) {
     Node& here = *footpath(city, p.building()->door());
     List& buildings = *game().cities().at<City>(p.city())->phoning_buildings();
     Person* nearest = nullptr;
-    int shortest = 99'999'999;
+    constexpr int kFartherThanAny = 99'999'999;
+    int shortest = kFartherThanAny;
     for (int i = 0; i < buildings.count; ++i) {
         Building* const b = buildings.at<Building>(i);
         if (!b) continue;
@@ -392,7 +395,8 @@ Person* nearest_caller(Person& p, Restaurant& r) {
     delete_list(&buildings);
     return nearest;
 }
-constexpr int32_t kErrandBoyWaits = 0x0a;
+constexpr int32_t kErrandBoyWaits = motion::facing(motion::kErrandBoyStands, Heading::DownRight);
+constexpr int kStepsForWork = 15;
 void find_place_for_errand_boy(Person& p, Restaurant& r) {
     Map& map = *p.map();
     if (p.job() == Job::FillStock) {
@@ -415,9 +419,9 @@ void put_down_stock(Person& p, Restaurant& r) {
     Stock* const s = r.stock(place);
     p.set_gait(0);
     const bool full = s && s->grams > 0;
-    p.start_motion(full && place % 2 == 0 ? 0x0e : kErrandBoyWaits);
+    p.start_motion(full && place % 2 == 0 ? motion::facing(motion::kErrandBoyStands, Heading::UpLeft) : kErrandBoyWaits);
     p.set_state(Working);
-    p.pause_for(15);
+    p.pause_for(kStepsForWork);
     if (full) {
         r.deliver(place);
         play(r, Noise::StockDelivered);
@@ -470,7 +474,7 @@ void errand_boy(Person& p, Restaurant& r) {
         if (p.job() == Job::FillStock) return put_down_stock(p, r);
         p.start_motion(kErrandBoyWaits);
         p.set_state(Working);
-        return p.pause_for(15);
+        return p.pause_for(kStepsForWork);
     case State::Abducted: return go_away_with_kidnapper(p);
     case CollectingPizza:
         p.start_motion(kErrandBoyWaits);
@@ -503,7 +507,7 @@ void cleaner(Person& p, Restaurant& r) {
         int32_t tile = 0;
         uint32_t direction = 0;
         while (Node* const n = r.nearest_litter(*p.node(), &tile, &direction)) {
-            p.goal() = int32_t(direction) + 0x10;
+            p.goal() = int32_t(direction) + motion::kCleanerWipes;
             p.target() = tile;
             if (p.start_work_at(n)) {
                 p.sent_away() = false;
@@ -512,8 +516,7 @@ void cleaner(Person& p, Restaurant& r) {
             wipe(); // nobody can get there
         }
         if (&r == game().shown_restaurant().get()) {
-            constexpr int kAllClean = 15;
-            window_ports().sound().say(int32_t(Role::Cleaner), kAllClean, true);
+            window_ports().sound().say(int32_t(Role::Cleaner), sentence::kAllDone, true);
         }
         p.set_state(GoingToExit);
         p.sent_away() = true;
@@ -559,9 +562,10 @@ void visitor_of_rank(Person& p, Restaurant& r) {
         if (manager) p.end_shift(&r);
         return;
     case GoingToWork: {
-        const int32_t look = p.goal() + 0x10;
+        constexpr int kLongLook = 12, kMayorLooks = 5;
+        const int32_t write = p.goal() + motion::kVisitorWrites;
         if (official) game().cities().at<City>(p.city())->finish_inspection(Office(p.partner()), r, int32_t(p.condition()), p.target());
-        return mayor ? do_for(p, 5, 9, Inspecting) : do_for(p, 12, look, Inspecting);
+        return mayor ? do_for(p, kMayorLooks, motion::facing(motion::kVisitorStands, Heading::Down), Inspecting) : do_for(p, kLongLook, write, Inspecting);
     }
     case FoundNothing: case AwardingStar: return p.set_state(GoingToExit);
     case State::Abducted:
@@ -581,7 +585,7 @@ void visitor_of_rank(Person& p, Restaurant& r) {
         if (!mayor) return p.set_state(--p.counter() == 0 && official ? GoingToExit : Deciding);
         if (r.update_stars()) {
             p.set_state(AwardingStar);
-            p.start_motion(0x19);
+            p.start_motion(motion::facing(motion::kMayorAwardsStar, Heading::Down));
         } else p.set_state(GoingToExit);
         tell_window(game().main_window(), kStarsHaveChanged);
         return;
@@ -630,13 +634,13 @@ void punk(Person& p, Restaurant& r) {
         return p.leave_restaurant();
     case GoingToWork:
         if (p.job() == Job::Harass) {
-            p.start_motion(0x20);
+            p.start_motion(motion::kPunkThreatens);
             p.set_state(Harassing);
-            p.pause_for(15);
+            p.pause_for(kStepsForWork);
             return play(r, Noise::Harassing);
         }
         if (p.job() == Job::PlantBomb) {
-            p.start_motion(0x31);
+            p.start_motion(motion::kPunkSprays);
             p.set_state(PlacingBomb);
             Person& bomb = *game().played_city().send_to(r, Role(random().in_range(int(Role::Graffiti), uint32_t(Role::Graffiti2))));
             bomb.place_at(p.node());
@@ -720,7 +724,7 @@ void courier(Person& p, Restaurant& r) {
         return p.leave_restaurant();
     case GoingToWork:
         if (!leaves_something_here(p.job())) return p.halt_and_leave();
-        p.start_motion(0x19);
+        p.start_motion(motion::facing(motion::kCourierPutsDownParcel, Heading::Down));
         p.set_state(Sabotaging);
         return p.pause_for(2);
     case FoundNothing: return p.set_state(GoingToExit);
@@ -775,12 +779,13 @@ void bomb(Person& p, Restaurant& r) {
 }
 
 // ---- vermin and the exterminator ------------------------------------------------------------------------------------------------
+constexpr int kReachOfSpray = 60, kReachOfHunter = 80;      // pixels on the map
 bool is_sprayed(Person& p) {
     if (!p.figure()) return false;
     Building& b = *p.pizzeria();
     for (int i = 0; i < b.visitors().count; ++i) {
         Person& v = *visitor(b, i);
-        if (v.is(Role::Exterminator) && v.is(Spraying) && v.is_near(p, v.job() == Job::HuntVermin ? 80 : 60)) return true;
+        if (v.is(Role::Exterminator) && v.is(Spraying) && v.is_near(p, v.job() == Job::HuntVermin ? kReachOfHunter : kReachOfSpray)) return true;
     }
     return false;
 }
@@ -789,7 +794,7 @@ Person* vermin_near(Person& exterminator, int32_t& direction) {
     Building& b = *exterminator.pizzeria();
     for (int i = 0; i < b.visitors().count; ++i) {
         Person& v = *visitor(b, i);
-        if (!v.is_vermin() || v.is(DeadVermin) || !v.is_near(exterminator, 60)) continue;
+        if (!v.is_vermin() || v.is(DeadVermin) || !v.is_near(exterminator, kReachOfSpray)) continue;
         direction = exterminator.direction_to(v);
         return &v;
     }
@@ -801,12 +806,13 @@ void spray_all_near(Person& exterminator) {
     Building& b = *exterminator.pizzeria();
     for (int i = 0; i < b.visitors().count; ++i) {
         Person& v = *visitor(b, i);
-        if (v.is_vermin() && !v.is(DeadVermin) && v.is_near(exterminator, 60)) reached.add(&v);
+        if (v.is_vermin() && !v.is(DeadVermin) && v.is_near(exterminator, kReachOfSpray)) reached.add(&v);
     }
     for (int i = 0; i < reached.count; ++i) reached.at<Person>(i)->set_state(Sprayed);
 }
 bool dies_of_poison(Person& p) {
-    p.health() = std::max(p.health() - (p.is(Role::Cockroach) ? 7 : 20), 0);
+    constexpr int32_t kPoison = 20, kPoisonOfCockroach = 7; // percent of its health at every step
+    p.health() = std::max(p.health() - (p.is(Role::Cockroach) ? kPoisonOfCockroach : kPoison), 0);
     p.show_health();
     if (p.health()) return false;
     p.redraw();
@@ -843,10 +849,10 @@ void rat_or_cockroach(Person& p, Restaurant& r) {
     if (!moving) switch (p.state()) {
     case GoingToWork: {
         const bool rat = p.is(Role::Rat);
-        const int32_t gnaw = p.goal() + (rat ? 0x10 : 8);
+        const int32_t gnaw = p.goal() + (rat ? motion::kRatGnaws : motion::kCockroachGnaws);
         play(r, rat ? Noise::Rat : Noise::Cockroach);
         p.set_state(Gnawing);
-        p.pause_for(10);
+        p.pause_for(kGnawing);
         p.start_motion(gnaw);
         return disgust_guests(p, r);
     }
@@ -889,7 +895,7 @@ void woodworm(Person& p, Restaurant& r) {
         if (p.job() == Job::Wander) return p.set_state(Arrived);
         if (p.job() != Job::EatFurniture) return;
         p.set_state(EatingFurniture);
-        p.pause_for(20);
+        p.pause_for(kEating);
         p.start_motion(p.goal());
         return play(r, Noise::Gnawing);
     case Arrived:
@@ -958,8 +964,7 @@ void exterminator(Person& p, Restaurant& r) {
             p.stop_motion();
             p.set_state(GoingToExit);
             if (&r == game().shown_restaurant().get()) {
-                constexpr int kAllDead = 15;
-                window_ports().sound().say(int32_t(Role::Exterminator), kAllDead, true);
+                window_ports().sound().say(int32_t(Role::Exterminator), sentence::kAllDone, true);
             }
             return;
         }
@@ -1080,7 +1085,7 @@ void begin_work(Person& p, Restaurant& r) {
         p.start_motion(p.goal() + kStandArmed);
         p.set_state(OnGuard);
         return p.pause_for(1);
-    case Job::Abduct: return abduct(p, r) ? p.set_state(GoingToExit) : stand(Working, 10);
+    case Job::Abduct: return abduct(p, r) ? p.set_state(GoingToExit) : stand(Working, kAbducting);
     case Job::SmashFurniture: {
         Furniture* const f = r.furniture_on(p.target());
         if (!f || f->condition() < 1) return p.set_state(Deciding);
@@ -1089,7 +1094,8 @@ void begin_work(Person& p, Restaurant& r) {
     }
     case Job::FrightenGuests: {
         if (r.count_guards()) return p.set_state(Deciding);
-        const int32_t threaten = int32_t(random().in_range(0x30, 0x37)) + p.gait();
+        constexpr uint32_t kDirections = 8;
+        const int32_t threaten = int32_t(random().in_range(motion::kShootsPistol, motion::kShootsPistol + kDirections - 1)) + p.gait();
         p.set_state(Threatening);
         return p.start_motion(threaten);
     }
@@ -1164,7 +1170,7 @@ void armed_person_stands(Person& p, Restaurant& r) {
         if (watchful && !watch(p, r)) p.set_state(FightOver);
         return;
     case Caught:
-        if (p.is(Role::Thug)) raise_hands(p, 0x20);
+        if (p.is(Role::Thug)) raise_hands(p, motion::kThugRaisesHands);
         return;
     case Fighting:
         if (!p.leave_if_told()) fight(p, r);
@@ -1172,7 +1178,7 @@ void armed_person_stands(Person& p, Restaurant& r) {
     case FightOver: return p.set_state(p.is(Role::Policeman) ? PoliceDeciding : Deciding);
     case NothingFound: return p.set_state(GoingToExit);
     case PoliceDeciding: return decide_after_raid(p, r);
-    case Surrendered: return p.start_motion(p.goal() + 0x20);
+    case Surrendered: return p.start_motion(p.goal() + motion::kThugRaisesHands);
     case Beating:
         if (p.leave_if_told()) return;
         p.give_up_job();
@@ -1256,7 +1262,7 @@ void armed_person_moves(Person& p, Restaurant& r) {
     case FightOver:
         p.stop_walking();
         return p.set_state(p.is(Role::Policeman) ? PoliceDeciding : Deciding);
-    case LedAway: return be_led_away(p, 0x28);
+    case LedAway: return be_led_away(p, motion::kThugInHandcuffs);
     default: return;
     }
 }

@@ -54,10 +54,12 @@ void Map::restore_picture(const Rect& part) {
 void Map::bake_ground(const Rect* wanted) {
     if (!picture()) return;
     const int32_t width = picture()->width(), height = picture()->height();
-    Rect part{view_min_x() + view_margin_left(), view_min_y() - view_margin_top(), view_min_x() - view_margin_right() + width, view_min_y() + view_margin_bottom() + height};
+    Rect part{view_min_x() + view_margin_left(), view_min_y() - view_margin_top(), view_min_x() - view_margin_right() + width,
+        view_min_y() + view_margin_bottom() + height};
     if (wanted) {                                   // what of it is in the picture
         const Point origin = place_in_picture(0, 0);
-        part = {std::max(wanted->left, -origin.x), std::max(wanted->top, -origin.y), std::min(wanted->right, width - origin.x), std::min(wanted->bottom, height - origin.y)};
+        part = {std::max(wanted->left, -origin.x), std::max(wanted->top, -origin.y), std::min(wanted->right, width - origin.x),
+            std::min(wanted->bottom, height - origin.y)};
     }
     // In pieces as large as the view. The last ones reach beyond the part, where shadows get darker every time.
     const Size view = drawing_ports().view_size(), piece{std::min(part.right - part.left, view.width), std::min(part.bottom - part.top, view.height)};
@@ -83,7 +85,8 @@ void Map::bake_ground(const Rect* wanted) {
 }
 void Map::draw_shadows() {
     if (!draws_objects()) return;
-    Rect whole{view_min_x() - cell_width() * map_ports().view_columns(), view_min_y() - cell_height() * map_ports().view_rows(), view_min_x() + picture()->width(),
+    Rect whole{view_min_x() - cell_width() * map_ports().view_columns(), view_min_y() - cell_height() * map_ports().view_rows(),
+        view_min_x() + picture()->width(),
                      view_min_y() + picture()->height()};
     for_cells(whole, lines_in(whole), [&](Cell& c) {
         const int32_t number = c.state->object.sprite;

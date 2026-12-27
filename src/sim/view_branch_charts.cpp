@@ -6,6 +6,7 @@
 #include "sim/gui_canvas.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 
 namespace pc2::sim {
@@ -14,7 +15,8 @@ static constexpr gui::Colour kBlack = 0;
 // How busy the restaurant was on the day before, by three hours.
 void draw_capacity(gui::Window& w, int32_t id, gui::Font& font, Restaurant* r, const int32_t* shows) {
     struct Curve { int32_t statistic; gui::Colour colour; };
-    constexpr Curve kCurves[] = {{Restaurant::KitchenLoad, 0xff0000}, {Restaurant::NoSeat, 0x0000ff}, {Restaurant::ServiceLoad, 0x00a000}, {Restaurant::Served, 0x00ffff}};
+    constexpr Curve kCurves[] = {{Restaurant::KitchenLoad, 0xff0000}, {Restaurant::NoSeat, 0x0000ff}, {Restaurant::ServiceLoad, 0x00a000},
+        {Restaurant::Served, 0x00ffff}};
     constexpr int32_t kMargin = 3, kPen = 3;
     Game& g = game();
     Company& company = *g.company(g.own_company());
@@ -24,7 +26,7 @@ void draw_capacity(gui::Window& w, int32_t id, gui::Font& font, Restaurant* r, c
         const auto size = canvas.size();
         font.set_place_on_baseline(size.width / 2, size.height / 2, Font::Align::Middle);
         font.colour() = kBlack;
-        font.draw(*canvas.context, texts()[296]);
+        font.draw(*canvas.context, texts()[text_id::kNoData]);
         canvas.redraw();
         return;
     }

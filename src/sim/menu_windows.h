@@ -35,7 +35,7 @@ struct Character {
 // The page of a free game, and the list that opens from it.
 struct FreeGameState {
     Ptr<gui::Window> list;
-    int32_t unknown_04;
+    int32_t unused_04;                                      // no code touches it
     List cities;                                            // of CityFile
     int32_t marked, first;                                  // lines
     int32_t reply;                                          // Answer that the page gets

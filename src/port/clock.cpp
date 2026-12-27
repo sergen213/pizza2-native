@@ -1,3 +1,4 @@
+// The clock and its thread.
 #include "port/system.h"
 #include "sim/clock.h"
 #include <chrono>
@@ -6,6 +7,7 @@
 #include "port/guest_io.h"
 #include "port/internal.h"
 #include "port/port.h"
+#include "port/replacement.h"
 #include "sim/game.h"
 #include "sim/game_start.h"
 #include "sim/game_windows.h"
@@ -18,9 +20,12 @@ using namespace guest;
 namespace {
 // The original's object: a vtable, then the clock. Original code still reads the fields, so they stay at their places.
 constexpr uint32_t kFields = 4;
-static_assert(offsetof(sim::Clock, year) == 0x04 - kFields && offsetof(sim::Clock, shown_step) == 0x06 - kFields && offsetof(sim::Clock, hour) == 0x07 - kFields &&
-              offsetof(sim::Clock, shown_quarter) == 0x08 - kFields && offsetof(sim::Clock, days) == 0x0a - kFields && offsetof(sim::Clock, total_hours) == 0x0c - kFields &&
-              offsetof(sim::Clock, step) == 0x10 - kFields && offsetof(sim::Clock, step_ms) == 0x14 - kFields && offsetof(sim::Clock, quarter) == 0x18 - kFields &&
+static_assert(offsetof(sim::Clock, year) == 0x04 - kFields && offsetof(sim::Clock, shown_step) == 0x06 - kFields
+    && offsetof(sim::Clock, hour) == 0x07 - kFields &&
+              offsetof(sim::Clock, shown_quarter) == 0x08 - kFields && offsetof(sim::Clock, days) == 0x0a - kFields
+              && offsetof(sim::Clock, total_hours) == 0x0c - kFields &&
+              offsetof(sim::Clock, step) == 0x10 - kFields && offsetof(sim::Clock, step_ms) == 0x14 - kFields
+              && offsetof(sim::Clock, quarter) == 0x18 - kFields &&
               offsetof(sim::Clock, slot) == 0x19 - kFields && offsetof(sim::Clock, running) == 0x1c - kFields && offsetof(sim::Clock, stop) == 0x20 - kFields &&
               offsetof(sim::Clock, stopped) == 0x24 - kFields && sizeof(sim::Clock) == 0x28 - kFields);
 constexpr addr kVtable = 0x55c564, kStartYear = 0x57dfbc, kSaveVersion = 0x57c668, kQuitEvent = 0x57c0d8;
@@ -36,7 +41,8 @@ struct Ports final : sim::ClockPorts {
     bool wait_game_ms(uint32_t ms) override { return game::wait_game_time(ref<uint32_t>(kQuitEvent), ms); }
     void nap() override { port::nap(); }
     void post(sim::ClockEvent e) override {
-        const auto note = e == sim::ClockEvent::RealMinute ? sim::GameNote::MinutePassed : e == sim::ClockEvent::Hour ? sim::GameNote::HourPassed : sim::GameNote::QuarterPassed;
+        const auto note = e == sim::ClockEvent::RealMinute ? sim::GameNote::MinutePassed : e == sim::ClockEvent::Hour ? sim::GameNote::HourPassed
+            : sim::GameNote::QuarterPassed;
         sim::window_ports().menu().tell_game(sim::gui::Note(note), 0);
     }
     void step_done() override { if (sim::has_game()) sim::show_time(sim::game(), nullptr); }
@@ -61,6 +67,21 @@ void save(Call& c) {
     FileWriter out(c.args[0]);
     sim::save_clock(clock_of(c), ref<uint32_t>(kStartYear), out);
 }
+constexpr Replacement kFunctions[] = {
+    {0x4dd270, "create clock",        {0x8b, 0x44, 0x24, 0x04, 0x56}, [](Call& c) { create_clock(c.r.ecx, c.args[0]); c.r.eax = c.r.ecx; }, 4, true},
+    {kThread, "thread of the clock", {0x8b, 0x4c, 0x24, 0x04, 0xe9}, [](Call& c) {
+        Ports ports;
+        sim::run_clock(ref<sim::Clock>(c.args[0] + kFields), ports);
+    }, 0, true},
+    {0x4dd300, "run clock",           {0x51, 0x53, 0x8b, 0x1d, 0x94}, run, 0, true},
+    {0x4dd4a0, "reset clock",         {0x33, 0xc0, 0x89, 0x41, 0x10}, reset, 0, true},
+    {0x4dd4d0, "resume clock",        {0xc7, 0x41, 0x1c, 0x01, 0x00}, resume, 0, true},
+    {0x4dd4e0, "pause clock",         {0xc7, 0x41, 0x1c, 0x00, 0x00}, pause, 0, true},
+    {0x4dd4f0, "save clock",          {0x56, 0x8b, 0xf1, 0x57, 0x8b}, save, 4, true},
+    {0x4dd590, "load clock",          {0x53, 0x56, 0x8b, 0xf1, 0x57}, load, 4, true},
+    {0x4dd650, "set year",            {0x8b, 0x44, 0x24, 0x04, 0x66}, [](Call& c) { set_year(c.r.ecx, c.args[0]); }, 4, true},
+    {0x4dd670, "destroy clock",       {0x53, 0x56, 0x8b, 0xf1, 0x57}, destroy, 0, true},
+};
 } // namespace
 
 void create_clock(uint32_t self, uint32_t stream) {
@@ -76,15 +97,6 @@ void create_clock(uint32_t self, uint32_t stream) {
 void set_year(uint32_t clock, uint32_t year) { ref<uint32_t>(kStartYear) = clock_at(clock).year = uint16_t(year); }
 
 void install_clock() {
-    replace(0x4dd270, "create clock", {0x8b, 0x44, 0x24, 0x04, 0x56}, [](Call& c) { create_clock(c.r.ecx, c.args[0]); c.r.eax = c.r.ecx; }, 4);
-    replace(kThread, "thread of the clock", {0x8b, 0x4c, 0x24, 0x04, 0xe9}, [](Call& c) { Ports ports; sim::run_clock(ref<sim::Clock>(c.args[0] + kFields), ports); }, 0);
-    replace(0x4dd300, "run clock", {0x51, 0x53, 0x8b, 0x1d, 0x94}, run, 0);
-    replace(0x4dd4a0, "reset clock", {0x33, 0xc0, 0x89, 0x41, 0x10}, reset, 0);
-    replace(0x4dd4d0, "resume clock", {0xc7, 0x41, 0x1c, 0x01, 0x00}, resume, 0);
-    replace(0x4dd4e0, "pause clock", {0xc7, 0x41, 0x1c, 0x00, 0x00}, pause, 0);
-    replace(0x4dd4f0, "save clock", {0x56, 0x8b, 0xf1, 0x57, 0x8b}, save, 4);
-    replace(0x4dd590, "load clock", {0x53, 0x56, 0x8b, 0xf1, 0x57}, load, 4);
-    replace(0x4dd650, "set year", {0x8b, 0x44, 0x24, 0x04, 0x66}, [](Call& c) { set_year(c.r.ecx, c.args[0]); }, 4);
-    replace(0x4dd670, "destroy clock", {0x53, 0x56, 0x8b, 0xf1, 0x57}, destroy, 0);
+    install(kFunctions);
 }
 } // namespace pc2::port

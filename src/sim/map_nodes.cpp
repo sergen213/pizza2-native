@@ -69,7 +69,8 @@ Node* Map::random_plain_node(Graph g) {
 Node* Map::random_of(const NumberList* list) {
     if (!list) return nullptr;
     int32_t place = int32_t(random().in_range(1, uint32_t(list->count)));
-    if (place > 10) place = 1;
+    constexpr int32_t kMost = 10;
+    if (place > kMost) place = 1;
     return footpaths().get() + list->numbers[place - 1];
 }
 Node* Map::random_place(Place place) {
@@ -99,7 +100,7 @@ Node* Map::fill_node(Graph g, Node& n, int32_t x, int32_t y) {
     n.x = view_x() + x;
     n.y = view_y() + y;
     std::ranges::fill(n.links, int16_t(-1));
-    n.unknown_24 = 0;
+    n.unused_24 = 0;
     ++node_count(g);
     return &n;
 }
@@ -159,8 +160,9 @@ Node* Map::connect_door(int32_t x, int32_t y, int32_t side) {
     };
     set_line();
     struct { int32_t a, b; Point at; } best{};
-    int32_t smallest = 10'000'000;
-    for (int32_t radius = kFirstRadius; smallest == 10'000'000;) {
+    constexpr int32_t kFartherThanAny = 10'000'000;
+    int32_t smallest = kFartherThanAny;
+    for (int32_t radius = kFirstRadius; smallest == kFartherThanAny;) {
         radius += kMoreRadius;
         nodes_near(*near, door, kMostNodes, radius);
         if (radius >= kLastRadius) {

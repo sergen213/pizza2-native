@@ -7,6 +7,7 @@
 #include "sim/messages.h"
 #include "sim/lock.h"
 #include "sim/new_list.h"
+#include "sim/text_numbers.h"
 #include "sim/view_saves.h"
 #include "sim/view_town_internal.h"
 
@@ -63,7 +64,7 @@ void ask_to_delete(Game& g, gui::Window& w, SaveListState& s, int32_t row) {
     std::strcpy(s.to_delete, e.third.get());
     char text[256];
     std::snprintf(text, sizeof text, texts()[3], e.text);
-    question(g, kDeleteGame, 2, text, &w);
+    question(g, kDeleteGame, text_id::kDeleteGame, text, &w);
 }
 } // namespace
 
@@ -89,14 +90,15 @@ void add_saved_games(List& to, const char* first_pattern, const char* second_pat
             SaveHead head;
             if (!ports.read_head(path.c_str(), head)) continue;
             if (head.magic != SaveHead::kMagic) {
-                to.add(new_entry(texts()[219], uint32_t(-1), texts()[220]));
+                to.add(new_entry(texts()[text_id::kInvalidSave], uint32_t(-1), texts()[text_id::kInvalidSaveHint]));
                 continue;
             }
             char title[64], date[64], time[64], hint[512];
             std::snprintf(title, sizeof title, "%s", head.title);
             ports.format_date(head.saved_at, date, time);
-            std::snprintf(hint, sizeof hint, "%s  -  %s\n%s:%d\n%s:%d/%d %d:%d\n%s %s %s", head.player, head.company, texts()[17], head.companies, texts()[18], head.quarter + 1, head.year,
-                          head.hour, head.minute, texts()[19], date, time);
+            std::snprintf(hint, sizeof hint, "%s  -  %s\n%s:%d\n%s:%d/%d %d:%d\n%s %s %s", head.player, head.company, texts()[text_id::kNumberOfPlayers],
+                head.companies, texts()[text_id::kGameTime], head.quarter + 1, head.year,
+                          head.hour, head.minute, texts()[text_id::kSavedOn], date, time);
             auto* const copy = static_cast<char*>(host().allocate(uint32_t(path.size() + 1)));
             std::strcpy(copy, path.c_str());
             ListEntry* const e = new_entry(title, 0);
@@ -113,7 +115,7 @@ void add_saved_games(List& to, const char* first_pattern, const char* second_pat
     if (newest) newest->extra = kNewest;
 }
 void list_saved_games(List& to, bool with_new) {
-    if (with_new) to.add(new_entry(texts()[213], uint32_t(-1), texts()[214]));
+    if (with_new) to.add(new_entry(texts()[text_id::kNewSavedGame], uint32_t(-1), texts()[text_id::kNewSavedGameHint]));
     add_saved_games(to, with_new ? nullptr : kAutosaves, kSaves);
 }
 
@@ -157,13 +159,13 @@ void on_load_game_event(gui::Window& w, int32_t id, gui::Note note, uint32_t val
     SaveListState& s = town_view_state().load;
     switch (note) {
     case gui::Note::Button:
-        if (id == kHelp) help(g, "op_laden.txt", 223);
+        if (id == kHelp) help(g, "op_laden.txt", text_id::kLoadGame);
         else if (id == kLeave) ask_to_leave_program(g);
         else if (is_row(id, kLoad)) {
             for (int32_t row = 0; row < kRows; ++row) w.press(kLoad.buttons + row, false);
             s.chosen = s.first + id - kLoad.buttons;
             const ListEntry& e = entry(s, s.chosen);
-            if (e.third && town_view_ports().file_exists(e.third.get())) question(g, kLoadChosenGame, 223, texts()[225]);
+            if (e.third && town_view_ports().file_exists(e.third.get())) question(g, kLoadChosenGame, text_id::kLoadGame, texts()[text_id::kReallyLoadGame]);
         }
         break;
     case gui::Note::RightButtonDown: if (is_row(id, kLoad)) ask_to_delete(g, w, s, id - kLoad.buttons); break;
@@ -179,11 +181,12 @@ void on_load_game_event(gui::Window& w, int32_t id, gui::Note note, uint32_t val
             const ListEntry& e = entry(s, s.chosen);
             if (!e.third) break;
             if (!town_view_ports().load_game(e.third.get())) {
-                show_message(g, kLoadFailed, texts()[223], town_view_ports().load_error().get(), nullptr);
+                show_message(g, kLoadFailed, texts()[text_id::kLoadGame], town_view_ports().load_error().get(), nullptr);
                 break;
             }
             tell_main_window(g, kRestaurantsHaveChanged, 1);
-            g.messages().show(address_of(g.main_window().get()), 7000);
+            constexpr int32_t kMessageMs = 7000;
+            g.messages().show(address_of(g.main_window().get()), kMessageMs);
         }
         break;
     default: break;
@@ -207,14 +210,14 @@ int32_t first_free_save() {
 static void ask_for_name(Game& g, const ListEntry& e) {
     char name[64];
     std::snprintf(name, sizeof name, "%s", e.text);
-    ask_for_text(g, true, kSaveGame, texts()[224], texts()[227], name, kNoAnswer, nullptr, 0);
+    ask_for_text(g, true, kSaveGame, texts()[text_id::kSaveGame], texts()[text_id::kEnterNameOfGame], name, kNoAnswer, nullptr, 0);
 }
 static void save_as(Game& g, gui::Window& w, SaveListState& s, const char* title) {
     TownViewState& state = town_view_state();
     const char* const path = entry(s, s.chosen).third.get();
     const int32_t number = path ? std::atoi(std::strrchr(path, '_') + 1) : first_free_save();
     if (!g.save_to(title, number)) {
-        refuse(g, kAttention, 1716);
+        refuse(g, kAttention, text_id::kGameNotSaved);
         return;
     }
     state.last_save = number;
@@ -224,15 +227,15 @@ static void save_as(Game& g, gui::Window& w, SaveListState& s, const char* title
 }
 // The key for a quick save: again as the last time, or the page for it.
 void save_again() {
-    constexpr int32_t kOptionsView = 7, kSavePage = 2;
+    constexpr int32_t kSavePage = 2;
     Game& g = game();
     TownViewState& state = town_view_state();
     if (state.last_save != -1) {
         g.save_to(state.last_title, state.last_save);
         return;
     }
-    change_view(g, kOptionsView, 0);
-    open_page_number(g, kOptionsView, kSavePage);
+    change_view(g, Game::SystemView, 0);
+    open_page_number(g, Game::SystemView, kSavePage);
 }
 void on_save_game_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
     enum { kHelp = 8000, kLeave = 8002 };
@@ -240,13 +243,13 @@ void on_save_game_event(gui::Window& w, int32_t id, gui::Note note, uint32_t val
     SaveListState& s = town_view_state().save;
     switch (note) {
     case gui::Note::Button:
-        if (id == kHelp) help(g, "op_speichern.txt", 224);
+        if (id == kHelp) help(g, "op_speichern.txt", text_id::kSaveGame);
         else if (id == kLeave) ask_to_leave_program(g);
         else if (is_row(id, kSave)) {
             for (int32_t row = 0; row < kRows; ++row) w.press(kSave.buttons + row, false);
             s.chosen = s.first + id - kSave.buttons;
             const ListEntry& e = entry(s, s.chosen);
-            if (e.third && town_view_ports().file_exists(e.third.get())) question(g, kReplaceGame, 224, texts()[226]);
+            if (e.third && town_view_ports().file_exists(e.third.get())) question(g, kReplaceGame, text_id::kSaveGame, texts()[text_id::kReallyReplaceGame]);
             else ask_for_name(g, e);
         }
         break;

@@ -1,3 +1,4 @@
+// What the guests of a town like, and how fashion changes it.
 #include <algorithm>
 #include <utility>
 #include "sim/city.h"
@@ -23,7 +24,7 @@ void set_fashion(int32_t* entry[kKinds], int32_t& chosen) {
 
 // The kinds of ingredients begin with 1 and are used here without subtracting it. So every kind follows the trend that the
 // city's file has for the next one, and spices follow the taste of kids for pop songs, which lies behind the trends.
-int32_t& City::trend_of(int32_t kind) { return field<int32_t>(0xc8 + size_t(kind) * 4); }
+int32_t& City::trend_of(int32_t kind) { return trends_and_music()[kind]; }
 
 int32_t City::trend_appeal(uint8_t ingredient) {
     Ingredient* const i = game().ingredient(ingredient).get();
@@ -49,13 +50,14 @@ int32_t City::appeal(bool completely, uint8_t group, Ingredient& i, int32_t& tre
     default: break;
     }
     constexpr int32_t kPercentOfPrice[kGuestGroups] = {500, 500, 500, 500, 300, 200, 300, 500}; // what a kilogram may cost
-    if (accepted_price(*this, group) / (kPercentOfPrice[group] * 0.01) < i.price()) sum -= 1000;
+    constexpr int32_t kTooDear = 1000;
+    if (accepted_price(*this, group) / (kPercentOfPrice[group] * 0.01) < i.price()) sum -= kTooDear;
     return sum;
 }
 int32_t City::kind_appeal(int32_t group, int32_t kind) {
     // The table has a row of groups for every kind, but this looks for a row of kinds for every group. For the last groups it
     // reads what follows the table.
-    const int32_t taste = field<int32_t>(0x280 + size_t(group * kGuestGroups + kind) * 4);
+    const int32_t taste = taste_table()[group * kGuestGroups + kind];
     return taste == 0 ? 0 : taste == 1 ? 10 : -10;
 }
 int32_t City::style_taste(int32_t group, int32_t style) {

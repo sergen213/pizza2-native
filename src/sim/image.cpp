@@ -79,7 +79,8 @@ void Sprite::darken(Surface& s, int32_t x, int32_t y) {
     x += position().x;
     y += position().y;
     const auto invisible_light = uint8_t(invisible());
-    const int32_t width = row_width(), first = std::max(s.clip_left() - x, 0), last = std::min(width, s.clip_right() - x), last_row = std::min(int32_t(rows()), s.clip_bottom() - y);
+    const int32_t width = row_width(), first = std::max(s.clip_left() - x, 0), last = std::min(width, s.clip_right() - x),
+        last_row = std::min(int32_t(rows()), s.clip_bottom() - y);
     if (first >= last) return;
     const uint8_t* from = data().get();
     for (int32_t row = 0; row < last_row; ++row) {
@@ -118,8 +119,11 @@ bool Image::pixel(const uint8_t* data, int32_t x, int32_t y, uint32_t* value) {
     const auto* const wide = reinterpret_cast<const uint16_t*>(data);
     const bool keyed = flags() & kKeyed;
     if (keyed && flags() & (kRuns | kCoverage)) {
-        if (flags() & kCoverage) return is_wide() ? pixel_in_runs<uint16_t, true>(wide, 0, row_width(), rows(), x, y, value) : pixel_in_runs<uint8_t, true>(data, 0, row_bytes(), rows(), x, y, value);
-        return is_wide() ? pixel_in_runs<uint16_t, false>(wide, key(), row_width(), rows(), x, y, value) : pixel_in_runs<uint8_t, false>(data, key(), row_bytes(), rows(), x, y, value);
+        if (flags() & kCoverage)
+            return is_wide() ? pixel_in_runs<uint16_t, true>(wide, 0, row_width(), rows(), x, y, value) : pixel_in_runs<uint8_t,
+                true>(data, 0, row_bytes(), rows(), x, y, value);
+        return is_wide() ? pixel_in_runs<uint16_t, false>(wide, key(), row_width(), rows(), x, y, value) : pixel_in_runs<uint8_t,
+            false>(data, key(), row_bytes(), rows(), x, y, value);
     }
     if (!keyed && !value) return true;
     const uint32_t colour = is_wide() ? wide[y * row_width() + x] : data[y * row_bytes() + x];
@@ -133,6 +137,7 @@ void Image::capture(Surface& s, uint8_t* data, int32_t x, int32_t y) {
     // Not limited on the right: what lies there belongs to the next row.
     const int32_t hidden = std::max(-x, 0), bytes = row_bytes() - 2 * hidden;
     if (bytes <= 0) return;
-    for (int32_t row = first; row < last; ++row) std::memcpy(data + row * row_bytes() + 2 * hidden, s.pixels().get() + (y + row) * s.row() + x + hidden, size_t(bytes));
+    for (int32_t row = first; row < last; ++row)
+        std::memcpy(data + row * row_bytes() + 2 * hidden, s.pixels().get() + (y + row) * s.row() + x + hidden, size_t(bytes));
 }
 } // namespace pc2::sim

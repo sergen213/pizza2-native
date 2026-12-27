@@ -36,18 +36,21 @@ double Restaurant::income(int kind, int year, int day) {
     return total(accounts(), year, day, [kind](Account& a, double& sum) { kind == kAll ? add(sum, a.income(), 0, kIncomes) : add(sum, a.income(), kind, 1); });
 }
 double Restaurant::expenses(int kind, int year, int day) {
-    return total(accounts(), year, day, [kind](Account& a, double& sum) { kind == kAll ? add(sum, a.expenses(), 0, kExpenses) : add(sum, a.expenses(), kind, 1); });
+    return total(accounts(), year, day, [kind](Account& a, double& sum) {
+        kind == kAll ? add(sum, a.expenses(), 0, kExpenses) : add(sum, a.expenses(), kind, 1);
+    });
 }
 
 // The groups of the expenses chart. Groups 4 and 5 are always empty.
 double Restaurant::expense_group(int group, int day) {
-    const auto of = [&](int kind) { return expenses(kind, kAll, day); };
+    const auto of = [&](Expense kind) { return expenses(int(kind), kAll, day); };
     switch (group) {
-    case 0: return of(1);
-    case 1: return of(13) + float(of(10) + float(of(8) + float(of(7) + float(of(6)))));
-    case 2: return of(12);
-    case 3: return of(17) + float(of(16));
-    case 6: return of(19);
+    case 0: return of(Expense::Rent);
+    case 1:
+        return of(Expense::Helpers) + float(of(Expense::Guards) + float(of(Expense::Managers) + float(of(Expense::Waiters) + float(of(Expense::Cooks)))));
+    case 2: return of(Expense::Ingredients);
+    case 3: return of(Expense::PosterAdvertising) + float(of(Expense::RestaurantAdvertising));
+    case 6: return of(Expense::Purchasing);
     }
     return 0;
 }

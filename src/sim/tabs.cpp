@@ -1,3 +1,4 @@
+// The tabs of the recipe, statistics and option pages.
 #include "sim/tabs.h"
 #include <algorithm>
 #include <span>

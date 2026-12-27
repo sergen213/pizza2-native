@@ -1,3 +1,4 @@
+// The room of a restaurant: its size, furniture and litter.
 #include <cmath>
 #include "sim/restaurant_internal.h"
 
@@ -32,7 +33,10 @@ Furniture* Restaurant::litter_on(int tile) { return first(litter(), [tile](Furni
 // A chair takes two by two tiles. Is there something in front of it that is not broken?
 bool Restaurant::stands_at_table(Furniture& chair) {
     if (kind_of(chair) != FurnitureKind::Chair) return false;
-    const auto usable = [&](int column, int row) { Furniture* const f = furniture_at(chair.column() + column, chair.row() + row); return f && f->condition() > 0; };
+    const auto usable = [&](int column, int row) {
+        Furniture* const f = furniture_at(chair.column() + column, chair.row() + row);
+        return f && f->condition() > 0;
+    };
     switch (direction_of(game(), map()->cell(chair.tile())->state->object.sprite, chair.type(), chair.variant())) {
     case 0: return usable(0, 4) || usable(1, 4) || usable(2, 4);
     case 1: return usable(4, 0) || usable(4, 1) || usable(4, 2);
@@ -51,7 +55,8 @@ int Restaurant::count_usable_chairs() {
     return count;
 }
 Furniture* Restaurant::find_free_chair(Person* guest, int reserve, int32_t* free) {
-    Furniture* chairs[500];
+    constexpr int kMostChairs = 500;
+    Furniture* chairs[kMostChairs];
     int count = 0;
     for (int i = 0; i < furniture().count; ++i) {
         Furniture* const f = furniture().at<Furniture>(i);
@@ -95,7 +100,8 @@ double Restaurant::repair_price(Furniture& f, float* value) {
 // Everything below a condition. Without really it only asks: the result tells whether there is something to do.
 bool Restaurant::repair_all(int really, int below, float* price) {
     float sum = 0;
-    for (int i = 0; i < furniture().count; ++i) if (Furniture& f = *furniture().at<Furniture>(i); f.condition() < below) sum = float(repair_price(f, nullptr) + sum);
+    for (int i = 0; i < furniture().count; ++i) if (Furniture& f = *furniture().at<Furniture>(i); f.condition() < below)
+        sum = float(repair_price(f, nullptr) + sum);
     *price = sum;
     if (!really) return sum > 0;
     spend(int(Expense::Repairs), sum, false, kAll);

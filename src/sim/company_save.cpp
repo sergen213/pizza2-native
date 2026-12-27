@@ -1,4 +1,6 @@
+// A company in saved games.
 #include <algorithm>
+#include <array>
 #include "sim/ad_campaign.h"
 #include "sim/building.h"
 #include "sim/city.h"
@@ -16,11 +18,18 @@ namespace pc2::sim {
 namespace {
 constexpr int32_t kFirstVersionWithMissionCounts = 45;
 
-struct Part { uint32_t offset, bytes; };
-// The fields in the order of the file. The fields without a name in company.h are kept as they are.
-constexpr Part kHead[] = {{0x08, 64}, {0x48, 4}, {0x4c, 4}};
-constexpr Part kBody[] = {{0x5c, 2}, {0x50, 4}, {0x54, 4}, {0x1dc, 4}, {0x108, 8}, {0x1e4, 4}, {0x1e0, 4}, {0x64, 4}, {0x68, 4}, {0x6c, 4}, {0x70, 36}, {0x94, 24}, {0xac, 6},
-                          {0xcc, 24}, {0xb4, 24}, {0xf0, 4}, {0xf4, 4}, {0xf8, 4}, {0xe4, 10}, {0x60, 4}, {0x58, 4}, {0x1e8, 4}};
+auto first_fields_in_file(Company& c) {
+    return std::to_array<SavedField>({saved(c.name(), Company::kNameBytes), saved(c.number()), saved(c.player())});
+}
+auto other_fields_in_file(Company& c) {
+    return std::to_array<SavedField>({
+        saved(c.automatic()), saved(c.contest_entry()), saved(c.contests_won()), saved(c.colour()), saved(c.money()), saved(c.shows_ranges()), saved(c.logo()),
+        saved(c.guard_level()), saved(c.thug_level()), saved(c.gangster_level()), saved(&c.annoyances(), Company::kCrimeCounters),
+        saved(c.protection_price(), kCompanies), saved(c.protects(), kCompanies), saved(c.protection_hours(), kCompanies),
+        saved(c.protection_income(), kCompanies), saved(c.reputations()), saved(c.medal_counts()), saved(c.headquarters_level_since()),
+        saved(c.contests_started()), saved(c.hours_in_debt()),
+    });
+}
 
 template <class T> T* allocate(uint32_t bytes = sizeof(T)) { return static_cast<T*>(host().allocate(bytes)); }
 // A list of objects, each after its id where it has one that others know.
@@ -45,9 +54,9 @@ template <class Read> void read_list_with_ids(Reader& in, List& l, int32_t count
 } // namespace
 
 void Company::save(Writer& out) {
-    for (const Part p : kHead) out.write(&field<uint8_t>(p.offset), p.bytes);
+    for (const SavedField& f : first_fields_in_file(*this)) out.write(f.at, f.bytes);
     out.put(uint8_t(0));
-    for (const Part p : kBody) out.write(&field<uint8_t>(p.offset), p.bytes);
+    for (const SavedField& f : other_fields_in_file(*this)) out.write(f.at, f.bytes);
     out.put(missions_achieved());
     out.put(missions_failed());
     out.put(game().played_city().buildings().position_of(address_of(headquarters().get())));
@@ -63,9 +72,9 @@ void Company::save(Writer& out) {
 }
 
 void Company::read(Reader& in) {
-    for (const Part p : kHead) in.read(&field<uint8_t>(p.offset), p.bytes);
+    for (const SavedField& f : first_fields_in_file(*this)) in.read(f.at, f.bytes);
     in.get<uint8_t>();
-    for (const Part p : kBody) in.read(&field<uint8_t>(p.offset), p.bytes);
+    for (const SavedField& f : other_fields_in_file(*this)) in.read(f.at, f.bytes);
     if (game_ports().save_version() < kFirstVersionWithMissionCounts) missions_achieved() = missions_failed() = 0;
     else {
         in.read(&missions_achieved(), 4);
@@ -86,7 +95,11 @@ void Company::read(Reader& in) {
     if (count < 0 || count > kMostSavedEntries) { in.fail(); return; }
     read_list_with_ids(in, recipes(), count, recipe);
     contest_recipe() = in.get<int32_t>() == 1 ? recipe() : nullptr;
-    read_list_with_ids(in, restaurants(), in.get<int32_t>(), [&] { auto* const r = allocate<Restaurant>(Restaurant::kBytes); r->construct(in, *this); return r; });
+    read_list_with_ids(in, restaurants(), in.get<int32_t>(), [&] {
+        auto* const r = allocate<Restaurant>(Restaurant::kBytes);
+        r->construct(in, *this);
+        return r;
+    });
     read_list(in, accounts(), [&] { return allocate<Account>(Account::kBytes)->load(in); });
     read_list_with_ids(in, warehouses(), in.get<int32_t>(), [&] {
         auto* const w = allocate<Warehouse>(Warehouse::kBytes);

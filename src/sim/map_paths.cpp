@@ -6,7 +6,8 @@ namespace pc2::sim {
 int32_t Map::step_cost(const Node& a, const Node& b) {
     if (!is_room()) return map_distance(a.x, a.y, b.x, b.y);
     // Straight on the screen goes over the corner of a cell and is longer than along its sides.
-    return a.x == b.x || a.y == b.y ? 14 : 10;
+    constexpr int32_t kOverCorner = 14, kAlongSide = 10;
+    return a.x == b.x || a.y == b.y ? kOverCorner : kAlongSide;
 }
 std::vector<Map::Reached> Map::reach(Graph g, const Node& from) {
     constexpr int32_t kStationCost = 1;         // from any station to any other

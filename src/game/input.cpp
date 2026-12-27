@@ -18,32 +18,35 @@ addr g_process_input;
 
 // 1 = the map follows the mouse, 2 = it glides (Ctrl held at the start): the summed distance is then a speed.
 bool dragging() {
-    const addr game = ref<addr>(kGame);
-    return game && ref<uint32_t>(game + 0x2d98);
+    sim::Game* const game = game_or_none();
+    return game && game->drag() != sim::Game::Drag::None;
 }
 // void MenuSystem::process_input(message, wparam, lparam), 0x525fd0
 void process_input(Call& c) {
-    const uint32_t message = c.args[0];
-    const bool mouse = message >= 0x200 && message <= 0x206;
+    using sim::gui::InputMessage;
+    constexpr int32_t kLastOfButtons = 0x206;   // WM_RBUTTONDBLCLK
+    const auto message = int32_t(c.args[0]);
+    const bool mouse = message >= InputMessage::kMouseMove && message <= kLastOfButtons;
     const Point at = unpack(c.args[2]);
     uint32_t position = c.args[2];
     if (mouse && dragging()) {
         int x = 0, y = 0;
-        if (message == 0x200) {
+        if (message == InputMessage::kMouseMove) {
             // At most one step per event: its distance travels through a static variable. The rest follows with the next.
             x = std::clamp(at.x - g_seen.x, -kReach, kReach);
             y = std::clamp(at.y - g_seen.y, -kReach, kReach);
             g_seen.x += x; g_seen.y += y;
-            ref<int32_t>(c.r.ecx + 0x248) = kMiddleX;
-            ref<int32_t>(c.r.ecx + 0x24c) = kMiddleY;
+            auto& menu = ref<sim::gui::MenuSystem>(c.r.ecx);
+            menu.mouse_x = kMiddleX;
+            menu.mouse_y = kMiddleY;
         }
         position = pack(kMiddleX + x, kMiddleY + y);
     }
-    c.r.eax = thiscall(g_process_input, c.r.ecx, {message, c.args[1], position});
-    if (mouse && message == 0x204) g_seen = at;
+    c.r.eax = thiscall(g_process_input, c.r.ecx, {c.args[0], c.args[1], position});
+    if (mouse && message == InputMessage::kRightDown) g_seen = at;
 }
 
 } // namespace
 
-void install_input() { g_process_input = hook(0x525fd0, "process input", process_input, 12); }
+void install_input() { g_process_input = hook(function::kProcessInput, "process input", process_input, 12); }
 } // namespace pc2::game

@@ -14,6 +14,7 @@
 #include "sim/names.h"
 #include "sim/portraits.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/window_ports.h"
 
@@ -111,7 +112,8 @@ void fill_briefing(gui::Window& w) {
     int32_t x = 0, y = 0;
     w.position(kPicturePlace, x, y);
     w.add_picture(kPicture, x, y, file);
-    const int32_t lines = w.lines_of(kText), visible = w.visible_lines_of(kText) / gui::pointer<gui::Font>(w.tell(kText, gui::Kind::Text, gui::Message::GetFont))->line_height();
+    const int32_t lines = w.lines_of(kText), visible = w.visible_lines_of(kText) / gui::pointer<gui::Font>(w.tell(kText, gui::Kind::Text,
+        gui::Message::GetFont))->line_height();
     if (visible < lines) {
         w.show(kScrollBar, true);
         w.set_range(kScrollBar, 0, (lines - visible) * kLine, true);
@@ -286,9 +288,12 @@ void take(gui::Window& w) {
 
 void fill_character(gui::Window& w) {
     using namespace character;
-    set_help_texts(w, {{kWoman, 1524}, {kMan, 1525}, {kLessHair, 1526}, {kMoreHair, 1526}, {kLessEyes, 1526}, {kMoreEyes, 1526}, {kLessMouth, 1526}, {kMoreMouth, 1526}, {kLessHead, 1526}, {kMoreHead, 1526},
-                       {1018, 1527}, {1019, 1527}, {1020, 1528}, {1021, 1528}, {1022, 1529}, {1023, 1529}, {1024, 1530}, {1025, 1530}, {1026, 1531}, {1027, 1531}, {1028, 1532}, {1029, 1532},
-                       {kPlayerName, 1533}, {kLessColour, 1534}, {kMoreColour, 1534}, {kLessLogo, 1535}, {kMoreLogo, 1535}, {kCompanyName, 1536}, {1088, 1536}, {1087, 1533},
+    set_help_texts(w, {{kWoman, 1524}, {kMan, 1525}, {kLessHair, 1526}, {kMoreHair, 1526}, {kLessEyes, 1526}, {kMoreEyes, 1526}, {kLessMouth, 1526},
+        {kMoreMouth, 1526}, {kLessHead, 1526}, {kMoreHead, 1526},
+                       {1018, 1527}, {1019, 1527}, {1020, 1528}, {1021, 1528}, {1022, 1529}, {1023, 1529}, {1024, 1530}, {1025, 1530}, {1026, 1531},
+                       {1027, 1531}, {1028, 1532}, {1029, 1532},
+                       {kPlayerName, 1533}, {kLessColour, 1534}, {kMoreColour, 1534}, {kLessLogo, 1535}, {kMoreLogo, 1535}, {kCompanyName, 1536}, {1088, 1536},
+                       {1087, 1533},
                        {kDifficulty, 1537}, {kBack, 1538}, {kOk, 1539}});
     w.set_text(kHelpLine, texts()[kSpace]);
     Character& c = menu_ports().state().character;
@@ -309,7 +314,7 @@ void fill_character(gui::Window& w) {
     const int32_t sexes[] = {kWoman, kMan};
     w.add_group(gui::Group::Kind::OneDown, sexes);
     w.press(kMan - c.look, true);
-    w.set_text(kLogoLabel, texts()[437]);
+    w.set_text(kLogoLabel, texts()[text_id::kLogo]);
     c.points_left = 0;
     for (int32_t t = 0; t < kTalents; ++t) {
         c.talents[t] = o.talents[t];
@@ -326,38 +331,38 @@ void fill_character(gui::Window& w) {
 }
 void on_character_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
     using namespace character;
-    Character& c = menu_ports().state().character;
+    Character& character = menu_ports().state().character;
     show_help_line(w, note, value);
     if (note == gui::Note::Edit) {
-        if (id == kCompanyName) std::strcpy(c.company_name, gui::pointer<const char>(value));
-        else if (id == kPlayerName) std::strcpy(c.player_name, gui::pointer<const char>(value));
+        if (id == kCompanyName) std::strcpy(character.company_name, gui::pointer<const char>(value));
+        else if (id == kPlayerName) std::strcpy(character.player_name, gui::pointer<const char>(value));
     }
     if (note != gui::Note::Button) return;
     if (id >= kLessHair && id <= kMoreHead) {
-        int32_t* const parts[] = {&c.hair, &c.eyes, &c.mouth, &c.head};
+        int32_t* const parts[] = {&character.hair, &character.eyes, &character.mouth, &character.head};
         const int32_t part = (id - kLessHair) / 2;
         turn(*parts[part], (id - kLessHair) % 2 != 0, menu_ports().portrait_count(part));
         show_portrait(w);
     } else if (id == kLessLogo || id == kMoreLogo) {
-        turn(c.logo, id == kMoreLogo, kLogos);
+        turn(character.logo, id == kMoreLogo, kLogos);
         show_logo(w);
     } else if (id == kLessColour || id == kMoreColour) {
-        turn(c.colour, id == kMoreColour, kColours);
+        turn(character.colour, id == kMoreColour, kColours);
         show_logo(w);
     } else if (id >= kTalentButtons && id < kTalentButtons + 2 * kTalents) {
-        int32_t& talent = c.talents[(id - kTalentButtons) / 2];
+        int32_t& talent = character.talents[(id - kTalentButtons) / 2];
         const int32_t change = (id - kTalentButtons) % 2 ? 1 : -1;
         if (talent * change >= kMostTalent) return;         // from -3 to 3
         talent += change;
-        c.points_left -= change;
+        character.points_left -= change;
         show_talents(w);
     } else if (id == kWoman || id == kMan) {
-        c.look = kMan - id;
+        character.look = kMan - id;
         show_portrait(w);
     } else if (id == kBack) menu_ports().next_page() = MenuPage::Main;
     else if (id == kOk) {
         constexpr int kTooManyPoints = 13, kTooBad = 14;    // phrases
-        if (c.points_left < 0) show_notice(texts()[kTooBad], texts()[kTooManyPoints]);
+        if (character.points_left < 0) show_notice(texts()[kTooBad], texts()[kTooManyPoints]);
         else take(w);
     }
 }

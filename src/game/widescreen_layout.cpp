@@ -85,7 +85,10 @@ std::vector<Piece> stretch(const Picture& art, int first, int last, int extra) {
     total[0] = 0;
     for (int sum = 1; sum <= extra; ++sum)
         for (int length = 1; length <= std::min(sum, longest); ++length)
-            if (const float cost = total[size_t(sum - length)] + jumps[size_t(length)].cost + kPerJump; cost < total[size_t(sum)]) { total[size_t(sum)] = cost; choice[size_t(sum)] = length; }
+            if (const float cost = total[size_t(sum - length)] + jumps[size_t(length)].cost + kPerJump; cost < total[size_t(sum)]) {
+                total[size_t(sum)] = cost;
+                choice[size_t(sum)] = length;
+            }
 
     std::vector<Piece> pieces;
     int left = 0, shift = 0;

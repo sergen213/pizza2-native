@@ -1,7 +1,7 @@
 #pragma once
 // Saved games that are not on the disk. Both copies of a comparison run at the same time and would share the real ones. And the original
 // converts the times of files with its own C library, which sets up its time zone and takes memory for that. These files have no times.
-#include "sim/view_town_ports.h"
+#include "sim/save_head.h"
 #include "views.h"
 #include <cstring>
 #include <format>

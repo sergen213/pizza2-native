@@ -26,11 +26,10 @@ double g_speed = 1;
 
 uint32_t g_input_event;
 bool g_plays_opening = true;
-constexpr addr kProgramEnds = 0x57c0d8, kWakesLoop = 0x57c5ac;         // events of the program
 
 bool input_pending() {
-    const addr menu = ref<addr>(kMenu);
-    return menu && ref<uint32_t>(menu + 0x32b4) != ref<uint32_t>(menu + 0x32b8);
+    const sim::gui::MenuSystem* const menu = menu_system();
+    return menu && menu->input_first != menu->input_end;
 }
 
 // ---- as fast as the computer can: for tests ----------------------------------------------------------------
@@ -92,9 +91,10 @@ uint32_t wait_or_input(std::span<const uint32_t> handles, uint32_t ms) {
 }
 
 // ---- city redraw ---------------------------------------------------------------------------------------------
-std::atomic<int> g_period{16};
+constexpr int kUsualPeriodMs = 16, kUsualDecorationChance = 59;
+std::atomic<int> g_period{kUsualPeriodMs};
 int g_applied = 0; // timer thread only
-std::atomic<int> g_decoration_chance{59};
+std::atomic<int> g_decoration_chance{kUsualDecorationChance};
 addr g_redraw;
 std::atomic<uint64_t> g_redraws{0}, g_redraw_ns{0}, g_redraw_max{0};
 
@@ -102,14 +102,16 @@ std::atomic<uint64_t> g_redraws{0}, g_redraw_ns{0}, g_redraw_max{0};
 // the timer list.
 void apply_period() {
     const int want = std::max(1, int(std::lround(g_period * speed())));
-    const addr game = ref<addr>(kGame);
+    sim::Game* const game = game_or_none();
     if (!game) return;
-    for (addr t = ref<addr>(game + 0x2d1c + 0xc); t; t = ref<addr>(t + 0x14))
-        if (ref<addr>(t) == 0x485120) ref<int32_t>(t + 8) = want;
+    for (sim::Timer* t = game->timers().first.get(); t; t = t->next.get())
+        if (t->function == function::kDrawGame) t->period = want;
     if (want == g_applied) return;
     g_applied = want;
-    // Decorations start with probability 59/10000 per redraw at the original 83 ms (cmp eax, 60 at 0x4ee306).
-    g_decoration_chance = std::clamp(int(std::lround(59.0 * want / 83)), 1, 126);
+    // The original draws every 83 ms and lets a decoration start with 59 of 10,000 (cmp eax, 60 at 0x4ee306).
+    constexpr double kChance = kUsualDecorationChance;
+    constexpr int kPeriod = 83, kMostChance = 126;
+    g_decoration_chance = std::clamp(int(std::lround(kChance * want / kPeriod)), 1, kMostChance);
 }
 void redraw(Call& c) {
     const int64_t from = real_ns();
@@ -125,7 +127,7 @@ void redraw(Call& c) {
 // The game's own callback only receives keys that no text field or window took.
 addr g_callback;
 void menu_callback(Call& c) {
-    if (c.args[2] == 0xe && c.args[3] >= '1' && c.args[3] <= '4' && in_game()) set_speed(1 << (c.args[3] - '1'));
+    if (sim::gui::Note(c.args[2]) == sim::gui::Note::Key && c.args[3] >= '1' && c.args[3] <= '4' && in_game()) set_speed(1 << (c.args[3] - '1'));
     c.r.eax = call(g_callback, {c.args[0], c.args[1], c.args[2], c.args[3]});
 }
 } // namespace
@@ -182,8 +184,8 @@ void install_timing(const Settings& s) {
     { std::lock_guard l(g_clock_mutex); g_base = int64_t(win32::now_ms()) * 1'000'000; g_since = real_ns(); g_speed = 1; }
     g_input_event = handles().add(new EventObject(false, false));
     install_input();
-    g_redraw = hook(0x485120, "redraw", redraw, 0);
+    g_redraw = hook(function::kDrawGame, "redraw", redraw, 0);
     g_plays_opening = !s.skip_intro;
-    if (s.speed_keys) g_callback = hook(0x4058d0, "menu callback", menu_callback, 0);
+    if (s.speed_keys) g_callback = hook(function::kGameEvent, "menu callback", menu_callback, 0);
 }
 } // namespace pc2::game

@@ -1,3 +1,4 @@
+// The furniture of a restaurant: how much there is, how full and how crowded the room is.
 #include "sim/restaurant_internal.h"
 
 namespace pc2::sim {
@@ -207,14 +208,20 @@ int count_free_sides(int row, int column, const FloorPlan& plan) {
         {{2, -1}, {3, -2}, {2, -1}, {3, -2}}, {{-1, -1}, {-2, -2}, {-1, -1}, {-2, -2}}}; // on the left the original looks at two cells twice
     int free = 0;
     for (const auto& side : kSides)
-        free += std::ranges::all_of(side, [&](Offset o) { const int use = plan.use(row + o.row, column + o.column); return use == FloorPlan::Free || use == FloorPlan::TableUse; });
+        free += std::ranges::all_of(side, [&](Offset o) {
+            const int use = plan.use(row + o.row, column + o.column);
+            return use == FloorPlan::Free || use == FloorPlan::TableUse;
+        });
     return free;
 }
 void Restaurant::measure_free_sides(const FloorPlan& plan) {
     float sum = 0;
     int chairs = 0;
     for (int row = 0; row < FloorPlan::kSide; ++row)
-        for (int column = 0; column < FloorPlan::kSide; ++column) if (plan.chair_at(row, column)) { sum += float(count_free_sides(row, column, plan)); ++chairs; }
+        for (int column = 0; column < FloorPlan::kSide; ++column) if (plan.chair_at(row, column)) {
+            sum += float(count_free_sides(row, column, plan));
+            ++chairs;
+        }
     free_sides() = chairs ? std::clamp(rounded(float(double(sum) / chairs)), 0, 8) : 0;
 }
 void Restaurant::measure_decoration() {

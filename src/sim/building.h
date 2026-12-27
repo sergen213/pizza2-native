@@ -24,7 +24,8 @@ enum class BuildingType : int32_t {
 namespace building_sprite {
 constexpr int32_t kDirections = 4;
 constexpr int32_t kHeadquartersSite = 0x7e4, kSite = 0x7fc, kWarehouseSite = 0x800, kRestaurantSite = 0x80c, kPoliceSite = 0x818,
-    kHeadquarters = 0x81c, kWarehouse = 0x834, kEmptyWarehouse = 0x840, kEmptyRestaurant = 0x84c, kRestaurant = 0x858, kRuin = 0x864, kSupplier = 0x959, kPolice = 0x975, kPoliceClosed = 0x979;
+    kHeadquarters = 0x81c, kWarehouse = 0x834, kEmptyWarehouse = 0x840, kEmptyRestaurant = 0x84c, kRestaurant = 0x858, kRuin = 0x864, kSupplier = 0x959,
+    kPolice = 0x975, kPoliceClosed = 0x979;
 constexpr int32_t of_size(int32_t smallest, int32_t size) { return smallest + size * kDirections; }
 }
 

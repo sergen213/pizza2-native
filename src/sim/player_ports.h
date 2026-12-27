@@ -5,7 +5,7 @@ namespace pc2::sim {
 // A new game as the user has set it up.
 struct PlayerChoice {
     int32_t born_talents[Player::kTalents], learned_talents[Player::kTalents], levels[Player::kTalents];
-    int32_t field_2c;                                                   // for the player's field with this place
+    int32_t missions_ended;
     int32_t campaigns_won;
     int32_t hours;                                                      // of work
 };

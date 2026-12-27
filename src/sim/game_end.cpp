@@ -1,3 +1,4 @@
+// The end of a game and the list of records.
 #include "sim/game_end.h"
 #include <algorithm>
 #include <cstdio>
@@ -12,6 +13,7 @@
 #include "sim/names.h"
 #include "sim/player.h"
 #include "sim/random.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/window_ports.h"
 
@@ -22,7 +24,7 @@ void keep_player(Game& g) {
     std::ranges::copy_n(p.born_talents(), Player::kTalents, kept.player.born_talents);
     std::ranges::copy_n(p.learned_talents(), Player::kTalents, kept.player.learned_talents);
     std::ranges::copy_n(p.levels(), Player::kTalents, kept.player.levels);
-    kept.player.field_2c = p.missions_ended();
+    kept.player.missions_ended = p.missions_ended();
     kept.player.campaigns_won = p.campaigns_won();
     kept.player.hours = p.record()->hours();
     const Clock& now = g.clock();
@@ -50,7 +52,7 @@ Records first_records(const char* city, const char* user, int32_t points) {
     r.places[0].points = points;
     r.places[1].points = points / 5;
     r.places[2].points = points / 10;
-    for (int32_t i = 1; i < 3; ++i) names.full_name(int32_t(random().in_range(0, 1)), r.places[i].name, texts()[16]);
+    for (int32_t i = 1; i < 3; ++i) names.full_name(int32_t(random().in_range(0, 1)), r.places[i].name, texts()[text_id::kSpace]);
     if (own) window_ports().remove(reinterpret_cast<Object*>(own));
     return r;
 }

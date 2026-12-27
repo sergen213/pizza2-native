@@ -1,4 +1,5 @@
 #pragma once
+// Drawing, see drawing.cpp.
 #include <span>
 #include "port/replacement.h"
 #include "sim/drawing_ports.h"

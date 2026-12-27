@@ -28,6 +28,7 @@
 #include "sim/restaurant.h"
 #include "sim/sound.h"
 #include "sim/sprite.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_saves.h"
@@ -74,7 +75,8 @@ void show_own_restaurant_in_town(Game& g) {
 
 // ---- keys ----------------------------------------------------------------------------------------------------------------
 namespace key {
-constexpr int32_t kBuildings = 0x02, kFindPerson = 0x06, kRivals = 0x0b, kGoals = 0x0d, kScreenshot = 0x10, kOptions = 0x11, kSpace = ' ',  // with Ctrl: letters from 1
+// with Ctrl: letters from 1
+constexpr int32_t kBuildings = 0x02, kFindPerson = 0x06, kRivals = 0x0b, kGoals = 0x0d, kScreenshot = 0x10, kOptions = 0x11, kSpace = ' ',
     kLeft = 0x131, kRight = 0x133, kF1 = 0x139, kF2 = 0x13a, kF3 = 0x13b, kF4 = 0x13c, kF5 = 0x13d, kF7 = 0x13f, kF9 = 0x141, kPause = 0x191;
 }
 // The secret word of the authors. A wrong key in between does no harm.
@@ -101,12 +103,10 @@ void save_screenshot() {
 }
 void offer_mission(Game& g) {
     Missions& m = *g.player(0)->missions();
-    uint8_t& has_message = m.field<uint8_t>(0x04);
-    if (has_message) return;
-    constexpr int32_t kStatement = 33, kTitle = 51;
+    if (m.offered()) return;
     m.offer(Missions::kChoose, Missions::kChoose, Mission::None, Missions::kChoose, Missions::kChoose, Reward::None, Punishment::None);
-    m.field<int32_t>(0x64) = g.messages().tell(kStatement, MessageKind::Mission, -1, -1, nullptr, true, texts()[kTitle], texts()[kSpace]);
-    has_message = 1;
+    m.letter() = g.messages().tell(statement::kNewMission, MessageKind::Mission, -1, -1, nullptr, true, texts()[text_id::kNewMission], texts()[kSpace]);
+    m.offered() = 1;
 }
 void press_key(Game& g, int32_t pressed) {
     constexpr int32_t kViews = 8;                                   // those after them are the results of a day, which have to be left in their own way
@@ -176,7 +176,7 @@ void place_furniture(Game& g, Point mouse) {
     take_away(g, r, f);                                             // from the way of the figures
     if (g.page_state() != kPlacingWarehouseFurniture) return;
     g.placed_type() = -1;                                           // there was only one
-    map.field_60() = 0;
+    map.is_placing() = 0;
     g.shown_furniture() = &f;
 }
 void move_furniture(Game& g, Point mouse) {
@@ -234,7 +234,8 @@ void mouse_moved(Game& g, Point mouse) {
 }
 void mouse_pressed(Game& g, uint32_t place) {
     const int32_t page = g.page_number(Game::PizzaView);
-    if (g.view() == Game::PizzaView && (page == kPizzaPage || page == kPizzaContestPage) && g.page() && ports().ingredient_fits()) g.page()->notify(kIngredientPlaced, kGameNote, place);
+    if (g.view() == Game::PizzaView && (page == kPizzaPage || page == kPizzaContestPage) && g.page() && ports().ingredient_fits())
+        g.page()->notify(kIngredientPlaced, kGameNote, place);
     if (!places_furniture(g)) return;
     if (g.ignores_click()) g.ignores_click() = 0;
     else place_furniture(g, *from_address<Point>(place));
@@ -247,16 +248,16 @@ void tell_end(Game& g, int32_t text, int32_t title, int32_t statement) {    // b
 }
 // One of the animations beside the city moves now and then.
 void play_decoration(Game* g) {
-    constexpr int32_t kDecorations[] = {0x415, 0x414, 0x413, 0x412, 0x411};
-    if (int32_t(random().in_range(0, 100)) <= 75 || !g || !g->main_window()) return;
+    constexpr int32_t kDecorations[] = {0x415, 0x414, 0x413, 0x412, 0x411}, kPercentWithout = 75;
+    if (int32_t(random().in_range(0, 100)) <= kPercentWithout || !g || !g->main_window()) return;
     gui::Window& w = *g->main_window();
     const int32_t id = kDecorations[random().below(std::size(kDecorations))];
     if (w.find(id)) w.tell(id, gui::Kind::Picture, gui::Message::StartAnimation, 1);
 }
 bool tell(Game& g, GameNote note, uint32_t value) {
     switch (note) {
-    case GameNote::TimeIsUp: tell_end(g, kSpace, g.player(0)->tasks()->hours_left() ? kAimMissed : kTimeIsUp, 40); break;
-    case GameNote::Bankrupt: tell_end(g, kBankrupt, kSpace, 43); break;
+    case GameNote::TimeIsUp: tell_end(g, kSpace, g.player(0)->tasks()->hours_left() ? kAimMissed : kTimeIsUp, statement::kTimeIsUp); break;
+    case GameNote::Bankrupt: tell_end(g, kBankrupt, kSpace, statement::kCompanyLost); break;
     case GameNote::BuildingChosen:
         if (Building* const b = g.found_building().get()) is_town_view(g.view()) ? open_in_town(g, *b) : show_in_city(g, *b);
         break;
@@ -388,7 +389,8 @@ void small_map_event(Game& g, gui::Window& w, int32_t id, Note note, uint32_t va
 // ---- sounds of buttons ---------------------------------------------------------------------------------------------------------
 void play_element_sound(gui::Window* window, int32_t id, gui::Kind kind, uint32_t moment) {
     enum Moment : uint32_t { Pressed = 0, AtItsEnd = 2 };           // the second one: of a slider or a list
-    enum Sound : int32_t { kFirstKind = 1, kClear = 7, kUndo = 8, kTrash = 10, kTakeIngredient = 12, kArrow = 15, kButton = 16, kSideBar = 17, kTextField = 18, kSlider = 21 };
+    enum Sound : int32_t { kFirstKind = 1, kClear = 7, kUndo = 8, kTrash = 10, kTakeIngredient = 12, kArrow = 15, kButton = 16, kSideBar = 17, kTextField = 18,
+        kSlider = 21 };
     const auto play = [](int32_t effect) { sound().play(effect); };
     if (moment == AtItsEnd) return play(kSlider);
     if (moment != Pressed || (kind != gui::Kind::Button && kind != gui::Kind::TextButton)) return;
@@ -400,13 +402,15 @@ void play_element_sound(gui::Window* window, int32_t id, gui::Kind kind, uint32_
             if (const char* const file = pictures()) {
                 constexpr const char* kKinds[] = {"06", "07X", "07Y", "07", "09", "11"};    // of ingredients, as in the names of their buttons' pictures
                 if (!std::strncmp(file, "PB", 2))
-                    for (size_t i = 0; i < std::size(kKinds); ++i) if (!std::strncmp(file + 2, kKinds[i], std::strlen(kKinds[i]))) return play(kFirstKind + int32_t(i));
+                    for (size_t i = 0; i < std::size(kKinds); ++i) if (!std::strncmp(file + 2, kKinds[i], std::strlen(kKinds[i])))
+                        return play(kFirstKind + int32_t(i));
                 if (!std::strncmp(file, "ZUTABPB_", 8)) return play(kTakeIngredient);
             }
+            enum { kClearButton = 1070, kRedoButton, kUndoButton, kTrashButton = 1083 };    // of the pizza's page
             if (g->main_window() == window) switch (id) {
-            case 0x42e: return play(kClear);
-            case 0x42f: case 0x430: return play(kUndo);
-            case 0x43b: return play(kTrash);
+            case kClearButton: return play(kClear);
+            case kRedoButton: case kUndoButton: return play(kUndo);
+            case kTrashButton: return play(kTrash);
             default: break;
             }
         }

@@ -1,4 +1,5 @@
 #pragma once
+// Where the door of each kind of house is, by its picture.
 #include <cstdint>
 #include <span>
 #include "sim/building.h"

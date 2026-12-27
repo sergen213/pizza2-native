@@ -65,8 +65,8 @@ void change_to_town(Game& g) {
     const Opened town = open_town(g);
     Person* const person = g.shown_person().get();
     Building* const building = person ? nullptr : g.shown_building().get();
-    if (const int32_t page = g.page_number(kTownView); page == kSubjectPage || page == 3) { // what these are about is not known any more
-        set_first_page(g, kTownView);
+    if (const int32_t page = g.page_number(Game::CityView); page == kSubjectPage || page == 3) { // what these are about is not known any more
+        set_first_page(g, Game::CityView);
         forget_subject(g);
     }
     show_town_in(g, *town.window);
@@ -91,14 +91,14 @@ void change_to_office(Game& g, int32_t view) {
         show_town_in(g, *town.window);
     }
     uint32_t page;
-    if (view == kHeadquartersView) {
-        g.subject() = 10;
+    if (view == Game::HeadquartersView) {
+        g.subject() = kSubjectPage;
         page = open_headquarters_page(g);
     } else {
         page = open_administration_page(g);
-        g.subject() = 12;
+        g.subject() = kAdministrationPage;
     }
-    const Opened tabs = open_tabs(g, view == kHeadquartersView ? Window::HeadquartersTabs : Window::AdministrationTabs);
+    const Opened tabs = open_tabs(g, view == Game::HeadquartersView ? Window::HeadquartersTabs : Window::AdministrationTabs);
     if (opens_town) show(town.number);
     show(page);
     show(tabs.number);
@@ -110,7 +110,7 @@ void change_to_restaurant(Game& g) {
     const bool is_own = g.shown_restaurant() && g.shown_restaurant()->belongs_to_user();
     const Opened inside = open_filled(is_own ? Window::BranchScreen : Window::RivalScreen);
     g.main_window() = inside.window;
-    if (g.page_number(kRestaurantView) == kSubjectPage || (!is_own && g.page_number(kRestaurantView) == 9)) set_first_page(g, kRestaurantView);
+    if (g.page_number(Game::RestaurantView) == kSubjectPage || (!is_own && g.page_number(Game::RestaurantView) == 9)) set_first_page(g, Game::RestaurantView);
     const uint32_t page = is_own ? open_restaurant_page(g) : open_rival_page(g);
     const Opened tabs = open(is_own ? Window::BranchTabs : Window::RivalTabs);
     if (is_own) mark_restaurant_tabs(*tabs.window);
@@ -128,12 +128,12 @@ void change_to_pages(Game& g, int32_t view) {
     forget_subject(g);
     Opened main, tabs;
     uint32_t page;
-    if (view == kRecipeView) {
+    if (view == Game::PizzaView) {
         main = open_filled(Window::PizzaEditor);
         g.main_window() = main.window;
         page = open_recipe_page(g);
         tabs = open_tabs(g, Window::RecipeTabs);
-    } else if (view == kStatisticsView) {
+    } else if (view == Game::StatisticsView) {
         main = open(Window::StatisticsScreen);
         g.main_window() = main.window;
         page = open_statistics_page(g);
@@ -176,13 +176,14 @@ bool campaign_is_won() {
 void change_to_next_view(Game& g) {
     int32_t next = g.next_view();
     // It was given up or blown up since the user wanted to see it; the original crashes.
-    if ((next == kRestaurantView && !g.shown_restaurant()) || (next == kHeadquartersView && !has_subject(headquarters_page(g)))) next = kTownView;
+    if ((next == Game::RestaurantView && !g.shown_restaurant()) || (next == Game::HeadquartersView && !has_subject(headquarters_page(g))))
+        next = Game::CityView;
     if (!next) {
         g.next_view_option() = 0;
         return;
     }
     if (g.dialog()) close_dialog(g);
-    if (g.shows_city() != 1 || (next != kHeadquartersView && next != kAdministrationView)) {
+    if (g.shows_city() != 1 || (next != Game::HeadquartersView && next != Game::OfficeView)) {
         {
             const Locked timers(g.timers().lock);
             g.shown_map() = nullptr;
@@ -200,13 +201,13 @@ void change_to_next_view(Game& g) {
     g.subject() = 0;
     g.view() = next;
     switch (next) {
-    case kTownView: change_to_town(g); break;
-    case kHeadquartersView:
-    case kAdministrationView: change_to_office(g, next); break;
-    case kRestaurantView: change_to_restaurant(g); break;
-    case kRecipeView:
-    case kStatisticsView:
-    case kOptionView: change_to_pages(g, next); break;
+    case Game::CityView: change_to_town(g); break;
+    case Game::HeadquartersView:
+    case Game::OfficeView: change_to_office(g, next); break;
+    case Game::RestaurantView: change_to_restaurant(g); break;
+    case Game::PizzaView:
+    case Game::StatisticsView:
+    case Game::SystemView: change_to_pages(g, next); break;
     case kResults:
     case kResults2:
     case kCurves:

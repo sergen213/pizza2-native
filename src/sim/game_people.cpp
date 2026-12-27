@@ -1,3 +1,4 @@
+// The people of the game: their opinions, and their removal.
 #include "sim/game_people.h"
 #include <algorithm>
 #include <numeric>

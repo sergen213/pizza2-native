@@ -1,4 +1,5 @@
 #pragma once
+// The screen and the messages of its window, see screen.cpp.
 #include <span>
 #include "port/replacement.h"
 #include "sim/gui_menu.h"

@@ -1,4 +1,5 @@
 #pragma once
+// An ingredient of pizzas.
 #include "sim/object.h"
 
 namespace pc2::sim {

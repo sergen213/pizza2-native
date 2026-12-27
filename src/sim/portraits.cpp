@@ -1,3 +1,4 @@
+// Photos of people.
 #include "sim/portraits.h"
 #include <algorithm>
 #include <cstdio>

@@ -1,3 +1,4 @@
+// Abilities, wages, training and mood of an employee.
 #include "sim/employee.h"
 #include <algorithm>
 #include "sim/city.h"
@@ -147,7 +148,7 @@ void Employee::pass_hour() {
     if (!p || is_getting_worse()) return;
     const auto shows = [&](Bubble b) { return p->bubble() == b; };
     const auto clear = [&] { p->set_bubble(Bubble::None); };
-    if (shows(Bubble::OnLeave)) clear();
+    if (shows(Bubble::Bribed)) clear();
     if (base_health() < kPoor) return p->set_bubble(Bubble::Exhausted);
     if (shows(Bubble::Exhausted)) clear();
     if (motivation() < kPoor) return p->set_bubble(Bubble::Unmotivated);
@@ -232,7 +233,8 @@ Applicant* City::add_new_applicant(Profession p) {
     if (p == Profession::Any) p = Profession(random().in_range(0, uint32_t(Profession::Count) - 1));
     auto& e = *static_cast<Employee*>(host().allocate(Employee::kBytes));
     e.create(number(), p);
-    if (!city_work_ports().settings().free_game && special() == kLazyCity) e.set_motivation(draw(5, 20));
+    constexpr int32_t kLeast = 5, kMost = 20;
+    if (!city_work_ports().settings().free_game && special() == kLazyCity) e.set_motivation(draw(kLeast, kMost));
     auto* const a = static_cast<Applicant*>(host().allocate(sizeof(Applicant)));
     *a = {&e, -1};
     e.person()->show_strength();
