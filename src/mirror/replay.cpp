@@ -493,6 +493,7 @@ private:
         if (it == grounds_.end()) { op(GpuOp::DestroyTexture, t.handle); return; } // the city is gone
         Ground& g = it->second;
         g.art = t.handle; g.art_w = t.w; g.art_h = t.h;
+        log::debug(log::Cat::Resources, "ground {:016x}: {}x{}, {} MiB", hash, t.w, t.h, t.bytes >> 20);
         if (!g.plain) return;
         op(GpuOp::DestroyTexture, std::exchange(g.plain, 0));
         redraw_expected_ = true;
@@ -821,7 +822,10 @@ private:
         }
         page_is_complete();
     }
-    void page_is_complete() { complete_ = true; first_ = scene_comes_ = view_opens_ = false; waits_since_ = {}; }
+    void page_is_complete() {
+        if (view_opens_) log::debug(log::Cat::Resources, "the view is complete after {} ms", std::chrono::duration_cast<std::chrono::milliseconds>(clock::now() - opened_).count());
+        complete_ = true; first_ = scene_comes_ = view_opens_ = false; waits_since_ = {};
+    }
     clock::duration longest_wait() const { return first_ || view_opens_ ? kLongestWait : kLongestTurn; }
     void compose() {
         op(GpuOp::Show, frame_layer_);
@@ -881,6 +885,7 @@ private:
         if (u.drop) {
             if (const auto it = grounds_.find(u.picture); it != grounds_.end()) {
                 if (scale_) for (const Handle t : {it->second.plain, it->second.shades, it->second.art}) if (t) op(GpuOp::DestroyTexture, t);
+                if (it->second.art) log::debug(log::Cat::Resources, "ground {:016x} is given back", it->second.base->hash);
                 grounds_.erase(it);
             }
             return;
@@ -948,7 +953,7 @@ private:
     }
     void iso(IsoBatch& b) {
         batch_start_ = ticks_;
-        if (b.opens) { view_opens_ = true; complete_ = false; }
+        if (b.opens) { view_opens_ = true; complete_ = false; opened_ = clock::now(); }
         iso_redraws_ = full_redraws();
         if (waits_since_ != clock::time_point{}) forget_view(after_last_view(), out_.ops.end());    // nobody has shown it
         for (GroundUpdate& u : b.ground) update_ground(u);
@@ -1067,7 +1072,7 @@ private:
     uint32_t iso_redraws_ = 0, view_redraws_ = 0; // full_redraws() when the view was drawn: on its layer, and that on the screen
     game::View view_;
     bool redraw_expected_ = false;  // art has come that is not in the picture yet
-    clock::time_point waits_since_{};
+    clock::time_point waits_since_{}, opened_{};
     uint64_t picture_ = 0;          // last full-screen picture
     ImagePtr picture_image_;
     Box box_;                       // last one that crosses the split of a live menu
