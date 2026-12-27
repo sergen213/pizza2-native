@@ -64,6 +64,7 @@ public:
     int most_at_once() const { return most_; }
     std::string models = R"({"object":"list","data":[{"id":"small-model"},{"id":"big-model"}]})";
     int models_status = 200;
+    std::map<std::string, std::string> pages;   // what else can be read, such as /props; not counted
 
 private:
     bool readable(int fd) { // false: stopped
@@ -98,7 +99,9 @@ private:
             in.erase(0, head + 4 + length);
 
             Response out;
-            if (r.path.ends_with("/models")) { out.body = models; out.status = models_status; }
+            if (const auto p = pages.find(r.path); p != pages.end()) out.body = p->second;
+            else if (r.path.ends_with("/models")) { out.body = models; out.status = models_status; }
+            else if (r.method == "GET") out.status = 404;
             else {
                 { const std::lock_guard lock(mutex_); requests_.push_back(r); }
                 const int now = ++at_once_;
@@ -126,6 +129,12 @@ private:
 };
 
 // ---- ways to behave ----
+// What the model was told, the newest last.
+inline std::string all_questions(const json& body) {
+    std::string out;
+    for (const auto& m : body["messages"]) if (m["role"] == "user") out += "\n\n" + m["content"].get<std::string>();
+    return out;
+}
 inline Response good(const Request& r) {
     const json body = json::parse(r.body, nullptr, false);
     std::vector<json> out;
@@ -141,13 +150,14 @@ inline Response good(const Request& r) {
 // Plays by simple rules and knows only the text of the request: it opens restaurants, sets prices, advertises, builds, and harms the USER.
 inline Response player(const Request& r) {
     const json body = json::parse(r.body, nullptr, false);
-    const std::string state = body["messages"][1]["content"];
+    const std::string state = all_questions(body), possible = state.substr(state.rfind("\nPossible now: "), 1000), now = possible.substr(0, possible.find('\n', 1));
     std::map<std::string, json> can;            // name of the tool -> its parameters
     for (const auto& t : body.value("tools", json::array())) can[t["function"]["name"]] = t["function"]["parameters"]["properties"];
+    std::erase_if(can, [&](const auto& c) { return !now.contains(c.first); });
     // The lines between a heading and the next empty line, cut at the semicolons.
     const auto section = [&](const std::string& heading) {
         std::vector<std::vector<std::string>> out;
-        size_t at = state.find("\n" + heading);
+        size_t at = state.rfind("\n" + heading);
         if (at == state.npos) return out;
         std::istringstream in(state.substr(at + 1, state.find("\n\n", at + 1) - at - 1));
         std::string line;
@@ -158,7 +168,7 @@ inline Response player(const Request& r) {
         }
         return out;
     };
-    const auto number_after = [](const std::string& text, const std::string& word) { const auto at = text.find(word); return at == text.npos ? 0 : std::atoi(text.c_str() + at + word.size()); };
+    const auto number_after = [](const std::string& text, const std::string& word) { const auto at = text.rfind(word); return at == text.npos ? 0 : std::atoi(text.c_str() + at + word.size()); };
     const auto own = section("Your restaurants"), sites = section("Sites"), others = section("Other companies");
     const int money = number_after(state, "\nMoney ");
     std::vector<json> out;
@@ -178,7 +188,7 @@ inline Response player(const Request& r) {
         for (bool users = false; const auto& o : others) {
             if (o[0].starts_with("USER:")) { users = true; continue; }
             if (!users) continue;
-            if (std::atoi(o[0].c_str()) > 0) out.push_back(call("sabotage", {{"restaurant", std::atoi(o[0].c_str())}, {"kind", can["sabotage"]["kind"]["enum"].back()}}));
+            if (std::atoi(o[0].c_str()) > 0) out.push_back(call("sabotage", {{"restaurant", std::atoi(o[0].c_str())}, {"kind", now.substr(now.rfind(", ") + 2, now.rfind('.') - now.rfind(", ") - 2)}}));
             break;
         }
     if (can.contains("build_headquarters") && money > 150'000) out.push_back(call("build_headquarters", json::object()));
@@ -189,9 +199,9 @@ inline Response player(const Request& r) {
 }
 // Opens the first site when there is no restaurant, and does nothing else: what the daily business alone comes to.
 inline Response idle(const Request& r) {
-    const std::string state = json::parse(r.body)["messages"][1]["content"];
+    const std::string state = all_questions(json::parse(r.body));
     const size_t sites = state.find("\nSites");
-    if (state.contains("You have no restaurant yet") && sites != state.npos) return {200, calls({call("open_restaurant", {{"site", std::atoi(state.c_str() + state.find('\n', sites + 1) + 1)}})})};
+    if (state.rfind("You have no restaurant yet") + 1 > state.rfind("Your restaurants (") + 1 && sites != state.npos) return {200, calls({call("open_restaurant", {{"site", std::atoi(state.c_str() + state.find('\n', sites + 1) + 1)}})})};
     return {200, calls({call("wait", {{"hours", 12}})})};
 }
 inline Response no_tools(const Request& r) { // like Ollama with a model that has no tools

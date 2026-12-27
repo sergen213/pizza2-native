@@ -12,6 +12,7 @@
 #include <thread>
 #include <vector>
 #include "llm/config.h"
+#include "llm/talk.h"
 #include "sim/rival_mind.h"
 
 namespace pc2::llm {
@@ -28,7 +29,7 @@ struct Status {                                 // for people
 // Language models as bosses of computer players. All requests run on threads of this object; the functions of RivalMind return at once.
 class LlmMind final : public sim::RivalMind {
 public:
-    // A remark of a computer player to the user. Called on a thread of this object.
+    // A remark of a computer player to the user; without a player: something that he has to know. Called on a thread of this object.
     using Say = std::function<void(const std::string& player, const std::string& text)>;
     explicit LlmMind(Config, Say = {});
     ~LlmMind() { stop(); }
@@ -47,14 +48,17 @@ public:
 private:
     using clock = std::chrono::steady_clock;
     struct Failures { int count = 0; clock::time_point until{}; };
-    struct Next { sim::Move move; std::string text; };
+    struct Next { sim::Move move; std::string text; int call; };
     struct Rival {
         bool thinking = false;
         std::deque<Next> moves;
+        int taken_call = -1;
         std::string taken, when;                // the move that tell() will be about; the time of the game when it was chosen
         std::deque<std::string> memory;
         std::map<std::string, int> refused;     // moves that did not work, and how often since the last one that did
         std::string note;
+        Talk talk;                              // from the beginning of the game on
+        bool asked = false;                     // a request is on its way, so nobody knows what the session of a program has
         int day = -1, turn = 0;                 // the day is divided into as many turns as requests are allowed
         clock::time_point next_look{};
         Failures failures;
@@ -66,8 +70,8 @@ private:
     };
     struct Outcome;
 
-    void work();
-    Outcome think(class Server&, Job&, std::unique_lock<std::mutex>&);
+    void work(bool first);
+    Outcome think(class Partner&, Job&, std::unique_lock<std::mutex>&);
     bool may_ask(const Job&, std::unique_lock<std::mutex>&);
     void fail(Failures&);
     bool used_up() const { return config_.requests && requests_ >= config_.requests; }
@@ -82,7 +86,8 @@ private:
     Failures server_;                           // nobody can think while the server does not answer
     clock::time_point next_request_{};
     int requests_ = 0;
-    bool stopping_ = false;
+    std::atomic<bool> ending_ = false;          // as stopping_, for who does not have the lock
+    bool stopping_ = false, told_user_ = false;
     Status last_;
     std::vector<std::thread> threads_;
 };

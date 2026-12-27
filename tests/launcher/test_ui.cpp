@@ -270,7 +270,7 @@ TEST_F(Ui, OpeningEveryPageKeepsUnusualSettings) {
         s.game_dir = world.install();
         s.width = 1234; s.height = 777; s.fps_limit = 75; s.background_fps = 7; s.display = 5; s.audio_device = "Gone";
         s.mouse_sensitivity = 5.5; s.scroll_speed = 900; s.autosave_minutes = 7; s.log_level = "off";
-        s.llm_players = "2,4"; s.llm_timeout = 77; s.llm_pause = 3; s.llm_requests_a_day = 7; s.llm_requests = 33; s.llm_model = "own"; s.llm_key = "k"; s.llm_parallel = 2;
+        s.llm_players = "2,4"; s.llm_partner = "other"; s.llm_context = 12345; s.llm_timeout = 77; s.llm_pause = 3; s.llm_requests_a_day = 7; s.llm_requests = 33; s.llm_model = "own"; s.llm_key = "k"; s.llm_parallel = 2;
     });
     std::ofstream(world.paths.config_file(), std::ios::app) << "[future]\noption = 1\n";
     const auto before = Settings::load(world.paths.config_file());
@@ -361,6 +361,32 @@ TEST_F(Ui, ResolutionBelongsToWindowedMode) {
 }
 
 // ---- opponents page ----
+TEST_F(Ui, OpponentsPageShowsOnlyWhatBelongsToTheChoice) {
+    open();
+    window->open_page(OpponentsPage);
+    auto* partner = find<QComboBox>("llm_partner");
+    const std::vector<std::string> parts{"server", "claude", "codex", "command"};
+    ASSERT_EQ(partner->count(), int(parts.size()));
+    for (int i = 0; i < partner->count(); ++i) {
+        partner->setCurrentIndex(i);
+        for (const auto& p : parts) {
+            const auto* part = find(("llm_part_" + p).c_str());
+            EXPECT_TRUE(QTest::qWaitFor([&] { return part->isVisible() == (p == parts[size_t(i)]); })) << p << " hidden " << part->isHidden() << " parent " << part->parentWidget()->isVisible();
+        }
+        window->context().settings.flush();
+        EXPECT_EQ(saved().llm_partner, parts[size_t(i)]);
+    }
+    const fs::path ask = world.temp.path / "ask"; // the others are real programs, which a test must not start
+    script(ask, "cat > /dev/null; echo '{\"moves\":[{\"move\":\"wait\",\"hours\":3}]}'\n");
+    find<QLineEdit>("llm_command")->setText(QString::fromStdString(ask.string()));
+    click("llm_test");
+    ASSERT_TRUE(idle());
+    EXPECT_TRUE(banners().contains("The model can play")) << banners().toStdString();
+    find<QLineEdit>("llm_command")->setText("/nowhere/ask");
+    click("llm_test");
+    ASSERT_TRUE(idle());
+    EXPECT_TRUE(banners().contains("The program cannot be used")) << banners().toStdString();
+}
 TEST_F(Ui, ConnectionToALanguageModelCanBeTested) {
     namespace fake = pc2::llm::test;
     world.install();

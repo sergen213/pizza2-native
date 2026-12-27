@@ -16,6 +16,9 @@ enum class Trouble {
     Server,         // the server says that something is wrong with itself
     NoModel,        // the server offers none
     Unusable,       // an answer that is not a move
+    Program,        // it is not installed, or cannot be started
+    Login,          // the player has to log in, in the program itself
+    Limit,          // the plan of the player has no more for now
     Cancelled,
 };
 

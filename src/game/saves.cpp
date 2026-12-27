@@ -65,7 +65,7 @@ void offer_minds_of(const char* guest_path) {
     const fs::path save = win32::host_path(guest_path, false);
     std::error_code ec;
     std::string text;
-    if (constexpr uintmax_t kMost = 1 << 20; fs::file_size(minds_file(save), ec) < kMost && !ec) {
+    if (constexpr uintmax_t kMost = 8 << 20; fs::file_size(minds_file(save), ec) < kMost && !ec) {
         std::ifstream in(minds_file(save), std::ios::binary);
         text.assign(std::istreambuf_iterator<char>(in), {});
         const std::string mark = mark_of(save);

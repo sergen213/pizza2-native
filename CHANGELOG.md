@@ -3,8 +3,8 @@
 ## Unreleased
 
 - A language model can play computer players against you: any server with an OpenAI-style interface in your own network, such as Ollama, llama.cpp,
-  LM Studio or vLLM. Off by default; new page "Opponents" in the launcher, with a test of the connection; `--llm` and `--test-llm` on the
-  command line. It remembers its plans in a file beside the saved game. How to: [docs/llm-opponent.md](docs/llm-opponent.md)
+  LM Studio or vLLM, or your own Claude Code or Codex, which uses up your plan with its provider. Off by default; new page "Opponents" in the launcher, with a test of the connection; `--llm` and `--test-llm` on the
+  command line. Every game is one conversation with each computer player, which is kept beside the saved game. How to: [docs/llm-opponent.md](docs/llm-opponent.md)
 - The settings file can be read only by you while a key is stored in it
 
 ## 0.1.0

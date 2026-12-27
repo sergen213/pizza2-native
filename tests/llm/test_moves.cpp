@@ -19,6 +19,13 @@ Move only(const Decision& d) {
     return d.moves.empty() ? Move{} : d.moves[0].move;
 }
 size_t tokens(const Json& request) { return request.dump().size() * 4 / 13; } // 3.25 bytes for each, as measured with Qwen; other models need fewer tokens
+// The first question of a talk.
+Json request(Mode mode, const MindView& v, const Memory& memory, const std::string& mistake) {
+    Json out = {{"messages", Json::array({{{"role", "system"}, {"content", instructions(mode, v)}}, {{"role", "user"}, {"content", situation(v, memory) + "\n" + complaint(mistake, mode)}}})}};
+    if (mode == Mode::Tools) out["tools"] = tools(v);
+    if (mode == Mode::Schema) out["schema"] = answer_schema(v);
+    return out;
+}
 } // namespace
 
 TEST(Moves, EveryKindIsUnderstood) {
@@ -67,13 +74,14 @@ TEST(Moves, EveryKindIsUnderstood) {
     }
     EXPECT_EQ(only(decide("sabotage", R"({"restaurant":100,"kind":"stink bomb"})")).sabotage, Move::Sabotage::StinkBomb);
 }
-TEST(Moves, OnlyWhatIsPossibleIsOffered) {
+TEST(Moves, OnlyWhatIsPossibleIsTaken) {
     auto v = view();
     v.possible = {Kind::SetPrices, Kind::Sabotage};
     v.possible_sabotage = {Move::Sabotage::Rats};
-    std::vector<std::string> names;
-    for (const auto& t : tools(v)) names.push_back(t["function"]["name"]);
-    EXPECT_EQ(names, (std::vector<std::string>{"set_prices", "sabotage", "say", "remember"}));
+    EXPECT_EQ(tools(v), tools(view()));         // the beginning of a talk does not change
+    EXPECT_EQ(instructions(Mode::Schema, v), instructions(Mode::Schema, view(9)));
+    EXPECT_EQ(strict_schema(v), strict_schema(view(9)));
+    EXPECT_TRUE(situation(v, {}).contains("\nPossible now: set_prices, sabotage. Sabotage: rats.\n"));
     EXPECT_TRUE(decide("wait", R"({"hours":3})", v).error.contains("not possible now"));
     EXPECT_TRUE(decide("sabotage", R"({"restaurant":100,"kind":"thugs"})", v).error.contains("rats"));
     EXPECT_EQ(only(decide("sabotage", R"({"restaurant":100,"kind":"rats"})", v)).sabotage, Move::Sabotage::Rats);
@@ -174,7 +182,7 @@ TEST(Moves, RemarksAreShortAndWhole) {
 
 TEST(Prompt, FitsIntoASmallContext) {
     const Memory memory{{"day 6, 20h: set_prices percent=90: done", "day 7, 2h: open_restaurant site=1200: failed, not enough money"}, "open a second restaurant"};
-    const Json middle = request(Mode::Tools, "small-model", view(), memory, {});
+    const Json middle = request(Mode::Tools, view(), memory, {});
     if (std::getenv("PC2_SHOW_PROMPT")) std::cout << middle["messages"][0]["content"].get<std::string>() << "\n========\n" << middle["messages"][1]["content"].get<std::string>() << "\n========\n" << middle["tools"].dump() << "\n";
     RecordProperty("tokens_middle", int(tokens(middle)));
     std::cout << "middle-sized game: " << tokens(middle) << " tokens, " << middle.dump().size() << " bytes\n";
@@ -187,16 +195,31 @@ TEST(Prompt, FitsIntoASmallContext) {
     huge.news.assign(500, std::string(1000, 'n'));
     huge.goal = std::string(5000, 'g');
     for (const auto mode : {Mode::Tools, Mode::Schema, Mode::Text}) {
-        const size_t n = tokens(request(mode, "small-model", huge, memory, std::string(600, 'e')));
+        const size_t n = tokens(request(mode, huge, memory, std::string(600, 'e')));
         std::cout << "largest game: " << n << " tokens\n";
         EXPECT_LT(n, 6500u);                    // and names of 500 letters do not exist
     }
 }
 TEST(Prompt, BeginningStaysTheSame) {
-    const Json a = request(Mode::Tools, "m", view(3), {}, {}), b = request(Mode::Tools, "m", view(9), {{"x"}, "y"}, "wrong");
+    const Json a = request(Mode::Tools, view(3), {}, {}), b = request(Mode::Tools, view(9), {{"x"}, "y"}, "wrong");
     EXPECT_EQ(a["messages"][0], b["messages"][0]);
     EXPECT_EQ(a["tools"], b["tools"]);
     EXPECT_TRUE(b["messages"][1]["content"].get<std::string>().contains("wrong"));
+}
+TEST(Prompt, LaterOnlyWhatHasChanged) {
+    std::map<std::string, uint64_t> told;
+    auto v = view();
+    EXPECT_TRUE(situation(v, {}, &told).contains("Goal of the game"));
+    std::string s = changes(v, {{"", "wait hours=3", "done"}, {"id", "x", "told elsewhere"}, {"", "", ""}}, told);
+    EXPECT_TRUE(s.starts_with("What came of your last moves:\n- wait hours=3: done\n\nYear 2002")) << s;
+    EXPECT_TRUE(s.contains("Your restaurants"));
+    for (const char* old : {"Goal of the game", "Sites for", "Other companies", "News", "Possible now", "elsewhere"}) EXPECT_FALSE(s.contains(old)) << old;
+    v.sites.clear();
+    v.news.push_back("Rats!");
+    s = changes(v, {}, told);
+    EXPECT_TRUE(s.contains("no site that you can pay"));
+    EXPECT_TRUE(s.contains("Rats!"));
+    EXPECT_FALSE(changes(v, {}, told).contains("Rats!"));
 }
 TEST(Prompt, ManyRestaurantsKeepThoseWithProblems) {
     auto v = view(40);
@@ -211,7 +234,7 @@ TEST(Prompt, ManyRestaurantsKeepThoseWithProblems) {
 TEST(Prompt, DamagedTextDoesNotStopIt) {
     auto v = view();
     v.name = "M\xfcller";
-    EXPECT_FALSE(request(Mode::Schema, "m", v, {}, {}).dump(-1, ' ', false, Json::error_handler_t::replace).empty());
+    EXPECT_FALSE(request(Mode::Schema, v, {}, {}).dump(-1, ' ', false, Json::error_handler_t::replace).empty());
 }
 
 TEST(LlmConfig, Addresses) {
@@ -224,6 +247,20 @@ TEST(LlmConfig, Addresses) {
     for (const char* bad : {"", "   ", "http://", "ftp://box", "file:///etc/passwd", ":8080"}) EXPECT_EQ(full_address(bad), "") << bad;
     EXPECT_EQ(host_of("http://192.168.1.5:11434/v1"), "192.168.1.5");
     EXPECT_EQ(host_of("http://[fe80::1]:8080/v1"), "[fe80::1]");
+}
+TEST(LlmConfig, WhoDecides) {
+    Settings s;
+    EXPECT_FALSE(usable(config_from(s, {})));
+    EXPECT_EQ(config_from(s, {}).requests_a_day, 12);
+    s.llm_partner = "claude";
+    EXPECT_EQ(config_from(s, {}).kind, Who::Claude);
+    EXPECT_TRUE(usable(config_from(s, {})));
+    EXPECT_EQ(config_from(s, {}).requests_a_day, 6); // it uses up the plan of the player
+    s.llm_partner = "command"; s.llm_command = "  ";
+    EXPECT_FALSE(usable(config_from(s, {})));
+    s.llm_command = "ask --now"; s.llm_requests_a_day = 0;
+    EXPECT_TRUE(usable(config_from(s, {})));
+    EXPECT_EQ(config_from(s, {}).requests_a_day, 0);
 }
 TEST(LlmConfig, KeyOfTheEnvironmentWins) {
     Settings s;

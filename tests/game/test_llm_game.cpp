@@ -94,7 +94,7 @@ protected:
         const int before = mind->forgets;
         MainThread::run([&] { year() = 60'000; });  // only the loaded game has another one
         game::request_quick_load();
-        ASSERT_TRUE(Game::wait([&] { return Game::running() && Game::view() == 1 && year() != 60'000 && mind->forgets > before; }, 60'000));
+        ASSERT_TRUE(Game::wait([&] { return Game::running() && Game::view() == 1 && year() != 60'000 && mind->forgets > before && mind->settled; }, 60'000));
     }
     static void quit() {
         win32::post_close();
@@ -106,7 +106,7 @@ protected:
         mind->mind.stop();
         EXPECT_LT(live::clock::now() - t, 1s);
     }
-    static std::string question(const Request& r) { return nlohmann::json::parse(r.body)["messages"][1]["content"]; }
+    static std::string question(const Request& r) { return llm::test::all_questions(nlohmann::json::parse(r.body)); }
 };
 } // namespace
 
@@ -135,15 +135,18 @@ TEST_F(LlmGame, ThreeCompaniesForMoreThanADay) {
     EXPECT_LE(requests.size(), size_t(kRivals * 12 * 2) + 1);
     EXPECT_GE(requests.size(), size_t(kRivals * 8));
     int with_results = 0;
-    size_t longest = 0;
+    size_t longest = 0, longest_talk = 0;
     for (const Request& r : requests) {
         const std::string q = question(r);
-        with_results += q.contains("open_restaurant") && q.contains(": done, restaurant ");
+        const auto messages = nlohmann::json::parse(r.body)["messages"];
+        with_results += std::ranges::any_of(messages, [](const auto& m) { return m["role"] == "tool" && m["content"].template get<std::string>().starts_with("done, restaurant "); });
+        longest_talk = std::max(longest_talk, messages.size());
         longest = std::max(longest, r.body.size());
         EXPECT_FALSE(q.contains("could not be used")) << q;
     }
     EXPECT_GE(with_results, kRivals);
-    EXPECT_LT(longest * 2 / 7, 3000u);
+    EXPECT_GT(longest_talk, 10u);               // one conversation until the context is full
+    EXPECT_LT(longest * 2 / 7, 8192u);          // the server does not say how much it can read
     std::cout << "longest request " << longest << " bytes\n";
     EXPECT_FALSE(guest::has_exited());
     quit();
@@ -154,6 +157,7 @@ TEST_F(LlmGame, EverythingCanHappenDuringARequest) {
     static std::atomic<bool> silent{false};
     static std::atomic<int> unanswered{0};
     static FakeServer server([](const Request& r) { Response a = llm::test::player(r); if (silent) { a.end = Response::End::Silence; ++unanswered; } return a; });
+    server.models = R"({"data":[{"id":"small-model","context_length":100000}]})"; // no conversation gets full
     auto c = config(server.address());
     c.requests_a_day = 0;
     c.timeout = 300s;                               // on a slow computer as well
@@ -167,6 +171,10 @@ TEST_F(LlmGame, EverythingCanHappenDuringARequest) {
         game::set_speed(1);
     };
     ASSERT_NO_FATAL_FAILURE(thinks());
+    const auto moves_left = [] { for (int p = 1; p <= kRivals; ++p) if (mind->mind.state(p) == sim::RivalMind::State::HasMove) return true; return mind->open_moves > 0; };
+    game::set_speed(8);
+    ASSERT_TRUE(Game::wait([&] { return !moves_left(); }, 60'000)); // they would change the prices after the game is saved
+    game::set_speed(1);
     ASSERT_NO_FATAL_FAILURE(save());
     const auto file = quick_file().string() + ".minds";
     ASSERT_TRUE(fs::exists(file));
@@ -175,16 +183,18 @@ TEST_F(LlmGame, EverythingCanHappenDuringARequest) {
     ASSERT_FALSE(kept[1].empty());
     EXPECT_TRUE(mind->mind.memory(1).contains("note I had"));
 
-    ASSERT_NO_FATAL_FAILURE(load());                // during the request
-    for (int p = 1; p <= kRivals; ++p) EXPECT_EQ(prices(p), kept[p]) << p;
-    EXPECT_FALSE(mind->mind.memory(1).empty());
     size_t n = server.count();
-    silent = false; mind->waits = true;
+    silent = false;                             // for the next one; this one never gets an answer
+    ASSERT_NO_FATAL_FAILURE(load());                // during the request
+    for (int p = 1; p <= kRivals; ++p)
+        for (const auto now = prices(p); const auto& [restaurant, percent] : kept[p]) EXPECT_TRUE(now.contains(restaurant) && now.at(restaurant) == percent) << p;
+    EXPECT_FALSE(mind->mind.memory(1).empty());
+    mind->waits = true;
     game::set_speed(8);                             // the last answer may have been to wait some hours
     ASSERT_TRUE(Game::wait([&] { return server.count() > n; }, 60'000));
     game::set_speed(1);
-    EXPECT_TRUE(question(server.requests().at(n)).contains("Your note: I had"));
-    EXPECT_TRUE(question(server.requests().at(n)).contains("Your last moves:"));
+    EXPECT_TRUE(server.requests().at(n).body.contains("I had"));
+    EXPECT_GT(nlohmann::json::parse(server.requests().at(n).body)["messages"].size(), 2u); // the conversation goes on
 
     // A saved game that somebody else has written over, and one with a damaged file, still load.
     { std::ofstream(file, std::ios::app) << "nonsense"; }

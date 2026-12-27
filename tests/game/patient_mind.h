@@ -18,6 +18,8 @@ public:
     llm::LlmMind mind;
     std::atomic<bool> waits{true};
     std::atomic<int> forgets{0};
+    std::atomic<bool> settled{true};            // false while another game is being remembered
+    std::atomic<int> open_moves{0};             // taken, but not done
     std::chrono::seconds patience{10};
     std::mutex lock;
     std::map<int32_t, std::vector<sim::MoveResult>> results;
@@ -25,19 +27,21 @@ public:
     Patient(llm::Config c, llm::LlmMind::Say say) : mind(std::move(c), std::move(say)) {}
     using State = sim::RivalMind::State;
     State state(int32_t player) override {
+        settled = true;
         if (const std::function<void()>* const w = work_.exchange(nullptr)) { (*w)(); done_ = true; }
         State s;
         for (const auto end = live::clock::now() + patience; (s = mind.state(player)) == State::Thinking && waits && live::clock::now() < end;) std::this_thread::sleep_for(ms(1));
         return s;
     }
     void look(sim::MindView&& v) override { mind.look(std::move(v)); }
-    sim::Move take(int32_t player) override { return mind.take(player); }
+    sim::Move take(int32_t player) override { ++open_moves; return mind.take(player); }
     void tell(int32_t player, sim::MoveResult&& r) override {
         if (on_result) on_result(player, r);
         { const std::lock_guard l(lock); results[player].push_back(r); }
         mind.tell(player, std::move(r));
+        --open_moves;
     }
-    void forget_everything() override { ++forgets; mind.forget_everything(); }
+    void forget_everything() override { settled = false; ++forgets; mind.forget_everything(); }
     std::string memory(int32_t player) override { return mind.memory(player); }
     void remember(int32_t player, const std::string& text) override { mind.remember(player, text); }
     int count(sim::Move::Kind k, sim::MoveResult::Kind result = sim::MoveResult::Kind::Done) {

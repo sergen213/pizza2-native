@@ -43,7 +43,7 @@ MindView view_of(int player, int day = 7, int hour = 14) { auto v = view(); v.pl
 void do_all(LlmMind& mind, int player = 1, sim::MoveResult::Kind result = sim::MoveResult::Kind::Done, const std::string& reason = {}) {
     while (mind.state(player) == State::HasMove) mind.tell(player, {mind.take(player), result, reason});
 }
-std::string question(const Request& r) { return json::parse(r.body)["messages"][1]["content"]; }
+std::string question(const Request& r) { return json::parse(r.body)["messages"].back()["content"]; } // the newest one
 
 struct Folder {
     fs::path path;
@@ -79,9 +79,10 @@ TEST(Mind, MovesComeOneAfterTheOther) {
     const auto requests = server.requests();
     ASSERT_EQ(requests.size(), 2u);
     EXPECT_FALSE(question(requests[0]).contains("Your last moves"));
-    EXPECT_TRUE(question(requests[1]).contains("set_prices percent=95: done"));
-    EXPECT_TRUE(question(requests[1]).contains("wait hours=3: impossible, the night is over"));
-    EXPECT_TRUE(question(requests[1]).contains("Your note: prices are low now"));
+    const auto told = json::parse(requests[1].body)["messages"];
+    std::vector<std::string> results;
+    for (const auto& m : told) if (m["role"] == "tool") results.push_back(m["content"]);
+    EXPECT_EQ(results, (std::vector<std::string>{"done", "impossible, the night is over", "ok", "ok"}));
     EXPECT_EQ(requests[0].path, "/v1/chat/completions");
     EXPECT_FALSE(requests[0].headers.contains("Authorization"));
     mind.stop();
@@ -206,7 +207,7 @@ TEST(Mind, GoodMovesOfAMixedAnswerAreKept) {
     EXPECT_EQ(mind.take(1).hours, 2);
     mind.look(view());
     ASSERT_TRUE(becomes(mind, State::HasMove));
-    EXPECT_TRUE(question(server.requests().at(1)).contains("there is no site 1"));
+    EXPECT_TRUE(server.requests().at(1).body.contains("there is no site 1"));
 }
 TEST(Mind, TheSameFailedMoveAgainAndAgainIsRefused) {
     FakeServer server([](const Request&) { return Response{200, calls({call("enlarge_restaurant", {{"restaurant", 10}})})}; });
@@ -241,8 +242,13 @@ TEST(Mind, MemoryIsKeptBesideASavedGame) {
     EXPECT_EQ(mind.memory(1), kept);
     mind.look(view());
     ASSERT_TRUE(becomes(mind, State::HasMove));
-    EXPECT_TRUE(question(server.requests().at(1)).contains("Your note: prices are low now"));
-    EXPECT_TRUE(question(server.requests().at(1)).contains("day 8, 0h: set_prices percent=95: done"));
+    EXPECT_TRUE(server.requests().at(1).body.contains("prices are low now"));
+    mind.forget_everything();
+    mind.remember(1, kept.substr(0, kept.find("talk "))); // without the talk, as when another model goes on
+    mind.look(view());
+    ASSERT_TRUE(becomes(mind, State::HasMove));
+    EXPECT_TRUE(question(server.requests().at(2)).contains("Your note: prices are low now"));
+    EXPECT_TRUE(question(server.requests().at(2)).contains("day 8, 0h: set_prices percent=95: done"));
     mind.remember(2, "day x\nnonsense\nnote " + std::string(5000, 'x') + "\nmove");
     EXPECT_LT(mind.memory(2).size(), 400u);
 }
@@ -258,7 +264,7 @@ TEST(Mind, FailuresOfTheServerAreNotRepeatedAtOnce) {
         for (int p : {1, 2, 3}) mind.look(view_of(p));
         ASSERT_TRUE(becomes(mind, State::Absent));
         for (int p : {1, 2, 3}) EXPECT_EQ(mind.state(p), State::Absent); // and the others do not wait for the same
-        EXPECT_EQ(server.count(), 1u);
+        EXPECT_LE(server.count(), std::string(way) == "hangs_up" ? 2u : 1u); // curl tries a connection that was open before once more
         EXPECT_FALSE(mind.status().error.empty());
     }
 }
