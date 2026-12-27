@@ -569,7 +569,7 @@ void h_iso_mode(guest::Call& c) { // 0x53b8f0 (ctx, data, palette, x, y, mode, c
         const uint16_t color = color_565(c.args[6]), other = uint16_t(~color);
         if (!b.empty()) {
             auto m = std::make_shared<Image>();
-            m->w = b.w(); m->h = b.h(); m->flags = formats::kKeyed; m->bpp = 16; m->key = other;
+            m->w = b.w(); m->h = b.h(); m->flags = formats::kKeyed; m->bpp = 16; m->key = other; m->passing = true;
             m->bytes.resize(size_t(m->w) * size_t(m->h) * 2);
             auto* to = reinterpret_cast<uint16_t*>(m->bytes.data());
             bool any = false;

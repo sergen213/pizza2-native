@@ -58,6 +58,7 @@ public:
     Player(Canvas&, int scale, bool wide_menu = false);
     ~Player();
     LayerId update();                                 // runs newly published work; returns the screen layer (0 = nothing yet)
+    bool starts() const;                              // the first picture is on its way
     int scale() const;
     Stats stats() const;
     // Art around the full-screen picture now shown; empty for other screens. dest is in guest pixels.

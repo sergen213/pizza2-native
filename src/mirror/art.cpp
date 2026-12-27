@@ -116,7 +116,7 @@ bool Art::open(const fs::path& dir, Done done, std::string& error) {
         if (v.contains("overlay")) pieces(v["overlay"], m.overlay);
         if (m.split <= 0 || m.split >= 800 || m.scene.empty()) return;
         if (v.contains("replace") && v["replace"].is_object())
-            for (const auto& [k, e] : v["replace"].items()) if (const uint64_t i = key(k)) if (auto f = file(e.is_string() ? nlohmann::json{{"file", e}} : e); !f.empty()) menu_images_[i] = std::move(f);
+            for (const auto& [k, e] : v["replace"].items()) if (const uint64_t i = key(k)) if (auto f = file(e.is_string() ? nlohmann::json{{"file", e}} : e); !f.empty()) { m.replace.emplace_back(i, f); menu_images_[i] = std::move(f); }
         menus_[h] = std::move(m);
     });
     done_ = std::move(done);

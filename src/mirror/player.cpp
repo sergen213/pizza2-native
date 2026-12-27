@@ -1,5 +1,7 @@
 // Main thread: runs the replay's operations on a Canvas.
+#include "core/log.h"
 #include "mirror/internal.h"
+#include <algorithm>
 #include <chrono>
 #include <unordered_map>
 
@@ -13,7 +15,26 @@ struct Player::Impl {
     LayerId composed = 0, result = 0; // composed: the screen with the sprite cursor on it
     int composed_w = 0, composed_h = 0;
     double ms = 0;
+    bool wide_menu = false;
+    // When the card has no room for a picture, all are given back and the replay starts again. A few frames later: until then the card uses them.
+    static constexpr int kFramesUntilFree = 8;
+    static constexpr std::chrono::seconds kFirstPause{2}, kLongestPause{64};
+    bool refused = false;
+    int restart_in = 0;
+    std::chrono::seconds pause = kFirstPause;
+    std::chrono::steady_clock::time_point no_restart_before{};
 
+    void make_room() {
+        refused = false;
+        const auto now = std::chrono::steady_clock::now();
+        if (canvas.lost() || now < no_restart_before) return;
+        log::warn(log::Cat::Renderer, "the graphics card takes no more pictures ({} are there): all are loaded anew", textures.size());
+        for (const auto& [h, t] : textures) canvas.destroy_texture(t);
+        textures.clear();
+        restart_in = kFramesUntilFree;
+        no_restart_before = now + pause;
+        pause = std::min(pause * 2, kLongestPause);
+    }
     void clear() {
         for (const auto& [h, t] : textures) canvas.destroy_texture(t);
         for (const auto& [h, l] : layers) canvas.destroy_layer(l);
@@ -35,10 +56,11 @@ struct Player::Impl {
         std::vector<SpriteDraw> draws;
         for (const GpuOp& o : b.ops) switch (o.kind) {
             case GpuOp::CreateTexture:
-                textures[o.a] = canvas.create_texture(o.rect.w, o.rect.h, o.format, o.flag);
+                if (const TextureId t = canvas.create_texture(o.rect.w, o.rect.h, o.format, o.flag)) textures[o.a] = t;
+                else { refused = true; break; }
                 [[fallthrough]];
-            case GpuOp::UpdateTexture: canvas.update_texture(texture(o.a), o.rect, o.data.get(), o.stride); break;
-            case GpuOp::DestroyTexture: canvas.destroy_texture(texture(o.a)); textures.erase(o.a); break;
+            case GpuOp::UpdateTexture: if (const TextureId t = texture(o.a)) canvas.update_texture(t, o.rect, o.data.get(), o.stride); break;
+            case GpuOp::DestroyTexture: if (const TextureId t = texture(o.a)) canvas.destroy_texture(t); textures.erase(o.a); break;
             case GpuOp::CreateLayer: layers[o.a] = canvas.create_layer(o.rect.w, o.rect.h, scale); break;
             case GpuOp::DestroyLayer: canvas.destroy_layer(layer(o.a)); layers.erase(o.a); break;
             case GpuOp::Upload: canvas.upload_layer(layer(o.a), o.rect, o.data.get(), o.stride, PixelFormat::RGB565, o.flag); break;
@@ -74,7 +96,7 @@ struct Player::Impl {
     }
 };
 
-Player::Player(Canvas& c, int scale, bool wide_menu) : impl_(new Impl{c, std::max(scale, 1), {}, {}, {}}) { attach(impl_->scale, wide_menu); }
+Player::Player(Canvas& c, int scale, bool wide_menu) : impl_(new Impl{c, std::max(scale, 1), {}, {}, {}}) { attach(impl_->scale, impl_->wide_menu = wide_menu); }
 Player::~Player() {
     detach();
     impl_->clear();
@@ -82,13 +104,19 @@ Player::~Player() {
 }
 LayerId Player::update() {
     auto batches = take_batches();
+    if (impl_->restart_in) {                        // what comes meanwhile is void
+        if (!--impl_->restart_in) attach(impl_->scale, impl_->wide_menu);
+        return impl_->result;
+    }
     if (batches.empty()) return impl_->result;
     const auto begin = std::chrono::steady_clock::now();
     for (Batch& b : batches) impl_->run(b);
     impl_->compose();
+    if (impl_->refused) impl_->make_room();
     impl_->ms += (std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count() - impl_->ms) / 16;
     return impl_->result;
 }
+bool Player::starts() const { return !impl_->result && replay_alive(); }
 int Player::scale() const { return impl_->scale; }
 Stats Player::stats() const { Stats s = recorder_stats(); s.replay_ms = impl_->ms; return s; }
 std::vector<Player::Backdrop> Player::backdrop() const {

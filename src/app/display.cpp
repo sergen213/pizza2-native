@@ -174,7 +174,7 @@ void Display::draw() {
     const bool fresh = frames_.take(picture_);
     if ((picture_.view != before || menu_.split != split) && pointer_inside_ && !relative_) pointer(pointer_px_, pointer_py_); // another guest column is under the resting pointer
     if (fresh) ++stats_.content;
-    if (!shown && picture_.width) {
+    if (!shown && picture_.width && !(player_ && player_->starts())) {
         const bool created = !layer_;
         if (created) layer_ = canvas_->create_layer(picture_.width, picture_.height, 1);
         if (fresh || created) canvas_->upload_layer(layer_, {0, 0, picture_.width, picture_.height}, picture_.pixels.data(), size_t(picture_.width) * 2, PixelFormat::RGB565, false);

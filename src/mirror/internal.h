@@ -24,6 +24,7 @@ struct Image {
     int w = 0, h = 0;
     uint8_t flags = 0, bpp = 0;                 // formats::PixelFlags
     bool glyph = false;                         // bytes are .fnt data
+    bool passing = false;                       // made for one frame: the outline of somebody behind a building
     uint16_t key = 0;
     uint32_t guest = 0;                         // where the pixels were, for diagnostics and re-reading
     std::vector<uint8_t> bytes;
