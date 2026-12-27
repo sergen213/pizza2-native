@@ -1,5 +1,5 @@
 #pragma once
-// Replacement art: index.json lookup and PNG decoding on background threads.
+// Replacement art: index.json lookup and reading of the pictures on background threads.
 #include <condition_variable>
 #include <deque>
 #include <filesystem>
@@ -9,7 +9,9 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
+#include "formats/bc7.h"
 #include "formats/sprite.h"
 
 namespace pc2::mirror {
@@ -20,11 +22,11 @@ struct WideArt { std::string file; float x = 0, y = 0, w = 0, h = 0; };
 // A menu picture whose controls, from column `split` on, move to the right edge of a wide window (mirror.h).
 struct MenuArt { int split = 0; bool live = false; std::vector<WideArt> scene, overlay; std::vector<std::pair<uint64_t, std::string>> replace; };
 struct SceneArt { WideArt art; std::string base; };
+struct ArtPicture { formats::Image image; formats::Bc7 blocks; }; // one of them, or none when the file could not be read
 
 class Art {
 public:
-    // Called on a loader thread; an empty image means that the file could not be read.
-    using Done = std::function<void(uint64_t key, formats::Image)>;
+    using Done = std::function<void(uint64_t key, ArtPicture)>; // called on a loader thread
     ~Art();
     bool open(const std::filesystem::path& dir, Done, std::string& error); // false: no usable index
     const std::string* image(uint64_t hash) const { return find(images_, hash); }
@@ -35,7 +37,9 @@ public:
     const std::unordered_map<uint64_t, std::string>& images() const { return images_; }
     const std::unordered_map<uint64_t, MenuArt>& menus() const { return menus_; }
     void add_image(uint64_t hash, std::string file) { images_[hash] = std::move(file); }
-    void request(uint64_t key, const std::string& file);
+    bool is_page(const std::string& file) const { return pages_.contains(file); }
+    bool has_pages() const { return !pages_.empty(); }
+    void request(uint64_t key, const std::string& file, bool as_pixels); // as_pixels: never blocks
     size_t size() const { return images_.size() + glyphs_.size(); }
 
 private:
@@ -44,12 +48,14 @@ private:
     void run(std::stop_token);
     std::filesystem::path dir_;
     Map images_, glyphs_, menu_images_;
+    std::unordered_set<std::string> pages_;
     std::unordered_map<uint64_t, MenuArt> menus_;
     std::unordered_map<uint64_t, std::vector<WideArt>> wide_;
     Done done_;
     std::mutex mutex_;
     std::condition_variable_any wake_;
-    std::deque<std::pair<uint64_t, std::string>> queue_;
+    struct Job { uint64_t key; std::string file; bool as_pixels; };
+    std::deque<Job> queue_;
     std::vector<std::jthread> threads_;
 };
 std::map<std::string, std::vector<SceneArt>> read_scenes(const std::filesystem::path& dir); // the index's "scenes"

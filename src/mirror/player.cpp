@@ -45,7 +45,7 @@ struct Player::Impl {
         pause = std::min(pause * 2, kLongestPause);
     }
     void forget_last() { if (last) canvas.destroy_layer(std::exchange(last, 0)); }
-    void start() { attach(scale, wide_menu, budget, ahead); }
+    void start() { attach(scale, wide_menu, budget, ahead, canvas.takes_compressed_textures()); }
     void clear() {
         for (const auto& [h, t] : textures) canvas.destroy_texture(t);
         for (const auto& [h, l] : layers) canvas.destroy_layer(l);
@@ -75,6 +75,11 @@ struct Player::Impl {
         std::vector<SpriteDraw> draws;
         for (const GpuOp& o : b.ops) switch (o.kind) {
             case GpuOp::CreateTexture:
+                if (o.blocks) {
+                    if (const TextureId t = canvas.create_compressed_texture(o.rect.w, o.rect.h, {static_cast<const std::byte*>(o.data.get()), o.blocks})) textures[o.a] = t;
+                    else refused = true;
+                    break;
+                }
                 if (const TextureId t = canvas.create_texture(o.rect.w, o.rect.h, o.format, o.flag)) textures[o.a] = t;
                 else { refused = true; break; }
                 [[fallthrough]];
@@ -118,7 +123,8 @@ struct Player::Impl {
 
 Player::Player(Canvas& c, int scale, bool wide_menu) : impl_(new Impl{c, std::max(scale, 1), {}, {}, {}}) {
     impl_->wide_menu = wide_menu;
-    if (const uint64_t memory = c.stats().memory_bytes) impl_->budget = size_t(std::clamp<uint64_t>(memory / 4, uint64_t(512) << 20, uint64_t(1536) << 20)); // all art of our pack needs about 1300 MiB
+    // For a pack of PNG files, which can need nearly 2 GiB. The replay takes less for one that lists its pages.
+    if (const uint64_t memory = c.stats().memory_bytes) impl_->budget = size_t(std::clamp<uint64_t>(memory / 3, uint64_t(683) << 20, uint64_t(2048) << 20));
     impl_->start();
 }
 Player::~Player() {

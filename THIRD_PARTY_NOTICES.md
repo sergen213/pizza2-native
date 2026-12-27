@@ -26,6 +26,7 @@ pizza2-native is licensed under GPL-3.0 (see `LICENSE`). The source code contain
 | [curl](https://curl.se/) (libcurl), © Daniel Stenberg and many contributors, for the connection to a language model | curl (like MIT). The AppImage carries a build with only HTTP and HTTPS, which needs nothing but OpenSSL |
 | [zlib](https://zlib.net/) | zlib |
 | [libpng](http://www.libpng.org/) | libpng-2.0 |
+| [Zstandard](https://facebook.github.io/zstd/) (libzstd), © Meta Platforms, Inc. and affiliates | BSD-3-Clause |
 
 The AppImage also contains libraries that these need. Each one is listed with version and licence in
 `usr/share/doc/pizza2-native/bundled-libraries.json`; the texts are in `usr/share/licenses`. `SOURCES.md` in the same

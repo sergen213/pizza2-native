@@ -41,6 +41,8 @@ class RepositoryCheck(unittest.TestCase):
     def test_art_by_extension_and_by_content(self):
         self.refused("tools/art/menu.png", b"\x89PNG\r\n", "image outside")
         self.refused("tools/art/menu.txt", b"\x89PNG\r\n", "image outside")
+        self.refused("tools/art/menu.bc7", b"x", "image outside")
+        self.refused("tools/art/menu.bin", b"PC2-BC7\n", "image outside")
 
     def test_art_pack_index(self):
         self.refused("art/index.json", b'{"schema": 1, "entries": []}', "art pack")

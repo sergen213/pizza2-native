@@ -23,17 +23,17 @@ TEST_F(ArtTest, LoadsListedFilesInTheBackground) {
               "wide":{"000000000000000f":[{"file":"side.png","rect":[-100,0,100.5,600]},{"file":"bad.png"}]}})");
     std::mutex m;
     std::condition_variable cv;
-    std::unordered_map<uint64_t, formats::Image> got;
+    std::unordered_map<uint64_t, mirror::ArtPicture> got;
     mirror::Art art;
-    ASSERT_TRUE(art.open(dir, [&](uint64_t k, formats::Image i) { { std::lock_guard l(m); got[k] = std::move(i); } cv.notify_one(); }, error)) << error;
+    ASSERT_TRUE(art.open(dir, [&](uint64_t k, mirror::ArtPicture i) { { std::lock_guard l(m); got[k] = std::move(i); } cv.notify_one(); }, error)) << error;
     ASSERT_TRUE(art.image(0xab));
     EXPECT_FALSE(art.image(0xad));
-    art.request(1, *art.image(0xab));
-    art.request(2, *art.image(0xac));
+    art.request(1, *art.image(0xab), false);
+    art.request(2, *art.image(0xac), false);
     std::unique_lock l(m);
     ASSERT_TRUE(cv.wait_for(l, std::chrono::seconds(10), [&] { return got.size() == 2; }));
-    EXPECT_EQ(got[1].rgba, image.rgba); // straight alpha survives
-    EXPECT_TRUE(got[2].rgba.empty());
+    EXPECT_EQ(got[1].image.rgba, image.rgba); // straight alpha survives
+    EXPECT_TRUE(got[2].image.rgba.empty());
     ASSERT_TRUE(art.wide(0xf));
     ASSERT_EQ(art.wide(0xf)->size(), 1u); // the entry without a rectangle is ignored
     EXPECT_FLOAT_EQ(art.wide(0xf)->front().x, -100);
@@ -43,12 +43,12 @@ TEST_F(ArtTest, RejectsPathsOutsideThePackAndUnknownSchemas) {
     std::string error;
     index(R"({"schema":1,"images":{"1":{"file":"../x.png"},"2":{"file":"/etc/x.png"},"3":{"file":7},"zz":{"file":"a.png"}}})");
     mirror::Art art;
-    ASSERT_TRUE(art.open(dir, [](uint64_t, formats::Image) {}, error));
+    ASSERT_TRUE(art.open(dir, [](uint64_t, mirror::ArtPicture) {}, error));
     EXPECT_EQ(art.size(), 0u);
     for (const char* text : {R"({"schema":2})", "[]", "{", R"({"images":{}})"}) {
         index(text);
         mirror::Art other;
-        EXPECT_FALSE(other.open(dir, [](uint64_t, formats::Image) {}, error)) << text;
+        EXPECT_FALSE(other.open(dir, [](uint64_t, mirror::ArtPicture) {}, error)) << text;
     }
 }
 TEST_F(ArtTest, ListsOnlyCompleteScenes) {
@@ -80,7 +80,7 @@ TEST_F(ArtTest, ReadsSplitMenusAndSkipsUnusableOnes) {
               "00000000000000ae":{"split":900,"scene":[{"file":"s.png","rect":[0,0,1,1]}]}}})");
     std::string error;
     mirror::Art art;
-    ASSERT_TRUE(art.open(dir, [](uint64_t, formats::Image) {}, error)) << error;
+    ASSERT_TRUE(art.open(dir, [](uint64_t, mirror::ArtPicture) {}, error)) << error;
     const mirror::MenuArt* m = art.menu(0xab);
     ASSERT_TRUE(m);
     EXPECT_EQ(m->split, 596);
