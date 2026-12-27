@@ -520,6 +520,21 @@ TEST_F(WithoutProgram, ATownWithoutAJail) {
     EXPECT_FALSE(guest::has_exited());
     quit();
 }
+// A criminal who was dismissed is still in the street.
+TEST_F(WithoutProgram, ACriminalWhoWorksForNobody) {
+    MainThread::install();
+    MainThread::run([] {
+        sim::Game& g = *running_game();
+        for (const auto role : {sim::Role::Thug, sim::Role::Gangster, sim::Role::Courier, sim::Role::Punk}) {
+            Person& p = *g.played_city().add_people(1, role, 0);
+            ASSERT_EQ(p.hired_by(), -1);
+            g.shown_person() = &p;
+            ASSERT_TRUE(sim::open_subject(g, sim::Subject::Criminal)) << int(role);
+        }
+    });
+    ASSERT_FALSE(guest::has_exited());
+    quit();
+}
 // Found by long_play: the restaurant was given up between the click on it and the change of the view.
 TEST_F(WithoutProgram, ARestaurantIsGoneBeforeItIsEntered) {
     MainThread::install();

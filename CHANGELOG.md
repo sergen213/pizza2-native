@@ -22,6 +22,7 @@
 - Fixed the crashes of the original when you click on a page while its restaurant, warehouse, headquarters or employee is just disappearing
 - Fixed a fault of the original: "yes" to a question could dismiss another employee, give up another restaurant, or build on the plot of a competitor when
   what the question was about had gone in the meantime. Now nothing happens then
+- Fixed a crash of the original on the page of a criminal who works for nobody
 - Chance is different after every start again, as in the original
 
 ## 0.1.0

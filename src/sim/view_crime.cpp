@@ -88,7 +88,8 @@ void show_criminal(gui::Window& w) {
         w.set_text(kCompany, texts()[16]);
         show_visible(w, {kLogo, 8028, 8026}, false);
     }
-    if (role == Role::Gangster || role == Role::Thug) show_strength(w, *c, role, kStrength);
+    // The strength is that of his company. Who works for nobody has none; the original crashes.
+    if (c && (role == Role::Gangster || role == Role::Thug)) show_strength(w, *c, role, kStrength);
     else show_no_strength(w, kStrength);
 }
 void on_criminal_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {

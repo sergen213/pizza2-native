@@ -74,6 +74,7 @@ code says so.
 | Crash: click on the page of a restaurant that was closed while its page is open | read, 0x4BC21F | `on_branch_event` | `ARestaurantThatIsGoneWhileItIsShown` |
 | Crash: a game ends while the user is in a restaurant, and its noise is adapted | not compared | `Sound::change_ambience` | the same |
 | Crash: the contest page remembers a company from the mission before | not compared | `fill_contest_task` | `EntrantsOfAnOlderContest` |
+| Crash: the page of a thug or gangster who works for nobody | seen in the original | `show_criminal` in `view_crime.cpp` | `ACriminalWhoWorksForNobody` |
 | Crash: a town has lost its only building of a kind, for example the jail, and somebody comes who lives there | read, 0x50489F | `Person::create`, `Person::move_home`, `arrive_at_home`: a residence instead | `ATownWithoutAJail`, `SomebodyLooksForWorkInATownWithoutAdministration` |
 | Crash: a restaurant is given up between the click on it and the change of the view | not compared | `change_to_next_view`: the town is shown | `ARestaurantIsGoneBeforeItIsEntered` |
 | Crash: click on the staff statistics of a restaurant that was given up while the page is open | not compared | `on_staff_statistics_event` | `StaffStatisticsOfARestaurantThatIsGone` |

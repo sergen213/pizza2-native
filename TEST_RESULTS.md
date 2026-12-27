@@ -73,6 +73,19 @@ Played by a script without a window, where time jumps over waiting. `fbd9e0d`, n
 | Truncated save | PASS: refused with a message, the running game continues |
 | Save folder inside the original game, or not writable | PASS: refused at the start |
 
+## Pictures in long games (d)
+
+Software Vulkan, a copy of a player's saved game, the whole town, pages and a restaurant, 22 minutes. The game's own drawing was the same in both.
+
+| Test | Result |
+|---|---|
+| Pictures kept for the graphics card | 271,871 before the repair, 8,468 after it |
+| 19 pages before and after the repair | PASS: identical |
+| The card refuses pictures for 5 seconds | PASS: complete again one second later |
+| Main menu after three starts, before and after | the original menu was seen every time, now never |
+| All tests of the renderer on software Vulkan and OpenGL (Mesa) | PASS: 84. The window's picture was upside down in OpenGL before |
+| The same on a real card, for longer than 20 minutes | UNVERIFIED |
+
 ## Language model as opponent (d)
 
 | Test | Result |
