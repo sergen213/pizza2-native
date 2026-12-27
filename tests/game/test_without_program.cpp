@@ -31,6 +31,7 @@
 #include "sim/score.h"
 #include "sim/duties.h"
 #include "sim/map.h"
+#include "sim/map_view.h"
 #include "sim/object_windows.h"
 #include "sim/menu_windows.h"
 #include "sim/placing.h"
@@ -1112,12 +1113,16 @@ TEST_F(OpeningTown, IsNeverBlack) {
     expect_no_black("a restaurant");
     ASSERT_TRUE(user.go(sim::Game::CityView));
     expect_no_black("out of a restaurant");
-    // The windows answer before the town is seen, and leaving it does not wait for it.
+    // The windows answer before the town is seen, and a page that he opens meanwhile does not wait for it.
     ASSERT_TRUE(user.go(sim::Game::PizzaView));
     game->pause(1100);
     ASSERT_TRUE(user.go(sim::Game::CityView));
     const int before = pictures;
-    ASSERT_TRUE(user.go(sim::Game::StatisticsView));
+    EXPECT_TRUE(MainThread::get([] { return sim::waits_for_map(*running_game()); }));
+    constexpr sim::Point kStatistics{737, 197};                 // the button of the town's window
+    user.click(kStatistics.x, kStatistics.y);
+    EXPECT_TRUE(shows(sim::Game::StatisticsView));
+    EXPECT_FALSE(MainThread::get([] { return sim::waits_for_map(*running_game()); }));
     EXPECT_TRUE(game->wait([&] { return pictures > before; }, 5000));
     quit();
 }
