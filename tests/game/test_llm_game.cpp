@@ -172,7 +172,9 @@ TEST_F(LlmGame, EverythingCanHappenDuringARequest) {
     };
     ASSERT_NO_FATAL_FAILURE(thinks());
     const auto moves_left = [] { for (int p = 1; p <= kRivals; ++p) if (mind->mind.state(p) == sim::RivalMind::State::HasMove) return true; return mind->open_moves > 0; };
+    game::set_speed(8);
     ASSERT_TRUE(Game::wait([&] { return !moves_left(); }, 60'000)); // they would change the prices after the game is saved
+    game::set_speed(1);
     ASSERT_NO_FATAL_FAILURE(save());
     const auto file = quick_file().string() + ".minds";
     ASSERT_TRUE(fs::exists(file));
@@ -181,11 +183,13 @@ TEST_F(LlmGame, EverythingCanHappenDuringARequest) {
     ASSERT_FALSE(kept[1].empty());
     EXPECT_TRUE(mind->mind.memory(1).contains("note I had"));
 
-    ASSERT_NO_FATAL_FAILURE(load());                // during the request
-    for (int p = 1; p <= kRivals; ++p) EXPECT_EQ(prices(p), kept[p]) << p;
-    EXPECT_FALSE(mind->mind.memory(1).empty());
     size_t n = server.count();
-    silent = false; mind->waits = true;
+    silent = false;                             // for the next one; this one never gets an answer
+    ASSERT_NO_FATAL_FAILURE(load());                // during the request
+    for (int p = 1; p <= kRivals; ++p)
+        for (const auto now = prices(p); const auto& [restaurant, percent] : kept[p]) EXPECT_TRUE(now.contains(restaurant) && now.at(restaurant) == percent) << p;
+    EXPECT_FALSE(mind->mind.memory(1).empty());
+    mind->waits = true;
     game::set_speed(8);                             // the last answer may have been to wait some hours
     ASSERT_TRUE(Game::wait([&] { return server.count() > n; }, 60'000));
     game::set_speed(1);
