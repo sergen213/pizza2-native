@@ -4,15 +4,15 @@ PASS, FAIL, SKIPPED, BLOCKED or UNVERIFIED. A test that did not run is never PAS
 
 Machine: Ryzen 7 5700X3D, NVIDIA GTX 1080 Ti (580.196.11), CachyOS, Linux 7.4.0-2. Date: 2026-12-23, commit `727529e` unless
 a row says otherwise; rows marked (b) were run on `b0b0fdf`, rows marked (c) on the code of the first release. These three still ran the original program inside.
-Rows marked (d) were run on 2026-12-26 with the finished rewrite, which contains only native code: the suite and the AppImage on `787351c`, the long games on
-the versions named there, other distributions than Ubuntu and trusted certificates on `8ff4cfd`.
+Rows marked (d) were run on 2026-12-26 with the finished rewrite, which contains only native code: the suite on `d4be7c3`, the tests of the window and the
+AppImage on `843becb`, the long games on the versions named there, other distributions than Ubuntu and trusted certificates on `8ff4cfd`.
 Graphics ran in a private KWin session, never on a visible desktop.
 
 ## Builds and automated tests
 
 | Test | Result |
 |---|---|
-| Complete test suite with game data, GCC 16.2, without the tests of the renderer's window (d) | PASS: 998 of 1,002; 4 SKIPPED: Turkish locale not installed, installer not given, a measurement of speed, one saved game without the staff for a test |
+| Complete test suite with game data, GCC 16.2, without the tests of the renderer's window (d) | PASS: 1,003 of 1,007; 4 SKIPPED: Turkish locale not installed, installer not given, a measurement of speed, one saved game without the staff for a test |
 | The import from the real installer, run on its own (d) | PASS |
 | Comparisons of the native functions with the original's machine code | part of the suite; what they cover is in the [port status](docs/port-status.md) |
 | Every window opened in 184 ways, 41,176 combinations with something that is gone, then every action of the page (d) | PASS: no crash |
@@ -86,6 +86,7 @@ Software Vulkan, a copy of a player's saved game, the whole town, pages and a re
 | Frames of a tour through menus, town, restaurant, statistics and recipes that showed an original although there is art for it, before and after loading ahead | 205 and 54; when the tour begins at once 280 and 47. All but 1 and 2 of them in the first 5 seconds, which begin with the loading picture |
 | Pages of that tour that were seen without their art, before and after | 2 and 0; when it begins at once 3 and 0 |
 | All art loaded after the start | 8 to 12 seconds, 1.2 GiB |
+| Window minimized for 3 and 10 seconds in the menu, 4:3 and wide, Vulkan and OpenGL, also while art is being loaded | PASS: 14 runs, never black, no art loaded again |
 | Guards on the page where they are hired | PASS: eight guards, each always with the same face; the save format and the game's chance are not touched |
 | All tests of the renderer on software Vulkan and OpenGL (Mesa) | PASS: 84. The window's picture was upside down in OpenGL before |
 | The same on a real card, for longer than 20 minutes | UNVERIFIED |
