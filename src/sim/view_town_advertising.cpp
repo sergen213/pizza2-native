@@ -13,10 +13,12 @@
 
 namespace pc2::sim {
 namespace {
-enum { kCost = 1068, kFirstMeans = 1082, kSloganBefore = 1090, kSloganNext = 1092, kSlogan = 1154, kIngredientBefore = 1162, kIngredient, kIngredientNext, kRivalBefore, kRival, kRivalNext,
-       kCostText, kEffect, kMoods = 1305, kHelp = 8000, kStart = 8003 };
+enum { kCost = 1068, kFirstMeans = 1082, kSloganBefore = 1090, kSloganNext = 1092, kSlogan = 1154, kIngredientBefore = 1162, kIngredient, kIngredientNext,
+       kRivalBefore, kRival, kRivalNext, kCostText, kEffect, kMoods = 1305, kHelp = 8000, kStart = 8003 };
 constexpr int32_t kSlogans = 13, kMeans = 4;
-constexpr int32_t kFirstSlogan = 179, kFirstIngredient = 487, kTitle = 207, kNoRival = 192, kNoIngredient = 193, kStartText = 327, kStopText = 328, kRating = 1672; // phrases
+// phrases
+constexpr int32_t kFirstSlogan = 179, kFirstIngredient = 487, kTitle = 207, kNoRival = 192, kNoIngredient = 193, kStartText = 327, kStopText = 328,
+    kRating = 1672;
 
 AdCampaign& campaign() { return *town_view_state().advertising.campaign; }
 const char* slogan(int32_t position) { return texts()[kFirstSlogan + town_view_state().advertising.slogans[position]]; }
@@ -81,7 +83,8 @@ void list_rivals(Game& g) {
     List* const lines = new_list();
     lines->add(new_entry(texts()[kNoRival], 0));
     for (int32_t i = 1; i < kCompanies; ++i) if (Company* const c = g.company_or_none(i)) lines->add(new_entry(c->name(), 0));
-    choose_from_list(g, kComparedRivalChosen, texts()[kTitle], texts()[text_id::kChooseCompetitor], lines, campaign().against() == -1 ? 0 : campaign().against(), nullptr);
+    choose_from_list(g, kComparedRivalChosen, texts()[kTitle], texts()[text_id::kChooseCompetitor], lines, campaign().against() == -1 ? 0
+        : campaign().against(), nullptr);
 }
 } // namespace
 
@@ -90,7 +93,8 @@ void sort_ingredients(int32_t* sorted, int32_t* second) {
     std::iota(sorted, sorted + kRoom, 0);
     std::iota(second, second + kRoom, 0);
     for (int32_t end = kIngredients - 1; end > 0; --end)
-        for (int32_t i = 0; i < end; ++i) if (compare_names(texts()[kFirstIngredient + sorted[i]], texts()[kFirstIngredient + sorted[i + 1]]) > 0) std::swap(sorted[i], sorted[i + 1]);
+        for (int32_t i = 0; i < end; ++i) if (compare_names(texts()[kFirstIngredient + sorted[i]], texts()[kFirstIngredient + sorted[i + 1]]) > 0)
+            std::swap(sorted[i], sorted[i + 1]);
 }
 int32_t advertised_ingredient(int32_t position) { return position ? town_view_state().advertising.ingredients[position - 1] + 1 : 0; }
 

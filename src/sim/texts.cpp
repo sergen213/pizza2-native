@@ -1,3 +1,4 @@
+// The texts of the game, by number, and lists of texts.
 #include "sim/texts.h"
 #include <algorithm>
 #include <cstring>

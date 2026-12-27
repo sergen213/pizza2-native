@@ -33,7 +33,8 @@ void add(Score& best, const Score& s) {
     take_better(best.finance_points[3], s.finance_points[3], fact(best.finances.cash, s.finances.cash));
     take_better(best.recipe_points[1], s.recipe_points[1], fact(best.recipes.sold, s.recipes.sold));
     take_better(best.recipe_points[2], s.recipe_points[2], fact(best.recipes.rating, s.recipes.rating), fact(best.recipes.best_rating, s.recipes.best_rating));
-    take_better(best.recipe_points[3], s.recipe_points[3], fact(best.recipes.contests_won, s.recipes.contests_won), fact(best.recipes.contests_started, s.recipes.contests_started));
+    take_better(best.recipe_points[3], s.recipe_points[3], fact(best.recipes.contests_won, s.recipes.contests_won),
+        fact(best.recipes.contests_started, s.recipes.contests_started));
 
     raise(best.staff.cooks, s.staff.cooks);
     raise(best.staff.service, s.staff.service);
@@ -97,7 +98,8 @@ void count_best_scores(Game& g, Ptr<Score> (&best)[kCompanies]) {
         b.recipe_points[0] = bonus([](const Score& s) { return s.recipes.on_menu; }) ? b.recipes.total * 500 : 0;
 
         b.sums = {.buildings = sum(b.building_points), .staff = sum(b.staff_points), .recipes = sum(b.recipe_points), .finances = sum(b.finance_points),
-                  .advertising = sum(b.advertising_points), .ratings = sum(b.rating_points), .missions = sum(b.mission_points), .crimes = sum(b.crime_points), .total = 0};
+                  .advertising = sum(b.advertising_points), .ratings = sum(b.rating_points), .missions = sum(b.mission_points), .crimes = sum(b.crime_points),
+                  .total = 0};
         const Score::Sums& s = b.sums;
         b.sums.total = s.buildings + s.staff + s.recipes + s.finances + s.advertising + s.ratings + s.missions + s.crimes;
     }

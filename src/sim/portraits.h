@@ -1,4 +1,5 @@
 #pragma once
+// Photos of people.
 #include "sim/list.h"
 #include "sim/object.h"
 

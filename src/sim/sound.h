@@ -11,7 +11,8 @@ enum class Role : int32_t;
 namespace sentence {
 enum : int32_t {
     kGreeting, kIsExhausted, kIsTrained, kIsTreated, kIsUnmotivated, kGoodbye, kApplies, kDeliversPizza,        // staff
-    kOuch, kLastWords, kPoliceCalled, kViolationFound, kNothingFound, kIsAngry, kThanks, kAllDone,              // guards, police, officials, the mayor, cleaners
+    // guards, police, officials, the mayor, cleaners
+    kOuch, kLastWords, kPoliceCalled, kViolationFound, kNothingFound, kIsAngry, kThanks, kAllDone,
 };
 } // namespace sentence
 

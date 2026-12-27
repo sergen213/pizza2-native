@@ -1,4 +1,5 @@
 #pragma once
+// What the maps need from the outside.
 #include <cstdint>
 #include <functional>
 #include "sim/changed_area.h"

@@ -14,7 +14,8 @@ constexpr const char* kFloors[] = {"EINF", "RUST", "MODE", "EDEL"};
 constexpr const char* kEmptyRooms[] = {"Iso_Filiale_roh_klein.iso", "Iso_Filiale_roh_mittel.iso", "Iso_Filiale_roh_gross.iso"};
 
 template <class Visit> void each_list(Restaurant& r, Visit visit) {
-    for (List* const l : {&r.accounts(), &r.staff(), &r.furniture(), &r.orders(), &r.meals(), &r.deliveries(), &r.stocks(), &r.served(), &r.litter()}) visit(*l);
+    for (List* const l : {&r.accounts(), &r.staff(), &r.furniture(), &r.orders(), &r.meals(), &r.deliveries(), &r.stocks(), &r.served(), &r.litter()})
+        visit(*l);
 }
 List& maps() { return map_ports().library().maps(); }
 Map* load_empty_room(Restaurant& r, int size) {
@@ -137,7 +138,8 @@ void Restaurant::choose_name() {
         for (int c = 0; c < kCompanies; ++c) {
             Company* const other = game().company_or_none(c);
             if (!other) continue;
-            for (int i = 0; i < other->restaurants().count; ++i) if (Restaurant* const r = other->restaurants().at<Restaurant>(i); r && !strcasecmp(r->name(), wanted)) return true;
+            for (int i = 0; i < other->restaurants().count; ++i)
+                if (Restaurant* const r = other->restaurants().at<Restaurant>(i); r && !strcasecmp(r->name(), wanted)) return true;
         }
         return false;
     };

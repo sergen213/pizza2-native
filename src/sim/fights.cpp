@@ -76,7 +76,8 @@ void Person::give_up_job() {
         if (!inside()) follow_plan();
         hired_by() = -1;
         break;
-    case Job::ReleaseRats: case Job::BlowUpHeadquarters: case Job::ReleaseCockroaches: case Job::ReleaseWoodworms: case Job::PlantStinkBomb: case Job::PlantFireBomb:
+    case Job::ReleaseRats: case Job::BlowUpHeadquarters: case Job::ReleaseCockroaches: case Job::ReleaseWoodworms: case Job::PlantStinkBomb:
+    case Job::PlantFireBomb:
         report_back();
         set_bubble(Bubble::None);
         break;

@@ -34,7 +34,8 @@ void add_topping(gui::Window& w, int32_t position, int32_t x, int32_t y, const c
 
 // ---- the shelf -------------------------------------------------------------------------------------------------------------
 namespace shelf {
-enum { kScrollBar = 1064, kTitle = 1096, kPriceName = 1097, kWeightName = 1100, kMood = 1247, kPrice = 1257, kWeight, kPieces = 1261, kCut = 1273, kName, kPictures = 1289 };
+enum { kScrollBar = 1064, kTitle = 1096, kPriceName = 1097, kWeightName = 1100, kMood = 1247, kPrice = 1257, kWeight, kPieces = 1261, kCut = 1273, kName,
+    kPictures = 1289 };
 constexpr int32_t kColumns = 3, kSeen = 12;
 constexpr int32_t kKinds[] = {1259, 1260, 1073, 1075, 1077, 1076};   // buttons by kind, from kind::Vegetable on
 
@@ -47,7 +48,8 @@ Ingredient* ingredient_at(IngredientShelf& s, int32_t position) { return s.ingre
 void show_details(gui::Window& w, IngredientShelf& s, int32_t hovered) {
     const int32_t position = s.held >= 0 ? s.held : hovered;
     Ingredient* const i = position < 0 ? nullptr : ingredient_at(s, position);
-    for (const int32_t id : {int32_t(kName), int32_t(kCut), int32_t(kPrice), int32_t(kWeight), int32_t(kPriceName), int32_t(kWeightName)}) w.show(id, i != nullptr);
+    for (const int32_t id : {int32_t(kName), int32_t(kCut), int32_t(kPrice), int32_t(kWeight), int32_t(kPriceName), int32_t(kWeightName)})
+        w.show(id, i != nullptr);
     if (!i) return;
     const int32_t weight = i->weight(s.cut);
     w.set_text(kName, i->recipe_name());
@@ -461,8 +463,9 @@ void on_create_contest_recipe_event(gui::Window& w, int32_t id, gui::Note note, 
 // ---- the window with the pizza ------------------------------------------------------------------------------------------------------
 namespace {
 namespace pizza {
-enum { kLast = 1013, kNext, kCity = 1018, kRestaurant, kRecipes, kStatistics, kRivals, kList = 1036, kName = 1039, kFirstFilm = 1041, kLastFilm = 1045, kClear = 1070, kRedo, kUndo,
-       kClock = 1076, kTime, kClockName = 1079, kChopper, kBin = 1083, kFirstLetter = 7000, kLastLetter = 7010, kMoney = 8002, kLogo = 8006, kUnused = 8007 };
+enum { kLast = 1013, kNext, kCity = 1018, kRestaurant, kRecipes, kStatistics, kRivals, kList = 1036, kName = 1039, kFirstFilm = 1041, kLastFilm = 1045,
+       kClear = 1070, kRedo, kUndo, kClock = 1076, kTime, kClockName = 1079, kChopper, kBin = 1083, kFirstLetter = 7000, kLastLetter = 7010, kMoney = 8002,
+       kLogo = 8006, kUnused = 8007 };
 constexpr int32_t kUnusedCount = 95;
 constexpr int32_t kLeftKey = 0x131, kRightKey = 0x133;
 
@@ -493,7 +496,8 @@ void show_contest_pizza(gui::Window& w, Game& g, Recipe& recipe) {
     int32_t percent = city.contest_duration() ? 100 - city.contest_hours() * 100 / city.contest_duration() : 100;
     if (own_company(g).contest_recipe().get() == &recipe) percent = 100;
     remove_toppings(w);
-    for (int32_t i = 0, n = recipe.toppings().count * percent / 100; i < n; ++i) if (auto& t = *recipe.toppings().at<Topping>(i); !t.removed()) draw_topping(w, t, i);
+    for (int32_t i = 0, n = recipe.toppings().count * percent / 100; i < n; ++i) if (auto& t = *recipe.toppings().at<Topping>(i); !t.removed())
+        draw_topping(w, t, i);
     w.changed_all = 1;
 }
 void show_name(gui::Window& w, Recipe* recipe) { w.set_text(kName, recipe ? recipe->name() : texts()[text_id::kNoRecipes]); }

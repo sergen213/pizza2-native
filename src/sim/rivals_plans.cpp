@@ -1,3 +1,4 @@
+// What a computer player decides to do next.
 #include <algorithm>
 #include <array>
 #include <span>
@@ -37,7 +38,8 @@ void Rivals::choose_plan(int32_t player) {
 
 // What keeps a company alive while somebody else decides its strategy.
 void Rivals::choose_daily_plan(int32_t player) {
-    static constexpr Plan kDaily[] = {Plan::Furnish, Plan::CheckRestaurants, Plan::InstructManager, Plan::CheckStores, Plan::CheckGuards, Plan::CheckProtection};
+    static constexpr Plan kDaily[] = {Plan::Furnish, Plan::CheckRestaurants, Plan::InstructManager, Plan::CheckStores, Plan::CheckGuards,
+        Plan::CheckProtection};
     static_assert(std::size(kDaily) <= kMostMembers);
     if (rival(player).intentions()[0].plan != Plan::None || !rival(player).company()->restaurants().count) return;
     Intention choice{random_restaurant(player), 0, uint16_t(player), 0, Plan::ImproveRestaurant};

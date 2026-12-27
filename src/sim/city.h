@@ -1,4 +1,5 @@
 #pragma once
+// A town with its houses, people, officials, taste and prices.
 #include "sim/building.h"
 #include "sim/city_file.h"
 #include "sim/employee.h"
@@ -157,7 +158,8 @@ struct City : Object {
     // --- All buildings together: city_visits.cpp
     struct PosterDistance { int32_t position, distance, unused; };          // in buildings(); on the map
     void strike_off(Person&);                                               // from the lists of all visitors
-    void list_visitors();                                                   // after loading: tells people in which list they are, and forgets ids without a person
+    // after loading: tells people in which list they are, and forgets ids without a person
+    void list_visitors();
     List* posters_from(Building&);                                          // of PosterDistance on the game's heap; the caller deletes everything
 
     // --- Suppliers: city_suppliers.cpp
@@ -186,7 +188,8 @@ struct City : Object {
     void update_mayor_favour();
     void send_mayor();
     void send_official();
-    void finish_inspection(Office, Restaurant&, int32_t order, int32_t client); // order: -1 for unscheduled ones; client: the company that ordered it or kNobody
+    // order: -1 for unscheduled ones; client: the company that ordered it or kNobody
+    void finish_inspection(Office, Restaurant&, int32_t order, int32_t client);
     int32_t inspection_share(int32_t company);                              // percent
     void award_medals();
     int32_t event_count(CityEvent, int32_t company);                        // kNobody: all companies

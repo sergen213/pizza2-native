@@ -390,14 +390,21 @@ void show_help(gui::Window& w, int32_t id, uint32_t value) {
 
 void fill_free_game(gui::Window& w) {
     constexpr int32_t kRivalPortraits[kRivals] = {1255, 1259, 1257, 1261, 1264}, kRivalLogos[kRivals] = {1256, 1260, 1258, 1262, 1263};
-    set_help_texts(w, {{row(0) + kLessMoney, 1540}, {row(0) + kMoreMoney, 1540}, {row(1) + kLessMoney, 1540}, {row(1) + kMoreMoney, 1540}, {row(2) + kLessMoney, 1540}, {row(2) + kMoreMoney, 1540},
-                       {row(3) + kLessMoney, 1540}, {row(3) + kMoreMoney, 1540}, {row(4) + kLessMoney, 1540}, {row(4) + kMoreMoney, 1540}, {row(5) + kLessMoney, 1540}, {row(5) + kMoreMoney, 1540},
-                       {row(0) + kLessTalent, 1541}, {row(0) + kMoreTalent, 1541}, {row(1) + kLessTalent, 1541}, {row(1) + kMoreTalent, 1541}, {row(2) + kLessTalent, 1541}, {row(2) + kMoreTalent, 1541},
-                       {row(3) + kLessTalent, 1541}, {row(3) + kMoreTalent, 1541}, {row(4) + kLessTalent, 1541}, {row(4) + kMoreTalent, 1541}, {row(5) + kLessTalent, 1541}, {row(5) + kMoreTalent, 1541},
-                       {kTakesPart, 1542}, {kTakesPart + 1, 1542}, {kTakesPart + 2, 1542}, {kTakesPart + 3, 1542}, {kTakesPart + 4, 1542}, {kHasMissions, 1543}, {kHaveRestaurants, 1544},
-                       {kFewerStartHeadquarters, 1545}, {kMoreStartHeadquarters, 1545}, {kHasStart, 1545}, {kLessMostHeadquarters, 1546}, {kMoreMostHeadquarters, 1546}, {kHasMost, 1546},
+    set_help_texts(w, {{row(0) + kLessMoney, 1540}, {row(0) + kMoreMoney, 1540}, {row(1) + kLessMoney, 1540}, {row(1) + kMoreMoney, 1540},
+        {row(2) + kLessMoney, 1540}, {row(2) + kMoreMoney, 1540},
+                       {row(3) + kLessMoney, 1540}, {row(3) + kMoreMoney, 1540}, {row(4) + kLessMoney, 1540}, {row(4) + kMoreMoney, 1540},
+                       {row(5) + kLessMoney, 1540}, {row(5) + kMoreMoney, 1540},
+                       {row(0) + kLessTalent, 1541}, {row(0) + kMoreTalent, 1541}, {row(1) + kLessTalent, 1541}, {row(1) + kMoreTalent, 1541},
+                       {row(2) + kLessTalent, 1541}, {row(2) + kMoreTalent, 1541},
+                       {row(3) + kLessTalent, 1541}, {row(3) + kMoreTalent, 1541}, {row(4) + kLessTalent, 1541}, {row(4) + kMoreTalent, 1541},
+                       {row(5) + kLessTalent, 1541}, {row(5) + kMoreTalent, 1541},
+                       {kTakesPart, 1542}, {kTakesPart + 1, 1542}, {kTakesPart + 2, 1542}, {kTakesPart + 3, 1542}, {kTakesPart + 4, 1542}, {kHasMissions, 1543},
+                       {kHaveRestaurants, 1544},
+                       {kFewerStartHeadquarters, 1545}, {kMoreStartHeadquarters, 1545}, {kHasStart, 1545}, {kLessMostHeadquarters, 1546},
+                       {kMoreMostHeadquarters, 1546}, {kHasMost, 1546},
                        {kPopulation, 1547}, {kYears, 1548}, {kPreviousCity, 1549}, {kNextCity, 1549}, {kCityName, 1549}, {kCityPicture, 1550},
-                       {kGoalButtons, 1551}, {kGoalButtons + 2, 1551}, {kGoalButtons + 1, 1551}, {kGoalButtons + 3, 1551}, {kGoalButtons + 5, 1551}, {kGoalButtons + 4, 1551},
+                       {kGoalButtons, 1551}, {kGoalButtons + 2, 1551}, {kGoalButtons + 1, 1551}, {kGoalButtons + 3, 1551}, {kGoalButtons + 5, 1551},
+                       {kGoalButtons + 4, 1551},
                        {kGoalButtons + 6, 1551}, {kGoalButtons + 8, 1551}, {kGoalButtons + 7, 1551}, {kDifficulty, 1552}, {kMainMenu, 1553}, {kStart, 1554}});
     w.set_text(kHelpLine, texts()[text_id::kSpace]);
     page().page = &w;

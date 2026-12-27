@@ -1,3 +1,4 @@
+// The clock of the game. It has a thread of its own.
 #include "sim/clock.h"
 #include <atomic>
 #include <cstring>

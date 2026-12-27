@@ -1,3 +1,4 @@
+// Saving and closing a town, and the settings that its file proposes.
 #include "sim/city.h"
 #include "sim/rivals.h"
 #include "sim/city_work_ports.h"
@@ -29,7 +30,8 @@ void City::start_rival(Company& c) {
         return;
     }
     for (int32_t i = 0; i < file().branch_count; ++i)
-        if (const CityFile::Branch& b = file().branches[i]; b.company == number) game().rivals()->give_first_restaurant(number, b.size, b.is_built != 0, b.interior);
+        if (const CityFile::Branch& b = file().branches[i]; b.company == number)
+            game().rivals()->give_first_restaurant(number, b.size, b.is_built != 0, b.interior);
 }
 
 void City::save(Writer& to) {

@@ -15,7 +15,8 @@ static constexpr gui::Colour kBlack = 0;
 // How busy the restaurant was on the day before, by three hours.
 void draw_capacity(gui::Window& w, int32_t id, gui::Font& font, Restaurant* r, const int32_t* shows) {
     struct Curve { int32_t statistic; gui::Colour colour; };
-    constexpr Curve kCurves[] = {{Restaurant::KitchenLoad, 0xff0000}, {Restaurant::NoSeat, 0x0000ff}, {Restaurant::ServiceLoad, 0x00a000}, {Restaurant::Served, 0x00ffff}};
+    constexpr Curve kCurves[] = {{Restaurant::KitchenLoad, 0xff0000}, {Restaurant::NoSeat, 0x0000ff}, {Restaurant::ServiceLoad, 0x00a000},
+        {Restaurant::Served, 0x00ffff}};
     constexpr int32_t kMargin = 3, kPen = 3;
     Game& g = game();
     Company& company = *g.company(g.own_company());

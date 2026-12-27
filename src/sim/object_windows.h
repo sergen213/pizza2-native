@@ -52,9 +52,11 @@ enum ObjectAnswer : int32_t {
     kPeopleHaveMoved = answer(103),
     kCriminalsHaveChanged = answer(138), kJailHasChanged = answer(139), kMayorHasChanged = answer(142),
     // answers to questions and lists of the pages
-    kSellEverything = answer(14), kChoosePosterStyle = answer(15), kChoosePosterIngredient = answer(16), kChooseCompetitor = answer(17), kChooseAdvertised = answer(20),
+    kSellEverything = answer(14), kChoosePosterStyle = answer(15), kChoosePosterIngredient = answer(16), kChooseCompetitor = answer(17),
+        kChooseAdvertised = answer(20),
     kChooseBranch = answer(81), kEntice = answer(93), kBribeSkill = answer(95), kBribeSpeed = answer(96), kBribeMotivation = answer(97), kBeatUp = answer(98),
-    kStartContest = answer(99), kChooseWarehouseSupplier = answer(104), kChooseWarehouse = answer(105), kGiveUpWarehouse = answer(107), kChooseDeliveries = answer(108),
+    kStartContest = answer(99), kChooseWarehouseSupplier = answer(104), kChooseWarehouse = answer(105), kGiveUpWarehouse = answer(107),
+    kChooseDeliveries = answer(108),
     kGuardWasHired = answer(109), kChooseSupplier = answer(110),
 };
 

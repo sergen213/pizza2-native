@@ -1,3 +1,4 @@
+// A recipe: its toppings, sales and place on the menus.
 #include "sim/recipe.h"
 #include <algorithm>
 #include <cstdio>

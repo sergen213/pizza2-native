@@ -51,7 +51,8 @@ void tell_result(int32_t statement, int32_t title, int32_t text, const char* eff
 }
 void tell_of_reward(Reward r) {
     constexpr int32_t kNoReward = 1286;     // check() tells of a success without one; the original then shows this text, which is about houses
-    tell_result(statement::kMissionDone, text_id::kMissionDone, text_id::kMissionDoneText, r == Reward::None ? texts()[kNoReward] : phrases::kRewards[int32_t(r) - 1]);
+    tell_result(statement::kMissionDone, text_id::kMissionDone, text_id::kMissionDoneText, r == Reward::None ? texts()[kNoReward]
+        : phrases::kRewards[int32_t(r) - 1]);
 }
 } // namespace
 
@@ -244,7 +245,11 @@ Mission Missions::choose_from_underworld() {
 Mission Missions::choose_about_business() {
     constexpr int32_t kMostRestaurants = 20, kLargest = 2;
     Company& c = user();
-    const auto largest = [&] { return int32_t(std::ranges::count_if(std::views::iota(0, c.restaurants().count), [&](int32_t i) { return c.restaurants().at<Restaurant>(i)->size() == kLargest; })); };
+    const auto largest = [&] {
+        return int32_t(std::ranges::count_if(std::views::iota(0, c.restaurants().count), [&](int32_t i) {
+            return c.restaurants().at<Restaurant>(i)->size() == kLargest;
+        }));
+    };
     int32_t first = 0, last = 2;
     if (level() == 0 && c.restaurants().count == 0) first = c.warehouses().count ? 1 : 2;
     if (level() == 1 && c.restaurants().count == kMostRestaurants) last = largest() == kMostRestaurants ? 0 : 1;
@@ -308,7 +313,8 @@ Mission Missions::choose_mission() {
 
 void Missions::offer(int32_t giver, int32_t level, Mission mission, int32_t hours, int32_t amount, Reward reward, Punishment punishment) {
     static constexpr Kind kKinds[kGivers] = {
-        Kind::Underworld, Kind::Underworld, Kind::Business, Kind::Business, Kind::Quality, Kind::Quality, Kind::UnderworldOrBusiness, Kind::UnderworldOrBusiness,
+        Kind::Underworld, Kind::Underworld, Kind::Business, Kind::Business, Kind::Quality, Kind::Quality, Kind::UnderworldOrBusiness,
+        Kind::UnderworldOrBusiness,
         Kind::BusinessOrQuality, Kind::BusinessOrQuality, Kind::QualityOrUnderworld, Kind::QualityOrUnderworld, Kind::Any,
     };
     this->amount() = 0;
@@ -415,7 +421,9 @@ void Missions::work_hour(int32_t hour) {
     case Mission::GoodMenu: reached(mission(), [] { return has_menu_above(kGood); }); break;
     case Mission::GoodStaff: reached(mission(), [] { return has_staff_above(kGood); }); break;
     case Mission::NothingBad:
-        reached(mission(), [] { return has_recipe_above(kNotBad) && has_room_above(kNotBad) && has_menu_above(kNotBad) && has_staff_above(kNotBad) && no_rating_below(kNotBad); });
+        reached(mission(), [] {
+            return has_recipe_above(kNotBad) && has_room_above(kNotBad) && has_menu_above(kNotBad) && has_staff_above(kNotBad) && no_rating_below(kNotBad);
+        });
         break;
     case Mission::GoodRestaurant: reached(mission(), [] { return no_rating_below(kNotBad); }); break;
     default: break;

@@ -1,3 +1,4 @@
+// An element on which the game draws curves and bars.
 #include "sim/gui_canvas.h"
 #include <algorithm>
 #include <cmath>

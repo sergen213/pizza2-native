@@ -1,3 +1,4 @@
+// The box that is shown while the game loads, and short notes.
 #include "sim/boxes.h"
 #include "sim/gui_menu.h"
 #include "sim/gui_ports.h"

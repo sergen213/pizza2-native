@@ -1,3 +1,4 @@
+// The points of a company, by which the players are ranked.
 #include <algorithm>
 #include <cstring>
 #include "sim/building.h"
@@ -136,7 +137,8 @@ void rate_advertising(Company& c, Score::Advertising& a, Score::Points& points) 
     }
     for (const Expense e : {Expense::CompanyAdvertising, Expense::RestaurantAdvertising, Expense::PosterAdvertising})
         a.expenses.total += whole(c.expenses(int32_t(e), kAll, quarter));
-    bool most_expenses = a.expenses.total != 0, most_influence = a.influence.total != 0, most_guests = a.guests.total != 0, most_lured = a.lured_guests.total != 0;
+    bool most_expenses = a.expenses.total != 0, most_influence = a.influence.total != 0, most_guests = a.guests.total != 0,
+        most_lured = a.lured_guests.total != 0;
     each_rival_restaurant(c, [&](Restaurant* r) {
         most_expenses &= spent(r) < a.expenses.best;
         most_influence &= influence(r) < a.influence.best;
@@ -222,8 +224,10 @@ void Company::add_score() {
         rate_crimes(*this, s->crimes, s->crime_points);
         rate_ratings(*this, s->ratings, s->rating_points);
         s->sums = {.buildings = sum(s->building_points), .staff = sum(s->staff_points), .recipes = sum(s->recipe_points), .finances = sum(s->finance_points),
-                   .advertising = sum(s->advertising_points), .ratings = sum(s->rating_points), .missions = sum(s->mission_points), .crimes = sum(s->crime_points), .total = 0};
-        s->sums.total = s->sums.buildings + s->sums.staff + s->sums.recipes + s->sums.finances + s->sums.advertising + s->sums.ratings + s->sums.missions + s->sums.crimes;
+                   .advertising = sum(s->advertising_points), .ratings = sum(s->rating_points), .missions = sum(s->mission_points),
+                   .crimes = sum(s->crime_points), .total = 0};
+        s->sums.total = s->sums.buildings + s->sums.staff + s->sums.recipes + s->sums.finances + s->sums.advertising + s->sums.ratings + s->sums.missions
+            + s->sums.crimes;
     }
     scores().add(s);
 }

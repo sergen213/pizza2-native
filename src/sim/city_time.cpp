@@ -1,3 +1,4 @@
+// What happens in a town every hour and every day.
 #include <algorithm>
 #include "sim/branch_views.h"
 #include "sim/city.h"

@@ -270,7 +270,8 @@ void show_towns(Game& g, int32_t first) {
 }
 
 // ---- a line of text -----------------------------------------------------------------------------------------------------------
-void ask_for_text(Game& g, bool first_field, int32_t yes, const char* title, const char* text, const char* value, int32_t no, gui::Window* owner, int32_t characters) {
+void ask_for_text(Game& g, bool first_field, int32_t yes, const char* title, const char* text, const char* value, int32_t no, gui::Window* owner,
+    int32_t characters) {
     enum { kOk = 1070, kTitle, kText = 1073, kCancel = 1076, kDone, kFirstField, kSecondField };
     uint32_t number;
     gui::Window* const w = open(g, Window::Request, number);
@@ -335,7 +336,8 @@ void show_or_hide_tutorial(Game& g, int32_t shown) {
 void show_tutorial(Game& g, bool opens) {
     enum { kNext = 1075, kText = 1081, kTitle, kPicture = 1130 };
     constexpr int32_t kIcons[] = {1112, 1121, 1128};
-    constexpr const char* kIconFiles[] = {nullptr, "new_gebaeudemieten.spr", "new_stadtverwicon.spr", "new_arbeitsamt.spr", "new_rezeptneu.spr", "new_speisekarte.spr",
+    constexpr const char* kIconFiles[] = {nullptr, "new_gebaeudemieten.spr", "new_stadtverwicon.spr", "new_arbeitsamt.spr", "new_rezeptneu.spr",
+        "new_speisekarte.spr",
                                           "new_wohnhausicon.spr", "new_lupe.spr", "new_hq1icon.spr", "new_missionen.spr"};
     struct Step { bool has_adviser; uint8_t icons[3]; };
     constexpr Step kSteps[Player::Tasks::kTutorialEnd] = {{true, {}},  {true, {1}},     {true, {2}},  {true, {2, 3}},   {true, {2, 3}},

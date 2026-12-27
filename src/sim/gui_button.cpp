@@ -1,3 +1,4 @@
+// A button.
 #include "sim/gui_button.h"
 #include <algorithm>
 #include "sim/host.h"

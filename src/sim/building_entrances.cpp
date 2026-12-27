@@ -1,3 +1,4 @@
+// Where the door of each kind of house is, by its picture.
 #include "sim/building_entrances.h"
 #include <algorithm>
 

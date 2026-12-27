@@ -1,3 +1,4 @@
+// The mayor, the officials, medals and contests of a town.
 #include <algorithm>
 #include <cstdio>
 #include <vector>
@@ -32,7 +33,8 @@ constexpr int32_t kMayor = 12;              // in the place of an office
 
 void announce_medal(MedalKind kind, Restaurant& r) {
     const int32_t statement = kind == MedalKind::BestRestaurant ? statement::kBestRestaurant : statement::kBestRoom;
-    game().messages().tell(statement, MessageKind::General, 4, 1, r.building().get(), false, texts()[text_id::kMedalAwarded], texts()[text_id::kBestRestaurantOfYear]);
+    game().messages().tell(statement, MessageKind::General, 4, 1, r.building().get(), false, texts()[text_id::kMedalAwarded],
+        texts()[text_id::kBestRestaurantOfYear]);
 }
 
 void add_percent(int32_t& value, int32_t change) { value = std::clamp(value + change, 0, 100); }
@@ -161,7 +163,8 @@ void City::finish_inspection(Office office, Restaurant& r, int32_t order, int32_
         game().company_or_none(r.company())->lose_official_favour();
         if (consent) *consent = std::max(0, *consent * 5 / 10 + skill * 3);
     } else if (consent) *consent = std::min(100, *consent * 18 / 10);
-    if (&r == game().shown_restaurant().get()) window_ports().sound().say(int32_t(Role::Official), violation ? sentence::kViolationFound : sentence::kNothingFound, true);
+    if (&r == game().shown_restaurant().get())
+        window_ports().sound().say(int32_t(Role::Official), violation ? sentence::kViolationFound : sentence::kNothingFound, true);
 }
 
 // --- Prizes

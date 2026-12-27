@@ -1,3 +1,4 @@
+// What computer players do against each other: annoyances, attacks, bombs and abductions.
 #include <algorithm>
 #include <iterator>
 #include "sim/annoyance_prices.h"
@@ -253,7 +254,9 @@ int32_t Rivals::send_punks(Company& c, Restaurant& r) {
 int32_t Rivals::send_courier(Company& c, Restaurant& r, int32_t load) {
     struct Load { int32_t kind; Job job; Move::Sabotage sabotage; };
     static constexpr Load kLoads[] = {{kRats, Job::ReleaseRats, Move::Sabotage::Rats}, {kCockroaches, Job::ReleaseCockroaches, Move::Sabotage::Cockroaches},
-                                      {kWoodworms, Job::ReleaseWoodworms, Move::Sabotage::Woodworms}, {kStinkBomb, Job::PlantStinkBomb, Move::Sabotage::StinkBomb}};
+                                      {kWoodworms, Job::ReleaseWoodworms, Move::Sabotage::Woodworms},
+                                      {kStinkBomb, Job::PlantStinkBomb, Move::Sabotage::StinkBomb}
+                                      };
     if (c.available(int32_t(Role::Courier)) < 2) hire_crook(c, Role::Courier);
     const Henchman* const h = c.find_idle(Role::Courier);
     if (!h) return kNotNow;
@@ -367,7 +370,9 @@ int32_t Rivals::blow_up(Company& c, Restaurant& r, bool headquarters) {
 
 int32_t Rivals::price_of(Company& c, Restaurant& r, Move::Sabotage s) {
     // Guards who know their business make couriers dearer.
-    const auto courier = [&](int32_t price) { return with_percent(price, 100 + kVerminPercentForTalent * talent(*game().company_or_none(r.company()), Talent::Guard)); };
+    const auto courier = [&](int32_t price) {
+        return with_percent(price, 100 + kVerminPercentForTalent * talent(*game().company_or_none(r.company()), Talent::Guard));
+    };
     switch (s) {
     using enum Move::Sabotage;
     case Inspection: return with_percent(kInspectionPrice, 100 - 3 * talent(c, Talent::Politician));

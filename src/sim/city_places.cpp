@@ -28,7 +28,8 @@ void City::list_places(List& to) {
         char text[256];
         switch (b->type()) {
         case BuildingType::Administration: case BuildingType::Stadium: case BuildingType::Jail:
-            if (b->door() != -1) add(phrases::kBuildings[int32_t(b->type())], 0, b->type() == BuildingType::Jail ? 2 : b->type() == BuildingType::Stadium ? 1 : 0);
+            if (b->door() != -1)
+                add(phrases::kBuildings[int32_t(b->type())], 0, b->type() == BuildingType::Jail ? 2 : b->type() == BuildingType::Stadium ? 1 : 0);
             break;
         case BuildingType::Restaurant: case BuildingType::Headquarters: {
             Restaurant* const r = game().restaurant(b->company(), b->premises());

@@ -93,7 +93,8 @@ void show_administration_page(Game& g) {
 
 // ---- the city: every building, or the one that was clicked --------------------------------------------------------------------------
 namespace town {
-constexpr Tab kInformation{1012, 1}, kCharacters{1022, 2}, kAims{1025, 4}, kBalance{1016, 5}, kAdvertising{1017, 6}, kDeliveries{1028, 7}, kExpansion{1027, 8}, kSubject{1021, 10}, kRent{1026, 11};
+constexpr Tab kInformation{1012, 1}, kCharacters{1022, 2}, kAims{1025, 4}, kBalance{1016, 5}, kAdvertising{1017, 6}, kDeliveries{1028, 7}, kExpansion{1027, 8},
+    kSubject{1021, 10}, kRent{1026, 11};
 constexpr Tab kGeneral[] = {kInformation, kCharacters, kBalance, kAdvertising};
 constexpr Tab kAboutBuilding[] = {kSubject, kDeliveries, kExpansion};
 }
@@ -158,7 +159,8 @@ void on_town_tabs_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
 
 // ---- the headquarters --------------------------------------------------------------------------------------------------------------------
 namespace headquarters {
-constexpr Tab kInformation{1012, 1}, kCharacters{1022, 2}, kAims{1024, 4}, kBalance{1025, 5}, kAdvertising{1017, 6}, kSyndicate{1027, 7}, kGuards{1029, 8}, kExpansion{1026, 9}, kSubject{1021, 10},
+constexpr Tab kInformation{1012, 1}, kCharacters{1022, 2}, kAims{1024, 4}, kBalance{1025, 5}, kAdvertising{1017, 6}, kSyndicate{1027, 7}, kGuards{1029, 8},
+    kExpansion{1026, 9}, kSubject{1021, 10},
     kRent{1030, 11};
 constexpr Tab kGeneral[] = {kInformation, kCharacters, kAims, kBalance, kAdvertising, kRent};
 }
@@ -219,7 +221,8 @@ void on_headquarters_tabs_event(gui::Window& w, int32_t id, gui::Note note, uint
 
 // ---- the city's administration ----------------------------------------------------------------------------------------------------------
 namespace administration {
-constexpr Tab kInformation{1012, 1}, kCharacters{1022, 2}, kAims{1025, 4}, kBalance{1016, 5}, kAdvertising{1017, 6}, kPolice{1026, 8}, kStaff{1027, 9}, kRent{1028, 11}, kSubject{1021, 12};
+constexpr Tab kInformation{1012, 1}, kCharacters{1022, 2}, kAims{1025, 4}, kBalance{1016, 5}, kAdvertising{1017, 6}, kPolice{1026, 8}, kStaff{1027, 9},
+    kRent{1028, 11}, kSubject{1021, 12};
 constexpr Tab kGeneral[] = {kInformation, kCharacters, kAims, kBalance, kAdvertising, kRent};
 }
 void mark_administration_tabs(gui::Window& w) {
@@ -271,7 +274,8 @@ void on_administration_tabs_event(gui::Window& w, int32_t id, gui::Note note, ui
     } else if (id == kStaff.id) {
         constexpr int32_t kAttention = 22, kNobodyThere = 376, kNoRestaurant = 396;    // phrases
         forget_person(g);
-        const int32_t problem = !g.company(g.own_company())->restaurants().count ? kNoRestaurant : !g.played_city().count_applicants(Profession::Any) ? kNobodyThere : 0;
+        const int32_t problem = !g.company(g.own_company())->restaurants().count ? kNoRestaurant : !g.played_city().count_applicants(Profession::Any)
+            ? kNobodyThere : 0;
         if (problem) {
             mark_administration_tabs(*g.tabs());
             show_message(g, kHelpWasRead, texts()[kAttention], texts()[problem], nullptr);
@@ -320,7 +324,8 @@ void on_restaurant_tabs_event(gui::Window& w, int32_t id, gui::Note note, uint32
     const Tab* const t = note == gui::Note::Button ? find(kRestaurantTabs, id) : nullptr;
     if (!t) return;
     Game& g = game();
-    if (&w != g.tabs().get()) return;                       // a rival's restaurant was opened since the click; the original looks for these tabs there, and crashes
+    // a rival's restaurant was opened since the click; the original looks for these tabs there, and crashes
+    if (&w != g.tabs().get()) return;
     if (!g.shown_restaurant()) return;                      // the last one was given up, and the view changes; the original crashes
     g.shown_furniture() = nullptr;
     forget_person(g);
@@ -361,7 +366,8 @@ void on_rival_tabs_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
 
 // ---- views whose tabs do what they say elsewhere -------------------------------------------------------------------------------------------
 void mark_recipe_tabs(gui::Window& w) {
-    constexpr Tab kBook{1012, 1}, kCreate{1022, 2}, kContestIngredients{1023, 3}, kMenu{1024, 4}, kAutomatic{1025, 5}, kContestTask{1027, 6}, kContestRecipe{1028, 7}, kIngredients{1029, 8}, kSubject{1026, 10};
+    constexpr Tab kBook{1012, 1}, kCreate{1022, 2}, kContestIngredients{1023, 3}, kMenu{1024, 4}, kAutomatic{1025, 5}, kContestTask{1027, 6},
+        kContestRecipe{1028, 7}, kIngredients{1029, 8}, kSubject{1026, 10};
     enum { kDelete = 1070, kRedo, kUndo, kPizza = 1080, kPizzaPicture = 1082 };      // of the main window
     constexpr int32_t kNoContest = -1, kNotOurs = -1;
     Tabs t{w};
@@ -375,9 +381,11 @@ void mark_recipe_tabs(gui::Window& w) {
 
     gui::Window& main = *t.g.main_window();
     const bool is_about_contest = t.page >= kContestTask.page && t.page <= kIngredients.page;
-    if (t.page != kSubject.page && own.position_of_recipe(t.g.shown_recipe().get()) == kNotOurs && !is_about_contest) main.notify(kShowRecipe, gui::Note::Answer, uint32_t(-1));
+    if (t.page != kSubject.page && own.position_of_recipe(t.g.shown_recipe().get()) == kNotOurs && !is_about_contest)
+        main.notify(kShowRecipe, gui::Note::Answer, uint32_t(-1));
     const bool creates = t.page == kCreate.page || t.page == kContestRecipe.page;
-    if (creates) for (const Tab& tab : {kBook, kCreate, kContestIngredients, kMenu, kAutomatic, kContestTask, kContestRecipe, kIngredients}) w.set_help(tab.id, 1, nullptr);
+    if (creates) for (const Tab& tab : {kBook, kCreate, kContestIngredients, kMenu, kAutomatic, kContestTask, kContestRecipe, kIngredients})
+        w.set_help(tab.id, 1, nullptr);
     for (const int32_t id : {kDelete, kRedo, kUndo}) {
         if (creates) main.show(id, true);
         else main.hide_now(id);

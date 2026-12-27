@@ -1,3 +1,4 @@
+// The start of the program, its menu system and its settings.
 #include "sim/program.h"
 #include <cstdio>
 #include <cstring>
@@ -56,15 +57,18 @@ void open_archives() {
         a->create();
         a->files_first = 0;
         for (const Directory& d : directories) a->set_directory(d.path, d.type);
-        for (const char* const f : files) a->add_file((std::string(g_ports->directory()) + f).c_str()); // one that is missing does no harm. The original also looked on the CD
+        // one that is missing does no harm. The original also looked on the CD
+        for (const char* const f : files) a->add_file((std::string(g_ports->directory()) + f).c_str());
         return a;
     };
     ProgramState& s = program();
-    s.files = open({{"sprites\\", "spr"}, {"sprites\\", "ani"}, {"fonts\\", "fnt"}, {"pictures\\", "tga"}, {"pictures\\", "pcx"}, {"daten\\", "tab"}, {"daten\\", "ini"}, {"daten\\", "bin"},
+    s.files = open({{"sprites\\", "spr"}, {"sprites\\", "ani"}, {"fonts\\", "fnt"}, {"pictures\\", "tga"}, {"pictures\\", "pcx"}, {"daten\\", "tab"},
+        {"daten\\", "ini"}, {"daten\\", "bin"},
                     {"movies\\", "bik"}, {"update\\", "txt"}},
                    {"resources\\update.pak", "resources\\main.pak", "resources\\movie.pak"});
     s.files->add_resource("SpriteResource");
-    s.map_files = open({{"Isodaten\\Sprites\\", "spr"}, {"Isodaten\\Anims\\", "ani"}, {"Backgrounds\\", "pcx"}, {"Backgrounds\\", "tga"}, {"Isokarten\\", "iso"}, {"Isodaten\\", "db"}, {"Isodaten\\", "idx"}},
+    s.map_files = open({{"Isodaten\\Sprites\\", "spr"}, {"Isodaten\\Anims\\", "ani"}, {"Backgrounds\\", "pcx"}, {"Backgrounds\\", "tga"},
+        {"Isokarten\\", "iso"}, {"Isodaten\\", "db"}, {"Isodaten\\", "idx"}},
                        {"resources\\iso.pak"});
 }
 void create_menu() {
@@ -132,7 +136,8 @@ void run_program() {
     g_ports->start_window_thread();
     while (!shared(s.window_is_ready)) g_ports->wait_for_window();
 
-    constexpr const char* kOpenings[] = {"intro_bombe_s.bik", "intro_feuer_s.bik", "intro_haw_s.bik", "intro_money_s.bik", "intro_nix_s.bik", "intro_pistole_s.bik", "intro_pizza_s.bik"};
+    constexpr const char* kOpenings[] = {"intro_bombe_s.bik", "intro_feuer_s.bik", "intro_haw_s.bik", "intro_money_s.bik", "intro_nix_s.bik",
+        "intro_pistole_s.bik", "intro_pizza_s.bik"};
     if (g_ports->plays_opening()) play_film(0, "s2000_s.bik");
     const char* const opening = kOpenings[random().below(std::size(kOpenings))];
     if (g_ports->plays_opening()) play_film(0, opening);

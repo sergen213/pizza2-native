@@ -1,3 +1,4 @@
+// Memory and the tables of the classes: what every object needs from the outside.
 #include "sim/host.h"
 
 namespace pc2::sim {

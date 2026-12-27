@@ -1,3 +1,4 @@
+// The cells of a map: places, neighbours, and who can walk there.
 #include "sim/map.h"
 #include <algorithm>
 #include <cstdlib>

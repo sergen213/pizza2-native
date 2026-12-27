@@ -1,3 +1,4 @@
+// The parts of the map's picture that have to be drawn again, line by line.
 #include "sim/changed_area.h"
 #include <algorithm>
 #include <cstring>

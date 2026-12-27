@@ -12,7 +12,8 @@ List* Map::cells_under(Furniture& piece) {
     // The first cell is where the piece itself is noted. Other widths do not exist; they give an empty list.
     static constexpr struct { int8_t column, row; } kTwo[] = {{0, 0}, {1, 0}, {0, 1}, {1, 1}},
         kThree[] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}},
-        kFour[] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}, {-2, 1}, {-2, 0}, {-2, -1}, {-2, -2}, {-1, -2}, {0, -2}, {1, -2}};
+        kFour[] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}, {-2, 1}, {-2, 0}, {-2, -1}, {-2, -2}, {-1, -2}, {0, -2},
+        {1, -2}};
     auto* const list = static_cast<List*>(host().allocate(sizeof(List)));
     list->create(0);
     const auto add = [&](const auto& offsets) { for (const auto o : offsets) list->add(cell(piece.column() + o.column, piece.row() + o.row)); };

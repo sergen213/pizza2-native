@@ -1,4 +1,5 @@
 #pragma once
+// The computer players: what they feel, plan and do.
 #include <span>
 #include "sim/employee.h"
 #include "sim/list.h"

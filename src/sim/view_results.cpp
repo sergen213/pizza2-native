@@ -23,7 +23,8 @@ constexpr int32_t kNames = 1214, kTotals = 1216;            // by company, every
 
 // The order of the buttons, which is also the authors' number of the subject.
 const Score::Points& points_of(const Score& s, int32_t subject) {
-    const Score::Points* const all[kSubjects] = {&s.building_points, &s.mission_points, &s.staff_points, &s.finance_points, &s.advertising_points, &s.recipe_points, &s.crime_points, &s.rating_points};
+    const Score::Points* const all[kSubjects] = {&s.building_points, &s.mission_points, &s.staff_points, &s.finance_points, &s.advertising_points,
+        &s.recipe_points, &s.crime_points, &s.rating_points};
     return *all[subject];
 }
 int32_t points(const Score& s, int32_t subject) {
@@ -263,12 +264,14 @@ Table missions(const Score& s) {
 Table staff(const Score& s) {
     const auto lines = [&](const Score::Count& c, int32_t p) { return std::array{number(kTotal, c.total), number(kBestRestaurant, c.best), earned(p)}; };
     const Score::Points& p = s.staff_points;
-    return {1577, {1591, 1592, 1593, 1594}, {lines(s.staff.cooks, p[0]), lines(s.staff.service, p[1]), lines(s.staff.errand_boys, p[2]), lines(s.staff.managers, p[3])}};
+    return {1577, {1591, 1592, 1593, 1594}, {lines(s.staff.cooks, p[0]), lines(s.staff.service, p[1]), lines(s.staff.errand_boys, p[2]),
+        lines(s.staff.managers, p[3])}};
 }
 Table finances(const Score& s) {
     const auto lines = [&](const Score::Count& c, int32_t p) { return std::array{number(kTotal, c.total), number(kBestRestaurant, c.best), earned(p)}; };
     const Score::Points& p = s.finance_points;
-    return {1578, {1595, 1596, 1597, 1598}, {lines(s.finances.sales, p[0]), lines(s.finances.profit, p[1]), lines(s.finances.yield, p[2]), {number(1626, s.finances.cash), Line{}, earned(p[3])}}};
+    return {1578, {1595, 1596, 1597, 1598}, {lines(s.finances.sales, p[0]), lines(s.finances.profit, p[1]), lines(s.finances.yield, p[2]),
+        {number(1626, s.finances.cash), Line{}, earned(p[3])}}};
 }
 Table advertising(const Score& s) {
     const auto lines = [&](const Score::Count& c, int32_t p) { return std::array{number(kTotal, c.total), number(kBestRestaurant, c.best), earned(p)}; };
@@ -302,7 +305,8 @@ Table ratings(const Score& s) {                             // the original show
 } // namespace
 
 namespace point_table {
-enum { kToCurves = 1445, kFirst = 1443, kSecond, kThisWindow = 1446, kStripes = 1437 /* one for each company */, kCompanyLogos = 1417, kOtherLogos = 1448, kTitles = 1233, kCells = 1238 };
+enum { kToCurves = 1445, kFirst = 1443, kSecond, kThisWindow = 1446, kStripes = 1437 /* one for each company */, kCompanyLogos = 1417, kOtherLogos = 1448,
+    kTitles = 1233, kCells = 1238 };
 constexpr int32_t kCellsOfCompany = 2 * kLines, kCellsOfTopic = kCellsOfCompany * kCompanies;
 constexpr Buttons kButtons = {1196, 1447, 1198, 1195, 1200, 1201, 1199, 1194};
 int32_t first_cell(int32_t topic, int32_t company) { return kCells + topic * kCellsOfTopic + company * kCellsOfCompany; }
@@ -372,7 +376,8 @@ void fill_result_points(gui::Window& w) {
         set_logo(w, kCompanyLogos + c, *company);
         set_company_colour(w, c, company->colour());
     }
-    set_help_texts(w, {{kToCurves, 1555}, {1196, 1556}, {1447, 1557}, {1198, 1558}, {1195, 1559}, {1200, 1560}, {1201, 1561}, {1199, 1562}, {1194, 1563}, {kOverall, 1564}});
+    set_help_texts(w, {{kToCurves, 1555}, {1196, 1556}, {1447, 1557}, {1198, 1558}, {1195, 1559}, {1200, 1560}, {1201, 1561}, {1199, 1562}, {1194, 1563},
+        {kOverall, 1564}});
     w.set_text(kHelpLine, texts()[kSpace]);
     press_for_good(w, kThisWindow);
     set_end_buttons(w, kFirst, kSecond);

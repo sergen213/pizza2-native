@@ -112,7 +112,8 @@ void fill_briefing(gui::Window& w) {
     int32_t x = 0, y = 0;
     w.position(kPicturePlace, x, y);
     w.add_picture(kPicture, x, y, file);
-    const int32_t lines = w.lines_of(kText), visible = w.visible_lines_of(kText) / gui::pointer<gui::Font>(w.tell(kText, gui::Kind::Text, gui::Message::GetFont))->line_height();
+    const int32_t lines = w.lines_of(kText), visible = w.visible_lines_of(kText) / gui::pointer<gui::Font>(w.tell(kText, gui::Kind::Text,
+        gui::Message::GetFont))->line_height();
     if (visible < lines) {
         w.show(kScrollBar, true);
         w.set_range(kScrollBar, 0, (lines - visible) * kLine, true);
@@ -287,9 +288,12 @@ void take(gui::Window& w) {
 
 void fill_character(gui::Window& w) {
     using namespace character;
-    set_help_texts(w, {{kWoman, 1524}, {kMan, 1525}, {kLessHair, 1526}, {kMoreHair, 1526}, {kLessEyes, 1526}, {kMoreEyes, 1526}, {kLessMouth, 1526}, {kMoreMouth, 1526}, {kLessHead, 1526}, {kMoreHead, 1526},
-                       {1018, 1527}, {1019, 1527}, {1020, 1528}, {1021, 1528}, {1022, 1529}, {1023, 1529}, {1024, 1530}, {1025, 1530}, {1026, 1531}, {1027, 1531}, {1028, 1532}, {1029, 1532},
-                       {kPlayerName, 1533}, {kLessColour, 1534}, {kMoreColour, 1534}, {kLessLogo, 1535}, {kMoreLogo, 1535}, {kCompanyName, 1536}, {1088, 1536}, {1087, 1533},
+    set_help_texts(w, {{kWoman, 1524}, {kMan, 1525}, {kLessHair, 1526}, {kMoreHair, 1526}, {kLessEyes, 1526}, {kMoreEyes, 1526}, {kLessMouth, 1526},
+        {kMoreMouth, 1526}, {kLessHead, 1526}, {kMoreHead, 1526},
+                       {1018, 1527}, {1019, 1527}, {1020, 1528}, {1021, 1528}, {1022, 1529}, {1023, 1529}, {1024, 1530}, {1025, 1530}, {1026, 1531},
+                       {1027, 1531}, {1028, 1532}, {1029, 1532},
+                       {kPlayerName, 1533}, {kLessColour, 1534}, {kMoreColour, 1534}, {kLessLogo, 1535}, {kMoreLogo, 1535}, {kCompanyName, 1536}, {1088, 1536},
+                       {1087, 1533},
                        {kDifficulty, 1537}, {kBack, 1538}, {kOk, 1539}});
     w.set_text(kHelpLine, texts()[kSpace]);
     Character& c = menu_ports().state().character;

@@ -1,3 +1,4 @@
+// The houses of a town: finding them, changing them, new ones and those that fall into ruin.
 #include <algorithm>
 #include <cstring>
 #include <limits>
@@ -268,7 +269,8 @@ void City::develop(int32_t company, bool better) {
     std::fill_n(visits, count, 0);
     for (uint32_t i = 0; i < count; ++i) order[i] = int32_t(i);
     for (Person* p : items<Person>(game().people()))
-        if (p->is_guest()) for (uint32_t i = 0; i < count; ++i) visits[i] += int32_t(std::count(&p->plan(0), &p->plan(0) + Person::kTimeZones, Ptr(near->at<Building>(int32_t(i)))));
+        if (p->is_guest()) for (uint32_t i = 0; i < count; ++i)
+            visits[i] += int32_t(std::count(&p->plan(0), &p->plan(0) + Person::kTimeZones, Ptr(near->at<Building>(int32_t(i)))));
     original_sort(std::span(order, count), [&](int32_t a, int32_t b) { return visits[a] == visits[b] ? 0 : visits[a] < visits[b] ? -1 : 1; });
     // In both cases the building that the fewest guests visit has to go; a residence attracts nobody.
     Building& b = *near->at<Building>(order[0]);

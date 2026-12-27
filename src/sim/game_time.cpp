@@ -1,3 +1,4 @@
+// What the passing of time does, and the locks between the threads that change the game.
 #include <cstdio>
 #include <thread>
 #include "sim/building.h"

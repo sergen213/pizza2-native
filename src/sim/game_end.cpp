@@ -1,3 +1,4 @@
+// The end of a game and the list of records.
 #include "sim/game_end.h"
 #include <algorithm>
 #include <cstdio>

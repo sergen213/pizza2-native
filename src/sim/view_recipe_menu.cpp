@@ -10,7 +10,8 @@
 
 namespace pc2::sim {
 namespace {
-enum { kScrollBar = 1064, kLoad = 1107, kSave = 1108, kLines = 1127, kMood = 1269, kAdd = 1283, kTakeOff = 1284, kLastLine = 1285, kByShare = 1292, kByCost = 1293, kShareName = 1295, kCostName,
+enum { kScrollBar = 1064, kLoad = 1107, kSave = 1108, kLines = 1127, kMood = 1269, kAdd = 1283, kTakeOff = 1284, kLastLine = 1285, kByShare = 1292,
+    kByCost = 1293, kShareName = 1295, kCostName,
        kFirstName = 1307 /* the next ones above it */, kHelp = 8000 };
 constexpr int32_t kRows = 8, kMostRecipes = 20;
 constexpr int32_t kButtons[kRows] = {1127, 1128, 1129, 1130, 1131, 1132, 1133, kLastLine}, kPrices[kRows] = {1312, 1313, 1314, 1315, 1308, 1309, 1310, 1311};
@@ -70,7 +71,8 @@ void choose_recipe(Game& g) {
     if (!recipes.count) return tell(g, text_id::kMenu, text_id::kNoRecipesAtAll);
     Ptr<List>& choices = state().choices;
     choices = new_choices();
-    for (int32_t i = 0, n = recipes.count; i < n; ++i) if (auto& recipe = *recipes.at<Recipe>(i); !recipe.on_menu() && recipe.weight() > 0) add_choice(*choices, recipe.name(), uint32_t(i));
+    for (int32_t i = 0, n = recipes.count; i < n; ++i) if (auto& recipe = *recipes.at<Recipe>(i); !recipe.on_menu() && recipe.weight() > 0)
+        add_choice(*choices, recipe.name(), uint32_t(i));
     if (choices->count) choose_from_list(g, kRecipeForMenuChosen, texts()[text_id::kMenu], texts()[text_id::kChooseRecipeOfMenu], choices.get(), 0, nullptr);
     else {
         window_ports().remove(reinterpret_cast<Object*>(choices.get()));
@@ -81,7 +83,8 @@ void choose_from_menu(Game& g) {
     const List& recipes = own_company(g).recipes();
     Ptr<List>& choices = state().choices;
     choices = new_choices();
-    for (int32_t i = 0, n = recipes.count; i < n; ++i) if (auto& recipe = *recipes.at<Recipe>(i); recipe.on_menu() == 1) add_choice(*choices, recipe.name(), uint32_t(i));
+    for (int32_t i = 0, n = recipes.count; i < n; ++i) if (auto& recipe = *recipes.at<Recipe>(i); recipe.on_menu() == 1)
+        add_choice(*choices, recipe.name(), uint32_t(i));
     choose_from_list(g, kRecipeTakenOff, texts()[text_id::kMenu], texts()[text_id::kChooseRecipeOfMenu], choices.get(), 0, nullptr);
 }
 void choose_file(Game& g) {
@@ -259,7 +262,8 @@ void on_menu_card_event(gui::Window& w, int32_t id, gui::Note note, uint32_t val
         case kTakeOffMenu: take_off(w, g); break;
         case kMenuNamed:
             std::strcpy(s.name, gui::pointer<const char>(value));
-            if (branch_ports().exists(SavedKind::Menu, s.name)) ask(g, kSaveMenu, texts()[text_id::kMenu], texts()[text_id::kMenuFileExists], kNoAnswer, nullptr, -1, false);
+            if (branch_ports().exists(SavedKind::Menu, s.name))
+                ask(g, kSaveMenu, texts()[text_id::kMenu], texts()[text_id::kMenuFileExists], kNoAnswer, nullptr, -1, false);
             else w.notify(kSaveMenu, gui::Note::Answer, 1);
             break;
         case kShowRecipe: fill_menu_card(w, false); break;

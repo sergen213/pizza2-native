@@ -176,7 +176,8 @@ bool campaign_is_won() {
 void change_to_next_view(Game& g) {
     int32_t next = g.next_view();
     // It was given up or blown up since the user wanted to see it; the original crashes.
-    if ((next == Game::RestaurantView && !g.shown_restaurant()) || (next == Game::HeadquartersView && !has_subject(headquarters_page(g)))) next = Game::CityView;
+    if ((next == Game::RestaurantView && !g.shown_restaurant()) || (next == Game::HeadquartersView && !has_subject(headquarters_page(g))))
+        next = Game::CityView;
     if (!next) {
         g.next_view_option() = 0;
         return;

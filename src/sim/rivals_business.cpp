@@ -1,3 +1,4 @@
+// What computer players do for their business: menus, prices, guests, advertising and the mayor.
 #include <algorithm>
 #include <array>
 #include <iterator>
@@ -314,7 +315,8 @@ Outcome Rivals::advertise(int32_t player) {
     return Outcome::Done;
 }
 namespace {
-constexpr int32_t kCompanyAdvertising = Move::kMostForCompany, kRestaurantAdvertising = Move::kMostForRestaurant, kPoster = Move::kPosterMoney;    // most money for a day
+// most money for a day
+constexpr int32_t kCompanyAdvertising = Move::kMostForCompany, kRestaurantAdvertising = Move::kMostForRestaurant, kPoster = Move::kPosterMoney;
 }
 // Tries every slogan, means and competitor and keeps what has most effect.
 bool Rivals::improve_advertising(int32_t player, AdCampaign& a) {
@@ -399,7 +401,10 @@ void Rivals::share_advertising_money(int32_t player) {
         best->settled = true;
         // Advertising for the company replaces that for restaurants with less effect. Their share is still counted out below.
         if (best->a->kind() == AdCampaign::Kind::Company)
-            for (int32_t i = 0; i < count; ++i) if (!entries[i].settled && entries[i].effect <= best->effect) { entries[i].settled = true; sum -= entries[i].value; }
+            for (int32_t i = 0; i < count; ++i) if (!entries[i].settled && entries[i].effect <= best->effect) {
+                entries[i].settled = true;
+                sum -= entries[i].value;
+            }
         if (sum < 1) return;
         const int32_t share = std::min(best->value * money / sum, best->most);
         best->a->daily_cost() = share;
@@ -436,7 +441,8 @@ std::vector<Building*> Rivals::poster_walls(Restaurant& r) {
     std::vector<std::pair<int32_t, Building*>> near;
     for (int32_t n = 0, walls = r.count_rivals(); n < walls; ++n) {
         const NearbyWall& b = *r.rivals()->at<NearbyWall>(n);
-        if (Building& wall = *city.buildings().at<Building>(b.building); wall.type() == BuildingType::Poster && wall.company() == kNobody && reach > b.distance) near.emplace_back(b.distance, &wall);
+        if (Building& wall = *city.buildings().at<Building>(b.building); wall.type() == BuildingType::Poster && wall.company() == kNobody && reach > b.distance)
+            near.emplace_back(b.distance, &wall);
     }
     std::ranges::stable_sort(near, {}, &std::pair<int32_t, Building*>::first);
     std::vector<Building*> out;

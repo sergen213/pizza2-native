@@ -55,7 +55,9 @@ Warehouse* step_through_warehouses(int32_t& position, int32_t step) {
     else if (position >= all.count) position = 0;
     return all.at<Warehouse>(position);
 }
-void ask_to_give_up(bool sells) { ask(game(), kGiveUpWarehouse, texts()[kDeliveriesTitle], texts()[sells ? kEnoughSell : kEnoughTerminate], kNoAnswer, nullptr, -1, false); }
+void ask_to_give_up(bool sells) {
+    ask(game(), kGiveUpWarehouse, texts()[kDeliveriesTitle], texts()[sells ? kEnoughSell : kEnoughTerminate], kNoAnswer, nullptr, -1, false);
+}
 // The page goes on with the one before, or closes with the last one.
 bool give_up(Ptr<Warehouse>& shown, int32_t& position) {
     Company& own = own_company();
@@ -196,10 +198,14 @@ void on_stock_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) 
         Restaurant* const r = game().shown_restaurant().get();
         switch (id) {
         case kHelp: help("In_kisten.txt", text_id::kStockOfRestaurant); break;
-        case kVisitIt: if (Warehouse* const house = own_company().warehouse_for(r)) game().main_window()->notify(kShowWarehouse, gui::Note::Answer, address_of(house->building().get())); break;
+        case kVisitIt:
+            if (Warehouse* const house = own_company().warehouse_for(r))
+                game().main_window()->notify(kShowWarehouse, gui::Note::Answer, address_of(house->building().get()));
+            break;
         case kThrowAway: r->throw_away_stale(least_freshness); break;
         case kVisitItsSupplier:
-            if (Warehouse* const house = own_company().warehouse_for(r); house && house->supplier() != Warehouse::kNone) visit_supplier(played_city().supplier(house->supplier()), kShowSupplier);
+            if (Warehouse* const house = own_company().warehouse_for(r); house && house->supplier() != Warehouse::kNone)
+                visit_supplier(played_city().supplier(house->supplier()), kShowSupplier);
             break;
         default: break;
         }
@@ -207,7 +213,9 @@ void on_stock_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) 
 }
 
 // ---- a warehouse of the user ---------------------------------------------------------------------------------------------------------------
-namespace { enum { kWarehouseBefore = 1339, kChooseAnother, kWarehouseAfter, kRentText = 1343, kRent, kGiveUp, kChooseItsSupplier = 1356, kVisitChosen = 1363 }; }
+namespace {
+    enum { kWarehouseBefore = 1339, kChooseAnother, kWarehouseAfter, kRentText = 1343, kRent, kGiveUp, kChooseItsSupplier = 1356, kVisitChosen = 1363 };
+}
 static void show_warehouse_now(gui::Window& w) {
     enum { kSize = 1348, kSmallSize, kFreshness = 1352, kFill, kSupplierFreshness = 1358, kSupplierPrice, kSupplier = 8001, kFaces = 9135 };
     ObjectWindows& state = object_windows();
@@ -339,7 +347,9 @@ void sort_customers(int32_t count) {
     state.customers = static_cast<int32_t*>(host().allocate(uint32_t(count) * sizeof(int32_t)));
     const std::span positions(state.customers.get(), size_t(count));
     for (int32_t i = 0; i < count; ++i) positions[size_t(i)] = i;
-    if (state.customer_order == 0) original_sort(positions, [](int32_t a, int32_t b) { return compare_names(own_restaurant(a).name(), own_restaurant(b).name()); });
+    if (state.customer_order == 0) original_sort(positions, [](int32_t a, int32_t b) {
+        return compare_names(own_restaurant(a).name(), own_restaurant(b).name());
+    });
     else original_sort(positions, [&](int32_t a, int32_t b) {
         const int32_t x = state.deliveries->share_of(own_restaurant(a).number()), y = state.deliveries->share_of(own_restaurant(b).number());
         return x == y ? 0 : x < y ? 1 : -1;

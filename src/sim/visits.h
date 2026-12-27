@@ -1,4 +1,5 @@
 #pragma once
+// What people do on their way to a house and when they are there.
 #include "sim/person.h"
 
 namespace pc2::sim {

@@ -1,3 +1,4 @@
+// A medal of a restaurant or recipe.
 #include "sim/medal.h"
 #include "sim/game.h"
 #include "sim/host.h"

@@ -1,10 +1,12 @@
+// A button with a text.
 #include "sim/gui_text_button.h"
 #include <algorithm>
 #include <cstring>
 #include "sim/host.h"
 
 namespace pc2::sim::gui {
-void TextButton::create(int32_t new_id, int32_t new_x, int32_t new_y, const char* font_file, const char* new_text, const char* picture_file, bool toggles, Window& w) {
+void TextButton::create(int32_t new_id, int32_t new_x, int32_t new_y, const char* font_file, const char* new_text, const char* picture_file, bool toggles,
+Window& w) {
     Element::create(new_id, new_x, new_y, w, Kind::TextButton);
     state = state_before = PressState::Up;
     held = 0;

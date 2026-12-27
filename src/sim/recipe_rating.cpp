@@ -41,7 +41,8 @@ constexpr Pair kClashing[] = {
 // Pieces that look different when they are turned. For the two bigger cuts the list names those that do not.
 constexpr uint8_t kRoundWhole[] = {0, 17, 28, 30, 36, 39, 42, 43, 44, 45, 48, 49, 57, 58, 59, 65};
 constexpr uint8_t kRoundHalved[] = {0, 8, 10, 13, 14, 15, 16, 22, 28, 36, 39, 43, 44, 45, 48, 51, 53, 54, 55, 59, 60, 62, 63};
-constexpr uint8_t kDirectedSliced[] = {0, 1, 2, 3, 7, 9, 10, 13, 17, 18, 19, 20, 21, 24, 27, 32, 34, 35, 37, 38, 40, 45, 48, 49, 51, 54, 55, 56, 57, 58, 60, 61, 65};
+constexpr uint8_t kDirectedSliced[] = {0, 1, 2, 3, 7, 9, 10, 13, 17, 18, 19, 20, 21, 24, 27, 32, 34, 35, 37, 38, 40, 45, 48, 49, 51, 54, 55, 56, 57, 58, 60, 61,
+    65};
 constexpr uint8_t kDirectedChopped[] = {9, 17, 38, 53, 59, 62, 65};
 bool has_direction(Topping& t) {
     const auto in = [&](const auto& list) { return std::ranges::contains(list, t.ingredient()); };

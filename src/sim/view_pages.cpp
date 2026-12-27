@@ -28,20 +28,31 @@ bool shows_city(int32_t view) { return view == Game::CityView || view == Game::H
 constexpr int32_t kFirstPage = 1;
 
 struct Page { int32_t number; Window kind; };
-constexpr Page kRestaurantPages[] = {{1, Window::BranchInformation}, {2, Window::BranchStaff},       {3, Window::BranchFurnishing}, {4, Window::BranchMenu},     {5, Window::BranchBalance},
-                                     {6, Window::BranchAdvertising}, {7, Window::BranchDecorator},   {8, Window::BranchManager},    {9, Window::BranchExpansion}, {11, Window::HireStaff}};
-constexpr Page kTownPages[] = {{1, Window::TownInformation}, {2, Window::TownCharacters},      {3, Window::ConstructBuilding},   {4, Window::TownAims},     {5, Window::TownBalance},
+constexpr Page kRestaurantPages[] = {{1, Window::BranchInformation}, {2, Window::BranchStaff},       {3, Window::BranchFurnishing}, {4, Window::BranchMenu},
+    {5, Window::BranchBalance},
+                                     {6, Window::BranchAdvertising}, {7, Window::BranchDecorator},   {8, Window::BranchManager},
+                                     {9, Window::BranchExpansion}, {11, Window::HireStaff}
+                                     };
+constexpr Page kTownPages[] = {{1, Window::TownInformation}, {2, Window::TownCharacters},      {3, Window::ConstructBuilding},   {4, Window::TownAims},
+    {5, Window::TownBalance},
                                {6, Window::TownAdvertising}, {7, Window::WarehouseDeliveries}, {8, Window::WarehouseExpansion}, {11, Window::RentBuilding}};
 constexpr Page kRivalPages[] = {{1, Window::RivalInformation}, {2, Window::RivalStaff},      {3, Window::RivalFurnishing}, {4, Window::RivalMenu},
                                 {5, Window::RivalContest},     {6, Window::RivalAnnoyances}, {7, Window::RivalAttacks},    {8, Window::RivalManager}};
-constexpr Page kHeadquartersPages[] = {{1, Window::TownInformation}, {2, Window::TownCharacters},     {4, Window::TownAims},              {5, Window::TownBalance},              {6, Window::TownAdvertising},
-                                       {7, Window::Syndicate},       {8, Window::HeadquartersGuards}, {9, Window::HeadquartersExpansion}, {10, Window::HeadquartersInformation}, {11, Window::RentBuilding}};
-constexpr Page kAdministrationPages[] = {{1, Window::TownInformation}, {2, Window::TownCharacters}, {4, Window::TownAims},      {5, Window::TownBalance},        {6, Window::TownAdvertising},
-                                         {8, Window::TownPolice},      {9, Window::HireStaff},      {11, Window::RentBuilding}, {12, Window::TownAdministration}};
-constexpr Page kRecipePages[] = {{1, Window::RecipeBook},       {2, Window::CreateRecipe}, {3, Window::ContestIngredients},  {4, Window::MenuCard},           {5, Window::AutomaticRecipes},
+constexpr Page kHeadquartersPages[] = {{1, Window::TownInformation}, {2, Window::TownCharacters},     {4, Window::TownAims},
+    {5, Window::TownBalance},              {6, Window::TownAdvertising},
+                                       {7, Window::Syndicate},       {8, Window::HeadquartersGuards}, {9, Window::HeadquartersExpansion},
+                                       {10, Window::HeadquartersInformation}, {11, Window::RentBuilding}
+                                       };
+constexpr Page kAdministrationPages[] = {{1, Window::TownInformation}, {2, Window::TownCharacters}, {4, Window::TownAims},      {5, Window::TownBalance},
+    {6, Window::TownAdvertising},
+                                         {8, Window::TownPolice},      {9, Window::HireStaff},      {11, Window::RentBuilding}, {12, Window::TownAdministration}
+                                         };
+constexpr Page kRecipePages[] = {{1, Window::RecipeBook},       {2, Window::CreateRecipe}, {3, Window::ContestIngredients},  {4, Window::MenuCard},
+    {5, Window::AutomaticRecipes},
                                  {6, Window::ContestTask}, {7, Window::CreateContestRecipe}, {8, Window::RecipeIngredients}, {10, Window::ContestIngredients}};
 constexpr int32_t kGlossary = 6;
-constexpr Page kStatisticsPages[] = {{1, Window::StatisticsBranches}, {2, Window::StatisticsStaff}, {3, Window::StatisticsRecipes}, {4, Window::StatisticsBalance}, {5, Window::StatisticsCompanies}};
+constexpr Page kStatisticsPages[] = {{1, Window::StatisticsBranches}, {2, Window::StatisticsStaff}, {3, Window::StatisticsRecipes},
+    {4, Window::StatisticsBalance}, {5, Window::StatisticsCompanies}};
 constexpr Page kGlossaryPages[] = {{0, Window::GlossaryPersons}, {1, Window::GlossaryHouses}, {2, Window::GlossaryBuildings}, {3, Window::GlossaryIcons}};
 constexpr int32_t kLoadGame = 1;
 constexpr Page kOptionPages[] = {{2, Window::SaveGame}, {3, Window::SoundOptions}, {4, Window::GraphicOptions}, {5, Window::GameOptions}};
@@ -119,10 +130,14 @@ Subject subject_of(Furniture& f) {
 } // namespace
 
 uint32_t open_subject(Game& g, Subject subject) {
-    constexpr Window kWindows[] = {Window::AssignCriminals, Window::SelectedCriminal, Window::WarehouseInformation, Window::SelectedRivalWarehouse, Window::SelectedRivalHeadquarters, Window::Mayor,
-        Window::HireCriminals, Window::PosterAdvertising, Window::Stadium, Window::WarehouseSupplier, Window::SelectedFurniture, Window::SelectedJobSeekingGuard, Window::SelectedRivalGuard,
-        Window::HireStaff, Window::SelectedGuest, Window::CivilServant, Window::SelectedOwnCriminal, Window::SelectedPublicBuilding, Window::SelectedOwnGuard, Window::UnderConstruction,
-        Window::SelectedRivalBranch, Window::WarehouseStock, Window::SelectedRivalEmployee, Window::Pests, Window::RivalPosterAdvertising, Window::SelectedBranch, {}, Window::PoliceStation,
+    constexpr Window kWindows[] = {Window::AssignCriminals, Window::SelectedCriminal, Window::WarehouseInformation, Window::SelectedRivalWarehouse,
+        Window::SelectedRivalHeadquarters, Window::Mayor,
+        Window::HireCriminals, Window::PosterAdvertising, Window::Stadium, Window::WarehouseSupplier, Window::SelectedFurniture,
+        Window::SelectedJobSeekingGuard, Window::SelectedRivalGuard,
+        Window::HireStaff, Window::SelectedGuest, Window::CivilServant, Window::SelectedOwnCriminal, Window::SelectedPublicBuilding, Window::SelectedOwnGuard,
+        Window::UnderConstruction,
+        Window::SelectedRivalBranch, Window::WarehouseStock, Window::SelectedRivalEmployee, Window::Pests, Window::RivalPosterAdvertising,
+        Window::SelectedBranch, {}, Window::PoliceStation,
         Window::SelectedEmployee, Window::WarehouseDeliveries, Window::WarehouseExpansion, Window::SelectedOven};
     if (g.dialog()) close_dialog(g);
     if (uint32_t(subject) - 1 >= std::size(kWindows) || kWindows[int32_t(subject) - 1] == Window{}) {
@@ -139,7 +154,8 @@ uint32_t open_subject(Game& g, Subject subject) {
 }
 int32_t show_subject(Game& g, Building* building, Person* person, Furniture* furniture, bool again) {
     constexpr int32_t kSubjectTab = 1021;
-    if (building && building == g.shown_building().get()) return building->type() == BuildingType::Restaurant ? int32_t(BuildingType::Restaurant) : 0; // a second click
+    // a second click
+    if (building && building == g.shown_building().get()) return building->type() == BuildingType::Restaurant ? int32_t(BuildingType::Restaurant) : 0;
     if (!again && person && person == g.shown_person().get()) return 0;
     if (furniture && furniture == g.shown_furniture().get()) return 0;
     close_page(g);
@@ -259,7 +275,8 @@ uint32_t open_administration_page(Game& g) {
 }
 uint32_t open_recipe_page(Game& g) { return open_page(g, kRecipePages); }
 uint32_t open_statistics_page(Game& g) {
-    const uint32_t number = g.page_number(g.view()) == kGlossary ? (g.dialog() ? close_dialog(g) : void(), open_page(g, kind_of(kGlossaryPages, g.glossary_topic()))) : open_page(g, kStatisticsPages);
+    const uint32_t number = g.page_number(g.view()) == kGlossary ? (g.dialog() ? close_dialog(g) : void(),
+        open_page(g, kind_of(kGlossaryPages, g.glossary_topic()))) : open_page(g, kStatisticsPages);
     window_ports().menu().put_to_front(g.tabs() ? g.tabs()->number : -1);
     return number;
 }

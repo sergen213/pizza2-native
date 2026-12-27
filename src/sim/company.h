@@ -1,4 +1,5 @@
 #pragma once
+// A company: restaurants, warehouses, recipes, staff, criminals and money.
 #include "sim/building.h"
 #include "sim/list.h"
 #include "sim/person.h"

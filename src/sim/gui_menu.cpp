@@ -272,7 +272,9 @@ void short_name(const char* file, char (&to)[64]) {
 } // namespace
 bool MenuSystem::picture_position(const char* name, int32_t& position) const {
     const PictureEntry* const begin = pictures.get();
-    const PictureEntry* const found = std::lower_bound(begin, begin + picture_count, name, [](const PictureEntry& p, const char* n) { return std::strcmp(p.picture.name, n) < 0; });
+    const PictureEntry* const found = std::lower_bound(begin, begin + picture_count, name, [](const PictureEntry& p, const char* n) {
+        return std::strcmp(p.picture.name, n) < 0;
+    });
     position = int32_t(found - begin);
     return position < picture_count && std::strcmp(found->picture.name, name) == 0;
 }
@@ -369,7 +371,9 @@ void MenuSystem::drop_fonts() {
 
 // ---- drawing ------------------------------------------------------------------------------------------------------------
 static bool is_empty(const Rect& r) { return r.left == kNoWhere; }
-static Rect around(const Rect& a, const Rect& b) { return {std::min(a.left, b.left), std::min(a.top, b.top), std::max(a.right, b.right), std::max(a.bottom, b.bottom)}; }
+static Rect around(const Rect& a, const Rect& b) {
+    return {std::min(a.left, b.left), std::min(a.top, b.top), std::max(a.right, b.right), std::max(a.bottom, b.bottom)};
+}
 static std::mutex g_changed;                                // of MenuSystem::changed, as the map is drawn on another thread. The original can forget a part
 void MenuSystem::changed_part(const Rect& r) {
     const std::lock_guard lock(g_changed);

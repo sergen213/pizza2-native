@@ -1,3 +1,4 @@
+// A sprite, animation, picture or film in a window.
 #include "sim/gui_picture.h"
 #include "sim/animation.h"
 #include "sim/films.h"

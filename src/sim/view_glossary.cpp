@@ -10,7 +10,8 @@
 
 namespace pc2::sim {
 namespace {
-enum { kFirstLine = 1001, kScrollBar = 1014, kBuildings, kHouses, kPersons, kIcons, kName = 1021, kText, kFirstLineText = 1055, kFirstRating = 1070, kRatingBeside = 1087, kRatingBelow = 1206, kHelp = 8000 };
+enum { kFirstLine = 1001, kScrollBar = 1014, kBuildings, kHouses, kPersons, kIcons, kName = 1021, kText, kFirstLineText = 1055, kFirstRating = 1070,
+    kRatingBeside = 1087, kRatingBelow = 1206, kHelp = 8000 };
 constexpr int32_t kRows = 13, kOthers = 16;                 // hidden places for ratings
 constexpr int32_t kRatings = 50'000;                        // ids of new pictures
 constexpr int32_t kZones = 8;                               // of a day; people plan a place for each
@@ -45,7 +46,8 @@ void open_table(gui::Window& w, TownViewState::Table& t, int32_t own_button, int
     set_slider(w, kScrollBar, hidden_lines, t.first);
     hide_range(w, kFirstRating + 1, kFirstRating + 1 + kOthers);
 }
-void on_table_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value, TownViewState::Table& t, int32_t own_button, int32_t names, void (*show_entry)(gui::Window&)) {
+void on_table_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value, TownViewState::Table& t, int32_t own_button, int32_t names,
+    void (*show_entry)(gui::Window&)) {
     Game& g = game();
     if (note == gui::Note::Button) {
         if (g.dialog()) close_dialog(g);
@@ -63,7 +65,8 @@ void on_table_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value, 
     }
 }
 // A picture for every percentage, in a table with the steps of the page.
-void add_rating(gui::Window& w, const TownViewState::Table& t, int32_t id, int32_t left, int32_t top, int32_t column, int32_t row, const char* format, int32_t percent) {
+void add_rating(gui::Window& w, const TownViewState::Table& t, int32_t id, int32_t left, int32_t top, int32_t column, int32_t row, const char* format,
+    int32_t percent) {
     constexpr int32_t kSteps = 16;
     char file[256];
     std::snprintf(file, sizeof file, format, (percent * kSteps + 50) / 100);
@@ -84,8 +87,10 @@ struct BuildingInfo {
     int32_t ovens, places, information;                     // places for furniture
 };
 constexpr BuildingInfo kBuildingInfo[] = {
-    {"stat_pizz_a", 0, 300, 5000, 2, 0, 0, 0, 2, 12, 3}, {"stat_pizz_b", 0, 600, 0, 0, 0, 2000, 2, 3, 14, 4}, {"stat_pizz_c", 0, 1200, 0, 0, 0, 3000, 2, 4, 22, 5},
-    {"stat_lager_a", 1, 200, 4000, 3, 0, 0, 0, 0, 36, 0}, {"stat_lager_b", 1, 400, 0, 0, 0, 1000, 3, 0, 51, 1}, {"stat_lager_c", 1, 800, 0, 0, 0, 2000, 3, 0, 66, 2},
+    {"stat_pizz_a", 0, 300, 5000, 2, 0, 0, 0, 2, 12, 3}, {"stat_pizz_b", 0, 600, 0, 0, 0, 2000, 2, 3, 14, 4},
+    {"stat_pizz_c", 0, 1200, 0, 0, 0, 3000, 2, 4, 22, 5},
+    {"stat_lager_a", 1, 200, 4000, 3, 0, 0, 0, 0, 36, 0}, {"stat_lager_b", 1, 400, 0, 0, 0, 1000, 3, 0, 51, 1},
+    {"stat_lager_c", 1, 800, 0, 0, 0, 2000, 3, 0, 66, 2},
     {"stat_hq_a", 3, 0, 3000, 4, 0, 0, 0, 0, 0, 7}, {"stat_hq_b", 3, 0, 0, 0, 0, 20000, 4, 0, 0, 8}, {"stat_hq_c", 3, 0, 0, 0, 0, 30000, 4, 0, 0, 9},
     {"stat_hq_d", 3, 0, 0, 0, 0, 40000, 4, 0, 0, 10}, {"stat_hq_e", 3, 0, 0, 0, 0, 50000, 4, 0, 0, 11}, {"stat_hq_f", 3, 0, 0, 0, 0, 60000, 4, 0, 0, 12},
     {"stat_polizei", 2, 0, 6000, 5, 1000, 0, 0, 0, 0, 6}};
@@ -147,9 +152,12 @@ void on_glossary_buildings_event(gui::Window& w, int32_t id, gui::Note note, uin
 namespace {
 using enum BuildingType;
 constexpr struct { const char* film; BuildingType type; } kHouseInfo[] = {
-    {"stat_wohnhaus_b", Residence}, {"stat_schule", School}, {"stat_kaufhaus", DepartmentStore}, {"stat_kirche", Church}, {"stat_kino", Cinema}, {"stat_spielplatz", Playground},
-    {"stat_park", Pavilion}, {"stat_wohnhaus_a", OtherResidence}, {"stat_kneipe", Pub}, {"stat_uni", University}, {"stat_buero", Office}, {"stat_fabrik", Factory}, {"stat_bank", Bank},
-    {"stat_hotel", Hotel}, {"stat_stadion", Stadium}, {"stat_sonder", SpecialBuilding}, {"stat_oper", Opera}, {"stat_stadtver", Administration}, {"stat_knast", Jail}, {"stat_lieferant", Supplier},
+    {"stat_wohnhaus_b", Residence}, {"stat_schule", School}, {"stat_kaufhaus", DepartmentStore}, {"stat_kirche", Church}, {"stat_kino", Cinema},
+    {"stat_spielplatz", Playground},
+    {"stat_park", Pavilion}, {"stat_wohnhaus_a", OtherResidence}, {"stat_kneipe", Pub}, {"stat_uni", University}, {"stat_buero", Office},
+    {"stat_fabrik", Factory}, {"stat_bank", Bank},
+    {"stat_hotel", Hotel}, {"stat_stadion", Stadium}, {"stat_sonder", SpecialBuilding}, {"stat_oper", Opera}, {"stat_stadtver", Administration},
+    {"stat_knast", Jail}, {"stat_lieferant", Supplier},
     {"stat_leerpizz_a", EmptyRestaurant}, {"stat_baustelle", BuildingSite}, {"stat_ruine", Ruin}};
 constexpr int32_t kVisitedHouses = 17;                      // the first ones
 constexpr int32_t kHouseNames = 1242, kHouseTexts = 1265;   // phrases
@@ -197,7 +205,8 @@ void on_glossary_houses_event(gui::Window& w, int32_t id, gui::Note note, uint32
 
 // ---- signs ----------------------------------------------------------------------------------------------------------------------------------
 namespace {
-constexpr int32_t kSigns[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 61, 38, 39, 40, 41, 42,
+constexpr int32_t kSigns[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 61, 38, 39,
+    40, 41, 42,
                               43, 44, 45, 46, 47, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 63, 62, 60}; // animations
 constexpr int32_t kSignsOfRow = 3, kSignRows = 6, kShownSigns = kSignsOfRow * kSignRows, kSignCount = int32_t(std::size(kSigns));
 enum { kFirstSignButton = 1068, kFirstSign = 4000, kReason = 1024, kLargeSign = 8021 };
@@ -251,11 +260,17 @@ void on_glossary_icons_event(gui::Window& w, int32_t id, gui::Note note, uint32_
 namespace {
 enum class Films { One, ManAndWoman, Weapons };             // which there are
 constexpr struct { const char* film; Films films; } kPersonInfo[] = {
-    {"kid_", Films::ManAndWoman}, {"teen_", Films::ManAndWoman}, {"studie_", Films::ManAndWoman}, {"proll_", Films::ManAndWoman}, {"buero_", Films::ManAndWoman}, {"bonze_", Films::ManAndWoman},
-    {"gruftie_", Films::ManAndWoman}, {"tourie_", Films::ManAndWoman}, {"prommi_", Films::ManAndWoman}, {"fatman_m", Films::One}, {"laufbursche_m", Films::One}, {"service_", Films::ManAndWoman},
-    {"koch_", Films::ManAndWoman}, {"manager_", Films::ManAndWoman}, {"arbeitslos", Films::One}, {"wache_", Films::Weapons}, {"punk_m", Films::One}, {"kurrier_m", Films::One},
-    {"schlaeger_m", Films::One}, {"profikiller_", Films::Weapons}, {"polizist_", Films::Weapons}, {"beamter_m", Films::One}, {"buergermeister_m", Films::One}, {"werbejunge_m", Films::One},
-    {"lieferant_m", Films::One}, {"reinigung_m", Films::One}, {"kammerjaeger_m", Films::One}, {"ratte", Films::One}, {"wurm", Films::One}, {"kakerlake", Films::One}};
+    {"kid_", Films::ManAndWoman}, {"teen_", Films::ManAndWoman}, {"studie_", Films::ManAndWoman}, {"proll_", Films::ManAndWoman},
+    {"buero_", Films::ManAndWoman}, {"bonze_", Films::ManAndWoman},
+    {"gruftie_", Films::ManAndWoman}, {"tourie_", Films::ManAndWoman}, {"prommi_", Films::ManAndWoman}, {"fatman_m", Films::One}, {"laufbursche_m", Films::One},
+    {"service_", Films::ManAndWoman},
+    {"koch_", Films::ManAndWoman}, {"manager_", Films::ManAndWoman}, {"arbeitslos", Films::One}, {"wache_", Films::Weapons}, {"punk_m", Films::One},
+    {"kurrier_m", Films::One},
+    {"schlaeger_m", Films::One}, {"profikiller_", Films::Weapons}, {"polizist_", Films::Weapons}, {"beamter_m", Films::One}, {"buergermeister_m", Films::One},
+    {"werbejunge_m", Films::One},
+    {"lieferant_m", Films::One}, {"reinigung_m", Films::One}, {"kammerjaeger_m", Films::One}, {"ratte", Films::One}, {"wurm", Films::One},
+    {"kakerlake", Films::One}
+    };
 constexpr int32_t kPersonNames = 1288, kPersonTexts = 1318; // phrases
 constexpr int32_t kTableRows = 8;                           // kinds of buildings that somebody goes to
 
@@ -284,7 +299,8 @@ int32_t count_destinations(Game& g, int32_t group, BuildingType (&types)[kTableR
 // Left: how much the group likes a style of furniture, and what it expects of a restaurant. Right: ingredients, prices and the like.
 void find_tastes(City& town, int32_t group, int32_t (&percent)[9][2]) {
     using ByGroup = int32_t[kGuestGroups];
-    constexpr ByGroup kExpectations[] = {{20, 40, 70, 10, 70, 70, 100, 50}, {30, 50, 70, 55, 100, 90, 65, 60}, {10, 20, 30, 50, 40, 70, 80, 60}, {40, 50, 60, 30, 90, 100, 70, 80}, {30, 10, 0, 20, 80, 100, 60, 40}};
+    constexpr ByGroup kExpectations[] = {{20, 40, 70, 10, 70, 70, 100, 50}, {30, 50, 70, 55, 100, 90, 65, 60}, {10, 20, 30, 50, 40, 70, 80, 60},
+        {40, 50, 60, 30, 90, 100, 70, 80}, {30, 10, 0, 20, 80, 100, 60, 40}};
     constexpr ByGroup kHabits[] = {{60, 80, 50, 100, 40, 20, 40, 50}, {40, 70, 90, 50, 100, 30, 60, 80}, {30, 70, 60, 40, 90, 100, 50, 80}};
     constexpr int32_t kLiking[] = {0, 25, 50, 75, 100};     // for a taste of -1 to 1 together with a trend of -1 to 1
     CityFile& file = town.file();

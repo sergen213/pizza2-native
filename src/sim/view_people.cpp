@@ -17,7 +17,8 @@
 
 namespace pc2::sim {
 namespace {
-constexpr const char* kFaces[kGuestGroups] = {"M_KIDS.spr", "M_TEENS.spr", "M_STUDIES.spr", "M_PROLLS.spr", "M_YUPPIES.spr", "M_BONZEN.spr", "M_GRUFTIES.spr", "M_TOURIES.spr"};
+constexpr const char* kFaces[kGuestGroups] = {"M_KIDS.spr", "M_TEENS.spr", "M_STUDIES.spr", "M_PROLLS.spr", "M_YUPPIES.spr", "M_BONZEN.spr", "M_GRUFTIES.spr",
+    "M_TOURIES.spr"};
 constexpr int32_t kFigure = 18;                             // wide, in dots
 
 enum FirstId : int32_t { kCrowd = 201'000, kVisitsByHour = 202'000, kGuests = 203'000, kGuestsNear = 204'000 };  // of the pictures
@@ -57,7 +58,8 @@ void write_hint(std::span<const int32_t, kGuestGroups> guests, char (&hint)[512]
     size_t length = 0;
     *hint = 0;
     for (int32_t g = 0; g < kGuestGroups; ++g)
-        if (guests[size_t(g)]) length += size_t(std::snprintf(hint + length, sizeof hint - length, "%s%d %s", length ? "\n" : "", guests[size_t(g)], role_name(Role(g))));
+        if (guests[size_t(g)])
+            length += size_t(std::snprintf(hint + length, sizeof hint - length, "%s%d %s", length ? "\n" : "", guests[size_t(g)], role_name(Role(g))));
 }
 int32_t sum(std::span<const int32_t> n) {
     int32_t all = 0;
@@ -95,7 +97,8 @@ bool show_visits(gui::Window& w, int32_t field, int32_t own, const int32_t (&vis
             Company* const company = game().company_or_none(c);
             char ring[64], hint[128];
             std::snprintf(ring, sizeof ring, "SP_RING%02d.spr", company ? company->colour_index() + 1 : 1);
-            std::snprintf(hint, sizeof hint, "%d %s %s %s", visits[g][c], texts()[text_id::kFirstGuestGroup + g], texts()[text_id::kTo], company ? company->name() : "???");
+            std::snprintf(hint, sizeof hint, "%d %s %s %s", visits[g][c], texts()[text_id::kFirstGuestGroup + g], texts()[text_id::kTo], company
+                ? company->name() : "???");
             show(c, y, ring, hint);
         }
     }
@@ -104,9 +107,11 @@ bool show_visits(gui::Window& w, int32_t field, int32_t own, const int32_t (&vis
 
 bool show_crowd(gui::Window& w, int32_t field, std::span<const int32_t, kCrowdRoles> people) {
     constexpr const char* kPictures[kCrowdRoles] = {
-        "M_X_KID_M01.spr", "M_X_TEEN_M01.spr", "M_X_STUDIE_M01.spr", "M_X_PROLL_M01.spr", "M_X_BUERO_M01.spr", "M_X_BONZE_M01.spr", "M_X_GRUFTIE_M01.spr", "M_X_PROLL_M01.spr",
+        "M_X_KID_M01.spr", "M_X_TEEN_M01.spr", "M_X_STUDIE_M01.spr", "M_X_PROLL_M01.spr", "M_X_BUERO_M01.spr", "M_X_BONZE_M01.spr", "M_X_GRUFTIE_M01.spr",
+        "M_X_PROLL_M01.spr",
         nullptr, nullptr, "M_X_BEAMTER_M01.spr", "M_X_FATMAN_M01.spr", nullptr, "M_X_POLIZIST_M01.spr", "M_X_PUTZKRAFT_M01.spr", "M_X_PROMI_M01.spr",
-        "M_X_ARBEITSSUCH_M01.spr", "M_X_KOCH_M01.spr", "M_X_MANAGER_M01.spr", "M_X_BEDIENUNG_M01.spr", "M_X_LIEFERANT_M01.spr", nullptr, "M_X_PUNK_M01.spr", "M_X_WACHE_M01.spr",
+        "M_X_ARBEITSSUCH_M01.spr", "M_X_KOCH_M01.spr", "M_X_MANAGER_M01.spr", "M_X_BEDIENUNG_M01.spr", "M_X_LIEFERANT_M01.spr", nullptr, "M_X_PUNK_M01.spr",
+        "M_X_WACHE_M01.spr",
         "M_X_BUERGERMEISTER_M01.spr", nullptr, nullptr, nullptr, nullptr, "M_X_PROFIKILLER_M01.spr", "M_X_SCHLAEGER_M01.spr", "M_X_KURIER_M01.spr",
         "M_X_KAMMERJAEGER_M01.spr", "M_X_PROMI_M01.spr", "M_X_TEUFEL_M01.spr", nullptr}; // the last ones never come to this place
     const gui::PictureRef* const background = w.picture(field);

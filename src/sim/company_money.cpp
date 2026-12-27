@@ -1,3 +1,4 @@
+// Income, expenses, debts and advertising of a company.
 #include <algorithm>
 #include <cstring>
 #include "sim/ad_campaign.h"
@@ -52,7 +53,9 @@ private:
 
 // The money on the screen counts from this sum to the new one.
 void show_money(double before, int64_t change) { if (NumberDisplay* const d = game().money_display().get()) d->roll(int64_t(before), change); }
-int32_t warn(int32_t title, int32_t text) { return game().messages().tell(statement::kNone, MessageKind::Warning, -1, -1, nullptr, false, texts()[title], texts()[text]); }
+int32_t warn(int32_t title, int32_t text) {
+    return game().messages().tell(statement::kNone, MessageKind::Warning, -1, -1, nullptr, false, texts()[title], texts()[text]);
+}
 void warn_of_debt(int32_t text) { warn(text_id::kAccountOverdrawn, text); }
 void warn_of_bad_advertising() {                        // unless the user still has that letter
     constexpr int32_t kThisWarning = 2;
@@ -218,7 +221,8 @@ void Company::work_hour(int32_t hour, int32_t, int32_t) {
         ++protection_hours()[payer];
         const int32_t money = int32_t(int64_t(amount));
         protection_income()[payer] += money;
-        if (Goals& goals = *game().player(0)->tasks(); number() == game().own_player_company()) goals.set_progress(Goals::kProtectionMoney, goals.progress(Goals::kProtectionMoney) + money);
+        if (Goals& goals = *game().player(0)->tasks(); number() == game().own_player_company())
+            goals.set_progress(Goals::kProtectionMoney, goals.progress(Goals::kProtectionMoney) + money);
     }
     advertise(hour);
     for (Restaurant* r : items<Restaurant>(restaurants())) {
@@ -247,7 +251,8 @@ void Company::advertise(int32_t hour) {
     const auto per_hour = [](int32_t cost) { return float(cost * double(kPerHour)); };
     // Saved games can have campaigns for a restaurant that was given up while the page about them was open. The original crashes here.
     for (int32_t i = campaigns().count - 1; i >= 0; --i)
-        if (AdCampaign* const a = campaigns().at<AdCampaign>(i); a->running() && a->kind() != AdCampaign::Kind::Company && !restaurants().at<Restaurant>(a->restaurant())) stop_advertising(a, true);
+        if (AdCampaign* const a = campaigns().at<AdCampaign>(i); a->running() && a->kind() != AdCampaign::Kind::Company
+            && !restaurants().at<Restaurant>(a->restaurant())) stop_advertising(a, true);
     for (AdCampaign* a : items<AdCampaign>(campaigns())) {
         if (!a->running()) continue;
         a->start(true, number());

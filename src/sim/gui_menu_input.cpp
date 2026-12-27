@@ -43,7 +43,8 @@ void MenuSystem::drop_input(bool keys, bool mouse_too) {
     for (int32_t i = next(input_first); i != input_end; i = next(i)) {
         const int32_t m = input[i].message;
         const bool is_key = m == InputMessage::kKeyDown || m == InputMessage::kCharacter || m == InputMessage::kSystemKeyDown;
-        const bool is_mouse = m == InputMessage::kLeftDown || m == InputMessage::kLeftUp || m == InputMessage::kRightDown || m == InputMessage::kRightUp || m == InputMessage::kWheel;
+        const bool is_mouse = m == InputMessage::kLeftDown || m == InputMessage::kLeftUp || m == InputMessage::kRightDown || m == InputMessage::kRightUp
+            || m == InputMessage::kWheel;
         if ((keys && is_key) || (mouse_too && is_mouse)) input[i].message = InputMessage::kNothing;
     }
 }
@@ -114,7 +115,8 @@ void MenuSystem::set_mouse(int32_t x, int32_t y, bool drops_moves, bool tells) {
     mouse_x = x;
     mouse_y = y;
     ports().put_mouse(*this, {x, y});
-    if (drops_moves) for (int32_t i = input_first; i != input_end; i = next(i)) if (input[i].message == InputMessage::kMouseMove) input[i].message = InputMessage::kNothing;
+    if (drops_moves) for (int32_t i = input_first; i != input_end; i = next(i)) if (input[i].message == InputMessage::kMouseMove)
+        input[i].message = InputMessage::kNothing;
     if (tells) mouse_is_here();
 }
 void MenuSystem::end_hover() {

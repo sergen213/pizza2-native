@@ -1,3 +1,4 @@
+// The letters at the lower edge of the town.
 #include "sim/messages.h"
 #include <cstring>
 #include <string>
@@ -74,13 +75,15 @@ void Messages::load(Reader& r) {
     }
 }
 
-int32_t Messages::tell(int32_t statement, MessageKind kind, int32_t value, int32_t value_2, Building* building, bool stays, const char* title, const char* text) {
+int32_t Messages::tell(int32_t statement, MessageKind kind, int32_t value, int32_t value_2, Building* building, bool stays, const char* title,
+    const char* text) {
     Sound& sound = window_ports().sound();
     sound.play_message(int32_t(kind));                      // and once more in add()
     sound.play_statement(statement);
     return add(statement, kind, value, value_2, building, stays, title, text);
 }
-int32_t Messages::add(int32_t statement, MessageKind kind, int32_t value, int32_t value_2, Building* building, bool stays, const char* title, const char* text) {
+int32_t Messages::add(int32_t statement, MessageKind kind, int32_t value, int32_t value_2, Building* building, bool stays, const char* title,
+    const char* text) {
     Sound& sound = window_ports().sound();
     sound.play_message(int32_t(kind));
     sound.play_statement(statement);
@@ -235,6 +238,8 @@ int32_t Messages::free_element(int32_t& x) {
 void tell_of_attack(Building& b, int32_t statement, int32_t view, int32_t page) {
     constexpr int32_t kAttacks = 7;
     Messages& all = game().messages();
-    if (!all.with_tag(kAttacks, &b)) all.set_tag(all.tell(statement, MessageKind::Attack, view, page, &b, false, texts()[text_id::kAttack], texts()[text_id::kBuildingIsAttacked]), kAttacks);
+    if (!all.with_tag(kAttacks, &b))
+        all.set_tag(all.tell(statement, MessageKind::Attack, view, page, &b, false, texts()[text_id::kAttack], texts()[text_id::kBuildingIsAttacked]),
+            kAttacks);
 }
 } // namespace pc2::sim

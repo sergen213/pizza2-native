@@ -1,3 +1,4 @@
+// Moves all people and cars.
 #include "sim/movement.h"
 #include "sim/duties.h"
 #include "sim/car.h"

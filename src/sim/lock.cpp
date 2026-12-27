@@ -1,3 +1,4 @@
+// A lock that a thread can take several times.
 #include "sim/lock.h"
 #include <cstring>
 #include "sim/host.h"

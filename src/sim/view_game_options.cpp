@@ -64,7 +64,8 @@ void fill_graphic_options(gui::Window& w) {
         archives.read(data, kPreviewBytes, *file);
         archives.close(*file);
         if (!town_view_ports().display().six_green_bits())
-            for (auto* p = reinterpret_cast<ViewPixel*>(data); p != reinterpret_cast<ViewPixel*>(data) + kPreviewPixels; ++p) p->colour = (p->colour >> 1 & 0x7fe0) | (p->colour & 0x1f);
+            for (auto* p = reinterpret_cast<ViewPixel*>(data); p != reinterpret_cast<ViewPixel*>(data) + kPreviewPixels; ++p)
+                p->colour = (p->colour >> 1 & 0x7fe0) | (p->colour & 0x1f);
     }
     set_slider(w, kDarkness, 50, truncate(double(town_view_ports().darkness()) * 100));
     const int32_t detail = std::min(int32_t(town_view_ports().library().detail()), kDetails - 1);

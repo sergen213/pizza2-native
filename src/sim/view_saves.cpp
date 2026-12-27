@@ -96,7 +96,8 @@ void add_saved_games(List& to, const char* first_pattern, const char* second_pat
             char title[64], date[64], time[64], hint[512];
             std::snprintf(title, sizeof title, "%s", head.title);
             ports.format_date(head.saved_at, date, time);
-            std::snprintf(hint, sizeof hint, "%s  -  %s\n%s:%d\n%s:%d/%d %d:%d\n%s %s %s", head.player, head.company, texts()[text_id::kNumberOfPlayers], head.companies, texts()[text_id::kGameTime], head.quarter + 1, head.year,
+            std::snprintf(hint, sizeof hint, "%s  -  %s\n%s:%d\n%s:%d/%d %d:%d\n%s %s %s", head.player, head.company, texts()[text_id::kNumberOfPlayers],
+                head.companies, texts()[text_id::kGameTime], head.quarter + 1, head.year,
                           head.hour, head.minute, texts()[text_id::kSavedOn], date, time);
             auto* const copy = static_cast<char*>(host().allocate(uint32_t(path.size() + 1)));
             std::strcpy(copy, path.c_str());

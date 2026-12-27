@@ -14,7 +14,8 @@ constexpr int32_t kHelp = 8000;
 
 // ---- a table of ingredients -------------------------------------------------------------------------------------------------
 namespace table {
-enum { kScrollBar = 1064, kFrame = 1088, kCostName = 1106, kMood = 1255, kContestCost = 1264, kDelete = 1287, kButtons = 8001 /* and three texts or buttons more */ };
+enum { kScrollBar = 1064, kFrame = 1088, kCostName = 1106, kMood = 1255, kContestCost = 1264, kDelete = 1287,
+    kButtons = 8001 /* and three texts or buttons more */ };
 constexpr int32_t kRows = 11, kButtonCount = 4;
 constexpr int32_t kNames[kRows] = {1265, 1268, 1271, 1270, 1280, 1277, 1276, 1273, 1281, 1286, 1285};
 constexpr int32_t kValues[kRows] = {1266, 1267, 1272, 1269, 1279, 1278, 1275, 1274, 1282, 1283, 1284};
@@ -22,7 +23,9 @@ constexpr int32_t kValues[kRows] = {1266, 1267, 1272, 1269, 1279, 1278, 1275, 12
 double cost_of(IngredientTable& t, int32_t ingredient) { return game().ingredient(ingredient)->price() * t.recipe->amount(ingredient) * 0.001; }
 void sort(IngredientTable& t) {
     const std::span<int32_t> all(t.order, size_t(t.recipe->used_ingredients()));
-    if (t.by_weight) original_sort(all, [&](int32_t a, int32_t b) { return t.recipe->amount(a) == t.recipe->amount(b) ? 0 : t.recipe->amount(a) > t.recipe->amount(b) ? -1 : 1; });
+    if (t.by_weight) original_sort(all, [&](int32_t a, int32_t b) {
+        return t.recipe->amount(a) == t.recipe->amount(b) ? 0 : t.recipe->amount(a) > t.recipe->amount(b) ? -1 : 1;
+    });
     else original_sort(all, [&](int32_t a, int32_t b) {
         const double x = cost_of(t, a), y = cost_of(t, b);
         return x == y ? 0 : x > y ? -1 : 1;
@@ -146,7 +149,8 @@ void on_contest_ingredients_event(gui::Window& w, int32_t id, gui::Note note, ui
     if (note == gui::Note::Button || note == gui::Note::Slider || note == gui::Note::SliderChanged) leave_dialog(g);
     if (note == gui::Note::Button) {
         if (id == kByWeight || id == kByCost) table::sort_by(w, t, id == kByWeight);
-        else if (id == table::kDelete) ask(g, kDeleteRecipe, texts()[text_id::kRecipeIngredients], texts()[text_id::kReallyDeleteRecipe], kNoAnswer, nullptr, -1, false);
+        else if (id == table::kDelete)
+            ask(g, kDeleteRecipe, texts()[text_id::kRecipeIngredients], texts()[text_id::kReallyDeleteRecipe], kNoAnswer, nullptr, -1, false);
         else if (id == kHelp) show_help(g, kHelpWasRead, "re_zutaten.txt", texts()[text_id::kRecipeIngredients], nullptr);
     } else if (note == gui::Note::Answer) switch (id) {
     case kDeleteRecipe: delete_shown_recipe(w, g); break;
@@ -193,7 +197,8 @@ void fill_contest_task(gui::Window& w) {
     w.add_group(gui::Group::Kind::OneDown, contest::kButtons);
     w.press(contest::kButtons[0], true);
     print(w, kTask, texts()[text_id::kContestTask], texts()[text_id::kFirstGuestGroup + g.played_city().contest_group()]);
-    std::fill_n(s.entrants, kCompanies, nullptr);           // the original keeps those of an older contest with more entrants, and crashes when the user clicks one of them
+    // the original keeps those of an older contest with more entrants, and crashes when the user clicks one of them
+    std::fill_n(s.entrants, kCompanies, nullptr);
     int32_t count = 0;
     for (int32_t c = 0; c < kCompanies; ++c) if (takes_part(g.company_or_none(c))) s.entrants[count++] = g.company_or_none(c);
     for (int32_t i = 0; i < kCompanies; ++i) {

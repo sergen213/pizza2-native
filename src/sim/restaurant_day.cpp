@@ -1,3 +1,4 @@
+// A restaurant during the day: opening, closing, guests, reports and warnings.
 #include <cstdio>
 #include "sim/messages.h"
 #include "sim/restaurant_internal.h"

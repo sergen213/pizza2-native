@@ -1,3 +1,4 @@
+// The random numbers of the game. Their order is part of its behaviour.
 #include "sim/random.h"
 
 namespace pc2::sim {

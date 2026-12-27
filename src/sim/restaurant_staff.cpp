@@ -1,3 +1,4 @@
+// The staff of a restaurant: shifts, service, and what its manager does.
 #include <utility>
 #include "sim/restaurant_internal.h"
 

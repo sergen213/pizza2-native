@@ -30,7 +30,8 @@ void set_dialog_position(Game&, int32_t);
 void keep_chosen_line(Game&);                           // its value stays in Game::dialog_value() when the list goes
 void show_player_status(Game&);                         // of the computer players, a tool of the authors
 // A line of text. characters: gui::Input::Allowed; 0: it can only be read.
-void ask_for_text(Game&, bool first_field, int32_t yes, const char* title, const char* text, const char* value, int32_t no, gui::Window* owner, int32_t characters);
+void ask_for_text(Game&, bool first_field, int32_t yes, const char* title, const char* text, const char* value, int32_t no, gui::Window* owner,
+    int32_t characters);
 void open_letter(Game&, int32_t kind, int32_t button);  // the user clicked it
 void show_offer(Game&, int32_t letter);                 // of a mission, in a letter
 void show_tutorial(Game&, bool opens);                  // the current step
@@ -88,7 +89,8 @@ void leave_restaurant_window();                         // when it ends
 void show_extension(gui::Window&);                      // hours and price on that page
 
 // ---- rows of little figures that stand for guests (view_people.cpp). field: the element that they lie on
-bool show_visits(gui::Window&, int32_t field, int32_t own_company, const int32_t (&visits)[8][8]);  // [group][company]; all return whether the field has a picture
+// [group][company]; all return whether the field has a picture
+bool show_visits(gui::Window&, int32_t field, int32_t own_company, const int32_t (&visits)[8][8]);
 constexpr int32_t kCrowdRoles = 36;
 bool show_crowd(gui::Window&, int32_t field, std::span<const int32_t, kCrowdRoles> people);                 // by role
 void show_visits_by_hour(gui::Window&, int32_t field, const int32_t (&visits)[8][8]);               // [time zone][group]

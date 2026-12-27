@@ -1,3 +1,4 @@
+// Questions about the game that several parts ask.
 #include "sim/game_queries.h"
 #include <algorithm>
 #include "sim/city.h"

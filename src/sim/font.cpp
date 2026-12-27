@@ -1,3 +1,4 @@
+// Letters: measuring texts, breaking lines and drawing.
 #include "sim/font.h"
 #include <numeric>
 #include "sim/archive_file.h"

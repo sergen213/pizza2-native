@@ -1,3 +1,4 @@
+// Names for people.
 #include "sim/names.h"
 #include <algorithm>
 #include <cstring>
@@ -9,7 +10,8 @@
 
 namespace pc2::sim {
 const char* NameTable::first_name(int32_t look) const {
-    return look == 0 ? first_male[int32_t(random().below(uint32_t(first_male_count)))].text : first_female[int32_t(random().below(uint32_t(first_female_count)))].text;
+    return look == 0 ? first_male[int32_t(random().below(uint32_t(first_male_count)))].text
+        : first_female[int32_t(random().below(uint32_t(first_female_count)))].text;
 }
 void NameTable::full_name(int32_t look, char* to, const char* space) const {
     std::strcpy(to, first_name(look));

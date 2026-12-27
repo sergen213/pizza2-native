@@ -1,4 +1,5 @@
 #pragma once
+// The archives with the files of the game. A file on the disk comes before one in an archive.
 #include <string>
 #include "sim/list.h"
 #include "sim/lock.h"
@@ -82,7 +83,8 @@ private:
     bool read_index(Archive&, const struct ArchiveHeader&);
     std::string path_of(const char* full_name) const;
 };
-static_assert(offsetof(Archives, count) == 0x1684 && offsetof(Archives, open_files) == 0x16e0 && offsetof(Archives, types) == 0x1ab4 && sizeof(Archives) == 0x1ac4);
+static_assert(offsetof(Archives, count) == 0x1684 && offsetof(Archives, open_files) == 0x16e0 && offsetof(Archives, types) == 0x1ab4
+    && sizeof(Archives) == 0x1ac4);
 
 class ArchivePorts {
 public:

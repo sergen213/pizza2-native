@@ -1,4 +1,5 @@
 #pragma once
+// Whether a button is pressed, and what a press does to it.
 #include "sim/gui_menu.h"
 #include "sim/gui_window.h"
 

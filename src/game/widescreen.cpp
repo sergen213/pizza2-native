@@ -77,7 +77,9 @@ const std::vector<Backing>* page_art(addr game, int scene) {
     const auto [it, fresh] = loaded.try_emplace(name);
     if (fresh) {
         const std::vector<SceneArt> art = g_load_scene(name);
-        const auto covers = [&](int x) { return std::ranges::any_of(art, [&](const SceneArt& a) { return a.x <= x && x < a.x + a.width && a.y <= 0 && a.y + a.height >= kTopOfStatusBar; }); };
+        const auto covers = [&](int x) {
+            return std::ranges::any_of(art, [&](const SceneArt& a) { return a.x <= x && x < a.x + a.width && a.y <= 0 && a.y + a.height >= kTopOfStatusBar; });
+        };
         bool complete = !art.empty();
         for (int x = -content_shift(); complete && x < g_width - layout::kSidebar - content_shift(); ++x) complete = covers(x);
         if (!complete) log::info(log::Cat::App, "no wide picture for {}", name);
@@ -100,7 +102,8 @@ void set_mode(addr game, int scene) {
     ref<int32_t>(kScreenWidth) = width;
     g_page = page;
     constexpr int kMinimapX = 635;               // the only window that lives through all scenes
-    if (const addr map = thiscall(function::kFindWindow, to_guest(&menu), {uint32_t(ref<Game>(game).small_map_number()), 0})) move_window(map, kMinimapX + width - kNarrow);
+    if (const addr map = thiscall(function::kFindWindow, to_guest(&menu), {uint32_t(ref<Game>(game).small_map_number()), 0}))
+        move_window(map, kMinimapX + width - kNarrow);
     if (std::exchange(g_wide, wide) != wide) menu.changed_all = 1;
 }
 // void flip(), 0x539860: the picture of the new scene is complete and is about to reach Host::present.
@@ -141,7 +144,8 @@ layout::Picture sprite_picture(addr address, int top) {
     const std::span<const uint8_t> data(s.data().get(), uint32_t(s.data_bytes()));
     const size_t size = size_t(width) * size_t(height);
     if (s.bits_per_pixel() != 8 || s.flags() & Sprite::kCoverage || height <= top) return art;
-    const std::vector<uint8_t> indices = s.flags() & Sprite::kRuns ? layout::unpack_runs(data, uint8_t(s.key()), size) : std::vector<uint8_t>(data.begin(), data.end());
+    const std::vector<uint8_t> indices = s.flags() & Sprite::kRuns ? layout::unpack_runs(data, uint8_t(s.key()), size)
+        : std::vector<uint8_t>(data.begin(), data.end());
     if (indices.size() < size) return art;
     const uint16_t* palette = s.colours().get();
     art.pixels.reserve(size - size_t(top) * size_t(width));
@@ -461,7 +465,9 @@ void draw_room_edges(addr sprite, addr context, int x, int y) {
     const auto put = [](uint8_t* pixel, uint16_t colour, uint8_t light) { std::memcpy(pixel, &colour, 2); pixel[2] = light; };
     for (int y = clip.top; y < clip.bottom; ++y) {
         uint8_t* line = reinterpret_cast<uint8_t*>(surface.pixels().get()) + size_t(y) * uint32_t(surface.row()); // colour 2, light 1
-        const auto colour = [&](const std::vector<uint16_t>& edge) { return edge.empty() ? uint16_t(0) : edge[size_t(std::clamp(y - top, 0, int(edge.size()) - 1))]; };
+        const auto colour = [&](const std::vector<uint16_t>& edge) {
+            return edge.empty() ? uint16_t(0) : edge[size_t(std::clamp(y - top, 0, int(edge.size()) - 1))];
+        };
         if (const int end = std::min(left, clip.right); end > clip.left) {
             const int dark = std::clamp(left - kGlow, clip.left, end);
             std::memset(line + clip.left * 3, 0, size_t(dark - clip.left) * 3);

@@ -1,3 +1,4 @@
+// Pictures with gaps: drawing, shadows and conversion.
 #include "sim/sprite.h"
 #include <algorithm>
 #include <cstring>

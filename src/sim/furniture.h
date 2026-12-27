@@ -1,4 +1,5 @@
 #pragma once
+// Furniture and its types.
 #include "sim/list.h"
 #include "sim/object.h"
 

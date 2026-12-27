@@ -1,3 +1,4 @@
+// The colours of 8-bit pictures.
 #include "sim/palette.h"
 #include <cstring>
 #include "sim/host.h"

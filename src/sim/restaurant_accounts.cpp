@@ -36,7 +36,9 @@ double Restaurant::income(int kind, int year, int day) {
     return total(accounts(), year, day, [kind](Account& a, double& sum) { kind == kAll ? add(sum, a.income(), 0, kIncomes) : add(sum, a.income(), kind, 1); });
 }
 double Restaurant::expenses(int kind, int year, int day) {
-    return total(accounts(), year, day, [kind](Account& a, double& sum) { kind == kAll ? add(sum, a.expenses(), 0, kExpenses) : add(sum, a.expenses(), kind, 1); });
+    return total(accounts(), year, day, [kind](Account& a, double& sum) {
+        kind == kAll ? add(sum, a.expenses(), 0, kExpenses) : add(sum, a.expenses(), kind, 1);
+    });
 }
 
 // The groups of the expenses chart. Groups 4 and 5 are always empty.

@@ -22,7 +22,9 @@
 namespace pc2::sim {
 namespace {
 ChangedArea& changed_area() { return *drawing_ports().changed_area(); }
-Rect united(const Rect& a, const Rect& b) { return {std::min(a.left, b.left), std::min(a.top, b.top), std::max(a.right, b.right), std::max(a.bottom, b.bottom)}; }
+Rect united(const Rect& a, const Rect& b) {
+    return {std::min(a.left, b.left), std::min(a.top, b.top), std::max(a.right, b.right), std::max(a.bottom, b.bottom)};
+}
 Rect box(int32_t left, int32_t top, int32_t width, int32_t height) { return {left, top, left + width, top + height}; }
 constexpr int32_t kNight = 0xa0, kLampsWithLateLight = 0x78, kSignsWithLateLight = 0x8c; // lights are on when the daylight is not brighter
 constexpr uint32_t kWhite = 0xffffff;
@@ -78,7 +80,8 @@ Map::Walk Map::walk(Rect& area) {
 }
 Rect Map::view_area() {
     const Size view = drawing_ports().view_size();
-    return {view_x() - two_cells_wide(), view_y() - two_cells_high(), view_x() + two_cells_wide_again() + view.width, view_y() + three_cells_high() + view.height};
+    return {view_x() - two_cells_wide(), view_y() - two_cells_high(), view_x() + two_cells_wide_again() + view.width,
+        view_y() + three_cells_high() + view.height};
 }
 int32_t Map::lines_in(const Rect& area) {
     const int32_t line = cell_height() >> 1;
@@ -192,7 +195,8 @@ void Map::draw_dirt(const Cell& c) {
         dirt.set_frame(animation, value - place * kFrames);
         const AnimationSet::Bounds size = dirt.bounds();
         const Point m = middle(c);
-        dirt.draw_in_view(*canvas(), changed_area(), animation, m.x - (size.width >> 1) - view_x() + kPlaces[place - 1].x, m.y - (size.height >> 1) - view_y() + kPlaces[place - 1].y,
+        dirt.draw_in_view(*canvas(), changed_area(), animation, m.x - (size.width >> 1) - view_x() + kPlaces[place - 1].x,
+            m.y - (size.height >> 1) - view_y() + kPlaces[place - 1].y,
                           Image::Figure::Plain, kWhite);
     }
 }
@@ -262,7 +266,8 @@ void Map::draw_figures(Cell& c, Image::Figure way) {
             }
         } else if (zoom == 0) {
             set.draw_in_view(s, changed, animation, in_view.x, in_view.y, way, outline);
-            if (Sprite* const shadow = drawing_ports().person_shadow().get(); shadow && first_pass) shadow->cast_shadow(s, feet_x() + in_view.x - 64, feet_y() + in_view.y - 77);
+            if (Sprite* const shadow = drawing_ports().person_shadow().get(); shadow && first_pass)
+                shadow->cast_shadow(s, feet_x() + in_view.x - 64, feet_y() + in_view.y - 77);
         } else if (first_pass) set.draw_in_view(s, changed, animation, in_view.x, in_view.y, Image::Figure::Plain, outline);
 
         if (bubble(*f) == -1 || bubble(*f) == 0) continue;
@@ -383,7 +388,8 @@ Point Map::place_in_picture(int32_t x, int32_t y) {
 }
 void Map::draw_ground(const Rect& clip) {
     if (is_room() && ground()) {
-        const int32_t x = view_min_x() - kRoomCell * map_ports().view_columns() - view_x(), y = view_min_y() - cell_height() * map_ports().view_rows() - view_y();
+        const int32_t x = view_min_x() - kRoomCell * map_ports().view_columns() - view_x(),
+            y = view_min_y() - cell_height() * map_ports().view_rows() - view_y();
         drawing_ports().draw_room_ground(*ground(), *canvas(), changed_area(), x - clip.left, y - clip.top);
         if (floor()) floor()->draw_in_view(*canvas(), changed_area(), x - clip.left, y - clip.top, Sprite::kDaylight);
     } else if (picture()) {
@@ -493,7 +499,8 @@ void Map::draw_range(int32_t x, int32_t y, int32_t radius, int32_t colour) {
     constexpr std::array kDots{48, 72, 90, 120, 120, 120, 180, 180, 180, 180, 180, 180};
     static const auto kSine = [] {
         std::array<double, kQuarter + 1> sine{};
-        for (int32_t i = 0; i <= kQuarter; ++i) sine[size_t(i)] = double(std::sin(static_cast<long double>(i * (3.1415926 / 180)))); // as rough as in the original
+        // as rough as in the original
+        for (int32_t i = 0; i <= kQuarter; ++i) sine[size_t(i)] = double(std::sin(static_cast<long double>(i * (3.1415926 / 180))));
         return sine;
     }();
     const auto sine = [](int32_t degrees) {
@@ -557,6 +564,7 @@ void Map::draw_graph(Graph g) {
     host().leave(path_section());
 }
 void Map::draw_cross(int32_t x, int32_t y, uint32_t colour) {
-    for (int32_t dy = -2; dy <= 2; ++dy) for (int32_t dx = -2; dx <= 2; ++dx) if (std::abs(dx) + std::abs(dy) <= 2) canvas()->plot_in_view(x + dx, y + dy, to_16_bits(colour));
+    for (int32_t dy = -2; dy <= 2; ++dy) for (int32_t dx = -2; dx <= 2; ++dx) if (std::abs(dx) + std::abs(dy) <= 2)
+        canvas()->plot_in_view(x + dx, y + dy, to_16_bits(colour));
 }
 } // namespace pc2::sim

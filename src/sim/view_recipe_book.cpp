@@ -59,7 +59,8 @@ bool may_delete(Game& g, Recipe& recipe, bool is_special, Deletion& answer) {
 }
 bool has_name(Recipe& recipe, const char* name) { return !std::strcmp(recipe.name(), name); }
 void remove_from_restaurants(Company& company, Recipe* recipe) {
-    for (int32_t i = 0, n = company.restaurants().count; i < n; ++i) if (auto* const r = company.restaurants().at<Restaurant>(i); r && r->own_pizza().get() == recipe) r->remove_own_pizza();
+    for (int32_t i = 0, n = company.restaurants().count; i < n; ++i)
+        if (auto* const r = company.restaurants().at<Restaurant>(i); r && r->own_pizza().get() == recipe) r->remove_own_pizza();
 }
 void show_recipe_moods(gui::Window& w, int32_t id, Recipe* recipe) {
     if (recipe) show_moods(w, id, texts()[text_id::kRecipeRating], [recipe](int32_t group) { return recipe->rating_of(group); });
@@ -69,7 +70,8 @@ void show_recipe_moods(gui::Window& w, int32_t id, Recipe* recipe) {
 // ---- the recipes of the company ---------------------------------------------------------------------------------------------
 namespace {
 namespace book {
-enum { kScrollBar = 1064, kTitle = 1101, kLoad = 1107, kSave = 1108, kDelete = 1109, kLines = 1121, kMood = 1264, kCost = 1273, kBest, kSold, kPrices = 1285, kHelp = 8000 };
+enum { kScrollBar = 1064, kTitle = 1101, kLoad = 1107, kSave = 1108, kDelete = 1109, kLines = 1121, kMood = 1264, kCost = 1273, kBest, kSold, kPrices = 1285,
+    kHelp = 8000 };
 constexpr int32_t kRows = 8, kNames[kRows] = {1277, 1278, 1279, 1280, 1281, 1282, 1283, 1293};
 
 auto& state() { return branch_views().book; }
@@ -143,7 +145,8 @@ void delete_line(gui::Window& w, Game& g) {
 }
 void ask_for_file(Game& g) {
     state().files = choices_of_files(SavedKind::Recipe);
-    if (state().files->count) choose_from_list(g, kRecipeFileChosen, texts()[text_id::kRecipeInformation], texts()[text_id::kOpenRecipe], state().files.get(), 0, nullptr);
+    if (state().files->count)
+        choose_from_list(g, kRecipeFileChosen, texts()[text_id::kRecipeInformation], texts()[text_id::kOpenRecipe], state().files.get(), 0, nullptr);
     else show_message(g, kHelpWasRead, texts()[text_id::kRecipeInformation], texts()[text_id::kNoSavedRecipes], nullptr);
 }
 enum class Loaded { No, Yes, NameExists };
@@ -241,7 +244,8 @@ void on_recipe_book_event(gui::Window& w, int32_t id, gui::Note note, uint32_t v
         case kSaveRecipe: {                                 // looks wrong: the one in the editor, not the marked one
             if (!branch_views().editor.recipe) break;       // there is none any more; the original crashes
             const bool saved = save_recipe(*branch_views().editor.recipe);
-            show_message(g, kHelpWasRead, texts()[saved ? text_id::kRecipeInformation : text_id::kAttention], texts()[saved ? text_id::kRecipeWasSaved : text_id::kRecipeNotSaved], nullptr);
+            show_message(g, kHelpWasRead, texts()[saved ? text_id::kRecipeInformation : text_id::kAttention],
+                texts()[saved ? text_id::kRecipeWasSaved : text_id::kRecipeNotSaved], nullptr);
             break;
         }
         case kRecipeFileChosen:
@@ -279,7 +283,8 @@ void load_recipe_book_view(Reader& from) {
 // ---- the cook who invents recipes ----------------------------------------------------------------------------------------------
 namespace {
 namespace inventor {
-enum { kInvents = 1076, kChoosesMenu, kPrecision = 1078, kBestPrecision = 1080, kGroups = 1115, kLastGroup = 1121, kMood = 1257, kTourists = 1284, kHelp = 8000 };
+enum { kInvents = 1076, kChoosesMenu, kPrecision = 1078, kBestPrecision = 1080, kGroups = 1115, kLastGroup = 1121, kMood = 1257, kTourists = 1284,
+    kHelp = 8000 };
 constexpr int32_t kTouristGroup = guest_group::Tourists, kLevelForAutomatic = 3;
 constexpr uint16_t kLowByte = 0xff;
 

@@ -1,3 +1,4 @@
+// A text of several lines, with marks for fonts, colours and pictures.
 #include "sim/gui_text.h"
 #include <algorithm>
 #include <cstring>
@@ -105,7 +106,8 @@ int32_t Text::widest_line() {
 }
 void Text::draw(Surface& to, int32_t dx, int32_t dy) {
     const Rect clip = to.clip();
-    to.set_clip({std::max(clip.left, area.left + dx), std::max(clip.top, area.top + dy), std::min(clip.right, area.right + dx), std::min(clip.bottom, area.bottom + dy)});
+    to.set_clip({std::max(clip.left, area.left + dx), std::max(clip.top, area.top + dy), std::min(clip.right, area.right + dx),
+        std::min(clip.bottom, area.bottom + dy)});
     const int32_t left = x + dx, left_over = area.bottom - font->line_height() * lines - area.top;
     const int32_t top = y + dy + (vertical == TextVertical::Bottom ? left_over : vertical == TextVertical::Centre ? left_over / 2 : 0);
     font->colour() = colour;

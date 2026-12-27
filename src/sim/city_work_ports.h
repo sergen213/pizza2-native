@@ -1,4 +1,5 @@
 #pragma once
+// What the towns need from the outside.
 
 namespace pc2::sim {
 struct GameSettings;

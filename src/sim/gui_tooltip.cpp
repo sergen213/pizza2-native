@@ -1,3 +1,4 @@
+// The hint beside the mouse pointer.
 #include "sim/gui_tooltip.h"
 #include <algorithm>
 #include <cstring>

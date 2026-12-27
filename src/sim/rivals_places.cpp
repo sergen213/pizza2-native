@@ -1,3 +1,4 @@
+// Where computer players open, enlarge and close restaurants, warehouses and headquarters.
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -65,7 +66,8 @@ int32_t Rivals::daily_costs(int32_t company) {
         for (int32_t n = 0, staff = r->staff().count; n < staff; ++n) if (Employee* const e = r->staff().at<Shift>(n)->employee.get()) wages += e->wage();
         last_rent = r->rent();
     }
-    for (int32_t i = 0, count = c.warehouses().count; i < count; ++i) if (Warehouse* const w = c.warehouses().at<Warehouse>(i); w && !w->is_built()) rents += w->rent();
+    for (int32_t i = 0, count = c.warehouses().count; i < count; ++i) if (Warehouse* const w = c.warehouses().at<Warehouse>(i); w && !w->is_built())
+        rents += w->rent();
     return last_rent + rents + wages;
 }
 
@@ -387,7 +389,8 @@ Outcome Rivals::enlarge_if_worthwhile(Restaurant& r, SlotReport* reports) {
     constexpr float kMuchMore = 1.4f;
     Game& g = game();
     Company& c = *g.company_or_none(r.company());
-    if (!rival_of(c).is_computer() || mind_decides(c.player()) || c.level() < 1 || r.size() == kLargest || r.building()->hours_of_work() || r.pending_change()) return Outcome::Done;
+    if (!rival_of(c).is_computer() || mind_decides(c.player()) || c.level() < 1 || r.size() == kLargest || r.building()->hours_of_work() || r.pending_change())
+        return Outcome::Done;
     const int32_t radius = r.building()->advertising_radius();
     City& city = g.played_city();
     const int32_t now = city.guests_near(*r.building(), radius - 10), then = city.guests_near(*r.building(), kReachAfter);

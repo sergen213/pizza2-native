@@ -7,7 +7,8 @@ namespace pc2::sim {
 struct Company;
 // Where the money of a restaurant or a company comes from and goes to. The first 20 incomes count as sales: 0..7 are the guest types
 // of a restaurant; in a company's books they are its restaurants.
-enum class Income : int32_t { FormerRestaurants = 20, Furniture = 21, Deliveries = 22, Other = 23, ContestPrize = 24, MissionReward = 24, ProtectionMoney = 25 };
+enum class Income : int32_t { FormerRestaurants = 20, Furniture = 21, Deliveries = 22, Other = 23, ContestPrize = 24, MissionReward = 24,
+    ProtectionMoney = 25 };
 enum class Expense : int32_t {
     WarehouseRent = 0, Rent = 1, Building = 2, Headquarters = 3, Furniture = 4, Repairs = 5, Cooks = 6, Waiters = 7, Managers = 8, Planning = 9, Guards = 10,
     Training = 11, Ingredients = 12, Helpers = 13, Deliveries = 14, CompanyAdvertising = 15, RestaurantAdvertising = 16, PosterAdvertising = 17, FreeMeals = 18,

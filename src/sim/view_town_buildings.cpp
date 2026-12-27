@@ -38,11 +38,13 @@ void show_neighbours(gui::Window& w, int32_t id) {
 
 // ---- building ------------------------------------------------------------------------------------------------------------------------
 namespace site {
-enum { kTimeTitle = 1075, kCancel = 1079, kTotal = 1081, kTime, kNeighbours = 1087, kConversionTitle = 8033, kPriceTitle, kConversion, kPrice, kName, kLine, kText, kKinds, kPictures = 8057 };
+enum { kTimeTitle = 1075, kCancel = 1079, kTotal = 1081, kTime, kNeighbours = 1087, kConversionTitle = 8033, kPriceTitle, kConversion, kPrice, kName, kLine,
+    kText, kKinds, kPictures = 8057 };
 enum Kind : int32_t { kRestaurant, kWarehouse, kHeadquarters, kPolice, kKindCount };
 constexpr int32_t kTitle = 372;                             // phrase
 struct KindInfo { Work work; int32_t hours; Mission mission; };
-constexpr KindInfo kKind[kKindCount] = {{Work::Restaurant, 2, Mission::BuildRestaurant}, {Work::Warehouse, 3, Mission::BuildWarehouse}, {Work::Headquarters, 4, Mission::BuildHeadquarters}, {Work::PoliceStation, 5, Mission::BuildPoliceStation}};
+constexpr KindInfo kKind[kKindCount] = {{Work::Restaurant, 2, Mission::BuildRestaurant}, {Work::Warehouse, 3, Mission::BuildWarehouse},
+    {Work::Headquarters, 4, Mission::BuildHeadquarters}, {Work::PoliceStation, 5, Mission::BuildPoliceStation}};
 
 static void show_kind(Game& g, gui::Window& w, int32_t kind) {
     auto& state = town_view_state().site;
@@ -70,7 +72,8 @@ static void choose(Game& g, int32_t kind) {
     Company& own = own_company(g);
     if (kind == kHeadquarters) {
         if (own.headquarters()) return refuse(g, kTitle, text_id::kHasHeadquartersAlready);
-        if (Goals& t = tasks(g); !t.is_over() && t.tutorial_step() < kBuildHeadquarters) refuse(g, kAttention, text_id::kTutorialIsWaiting); // then a question cannot open
+        // then a question cannot open
+        if (Goals& t = tasks(g); !t.is_over() && t.tutorial_step() < kBuildHeadquarters) refuse(g, kAttention, text_id::kTutorialIsWaiting);
     } else if (kind == kPolice && g.shown_building()->type() != BuildingType::Residence) return refuse(g, kTitle, text_id::kPoliceNeedsHouse);
     state.chosen = state.shown = kind;
     if (kind == kRestaurant && own.restaurants().live >= kMostPlaces) return refuse(g, kTitle, kTooManyRestaurants);
@@ -149,7 +152,8 @@ void on_construct_building_event(gui::Window& w, int32_t id, gui::Note note, uin
 
 // ---- renting: all empty houses of a kind, by price --------------------------------------------------------------------------------------
 namespace rent {
-enum { kRestaurants = 1263, kWarehouses, kRestaurantSize = 1270, kPrice = 1273, kBefore = 1275, kNext, kRent = 1103, kWarehouseSize = 8001, kNeighbours = 8003, kText = 8013, kPicture = 8023 };
+enum { kRestaurants = 1263, kWarehouses, kRestaurantSize = 1270, kPrice = 1273, kBefore = 1275, kNext, kRent = 1103, kWarehouseSize = 8001, kNeighbours = 8003,
+    kText = 8013, kPicture = 8023 };
 constexpr int32_t kTitle = 360, kTaken = 50;                // phrases
 
 static bool is_warehouse(BuildingType t) { return t >= BuildingType::EmptyWarehouse && t <= BuildingType::EmptyWarehouse3; }
@@ -191,7 +195,8 @@ static void show_house(Game& g, gui::Window& w) {
     auto& state = town_view_state().rent;
     if (!state.building) return;
     Building& b = *state.building;
-    state.size = b.type() == BuildingType::EmptyRestaurant2 || b.type() == BuildingType::EmptyWarehouse2 ? 1 : b.type() == BuildingType::EmptyRestaurant3 || b.type() == BuildingType::EmptyWarehouse3 ? 2 : 0;
+    state.size = b.type() == BuildingType::EmptyRestaurant2 || b.type() == BuildingType::EmptyWarehouse2 ? 1 : b.type() == BuildingType::EmptyRestaurant3
+        || b.type() == BuildingType::EmptyWarehouse3 ? 2 : 0;
     const char* const size = texts()[text_id::kFirstSize + state.size];
     w.set_text(kRestaurantSize, state.warehouses ? texts()[kBlank] : size);
     w.set_text(kWarehouseSize, state.warehouses ? size : texts()[kBlank]);
@@ -226,7 +231,8 @@ static void ask_for_contract(Game& g) {
     auto& state = town_view_state().rent;
     if (state.building->company() != City::kNobody) return refuse(g, kTitle, kTaken);
     Company& own = own_company(g);
-    if ((state.warehouses ? own.warehouses() : own.restaurants()).live >= kMostPlaces) return refuse(g, kTitle, state.warehouses ? kTooManyWarehouses : kTooManyRestaurants);
+    if ((state.warehouses ? own.warehouses() : own.restaurants()).live >= kMostPlaces)
+        return refuse(g, kTitle, state.warehouses ? kTooManyWarehouses : kTooManyRestaurants);
     char text[256];
     state.price = price_of(g, *state.building);
     std::snprintf(text, sizeof text, texts()[text_id::kReallyLease], state.price);
@@ -271,7 +277,8 @@ void fill_rent_building(gui::Window& w, bool opens) {
     forget(state.all);
     if (opens) {
         one_down(w, {kRestaurants, kWarehouses});
-        if (Building* const shown = g.shown_building().get()) state.warehouses = shown->type() < BuildingType::EmptyRestaurant || shown->type() > BuildingType::EmptyRestaurant3;
+        if (Building* const shown = g.shown_building().get())
+            state.warehouses = shown->type() < BuildingType::EmptyRestaurant || shown->type() > BuildingType::EmptyRestaurant3;
         else state.warehouses = count_and_delete(state.city->empty_restaurants()) < 1;
     }
     w.press(kRestaurants + state.warehouses, true);
@@ -283,7 +290,8 @@ void fill_rent_building(gui::Window& w, bool opens) {
     if (count > 0) {
         state.building = g.shown_building() ? g.shown_building() : Ptr<Building>(house(0));
         if (!state.building->for_rent()) state.building = house(0);
-    } else if (state.city->buildings().position_of(address_of(state.building.get())) < 0) state.building = nullptr;   // of an earlier game; the original reads its memory
+    // of an earlier game; the original reads its memory
+    } else if (state.city->buildings().position_of(address_of(state.building.get())) < 0) state.building = nullptr;
     g.shown_building() = state.building;
     show_neighbours(w, kNeighbours);
     show_house(g, w);

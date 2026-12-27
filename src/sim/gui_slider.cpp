@@ -1,3 +1,4 @@
+// A slider or scroll bar.
 #include "sim/gui_slider.h"
 #include <algorithm>
 #include <cmath>

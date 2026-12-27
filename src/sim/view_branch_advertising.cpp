@@ -9,8 +9,8 @@
 
 namespace pc2::sim {
 namespace {
-enum { kMeans = 1082, kLastMeans = 1085, kPreviousSlogan = 1090, kNextSlogan = 1092, kSlogan = 1154, kPreviousIngredient = 1162, kIngredient, kNextIngredient, kPreviousRival, kRival, kNextRival,
-       kMood = 1305, kHelp = 8000, kCostBar = 8004, kCost, kEffect, kStart };
+enum { kMeans = 1082, kLastMeans = 1085, kPreviousSlogan = 1090, kNextSlogan = 1092, kSlogan = 1154, kPreviousIngredient = 1162, kIngredient, kNextIngredient,
+       kPreviousRival, kRival, kNextRival, kMood = 1305, kHelp = 8000, kCostBar = 8004, kCost, kEffect, kStart };
 constexpr int32_t kSlogans = 13, kMostCost = 5000, kNobody = -1;
 constexpr int kNoRival = 192, kNoIngredient = 193, kFirstSlogan = 179, kFirstIngredient = 487;     // phrases
 constexpr int32_t kAllMeans = 0xf;
@@ -31,7 +31,9 @@ void show_rival(gui::Window& w, Game& g) {
 }
 void show_cost(gui::Window& w) { print(w, kCost, "%d $", state().campaign->daily_cost()); }
 void show_advertising_moods(gui::Window& w, Game& g) {
-    show_moods(w, kMood, texts()[text_id::kAdvertisingRating], [&](int32_t group) { return bar_length(state().campaign->rating_for(g.own_player_company(), group)); });
+    show_moods(w, kMood, texts()[text_id::kAdvertisingRating], [&](int32_t group) {
+        return bar_length(state().campaign->rating_for(g.own_player_company(), group));
+    });
 }
 void show_effect(gui::Window& w, Game& g) {
     print(w, kEffect, "%d", state().campaign->expected_effect(g.own_player_company()));
@@ -108,7 +110,8 @@ void press(gui::Window& w, Game& g, int32_t id, bool down) {
         List& choices = *new_choices();
         add_choice(choices, texts()[kNoRival]);
         for (int32_t i = 1; i < kCompanies; ++i) if (Company* const c = g.company_or_none(i)) add_choice(choices, c->name());
-        choose_from_list(g, kComparedRivalChosen, texts()[text_id::kRestaurantAdvertising], texts()[text_id::kChooseCompetitor], &choices, campaign.against() == kNobody ? 0 : campaign.against(), nullptr);
+        choose_from_list(g, kComparedRivalChosen, texts()[text_id::kRestaurantAdvertising], texts()[text_id::kChooseCompetitor], &choices,
+            campaign.against() == kNobody ? 0 : campaign.against(), nullptr);
         break;
     }
     default: break;

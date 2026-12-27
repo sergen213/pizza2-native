@@ -55,7 +55,8 @@ void on_rival_branch_event(gui::Window& w, int32_t id, gui::Note note, uint32_t)
 
 // ---- a restaurant of the user --------------------------------------------------------------------------------------------------------------
 namespace {
-enum { kBranchName = 8001, kBranchBefore = 8003, kChooseOther, kBranchAfter, kVisitItsWarehouse, kLostGuestsOfBranch = 8009, kLines = 8022, kUseOfCapacity = 8026, kBranchHelp = 8035, kWarehouseName };
+enum { kBranchName = 8001, kBranchBefore = 8003, kChooseOther, kBranchAfter, kVisitItsWarehouse, kLostGuestsOfBranch = 8009, kLines = 8022,
+    kUseOfCapacity = 8026, kBranchHelp = 8035, kWarehouseName };
 constexpr int32_t kLineCount = 4;
 void show_use_of_capacity(gui::Window& w) {
     const ObjectWindows& state = object_windows();
@@ -109,7 +110,8 @@ void on_branch_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
     ObjectWindows& state = object_windows();
     if (note == gui::Note::Answer) {
         if (id == kChooseBranch) {
-            Company* const owner = g.shown_building() ? g.company_or_none(g.shown_building()->company()) : nullptr;       // none: it was closed while the user chose
+            // none: it was closed while the user chose
+            Company* const owner = g.shown_building() ? g.company_or_none(g.shown_building()->company()) : nullptr;
             if (Restaurant* const r = owner ? owner->restaurants().at<Restaurant>(g.dialog_value()) : nullptr) go_to_branch(w, *r);
         } else if (id == kPeopleHaveMoved) show_guests(w, kLostGuestsOfBranch, g.own_player_company(), state.branch.get());
         return;
@@ -139,7 +141,10 @@ void on_branch_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
         choose_from_list(g, kChooseBranch, texts()[text_id::kChooseRestaurant], texts()[text_id::kSpace], lines, state.branch->number(), nullptr);
         break;
     }
-    default: if (Warehouse* const house = c.warehouse_for(state.branch.get())) g.main_window()->notify(kVisitWarehouse, gui::Note::Answer, address_of(house->building().get())); break;
+    default:
+        if (Warehouse* const house = c.warehouse_for(state.branch.get()))
+            g.main_window()->notify(kVisitWarehouse, gui::Note::Answer, address_of(house->building().get()));
+        break;
     }
 }
 
@@ -237,7 +242,9 @@ void show_building_site(gui::Window& w) {
         colour = -1;
         name(kPoliceName);
         break;
-    case BuildingType::Headquarters: std::snprintf(what, sizeof what, "%s %s%d", texts()[text_id::kHeadquartersBuilding], texts()[text_id::kLevel], c->level() + 1); break;
+    case BuildingType::Headquarters:
+        std::snprintf(what, sizeof what, "%s %s%d", texts()[text_id::kHeadquartersBuilding], texts()[text_id::kLevel], c->level() + 1);
+        break;
     default: name(kNoName); break;
     }
     w.set_text(kWhat, what);

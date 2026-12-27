@@ -82,7 +82,8 @@ struct Missions : Object {
     int32_t& letter() { return field<int32_t>(0x64); }                          // position among the messages, or id
     List& counted() { return field<List>(0x68); }                               // guests, deliveries and so on; or the building where it has to happen
     int32_t& amount() { return field<int32_t>(0x84); }                          // that is asked for
-    int32_t* rewards() { return &field<int32_t>(0x88); }                        // [kEffects], by Reward. Most are counters: how often it may still happen, or how strong it is
+    // [kEffects], by Reward. Most are counters: how often it may still happen, or how strong it is
+    int32_t* rewards() { return &field<int32_t>(0x88); }
     int32_t& half_price_annoyances() { return field<int32_t>(0x9c); }
     int32_t& free_thug_training() { return field<int32_t>(0xa0); }
     int32_t& free_gangster_training() { return field<int32_t>(0xa4); }

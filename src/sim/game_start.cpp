@@ -1,3 +1,4 @@
+// The beginning and the end of a game.
 #include "sim/game_start.h"
 #include <algorithm>
 #include <cmath>

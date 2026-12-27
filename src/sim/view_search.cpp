@@ -26,7 +26,9 @@ char* capitals(char* text) {
     return text;
 }
 template <class Before> void sort(List& lines, Before before) {
-    original_sort(std::span(lines.items.get(), size_t(lines.count)), [&](uint32_t a, uint32_t b) { return before(*gui::pointer<ListEntry>(a), *gui::pointer<ListEntry>(b)); });
+    original_sort(std::span(lines.items.get(), size_t(lines.count)), [&](uint32_t a, uint32_t b) {
+        return before(*gui::pointer<ListEntry>(a), *gui::pointer<ListEntry>(b));
+    });
 }
 } // namespace
 
@@ -78,7 +80,8 @@ void show_person_or_his_place(Game& g, Person& p) {
         g.shown_person() = &p;
         g.person_was_chosen() = 1;
         window_ports().sound().say(int32_t(p.role()), 0, p.is_man());
-    } else if (p.role() == Role::JobSeeker && !g.company(g.own_company())->restaurants().count) show_message(g, kHelpWasRead, texts()[text_id::kAttention], texts()[text_id::kYouHaveNoRestaurants], nullptr);
+    } else if (p.role() == Role::JobSeeker && !g.company(g.own_company())->restaurants().count) show_message(g, kHelpWasRead, texts()[text_id::kAttention],
+        texts()[text_id::kYouHaveNoRestaurants], nullptr);
     else if (p.condition() == Condition::Abducted) show_message(g, kHelpWasRead, texts()[text_id::kAttention], texts()[text_id::kPersonWasKidnapped], nullptr);
     else show_subject(g, nullptr, &p, nullptr, false);
 }

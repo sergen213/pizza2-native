@@ -1,3 +1,4 @@
+// How far the good name of a restaurant and its advertising reach.
 #include "sim/influence.h"
 #include <algorithm>
 #include <cmath>

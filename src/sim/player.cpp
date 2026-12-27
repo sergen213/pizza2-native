@@ -118,7 +118,8 @@ void run_missions(Player& p) {
             return;
         }
         m.offer(Missions::kChoose, Missions::kChoose, Mission::None, Missions::kChoose, Missions::kChoose, Reward::None, Punishment::None);
-        m.letter() = game().messages().tell(statement::kNewMission, MessageKind::Mission, -1, -1, nullptr, true, texts()[text_id::kNewMission], texts()[text_id::kSpace]);
+        m.letter() = game().messages().tell(statement::kNewMission, MessageKind::Mission, -1, -1, nullptr, true, texts()[text_id::kNewMission],
+            texts()[text_id::kSpace]);
         m.offered() = true;
         return;
     }
@@ -145,7 +146,8 @@ int32_t count_staff(Company& c) {
 }
 void tell_of_talent(Talent t, int32_t level) {
     using namespace phrases;
-    constexpr struct { PhraseList levels; int32_t talent; } kTexts[] = {{kEmployeesReached, 767}, {kAttacksReached, 768}, {kMedalsReached, 769}, {kRestaurantsReached, 770}, {kSalesReached, 771}, {kDefencesReached, 772}};
+    constexpr struct { PhraseList levels; int32_t talent; } kTexts[] = {{kEmployeesReached, 767}, {kAttacksReached, 768}, {kMedalsReached, 769},
+        {kRestaurantsReached, 770}, {kSalesReached, 771}, {kDefencesReached, 772}};
     const auto& [levels, talent] = kTexts[int(t)];
     const std::string text = std::string(levels[level - 1]) + " \n " + texts()[talent];
     game().messages().tell(statement::kCharacterImproved, MessageKind::General, 1, 2, nullptr, false, texts()[text_id::kCharacterImproved], text.c_str());

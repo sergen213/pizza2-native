@@ -65,8 +65,8 @@ Building* headquarters_of_user() { return own_company().headquarters().get(); }
 
 // ---- criminals ----------------------------------------------------------------------------------------------------------------------------
 void show_criminal(gui::Window& w) {
-    enum { kProfession = 1167, kHealth = 8001, kTask = 8004, kCompany = 8027, kPolice = 8040, kPolicePrice = 8042, kPoliceShare, kPoliceEnd = 8046, kLogo = 8046,
-           kLogoFrame = 8028, kCompanyLabel = 8026 };
+    enum { kProfession = 1167, kHealth = 8001, kTask = 8004, kCompany = 8027, kPolice = 8040, kPolicePrice = 8042, kPoliceShare, kPoliceEnd = 8046,
+           kLogo = 8046, kLogoFrame = 8028, kCompanyLabel = 8026 };
     enum { kGangsterPicture = 8037, kThugPicture, kCourierPicture, kPunkPicture = 8047 };
     constexpr StrengthTexts kStrength{8033, 8007, 8006, 8008};
     constexpr int32_t kPolicePrice1 = 1000;
@@ -115,7 +115,8 @@ static void show_own_criminal_now(gui::Window& w) {
     enum { kGoHome = 1155, kAllGoHome, kOrders = 1143, kProfession = 1167, kHealth = 8001, kTask = 8004 };
     enum { kGangsterPicture = 1133, kThugPicture = 1136, kCourierPicture = 8026, kPunkPicture = 8030 }; // the layout has none of a punk
     constexpr StrengthTexts kStrength{8013, 8007, 8006, 8008};
-    struct { Role role; int32_t coming, there; } constexpr kCompanions[] = {{Role::Courier, 8023, 8016}, {Role::Thug, 8024, 8018}, {Role::Gangster, 8025, 8020}};
+    struct { Role role; int32_t coming, there; } constexpr kCompanions[] = {{Role::Courier, 8023, 8016}, {Role::Thug, 8024, 8018},
+        {Role::Gangster, 8025, 8020}};
     Game& g = game();
     Person& p = *g.shown_person();
     const Role role = p.role();
@@ -272,7 +273,8 @@ void on_rival_guard_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) 
     else if (note == gui::Note::Answer && id == kPeopleHaveMoved && game().shown_person()) show_rival_guard(w, false);
 }
 void show_own_guard(gui::Window& w) {
-    enum { kPlace = 7000, kCosts, kPunks = 7005, kThugs, kCouriers = 7009, kGangsters, kPlaceEnd = 7012, kName = 7011, kWage = 7013, kTaskLabel = 8010, kOtherName = 8018 };
+    enum { kPlace = 7000, kCosts, kPunks = 7005, kThugs, kCouriers = 7009, kGangsters, kPlaceEnd = 7012, kName = 7011, kWage = 7013, kTaskLabel = 8010,
+        kOtherName = 8018 };
     Person& p = *game().shown_person();
     window_ports().sound().say(int32_t(Role::Guard), 0, true);
     w.set_value(kGuardHealth, p.health());
@@ -320,7 +322,8 @@ void on_own_guard_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
         break;
     }
     case kHeadquarters:
-        if (Building* const b = g.company_or_none(g.shown_person()->hired_by())->headquarters().get()) g.main_window()->notify(kVisitHeadquarters, gui::Note::Answer, address_of(b));
+        if (Building* const b = g.company_or_none(g.shown_person()->hired_by())->headquarters().get())
+            g.main_window()->notify(kVisitHeadquarters, gui::Note::Answer, address_of(b));
         break;
     default: break;
     }
@@ -393,7 +396,8 @@ void on_unemployed_guard_event(gui::Window& w, int32_t id, gui::Note note, uint3
 
 // ---- headquarters of a competitor ---------------------------------------------------------------------------------------------------------
 void show_rival_headquarters(gui::Window& w) {
-    enum { kName = 1301, kCompany = 1307, kIncome = 9082, kFace = 9094, kLogo = 9095, kLevel = 9076, kRestaurants = 9081, kWarehouses = 9097, kGuards = 9088, kThugs = 9090, kGangsters };
+    enum { kName = 1301, kCompany = 1307, kIncome = 9082, kFace = 9094, kLogo = 9095, kLevel = 9076, kRestaurants = 9081, kWarehouses = 9097, kGuards = 9088,
+        kThugs = 9090, kGangsters };
     // An attack and a bomb: the button, how many wait at our headquarters, the price, who is on the way, and who is there. The rest are labels.
     enum { kAttackButton = 9047, kAttackers = 9071, kAttackPrice = 9050, kAttackersComing = 9052, kAttackersThere = 9056 };
     enum { kBombButton = 9048, kBombers = 9074, kPriceOfBomb = 9054, kBombersComing = 9058, kBombersThere = 9060 };

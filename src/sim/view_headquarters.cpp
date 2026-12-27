@@ -29,7 +29,8 @@ namespace extension {
 enum { kExtend = 1101, kCost = 1103, kHours, kPictures = 1084, kLogosEnd = 1096, kBars = 1114 };
 constexpr int32_t kLevels = 6, kAdvantages = 5;
 constexpr int32_t kTexts[kAdvantages] = {1105, 1110, 1112, 1111, 1113};
-constexpr const char *kAdvertise = "newwerbung.spr", *kRival = "newkonkurent.spr", *kGangster = "newgangster.spr", *kPolice = "newpolizei.spr", *kAnnoy = "newaergern.spr",
+constexpr const char *kAdvertise = "newwerbung.spr", *kRival = "newkonkurent.spr", *kGangster = "newgangster.spr", *kPolice = "newpolizei.spr",
+    *kAnnoy = "newaergern.spr",
                      *kManager = "newmanager.spr", *kRecipes = "newrezeptauto.spr", *kAttack = "newangreifen.spr";
 struct Level { int32_t count, first_phrase; const char* pictures[kAdvantages]; };
 constexpr Level kNext[kLevels - 1] = {{5, 988, {kAdvertise, kRival, kGangster, kPolice, kAnnoy}},
@@ -59,7 +60,8 @@ static void show_levels(Game& g, gui::Window& w) {          // of all companies
 static int32_t cost(Game& g, int32_t level) {
     const int32_t usual = g.city(own_company(g).headquarters()->city())->extension_cost(Work::Headquarters, level);
     Missions& m = missions(g);
-    return m.free_headquarters_extension() ? 0 : m.cheap_headquarters_extension() ? usual / 2 : m.dear_headquarters_extension() ? half_as_much_again(usual) : usual;
+    return m.free_headquarters_extension() ? 0 : m.cheap_headquarters_extension() ? usual / 2 : m.dear_headquarters_extension() ? half_as_much_again(usual)
+        : usual;
 }
 } // namespace extension
 void fill_extension(gui::Window& w) {
@@ -153,7 +155,8 @@ static void show_people(Game& g, gui::Window& w) {
     int32_t thugs[] = {kThugs, kThugPrice, kTrainThugs}, gangsters[] = {kGangsters, kGangsterPrice, kTrainGangsters};
     show_training(w, thugs, own.thug_training_price(), thug_rule(g), text_id::kThugLevel, own.thug_level() + 1);
     show_training(w, gangsters, own.gangster_training_price(), gangster_rule(g), text_id::kGangsterLevel, own.gangster_level() + 1);
-    constexpr struct { int32_t id; Role role; Trait trait; } kTraits[] = {{8055, Role::Thug, Trait::Success}, {8054, Role::Thug, Trait::Strength}, {8056, Role::Thug, Trait::Health},
+    constexpr struct { int32_t id; Role role; Trait trait; } kTraits[] = {{8055, Role::Thug, Trait::Success}, {8054, Role::Thug, Trait::Strength},
+        {8056, Role::Thug, Trait::Health},
         {8061, Role::Gangster, Trait::Success}, {8060, Role::Gangster, Trait::Strength}, {8062, Role::Gangster, Trait::Health}};
     for (const auto& t : kTraits) show_number(w, t.id, own.trait(t.role, t.trait));
     show_hired_criminals(w);
@@ -223,7 +226,8 @@ void on_syndicate_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
 namespace information {
 enum { kName = 1307, kLogo = 9200, kPayerLogos, kScrollBar = 9140 };
 constexpr int32_t kRows = 4;
-constexpr struct { int32_t button, name, demand, price; } kPayers[kRows] = {{9098, 9110, 9111, 9112}, {9128, 9129, 9130, 9131}, {9132, 9133, 9134, 9135}, {9136, 9137, 9138, 9139}};
+constexpr struct { int32_t button, name, demand, price; } kPayers[kRows] = {{9098, 9110, 9111, 9112}, {9128, 9129, 9130, 9131}, {9132, 9133, 9134, 9135},
+    {9136, 9137, 9138, 9139}};
 
 static bool is_payer(Game& g, int32_t company) { return company != g.own_player_company() && town_view_state().payers.prices[company]; }
 static int32_t count_payers(Game& g) {
@@ -268,7 +272,9 @@ static void show_facts(Game& g, gui::Window& w) {
     Company& own = own_company(g);
     const struct { int32_t id, value; } kFacts[] = {
         {kAnnoyances, own.annoyances()}, {kAttacks, own.bombs_set() + own.attacks()}, {kFights, own.fights()}, {kPoliceCalls, own.police_calls()},
-        {kGangstersLost, own.gangsters_lost()}, {kGangstersArrested, own.gangsters_arrested()}, {kRestaurants, own.restaurants().live}, {kWarehouses, own.warehouses().live}};
+        {kGangstersLost, own.gangsters_lost()}, {kGangstersArrested, own.gangsters_arrested()}, {kRestaurants, own.restaurants().live},
+        {kWarehouses, own.warehouses().live}
+        };
     for (const auto& f : kFacts) show_number(w, f.id, f.value);
     show_amount(w, kIncome, own.income(kAll, kAll, kAll));
     show_number(w, kLevel, g.played_city().headquarters_level()[own.number()]);
@@ -299,7 +305,8 @@ void fill_headquarters(gui::Window& w) {
     w.hide_now(kScrollBar);
     p.first = 0;
     const int32_t count = count_payers(g);
-    for (int32_t row = 0; row < std::min(count, kRows); ++row) show_all(w, {kPayerLogos + row, kPayers[row].button, kPayers[row].name, kPayers[row].demand, kPayers[row].price});
+    for (int32_t row = 0; row < std::min(count, kRows); ++row)
+        show_all(w, {kPayerLogos + row, kPayers[row].button, kPayers[row].name, kPayers[row].demand, kPayers[row].price});
     if (count > kRows) {
         w.show(kScrollBar, true);
         set_scroll_bar(w, kScrollBar, kCompanies - kRows, 0);
@@ -339,9 +346,11 @@ void on_headquarters_event(gui::Window& w, int32_t id, gui::Note note, uint32_t 
 
 // ---- guards --------------------------------------------------------------------------------------------------------------------------
 namespace guards {
-enum { kTrain = 8013, kHealth = 8020, kStrength = 8039, kSuccess, kInside = 8025, kWage = 8052, kAllWages = 8056, kCount = 8058, kTrainText, kTrainPrice, kLevel = 8066, kDismissOne, kHireOne, kScrollBar = 8105, kUnemployed = 8124, kNextLevel = 8159 };
+enum { kTrain = 8013, kHealth = 8020, kStrength = 8039, kSuccess, kInside = 8025, kWage = 8052, kAllWages = 8056, kCount = 8058, kTrainText, kTrainPrice,
+    kLevel = 8066, kDismissOne, kHireOne, kScrollBar = 8105, kUnemployed = 8124, kNextLevel = 8159 };
 constexpr int32_t kRows = 8;
-constexpr struct { int32_t name, count, fewer, more; } kPlaces[kRows] = {{8107, 8127, 8125, 8126}, {8128, 8130, 8129, 8131}, {8132, 8134, 8133, 8135}, {8136, 8138, 8137, 8139},
+constexpr struct { int32_t name, count, fewer, more; } kPlaces[kRows] = {{8107, 8127, 8125, 8126}, {8128, 8130, 8129, 8131}, {8132, 8134, 8133, 8135},
+    {8136, 8138, 8137, 8139},
     {8140, 8142, 8141, 8143}, {8144, 8146, 8145, 8147}, {8148, 8150, 8149, 8151}, {8152, 8154, 8153, 8155}};
 
 static void show_training(Game& g, gui::Window& w) {
@@ -391,7 +400,8 @@ static void move_guard(Game& g, gui::Window& w, int32_t row, bool more) {
     Company& own = own_company(g);
     Restaurant& r = *own.restaurants().at<Restaurant>(first + row);
     Rivals& rivals = *g.rivals();
-    if (!(more ? rivals.place_guard(own, r) : rivals.withdraw_guard(own, r))) refuse(g, kAttention, more ? text_id::kNoGuardAtHeadquarters : text_id::kNoGuardInRestaurant);
+    if (!(more ? rivals.place_guard(own, r) : rivals.withdraw_guard(own, r)))
+        refuse(g, kAttention, more ? text_id::kNoGuardAtHeadquarters : text_id::kNoGuardInRestaurant);
     else show_places(g, w, first);
 }
 } // namespace guards
@@ -440,7 +450,9 @@ void on_guards_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
                 own_company(g).hire(p->id(), Role::Guard);
                 show_staff(g, w);
             }
-        } else for (int32_t row = 0; row < kRows; ++row) if (id == kPlaces[row].fewer || id == kPlaces[row].more) move_guard(g, w, row, id == kPlaces[row].more);
+        } else for (int32_t row = 0;
+        row < kRows;
+        ++row) if (id == kPlaces[row].fewer || id == kPlaces[row].more) move_guard(g, w, row, id == kPlaces[row].more);
         break;
     case gui::Note::Slider: if (id == kScrollBar) first = int32_t(value) / kSliderStep; break;
     case gui::Note::SliderChanged: if (id == kScrollBar) show_places(g, w, int32_t(value) / kSliderStep); break;

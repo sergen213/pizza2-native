@@ -1,3 +1,4 @@
+// The stores of a restaurant, and baking and serving from them.
 #include <cstring>
 #include "sim/restaurant_internal.h"
 

@@ -40,7 +40,10 @@ List* phrase_choices(int first, int32_t count, bool numbered) {
     for (int32_t i = 0; i < count; ++i) add_choice(*all, texts()[first + i], numbered ? uint32_t(i) : 0);
     return all;
 }
-void choose_colour(Game& g, int32_t now) { choose_from_list(g, kColourChosen, texts()[text_id::kDecorator], texts()[text_id::kChooseColour], phrase_choices(kFirstColour, kColours, false), now, nullptr); }
+void choose_colour(Game& g, int32_t now) {
+    choose_from_list(g, kColourChosen, texts()[text_id::kDecorator], texts()[text_id::kChooseColour], phrase_choices(kFirstColour, kColours, false), now,
+        nullptr);
+}
 } // namespace
 
 // ---- furniture -----------------------------------------------------------------------------------------------------------
@@ -85,7 +88,8 @@ void show_shelf(gui::Window& w) {
             w.set_picture(kPicture[style][column], file);
         }
     } else {
-        for (int32_t style = 0; style < kStyles; ++style) for (int32_t grade = 0; grade < kColumns; ++grade) show_piece(w, kPicture[style][grade], kind_on_shelf(), style, grade);
+        for (int32_t style = 0; style < kStyles; ++style) for (int32_t grade = 0; grade < kColumns; ++grade)
+            show_piece(w, kPicture[style][grade], kind_on_shelf(), style, grade);
     }
     for (int32_t i = 0; i < kButtons; ++i) w.press(kPieces + i, false);
 }
@@ -308,10 +312,16 @@ void on_branch_decorator_event(gui::Window& w, int32_t id, gui::Note note, uint3
     case kColour: choose_colour(g, s.colour); break;
     case kLastStyle: step(s.style, -1, kStyles); decorator::show(w); break;
     case kNextStyle: step(s.style, 1, kStyles); decorator::show(w); break;
-    case kStyle: choose_from_list(g, kStyleChosen, texts()[text_id::kDecorator], texts()[text_id::kChooseStyle], phrase_choices(kFirstStyle, kStyles, true), s.style, nullptr); break;
+    case kStyle:
+        choose_from_list(g, kStyleChosen, texts()[text_id::kDecorator], texts()[text_id::kChooseStyle], phrase_choices(kFirstStyle, kStyles, true), s.style,
+            nullptr);
+        break;
     case kLastOvens: step(s.ovens, -1, kOvenSizes); decorator::show(w); break;
     case kNextOvens: step(s.ovens, 1, kOvenSizes); decorator::show(w); break;
-    case kOvens: choose_from_list(g, kOvensChosen, texts()[text_id::kDecorator], texts()[text_id::kChooseOven], phrase_choices(kFirstOven, kOvenSizes, true), s.ovens, nullptr); break;
+    case kOvens:
+        choose_from_list(g, kOvensChosen, texts()[text_id::kDecorator], texts()[text_id::kChooseOven], phrase_choices(kFirstOven, kOvenSizes, true), s.ovens,
+            nullptr);
+        break;
     case kArchitects: case kArchitects + 1: case kBestArchitect:
         s.architect = id - kArchitects;
         show_price(w);

@@ -1,4 +1,5 @@
 #pragma once
+// The whole game: towns, people, players, windows and the state of the views.
 #include "sim/clock.h"
 #include "sim/image.h"
 #include "sim/list.h"

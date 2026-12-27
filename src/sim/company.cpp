@@ -1,3 +1,4 @@
+// A company: its lists, its name and sign, and its end.
 #include "sim/company.h"
 #include <algorithm>
 #include <cstring>

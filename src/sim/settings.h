@@ -68,6 +68,7 @@ struct UserOptions {
 
     void set_defaults();                            // for the first time
 };
-static_assert(offsetof(UserOptions, look) == 0x90 && offsetof(UserOptions, has_missions) == 0xbc && offsetof(UserOptions, rival_money) == 0xd4 && offsetof(UserOptions, city) == 0x11c);
+static_assert(offsetof(UserOptions, look) == 0x90 && offsetof(UserOptions, has_missions) == 0xbc && offsetof(UserOptions, rival_money) == 0xd4
+    && offsetof(UserOptions, city) == 0x11c);
 static_assert(offsetof(UserOptions, map_detail) == 0x134 && offsetof(UserOptions, autosave_minutes) == 0x148 && sizeof(UserOptions) == 0x164);
 } // namespace pc2::sim

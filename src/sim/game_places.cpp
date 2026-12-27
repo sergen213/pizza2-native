@@ -1,3 +1,4 @@
+// What else happens when a restaurant or warehouse is given up.
 #include <algorithm>
 #include "sim/building.h"
 #include "sim/city.h"

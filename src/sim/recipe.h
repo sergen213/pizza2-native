@@ -1,4 +1,5 @@
 #pragma once
+// A recipe: toppings on a pizza, how the guests like it, and how it sold.
 #include "sim/game.h"
 #include "sim/ingredient.h"
 #include "sim/person.h"

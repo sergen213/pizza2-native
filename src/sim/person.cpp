@@ -1,3 +1,4 @@
+// A person: walking, waiting, and the sign above the head.
 #include "sim/person.h"
 #include <algorithm>
 #include <cmath>
@@ -56,61 +57,61 @@ void Person::halt_and_leave() {
 void Person::set_bubble(Bubble b) {
     if (!figure()) return;
     bubble() = b;
-    Sign& picture = reinterpret_cast<Sign&>(figure()->bubble());
+    const auto show = [this](Sign s) { figure()->bubble() = int16_t(s); };
     // Complaints vanish after a while, whatever they are about.
-    const auto complaint = [&](Sign s) { picture = s; bubble() = Bubble::Fading; };
+    const auto complaint = [&](Sign s) { show(s); bubble() = Bubble::Fading; };
     constexpr int32_t kLittle = 20;                         // percent
     switch (b) {
     case Bubble::None:
-        picture = Sign::None;
+        show(Sign::None);
         if (Employee* const e = game().staff().at<Employee>(employee()); e && hidden()) {
-            if (e->is_getting_worse()) picture = Sign::Bribed;
-            else if (e->health() < kLittle) picture = Sign::Ill;
-            else if (e->motivation() < kLittle) picture = Sign::Unmotivated;
-            else if (e->in_training()) picture = Sign::InTraining;
-            else if (e->in_treatment()) picture = Sign::InTreatment;
+            if (e->is_getting_worse()) show(Sign::Bribed);
+            else if (e->health() < kLittle) show(Sign::Ill);
+            else if (e->motivation() < kLittle) show(Sign::Unmotivated);
+            else if (e->in_training()) show(Sign::InTraining);
+            else if (e->in_treatment()) show(Sign::InTreatment);
         }
         break;
-    case Bubble::Hungry: picture = Sign::HungryClock; break;
-    case Bubble::GaveUp: picture = Sign::GivesUp; break;
-    case Bubble::WantsWaiter: picture = Sign::WaiterClock; break;
+    case Bubble::Hungry: show(Sign::HungryClock); break;
+    case Bubble::GaveUp: show(Sign::GivesUp); break;
+    case Bubble::WantsWaiter: show(Sign::WaiterClock); break;
     case Bubble::NoWaiterCame: complaint(Sign::NoWaiterCame); break;
     case Bubble::Mayor:
-    case Bubble::LabourOfficial: picture = Sign::LabourOfficial; break;
-    case Bubble::WantsPizza: picture = Sign::PizzaClock; break;
+    case Bubble::LabourOfficial: show(Sign::LabourOfficial); break;
+    case Bubble::WantsPizza: show(Sign::PizzaClock); break;
     case Bubble::NoPizzaCame: complaint(Sign::NoPizzaCame); break;
-    case Bubble::Served: picture = Sign::Pays; break;
-    case Bubble::Verdict: picture = Sign(verdict()); break;
-    case Bubble::Empty: picture = Sign::None; break;
+    case Bubble::Served: show(Sign::Pays); break;
+    case Bubble::Verdict: show(Sign(verdict())); break;
+    case Bubble::Empty: show(Sign::None); break;
     case Bubble::NoIngredients: complaint(Sign::NoIngredients); break;
     case Bubble::Fading: break;
     case Bubble::SawGangster: complaint(Sign::DislikesPunks); break;
     case Bubble::NoWaiter: complaint(Sign::NoWaiter); break;
     case Bubble::NoCook: complaint(Sign::NoCook); break;
     case Bubble::NoChair: complaint(Sign::NoChair); break;
-    case Bubble::FetchesStock: picture = Sign::ErrandBoy; break;
-    case Bubble::OnThePhone: picture = Sign::Telephone; break;
+    case Bubble::FetchesStock: show(Sign::ErrandBoy); break;
+    case Bubble::OnThePhone: show(Sign::Telephone); break;
     case Bubble::OffDuty: complaint(Sign::OffDuty); break;
-    case Bubble::Dismissed: picture = Sign::Dismissed; break;
+    case Bubble::Dismissed: show(Sign::Dismissed); break;
     case Bubble::Disgusted: complaint(Sign::FearsVermin); break;
-    case Bubble::CarriesParcel: picture = Sign::Parcel; break;
-    case Bubble::PizzaIsComing: picture = Sign::NobodyThere; break;
-    case Bubble::HygieneOfficial: picture = Sign::HygieneOfficial; break;
-    case Bubble::TradeOfficial: picture = Sign::TradeOfficial; break;
-    case Bubble::HygieneOfficialInside: picture = Sign::HygieneOfficialInside; break;
-    case Bubble::LabourOfficialInside: picture = Sign::LabourOfficialInside; break;
-    case Bubble::TradeOfficialInside: picture = Sign::TradeOfficialInside; break;
-    case Bubble::Abducted: picture = Sign::Arrested; break;
-    case Bubble::Frightened: picture = Sign::FearsGangster; break;
-    case Bubble::TooCold: picture = Sign::TooCold; break;
-    case Bubble::FearsBomb: picture = Sign::FearsBomb; break;
-    case Bubble::InTraining: picture = Sign::InTraining; break;
-    case Bubble::CarriesBomb: picture = Sign::Bomb; break;
+    case Bubble::CarriesParcel: show(Sign::Parcel); break;
+    case Bubble::PizzaIsComing: show(Sign::NobodyThere); break;
+    case Bubble::HygieneOfficial: show(Sign::HygieneOfficial); break;
+    case Bubble::TradeOfficial: show(Sign::TradeOfficial); break;
+    case Bubble::HygieneOfficialInside: show(Sign::HygieneOfficialInside); break;
+    case Bubble::LabourOfficialInside: show(Sign::LabourOfficialInside); break;
+    case Bubble::TradeOfficialInside: show(Sign::TradeOfficialInside); break;
+    case Bubble::Abducted: show(Sign::Arrested); break;
+    case Bubble::Frightened: show(Sign::FearsGangster); break;
+    case Bubble::TooCold: show(Sign::TooCold); break;
+    case Bubble::FearsBomb: show(Sign::FearsBomb); break;
+    case Bubble::InTraining: show(Sign::InTraining); break;
+    case Bubble::CarriesBomb: show(Sign::Bomb); break;
     case Bubble::ClosingSoon: complaint(Sign::ClosingSoon); break;
-    case Bubble::Exhausted: picture = Sign::Ill; break;
-    case Bubble::Bribed: picture = Sign::Bribed; break;
-    case Bubble::Unmotivated: picture = Sign::Unmotivated; break;
-    case Bubble::InTreatment: picture = Sign::InTreatment; break;
+    case Bubble::Exhausted: show(Sign::Ill); break;
+    case Bubble::Bribed: show(Sign::Bribed); break;
+    case Bubble::Unmotivated: show(Sign::Unmotivated); break;
+    case Bubble::InTreatment: show(Sign::InTreatment); break;
     }
 }
 void Person::show_bubble_picture(int picture) {

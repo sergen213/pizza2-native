@@ -1,3 +1,4 @@
+// All sprites and animations of the maps, which are loaded when they are needed.
 #include "sim/sprite_library.h"
 #include <algorithm>
 #include <cstddef>

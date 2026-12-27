@@ -57,12 +57,14 @@ void Window::create_plain(MenuSystem& m, Surface& screen, const Rect& place, uin
     colours[0] = 0;
     finish(place.left, place.top, place.right, place.bottom);
 }
-void Window::create_box(MenuSystem& m, Surface& screen, const Rect& place, uint32_t new_handler, std::span<const Ptr<Sprite>, BorderParts> parts, std::span<const Colour, 4> new_colours) {
+void Window::create_box(MenuSystem& m, Surface& screen, const Rect& place, uint32_t new_handler, std::span<const Ptr<Sprite>, BorderParts> parts,
+    std::span<const Colour, 4> new_colours) {
     wanted = place;
     begin(m, screen, new_handler);
     std::ranges::copy(new_colours, colours);
     std::ranges::copy(parts, border);
-    const int32_t left = border[Left]->canvas().width, top = border[Top]->canvas().height, right = border[Right]->canvas().width, bottom = border[Bottom]->canvas().height;
+    const int32_t left = border[Left]->canvas().width, top = border[Top]->canvas().height, right = border[Right]->canvas().width,
+        bottom = border[Bottom]->canvas().height;
     finish(place.left, place.top, left + right + place.right, top + bottom + place.bottom);
     inside = {area.left + left, area.top + top, area.right - right, area.bottom - bottom};
     unused_2c4 = 0;
@@ -163,7 +165,9 @@ void Window::compose() {
 }
 
 // ---- drawing ---------------------------------------------------------------------------------------------------------
-static Rect common(const Rect& a, const Rect& b) { return {std::max(a.left, b.left), std::max(a.top, b.top), std::min(a.right, b.right), std::min(a.bottom, b.bottom)}; }
+static Rect common(const Rect& a, const Rect& b) {
+    return {std::max(a.left, b.left), std::max(a.top, b.top), std::min(a.right, b.right), std::min(a.bottom, b.bottom)};
+}
 void Window::draw_background(Surface& to, const Rect& part) {
     to.set_clip(part);
     if (composed) composed->draw(to, area.left, area.top);
@@ -190,7 +194,8 @@ void Window::redraw(const Rect& part, bool from_inside) {
     const int32_t dx = from_inside ? inside.left : 0, dy = from_inside ? inside.top : 0;
     const Rect r = common({part.left + dx, part.top + dy, part.right + dx, part.bottom + dy}, area);
     if (r.right <= r.left || r.bottom <= r.top) return;
-    changed = changed.left == kNoWhere ? r : Rect{std::min(changed.left, r.left), std::min(changed.top, r.top), std::max(changed.right, r.right), std::max(changed.bottom, r.bottom)};
+    changed = changed.left == kNoWhere ? r : Rect{std::min(changed.left, r.left), std::min(changed.top, r.top), std::max(changed.right, r.right),
+        std::max(changed.bottom, r.bottom)};
 }
 Rect Window::changed_area() const { return changed_all ? area : changed.left == kNoWhere ? Rect{} : changed; }
 void Window::forget_copy() {

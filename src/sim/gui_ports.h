@@ -1,4 +1,5 @@
 #pragma once
+// What the window system needs from the outside.
 #include <cstring>
 #include <initializer_list>
 #include "sim/drawing_ports.h"

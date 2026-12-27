@@ -22,7 +22,9 @@ constexpr int32_t kTitle = 209, kHelpTitle = 424, kNoRival = 192, kNoIngredient 
 constexpr int32_t kPrice = 3500;                            // for a day
 constexpr int32_t kStyleCount = 13;
 
-const char* name_of_ingredient(int32_t campaign_ingredient) { return texts()[campaign_ingredient ? kIngredientNames + campaign_ingredient - 1 : kNoIngredient]; }
+const char* name_of_ingredient(int32_t campaign_ingredient) {
+    return texts()[campaign_ingredient ? kIngredientNames + campaign_ingredient - 1 : kNoIngredient];
+}
 const char* name_of_rival(int32_t company) { return company == AdCampaign::kNone ? texts()[kNoRival] : game().company_or_none(company)->name(); }
 void show_campaign_ratings(gui::Window& w, int32_t id, AdCampaign& c, int32_t company) {
     show_ratings(w, id, texts()[text_id::kAdvertisingRating], [&](int32_t group) { return bar_length(c.rating_for(company, group)); });
@@ -74,7 +76,9 @@ void start_poster() {
     g.main_window()->notify(kPosterWasPut, gui::Note::Answer, 1);
     played_city().show_poster(true, b, own);
 }
-void choose(int32_t answer, int32_t text, List* lines, int32_t marked) { choose_from_list(game(), answer, texts()[kTitle], texts()[text], lines, marked, nullptr); }
+void choose(int32_t answer, int32_t text, List* lines, int32_t marked) {
+    choose_from_list(game(), answer, texts()[kTitle], texts()[text], lines, marked, nullptr);
+}
 } // namespace
 void show_poster_advertising(gui::Window& w) {
     ObjectWindows& state = object_windows();
@@ -117,7 +121,8 @@ void on_poster_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
         case kChoosePosterIngredient: choose_ingredient(w, line); break;
         // The line is taken for the number of the company, which is wrong when one is missing.
         case kChooseCompetitor: choose_rival(w, line ? line : AdCampaign::kNone); break;
-        case kChooseAdvertised: if (own_company().restaurants().at<Restaurant>(g.dialog_value())) show_advertised(w, g.dialog_value()); break; // closed while the user chose
+        // closed while the user chose
+        case kChooseAdvertised: if (own_company().restaurants().at<Restaurant>(g.dialog_value())) show_advertised(w, g.dialog_value()); break;
         default: break;
         }
         return;
@@ -181,7 +186,8 @@ void on_poster_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
 
 // ---- a poster that somebody rents already ------------------------------------------------------------------------------------------------
 void show_rival_poster(gui::Window& w) {
-    enum { kEnd = 1047, kOwner = 1051, kFirstLine = 1053, kItsIngredient = 1058, kItsRival = 1060, kCostLabel, kCost, kItsRatings = 1198, kItsStyle = 1208, kItsRestaurant = 8002 };
+    enum { kEnd = 1047, kOwner = 1051, kFirstLine = 1053, kItsIngredient = 1058, kItsRival = 1060, kCostLabel, kCost, kItsRatings = 1198, kItsStyle = 1208,
+        kItsRestaurant = 8002 };
     constexpr int32_t kLines = 4, kNothing = 16, kStrengths = 197, kQuit = 196;
     ObjectWindows& state = object_windows();
     sort_ingredients(state.rival_poster_ingredients, state.rival_poster_styles);

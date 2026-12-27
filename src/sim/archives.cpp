@@ -1,3 +1,4 @@
+// The archives with the files of the game. A file on the disk comes before one in an archive.
 #include "sim/archives.h"
 #include <algorithm>
 #include <cstring>

@@ -27,7 +27,9 @@ enum { kPriceNew = 1423, kValue = 1425, kFaces = 1369 };
 
 Player& owner_of(Restaurant& r) { return *game().company_or_none(r.company())->leader(); }
 FurnitureType& type_of(Furniture& f) { return *game().furniture_types().at<FurnitureType>(f.type()); }
-void show_room_ratings(gui::Window& w, Restaurant& r) { show_ratings(w, kFaces, texts()[kFurnitureRating], [&](int32_t group) { return r.room_rating(group); }); }
+void show_room_ratings(gui::Window& w, Restaurant& r) {
+    show_ratings(w, kFaces, texts()[kFurnitureRating], [&](int32_t group) { return r.room_rating(group); });
+}
 } // namespace
 
 // ---- furniture -------------------------------------------------------------------------------------------------------------------------------------
@@ -35,13 +37,15 @@ namespace {
 enum { kRanges = 8035 };
 constexpr int32_t kRangeCount = 3, kThisPiece = 2;          // only with the last button the page shows the chosen piece
 void show_furniture_now(gui::Window& w) {
-    enum { kName = 1417, kStyleLabel, kStyle, kPriceLabel = 1422, kValueLabel = 1424, kPicture = 8006, kCondition = 1465, kRepairs = 1468, kCount = 1474, kPriceOfAll, kValueOfAll, kCleanliness = 8009 };
+    enum { kName = 1417, kStyleLabel, kStyle, kPriceLabel = 1422, kValueLabel = 1424, kPicture = 8006, kCondition = 1465, kRepairs = 1468, kCount = 1474,
+        kPriceOfAll, kValueOfAll, kCleanliness = 8009 };
     constexpr int32_t kStyles = 451;
     Restaurant& r = *game().shown_restaurant();
     Player& owner = owner_of(r);
     Furniture* const f = game().shown_furniture().get();
     const bool is_there = object_window_ports().furniture_range() == kThisPiece && r.owns(f);
-    for (const int32_t id : {int32_t(kPicture), int32_t(kName), int32_t(kStyleLabel), int32_t(kStyle), int32_t(kPriceLabel), int32_t(kPriceNew), int32_t(kValueLabel), int32_t(kValue)})
+    for (const int32_t id : {int32_t(kPicture), int32_t(kName), int32_t(kStyleLabel), int32_t(kStyle), int32_t(kPriceLabel), int32_t(kPriceNew),
+        int32_t(kValueLabel), int32_t(kValue)})
         w.show(id, is_there);
     if (is_there) {
         FurnitureType& type = type_of(*f);
@@ -126,7 +130,8 @@ void on_furniture_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
 // ---- ovens -------------------------------------------------------------------------------------------------------------------------------------------
 namespace {
 void show_oven_now(gui::Window& w) {
-    enum { kCondition = 1414, kSpeed = 1419, kSkill = 1421, kRepair = 1429, kMeanCondition = 1478, kRepairAll = 1482, kLoad = 1486, kCleanliness, kCount = 1490 };
+    enum { kCondition = 1414, kSpeed = 1419, kSkill = 1421, kRepair = 1429, kMeanCondition = 1478, kRepairAll = 1482, kLoad = 1486, kCleanliness,
+        kCount = 1490 };
     ObjectWindows& state = object_windows();
     Game& g = game();
     Restaurant& r = *g.shown_restaurant();
@@ -253,7 +258,8 @@ void on_pests_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     Restaurant& r = *g.shown_restaurant();
     Building* const b = r.building().get();
     // An expensive one who is in the house already is not noticed.
-    const bool is_here = count_at_work(g, Job(kCheap), Role::Exterminator, b, kAnyCompany) > 0 || count_on_the_way(g, Job(kind), Role::Exterminator, b, kAnyCompany) > 0;
+    const bool is_here = count_at_work(g, Job(kCheap), Role::Exterminator, b, kAnyCompany) > 0
+        || count_on_the_way(g, Job(kind), Role::Exterminator, b, kAnyCompany) > 0;
     if (is_here) {
         if (kind == kExpensive) warn(kIsOnHisWay);
     } else if (!played_city().send_exterminator(kind, r)) show_message(g, kHelpWasRead, texts()[kTitle], texts()[kNoMoney], nullptr);

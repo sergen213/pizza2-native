@@ -1,3 +1,4 @@
+// Abilities, wages, training and mood of an employee.
 #include "sim/employee.h"
 #include <algorithm>
 #include "sim/city.h"

@@ -1,3 +1,4 @@
+// The thread that thinks for the computer players.
 #include "sim/rivals.h"
 #include "sim/settings.h"
 #include <algorithm>

@@ -1,3 +1,4 @@
+// A field for typing.
 #include "sim/gui_input.h"
 #include <cstring>
 #include "sim/gui_menu.h"

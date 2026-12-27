@@ -53,7 +53,8 @@ void show_mood(gui::Window& w, int32_t id, int32_t group, int32_t percent, const
     constexpr int32_t kFaces = 17, kFirstName = 475;        // phrases
     char hint[256] = {};
     if (title) {
-        if (group >= 0 && group < kGuestGroups) std::snprintf(hint, sizeof hint, texts()[text_id::kHintWithNameAndPercent], title, texts()[kFirstName + group], percent);
+        if (group >= 0 && group < kGuestGroups)
+            std::snprintf(hint, sizeof hint, texts()[text_id::kHintWithNameAndPercent], title, texts()[kFirstName + group], percent);
         else std::snprintf(hint, sizeof hint, texts()[text_id::kHintWithPercent], title, percent);
     }
     constexpr int32_t kLast[kGuestGroups] = {0, -119, -102, -85, -68, -51, -34, -17};

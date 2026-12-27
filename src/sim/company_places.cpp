@@ -1,3 +1,4 @@
+// The restaurants and warehouses of a company.
 #include <algorithm>
 #include <iterator>
 #include "sim/ad_campaign.h"

@@ -1,4 +1,5 @@
 #pragma once
+// Somebody who works in a restaurant, or looks for work.
 #include "sim/list.h"
 #include "sim/person.h"
 #include "sim/stream.h"

@@ -1,3 +1,4 @@
+// A company in saved games.
 #include <algorithm>
 #include <array>
 #include "sim/ad_campaign.h"
@@ -94,7 +95,11 @@ void Company::read(Reader& in) {
     if (count < 0 || count > kMostSavedEntries) { in.fail(); return; }
     read_list_with_ids(in, recipes(), count, recipe);
     contest_recipe() = in.get<int32_t>() == 1 ? recipe() : nullptr;
-    read_list_with_ids(in, restaurants(), in.get<int32_t>(), [&] { auto* const r = allocate<Restaurant>(Restaurant::kBytes); r->construct(in, *this); return r; });
+    read_list_with_ids(in, restaurants(), in.get<int32_t>(), [&] {
+        auto* const r = allocate<Restaurant>(Restaurant::kBytes);
+        r->construct(in, *this);
+        return r;
+    });
     read_list(in, accounts(), [&] { return allocate<Account>(Account::kBytes)->load(in); });
     read_list_with_ids(in, warehouses(), in.get<int32_t>(), [&] {
         auto* const w = allocate<Warehouse>(Warehouse::kBytes);

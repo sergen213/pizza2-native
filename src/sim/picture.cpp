@@ -1,3 +1,4 @@
+// Pictures that are drawn without gaps. They are read from TGA and PCX files.
 #include "sim/picture.h"
 #include <algorithm>
 #include <cstring>
@@ -255,7 +256,8 @@ bool Picture::capture_pixels(Surface& s, int32_t x, int32_t y) {
     const int32_t hidden = std::max(-x, 0), count = width() - hidden;
     if (count <= 0) return true;
     auto* const to = reinterpret_cast<uint16_t*>(data().get());
-    for (int32_t row = first; row < last; ++row) std::memcpy(to + row * width() + hidden, s.pixels().get() + (y + row) * s.row() + x + hidden, size_t(count) * sizeof *to);
+    for (int32_t row = first; row < last; ++row)
+        std::memcpy(to + row * width() + hidden, s.pixels().get() + (y + row) * s.row() + x + hidden, size_t(count) * sizeof *to);
     return true;
 }
 } // namespace pc2::sim

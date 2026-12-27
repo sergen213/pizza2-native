@@ -1,4 +1,5 @@
 #pragma once
+// A player: his character, talents, tasks and advertising.
 #include "sim/goals.h"
 #include "sim/list.h"
 #include "sim/medal.h"

@@ -1,3 +1,4 @@
+// How computer players furnish restaurants.
 #include "sim/building.h"
 #include "sim/company.h"
 #include "sim/furnishing.h"

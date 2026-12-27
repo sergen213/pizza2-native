@@ -1,3 +1,4 @@
+// Lists of numbers and of pointers, as the window system keeps them.
 #include "sim/gui_list.h"
 #include <algorithm>
 #include <cstring>

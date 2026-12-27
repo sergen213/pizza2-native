@@ -1,3 +1,4 @@
+// What the guests of a town like, and how fashion changes it.
 #include <algorithm>
 #include <utility>
 #include "sim/city.h"

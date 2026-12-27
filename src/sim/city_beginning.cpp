@@ -1,3 +1,4 @@
+// What a town begins with: houses, inhabitants and the first dates.
 #include <algorithm>
 #include <cstring>
 #include <string>

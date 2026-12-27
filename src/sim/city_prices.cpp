@@ -1,3 +1,4 @@
+// What houses, rents and building work cost.
 #include "sim/city.h"
 #include "sim/game.h"
 #include "sim/game_people.h"
@@ -37,14 +38,20 @@ double price_factor(Missions& m, Work w) {
 } // namespace
 
 List* City::buildings_of(BuildingType t, Building* except, bool for_sale) {
-    return select(*this, [&](Building& b) { return (b.type() == t || t == BuildingType::Any) && (!for_sale || b.can_be_bought()) && &b != except && b.facing() != -1; });
+    return select(*this, [&](Building& b) {
+        return (b.type() == t || t == BuildingType::Any) && (!for_sale || b.can_be_bought()) && &b != except && b.facing() != -1;
+    });
 }
 List* City::phoning_buildings() {
     Map& shown = *game().city(game().current_city())->map();
     return select(*this, [&](Building& b) { return b.has_signs(shown, Building::kPhone); });
 }
-List* City::empty_restaurants() { return select(*this, [](Building& b) { return b.type() >= BuildingType::EmptyRestaurant && b.type() <= BuildingType::EmptyRestaurant3; }); }
-List* City::empty_warehouses() { return select(*this, [](Building& b) { return b.type() >= BuildingType::EmptyWarehouse && b.type() <= BuildingType::EmptyWarehouse3; }); }
+List* City::empty_restaurants() {
+    return select(*this, [](Building& b) { return b.type() >= BuildingType::EmptyRestaurant && b.type() <= BuildingType::EmptyRestaurant3; });
+}
+List* City::empty_warehouses() {
+    return select(*this, [](Building& b) { return b.type() >= BuildingType::EmptyWarehouse && b.type() <= BuildingType::EmptyWarehouse3; });
+}
 
 City::Neighbourhood City::neighbourhood(Building& centre) {
     constexpr int32_t kRadius = 600;            // on the map, where a step down is twice as far as one to the side

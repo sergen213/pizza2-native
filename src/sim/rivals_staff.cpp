@@ -1,3 +1,4 @@
+// How computer players hire, dismiss and place staff and guards.
 #include <algorithm>
 #include <iterator>
 #include "sim/building.h"

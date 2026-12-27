@@ -1,3 +1,4 @@
+// Putting elements into a window and finding them.
 #include <algorithm>
 #include <cstring>
 #include "sim/animation.h"

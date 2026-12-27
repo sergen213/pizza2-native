@@ -1,3 +1,4 @@
+// Music, sounds, voices and the noises of the town.
 #include "sim/sound.h"
 #include <algorithm>
 #include <cmath>
@@ -96,7 +97,8 @@ struct Voice {
 };
 constexpr Voice kVoices[] = {
     {Role(0), "Kidz", 0, true, Anybody}, {Role(1), "Teens", 1, true, Anybody}, {Role(2), "Studies", 2, true, Anybody}, {Role(3), "Prolls", 3, true, Anybody},
-    {Role(4), "Yuppie", 4, true, Anybody}, {Role(5), "Bonzen", 5, true, Anybody}, {Role(6), "Grufties", 6, true, Anybody}, {Role(7), "Touris", 7, true, Anybody},
+    {Role(4), "Yuppie", 4, true, Anybody}, {Role(5), "Bonzen", 5, true, Anybody}, {Role(6), "Grufties", 6, true, Anybody},
+    {Role(7), "Touris", 7, true, Anybody},
     {Role::FatMan, "Fatman", 21, false, Anybody}, {Role::Celebrity, "VIP", 20, true, Anybody}, {Role::CelebrityGuest, "VIP", 20, true, Anybody},
     {Role::Punk, "Punk", 16, true, Anybody}, {Role::Courier, "Kurier", 15, true, Anybody}, {Role::FlyerBoy, "Junge", 24, false, Anybody},
     {Role::Cook, "Koch", 8, false, Staff}, {Role::Manager, "Manager", 10, false, Staff}, {Role::Waiter, "Servicek", 9, false, Staff},
@@ -373,7 +375,8 @@ void Sound::play_building(int32_t kind, int32_t size) {
         constexpr float kShares[] = {0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 1.0f};
         share = kShares[size - 1];
     }
-    const FileName file = kind == kSpecialBuilding ? FileName("Sfx\\Sfx_City_Building_Special_%s.wav", town()) : FileName("Sfx\\Sfx_City_Building_%s.wav", kBuildingFiles[kind]);
+    const FileName file = kind == kSpecialBuilding ? FileName("Sfx\\Sfx_City_Building_Special_%s.wav", town())
+        : FileName("Sfx\\Sfx_City_Building_%s.wav", kBuildingFiles[kind]);
     play_file(file, Volume::Effects, share, 0);
 }
 void Sound::play_town_building(int32_t number) {
@@ -388,7 +391,8 @@ void Sound::play_glossary_building(int32_t entry) {
     else play_building(kKinds[entry], 0);
 }
 void Sound::play_glossary_house(int32_t entry) {
-    constexpr struct { int8_t kind, size; } kHouses[] = {{20, 0}, {21, 0}, {22, 0}, {29, 0}, {30, 0}, {31, 0}, {28, 1}, {28, 2}, {28, 3}, {28, 4}, {28, 5}, {28, 6}, {17, 0}};
+    constexpr struct { int8_t kind, size; } kHouses[] = {{20, 0}, {21, 0}, {22, 0}, {29, 0}, {30, 0}, {31, 0}, {28, 1}, {28, 2}, {28, 3}, {28, 4}, {28, 5},
+        {28, 6}, {17, 0}};
     if (on() && entry >= 0 && entry < int32_t(std::size(kHouses))) play_building(kHouses[entry].kind, kHouses[entry].size);
 }
 
@@ -444,7 +448,8 @@ void Sound::adapt_ambience(Restaurant* r) {
 }
 void Sound::change_ambience(Restaurant* r) {
     constexpr uint32_t kMany = 40;
-    if (!r || !volume(Volume::Effects) || game().shown_restaurant().get() != r) return;   // none is shown when a game ends in a restaurant; the original crashes
+    // none is shown when a game ends in a restaurant; the original crashes
+    if (!r || !volume(Volume::Effects) || game().shown_restaurant().get() != r) return;
     const uint32_t share = std::min(uint32_t(r->count_guests()) * kFullVolume / kMany, kFullVolume);
     output().set_volume(effect(Effect::RestaurantAmbience), share * volume(Volume::Effects) / kFullVolume);
 }
@@ -498,7 +503,8 @@ void Sound::leave_city() {
     if (volume(Volume::Effects)) output().stop(effect(Effect::CityGround));
     in_city() = false;
     until_traffic() = 0;
-    if (volume(Volume::Effects)) output().set_group_volume(city_group(), uint32_t(truncate(double(traffic_volume()) * volume(Volume::Effects) * 0.3))); // what still passes by
+    // what still passes by
+    if (volume(Volume::Effects)) output().set_group_volume(city_group(), uint32_t(truncate(double(traffic_volume()) * volume(Volume::Effects) * 0.3)));
     stop_music();
 }
 void Sound::stop_zeppelin() {
@@ -728,7 +734,8 @@ void Sound::play_glossary_person(int32_t entry, int32_t woman) {
     enum Sex : uint8_t { Either, OnlyMan };
     using enum Role;
     constexpr struct { Role speaker; int32_t sentence; Sex sex; } kPersons[] = {
-        {Role(0), 0, Either}, {Role(1), 0, Either}, {Role(2), 0, Either}, {Role(3), 0, Either}, {Role(4), 0, Either}, {Role(5), 0, Either}, {Role(6), 0, Either},
+        {Role(0), 0, Either}, {Role(1), 0, Either}, {Role(2), 0, Either}, {Role(3), 0, Either}, {Role(4), 0, Either}, {Role(5), 0, Either},
+        {Role(6), 0, Either},
         {Role(7), 0, Either}, {CelebrityGuest, 0, Either}, {FatMan, 0, Either}, {ErrandBoy, 0, Either}, {Waiter, 0, Either}, {Cook, 0, Either},
         {Manager, 0, Either}, {Waiter, 6, Either}, {Guard, 0, OnlyMan}, {Punk, 0, Either}, {Courier, 0, Either}, {Thug, 0, OnlyMan},
         {Gangster, 0, OnlyMan}, {Policeman, 0, OnlyMan}, {Official, 0, Either}, {Mayor, 0, Either}, {FlyerBoy, 0, OnlyMan},

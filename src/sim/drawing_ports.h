@@ -1,4 +1,5 @@
 #pragma once
+// What drawing needs from the outside.
 #include "sim/image.h"
 #include "sim/lock.h"
 

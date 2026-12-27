@@ -1,3 +1,4 @@
+// The police: stations, squads, raids and donations.
 #include <algorithm>
 #include <cstring>
 #include <numeric>

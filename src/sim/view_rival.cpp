@@ -88,7 +88,8 @@ void send_courier_with(Restaurant& r, Job load, const SpecialPrice& special, int
 }
 } // namespace
 void on_rival_annoyances_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
-    enum { kLabourOfficial = 8001, kHygieneOfficial, kTradeOfficial = 8024, kPolice, kPunk = 8038, kPaintingPunk, kStinkBomb = 8060, kRats, kWoodworms = 8090, kCockroaches };
+    enum { kLabourOfficial = 8001, kHygieneOfficial, kTradeOfficial = 8024, kPolice, kPunk = 8038, kPaintingPunk, kStinkBomb = 8060, kRats, kWoodworms = 8090,
+        kCockroaches };
     if (note == gui::Note::Answer) {
         if ((id == kOtherRival || id == kHourHasPassed || id == kPeopleHaveMoved) && shown_rival()) fill_rival_annoyances(w);
         return;
@@ -276,7 +277,8 @@ void on_rival_furnishing_event(gui::Window& w, int32_t id, gui::Note note, uint3
     else if (note == gui::Note::Answer && id == kOtherRival) show_rival_furnishing(w);
 }
 void show_rival_information(gui::Window& w, bool of_building) {
-    enum { kFaces = 1135, kRestaurant = 1155, kName = 1160, kSlogan = 1173, kPraises, kLostGuests = 1184, kMorePraises = 1194, kLogo = 8017, kLogoOfBuilding = 8019 };
+    enum { kFaces = 1135, kRestaurant = 1155, kName = 1160, kSlogan = 1173, kPraises, kLostGuests = 1184, kMorePraises = 1194, kLogo = 8017,
+        kLogoOfBuilding = 8019 };
     constexpr int32_t kFirstSlogan = 179, kNoAdvertising = 336, kNoStrengths = 194;
     Game& g = game();
     ObjectWindows& state = object_windows();
@@ -378,7 +380,8 @@ void step_through_staff(gui::Window& w, int32_t step) {
 }
 } // namespace
 void show_rival_staff(gui::Window& w) {
-    enum { kName = 1307, kNameOfEmployee = 1301, kAbilities = 1282, kFaces = 1447, kSkill = 9001, kSpeed = 9003, kMotivation = 9005, kHealth = 9007, kLogo = 9011 };
+    enum { kName = 1307, kNameOfEmployee = 1301, kAbilities = 1282, kFaces = 1447, kSkill = 9001, kSpeed = 9003, kMotivation = 9005, kHealth = 9007,
+        kLogo = 9011 };
     enum { kBefore = 1290, kAfter, kEntice, kPerformanceLabel = 1297, kSalaryLabel, kSalary, kPerformance, kAgeLabel = 1302, kProfession, kAge, kFace = 9010 };
     Game& g = game();
     ObjectWindows& state = object_windows();
@@ -388,7 +391,8 @@ void show_rival_staff(gui::Window& w) {
     const int32_t count = r.count_staff(kAll);
     w.set_text(kName, state.staff_company->name());
     show_logo(w, kLogo, state.staff_company.get());
-    for (const int32_t id : {kBefore, kAfter, kAgeLabel, kAge, kProfession, kPerformanceLabel, kPerformance, kSalaryLabel, kSalary, kEntice, kFace}) w.show(id, count != 0);
+    for (const int32_t id : {kBefore, kAfter, kAgeLabel, kAge, kProfession, kPerformanceLabel, kPerformance, kSalaryLabel, kSalary, kEntice, kFace})
+        w.show(id, count != 0);
     if (!count) {
         w.set_text(kNameOfEmployee, texts()[text_id::kNoStaff]);
         w.set_text(kAbilities, texts()[text_id::kQualifications]);
@@ -469,7 +473,9 @@ namespace {
 constexpr int32_t kMenuRows = 9, kPixels = 100;             // the scroll bar counts in hundredths of a line
 enum { kRecipeButtons = 1286, kMenuScrollBar = 1295, kRecipeNames = 1297, kRecipePrices = 1306 };
 // The pizza that only this restaurant has stands above the menu of the company.
-Recipe* recipe_in_line(int32_t line) { return line == 0 ? shown_rival() ? shown_rival()->own_pizza().get() : nullptr : object_windows().menu_company->recipe_on_menu(line - 1); }
+Recipe* recipe_in_line(int32_t line) {
+    return line == 0 ? shown_rival() ? shown_rival()->own_pizza().get() : nullptr : object_windows().menu_company->recipe_on_menu(line - 1);
+}
 void show_menu_from(gui::Window& w, int32_t first) {
     if (!shown_rival()) return;                             // closed, and the message is on its way; the original crashes, also when its own pizza is clicked
     int32_t row = 0;
@@ -733,7 +739,8 @@ void on_rival_screen_answer(gui::Window& w, int32_t id, uint32_t value) {
 } // namespace
 void end_rival_screen() { end_displays(); }
 void open_rival_screen(gui::Window& w) {
-    enum { kBefore = 1013, kAfter, kCity = 1018, kRestaurants, kRecipes, kStatistics, kOptions, kName = 1039, kDecorations = 1041, kMoney = 1072, kLogo = 8008 };
+    enum { kBefore = 1013, kAfter, kCity = 1018, kRestaurants, kRecipes, kStatistics, kOptions, kName = 1039, kDecorations = 1041, kMoney = 1072,
+        kLogo = 8008 };
     constexpr int32_t kLeftKey = 305, kRightKey = 307;
     Game& g = game();
     ObjectWindows& state = object_windows();

@@ -1,3 +1,4 @@
+// Small helpers that many pages share.
 #include "sim/view_tools.h"
 #include <cmath>
 #include <cstdio>

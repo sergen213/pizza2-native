@@ -1,4 +1,5 @@
 #pragma once
+// A restaurant: its room, staff, stock, menu, guests and books.
 #include "sim/account.h"
 #include "sim/building.h"
 #include "sim/city.h"
@@ -56,7 +57,8 @@ static_assert(sizeof(Order) == 0x30);
 struct Restaurant : Object {
     static constexpr uint32_t kBytes = 0x1a3c, kNameBytes = 32;
     enum Warning : int32_t { StaffMissing = 0x02, EquipmentMissing = 0x04, StoreChecked = 0x08, OwnPizzaChecked = 0x10, PizzaMissing = 0x20 };
-    enum Sign : int32_t { NoCook = 0x02, NoWaiter = 0x04, NoHelper = 0x08, NoEquipment = 0x10, NoPizza = 0x20, NoStock = 0x40, AllSigns = -1 }; // on the city map
+    // on the city map
+    enum Sign : int32_t { NoCook = 0x02, NoWaiter = 0x04, NoHelper = 0x08, NoEquipment = 0x10, NoPizza = 0x20, NoStock = 0x40, AllSigns = -1 };
     // Waits until all guests have left. A later one replaces those before it.
     enum Change : int32_t { NoChange = 0, Clear = 1, FurnishBySize = 2, Furnish = 3, FurnishAs = 4, Enlarge = 5, Hold = 6, BlowUp = 7 };
     char* name() { return &field<char>(0x04); }

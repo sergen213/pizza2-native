@@ -1,3 +1,4 @@
+// Making, deleting, saving and loading the computer players.
 #include <cstring>
 #include "sim/drawing_ports.h"
 #include "sim/host.h"

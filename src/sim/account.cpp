@@ -1,3 +1,4 @@
+// What a company or restaurant earned and spent in a year, by day and kind.
 #include "sim/account.h"
 #include <algorithm>
 #include <cstring>

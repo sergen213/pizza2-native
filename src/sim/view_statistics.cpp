@@ -76,7 +76,8 @@ void on_statistics_screen_event(gui::Window& w, int32_t id, gui::Note note, uint
         if (id == kBefore || id == kAfter) {
             state.restaurant = id == kBefore ? restaurant_before(g, state.restaurant, true) : restaurant_after(g, state.restaurant, true);
             show_chosen(g, w, true);
-        } else if (id == kNameArea) choose_town(g, kRestaurantWasChosen, texts()[text_id::kChooseRestaurant], texts()[kBlank], list_of_restaurants(*state.company), 0, &w);
+        } else if (id == kNameArea) choose_town(g, kRestaurantWasChosen, texts()[text_id::kChooseRestaurant], texts()[kBlank],
+            list_of_restaurants(*state.company), 0, &w);
     } else if (note == gui::Note::Answer) switch (id) {
     case kOtherStatistics:
         close_page(g);
@@ -100,20 +101,25 @@ void on_statistics_screen_event(gui::Window& w, int32_t id, gui::Note note, uint
 
 // ---- the balance: costs on the left, income on the right, for a quarter or a year ----------------------------------------------------------
 namespace balance {
-enum { kCompany = 1001, kScrollBar = 1010, kCompanyName = 1016, kCompanyProfit = 1019, kProfitTitle = 1088, kProfit, kLossTitle = 1194, kLoss, kSumOfIncome = 1199, kSumOfCosts = 1201,
-       kEnter = 1202, kPeriodNext, kPeriod, kPeriodBefore, kQuarterBefore, kQuarter, kQuarterNext, kFrames = 1215 };
+enum { kCompany = 1001, kScrollBar = 1010, kCompanyName = 1016, kCompanyProfit = 1019, kProfitTitle = 1088, kProfit, kLossTitle = 1194, kLoss,
+       kSumOfIncome = 1199, kSumOfCosts = 1201, kEnter = 1202, kPeriodNext, kPeriod, kPeriodBefore, kQuarterBefore, kQuarter, kQuarterNext, kFrames = 1215 };
 constexpr int32_t kRows = 8;
-constexpr struct { int32_t button, name, profit; } kBranches[kRows] = {{1002, 1017, 1018}, {1003, 1020, 1021}, {1004, 1022, 1023}, {1005, 1024, 1025}, {1009, 1026, 1027}, {1008, 1028, 1029}, {1007, 1030, 1031}, {1006, 1032, 1033}};
-constexpr int32_t kCosts[kExpenses] = {1042, 1045, 1046, 1049, 1050, 1053, 1062, 1065, 1066, 1069, 1070, 1073, 1054, 1057, 1061, 1075, 1076, 1079, 1058, 1080, 1083, 1084, 1087, 8003, 8005};
-constexpr int32_t kIncome[kIncomes] = {1138, 1141, 1142, 1145, 1146, 1149, 1150, 1153, 1154, 1157, 1158, 1161, 1162, 1165, 1166, 1169, 1170, 1173, 1174, 1177, 1210, 1214, 1186, 1197, 1189, 1190};
-constexpr int32_t kNames[kSales + 1] = {1139, 1140, 1143, 1144, 1147, 1148, 1151, 1152, 1155, 1156, 1159, 1160, 1163, 1164, 1167, 1168, 1171, 1172, 1175, 1176, 1209};
+constexpr struct { int32_t button, name, profit; } kBranches[kRows] = {{1002, 1017, 1018}, {1003, 1020, 1021}, {1004, 1022, 1023}, {1005, 1024, 1025},
+    {1009, 1026, 1027}, {1008, 1028, 1029}, {1007, 1030, 1031}, {1006, 1032, 1033}};
+constexpr int32_t kCosts[kExpenses] = {1042, 1045, 1046, 1049, 1050, 1053, 1062, 1065, 1066, 1069, 1070, 1073, 1054, 1057, 1061, 1075, 1076, 1079, 1058, 1080,
+    1083, 1084, 1087, 8003, 8005};
+constexpr int32_t kIncome[kIncomes] = {1138, 1141, 1142, 1145, 1146, 1149, 1150, 1153, 1154, 1157, 1158, 1161, 1162, 1165, 1166, 1169, 1170, 1173, 1174, 1177,
+    1210, 1214, 1186, 1197, 1189, 1190};
+constexpr int32_t kNames[kSales + 1] = {1139, 1140, 1143, 1144, 1147, 1148, 1151, 1152, 1155, 1156, 1159, 1160, 1163, 1164, 1167, 1168, 1171, 1172, 1175, 1176,
+    1209};
 constexpr int32_t kRestaurantCosts = 20;                    // the other kinds, and the headquarters, only the company has
 constexpr int32_t kFormer = 20, kRestaurantGroups = 9;      // income: of restaurants that are gone; of a restaurant: groups with celebrities
 constexpr int32_t kWholeYear = 0, kChosenFreely = -1, kPeriods = 6, kFirstPeriodName = 279;
 
 static auto& state() { return town_view_state().balance; }
 static int32_t first_year() { return town_view_state().first_year; }
-static int32_t quarter_number() { return state().quarter == kWholeYear ? kAll : state().quarter - 1 + (state().year - first_year()) * 4; } // since the beginning
+// since the beginning
+static int32_t quarter_number() { return state().quarter == kWholeYear ? kAll : state().quarter - 1 + (state().year - first_year()) * 4; }
 static bool is_present(Game& g) { return state().year == g.clock().year && (state().quarter == g.clock().shown_quarter + 1 || state().quarter == kWholeYear); }
 
 static void show_branches(Game& g, gui::Window& w, int32_t first) {
@@ -167,7 +173,8 @@ static void compute_profits(Game& g) {
 struct Sums { float income = 0, costs = 0; };
 // What only a company has: the labels of its costs and incomes, which are hidden for a single restaurant.
 constexpr int32_t kCostLabels[] = {1048, 1082, 1085, 8004, 8002, 1086}, kIncomeLabels[] = {1188, 1191};
-constexpr int32_t kRewards = kIncome[int(Income::MissionReward)], kProtection = kIncome[int(Income::ProtectionMoney)], kHouse = kCosts[int(Expense::Headquarters)];
+constexpr int32_t kRewards = kIncome[int(Income::MissionReward)], kProtection = kIncome[int(Income::ProtectionMoney)],
+    kHouse = kCosts[int(Expense::Headquarters)];
 
 static void show_company(Game& g, gui::Window& w, Sums& sums) {
     Company& own = own_company(g);
@@ -431,7 +438,9 @@ void on_balance_statistics_event(gui::Window& w, int32_t id, gui::Note note, uin
             s.restaurant = kAll;
             show_books(g, w);
             break;
-        case kEnter: if (Restaurant* const r = own_company(g).restaurants().at<Restaurant>(s.restaurant)) tell_main_window(g, kEnterRestaurant, address_of(r)); break;
+        case kEnter:
+            if (Restaurant* const r = own_company(g).restaurants().at<Restaurant>(s.restaurant)) tell_main_window(g, kEnterRestaurant, address_of(r));
+            break;
         case kPeriodBefore: choose_period(g, w, -1); break;
         case kPeriodNext: choose_period(g, w, 1); break;
         case kPeriod: list_periods(g); break;
@@ -475,6 +484,10 @@ void on_balance_statistics_event(gui::Window& w, int32_t id, gui::Note note, uin
     default: break;
     }
 }
-void save_balance(Writer& out) { for (const int32_t* const n : {&balance::state().year, &balance::state().quarter, &balance::state().first, &balance::state().restaurant}) out.put(*n); }
-void load_balance(Reader& in) { for (int32_t* const n : {&balance::state().year, &balance::state().quarter, &balance::state().first, &balance::state().restaurant}) in.get(*n); }
+void save_balance(Writer& out) {
+    for (const int32_t* const n : {&balance::state().year, &balance::state().quarter, &balance::state().first, &balance::state().restaurant}) out.put(*n);
+}
+void load_balance(Reader& in) {
+    for (int32_t* const n : {&balance::state().year, &balance::state().quarter, &balance::state().first, &balance::state().restaurant}) in.get(*n);
+}
 } // namespace pc2::sim

@@ -138,7 +138,8 @@ void quick_save(Game& game) {
 void quick_load(Game& game) {
     static const addr path = guest::strdup(kQuickFile);
     if (!call(function::kLoadGame, {path})) { // hooked above
-        thiscall(function::kShowMessage, to_guest(&game), {uint32_t(sim::kLoadFailed), to_guest(sim::texts()[sim::text_id::kLoadGame]), ref<addr>(kLoadError), 0});
+        thiscall(function::kShowMessage, to_guest(&game), {uint32_t(sim::kLoadFailed), to_guest(sim::texts()[sim::text_id::kLoadGame]), ref<addr>(kLoadError),
+            0});
         return;
     }
     change_view(game, Game::CityView); // the city, as after a load from the main menu; leaving the system view ends the pause

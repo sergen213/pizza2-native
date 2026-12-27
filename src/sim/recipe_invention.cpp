@@ -145,7 +145,8 @@ void Recipe::invent(int32_t company, int32_t group, int32_t precision, int32_t c
     }
     if (pieces > 0) left = float(double(left) - place(kCentreRing, tomatoes, 1, cut, 1));
 
-    constexpr struct { uint8_t kind; uint32_t most; } kOrder[] = {{kind::Meat, 3}, {kind::Fish, 3}, {kind::Fruit, 3}, {kind::Vegetable, 2}, {kind::Cheese, 2}, {kind::Spice, 2}};
+    constexpr struct { uint8_t kind; uint32_t most; } kOrder[] = {{kind::Meat, 3}, {kind::Fish, 3}, {kind::Fruit, 3}, {kind::Vegetable, 2}, {kind::Cheese, 2},
+        {kind::Spice, 2}};
     for (const auto& o : kOrder) if (planned(o.kind) > 0) place_kind(city, group, percent, o.most, o.kind, famous);
     rate(company);
     program().files->close(*from_address<OpenFile>(placement_file()));
@@ -168,7 +169,8 @@ void Recipe::place_kind(City& city, int32_t group, int32_t precision, uint32_t m
     Ingredient* chosen[3]{};
     float parts[3]{}, prices = 0;
     for (int32_t i = 0; i < count; ++i) {
-        chosen[i] = famous == Unknown ? liked->at<Ingredient>(int32_t(random().in_range(0, uint32_t(choices - 1)))) : game().ingredient(famous_ingredient(famous, kind)).get();
+        chosen[i] = famous == Unknown ? liked->at<Ingredient>(int32_t(random().in_range(0, uint32_t(choices - 1))))
+            : game().ingredient(famous_ingredient(famous, kind)).get();
         prices = float(chosen[i]->price() + prices);
         parts[i] = float(chosen[i]->price());
     }
@@ -180,7 +182,9 @@ void Recipe::place_kind(City& city, int32_t group, int32_t precision, uint32_t m
         }
     }
 
-    const auto lay = [&](int32_t ring, Ingredient& i, int32_t start, int32_t cut, int32_t pieces) { left = float(double(left) - place(ring, i, start, cut, pieces)); };
+    const auto lay = [&](int32_t ring, Ingredient& i, int32_t start, int32_t cut, int32_t pieces) {
+        left = float(double(left) - place(ring, i, start, cut, pieces));
+    };
     for (int32_t i = 0; i < count; ++i) {
         Ingredient& ingredient = *chosen[i];
         float grams = float(left * double(0.01f) * parts[i]);

@@ -95,7 +95,8 @@ struct Mover {
         if (!r) return a;
         if (r->pending_change() >= Restaurant::Hold) return impossible("it is being closed already");
         if (r->building()->hours_of_work() > 0) return impossible(busy(*r));
-        if (const int32_t days = game().quarter() - r->opened_on(); days < kProbation) return impossible(std::format("it is new: wait {} more days", kProbation - days));
+        if (const int32_t days = game().quarter() - r->opened_on(); days < kProbation)
+            return impossible(std::format("it is new: wait {} more days", kProbation - days));
         rivals.give_up(*r, false);
         return done("it closes when the last guest has left");
     }
@@ -125,7 +126,8 @@ struct Mover {
     }
     Answer set_prices(const Move& m) {
         Answer a;
-        if (m.percent < Move::kLeastPercent || m.percent > Move::kMostPercent) return impossible(std::format("percent must be {} to {}", Move::kLeastPercent, Move::kMostPercent));
+        if (m.percent < Move::kLeastPercent || m.percent > Move::kMostPercent)
+            return impossible(std::format("percent must be {} to {}", Move::kLeastPercent, Move::kMostPercent));
         std::vector<Restaurant*> all;
         if (m.restaurant != -1) {
             all.push_back(own_restaurant(m.restaurant, a));
@@ -161,7 +163,9 @@ struct Mover {
             int32_t counts[kGuestGroups][kSlots];
             const auto sum = [](const int32_t* row) { int32_t n = 0; for (int i = 0; i < kSlots; ++i) n += row[i]; return n; };
             int32_t most = 0;
-            const auto look = [&](auto row_of) { for (int g = 0; g < kGuestGroups; ++g) if (const int32_t n = sum(row_of(g)); n > most) { most = n; group = g; } };
+            const auto look = [&](auto row_of) {
+                for (int g = 0; g < kGuestGroups; ++g) if (const int32_t n = sum(row_of(g)); n > most) { most = n; group = g; }
+            };
             look([&](int g) { return r->guests_yesterday()[g]; });
             if (!most) { rivals.count_guests_nearby(*r, counts); look([&](int g) { return counts[g]; }); }
             if (!most) group = 0;
@@ -185,11 +189,13 @@ struct Mover {
         if (m.money < 0 || m.money > most) return impossible(std::format("money must be 0 to {}", most));
         if (!m.money) {
             campaign->start(false, own.number());
-            if (everywhere) for (Restaurant* r : items<Restaurant>(own.restaurants())) if (AdCampaign* const a = own.advertising_of(r->number()); a && a->running()) a->start(false, own.number());
+            if (everywhere) for (Restaurant* r : items<Restaurant>(own.restaurants()))
+                if (AdCampaign* const a = own.advertising_of(r->number()); a && a->running()) a->start(false, own.number());
             return done(everywhere ? "no more advertising, neither for the company nor for its restaurants" : "no more advertising for this restaurant");
         }
         if (!has(own, m.money)) return impossible(too_little(m.money, own));
-        if (everywhere && (own.level() < 3 || own.restaurants().count < 3)) return impossible("advertising for the whole company needs headquarters of level 3 and 3 restaurants");
+        if (everywhere && (own.level() < 3 || own.restaurants().count < 3))
+            return impossible("advertising for the whole company needs headquarters of level 3 and 3 restaurants");
         campaign->start(false, own.number());
         rivals.improve_advertising(player, *campaign);      // finds the best words
         campaign->daily_cost() = m.money;
@@ -202,7 +208,8 @@ struct Mover {
         Restaurant* const r = own_restaurant(m.restaurant, a);
         if (!r) return a;
         std::vector<AdCampaign*> there;
-        for (AdCampaign* c : items<AdCampaign>(own.campaigns())) if (c->kind() == AdCampaign::Kind::Poster && c->restaurant() == r->number()) there.push_back(c);
+        for (AdCampaign* c : items<AdCampaign>(own.campaigns())) if (c->kind() == AdCampaign::Kind::Poster && c->restaurant() == r->number())
+            there.push_back(c);
         auto count = int32_t(there.size());
         for (; count > m.posters; --count) own.stop_advertising(there[size_t(count - 1)], true);
         if (count < m.posters) {
@@ -232,7 +239,8 @@ struct Mover {
     Answer hire() {
         const int32_t before = own.available(int32_t(Role::Gangster));
         const bool found = rivals.hire_crook(own, Role::Gangster);
-        return found && own.available(int32_t(Role::Gangster)) > before ? done(std::format("gangsters now: {}", before + 1)) : failed("no gangster looks for work now, try it again later");
+        return found && own.available(int32_t(Role::Gangster)) > before ? done(std::format("gangsters now: {}", before + 1))
+            : failed("no gangster looks for work now, try it again later");
     }
     Answer train() {
         const int32_t price = own.gangster_training_price();
@@ -262,7 +270,8 @@ struct Mover {
         using enum Move::Sabotage;
         case Inspection: return "nothing is wrong there, or no official has time";
         case Punk: case Graffiti: return "no punk is free, some are there already, or the guards drove them away";
-        case Cockroaches: case Woodworms: case Rats: case StinkBomb: return "no courier of yours has time; one is looked for when there are too few, try it again later";
+        case Cockroaches: case Woodworms: case Rats: case StinkBomb:
+            return "no courier of yours has time; one is looked for when there are too few, try it again later";
         case Kidnapping: return "nobody worth it ends his work soon, or no gangster has time; try it at another hour";
         default: return "too few of your people have time, two gangsters and a courier are needed";
         }
@@ -276,11 +285,13 @@ struct Mover {
         if (own.protects()[r->company()]) return impossible("that company pays you for protection");
         if (const std::string why = rivals.why_not(player, m.sabotage); !why.empty()) return impossible(why);
         if (!busy(*r).empty()) return impossible("that restaurant is closed now");
-        const bool only_with_reserve = m.sabotage == Move::Sabotage::Kidnapping || m.sabotage == Move::Sabotage::DestroyRestaurant || m.sabotage == Move::Sabotage::DestroyHeadquarters;
+        const bool only_with_reserve = m.sabotage == Move::Sabotage::Kidnapping || m.sabotage == Move::Sabotage::DestroyRestaurant
+            || m.sabotage == Move::Sabotage::DestroyHeadquarters;
         int32_t needed = rivals.price_of(own, *r, m.sabotage);
         if (only_with_reserve) needed = rivals.cash_wanted(own, needed) + 1;
         if (!has(own, needed)) return impossible(too_little(needed, own));
-        if (m.sabotage == Move::Sabotage::DestroyHeadquarters && !game().company_or_none(r->company())->headquarters()) return impossible("that company has no headquarters");
+        if (m.sabotage == Move::Sabotage::DestroyHeadquarters && !game().company_or_none(r->company())->headquarters())
+            return impossible("that company has no headquarters");
 
         const int32_t couriers = own.available(int32_t(Role::Courier));
         struct Seen { int32_t annoyances, gangsters, couriers; };
@@ -361,7 +372,8 @@ std::string Rivals::why_not(int32_t player, Move::Kind kind) {
     case PutUpPosters: return !restaurants ? "there is no restaurant yet" : own.level() < 2 ? needs_level(2, own) : "";
     case BuildHeadquarters: {
         const int32_t level = own.level(), most = city_work_ports().settings().most_headquarters;
-        if (own.headquarters() && own.headquarters()->hours_of_work()) return std::format("the headquarters are being built, wait {} hours", own.headquarters()->hours_of_work());
+        if (own.headquarters() && own.headquarters()->hours_of_work())
+            return std::format("the headquarters are being built, wait {} hours", own.headquarters()->hours_of_work());
         if (level >= most) return std::format("level {} is the highest", most);
         if (!own.headquarters() || !level) return "";
         const int32_t price = city.extension_cost(Work::Headquarters, level);
@@ -370,7 +382,8 @@ std::string Rivals::why_not(int32_t player, Move::Kind kind) {
     case HireGangster: {
         const int32_t price = whole(crook_price(own, Role::Gangster));
         if (!own.most_staff(Role::Gangster)) return needs_level(5, own);
-        if (own.available(int32_t(Role::Gangster)) + 1 >= most_crooks(own, Role::Gangster)) return "there are enough gangsters now; an angrier boss would find more";
+        if (own.available(int32_t(Role::Gangster)) + 1 >= most_crooks(own, Role::Gangster))
+            return "there are enough gangsters now; an angrier boss would find more";
         return has(own, price) ? "" : too_little(price, own);
     }
     case TrainGangsters: {

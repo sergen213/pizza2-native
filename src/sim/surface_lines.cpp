@@ -29,7 +29,8 @@ void Surface::draw_line_in_view(int32_t x1, int32_t y1, int32_t x2, int32_t y2, 
         if (down ? y2 < y1 : x2 < x1) { std::swap(x1, x2); std::swap(y1, y2); std::swap(first, second); }
         const int32_t across = down ? x1 : y1;
         if (across < (down ? clip_left() : clip_top()) || across >= (down ? clip_right() : clip_bottom())) return;
-        const int32_t begin = std::max(down ? y1 : x1, down ? clip_top() : clip_left()), end = std::min(down ? y2 : x2, (down ? clip_bottom() : clip_right()) - 1);
+        const int32_t begin = std::max(down ? y1 : x1, down ? clip_top() : clip_left()),
+            end = std::min(down ? y2 : x2, (down ? clip_bottom() : clip_right()) - 1);
         const int32_t middle = ((end - begin) >> 1) + begin; // of what is visible
         for (int32_t i = begin; i <= end; ++i) {
             const uint16_t colour = i < middle || (down && i == end) ? first : second; // the last point of a line down has the wrong colour

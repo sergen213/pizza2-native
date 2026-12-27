@@ -1,3 +1,4 @@
+// The list that nearly everything of the game is kept in: by position, or by an id that stays.
 #include "sim/list.h"
 #include <algorithm>
 #include <cstring>

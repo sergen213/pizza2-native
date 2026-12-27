@@ -1,3 +1,4 @@
+// Builds a window from its table.
 #include "sim/window.h"
 #include <algorithm>
 #include <charconv>

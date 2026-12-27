@@ -1,4 +1,5 @@
 #pragma once
+// A lock that a thread can take several times.
 #include <cstdint>
 
 namespace pc2::sim {

@@ -62,16 +62,20 @@ void on_official_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
 }
 
 void show_mayor(gui::Window& w, bool speaks) {
-    enum { kFavour = 8104, kFewerInspections = 8108, kPrices = 8112, kSponsor = 8137, kDonated = 8147, kPlace = 8151, kStar = 8154, kRating = 8158, kLogo = 8179,
-           kPlaceLabel = 8150, kStarLabel = 8153, kRatingLabel = 8157 };
+    enum { kFavour = 8104, kFewerInspections = 8108, kPrices = 8112, kSponsor = 8137, kDonated = 8147, kPlace = 8151, kStar = 8154, kRating = 8158,
+           kLogo = 8179, kPlaceLabel = 8150, kStarLabel = 8153, kRatingLabel = 8157 };
     constexpr int32_t kPlainMood = 60, kAngryMood = 40, kRatingForStar = 75;    // percent; a better mood lowers what a star needs
     constexpr int32_t kSpoiltGuests = 5;
     struct { CityEvent event; int32_t own, all; } constexpr kEvents[] = {
-        {CityEvent::MayorVisits, 8177, 8178}, {CityEvent::RestaurantMedals, 8163, 8164}, {CityEvent::RoomMedals, 8166, 8167}, {CityEvent::BuildingsArranged, 8169, 8170}};
+        {CityEvent::MayorVisits, 8177, 8178}, {CityEvent::RestaurantMedals, 8163, 8164}, {CityEvent::RoomMedals, 8166, 8167},
+            {CityEvent::BuildingsArranged, 8169, 8170}
+        };
     City& city = played_city();
     Game& g = game();
     const int32_t own = own_company().number(), sponsor = city.best_sponsor(), favour = city.mayor_favour()[own];
-    if (speaks) window_ports().sound().say(int32_t(Role::Mayor), sponsor == g.own_player_company() ? sentence::kThanks : favour < kAngryMood ? sentence::kIsAngry : sentence::kGreeting, true);
+    if (speaks)
+        window_ports().sound().say(int32_t(Role::Mayor), sponsor == g.own_player_company() ? sentence::kThanks : favour < kAngryMood ? sentence::kIsAngry
+            : sentence::kGreeting, true);
     Company* const best = g.company_or_none(sponsor);
     w.set_text(kSponsor, best ? best->name() : texts()[kNothing]);
     show_logo(w, kLogo, best);
@@ -255,7 +259,8 @@ void show_guest(gui::Window& w) {
     w.set_text(kKind, texts()[p.role() == Role::FatMan ? kFatMan : is_celebrity ? kCelebrity : kGroups + group]);
     show_guest_state(w);
     const int32_t now = g.three_hours();
-    if (Building* const b = p.plan(now ? now - 1 : Person::kTimeZones - 1).get()) show_building_picture(w, b->sprite(), BuildingPicture::Small, kLastPlace, -1, *b);
+    if (Building* const b = p.plan(now ? now - 1 : Person::kTimeZones - 1).get())
+        show_building_picture(w, b->sprite(), BuildingPicture::Small, kLastPlace, -1, *b);
     if (Building* const b = p.plan(now).get()) show_building_picture(w, b->sprite(), BuildingPicture::Small, kPlace, -1, *b);
     char file[0x100];
     if (p.role() == Role::CelebrityGuest) std::snprintf(file, sizeof file, "M_wissenschaftler.spr");
@@ -270,7 +275,9 @@ void show_guest(gui::Window& w) {
         } else show_visible(w, {kLogos + i, kOpinions + 2 * i, kOpinions + 2 * i + 1, kVisits[i], kRatings[i]}, false);
     }
     struct { int32_t faces, title; int (Restaurant::*rating)(int); } constexpr kMoods[] = {
-        {1146, 1668, &Restaurant::staff_rating}, {1163, 1666, &Restaurant::room_rating}, {1180, 1669, &Restaurant::menu_rating}, {1197, 1670, &Restaurant::price_rating}};
+        {1146, 1668, &Restaurant::staff_rating}, {1163, 1666, &Restaurant::room_rating}, {1180, 1669, &Restaurant::menu_rating},
+            {1197, 1670, &Restaurant::price_rating}
+        };
     constexpr int32_t kNoGroup = -1;
     Restaurant* const r = p.inside() ? restaurant_in(*p.pizzeria()) : nullptr;
     for (const auto& m : kMoods) show_mood(w, m.faces, kNoGroup, r ? (r->*m.rating)(group) : 0, r ? texts()[m.title] : nullptr);

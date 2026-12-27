@@ -34,7 +34,8 @@ constexpr int32_t kLine = 100;                              // scroll bars count
 
 // ---- the computer players, for the authors ----------------------------------------------------------------------------------------------------
 namespace player_status {
-enum { kName = 8012, kLogo = 8015, kPrevious, kNext, kIsComputer = 8019, kBoldness = 8021, kMoney, kLessMoney, kMoreMoney, kLife = 8026, kPlay, kNumber = 8030, kCompanyNumber, kClose, kAnger = 8034 };
+enum { kName = 8012, kLogo = 8015, kPrevious, kNext, kIsComputer = 8019, kBoldness = 8021, kMoney, kLessMoney, kMoreMoney, kLife = 8026, kPlay, kNumber = 8030,
+    kCompanyNumber, kClose, kAnger = 8034 };
 constexpr float kStep = 5000;
 constexpr int32_t kThisQuarter = -1;
 // The authors book the money under crime.

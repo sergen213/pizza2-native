@@ -58,7 +58,8 @@ void on_branch_expansion_event(gui::Window& w, int32_t id, gui::Note note, uint3
 // ---- balance ------------------------------------------------------------------------------------------------------------
 void fill_branch_balance(gui::Window& w) {
     enum { kResultName = 1084, kResult = 1126 };
-    enum { kAllCosts = 1137, kRent, kStocks, kFurniture = 1146, kBuilding, kIngredients = 1150, kStaff, kPurchasing = 1154, kOtherCosts, kAdvertising = 1159, kTraining = 8002 };
+    enum { kAllCosts = 1137, kRent, kStocks, kFurniture = 1146, kBuilding, kIngredients = 1150, kStaff, kPurchasing = 1154, kOtherCosts, kAdvertising = 1159,
+        kTraining = 8002 };
     enum { kAllIncome = 1140, kSalesText, kDeliveries, kFurnitureSold, kOtherIncome = 1161 };
     enum { kStaffGroup = 1, kAdvertisingGroup = 3 };        // of Restaurant::expense_group()
     constexpr int32_t kNoLoans[] = {1157, 1158};
@@ -164,13 +165,16 @@ void on_branch_information_event(gui::Window& w, int32_t id, gui::Note note, uin
     Restaurant* const r = g.shown_restaurant().get();
     const auto& views = branch_views().information;
     if (note == gui::Note::Button) {
-        if (id == kRename) ask_for_text(g, false, kRestaurantRenamed, texts()[text_id::kRestaurantInformation], texts()[text_id::kEnterName], r->name(), kNoAnswer, nullptr, 0);
+        if (id == kRename)
+            ask_for_text(g, false, kRestaurantRenamed, texts()[text_id::kRestaurantInformation], texts()[text_id::kEnterName], r->name(), kNoAnswer, nullptr,
+                0);
         else if (id >= kCurves && id <= kLastCurve) {
             views.shows[id - kCurves] = int32_t(value);
             draw_capacity(w, kChart, *views.font, r, views.shows);
         } else if (id == kGiveUp) {
             if (r->building()->hours_of_work() == 0 && r->pending_change() == Restaurant::NoChange)
-                ask(g, kRestaurantGivenUp, texts()[text_id::kRestaurantInformation], texts()[r->bought() ? text_id::kReallySellRestaurant : text_id::kReallyEndLease], kNoAnswer, nullptr, -1, false);
+                ask(g, kRestaurantGivenUp, texts()[text_id::kRestaurantInformation],
+                    texts()[r->bought() ? text_id::kReallySellRestaurant : text_id::kReallyEndLease], kNoAnswer, nullptr, -1, false);
         } else if (id == kHelp) show_help(g, kHelpWasRead, "fi_info.txt", texts()[text_id::kRestaurantInformation], nullptr);
     } else if (note == gui::Note::Answer) switch (id) {
     case kRestaurantRenamed:
@@ -204,7 +208,9 @@ void show_speed(gui::Window& w, Restaurant& r) { print(w, kSpeed, "%d%%", trunca
 void show_pressure(gui::Window& w, Restaurant& r) { print(w, kPressureEffect, "%d", r.pressure_effect()); }
 void show_purchase(gui::Window& w, Restaurant& r) { print(w, kPurchase, "%d%%", truncate(r.purchase_factor() * 100)); }
 void show_courtesy(gui::Window& w, Restaurant& r) { print(w, kCourtesyBonus, "%+02d", r.courtesy_bonus()); }
-void show_staff_moods(gui::Window& w, Restaurant& r) { show_moods(w, kMood, texts()[text_id::kStaffRating], [&](int32_t group) { return r.staff_rating(group); }); }
+void show_staff_moods(gui::Window& w, Restaurant& r) {
+    show_moods(w, kMood, texts()[text_id::kStaffRating], [&](int32_t group) { return r.staff_rating(group); });
+}
 void set_plan(Restaurant& r, int32_t plan, bool on) {
     if (on) r.computer_plans() |= plan;
     else r.computer_plans() &= 0xff & ~plan;

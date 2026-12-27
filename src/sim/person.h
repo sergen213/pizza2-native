@@ -1,4 +1,5 @@
 #pragma once
+// Somebody in the town or in a house: guests, staff, criminals, officials and vermin.
 #include "sim/list.h"
 #include "sim/map.h"
 
@@ -71,7 +72,8 @@ enum class Bubble : int16_t {
 };
 // The pictures of the signs, in the order of their animation file, which names them. The clocks have 16 pictures, the bar has 18.
 enum class Sign : int16_t {
-    None = -1, NobodyThere = 0x10, NoCook = 0x11, NoWaiter = 0x12, Bomb = 0x18, HungryClock = 0x19, HungryClockEnds = 0x28, GivesUp = 0x29, Telephone = 0x2a, ErrandBoy = 0x2b,
+    None = -1, NobodyThere = 0x10, NoCook = 0x11, NoWaiter = 0x12, Bomb = 0x18, HungryClock = 0x19, HungryClockEnds = 0x28, GivesUp = 0x29, Telephone = 0x2a,
+    ErrandBoy = 0x2b,
     Parcel = 0x2f, WaiterClock = 0x3f, WaiterClockEnds = 0x4e, NoWaiterCame = 0x4f, PizzaClock = 0x50, PizzaClockEnds = 0x5f, NoPizzaCame = 0x60,
     FearsVermin = 0x61, FearsGangster = 0x62, FearsBomb = 0x63, DislikesPunks = 0x64, DislikesPizza = 0x65, DislikesFurniture = 0x66, DislikesMusic = 0x67,
     DislikesStaff = 0x68, TooCold = 0x6a, NoChair = 0x6c, Best = 0x6d, VeryGood = 0x6e, Good = 0x6f, Fair = 0x70, Poor = 0x71, Worst = 0x72,

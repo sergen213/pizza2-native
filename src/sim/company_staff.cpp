@@ -1,3 +1,4 @@
+// The guards and criminals of a company, their training, and people who are dismissed.
 #include <algorithm>
 #include <cstring>
 #include "sim/building.h"
@@ -256,7 +257,8 @@ void Company::staff_report(Building* b, int32_t counts[8], char* tasks) {
     for (Person* p : items<Person>(game().people())) if (p->role() == Role::Punk && p->hired_by() == number()) count(p, 0);
 
     const auto is_attack = [](Job t) {
-        return t == Job::BlowUpHeadquarters || t == Job::Fight || t == Job::SmashFurniture || t == Job::FrightenGuests || t == Job::PlantFireBomb || t == Job::BlowUpWarehouse;
+        return t == Job::BlowUpHeadquarters || t == Job::Fight || t == Job::SmashFurniture || t == Job::FrightenGuests || t == Job::PlantFireBomb
+            || t == Job::BlowUpWarehouse;
     };
     int found = 0;
     bool attack = false, annoyance = false;
@@ -279,7 +281,10 @@ bool Company::staff_report_for(Company& where, int32_t place, int32_t counts[8],
     constexpr int32_t kWarehouses = 20, kHeadquarters = 40;
     Building* b = nullptr;
     if (place < kWarehouses) { if (Restaurant* const r = where.restaurants().at<Restaurant>(place)) b = r->building().get(); else return false; }
-    else if (place < kHeadquarters) { if (Warehouse* const w = where.warehouses().at<Warehouse>(place - kWarehouses)) b = w->building().get(); else return false; }
+    else if (place < kHeadquarters) {
+        if (Warehouse* const w = where.warehouses().at<Warehouse>(place - kWarehouses)) b = w->building().get();
+        else return false;
+    }
     else { b = where.headquarters().get(); if (!b) return false; }
     staff_report(b, counts, tasks);
     return true;

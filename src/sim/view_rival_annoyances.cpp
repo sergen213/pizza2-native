@@ -22,7 +22,8 @@ int32_t applied(Missions& m, const Rule& r, int32_t price) {
 } // namespace
 
 void fill_rival_annoyances(gui::Window& w) {
-    enum { kSummonsPrice = 8005, kFirstOfVermin = 8059, kVerminEnd = 8076, kFirstOfWoodworms = 8090, kWoodwormsEnd = 8104, kVerminButton = 8104, kPunks = 8058, kCouriers = 8075 };
+    enum { kSummonsPrice = 8005, kFirstOfVermin = 8059, kVerminEnd = 8076, kFirstOfWoodworms = 8090, kWoodwormsEnd = 8104, kVerminButton = 8104, kPunks = 8058,
+        kCouriers = 8075 };
     constexpr int32_t kLevelForVermin = 3, kLevelForWoodworms = 4; // of the headquarters
     Game& g = game();
     Restaurant& r = *g.shown_restaurant();
@@ -34,13 +35,15 @@ void fill_rival_annoyances(gui::Window& w) {
 
     const int32_t (&consent)[4] = town.official_consent()[number];
     const int32_t summons = official_price(user.talent(Talent::Politician));
-    const struct { int32_t price, chance, percent; } kOffices[] = {{kSummonsPrice, 8007, consent[1]}, {8013, 8015, consent[0]}, {8027, 8029, consent[2]}, {8031, 8033, town.police_share(number)}};
+    const struct { int32_t price, chance, percent; } kOffices[] = {{kSummonsPrice, 8007, consent[1]}, {8013, 8015, consent[0]}, {8027, 8029, consent[2]},
+        {8031, 8033, town.police_share(number)}};
     for (const auto& o : kOffices) {
         show_price(w, o.price, applied(m, {}, summons));
         show_percent(w, o.chance, o.percent);
     }
 
-    const int32_t punks = kPunkPercent - user.talent(Talent::Gangster), vermin = 100 + kVerminPercentForTalent * g.player_of(*g.company_or_none(r.company())).talent(Talent::Guard);
+    const int32_t punks = kPunkPercent - user.talent(Talent::Gangster),
+        vermin = 100 + kVerminPercentForTalent * g.player_of(*g.company_or_none(r.company())).talent(Talent::Guard);
     int32_t *const half = &m.half_price_annoyances(), *const dear = &m.dear_everything();
     const struct { int32_t price_text, coming, there; Job job; Role role; int32_t price; Rule rule; } kJobs[] = {
         {8042, 8044, 8050, Job::Harass, Role::Punk, punks * kHarassing / 100, {.half = half}},

@@ -81,13 +81,16 @@ struct TownViewState {
     int32_t &autosave_minutes, &autosaves, &scrolls_reversed;
     // Headquarters
     int32_t& extension_cost;
-    struct { int32_t &place, &company, &number, &count; Ptr<Restaurant>& restaurant; char (&tasks)[512]; int32_t (&counts)[8]; } target; // of the syndicate; number from 1
+    // of the syndicate; number from 1
+    struct { int32_t &place, &company, &number, &count; Ptr<Restaurant>& restaurant; char (&tasks)[512]; int32_t (&counts)[8]; } target;
     struct { uint8_t (&protects)[kCompanies]; int32_t& first; int32_t (&prices)[kCompanies]; } payers;
     int32_t& first_guarded;
     // Town
     struct { int32_t &tenth, &cost, &shown, &chosen; } site; // of a building that the user wants; kinds from 0
-    struct { int32_t& price; Ptr<Building>& building; int32_t &warehouses, &position; Ptr<List>& all; Ptr<int32_t>& by_price; Ptr<City>& city; int32_t& size; } rent;
-    struct { uint8_t& is_stopped; int32_t (&ingredients)[90]; int32_t (&slogans)[90]; Ptr<AdCampaign>& campaign; int32_t& ingredient; } advertising; // sorted by name
+    struct { int32_t& price; Ptr<Building>& building; int32_t &warehouses,
+        &position; Ptr<List>& all; Ptr<int32_t>& by_price; Ptr<City>& city; int32_t& size; } rent;
+    // sorted by name
+    struct { uint8_t& is_stopped; int32_t (&ingredients)[90]; int32_t (&slogans)[90]; Ptr<AdCampaign>& campaign; int32_t& ingredient; } advertising;
     int32_t &town_views, &statistics_views;                 // groups of buttons
     int32_t &zoom;
     // The game as a whole
@@ -100,7 +103,8 @@ struct TownViewState {
     int32_t& protection_money;                              // of the whole campaign
     // Statistics
     int32_t& first_year;
-    struct { int32_t &year, &quarter, &first, &shown, &restaurant, &period; float& total; float (&profits)[20]; } balance; // quarter 0: the whole year; period -1: chosen freely
+    // quarter 0: the whole year; period -1: chosen freely
+    struct { int32_t &year, &quarter, &first, &shown, &restaurant, &period; float& total; float (&profits)[20]; } balance;
     struct { int32_t &restaurant, &graph, &first, &shown; float& total; float (&profits)[20]; Ptr<gui::Font>& font; } branches;
     struct { Ptr<Score> (&scores)[kCompanies]; Ptr<gui::Font>& font; uint8_t (&shown)[kCompanies]; int32_t& subject; } companies;
     struct { int32_t& first; Ptr<Company>& company; Ptr<gui::Font>& font; int32_t &employee, &marked_row, &restaurant; } staff;

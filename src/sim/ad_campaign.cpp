@@ -1,3 +1,4 @@
+// Advertising of a company, a restaurant or on posters: its cost, and how much each group of guests likes it.
 #include "sim/ad_campaign.h"
 #include <algorithm>
 #include "sim/company.h"
@@ -11,9 +12,13 @@ namespace pc2::sim {
 namespace {
 constexpr int32_t kUsual = 40;                      // rating of advertising that says nothing
 // How much more or less than usual a slogan pleases a group of guests, in steps of 5.
-constexpr int8_t kSlogans[][kGuestGroups] = {{6, 1, -2, -4, 2, -2, -6, -2}, {5, 0, 3, 5, -5, -6, 6, -4}, {4, 2, 0, 1, -2, -5, 0, 2}, {-6, -2, 6, -6, 6, 2, 2, -3},
-                                            {2, 4, -6, -3, 5, 1, -5, 0},   {3, 5, -4, -2, 0, -3, -4, 5}, {0, -4, 5, 2, -3, 4, 4, -6}, {-3, -5, -5, 4, -6, 6, 5, 3},
-                                            {1, 3, 2, 0, 4, 0, -2, -5},    {-2, -3, 1, 3, 1, 3, 3, 1},  {-5, -6, 4, -5, 3, 5, 1, 6}, {-4, 6, -3, 6, -4, -4, -3, 4}};
+constexpr int8_t kSlogans[][kGuestGroups] = {{6, 1, -2, -4, 2, -2, -6, -2}, {5, 0, 3, 5, -5, -6, 6, -4}, {4, 2, 0, 1, -2, -5, 0, 2},
+    {-6, -2, 6, -6, 6, 2, 2, -3},
+                                            {2, 4, -6, -3, 5, 1, -5, 0},   {3, 5, -4, -2, 0, -3, -4, 5}, {0, -4, 5, 2, -3, 4, 4, -6},
+                                            {-3, -5, -5, 4, -6, 6, 5, 3},
+                                            {1, 3, 2, 0, 4, 0, -2, -5},    {-2, -3, 1, 3, 1, 3, 3, 1},  {-5, -6, 4, -5, 3, 5, 1, 6},
+                                            {-4, 6, -3, 6, -4, -4, -3, 4}
+                                            };
 // Celebrities have no column: they get the first number of the next slogan, and with the last slogan the one that follows the table in the original.
 // It is so large that the calculation overflows; this is kept, too.
 int32_t liking(int32_t slogan, int32_t group) {
@@ -39,7 +44,8 @@ int32_t mean_aspect(Company& c, int32_t group, int32_t praise) {
 }
 // The fields in the order of the file.
 template <class C, class Visit> void visit_saved(C& c, Visit visit) {
-    for (int32_t* const f : {&c.running(), reinterpret_cast<int32_t*>(&c.kind()), &c.slogan(), &c.praises(), &c.ingredient(), &c.against(), &c.daily_cost(), &c.place(),
+    for (int32_t* const f : {&c.running(), reinterpret_cast<int32_t*>(&c.kind()), &c.slogan(), &c.praises(), &c.ingredient(), &c.against(), &c.daily_cost(),
+        &c.place(),
                              &c.restaurant(), &c.unused_24(), &c.effect()}) visit(*f);
 }
 } // namespace

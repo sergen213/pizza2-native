@@ -114,7 +114,8 @@ void choose_restaurant(Game& g, gui::Window& w) {
         line->create(r.name(), uint32_t(r.number()), 0);
         lines->add(line);
     }
-    if (lines->count) choose_from_list(g, kRestaurantWasChosen, texts()[text_id::kChooseRestaurant], texts()[text_id::kSpace], lines, 0, &w);    // else the list stays in memory
+    // else the list stays in memory
+    if (lines->count) choose_from_list(g, kRestaurantWasChosen, texts()[text_id::kChooseRestaurant], texts()[text_id::kSpace], lines, 0, &w);
 }
 
 void on_button(Game& g, gui::Window& w, int32_t id) {

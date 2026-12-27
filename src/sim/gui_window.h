@@ -72,7 +72,8 @@ struct Window {
 
     // Creation
     void create_plain(MenuSystem&, Surface&, const Rect& place, uint32_t handler);  // right and bottom of place: the size
-    void create_box(MenuSystem&, Surface&, const Rect& place, uint32_t handler, std::span<const Ptr<Sprite>, BorderParts>, std::span<const Colour, 4>); // place without the border
+    // place without the border
+    void create_box(MenuSystem&, Surface&, const Rect& place, uint32_t handler, std::span<const Ptr<Sprite>, BorderParts>, std::span<const Colour, 4>);
     void create_with_sprite(MenuSystem&, Surface&, const char* file, int32_t x, int32_t y, uint32_t handler);
     void create_with_image(MenuSystem&, Surface&, const char* file, uint32_t handler);
     void destroy();

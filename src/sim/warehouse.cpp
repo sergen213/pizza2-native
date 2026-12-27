@@ -1,3 +1,4 @@
+// A warehouse: its stock, deliveries and customers.
 #include "sim/warehouse.h"
 #include <algorithm>
 #include <span>
@@ -76,7 +77,8 @@ void Warehouse::restock() {
     from->delivered_today[company()] += piles;
     for (int32_t i = 0; i < piles; ++i) {
         auto* const s = static_cast<Stock*>(host().allocate(sizeof(Stock)));
-        *s = {.grams = Stock::kFull, .freshness = from->freshness, .fresh_when_bought = 0, .keeping = from->quality, .price = float(owner.ingredient_price(c, from)), .column = 0, .row = 0, .delivered = 0};
+        *s = {.grams = Stock::kFull, .freshness = from->freshness, .fresh_when_bought = 0, .keeping = from->quality,
+            .price = float(owner.ingredient_price(c, from)), .column = 0, .row = 0, .delivered = 0};
         stock().add(s);
     }
     charge(c.price_level() * 100, Cost::Delivery);
@@ -144,6 +146,7 @@ void Warehouse::charge(float amount, Cost kind) {
     const int32_t payers = count_customers();
     if (!payers) return void(owner.pay(Expense(kind), amount, false, kAll));
     const auto part = float(double(amount) / payers);
-    for (const Customer& c : std::span(customers(), kCustomers)) if (c.used) owner.restaurants().at<Restaurant>(c.restaurant)->spend(int(kind), part, false, kAll);
+    for (const Customer& c : std::span(customers(), kCustomers)) if (c.used)
+        owner.restaurants().at<Restaurant>(c.restaurant)->spend(int(kind), part, false, kAll);
 }
 } // namespace pc2::sim

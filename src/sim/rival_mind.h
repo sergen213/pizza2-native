@@ -28,11 +28,13 @@ struct Move {
     };
     // Punk: frightens guests; Graffiti: several punks paint walls. Extortion: offers to sell protection. DestroyHeadquarters: of the company that owns
     // the restaurant.
-    enum class Sabotage : int32_t { Inspection, Punk, Graffiti, Cockroaches, Woodworms, Rats, StinkBomb, Extortion, Kidnapping, DestroyRestaurant, DestroyHeadquarters };
+    enum class Sabotage : int32_t { Inspection, Punk, Graffiti, Cockroaches, Woodworms, Rats, StinkBomb, Extortion, Kidnapping, DestroyRestaurant,
+        DestroyHeadquarters };
     static constexpr int kKinds = 15, kSabotages = 11;
     // Allowed values. Money is also limited by MindView::money.
     static constexpr int32_t kLeastPercent = 50, kMostPercent = 200, kMostHours = 12, kMostGrade = 2;
-    static constexpr int32_t kMostForRestaurant = 5'000, kMostForCompany = 10'000, kMostForMayor = 100'000, kMostPosters = 10, kPosterMoney = 3'500; // for a day: advertising, and the mayor
+    // for a day: advertising, and the mayor
+    static constexpr int32_t kMostForRestaurant = 5'000, kMostForCompany = 10'000, kMostForMayor = 100'000, kMostPosters = 10, kPosterMoney = 3'500;
     Kind kind{};
     int32_t restaurant = -1;                    // number, as in MindView: no two restaurants have the same, whoever they belong to
     int32_t site = -1;                          // number, as in MindView
@@ -69,9 +71,11 @@ struct MindView {
         std::vector<std::string> problems, frequent_guests;
     };
     // Either price (to buy, once) or rent (for a day) is 0.
-    struct Site { int32_t number = -1; std::string city, district; int32_t price = 0, rent = 0, size = 0, guests_nearby = 0; /* who would come */ std::vector<std::string> competitors_nearby; };
+    struct Site { int32_t number = -1; std::string city, district; int32_t price = 0, rent = 0, size = 0,
+        guests_nearby = 0; /* who would come */ std::vector<std::string> competitors_nearby; };
     struct OtherPlace { int32_t number = -1; std::string name, city, district, style; int32_t size = 0, rating = 0; };  // rating: percent, of all guests
-    struct Other { std::string company, player; bool is_user = false; int32_t rank = 0, score = 0; std::vector<OtherPlace> places; }; // only what every player can look up
+    // only what every player can look up
+    struct Other { std::string company, player; bool is_user = false; int32_t rank = 0, score = 0; std::vector<OtherPlace> places; };
     struct Kind { int32_t number = -1; std::string name; };     // of guests, styles...
     static constexpr int32_t kPlayers = 6;      // numbers 0..5; one of them is the user, usually 0
     int32_t player = 0, year = 0, quarter = 0, hour = 0, days_played = 0; // quarter 1..4: the game plays one day for each

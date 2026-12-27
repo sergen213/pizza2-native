@@ -1,3 +1,4 @@
+// Sets of animations: their frames, the drawing of one, and the time that passes in it.
 #include "sim/animation.h"
 #include <algorithm>
 #include <cstring>

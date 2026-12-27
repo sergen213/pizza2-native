@@ -10,18 +10,21 @@
 
 namespace pc2::sim {
 namespace {
-enum { kCompanyButton = 1001, kScrollBar = 1010, kAllName = 1016, kTotal = 1019, kDayTitle = 1036, kEnter = 1202, kFirstGraphButton = 1203, kGraphLimit = 2112, kGraphEnd, kFirstIncome = 2117, kChosenName = 2145,
-       kGraphTitle, kCanvas = 2155, kGraphsTitle = 2186, kFirstLost = 2200, kFirstEarned = 2210, kHelp = 8000 };
+enum { kCompanyButton = 1001, kScrollBar = 1010, kAllName = 1016, kTotal = 1019, kDayTitle = 1036, kEnter = 1202, kFirstGraphButton = 1203, kGraphLimit = 2112,
+       kGraphEnd, kFirstIncome = 2117, kChosenName = 2145, kGraphTitle, kCanvas = 2155, kGraphsTitle = 2186, kFirstLost = 2200, kFirstEarned = 2210,
+       kHelp = 8000 };
 enum { kSignOfOne = 1213, kCold, kWarm, kCleanliness, kCondition, kMotivation, kStock };
 constexpr int32_t kRows = 5;
-constexpr struct { int32_t button, name, profit; } kBranches[kRows] = {{1002, 1017, 1018}, {1003, 1020, 1021}, {1004, 1022, 1023}, {1005, 1024, 1025}, {1209, 1210, 1211}};
+constexpr struct { int32_t button, name, profit; } kBranches[kRows] = {{1002, 1017, 1018}, {1003, 1020, 1021}, {1004, 1022, 1023}, {1005, 1024, 1025},
+    {1209, 1210, 1211}};
 constexpr int32_t kGroups = 9, kColumns = kGroups + 1;      // with celebrities; the last column is for all
 constexpr int32_t kRatings = 5, kFaces = 17;
 constexpr int32_t kMoods[kColumns] = {1236, 1338, 1423, 1508, 1593, 1678, 1763, 1848, 1933, 2018}; // the last face of the first rating
 constexpr int32_t kGuestTexts[kColumns] = {2114, 2118, 2121, 2124, 2127, 2130, 2133, 2136, 2139, 2142}; // the next id: guests that were lost
 constexpr int32_t kGuestBars[kGroups] = {2190, 2191, 2193, 2192, 2194, 2195, 2196, 2197, 2198};
 constexpr int32_t kLines = 9;
-constexpr int32_t kLineNames[kLines] = {2097, 2099, 2101, 2100, 2105, 2104, 2103, 2102, 2106}, kLineColours[kLines] = {2222, 2223, 2224, 2225, 2227, 2226, 2228, 2229, 2230};
+constexpr int32_t kLineNames[kLines] = {2097, 2099, 2101, 2100, 2105, 2104, 2103, 2102, 2106},
+    kLineColours[kLines] = {2222, 2223, 2224, 2225, 2227, 2226, 2228, 2229, 2230};
 constexpr Colour kColours[kLines] = {0xf80008, 0xf8b800, 0x20f800, 0x18a8a0, 0xaef8, 0xf8, 0xd800f8, 0x289010, 0x556886};
 constexpr int32_t kGraphButtons[] = {1203, 1204, 1205, 2220, 2221, 1208}; // order of Course
 constexpr int32_t kEverywhere = kAll;
@@ -320,9 +323,12 @@ void on_branch_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint
     auto& s = state();
     if ((note == gui::Note::Button || note == gui::Note::Slider || note == gui::Note::SliderChanged) && g.dialog()) close_dialog(g);
     // A restaurant was given up since the page was filled. It then shows what there is, as it would when it is opened; the original crashes.
-    const int32_t count = own_company(g).restaurants().live, row_of_button = int32_t(std::ranges::find(kBranches, id, [](const auto& b) { return b.button; }) - std::begin(kBranches));
+    const int32_t count = own_company(g).restaurants().live, row_of_button = int32_t(std::ranges::find(kBranches, id, [](const auto& b) {
+        return b.button;
+    }) - std::begin(kBranches));
     const int32_t first = id == kScrollBar ? int32_t(value) / kSliderStep : s.first;
-    const bool is_row = note == gui::Note::Button && row_of_button < kRows, scrolls = id == kScrollBar && (note == gui::Note::Slider || note == gui::Note::SliderChanged);
+    const bool is_row = note == gui::Note::Button && row_of_button < kRows, scrolls = id == kScrollBar
+        && (note == gui::Note::Slider || note == gui::Note::SliderChanged);
     if ((is_row && first + row_of_button >= count) || (scrolls && first + std::min(count, kRows) > count)) return fill_branches(w, false);
     switch (note) {
     case gui::Note::Button:

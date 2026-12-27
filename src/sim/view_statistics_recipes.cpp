@@ -13,7 +13,8 @@
 
 namespace pc2::sim {
 namespace {
-enum { kFirstLine = 1002, kScrollBar = 1010, kRestaurantName = 1014, kFirstOrder = 1016, kFirstGroup = 1019, kFirstName = 1037, kCanvas = 1053, kEnd, kMost, kHelp = 8000, kFirstShown };
+enum { kFirstLine = 1002, kScrollBar = 1010, kRestaurantName = 1014, kFirstOrder = 1016, kFirstGroup = 1019, kFirstName = 1037, kCanvas = 1053, kEnd, kMost,
+    kHelp = 8000, kFirstShown };
 constexpr int32_t Sold = 0, Profit = 1, Rating = 2, Orders = 3; // by which they are listed
 constexpr int32_t kRows = 8, kValues[kRows] = {1045, 1046, 1048, 1047, 1052, 1051, 1050, 1049};
 constexpr int32_t kGroups = 9, kGroupOfButton[kGroups] = {0, 3, 6, 1, 4, 7, 2, 5, 8};
@@ -120,7 +121,9 @@ void draw_graph(Game& g, gui::Window& w) {
     } else for (int32_t i = 0; i < count; ++i) if (is_shown(i)) {
         Recipe& r = recipe(i);
         const float begin = quarters.first ? float(height - value_of(r, quarters.first - 1) * scale) : float(height);
-        draw_curve(c, height, step, 2, begin, quarters.first, quarters.end, colour_of(own, branch, r), [&](int32_t quarter) { return value_of(r, quarter) * scale; });
+        draw_curve(c, height, step, 2, begin, quarters.first, quarters.end, colour_of(own, branch, r), [&](int32_t quarter) {
+            return value_of(r, quarter) * scale;
+        });
     }
     c.redraw();
     gui::Canvas::delete_brush(unused);
@@ -191,7 +194,8 @@ void on_recipe_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint
         } else if (id == kRestaurantName) {
             List* const lines = new_list();
             lines->add(new_entry(texts()[kAllRestaurants], uint32_t(kEverywhere)));
-            for (int32_t i = 0; i < branches.live; ++i) lines->add(new_entry(branches.at<Restaurant>(i)->name(), uint32_t(branches.at<Restaurant>(i)->number())));
+            for (int32_t i = 0; i < branches.live; ++i)
+                lines->add(new_entry(branches.at<Restaurant>(i)->name(), uint32_t(branches.at<Restaurant>(i)->number())));
             choose_from_list(g, kRecipesOfChosen, texts()[text_id::kRecipes], texts()[text_id::kChooseRestaurant], lines, 0, nullptr);
         }
         break;
