@@ -8,8 +8,10 @@
 - The settings file can be read only by you while a key is stored in it
 - Fixed in Enhanced mode: after about 20 minutes in a busy town, buildings, faces, letters and other pictures were missing. The game kept every outline of
   people behind buildings until the graphics card took no more pictures
-- Enhanced pages and towns appear at once. The original pictures were seen for a moment whenever something was shown for the first time. All redrawn
-  pictures are now loaded in the first seconds after the start, on cards with enough memory; otherwise the page before stays until the next is complete
+- Enhanced pages and towns appear at once. The original pictures were seen for a moment whenever something was shown for the first time. Small
+  pictures are now loaded right after the start, and the page before stays until the next is complete
+- The redrawn pictures need about a fifth of the graphics memory: at most 479 instead of 2300 MiB in a window of 2560x1440. They are stored in the
+  format BC7, which graphics cards read directly
 - The town is no longer black for a moment after a saved game is loaded, a new game begins or you come back to it. You see the picture before until the
   town is drawn. The original has this fault, too
 - Enhanced towns and restaurants appear together with their redrawn windows
