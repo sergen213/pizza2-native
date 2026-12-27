@@ -45,7 +45,10 @@ struct Player::Impl {
         pause = std::min(pause * 2, kLongestPause);
     }
     void forget_last() { if (last) canvas.destroy_layer(std::exchange(last, 0)); }
-    void start() { attach(scale, wide_menu, budget, ahead, canvas.takes_compressed_textures()); }
+    void start() {
+        const uint32_t side = canvas.stats().largest_texture;
+        attach(scale, wide_menu, budget, ahead, canvas.takes_compressed_textures(), side ? int(side) : kLargestTexture);
+    }
     void clear() {
         for (const auto& [h, t] : textures) canvas.destroy_texture(t);
         for (const auto& [h, l] : layers) canvas.destroy_layer(l);

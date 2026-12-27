@@ -20,5 +20,6 @@ size_t bc7_size(int width, int height);     // of all levels
 bool read_bc7(const std::filesystem::path&, Bc7&, std::string& error);
 bool write_bc7(const std::filesystem::path&, const Bc7&, int zstd_level, std::string& error);
 void decode_bc7_block(const std::byte* block, uint32_t (&rgba)[16]);
+void leave_out_levels(Bc7&, int side);      // the largest ones, until no side is longer
 Image decode_bc7(const Bc7&);               // the first level with straight alpha, for a card without BC7 and for changes of its colours
 } // namespace pc2::formats

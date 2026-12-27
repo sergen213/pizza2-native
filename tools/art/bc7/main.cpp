@@ -64,6 +64,7 @@ int main(int argc, char** argv) {
         Picture& p = pictures[file.get<std::string>()];
         p.page &= !part_of_a_town(entry.value("name", ""));
     });
+    if (index.contains("grounds")) each_file(index["grounds"], [&](const nlohmann::json& file, const nlohmann::json&) { pictures[file.get<std::string>()].page = false; });
 
     std::vector<std::pair<const std::string, Picture>*> work;
     for (auto& p : pictures) work.push_back(&p);

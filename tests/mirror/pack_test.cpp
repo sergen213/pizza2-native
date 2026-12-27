@@ -41,6 +41,11 @@ ImagePtr mirrored() { auto m = thing(8, 4, 0x001f, 0xf800); m->upright = two_sid
 ImagePtr kept_as_png() { return picture(4, 4, 0x1234); }
 ImagePtr half_clear() { return picture(4, 4, 0x4321); }
 ImagePtr broken() { return picture(4, 4, 0x3333); }
+// The streets of a city. The largest level of their art, 128x64, has a colour of its own.
+constexpr int GW = 64, GH = 32;
+constexpr uint32_t kFine = 0xffc1a181u, kCoarse = 0xff4161c1u, kCity = 0x5000, kIso = 0x6000;
+constexpr uint16_t kStreet = 0x7bef, kDark = 0x39e7;
+ImagePtr streets() { auto m = picture(GW, GH, kStreet); m->palette[1] = kDark; return m; }
 // Eight-bit pictures with a palette that the game changes, as faces and clothes.
 ImagePtr coloured(int variant) {
     auto m = std::make_shared<Image>();
@@ -80,7 +85,10 @@ struct Pack : testing::Test {
         auto plain = coloured(0);
         decode(*plain);
         add(plain->plain_hash, "colour.bc7");
-        std::ofstream(dir / "index.json") << std::format(R"({{"schema":1,"images":{{{}}},"pages":[{}]}})", images, pages);
+        auto ground = blocks(GW * 2, GH * 2, kCoarse, kCoarse);
+        for (size_t i = 0; i < size_t(GW * GH) / 4; ++i) solid(&ground.levels[i * 16], kFine);
+        formats::write_bc7(dir / "ground.bc7", ground, 1, error);
+        std::ofstream(dir / "index.json") << std::format(R"({{"schema":1,"images":{{{}}},"grounds":{{"{:016x}":{{"file":"ground.bc7"}}}},"pages":[{}]}})", images, hash_of(streets()), pages);
         Options o;
         o.art_dir = dir;
         start_replay(o);
@@ -118,6 +126,27 @@ struct Pack : testing::Test {
         }));
         return px;
     }
+    // One picture of a town: only streets, with a shadow of 8x8 pixels once `baked` has come.
+    static void show_town(std::vector<GroundUpdate> updates, bool opens, bool shadow) {
+        IsoBatch b;
+        b.canvas = kIso; b.opens = opens; b.w = W; b.h = H;
+        b.ground = std::move(updates);
+        b.color.assign(size_t(W * H), 0);
+        b.light.assign(size_t(W * H), 0xff);
+        draw_fill({b.color.data(), W, H, W}, {0, 0, GW, GH}, kStreet);
+        if (shadow) draw_fill({b.color.data(), W, H, W}, {0, 0, 8, 8}, kDark);
+        Cmd c;
+        c.op = Cmd::Ground; c.source = kCity;
+        b.cmds.push_back(c);
+        const auto screen = b.color;
+        submit(std::move(b));
+        Cmd show = canvas(kFrame, kIso, 0, 0, W, H, -1);
+        show.pixels = std::make_shared<Pixels>(W, H, screen);
+        const uint64_t wrong = recorder_stats().fallbacks;
+        publish({std::move(show)}, screen);
+        EXPECT_EQ(recorder_stats().fallbacks, wrong);
+    }
+    static uint32_t times(uint32_t color, uint32_t factor) { uint32_t out = 0xff000000u; for (int c = 0; c < 24; c += 8) out |= (color >> c & 255) * factor / 255 << c; return out; }
     static void near(uint32_t a, uint32_t b) { for (int c = 0; c < 32; c += 8) EXPECT_NEAR(double(a >> c & 255), double(b >> c & 255), 2) << std::hex << a << ' ' << b; }
 };
 } // namespace
@@ -230,5 +259,50 @@ TEST_F(Pack, TheLayerForAPictureOnThePointerGoesWithIt) {
         publish({off}, screen);
         EXPECT_EQ(update(), 0xff000000u);
         EXPECT_EQ(c.layers.size(), with - 1);
+    }
+}
+// The town is not seen before its ground is there, the shadows lie on the new picture as on the old one, and the card gets it back with the city.
+TEST_F(Pack, TheGroundOfACityComesWithItAndGoesWithIt) {
+    struct Card { bool takes_blocks; int side; size_t budget; uint32_t color; int width; };
+    for (const Card& card : {Card{true, kLargestTexture, kTextureBudget, kFine, 128}, Card{true, 64, kTextureBudget, kCoarse, 64}, Card{false, kLargestTexture, kTextureBudget, kFine, 128},
+                             Card{false, 100, kTextureBudget, kCoarse, 64}}) {
+        SCOPED_TRACE(std::format("blocks {} side {}", card.takes_blocks, card.side));
+        SoftCanvas c;
+        c.takes_blocks = card.takes_blocks;
+        Player p(c, 1);
+        attach(1, false, card.budget, false, card.takes_blocks, card.side);
+        publish({fill(kFrame, {0, 0, W, H}, 0x07e0)}, std::vector<uint16_t>(size_t(W * H), 0x07e0));
+        ASSERT_TRUE(wait([&] { return corner(c, p) == rgba_565(0x07e0); }));
+        const size_t before = c.textures.size();
+        GroundUpdate city, shadow;
+        city.picture = shadow.picture = kCity;
+        city.base = streets();
+        shadow.w = shadow.h = 8;
+        shadow.index.assign(64, 1);
+        shadow.shade.assign(64, 127);
+        const auto pixel = [&](int x, int y) { const LayerId l = p.update(); return l ? c.layers.at(l).px[size_t(y * W + x)] : 0; };
+        show_town({city}, true, false);
+        const uint32_t seen = times(card.color, 247);
+        ASSERT_TRUE(wait([&] {
+            show_town({}, false, false);
+            const uint32_t now = pixel(20, 20);
+            EXPECT_TRUE(now == rgba_565(0x07e0) || now == seen) << std::hex << now;
+            return now == seen;
+        }));
+        show_town({shadow}, false, true);
+        EXPECT_TRUE(wait([&] { return pixel(2, 2) != seen; }));
+        near(pixel(2, 2), times(seen, 124));
+        EXPECT_EQ(pixel(10, 2), seen);
+        EXPECT_EQ(c.compressed, card.takes_blocks);
+        EXPECT_EQ(std::ranges::count_if(c.textures, [&](const auto& t) { return t.second.w == card.width && t.second.format == PixelFormat::RGBA8; }), 1);
+        EXPECT_EQ(c.textures.size(), before + 2);   // the art and the shadows
+        GroundUpdate gone;
+        gone.picture = kCity; gone.drop = true;
+        IsoBatch b;
+        b.canvas = kIso; b.w = W; b.h = H; b.color.assign(size_t(W * H), 0); b.light.assign(size_t(W * H), 0xff);
+        b.ground.push_back(gone);
+        submit(std::move(b));
+        publish({fill(kFrame, {0, 0, W, H}, 0)}, std::vector<uint16_t>(size_t(W * H)));
+        EXPECT_TRUE(wait([&] { p.update(); return c.textures.size() == before; })) << c.textures.size();
     }
 }

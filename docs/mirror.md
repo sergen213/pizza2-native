@@ -26,7 +26,7 @@ views zoomed out further than the layer scale can show, are filtered.
 | Films | guest pixels of each frame |
 | Slider bars, grey loading background | guest pixels, because they are made by pixel loops |
 | Lines, discs | the pixels that have the drawn colour |
-| City ground | picture and baked shadows are separate, so replacement ground keeps the shadows |
+| City ground | picture and baked shadows are separate: replacement ground is multiplied with one shade for each original pixel, see "City ground" |
 | Recoloured or rotated images | art of the base image, recoloured or turned the same way |
 | Light | light plane of the guest, one value per original pixel |
 | People behind buildings | normal draw at the first pass; the outline comes from the guest buffer |
@@ -69,6 +69,15 @@ Textures that the present frame does not use are dropped above a limit, the game
 
 Loading ahead stops at 7/8 of the limit. When a card refuses a picture, the limit is halved and nothing is loaded ahead any more. The layers and the ground
 of a town are not in these numbers.
+
+### City ground
+
+The index names the streets of a city under `grounds`. The file is read on a loader thread when the city opens, never ahead, and the town waits for it like for
+its other art. When the city is closed, or another one is loaded, the card gets it back; so there is only one at a time. While it is shown, the original picture is not on the card,
+only its shades (21 MiB). It does not count in the limits above and is not dropped with the art that was not used for long.
+
+The largest level of a finished ground is left out (then it has half the width) when the card takes no texture of that size, in a card below 2.3 GiB, and without BC7 above a
+width of 8192, where the file becomes pixels: 96 instead of 384 MiB for a ground at three times the size. A PNG ground that is too large for the card is not used.
 
 A player that does not run, for example in a minimized window, gets nothing after 90 batches, and of those only the
 textures. When it runs again it gets new layers; its textures stay, and its last picture is shown until the new one is complete.

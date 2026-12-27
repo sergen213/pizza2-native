@@ -98,6 +98,7 @@ bool Art::open(const fs::path& dir, Done done, std::string& error) {
     };
     each("images", [&](uint64_t h, const auto& v) { if (auto f = file(v); !f.empty()) images_[h] = std::move(f); });
     each("glyphs", [&](uint64_t h, const auto& v) { if (auto f = file(v); !f.empty()) glyphs_[h] = std::move(f); });
+    each("grounds", [&](uint64_t h, const auto& v) { if (auto f = file(v); !f.empty()) grounds_[h] = std::move(f); });
     const auto pieces = [&](const nlohmann::json& v, std::vector<WideArt>& out) {
         if (!v.is_array()) return;
         for (const auto& e : v) if (WideArt w; place(e, w)) out.push_back(std::move(w));
@@ -129,8 +130,8 @@ Art::~Art() {
     wake_.notify_all();
     threads_.clear();
 }
-void Art::request(uint64_t key, const std::string& file, bool as_pixels) {
-    { std::lock_guard l(mutex_); queue_.push_back({key, file, as_pixels}); }
+void Art::request(uint64_t key, const std::string& file, bool as_pixels, int side) {
+    { std::lock_guard l(mutex_); queue_.push_back({key, file, as_pixels, side}); }
     wake_.notify_one();
 }
 void Art::run(std::stop_token stop) {
@@ -147,6 +148,13 @@ void Art::run(std::stop_token stop) {
         const fs::path file = dir_ / job.file;
         const bool blocks = file.extension() == ".bc7";
         if (!(blocks ? formats::read_bc7(file, picture.blocks, error) : read_png(file, picture.image, error))) log::warn(log::Cat::Resources, "replacement art {}: {}", job.file, error);
+        if (job.side) {
+            formats::leave_out_levels(picture.blocks, job.side);
+            if (const formats::Image& m = picture.image; std::max(m.width, m.height) > job.side) {
+                log::warn(log::Cat::Resources, "replacement art {}: {}x{} is too large for the graphics card", job.file, m.width, m.height);
+                picture = {};
+            }
+        }
         if (blocks && job.as_pixels) { picture.image = formats::decode_bc7(picture.blocks); picture.blocks = {}; }
         done_(job.key, std::move(picture));
     }

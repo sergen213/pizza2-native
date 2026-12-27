@@ -157,6 +157,7 @@ bool GlCanvas::init(bool vsync, std::string& error) {
         gl_.DebugMessageCallback(on_message, this);
     }
     gl_.GetIntegerv(GL_MAX_TEXTURE_SIZE, &max_size_);
+    stats_.largest_texture = uint32_t(max_size_);
     gl_.GetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE, &max_words_);
     if (size_t(max_words_) < kChunkBytes / 4) { error = "the OpenGL driver's buffer textures are too small"; return false; }
     if (!build_program(error)) return false;

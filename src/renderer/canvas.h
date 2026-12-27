@@ -63,6 +63,7 @@ struct RendererStats {
     uint32_t draws = 0;          // draw calls of the last frame
     uint64_t texture_bytes = 0;  // all images now alive
     uint64_t memory_bytes = 0;   // of the card; 0 = unknown
+    uint32_t largest_texture = 0; // side in pixels; 0 = unknown
     uint32_t api_errors = 0;     // Vulkan validation or OpenGL debug errors (PC2_VK_VALIDATION=1, PC2_GL_DEBUG=1)
 };
 

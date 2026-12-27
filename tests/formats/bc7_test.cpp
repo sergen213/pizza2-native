@@ -60,6 +60,17 @@ TEST_F(Bc7File, ComesBackAsItWasWritten) {
     EXPECT_EQ(image.height, 21);
     EXPECT_EQ(image.rgba.size(), size_t(37 * 21));
 }
+TEST_F(Bc7File, ItsLargestLevelsCanBeLeftOut) {
+    const Bc7 p = picture(37, 21);
+    Bc7 small = p;
+    leave_out_levels(small, 37);
+    EXPECT_EQ(small.size, p.size);
+    leave_out_levels(small, 17);                            // 18x10 is still too wide
+    EXPECT_EQ(small.width, 9);
+    EXPECT_EQ(small.height, 5);
+    EXPECT_EQ(small.size, bc7_size(9, 5));
+    EXPECT_EQ(small.levels.get() + small.size, p.levels.get() + p.size);
+}
 TEST_F(Bc7File, RefusesBrokenShortAndUnknownFiles) {
     ASSERT_TRUE(write_bc7(file, picture(64, 64), 3, error)) << error;
     const std::string good = get();

@@ -158,6 +158,16 @@ void decode_bc7_block(const std::byte* block, uint32_t (&rgba)[16]) {
     }
 }
 
+void leave_out_levels(Bc7& picture, int side) {
+    while (picture.size && std::max(picture.width, picture.height) > side) {
+        const size_t first = size_t((picture.width + 3) / 4) * size_t((picture.height + 3) / 4) * 16;
+        picture.levels = {picture.levels, picture.levels.get() + first};
+        picture.size -= first;
+        picture.width = std::max(1, picture.width / 2);
+        picture.height = std::max(1, picture.height / 2);
+    }
+}
+
 Image decode_bc7(const Bc7& picture) {
     Image out;
     if (!picture.size) return out;

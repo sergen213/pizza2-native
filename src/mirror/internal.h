@@ -156,8 +156,10 @@ void submit(UiBatch&&);
 void submit(IsoBatch&&);
 bool replay_alive();
 constexpr size_t kTextureBudget = (size_t(4) << 30) / 3; // bytes of cached textures with their mipmaps before the oldest are dropped, when the size of the card is unknown
+constexpr int kLargestTexture = 16384;          // side that every card with BC7 takes
 // Main thread: a player starts with an empty canvas. ahead: art is loaded before it is needed. blocks: the canvas takes compressed textures.
-void attach(int scale, bool wide_menu = false, size_t budget = kTextureBudget, bool ahead = true, bool blocks = false);
+// side: of the largest texture it takes.
+void attach(int scale, bool wide_menu = false, size_t budget = kTextureBudget, bool ahead = true, bool blocks = false, int side = kLargestTexture);
 void detach();
 std::vector<Batch> take_batches();
 Stats replay_stats();

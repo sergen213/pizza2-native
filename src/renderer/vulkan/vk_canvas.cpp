@@ -385,6 +385,7 @@ bool VulkanCanvas::create_device(std::string& error) {
     allocator.pVulkanFunctions = &functions;
     allocator.preferredLargeHeapBlockSize = kMemoryBlock;
     if (vmaCreateAllocator(&allocator, &allocator_) != VK_SUCCESS) { error = "no Vulkan memory allocator"; return false; }
+    stats_.largest_texture = properties_.limits.maxImageDimension2D;
     const VkPhysicalDeviceMemoryProperties* memory = nullptr;
     vmaGetMemoryProperties(allocator_, &memory);
     for (uint32_t i = 0; i < memory->memoryHeapCount; ++i)
