@@ -32,7 +32,8 @@ constexpr int32_t kBriefingText = 1068;
 constexpr int32_t kGameEnds[] = {0, 1, 2, 3, 4, 5, 6, 7, 8};
 // The end of a free game enters the user in the records. The original never frees what it makes for that: names and all points.
 constexpr int32_t kEndsWithoutRecord[] = {0, 1, 2, 3, 6, 7, 8}, kEndsWithRecord[] = {4, 5};
-const CompareOptions kWithoutHeap{.ignore = {{guest::kArenaBase, guest::kArenaEnd - guest::kArenaBase}}};
+constexpr addr kFreedGroup = 0x585bcc;                      // of the small heap of the C library: only its functions for getting and freeing use it
+const CompareOptions kWithoutHeap{.ignore = {{guest::kArenaBase, guest::kArenaEnd - guest::kArenaBase}, {kFreedGroup, 4}}};
 int32_t& game_end() { return ref<int32_t>(0x57c5c0); }
 int32_t& next_page() { return ref<int32_t>(0x56386c); }
 sim::MenuState& state() { return ref<sim::MenuState>(0x57dd00); }
