@@ -152,14 +152,15 @@ def materials(src):
     grey, near, soft = f.mean(axis=2), cv2.medianBlur(src, 7).astype(np.float32), cv2.GaussianBlur(f, (0, 0), 2)
     disc = lambda d: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (d, d))
     large = lambda m, least: np.isin((k := cv2.connectedComponentsWithStats(m))[1], [i for i in range(1, k[0]) if k[2][i][4] >= least]).astype(np.uint8)
-    green = ((near[..., 1] - near[..., 0] > 32) & (near[..., 1] - near[..., 2] > -4) & (near.mean(axis=2) > 60)).astype(np.uint8)
+    over_blue, over_red = near[..., 1] - near[..., 0], near[..., 1] - near[..., 2]
+    green = ((over_blue > 32) & (over_red > -4) | (over_blue > 42) & (over_red > -26)).astype(np.uint8)
     green = large(cv2.morphologyEx(green, cv2.MORPH_OPEN, disc(5)), 150)
     mean = cv2.GaussianBlur(grey, (0, 0), 2.5)
-    calm = np.sqrt(np.maximum(cv2.GaussianBlur(grey * grey, (0, 0), 2.5) - mean * mean, 0)) < 11
-    park = cv2.morphologyEx(large(cv2.morphologyEx(green, cv2.MORPH_OPEN, disc(25)), 1500), cv2.MORPH_CLOSE, disc(31))
-    rough = cv2.blur(np.abs(grey - cv2.blur(grey, (3, 3))), (7, 7)) > 5
+    calm = np.sqrt(np.maximum(cv2.GaussianBlur(grey * grey, (0, 0), 2.5) - mean * mean, 0)) < 14
+    park = cv2.morphologyEx(large(cv2.morphologyEx(green, cv2.MORPH_OPEN, disc(25)), 1500), cv2.MORPH_CLOSE, disc(35))
+    rough = cv2.blur(np.abs(grey - cv2.blur(grey, (3, 3))), (7, 7)) > 6
     level = near.mean(axis=2)
-    stones = (near[..., 2] - near[..., 0] < 42) & (near[..., 1] - near[..., 0] < 28) & rough & (level > 70) & (level < 175)
+    stones = (near[..., 2] - near[..., 0] < 36) & (np.abs(near[..., 1] - level) < 9) & rough & (level > 55) & (level < 170)
     gravel = cv2.morphologyEx((stones & (park > 0)).astype(np.uint8), cv2.MORPH_CLOSE, disc(7))
     gravel = cv2.dilate(large(cv2.morphologyEx(gravel, cv2.MORPH_OPEN, disc(9)), 200), disc(3))
     grown = lambda m: np.clip(cv2.resize(cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1), None, fx=S, fy=S, interpolation=cv2.INTER_LINEAR), 0, 1)[..., None]
