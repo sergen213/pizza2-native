@@ -295,8 +295,8 @@ bool Display::take_turn() {
     const auto now = clock::now();
     const bool town_lives = clock_.town_lives(now);
     if (town_lives && now >= clock_.next_question() && clock_.ask(now)) game::ask_for_town();
+    if (canvas_ && canvas_->lost()) { draw(); return true; }        // also when nothing is new: the window is black now
     if (now < clock_.next_turn() || !(town_lives || dirty_ || player_->waits())) return false;
-    if (canvas_ && canvas_->lost()) { draw(); return true; }
     if (const bool other_player = fit_player(); other_player || player_->waits()) take_what_is_due(); // or what was too young for the turn before
     clock_.turn(now);
     if (new_ == FrameStats::New::Windows && clock_.windows_wait(now)) return false;

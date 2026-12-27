@@ -322,6 +322,46 @@ TEST_F(Pack, TheGroundOfACityComesWithItAndGoesWithIt) {
         EXPECT_TRUE(wait([&] { p.update(); return c.textures.size() == before; })) << c.textures.size();
     }
 }
+// Whoever loaded a game and minimized the window found the old streets when he came back, and those of the city before stayed on the card.
+TEST_F(Pack, ACityThatOpensWhileNobodyLooksHasItsGroundLater) {
+    SoftCanvas c;
+    c.has_blocks = true;
+    Player p(c, 1);
+    attach(1, false, kTextureBudget, false, {{true, true}, 16384});
+    const std::vector<uint16_t> black(size_t(VW * VH));
+    const auto nobody_looks = [&] { for (int i = 0; i < 100; ++i) publish({fill(kFrame, {0, 0, VW, VH}, 0)}, black, VW, VH); };
+    const auto grounds = [&] { return std::ranges::count_if(c.textures, [](const auto& t) { return t.second.w == GW * 2; }); };
+    const auto comes = [&] {
+        return wait([&] {
+            show_town({}, false, false);
+            const LayerId l = p.update();
+            return l && c.layers.at(l).px[size_t(20 * VW + 20)] == times(rgba_565(kFine), 247);
+        });
+    };
+    publish({fill(kFrame, {0, 0, VW, VH}, 0)}, black, VW, VH);
+    ASSERT_TRUE(wait([&] { return p.update() != 0; }));
+    for (int round = 0; round < 2; ++round) {               // the second time another city was open before
+        SCOPED_TRACE(round);
+        nobody_looks();
+        GroundUpdate gone, city;
+        gone.picture = city.picture = kCity;
+        gone.drop = true;
+        city.base = streets();
+        show_town({gone, city}, true, false);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        EXPECT_TRUE(comes()) << "the original streets are seen";
+        EXPECT_EQ(grounds(), 1);
+    }
+    GroundUpdate gone;                                      // the replay lives on in the next test
+    gone.picture = kCity;
+    gone.drop = true;
+    IsoBatch b;
+    b.canvas = kIso; b.w = VW; b.h = VH; b.color.assign(size_t(VW * VH), 0); b.light.assign(size_t(VW * VH), 0xff);
+    b.ground.push_back(gone);
+    submit(std::move(b));
+    publish({fill(kFrame, {0, 0, VW, VH}, 0)}, black, VW, VH);
+    EXPECT_TRUE(wait([&] { p.update(); return grounds() == 0; }));
+}
 // What stands in a city comes with it, before it is seen. What somebody built there comes when it is seen, and goes when another city opens.
 TEST_F(Pack, WhatStandsInACityComesWithIt) {
     SoftCanvas c;

@@ -33,8 +33,9 @@ public:
     void town_took(Duration);                           // the game's thread to draw the last one
 
     int turns_for_a_town() const { return every_; }     // a new one comes with every turn, every second one, ...
-    // Towns come with every second or third turn, and soon enough: what is new in the windows waits for them, so that the pictures stay even.
-    bool windows_wait(Time now) const { return every_ > 1 && every_ * period_ <= kShortWait && town_lives(now); }
+    // Towns come with every second or third turn, and soon enough: what is new in the windows waits for them, so that the pictures stay even. Not when
+    // the next one is late, for then a page may have opened that has none.
+    bool windows_wait(Time now) const { return every_ > 1 && every_ * period_ <= kShortWait && last_town_ != Time{} && now - last_town_ < (every_ + 1) * period_; }
     Duration lead() const { return lead_; }             // from the question to the turn
 
 private:
@@ -44,7 +45,7 @@ private:
     static constexpr Duration kMargin = std::chrono::milliseconds(1);   // for giving a new picture to the card before its turn
     // Part of the time between two towns that drawing one may take: when the time is chosen, and until another one is chosen.
     static constexpr double kGoodWork = 0.55, kMostWork = 0.65;
-    static constexpr int kMostUnanswered = 3, kMostRefused = 4;
+    static constexpr int kMostUnanswered = 3, kMostOverloads = 4;
     static constexpr size_t kRemembered = 64, kFewest = 8, kRecent = 32, kOutliers = 3; // so many of the remembered ones may come late
     static constexpr Duration kCalm = std::chrono::milliseconds(500), kFirstTrial = std::chrono::seconds(2), kLastTrial = std::chrono::seconds(64);
 
@@ -68,7 +69,9 @@ private:
     Time last_town_{};
     Last<Time> asked_;
     Last<Duration> work_, ways_;                        // of a town: drawing it; from the question until it could be shown
-    int unanswered_ = 0, refused_ = 0;                  // questions without a town since; questions that were not asked because of that
+    int unanswered_ = 0;                                // questions without a town since
+    bool refused_ = false;                              // a question was not asked because of that, since the last town
+    int overloads_ = 0;                                 // towns before which that happened, since the game had answered all questions
     bool others_need_time_ = false;                     // drawing is fast enough, but what other threads do with a town is not
     std::optional<Time> calm_since_, early_since_;      // towns could come more often, or be asked for later, since then
     Duration trial_ = kFirstTrial;                      // so long it must be calm before they come more often than is surely good

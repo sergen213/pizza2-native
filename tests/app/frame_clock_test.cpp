@@ -187,6 +187,43 @@ TEST(FrameClock, AGameThatCannotFollowIsAskedLessOften) {
     EXPECT_GT(w.clock.turns_for_a_town(), 1);
     EXPECT_LE(w.comes.size(), 3u);
 }
+// Opening a page from the far view took a quarter of a second longer.
+TEST(FrameClock, WindowsDoNotWaitForATownThatDoesNotCome) {
+    Window w(165);
+    w.work = [](int) { return 5.0; };
+    w.begin();
+    w.run(3s);
+    ASSERT_EQ(w.clock.turns_for_a_town(), 2);
+    for (int i = 0; i < 40; ++i) {
+        EXPECT_TRUE(w.clock.windows_wait(w.now)) << "between two towns";
+        w.run(1ms);
+    }
+    const Duration three_turns = 3 * w.clock.period();
+    EXPECT_FALSE(w.clock.windows_wait(w.now + three_turns));
+    EXPECT_TRUE(w.clock.town_lives(w.now + three_turns));
+}
+TEST(FrameClock, SinglePausesOfTheGameAreNoOverload) {
+    for (const double pause : {30.0, 45.0, 80.0}) for (const bool in_drawing : {true, false}) {
+        SCOPED_TRACE(testing::Message() << pause << " ms " << (in_drawing ? "in the game" : "after it"));
+        Window w(165);
+        const auto now_and_then = [pause](int i) { return i > 300 && i % 400 == 0 ? pause : 1.5; };
+        (in_drawing ? w.work : w.rest) = now_and_then;
+        w.begin();
+        w.run(2s);
+        for (int i = 0; i < 300; ++i) {                     // 30 s
+            w.run(100ms);
+            ASSERT_EQ(w.clock.turns_for_a_town(), 1) << i;
+        }
+    }
+}
+TEST(FrameClock, FivePicturesASecondAreFive) {
+    Window w(5);
+    w.begin();
+    w.run(2s);
+    w.forget();
+    w.run(10s);
+    EXPECT_NEAR(double(w.presents.size()), 50, 1);
+}
 TEST(FrameClock, APageWithoutATownDoesNotMakeTheNextOneSlower) {
     Window w(165);
     w.begin();

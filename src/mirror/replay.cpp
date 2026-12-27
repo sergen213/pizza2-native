@@ -287,11 +287,20 @@ private:
         scale_ = std::exchange(paused_scale_, 0);
         out_ = {};
         out_.new_layers = true;
+        for (const Handle t : left_on_card_) op(GpuOp::DestroyTexture, t);
+        left_on_card_.clear();
         make_layers();
+        for (const auto& [a, g] : grounds_) if (g.base) open_town(g);  // it may have opened meanwhile, or its art have come
+    }
+    void destroy_texture(Handle t) {                // of a ground; also while nobody runs the batches
+        if (!t) return;
+        if (paused_scale_) left_on_card_.push_back(t);
+        else if (scale_) op(GpuOp::DestroyTexture, t);
     }
     void restart(int scale) {
         scale_ = scale > 0 ? scale : 0;
         paused_scale_ = 0;
+        left_on_card_.clear();
         out_ = {};
         textures_.clear();
         passing_.clear();
@@ -369,7 +378,7 @@ private:
         art_.request(key, file, !card_.takes(format) || how.recolour >= 0 || how.turn, how.ground ? ground_side(format) : 0);
     }
     int ground_side(BlockFormat f) const { return card_.takes(f) && budget_ >= kPackBudget ? card_.side : std::min(card_.side, kSmallGround); }
-    void load_ground(const Ground& g) { if (const auto* file = art_.ground(g.base->hash)) load(key_of(*file), *file, {.ground = g.base->hash}); }
+    void load_ground(const Ground& g) { if (const auto* file = g.art ? nullptr : art_.ground(g.base->hash)) load(key_of(*file), *file, {.ground = g.base->hash}); }
     uint64_t key_of_ground(const Ground& g) const { const auto* file = art_.ground(g.base->hash); return file ? key_of(*file) : 0; }
     // Everything that stands in it, too, so nothing is loaded while the user moves the view. What he left behind goes first: both together are too much.
     // With little memory a picture is loaded when it is seen.
@@ -886,7 +895,7 @@ private:
     void update_ground(GroundUpdate& u) {
         if (u.drop) {
             if (const auto it = grounds_.find(u.picture); it != grounds_.end()) {
-                if (scale_) for (const Handle t : {it->second.plain, it->second.shades, it->second.art}) if (t) op(GpuOp::DestroyTexture, t);
+                for (const Handle t : {it->second.plain, it->second.shades, it->second.art}) destroy_texture(t);
                 if (it->second.art) log::debug(log::Cat::Resources, "ground {:016x} is given back", it->second.base->hash);
                 grounds_.erase(it);
             }
@@ -894,7 +903,7 @@ private:
         }
         Ground& g = grounds_[u.picture];
         if (u.base) {
-            if (g.art) op(GpuOp::DestroyTexture, std::exchange(g.art, 0));
+            destroy_texture(std::exchange(g.art, 0));
             g.base = std::move(u.base);
             g.w = g.base->w; g.h = g.base->h;
             g.palette = g.base->palette;
@@ -1029,8 +1038,10 @@ private:
         SpriteDraw d;
         d.blend = Blend::Multiply;
         d.dest = {0, 0, float(b.w), float(b.h)};
-        if (std::all_of(b.light.begin(), b.light.end(), [l = b.light[0]](uint8_t v) { return v == l; })) d.color = light_rgba(b.light[0]);
-        else {
+        if (std::all_of(b.light.begin(), b.light.end(), [l = b.light[0]](uint8_t v) { return v == l; })) {
+            d.color = light_rgba(b.light[0]);
+            light_.clear();                     // the texture may never get what it was to hold: the views before this one can be left out
+        } else {
             // While the view stands still only the shadows of people move. Of the views that wait only the last one stays, so each has all of its light.
             const size_t w = size_t(b.w);
             int top = 0, bottom = b.h;
@@ -1061,6 +1072,7 @@ private:
     Art art_;
     int scale_ = 0;                 // 0 = no player, only the reference check runs
     int paused_scale_ = 0;          // of a player that does not run at the moment
+    std::vector<Handle> left_on_card_; // textures of grounds that have closed meanwhile
     Batch out_;
     Handle handles_ = 0;
     uint64_t serial_ = 0, ticks_ = 0, batch_start_ = 0, b_count_ = 0, replaced_ = 0;

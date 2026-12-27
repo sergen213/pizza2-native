@@ -3,10 +3,11 @@
 #include <cmath>
 #include <functional>
 #include <numeric>
+#include <utility>
 
 namespace pc2::app {
 void FrameClock::set_rate(double hz) {
-    constexpr double kLeast = 10, kMost = 1000;
+    constexpr double kLeast = 1, kMost = 1000;
     if (!(hz > 0)) hz = kUsualRate;
     const Duration period(std::llround(1e9 / std::clamp(hz, kLeast, kMost)));
     if (period == period_) return;
@@ -43,7 +44,7 @@ bool FrameClock::ask(Time now) {
     if (const Duration behind = now + lead_ - goal_; behind > period_ / 2) goal_ += (behind + period_ / 2) / period_ * period_;
     goal_ += every_ * period_;
     if (unanswered_ >= kMostUnanswered) {
-        ++refused_;
+        refused_ = true;
         return false;
     }
     ++unanswered_;
@@ -53,18 +54,22 @@ bool FrameClock::ask(Time now) {
 void FrameClock::town_arrived(Time began, Time ready) {
     if (!town_lives(ready)) {
         goal_ = next_;
-        refused_ = 0;                                   // there was no town to draw, on a page for example
+        refused_ = false;                               // there was no town to draw, on a page for example
+        overloads_ = 0;
     }
     last_town_ = ready;
-    if (refused_ >= kMostRefused) {
-        others_need_time_ = true;
-        set_turns(every_ + 1, ready);
-    }
     // It answers the last question before it. The game also draws one unasked, for example the first.
     unanswered_ = 0;
     while (size_t(unanswered_) < asked_.size() && asked_.back(size_t(unanswered_)) > began) ++unanswered_;
     const Time question = size_t(unanswered_) < asked_.size() ? asked_.back(size_t(unanswered_)) : began;
     ways_.add(ready - (began - question < period_ * every_ ? question : began));
+    // A single long pause is no overload: after it the game catches up.
+    overloads_ += std::exchange(refused_, false);
+    if (!unanswered_) overloads_ = 0;
+    if (overloads_ >= kMostOverloads) {
+        others_need_time_ = true;
+        set_turns(every_ + 1, ready);
+    }
     choose_lead(ready);
 }
 void FrameClock::choose_lead(Time now) {
@@ -107,7 +112,7 @@ void FrameClock::set_turns(int every, Time now) {
     every = std::clamp(every, 1, most);
     if (every > every_ && more_often_since_ != Time{}) trial_ = now - more_often_since_ < trial_ * 2 ? std::min(trial_ * 2, kLastTrial) : kFirstTrial;
     every_ = every;
-    refused_ = 0;
+    overloads_ = 0;
     calm_since_.reset();
 }
 } // namespace pc2::app
