@@ -6,9 +6,11 @@
 #include "game/internal.h"
 #include "mirror/mirror.h"
 #include "port/port.h"
+#include "sim/game.h"
 #include "sim/gui_cursor.h"
 #include "sim/gui_tooltip.h"
 #include "sim/host.h"
+#include "sim/map_view.h"
 #include "sim/screen.h"
 #include "sim/surface.h"
 #include "win32/internal.h"
@@ -25,10 +27,14 @@ class Screen final : public sim::ScreenHost {
 public:
     Picture picture() override { return {drawn(), width(), height(), width() * 2}; }
     void show() override {
+        const addr game = ref<addr>(game::kGame);
+        holds_ = game && sim::waits_for_map(ref<sim::Game>(game));
+        if (holds_) return;                                 // what is seen stays: a town without its map is black
         std::memcpy(shown(), drawn(), bytes());
         present();
     }
     void show(const sim::Rect& r) override {
+        if (holds_) return;                                 // the whole new picture comes first
         for (int32_t y = r.top; y < r.bottom; ++y) {
             const size_t at = size_t(y) * size_t(width()) + size_t(r.left);
             std::memcpy(shown() + at, drawn() + at, size_t(r.right - r.left) * 2);
@@ -49,6 +55,7 @@ private:
         return ptr<uint16_t>(pictures);
     }
     uint16_t* shown() { return drawn() + bytes() / 2; }
+    bool holds_ = false;
     void present() {
         mirror::publish_frame(shown(), width(), height(), width(), game::current_view());
         win32::g_host->present({shown(), width(), height(), width()});

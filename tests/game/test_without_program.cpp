@@ -1066,6 +1066,63 @@ TEST_F(WithoutProgram, TheBalanceOfARestaurantThatIsGone) {
     quit();
 }
 
+// The town was black until the thread that draws it had its first turn, most of all after loading.
+class OpeningTown : public WithoutProgram {
+protected:
+    static inline std::atomic<int> black{0}, pictures{0};       // of a town or restaurant
+    bool enter() override {
+        game->host.on_picture = [] {
+            static app::Picture p;                              // one thread shows at a time
+            if (!game->host.frames.take(p) || !game->running()) return;
+            const auto is_black = [](int left, int right) {
+                for (int y = 20; y < 520; ++y) for (int x = left; x < right; ++x) if (p.pixels[size_t(y * p.width + x)]) return false;
+                return true;
+            };
+            ++pictures;
+            if (is_black(20, 560) && !is_black(620, 780)) ++black;
+        };
+        return game->new_game();
+    }
+    // Long enough for a black picture to be seen, and for the first one of the town.
+    void expect_no_black(const char* when) {
+        const int before = pictures;
+        game->pause(1500);
+        EXPECT_GT(pictures, before) << when;
+        EXPECT_EQ(black.exchange(0), 0) << when;
+    }
+};
+TEST_F(OpeningTown, IsNeverBlack) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    expect_no_black("a new game");
+    MainThread::install();
+    User user(1);
+    game::set_redraw_period(1000);                              // the thread that draws has its turn much later than the windows
+    expect_no_black("the town goes on");
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    expect_no_black("a loaded game");
+    for (const int32_t other : {sim::Game::PizzaView, sim::Game::StatisticsView, sim::Game::SystemView}) {
+        SCOPED_TRACE(other);
+        ASSERT_TRUE(user.go(other));
+        game->pause(200);
+        ASSERT_TRUE(user.go(sim::Game::CityView));
+        expect_no_black("back from a page");
+    }
+    ASSERT_TRUE(user.enter(0, 0));
+    expect_no_black("a restaurant");
+    ASSERT_TRUE(user.go(sim::Game::CityView));
+    expect_no_black("out of a restaurant");
+    // The windows answer before the town is seen, and leaving it does not wait for it.
+    ASSERT_TRUE(user.go(sim::Game::PizzaView));
+    game->pause(1100);
+    ASSERT_TRUE(user.go(sim::Game::CityView));
+    const int before = pictures;
+    ASSERT_TRUE(user.go(sim::Game::StatisticsView));
+    MainThread::passes(3);
+    EXPECT_GT(pictures, before);
+    quit();
+}
+
 int main(int argc, char** argv) {
     testing::InitGoogleTest(&argc, argv);
     const int result = RUN_ALL_TESTS();
