@@ -369,7 +369,10 @@ TEST_F(Ui, OpponentsPageShowsOnlyWhatBelongsToTheChoice) {
     ASSERT_EQ(partner->count(), int(parts.size()));
     for (int i = 0; i < partner->count(); ++i) {
         partner->setCurrentIndex(i);
-        for (const auto& p : parts) EXPECT_EQ(find(("llm_part_" + p).c_str())->isVisible(), p == parts[size_t(i)]) << p;
+        for (const auto& p : parts) {
+            const auto* part = find(("llm_part_" + p).c_str());
+            EXPECT_TRUE(QTest::qWaitFor([&] { return part->isVisible() == (p == parts[size_t(i)]); })) << p << " hidden " << part->isHidden() << " parent " << part->parentWidget()->isVisible();
+        }
         window->context().settings.flush();
         EXPECT_EQ(saved().llm_partner, parts[size_t(i)]);
     }
