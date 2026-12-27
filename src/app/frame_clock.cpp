@@ -28,9 +28,9 @@ void FrameClock::turn(Time now) {
 }
 void FrameClock::presented(Time done, Duration waited) {
     // Some waiting is usual: until the screen has the picture before, or until the card has drawn this one. When it becomes nearly a whole turn, the
-    // screen is a little slower than this clock.
+    // screen is a little slower than this clock, or the pictures come just too late for it. It has just taken one: the next turn is best a period later.
     if (waited <= period_ * 3 / 4) return;
-    if (const Time next = done + period_ / 2; next > next_) move_turns(next - next_);
+    if (const Time next = done + period_; next > next_) move_turns(next - next_);
 }
 void FrameClock::move_turns(Duration by) {
     next_ += by;

@@ -281,14 +281,14 @@ The refresh rate comes from SDL and is read again when the window moves to anoth
 nearly a whole turn, the turns move a little.
 
 A redraw costs less than before, with the same pixels (`tests/port`, and no difference in the mirror): the inner loops work on eight pixels at once
-(`src/sim/view_rows.cpp`), and in the smaller views Enhanced draws only the lines that are seen, every second or fourth.
-`MapDrawing.Speed` (with `PC2_MEASURE_SPEED=1`), Ryzen 7 5700X3D with a load of 24, best and median of 30 redraws in ms:
+(`src/sim/view_rows.cpp`), and in the smaller views Enhanced draws only the lines that are seen, every second or fourth, and in the smallest one only the
+columns that are seen (`Map::leave_out_lines()`). `MapDrawing.Speed` (with `PC2_MEASURE_SPEED=1`), Ryzen 7 5700X3D with a load of 19, best and median of 30 redraws in ms:
 
 | View | Original | Classic | Enhanced |
 |---|---|---|---|
-| Restaurant | 1.21, 2.11 | 0.63, 0.98 | the same |
-| Town, near | 1.48, 2.15 | 0.89, 1.23 | the same |
-| Town, middle | 3.54, 4.90 | 2.50, 3.47 | 2.07, 2.27 |
-| Town, far | 9.91, 12.97 | 6.52, 7.51 | 3.91, 5.20 |
+| Restaurant | 2.00, 2.07 | 0.91, 0.94 | the same |
+| Town, near | 2.20, 2.25 | 1.16, 1.19 | the same |
+| Town, middle | 4.88, 5.02 | 3.09, 3.18 | 2.43, 2.48 |
+| Town, far | 10.67, 14.81 | 9.56, 10.30 | 4.13, 4.78 |
 
 To measure: a script (`--script`) with `pace 8000 TEXT`, in a private session with the refresh rate in question (`testing.md`).

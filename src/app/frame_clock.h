@@ -45,7 +45,7 @@ private:
     // Part of the time between two towns that drawing one may take: when the time is chosen, and until another one is chosen.
     static constexpr double kGoodWork = 0.55, kMostWork = 0.65;
     static constexpr int kMostUnanswered = 3, kMostRefused = 4;
-    static constexpr size_t kRemembered = 64, kFewest = 8, kRecent = 16, kOutliers = 3; // so many of the remembered ones may come late
+    static constexpr size_t kRemembered = 64, kFewest = 8, kRecent = 32, kOutliers = 3; // so many of the remembered ones may come late
     static constexpr Duration kCalm = std::chrono::milliseconds(500), kFirstTrial = std::chrono::seconds(2), kLastTrial = std::chrono::seconds(64);
 
     template <class T> struct Last {                    // the newest values
