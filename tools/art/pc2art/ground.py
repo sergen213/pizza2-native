@@ -1,42 +1,32 @@
 """City ground pictures, 4096x2048, at three times the size.
 
-`template`: two upscaler models mixed, then corrected to the source. `redrawn`: GPT Image 2 paints blocks of that template again; every block is laid
-over the template by local displacements, gets the tones of the source back, and is joined to its neighbours along the cheapest path.
+Kandinsky ImageSR 2.0 (localsr) redraws overlapping blocks of the original at 4x. `cut` writes the blocks, a shell loop with
+.local/kandinsky.sh redraws them, `build` reduces them to 3x, gives them the tones of the source back and joins them along the cheapest path.
+Gravel, and a part of the lawns, come from `template`, and so does a block in PLAIN: two upscaler models mixed, then corrected to the source.
 The shadows of buildings are not in these pictures: the game bakes them into its own copy, and the mirror multiplies them on top."""
 import json
 
 import cv2
 import numpy as np
 
-from . import assets, codex, upscale
+from . import assets, upscale
 from .assets import ART
 from .scenes import quiet, seam_mask
 
 OUT = ART / "ground"
 S = 3
 BLOCK, LAP = 1024, 24                   # of the upscaler, in source pixels
-TW, TH = 1448 // S, 1086 // S           # a block for GPT Image 2, which answers with about 1.57 million pixels
-LEAST_LAP = 24
+# The model works in tiles of 256 source pixels, 192 apart, about 10 s each. Blocks of 3 and 4 tiles, laid 25 to 32 pixels over each other, need 200 for a city.
 
-PROMPT = """This is an archival restoration, not a redesign. The attached picture is a fixed template: a cut-out of the painted ground of a city, seen at an angle from above, from a late-1990s game. In the whole city there are asphalt streets with white markings, pavements of small stone slabs, lawns with paths and tiny flowers along their edges, {what}; this cut-out shows only some of it.
-Rules:
-- Same canvas and framing to the pixel. Every kerb, line, marking, wall, path, slab, flower, stone, stain and shadow stays at exactly the same position, size and angle. The picture continues beyond its borders; do not add borders or vignettes.
-- Same palette, brightness, contrast and softness of the shadows everywhere. Do not make it warmer, more saturated or more contrasty. Dark smooth patches are shadows of buildings: keep them exactly as they are.
-- Every surface stays the material it is. Brown and grey-brown strips beside water and at the foot of walls are dry earth and mud with small stones, never water, without ripples or reflections. The line where the water ends stays where it is. Water is calm.
-- Asphalt is fine, flat and even, like a photograph of a smooth street from far above: soft cloudy stains and hardly visible powder-fine grain. No worm-like, curled, scaly, woven or bubbly texture, no cracks where the template has none.
-- Otherwise only recover crisp natural detail that fits what is there: clean straight edges of the white paint, the joints of each slab in the same pattern as in the template, short fine grass, single stones in gravel and walls.
-- Bushes, hedges and reeds keep their outline and their very small leaves: many tiny leaves as in the template, no big leaves, no new highlights.
-- Street markings stay straight and evenly spaced, with the same number of stripes.
-- No repeating pattern anywhere: no two slabs, stones or patches look alike.
-- Do not add, remove, move or replace any object. No text, no new signs, no new plants."""
-CANAL = "canals and rivers with stone walls, bushes, bridges"
-WHAT = {
-    "ber": CANAL, "lon": CANAL + ", a pond", "mad": "roundabouts, a pond", "mos": CANAL,
-    "par": CANAL + ", an iron lattice tower", "rio": "a sand beach with small sunshades and people, a wooden hut, rocks, the sea, a rocky hill",
-    "rom": CANAL + ", an excavated field of ruins", "syd": "the sea with quays, wooden piles, low cliffs, a sand beach, rocks, ponds",
-    "tok": "the sea with quays on wooden piles, a red lattice tower", "yor": "the sea with quays on wooden piles, canals with bushes, ponds",
-}
-STRICT = "\n- IMPORTANT: an earlier attempt moved or changed things. Trace the template exactly, like an overlay that must match it pixel for pixel."
+
+def spread(size, blocks):
+    """(first pixel, size) of each block."""
+    step = (sum(blocks) - size) / (len(blocks) - 1)
+    return [(round(sum(blocks[:i]) - i * step), b) for i, b in enumerate(blocks)]
+
+
+COLUMNS, ROWS = spread(4096, [832, 640, 640, 640, 640, 832]), spread(2048, [640, 832, 640])
+PLAIN = {}                              # {city: {(column, row), ...}}: turned down after looking
 
 
 def cities():
@@ -44,7 +34,7 @@ def cities():
 
 
 def path(img):
-    return OUT / "redrawn" / f"{img.stem}.png"
+    return OUT / "x3" / f"{img.stem}.png"
 
 
 def write(path, bgr):
@@ -91,11 +81,26 @@ def template(img, line=0.35, keep=0.5, noise=0.45, sharp=0.3):
     return cv2.imread(str(path))
 
 
-# ---- blocks painted again -------------------------------------------------------------------------------------------
+# ---- blocks redrawn ------------------------------------------------------------------------------------------------
 
-def steps(size, block):
-    n = 1 + -(-(size - block) // (block - LEAST_LAP))
-    return [round(i * (size - block) / (n - 1)) for i in range(n)]
+def redrawn(img, i, j, kind="out"):
+    return OUT / "kandinsky" / kind / f"{img.stem}-{i}-{j}.png"
+
+
+def cut(only=None):
+    """Writes the blocks; returns the name of each that still has to be redrawn."""
+    todo = []
+    for name, img in cities().items():
+        if only and name not in only:
+            continue
+        src = img.rgba()[..., 2::-1]
+        for j, (y, h) in enumerate(ROWS):
+            for i, (x, w) in enumerate(COLUMNS):
+                if not redrawn(img, i, j, "in").exists():
+                    write(redrawn(img, i, j, "in"), src[y:y + h, x:x + w])
+                if not redrawn(img, i, j).exists():
+                    todo.append(redrawn(img, i, j).stem)
+    return todo
 
 
 def flat(x):
@@ -124,49 +129,44 @@ def offsets(ref, got, half=48, reach=12, step=32):
     return np.array(out, np.float32).reshape(-1, 5)
 
 
-def field(ref, got, smooth, k=8):
-    o = offsets(ref, got)
-    h, w = ref.shape[:2]
-    middle = np.median(o[:, 2:4], axis=0) if len(o) else np.zeros(2, np.float32)
-    weight, sums = np.zeros((h // k + 1, w // k + 1), np.float32), np.zeros((h // k + 1, w // k + 1, 2), np.float32)
-    for x, y, dx, dy, like in o:
-        if abs(dx - middle[0]) < 6 and abs(dy - middle[1]) < 6:     # paving repeats, so a match can be off by one slab
-            c = (like - 0.4) ** 2
-            weight[int(y) // k, int(x) // k] += c
-            sums[int(y) // k, int(x) // k] += c * np.array([dx, dy])
-    blur = lambda z: cv2.GaussianBlur(z, (0, 0), smooth / k, borderType=cv2.BORDER_REFLECT)
-    return cv2.resize((blur(sums) + 1e-5 * middle) / (blur(weight) + 1e-5)[..., None], (w, h), interpolation=cv2.INTER_CUBIC)
-
-
-def warp(im, f):
-    y, x = np.mgrid[:im.shape[0], :im.shape[1]].astype(np.float32)
-    return cv2.remap(im, x + f[..., 0], y + f[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-
-
 def displacement(ref, got):
     """Median and 95th percentile in source pixels."""
     o = offsets(ref, got, 24, 9)
     return [round(float(v), 2) for v in np.percentile(np.hypot(o[:, 2], o[:, 3]) / S, (50, 95))] if len(o) else [0, 0]
 
 
-def settle(ref, got, src):
-    """A painted block at the place and with the tones of the original; and how good it is."""
-    if got.shape != ref.shape:
-        got = cv2.resize(got, (ref.shape[1], ref.shape[0]), interpolation=cv2.INTER_LANCZOS4)
-    got = got.astype(np.float32)
-    m = {"before": displacement(ref, got)}
-    f = field(ref, got, 60)
-    f = f + field(ref, warp(got, f), 32)
-    got = warp(got, f)
-    m["after"] = displacement(ref, got)
-    m["tone"] = round(float(np.abs(cv2.GaussianBlur(upscale.shrink(got, S) - src, (0, 0), 4)).mean()), 1)
-    got = upscale.back_project(got, src, 0, sigma=2, rounds=3)
-    m["left"] = round(float(np.abs(cv2.GaussianBlur(upscale.shrink(got, S) - src, (0, 0), 1)).mean()), 1)
-    return got, m
+def settle(got, src):
+    """A block at S times the size with the tones of the original; and how good it is."""
+    big = cv2.resize(got, (src.shape[1] * S, src.shape[0] * S), interpolation=cv2.INTER_AREA).astype(np.float32)
+    ref = cv2.resize(src, (big.shape[1], big.shape[0]), interpolation=cv2.INTER_CUBIC)
+    m = {"shift": displacement(ref, big), "tone": round(float(np.abs(cv2.GaussianBlur(upscale.shrink(big, S) - src, (0, 0), 4)).mean()), 1)}
+    big = upscale.back_project(big, src, 0, sigma=2, rounds=3)
+    m["left"] = round(float(np.abs(cv2.GaussianBlur(upscale.shrink(big, S) - src, (0, 0), 1)).mean()), 1)
+    return big, m
 
 
-def fine(m):
-    return m["after"][0] <= 0.25 and m["after"][1] <= 0.75 and m["left"] <= 5
+def materials(src):
+    """Where gravel and lawn are, at S times the size. The model makes curls like letters of the one and a woven pattern of the other."""
+    f = src.astype(np.float32)
+    grey, near = f.mean(axis=2), cv2.medianBlur(src, 7).astype(np.float32)
+    rough = cv2.blur(np.abs(grey - cv2.blur(grey, (3, 3))), (7, 7))
+    level = near.mean(axis=2)
+    gravel = (near[..., 2] - near[..., 0] < 34) & (np.abs(near[..., 1] - level) < 9) & (rough > 7) & (level > 85) & (level < 165) & (cv2.dilate(grey, np.ones((5, 5))) < 222)
+    gravel = cv2.morphologyEx(gravel.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    gravel = cv2.morphologyEx(gravel, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    n, label, stats, _ = cv2.connectedComponentsWithStats(gravel)
+    gravel = cv2.dilate(np.isin(label, [i for i in range(1, n) if stats[i][4] >= 250]).astype(np.uint8), np.ones((3, 3), np.uint8))
+    mean, soft = cv2.GaussianBlur(grey, (0, 0), 2.5), cv2.GaussianBlur(f, (0, 0), 2)
+    rough_ = np.sqrt(np.maximum(cv2.GaussianBlur(grey * grey, (0, 0), 2.5) - mean * mean, 0))
+    lawn = (soft[..., 1] > soft[..., 2] + 5) & (soft[..., 1] > soft[..., 0] + 35) & (rough_ < 9)
+    grown = lambda m: np.clip(cv2.resize(cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1), None, fx=S, fy=S, interpolation=cv2.INTER_LINEAR), 0, 1)[..., None]
+    return grown(gravel), grown(lawn)
+
+
+def mended(big, img):
+    plain, (gravel, lawn) = template(img).astype(np.float32), materials(img.rgba()[..., 2::-1].copy())
+    big = big + (plain - big) * gravel
+    return big + (plain - big) * lawn * 0.6
 
 
 def joined(blocks, xs, ys):
@@ -187,37 +187,27 @@ def joined(blocks, xs, ys):
     return whole
 
 
-def redrawn(img, workers=5, tries=2):
-    out = path(img)
-    if out.exists():
-        return out
-    big, src = template(img), quiet(img.rgba()[..., 2::-1]).astype(np.float32)
-    xs, ys = steps(img.w, TW), steps(img.h, TH)
-    cut = lambda a, i, j, s: a[ys[j] * s:(ys[j] + TH) * s, xs[i] * s:(xs[i] + TW) * s]
-    todo, blocks, report = [(i, j) for j in range(len(ys)) for i in range(len(xs))], {}, {}
-    for attempt in range(tries):
-        jobs = [(f"ground-{img.stem}-{i}-{j}-{attempt}", cut(big, i, j, S), PROMPT.format(what=WHAT[img.stem]) + STRICT * bool(attempt) + "\n" * max(0, attempt - 1)) for i, j in todo]
-        for (i, j), answer in zip(list(todo), codex.run_all(jobs, workers)):
-            if answer is None:
-                continue
-            block, m = settle(cut(big, i, j, S), cv2.imread(str(answer)), cut(src, i, j, 1))
-            if (i, j) not in report or m["after"] < report[i, j]["after"]:
-                blocks[i, j], report[i, j] = block, {**m, "attempt": attempt}
-            if fine(m):
-                todo.remove((i, j))
-            print(f"{img.stem} {i}-{j}: {json.dumps(m)} {'ok' if fine(m) else 'REJECTED'}", flush=True)
-    for i, j in todo:                   # the template is always right, only less detailed
-        blocks[i, j] = cut(big, i, j, S).astype(np.float32)
-        report[i, j] = {**report.get((i, j), {}), "template": True}
-    write(out, joined(blocks, xs, ys))
-    out.with_suffix(".json").write_text(json.dumps({f"{i}-{j}": m for (i, j), m in sorted(report.items())}, indent=1))
-    return out
-
-
-def run(only=None, workers=5):
+def build(only=None):
     for name, img in cities().items():
-        if not only or name in only:
-            print(redrawn(img, workers), flush=True)
+        if only and name not in only:
+            continue
+        src, blocks, report = quiet(img.rgba()[..., 2::-1]).astype(np.float32), {}, {}
+        for j, (y, h) in enumerate(ROWS):
+            for i, (x, w) in enumerate(COLUMNS):
+                if (i, j) in PLAIN.get(name, ()):
+                    blocks[i, j] = template(img)[y * S:(y + h) * S, x * S:(x + w) * S].astype(np.float32)
+                    continue
+                blocks[i, j], m = settle(cv2.imread(str(redrawn(img, i, j))), src[y:y + h, x:x + w])
+                report[f"{i}-{j}"] = m
+                print(name, i, j, json.dumps(m), flush=True)
+        write(path(img), mended(joined(blocks, [x for x, _ in COLUMNS], [y for y, _ in ROWS]), img))
+        path(img).with_suffix(".json").write_text(json.dumps(report, indent=1))
+
+
+def run():
+    todo = cut()
+    print("\n".join(todo))              # for the shell loop
+    build([name for name in cities() if not any(t.startswith(name) for t in todo) and not path(cities()[name]).exists()] or ["nothing"])
 
 
 def entries():
