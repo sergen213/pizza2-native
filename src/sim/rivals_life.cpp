@@ -33,7 +33,7 @@ void Rivals::destruct() {
     host().destroy_section(section());
 }
 void Rivals::load(Reader& r) {
-    std::memset(&field<std::byte>(0x3c), 0, kPlayers * Rival::kBytes);
+    std::memset(static_cast<void*>(&rival(0)), 0, kPlayers * Rival::kBytes);
     const auto bytes = r.get<uint32_t>();       // of each one; older versions had less
     for (int p = 0; p < kPlayers; ++p) r.read(&rival(p), bytes);
 }

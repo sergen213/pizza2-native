@@ -90,7 +90,7 @@ void end_furniture() {
     Game& g = game();
     window_ports().menu().tells_moves = 0;
     g.placed_type() = -1;
-    if (g.shown_restaurant()) g.shown_restaurant()->map()->field_60() = 0;
+    if (g.shown_restaurant()) g.shown_restaurant()->map()->is_placing() = 0;
 }
 void show_furniture(gui::Window& w) {
     window_ports().menu().tells_moves = 1;

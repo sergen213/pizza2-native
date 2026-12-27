@@ -138,7 +138,7 @@ void Person::create_figure(bool in_restaurant, Role shown_as, Profession of_appl
     }
     if (in_restaurant) set->set_position(f.animation(), -1, -1);
     f.drawn() = {0xffff, 0xffff, -1, -1};
-    f.field_74() = int32_t(address_of(this));
+    f.owner() = this;
     f.car() = nullptr;
 }
 

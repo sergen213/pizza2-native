@@ -21,7 +21,7 @@ void vary_leaders(Dice& d) {
     for (Company* c : companies()) {
         Player& p = sim::game().player_of(*c);
         for (int i = 0; i < 6; ++i) { p.born_talents()[i] = d.number(0, 1); p.learned_talents()[i] = d.number(0, 2); }
-        p.points() = d.one_of({0, 3, 20, 70, 300, 900});
+        p.medals().live = d.one_of({0, 3, 20, 70, 300, 900});
         c->annoyances() = d.one_of({0, 2, 9});
         c->attacks() = d.one_of({0, 1, 20});
         c->fights() = d.one_of({0, 0, 5});

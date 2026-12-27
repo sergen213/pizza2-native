@@ -6,7 +6,9 @@
 #include "sim/film_playback.h"
 #include "sim/film_screen.h"
 #include "sim/gui_menu.h"
+#include "sim/gui_picture.h"
 #include "sim/gui_window.h"
+#include "sim/picture.h"
 #include "sim/sound.h"
 #include "sim/window_ports.h"
 #include "video/film.h"
@@ -63,31 +65,25 @@ void BinkGoto(Film* f, uint32_t, uint32_t) { f->play().restart(); f->update(); }
 uint32_t BinkOpenDirectSound(uint32_t) { return 0; }
 uint32_t BinkSetSoundSystem(uint32_t, uint32_t) { return 1; }
 
-// The element of a window that shows a film, and its picture.
-struct Element : sim::Object {
-    uint32_t& id() { return field<uint32_t>(0x04); }
-    uint32_t& window() { return field<uint32_t>(0x08); }
-    addr& picture() { return field<addr>(0x54); }
-    sim::FilmPlayback& film() { return *field<sim::Ptr<sim::FilmPlayback>>(0xb8); }
-};
 struct Frames final : sim::FilmFrames {
-    Element& element;
+    sim::gui::PictureElement& element;
     const bool six_bits_of_green;
-    Frames(Element& e, bool six) : element(e), six_bits_of_green(six) {}
+    Frames(sim::gui::PictureElement& e, bool six) : element(e), six_bits_of_green(six) {}
     void decode(sim::OpenFilm& f) override { system_call(0x55c2a0, {to_guest(&f)}); }
     void show(sim::OpenFilm& f, bool doubled) override {
         constexpr uint32_t k555 = 9, kWholePicture = 0x80000;
-        const addr p = element.picture(), pixels = ref<addr>(p + 0x18);
-        const uint32_t row = ref<uint32_t>(p + 4) * 2;
+        sim::Picture& picture = *element.image();
+        const addr pixels = picture.data().value;
+        const uint32_t row = uint32_t(picture.width()) * 2;
         system_call(0x55c2a4, {to_guest(&f), pixels, row, uint32_t(f.height), 0, 0, (six_bits_of_green ? k565 : k555) | (doubled ? kDoubled : 0) | kWholePicture});
     }
     void advance(sim::OpenFilm& f) override { system_call(0x55c2a8, {to_guest(&f)}); }
     void rewind(sim::OpenFilm& f) override { system_call(0x55c2b4, {to_guest(&f), 1, 0}); }
-    void ended() override { ref<sim::gui::Window>(element.window()).notify(int32_t(element.id()), sim::gui::Note::MovieStopped); }
+    void ended() override { element.window->notify(element.id, sim::gui::Note::MovieStopped); }
 };
 void show_frame(Call& c) { // (screen, film)
-    Frames frames(ref<Element>(c.r.ecx), ref<uint8_t>(c.args[0] + 0x18) != 0);
-    sim::show_next_frame(frames.element.film(), frames);
+    Frames frames(ref<sim::gui::PictureElement>(c.r.ecx), ref<sim::Surface>(c.args[0]).six_green_bits() != 0);
+    sim::show_next_frame(*frames.element.film, frames);
 }
 
 // ---- the whole screen ------------------------------------------------------------------------------------------

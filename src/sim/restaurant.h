@@ -54,7 +54,7 @@ struct Order {
 static_assert(sizeof(Order) == 0x30);
 
 struct Restaurant : Object {
-    static constexpr uint32_t kBytes = 0x1a3c;
+    static constexpr uint32_t kBytes = 0x1a3c, kNameBytes = 32;
     enum Warning : int32_t { StaffMissing = 0x02, EquipmentMissing = 0x04, StoreChecked = 0x08, OwnPizzaChecked = 0x10, PizzaMissing = 0x20 };
     enum Sign : int32_t { NoCook = 0x02, NoWaiter = 0x04, NoHelper = 0x08, NoEquipment = 0x10, NoPizza = 0x20, NoStock = 0x40, AllSigns = -1 }; // on the city map
     // Waits until all guests have left. A later one replaces those before it.
@@ -69,14 +69,15 @@ struct Restaurant : Object {
     int32_t& number() { return field<int32_t>(0x3c); }          // within the company
     int32_t& opened_on() { return field<int32_t>(0x40); }
     // [guest type][slot]; one row and one column more than used
-    using GuestTable = int32_t[9][9];
-    using MoneyTable = float[9][9];
+    static constexpr int kGuestRows = kGuestGroups + 1;
+    using GuestTable = int32_t[kGuestRows][9];
+    using MoneyTable = float[kGuestRows][9];
     GuestTable& guests_today() { return field<GuestTable>(0x44); }
     GuestTable& guests_yesterday() { return field<GuestTable>(0x188); }
     MoneyTable& sales_today() { return field<MoneyTable>(0x2cc); }
     MoneyTable& sales_yesterday() { return field<MoneyTable>(0x410); }
     static constexpr int kChartDays = 100;
-    using GuestChart = int32_t[9][kChartDays];
+    using GuestChart = int32_t[kGuestRows][kChartDays];
     GuestChart& guests_by_day() { return field<GuestChart>(0x554); }
     int32_t* guests_lost() { return &field<int32_t>(0x1364); }  // today to other companies, by type
     // [statistic][today, yesterday][slot]
@@ -122,7 +123,7 @@ struct Restaurant : Object {
     int32_t* layout_ratings() { return &field<int32_t>(0x17fc); }
     int32_t* comfort_ratings() { return &field<int32_t>(0x181c); }
     // Measures of the furniture.
-    int32_t* style_shares() { return &field<int32_t>(0x183c); } // [kStyles], percent
+    int32_t* style_shares() { return &field<int32_t>(0x183c); } // [kStyles], percent; the fifth one is for furniture without a style
     int32_t& uniformity() { return field<int32_t>(0x1850); }
     int32_t& style_purity() { return field<int32_t>(0x1854); }
     int32_t& fullness() { return field<int32_t>(0x1858); }
@@ -132,9 +133,10 @@ struct Restaurant : Object {
     int32_t& decoration() { return field<int32_t>(0x1868); }
     int32_t& extras() { return field<int32_t>(0x186c); }
     int32_t& oven_grade() { return field<int32_t>(0x1870); }
+    int32_t& unused_1874() { return field<int32_t>(0x1874); }   // never set, only saved
     int32_t& layout_faults() { return field<int32_t>(0x1878); }
     int32_t& victims() { return field<int32_t>(0x187c); }       // of attacks in the restaurant
-    uint8_t* official_expected() { return &field<uint8_t>(0x1880); } // by office
+    uint8_t (&official_expected())[4] { return field<uint8_t[4]>(0x1880); } // by office; there are only three
     int32_t& visits_by_punks() { return field<int32_t>(0x1884); }
     int32_t& visits_by_thugs() { return field<int32_t>(0x1888); }
     int32_t& visits_by_couriers() { return field<int32_t>(0x188c); }
@@ -146,6 +148,7 @@ struct Restaurant : Object {
     LostTo& guests_lost_to() { return field<LostTo>(0x18d8); }
     static constexpr int32_t kPlansStaff = 0x02, kPlansPrices = 0x20;
     List& stocks() { return field<List>(0x1998); }
+    int32_t (&unused_19b4())[4] { return field<int32_t[4]>(0x19b4); }       // always 0, and saved
     List& served() { return field<List>(0x19c4); }              // Order
     List& litter() { return field<List>(0x19e0); }              // Furniture
     static constexpr int kBare = 4;
@@ -154,6 +157,7 @@ struct Restaurant : Object {
     int32_t& wallpaper() { return field<int32_t>(0x1a00); }
     uint8_t* open_hours() { return &field<uint8_t>(0x1a08); }   // [24]: a cook is at work
     uint8_t& dark() { return field<uint8_t>(0x1a20); }
+    uint8_t& unused_1a21() { return field<uint8_t>(0x1a21); }   // always 0, and saved
     int32_t& sold_out_told() { return field<int32_t>(0x1a24); } // guests were told that there are no ingredients
     Ptr<List>& rivals() { return field<Ptr<List>>(0x1a28); }    // or nullptr when not known yet
     // Orders for Change::FurnishAs.

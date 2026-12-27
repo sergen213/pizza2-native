@@ -108,7 +108,7 @@ TEST_F(StartCompare, Options) {
     on_guest([&] {
         prepare();
         const Installed native(install);
-        for (uint32_t s = 1; s <= 5; ++s) expect_same(native, "for the first time", [s] { win32::g_options.registry_file = "/nonexistent/none"; seed(s); call(0x406a90); });
+        for (uint32_t s = 1; s <= 20; ++s) expect_same(native, "for the first time", [s] { win32::g_options.registry_file = "/nonexistent/none"; seed(s); call(0x406a90); });
         for (uint32_t s = 1; s <= 5; ++s)
             expect_same(native, "written and read", [s] {
                 seed(s);

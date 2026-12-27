@@ -147,11 +147,11 @@ int32_t Missions::underworld_staff() {
     return level_above(all, 20, 10, 4);
 }
 int32_t Missions::wealth() { return level_above(user().money(), 1'000'000.0, 500'000.0, 100'000.0); }
-int32_t Missions::score_share() {
+int32_t Missions::medal_share() {                       // in those of all companies
     int32_t all = 0;
-    for (int i = 0; i < kCompanies; ++i) if (Company* const c = game().company_or_none(i)) all += game().player_of(*c).points();
+    for (int i = 0; i < kCompanies; ++i) if (Company* const c = game().company_or_none(i)) all += game().player_of(*c).medals().live;
     if (all <= 0) return 0;
-    const int32_t share = 100 / all * game().player_of(user()).points();        // the first division is rounded already
+    const int32_t share = 100 / all * game().player_of(user()).medals().live;   // the first division is rounded already
     return share > 60 ? 3 : share > 48 ? 2 : share != 0;
 }
 int32_t Missions::best_restaurant() {
@@ -205,7 +205,7 @@ int32_t Missions::level_for(int32_t giver) {
     case 0: return underworld_talent();
     case 1: return underworld_staff();
     case 2: return wealth();
-    case 3: return score_share();
+    case 3: return medal_share();
     case 4: return best_restaurant();
     case 5: return best_staff();
     case 6: return bad_reputation();

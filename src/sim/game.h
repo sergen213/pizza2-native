@@ -19,6 +19,7 @@ struct Map;
 struct Missions;
 struct NumberDisplay;
 struct Person;
+struct Picture;
 struct Player;
 struct Recipe;
 struct Restaurant;
@@ -42,7 +43,7 @@ struct Game : Object {
     Clock& clock() { return *reinterpret_cast<Clock*>(field<Ptr<std::byte>>(0x94).get() + 4); } // behind a vtable
     Ptr<Recipe>& shown_recipe() { return field<Ptr<Recipe>>(0x98); }
     Ptr<Restaurant>& shown_restaurant() { return field<Ptr<Restaurant>>(0x9c); }
-    Object& pizza_view() { return *field<Ptr<Object>>(0xa0); }
+    Ptr<Picture>& pizza_mask() { return field<Ptr<Picture>>(0xa0); }            // a picture of 8 bits that shows where the dough is
     Ptr<Ingredient>& ingredient(int32_t number) { return field<Ptr<Ingredient>>(0xa8 + size_t(number) * 4); }
     Ptr<AnimationSet>& building_symbols() { return field<Ptr<AnimationSet>>(0xa4); } // for the small map
     Ptr<Company>& company(int32_t number) { return field<Ptr<Company>>(0x200 + size_t(number) * 4); }   // nullptr: nobody
@@ -50,6 +51,7 @@ struct Game : Object {
     Ptr<Person>& shown_person() { return field<Ptr<Person>>(0x21c); }
     Ptr<Furniture>& shown_furniture() { return field<Ptr<Furniture>>(0x220); }
     Ptr<Player>& player(int32_t number) { return field<Ptr<Player>>(0x224 + size_t(number) * 4); }
+    Ptr<Lock> (&locks())[4] { return field<Ptr<Lock>[4]>(0x23c); }              // the next four
     Lock& rivals_lock() { return *field<Ptr<Lock>>(0x23c); }                    // for the three flags at 0x24c, see lock()
     Lock& figures_lock() { return *field<Ptr<Lock>>(0x240); }
     Lock& drawing_lock() { return *field<Ptr<Lock>>(0x244); }
@@ -85,6 +87,7 @@ struct Game : Object {
     int32_t& own_company() { return field<int32_t>(0x2ec); }                    // number
     int32_t& user() { return field<int32_t>(0x2f0); }                           // number of the player at this computer
     int32_t& current_city() { return field<int32_t>(0x2f4); }                   // id
+    int32_t& unused_2f8() { return field<int32_t>(0x2f8); }                     // always 0, and saved
     Ptr<Map>& shown_map() { return field<Ptr<Map>>(0x2fc); }
     Ptr<Object>& background() { return field<Ptr<Object>>(0x300); }              // picture around a room
     Messages& messages() { return field<Messages>(0x304); }
@@ -96,11 +99,13 @@ struct Game : Object {
     int32_t& placed_direction() { return field<int32_t>(0x350); }
     int32_t& placed_variant() { return field<int32_t>(0x354); }
     int32_t& can_be_placed() { return field<int32_t>(0x358); }
+    int32_t& unused_360() { return field<int32_t>(0x360); }                     // always -1, and saved
+    int32_t& unused_364() { return field<int32_t>(0x364); }                     // always 0, and saved
     int32_t& people_left() { return field<int32_t>(0x368); }                    // somebody has to be removed from the lists
     int32_t* plane_origins() { return &field<int32_t>(0x36c); }                 // by company, see PlaneOrigin
     int32_t& town_height() { return field<int32_t>(0x384); }                    // view_height() when the town is shown
     // Where an ingredient can lie on a pizza when somebody else than the user makes it. The two halves lie opposite to each other.
-    struct Ring { int32_t half, reserved; Point places[39]; };                  // half: places on it; the other half begins at kOpposite
+    struct Ring { int32_t half, padding; Point places[39]; };                   // half: places on it; the other half begins at kOpposite
     static constexpr int32_t kRings = 14, kOpposite = 16;
     Ring& ring(int32_t number) { return field<Ring>(0x388 + size_t(number) * sizeof(Ring)); }
     int32_t& ring_half(int32_t number) { return ring(number).half; }
@@ -117,6 +122,7 @@ struct Game : Object {
     uint8_t& shows_city() { return field<uint8_t>(0x294); }                      // also under the pages of the headquarters and the administration
     int32_t& ignores_click() { return field<int32_t>(0x35c); }                  // the next one, while furniture is being placed
     Timers& timers() { return field<Timers>(0x2d1c); }
+    int32_t& unused_2d90() { return field<int32_t>(0x2d90); }                   // always -1, and saved
     int32_t& steps_timer() { return field<int32_t>(0x2d8c); }                   // number of the timer that moves the figures
     int32_t& drawing_timer() { return field<int32_t>(0x2da4); }
     enum class Drag : int32_t { None = 0, Map = 1, Glide = 2, SmallMap = 3 };

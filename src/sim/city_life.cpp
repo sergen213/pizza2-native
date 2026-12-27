@@ -48,13 +48,13 @@ void City::save(Writer& to) {
     to.write(mayor_favour(), kCompanies * 4);
     to.write(official_favour(), kCompanies * 4);
     to.write(violations(), kViolations * sizeof(Violations));
-    to.write(&inspections(Office::Labour), kOffices * sizeof(Inspections));
+    to.write(inspections_by_place(), kOffices * sizeof(Inspections));
     to.put(events());
     to.write(police_donations(), kCompanies * 4);
     to.put(favourites());
     to.put(people_killed());
     to.put(gangsters_jailed());
-    to.put(unknown_10b4());
+    to.put(employees_killed());
     to.put(fire_bombs());
     to.put(police_stations());
     to.write(squads(), kSquads * sizeof(PoliceSquad));
@@ -73,7 +73,7 @@ void City::save(Writer& to) {
         to.put(a->place);
         to.put(game().staff().id_of(a->employee.value));
     }
-    to.put(unknown_10a4());
+    to.put(unused_10a4());
 }
 void City::destroy() {
     if (map()) host().destroy(map().get());

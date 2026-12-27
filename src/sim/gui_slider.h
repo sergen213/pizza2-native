@@ -31,7 +31,7 @@ struct Slider : Element {
     int32_t step;                                           // for clicks beside the thumb; negative: a twentieth of the whole
     Colour colours[3];                                      // at the beginning, in the middle, at the end; the second can be kBetween
     PictureRef bar_pictures[3], track_pictures[3];          // beginning, middle, end
-    PictureRef reserved_278[3];
+    PictureRef unused_278[3];                               // no code touches them
     Ptr<Sprite> bar;                                        // the coloured one, made by bake()
     PictureRef thumbs[2][3];                                // by Look
     int32_t thumb_places_x[2], thumb_places_y[2];           // relative to x and y

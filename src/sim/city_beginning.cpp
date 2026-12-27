@@ -55,13 +55,13 @@ void City::create(char* file_name) {
     CityFile* const read = load_city_file(*program().files, (std::string(file_name) + ".ini").c_str());
     if (read) file() = *read;
     host().release(read);
-    people_killed() = gangsters_jailed() = unknown_10b4() = fire_bombs() = police_stations() = 0;
+    people_killed() = gangsters_jailed() = employees_killed() = fire_bombs() = police_stations() = 0;
     hours_to_fashion() = draw(48, 192);
     hours_to_change() = draw(24, 96);
     contest_group() = contest_hours() = contest_prize() = contest_duration() = 0;
     event() = kNone;
     plan_event();
-    warehouses_built() = unknown_10a4() = 0;
+    warehouses_built() = unused_10a4() = 0;
     for (int c = 0; c < kCompanies; ++c) {
         std::ranges::fill(official_consent()[c], 100);
         police_attention()[c] = official_favour()[c] = 100;
@@ -76,7 +76,7 @@ void City::create(char* file_name) {
         PoliceSquad& s = squads()[i];
         s.state = s.restaurant = s.officers = kNone;
         s.killed = s.returned = 0;
-        s.unknown_14 = s.has_station = 0;
+        s.unused_14 = s.has_station = 0;
     }
     for (int g = 0; g < kGuestGroups; ++g) for (int i = 0; i < kFavourites; ++i) favourites()[g][i] = draw(0, kIngredients - 1);
     map() = load_map((std::string(file_name) + ".iso").c_str());

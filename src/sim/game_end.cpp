@@ -22,7 +22,7 @@ void keep_player(Game& g) {
     std::ranges::copy_n(p.born_talents(), Player::kTalents, kept.player.born_talents);
     std::ranges::copy_n(p.learned_talents(), Player::kTalents, kept.player.learned_talents);
     std::ranges::copy_n(p.levels(), Player::kTalents, kept.player.levels);
-    kept.player.field_2c = p.missions_ended();
+    kept.player.missions_ended = p.missions_ended();
     kept.player.campaigns_won = p.campaigns_won();
     kept.player.hours = p.record()->hours();
     const Clock& now = g.clock();

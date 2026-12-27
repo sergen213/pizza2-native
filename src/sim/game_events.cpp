@@ -101,12 +101,11 @@ void save_screenshot() {
 }
 void offer_mission(Game& g) {
     Missions& m = *g.player(0)->missions();
-    uint8_t& has_message = m.field<uint8_t>(0x04);
-    if (has_message) return;
+    if (m.offered()) return;
     constexpr int32_t kStatement = 33, kTitle = 51;
     m.offer(Missions::kChoose, Missions::kChoose, Mission::None, Missions::kChoose, Missions::kChoose, Reward::None, Punishment::None);
-    m.field<int32_t>(0x64) = g.messages().tell(kStatement, MessageKind::Mission, -1, -1, nullptr, true, texts()[kTitle], texts()[kSpace]);
-    has_message = 1;
+    m.letter() = g.messages().tell(kStatement, MessageKind::Mission, -1, -1, nullptr, true, texts()[kTitle], texts()[kSpace]);
+    m.offered() = 1;
 }
 void press_key(Game& g, int32_t pressed) {
     constexpr int32_t kViews = 8;                                   // those after them are the results of a day, which have to be left in their own way
@@ -176,7 +175,7 @@ void place_furniture(Game& g, Point mouse) {
     take_away(g, r, f);                                             // from the way of the figures
     if (g.page_state() != kPlacingWarehouseFurniture) return;
     g.placed_type() = -1;                                           // there was only one
-    map.field_60() = 0;
+    map.is_placing() = 0;
     g.shown_furniture() = &f;
 }
 void move_furniture(Game& g, Point mouse) {

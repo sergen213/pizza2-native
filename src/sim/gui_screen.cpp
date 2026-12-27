@@ -47,7 +47,7 @@ void MenuSystem::create(Surface& display, uint32_t new_window, Archives& files, 
     fonts = {};
     hover_window = hint_window = {};
     hover_element = hint_element = {};
-    reserved_82cc = reserved_82d8 = 0;
+    unused_82cc = unused_82d8 = 0;
     hint_time = 0;
     hint_x = 0;
     hint_y = 24;
@@ -58,7 +58,7 @@ void MenuSystem::create(Surface& display, uint32_t new_window, Archives& files, 
     handler = sound_function = 0;
     thread = host().thread_id();
     cursor_sprite = {};
-    reserved_8318 = tells_moves = 0;
+    unused_8318 = tells_moves = 0;
     system_window = new_window;
     repeat_window = {};
     repeat_element = {};
@@ -67,13 +67,14 @@ void MenuSystem::create(Surface& display, uint32_t new_window, Archives& files, 
     repeat_left = right_is_down = left_is_down = 0;
     cursor_event = 0;
     has_image = 0;
-    reserved_839c[0] = reserved_839c[3] = 0;
-    reserved_839c[1] = reserved_839c[2] = uint32_t(Cursor::kKeep);
-    reserved_83ac = 0;
+    unused_cursor.sprite = {};
+    unused_cursor_is_shown = 0;
+    unused_cursor_place = {Cursor::kKeep, Cursor::kKeep};
+    unused_transition = 0;
     counts_per_second = p.counts_per_second();
     windows_changed = 0;
     next_number = 4000;
-    reserved_83e4 = 0;
+    draws_all_always = 0;
 
     p.receive_messages(this);
     context = display.new_child();

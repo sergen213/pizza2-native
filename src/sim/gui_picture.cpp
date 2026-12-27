@@ -52,17 +52,17 @@ void PictureElement::create_animation(int32_t new_id, int32_t new_x, int32_t new
 }
 void PictureElement::create_film(int32_t new_id, int32_t new_x, int32_t new_y, const char* name, bool doubled, Window& w) {
     begin(new_id, new_x, new_y, Shows::Film, true, w);
-    film = static_cast<Film*>(host().allocate(sizeof(Film)));
+    film = static_cast<FilmPlayback*>(host().allocate(sizeof(FilmPlayback)));
     *film = {};
     film->doubled = doubled;
     film->stopped = 1;
-    film->film = films().open(*menu().archives, name);
+    film->film.value = films().open(*menu().archives, name);
     if (!film->film) {
         shows = Shows::Image;                               // without an image: nothing
         set_size(0, 0);
         return;
     }
-    Size s = films().size(film->film);
+    Size s = films().size(film->film.value);
     if (doubled) s = {s.width * 2, s.height * 2};
     reinterpret_cast<Ptr<Picture>&>(picture) = new_picture(s.width, s.height, 16);
     ports().show_frame(*this);
@@ -82,8 +82,8 @@ void PictureElement::destroy() {
             break;
         case Shows::Image: delete_picture(image()); break;
         case Shows::Film:                                   // the original forgets the image
-            if (film->film) films().close(film->film);
-            film->film = 0;
+            if (film->film) films().close(film->film.value);
+            film->film = {};
             break;
     }
     if (file) host().release(file.get());
@@ -134,7 +134,7 @@ uint32_t PictureElement::message(Message m, int32_t value, uint32_t data) {
     case Message::GetTurn: return uint32_t(turn);
     case Message::StartFilm:
         if (is_film) {
-            films().rewind(film->film);
+            films().rewind(film->film.value);
             film->loops = value;
             film->stopped = film->paused = 0;
         }
@@ -155,7 +155,7 @@ uint32_t PictureElement::message(Message m, int32_t value, uint32_t data) {
 bool PictureElement::hit(int32_t dx, int32_t dy) { return shows != Shows::Sprite || picture.sprite->is_visible_at(dx, dy); }
 void PictureElement::tick(uint32_t ms) {
     if (shows == Shows::Film) {
-        if (film->stopped || !films().frame_is_due(film->film)) return;
+        if (film->stopped || !films().frame_is_due(film->film.value)) return;
         ports().show_frame(*this);
         redraw();
         return;

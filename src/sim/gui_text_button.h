@@ -15,9 +15,9 @@ struct TextButton : Element {
     PressMode mode;
     int32_t held;
     int16_t width, height;                                  // the wanted ones; width 0: as the text
-    int16_t reserved_3b4, reserved_3b6;
+    int16_t unused_3b4, unused_text_offset;                 // width to unused_vertical have the form of a Format; the button only takes the others from it
     int32_t align;
-    int32_t reserved_3bc;
+    int32_t unused_vertical;
     PressState state, state_before;
     static constexpr bool kCanBeLocked = false, kStopsWhenBack = false;
     static bool is_toggle(PressMode m) { return m == PressMode::Toggle; }

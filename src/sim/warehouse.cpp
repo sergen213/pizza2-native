@@ -16,14 +16,14 @@ void Warehouse::create() {
     vtable() = host().vtable(Class::Warehouse);
     company() = city() = supplier() = kNone;
     level() = 1;
-    unknown_38() = rent() = 0;
+    unused_38() = rent() = 0;
     building() = nullptr;
     is_built() = 1;
     std::fill_n(customers(), kCustomers, Customer{});
 }
 void Warehouse::load(Reader& r) {
     r.read(name(), kNameBytes);
-    for (int32_t* const v : {&company(), &city(), &level(), &unknown_38()}) r.get(*v);
+    for (int32_t* const v : {&company(), &city(), &level(), &unused_38()}) r.get(*v);
     r.get(is_built());
     r.get(rent());
     r.get(supplier());
@@ -37,7 +37,7 @@ void Warehouse::load(Reader& r) {
 }
 void Warehouse::save(Writer& w) {
     w.write(name(), kNameBytes);
-    for (const int32_t v : {company(), city(), level(), unknown_38()}) w.put(v);
+    for (const int32_t v : {company(), city(), level(), unused_38()}) w.put(v);
     w.put(is_built());
     w.put(rent());
     w.put(supplier());

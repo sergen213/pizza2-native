@@ -5,7 +5,7 @@
 
 namespace pc2::sim {
 struct ArchiveEntry {
-    uint32_t unknown_00, unknown_04;
+    uint32_t unused_file_time[2];                   // when the packed file was changed, as a FILETIME of Windows; the game never looks
     uint32_t bytes, offset;                         // behind the header
     Ptr<const char> name;                           // with its directory, in small letters
 };

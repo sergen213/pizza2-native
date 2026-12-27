@@ -12,10 +12,13 @@ constexpr Colour kGreen = 0xff00;                           // what is transpare
 
 void Canvas::create(int32_t new_id, int32_t new_x, int32_t new_y, int32_t width, int32_t height, Window& w) {
     Element::create(new_id, new_x, new_y, w, Kind::Canvas);
-    reserved_84.create();
+    unused_effects.create();
     left_held = right_held = 0;
     draw_function = elapsed = 0;
-    reserved_78 = reserved_6c = reserved_64 = reserved_7c = reserved_80 = reserved_98 = 0;
+    unused_swap = unused_effect_is_old = 0;
+    unused_second_context = {};
+    unused_second_sprite = unused_effect_sprite = {};
+    unused_effect_element = {};
     set_size(width, height);
     context = drawing_ports().display_surface().new_child();
     sprite = new_sprite(std::max(width, 1), std::max(height, 1));
@@ -27,7 +30,7 @@ void Canvas::destroy() {
     stop_drawing();
     delete_sprite(sprite.get());
     delete_surface(context.get());
-    reserved_84.destroy();
+    unused_effects.destroy();
     destroy_base();
 }
 void Canvas::draw(Surface& to, int32_t dx, int32_t dy) {

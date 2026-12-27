@@ -97,7 +97,7 @@ void MenuSystem::hide(int32_t number) {
     windows_changed = 1;
     w->set_shown(0);
     if (hover_window.get() == w && hover_element) {
-        hover_element->message(Message::MouseLeave, 0, address_of(&leave_point));
+        hover_element->message(Message::MouseLeave, 0, address_of(&unused_cursor.name));
         mouse_element = {};
         mouse_window = {};
     }
@@ -401,7 +401,7 @@ void MenuSystem::hide_hint() {
 void MenuSystem::draw(Surface& to) {
     cursor_was_erased = ports().erase_cursor(*cursor, to, cursor_area);
     drawn.left = kNoWhere;
-    const bool everything = changed_all || reserved_83e4;
+    const bool everything = changed_all || draws_all_always;
     bool draws = everything;                                // from here on every window that lies on something new is drawn again
     if (everything) {
         changed_all = 0;

@@ -30,7 +30,10 @@ struct Company : Object {
     static constexpr int kMostHeadquartersLevel = 3;
     static constexpr int kMostLevel = 3;                                // of guards, thugs and gangsters
 
-    char* name() { return &field<char>(0x08); }                         // 64 characters
+    static constexpr uint32_t kNameBytes = 64;
+    static constexpr int kCrimeCounters = 9;                            // from annoyances() to bombs_foiled()
+
+    char* name() { return &field<char>(0x08); }
     int32_t& number() { return field<int32_t>(0x48); }
     int32_t& player() { return field<int32_t>(0x4c); }
     int32_t& contest_entry() { return field<int32_t>(0x50); }           // -1: takes no part
@@ -56,7 +59,7 @@ struct Company : Object {
     int32_t* protection_hours() { return &field<int32_t>(0xcc); }
     uint8_t (&medal_counts())[10] { return field<uint8_t[10]>(0xe4); } // the program never fills these
     int32_t& reputation() { return field<int32_t>(0xf0); }              // percent
-    int32_t (&reputations())[3] { return field<int32_t[3]>(0xf0); }
+    int32_t (&reputations())[3] { return field<int32_t[3]>(0xf0); }     // the one before is the first of these; their average counts for a mission
     int32_t& missions_achieved() { return field<int32_t>(0xfc); }
     int32_t& missions_failed() { return field<int32_t>(0x100); }
     double& money() { return field<double>(0x108); }

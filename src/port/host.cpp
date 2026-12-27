@@ -95,7 +95,7 @@ void install_host() {
     sim::set_host(g_host);
     set_system_ports();         // native parts call each other, whichever of them are installed
     connect_texts();
-    connect_preferences();
+    connect_boxes();
     sim::set_drawing_ports(drawing_ports());
     connect_restaurant();
     connect_city();

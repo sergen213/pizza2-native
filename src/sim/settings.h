@@ -19,14 +19,14 @@ static_assert(sizeof(CompanyChoice) == 0xc0);
 // What the player chose before the game began.
 struct GameSettings {
     static constexpr int32_t kCompanies = 6;        // the first one is the player's
-    uint8_t free_game, unknown_01[3];               // 0: mission or campaign
+    uint8_t free_game, padding_01[3];               // 0: mission or campaign
     int32_t difficulty;                             // 1..5
     int32_t population;
     int32_t play_time;
     int32_t start_headquarters;
-    uint8_t has_start_headquarters, unknown_15[3];
+    uint8_t has_start_headquarters, padding_15[3];
     int32_t most_headquarters;
-    uint8_t has_most_headquarters, rivals_have_restaurants, has_missions, unknown_1f;
+    uint8_t has_most_headquarters, rivals_have_restaurants, has_missions, padding_1f;
     int32_t mission;                                // of the campaign; 0: the first
     char city[4];                                   // "ber"
     int32_t goals[3];
@@ -59,7 +59,7 @@ struct UserOptions {
     int32_t goals[3];
     // The program
     int32_t map_detail;                             // which animations the maps show: SpriteLibrary::detail()
-    int32_t unknown_138[4];
+    int32_t unused_138[4];                          // no code touches them, but they are stored
     int32_t autosave_minutes, minutes_since_save;
     int32_t autosave_files, next_autosave;          // they take turns
     float brightness;                               // of the nights

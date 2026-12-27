@@ -166,7 +166,7 @@ void take_piece(gui::Window& w, int32_t button, bool down) {
     g.placed_direction() = 0;
     g.placed_variant() = state().colour;
     Map& map = *state().restaurant->map();
-    map.field_60() = 1;
+    map.is_placing() = 1;
     map.ghost_sprite() = t->tiles(g.placed_variant())[g.placed_direction()];
 }
 } // namespace furnishing

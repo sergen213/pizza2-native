@@ -40,13 +40,13 @@ int32_t mean_aspect(Company& c, int32_t group, int32_t praise) {
 // The fields in the order of the file.
 template <class C, class Visit> void visit_saved(C& c, Visit visit) {
     for (int32_t* const f : {&c.running(), reinterpret_cast<int32_t*>(&c.kind()), &c.slogan(), &c.praises(), &c.ingredient(), &c.against(), &c.daily_cost(), &c.place(),
-                             &c.restaurant(), &c.unknown_24(), &c.effect()}) visit(*f);
+                             &c.restaurant(), &c.unused_24(), &c.effect()}) visit(*f);
 }
 } // namespace
 
 void AdCampaign::create() {
     vtable() = host().vtable(Class::AdCampaign);
-    running() = slogan() = praises() = ingredient() = daily_cost() = unknown_24() = effect() = 0;
+    running() = slogan() = praises() = ingredient() = daily_cost() = unused_24() = effect() = 0;
     kind() = Kind::Restaurant;
     against() = place() = restaurant() = kNone;
 }

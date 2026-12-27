@@ -19,7 +19,7 @@ struct PoliceSquad {
     int32_t state;
     int32_t restaurant;                                             // id
     int32_t officers, killed, returned;
-    uint8_t unknown_14;
+    uint8_t unused_14;                                              // set to 0 at the start and the end of a raid, and saved
     uint8_t has_station;
 };
 static_assert(sizeof(PoliceSquad) == 0x18);
@@ -67,7 +67,8 @@ struct City : Object {
     static constexpr int kViolations = 6;
     Violations* violations() { return &field<Violations>(0xd58); }          // found by officials, by kind 1..6 less one
     struct Inspections { int32_t all, ordered, with_violation; };
-    Inspections& inspections(Office);                                       // 0xd88
+    Inspections* inspections_by_place() { return &field<Inspections>(0xd88); }  // [kOffices]: labour, hygiene, trade
+    Inspections& inspections(Office);
     uint32_t* mayor_donations() { return &field<uint32_t>(0xdac); }         // every day
     int32_t& warehouses_built() { return field<int32_t>(0xdc4); }
     Supplier* suppliers() { return &field<Supplier>(0xdc8); }
@@ -75,11 +76,11 @@ struct City : Object {
     List& buildings() { return field<List>(0xfac); }
     List& applicants() { return field<List>(0xfc8); }                       // of Applicant
     int32_t (&favourites())[kGuestGroups][kFavourites] { return field<int32_t[kGuestGroups][kFavourites]>(0xfe4); } // numbers of ingredients
-    int32_t& unknown_10a4() { return field<int32_t>(0x10a4); }
+    int32_t& unused_10a4() { return field<int32_t>(0x10a4); }               // always 0, and saved
     Ptr<Object>& small_picture() { return field<Ptr<Object>>(0x10a8); }
     int32_t& people_killed() { return field<int32_t>(0x10ac); }
     int32_t& gangsters_jailed() { return field<int32_t>(0x10b0); }
-    int32_t& unknown_10b4() { return field<int32_t>(0x10b4); }
+    int32_t& employees_killed() { return field<int32_t>(0x10b4); }          // of restaurants
     int32_t& fire_bombs() { return field<int32_t>(0x10b8); }
     int32_t& event() { return field<int32_t>(0x10bc); }                     // 0..7, the next or present one in the stadium
     int32_t& hours_to_event() { return field<int32_t>(0x10c0); }            // 0 or less: it runs
@@ -231,6 +232,8 @@ struct City : Object {
     void buildings_at(List& found, Point in_view);                          // by the rectangles of their pictures
 
 private:
+    int32_t* trends_and_music() { return &field<int32_t>(0xc8); }           // CityFile::trend and what follows it, see trend_of()
+    int32_t* taste_table() { return &field<int32_t>(0x280); }               // CityFile::kind_taste and what follows it, see kind_appeal()
     int32_t& trend_of(int32_t kind);
     bool start_raid(Restaurant&, Job);
     void balance_applicants();

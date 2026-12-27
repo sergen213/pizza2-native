@@ -109,7 +109,7 @@ struct Adapter final : Ports {
         g_bullet.call(0, {at(&s), u(x), u(y), u(radius), colour});
     }
     // By number: src/port/films.cpp has the function, and src/mirror a hook on it.
-    void show_frame(PictureElement& p) override { thiscall(0x52bbc0, at(&p), {at(&sim::drawing_ports().display_surface()), p.film->film}); }
+    void show_frame(PictureElement& p) override { thiscall(0x52bbc0, at(&p), {at(&sim::drawing_ports().display_surface()), p.film->film.value}); }
     bool erase_cursor(Cursor& c, Surface& from, Rect& place) override {
         if (!g_erase_cursor.hooked()) return c.erase(from, place);
         Rect& r = scratch<Rect>(kPoint) = place;

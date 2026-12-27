@@ -11,6 +11,7 @@
 #include "sim/missions.h"
 #include "sim/object.h"
 #include "sim/person.h"
+#include "sim/save_head.h"
 #include "sim/settings.h"
 
 namespace pc2::sim {
@@ -26,19 +27,6 @@ struct SpriteLibrary;
 struct Surface;
 struct Font;
 namespace gui { using sim::Font; struct Window; }
-
-// The begin of a file with a saved game, for the lists.
-struct SaveHead {
-    struct Time { uint16_t year, month, weekday, day, hour, minute, second, ms; };
-    char title[64], company[64], player[64];
-    uint8_t companies, reserved[7];
-    int32_t hour, minute, quarter, year;                    // of the game, quarter from 0
-    Time saved_at;
-    uint32_t unknown, magic;
-    static constexpr uint32_t kMagic = 0x13738317;
-};
-static_assert(sizeof(SaveHead) == 0xf0);
-
 
 class TownViewPorts {
 public:

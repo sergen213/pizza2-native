@@ -12,7 +12,7 @@ constexpr uint32_t kFullVolume = 10'000;
 
 // The user's choice, as it is stored.
 struct SoundOptions {
-    uint8_t reserved;
+    uint8_t unused_00;                  // stored, but nobody looks at it
     bool own_language;                  // guards and guests speak the user's language, otherwise that of the town
     uint8_t unused[2];
     uint32_t effects;                   // also limits the other two

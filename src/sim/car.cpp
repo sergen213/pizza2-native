@@ -37,7 +37,7 @@ void Car::create_figure() {
                                   &f.blocked_next_cell(), &f.times_waited()}) *number = kNone;
     map()->add_figure(f);
     f.drawn() = {0xffff, 0xffff, -1, -1};
-    f.field_74() = 0;
+    f.owner() = nullptr;
     f.car() = this;
 }
 void Car::destroy() {

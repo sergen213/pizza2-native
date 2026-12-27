@@ -80,7 +80,7 @@ void Recipe::invent(int32_t company, int32_t group, int32_t precision, int32_t c
     toppings().create(0);
     vtable() = host().vtable(Class::Recipe);
     sales() = nullptr;
-    on_menu() = flag_1dd() = 0;
+    on_menu() = is_changed() = 0;
     target_group() = group;
     constexpr int32_t kMargheritaName = 2356, kSalamiName = 2357, kHamName = 2358, kPizza = 2359;    // phrases
     switch (famous) {

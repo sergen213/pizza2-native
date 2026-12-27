@@ -17,14 +17,15 @@ struct Player : Object {                                                // the p
     char* name() { return &field<char>(0x0c); }
     int32_t& missions_ended() { return field<int32_t>(0x2c); }          // with success or without
     int32_t& campaigns_won() { return field<int32_t>(0x30); }
+    int32_t& unused_34() { return field<int32_t>(0x34); }               // always 0, and saved
     int32_t& crimes() { return field<int32_t>(0x38); }                  // against him that his people stopped
     int32_t* born_talents() { return &field<int32_t>(0x3c); }           // by Talent
     int32_t* learned_talents() { return &field<int32_t>(0x54); }
-    static constexpr int kTalents = 6, kMostLevel = 4;
+    static constexpr int kTalents = 6, kMostLevel = 4, kNameBytes = 32;
     int32_t* levels() { return &field<int32_t>(0x6c); }                 // of learned talents, by Talent; 0..kMostLevel
+    int32_t& unused_84() { return field<int32_t>(0x84); }               // always 1, and saved
     int32_t& is_human() { return field<int32_t>(0x88); }
     List& medals() { return field<List>(0x8c); }                        // of Medal
-    int32_t& points() { return field<int32_t>(0xa0); }
     Ptr<Missions>& missions() { return field<Ptr<Missions>>(0xa8); }
 
     // player.cpp

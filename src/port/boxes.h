@@ -3,5 +3,5 @@
 #include "port/replacement.h"
 
 namespace pc2::port {
-std::span<const Replacement> preferences_functions();
+std::span<const Replacement> boxes_functions();
 } // namespace pc2::port

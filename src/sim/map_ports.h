@@ -31,7 +31,7 @@ public:
     // Loading
     virtual int32_t save_version() = 0;             // of the file that is being loaded
     virtual void read_map_file(const char* name, const std::function<void(Reader&)>& use) = 0; // of the directory Isokarten
-    virtual void unknown_sprite(const char* name) = 0; // tells the player
+    virtual void report_unknown_sprite(const char* name) = 0; // tells the player
     virtual void set_view_limits(Map&) = 0;         // Map::find_view_limits(), which the wide screen replaces
     virtual int32_t view_columns() = 0;
     virtual int32_t view_rows() = 0;

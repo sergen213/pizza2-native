@@ -193,7 +193,7 @@ struct Start final : sim::GameStartPorts {
         return thiscall(0x489180, at(&g), {u(x), u(y), commits, is_cell, u(view_x), u(view_y)}) != 0;     // src/game/fixes.cpp and widescreen.cpp have hooks here
     }
     bool lies_on_dough(sim::Game& g, sim::Sprite& s, sim::Point p) override {
-        return thiscall(0x53d720, at(&s), {u(p.x), u(p.y), static_cast<sim::Picture&>(g.pizza_view()).data().value}) != 0;     // so has widescreen.cpp here
+        return thiscall(0x53d720, at(&s), {u(p.x), u(p.y), g.pizza_mask()->data().value}) != 0;     // so has widescreen.cpp here
     }
     int32_t extra_width() override { return game::extra_pizza_width(); }
     uint8_t& shows_ingredient() override { return ref<uint8_t>(0x57c5e4); }

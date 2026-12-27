@@ -142,8 +142,8 @@ void City::send_official() {
     if (Restaurant* const r = any_restaurant(*game().company_or_none(company))) sim::send_official(*official, *r, office, -1, false);
 }
 City::Inspections& City::inspections(Office o) {
-    constexpr size_t kRow[kOffices] = {1, 0, 2};
-    return field<Inspections>(0xd88 + kRow[size_t(o)] * sizeof(Inspections));
+    constexpr size_t kPlace[kOffices] = {1, 0, 2};
+    return inspections_by_place()[kPlace[size_t(o)]];
 }
 void City::finish_inspection(Office office, Restaurant& r, int32_t order, int32_t client) {
     const int32_t skill = client == kNobody ? 0 : game().player_of(*game().company_or_none(client)).talent(Talent::Purchaser);

@@ -104,7 +104,7 @@ void MapPorts::read_map_file(const char* name, const std::function<void(sim::Rea
     const addr base = stream + ref<uint32_t>(ref<addr>(stream) + 4); // the class has a virtual base, which holds the destructor
     sim::host().destroy(ptr(base));
 }
-void MapPorts::unknown_sprite(const char* name) {
+void MapPorts::report_unknown_sprite(const char* name) {
     log::warn(log::Cat::App, "a map names an unknown sprite: {}", name);
 }
 void MapPorts::set_view_limits(sim::Map& m) { thiscall(kSetViewLimits, to_guest(&m)); }

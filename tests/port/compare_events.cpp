@@ -168,7 +168,7 @@ TEST_F(EventsCompare, Furniture) {
             g.placed_type() = like.type();
             g.placed_variant() = like.variant();
             map.ghost_sprite() = like.sprite();
-            map.field_60() = 1;
+            map.is_placing() = 1;
             event(0, 0, 15, to_guest(&point(x, y)));
             record(g.shown_furniture().value);
             record(u(g.placed_type()));

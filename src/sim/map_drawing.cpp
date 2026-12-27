@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include "sim/building.h"
+#include "sim/ad_campaign.h"
 #include "sim/car.h"
 #include "sim/company.h"
 #include "sim/drawing_ports.h"
@@ -25,11 +26,6 @@ Rect united(const Rect& a, const Rect& b) { return {std::min(a.left, b.left), st
 Rect box(int32_t left, int32_t top, int32_t width, int32_t height) { return {left, top, left + width, top + height}; }
 constexpr int32_t kNight = 0xa0, kLampsWithLateLight = 0x78, kSignsWithLateLight = 0x8c; // lights are on when the daylight is not brighter
 constexpr uint32_t kWhite = 0xffffff;
-struct Campaign : Object {                          // of a company
-    static constexpr int32_t kByPlane = 1;
-    int32_t& runs() { return field<int32_t>(0x04); }
-    int32_t& medium() { return field<int32_t>(0x08); }
-};
 constexpr int32_t kObjects = 1;                     // the layer
 } // namespace
 
@@ -206,7 +202,7 @@ constexpr int32_t kBubbleDistance = 3;              // above a head
 bool is_hidden(Figure& f) { return f.flags() & Figure::kHidden; }
 int32_t bubble(Figure& f) { return f.bubble(); }
 int32_t second_bubble(Figure& f) { return f.second_bubble(); }
-Car* car_of(Figure& f) { return f.field_74() ? nullptr : reinterpret_cast<Car*>(f.car().get()); }
+Car* car_of(Figure& f) { return f.owner() ? nullptr : reinterpret_cast<Car*>(f.car().get()); }
 AnimationSet* lights_of(SpriteLibrary& l, Car& c) { return l.people(2, Car::kModels + c.model()).get(); }
 Rect frame_place(AnimationSet& set, int32_t animation, Point at) {
     int32_t left = 0, top = 0;
@@ -311,7 +307,7 @@ void Map::put_figures_on_cells(bool keep_places) {
             if (bubble(*f) != -1 && !is_hidden(*f)) add_bubble(*f, f->drawn());
         }
         if (at.x == -1) continue;                   // nowhere
-        if (f->animations() == library()->angel()) at.y = from_address<Object>(uint32_t(f->field_74()))->field<int32_t>(0x98); // it flies above its place
+        if (f->animations() == library()->angel()) at.y = f->owner()->counter(); // it flies above its place
         Cell* const c = f->is_car() ? cell_at(at.x + kWheelsX, at.y + kWheelsY, From::Map) : cell_at(at.x + feet_x(), at.y + feet_y(), From::Map);
         if (c && c->state) put_in_drawing_order(*c, *f);
     }
@@ -319,11 +315,11 @@ void Map::put_figures_on_cells(bool keep_places) {
 
 // ---- changes ---------------------------------------------------------------------------------------------------
 bool Map::shows_ghost_on(const Cell& c) {
-    return drawing_ports().shows_ghost() && !field_b8() && field_60() && ghost() && c.state->number == ghost()->state->number &&
+    return drawing_ports().shows_ghost() && !hides_ghost() && is_placing() && ghost() && c.state->number == ghost()->state->number &&
            library()->sprites()[ghost_sprite()].layer == kObjects;
 }
 void Map::collect_changes() {
-    if (field_60()) {
+    if (is_placing()) {
         Cell* const c = game().can_be_placed() ? cell(game().placed_column(), game().placed_row()) : nullptr;
         drawing_ports().shows_ghost() = c && c->state;
         if (c && c->state) set_ghost(*c);
@@ -476,8 +472,8 @@ void Map::draw_planes() {
 
         List& campaigns = company->campaigns();
         int32_t n = 0;
-        while (n < campaigns.live && campaigns.at<Campaign>(n)->medium() != Campaign::kByPlane) ++n;
-        if (n >= campaigns.live || !campaigns.at<Campaign>(n)->runs()) continue;
+        while (n < campaigns.live && campaigns.at<AdCampaign>(n)->kind() != AdCampaign::Kind::Company) ++n;
+        if (n >= campaigns.live || !campaigns.at<AdCampaign>(n)->running()) continue;
         constexpr int32_t kSides[] = {3, 1, 0, 3, 1, 5, 2}; // by sequence; it only flies along the axes of the grid
         const int32_t sequence = planes.named_sequence(plane), side = sequence >= 0 && sequence < int32_t(std::size(kSides)) ? kSides[sequence] : sequence;
         const auto label = [&](AnimationSet& set, int32_t animation, int32_t frame) {
@@ -485,7 +481,7 @@ void Map::draw_planes() {
             set.draw_in_view(*canvas(), changed_area(), animation, at.x, at.y, Image::Figure::Plain, 0);
         };
         label(*library()->plane_shield(side), library()->plane_shield_animation(i, side), company->colour_index());
-        label(*library()->plane_label(side), library()->plane_label_animation(i, side), company->field<int32_t>(0x1e0)); // the company's emblem
+        label(*library()->plane_label(side), library()->plane_label_animation(i, side), company->logo());
     }
 }
 

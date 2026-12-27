@@ -23,7 +23,7 @@ Recipe* new_recipe(Reader* from, int32_t version) {
     return recipe;
 }
 bool save_recipe(Recipe& recipe) {
-    recipe.flag_1dd() = 0;                                  // nothing has changed since
+    recipe.is_changed() = 0;                                  // nothing has changed since
     bool opened = false;
     const bool saved = branch_ports().write(SavedKind::Recipe, recipe.name(), [&](Writer& to) {
         opened = true;

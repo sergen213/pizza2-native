@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <iterator>
+#include "sim/picture.h"
 #include "sim/city.h"
 #include "sim/company.h"
 #include "sim/map_ports.h"
@@ -51,7 +52,7 @@ bool has_direction(Topping& t) {
     default: return in(kDirectedChopped);
     }
 }
-uint8_t pizza_at(int32_t x, int32_t y) { return game().pizza_view().field<Ptr<uint8_t>>(0x18)[y * kViewWidth + x]; }
+uint8_t pizza_at(int32_t x, int32_t y) { return game().pizza_mask()->data()[y * kViewWidth + x]; }
 
 // The piece opposite to another one: from the piece through the centre and on, for as long as it was to the centre.
 Topping* opposite(List& toppings, Topping& topping) {
@@ -129,7 +130,7 @@ void Recipe::cover(Topping& t) {
     const int32_t x = t.x(), y = t.y();
     int32_t row = y < 0 ? -y : 0;
     if (y > kLastY) row = y - kLastY;
-    const uint8_t* const mask = game().pizza_view().field<Ptr<uint8_t>>(0x18).get();
+    const uint8_t* const mask = game().pizza_mask()->data().get();
     const int32_t* const circle = map_ports().library().circle_widths();
     int32_t pixels[kSectors]{};
     const auto count_row = [&](int32_t at, int32_t half) {

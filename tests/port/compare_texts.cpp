@@ -6,13 +6,12 @@
 #include <fstream>
 #include <set>
 #include "port/port.h"
-#include "port/preferences.h"
+#include "port/boxes.h"
 #include "port/recipes.h"
 #include "port/texts.h"
 #include "sim/archives.h"
 #include "sim/boxes.h"
 #include "sim/gui_menu.h"
-#include "sim/preferences.h"
 #include "sim/texts.h"
 
 using namespace pc2;
@@ -105,54 +104,13 @@ TEST_F(TextsCompare, EveryLanguage) {
     });
 }
 
-// ---- the player's choices
-TEST_F(TextsCompare, Preferences) {
-    on_guest([&] {
-        const Installed native([] { port::set_system_ports(); install_all(port::preferences_functions()); });
-        constexpr addr kPreferences = 0x57b8a8, kSoundOptions = 0x575090;
-        auto& p = ref<sim::Preferences>(kPreferences);
-        // The original never frees the memory in which it gets the values, so afterwards its heap looks different. The hash and the rest of the memory count.
-        CompareOptions forgotten;
-        constexpr addr kHeap = 0x10000000, kHeapCounters = 0x585798;
-        forgotten.ignore = {{kHeap, 0x10000000}, {kHeapCounters, 8}};
-        const auto fill = [&](uint32_t seed) {
-            for (uint32_t i = 0; i < sizeof p; ++i) reinterpret_cast<uint8_t*>(&p)[i] = uint8_t(i * 31 + seed);
-            for (uint32_t i = 0; i < 16; ++i) ref<uint8_t>(kSoundOptions + i) = uint8_t(i * 7 + seed);
-        };
-        for (uint32_t seed = 1; seed <= 20; ++seed) {
-            const Comparison c = native.compare([&] {
-                sim::host().random_state() = seed;
-                std::memset(&p, 0x77, sizeof p);
-                call(0x406a90);                         // nothing is stored yet
-                return ref<uint32_t>(kPreferences + 0x94);
-            });
-            EXPECT_TRUE(c) << "seed " << seed << ": " << c;
-        }
-        for (uint32_t seed = 1; seed <= 3; ++seed) {
-            const Comparison c = native.compare([&] {
-                fill(seed);
-                call(0x406cd0);
-                const int32_t version = p.version;
-                fill(seed + 100);
-                call(0x406a90);
-                Hash h;
-                h.add(uint32_t(version));
-                h.add_bytes(&p, sizeof p);
-                h.add_bytes(ptr(kSoundOptions), 16);
-                return h.value();
-            }, forgotten);
-            EXPECT_TRUE(c) << "stored, " << seed << ": " << c;
-        }
-    });
-}
-
 // ---- boxes. The window system is native in one of the copies.
 TEST_F(TextsCompare, Boxes) {
     constexpr addr kNoteWasRead = 0x57de70, kEnd = 0x57c0d8, kSetEvent = 0x55c094;
     on_guest([&] {
         skip_test_sprite();
         std::ranges::generate(MemoryScreen::use(replace).pixels(), [v = 0u]() mutable { return uint16_t(v += 977); });
-        const Installed native([] { port::set_system_ports(); install_all(port::preferences_functions()); });
+        const Installed native([] { port::set_system_ports(); install_all(port::boxes_functions()); });
         const auto check = [&](const char* what, const std::function<uint32_t()>& run) {
             CompareOptions o;
             ignore_file_access(o);

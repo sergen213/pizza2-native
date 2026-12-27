@@ -19,7 +19,7 @@ struct Sequence {
     double offset_x, offset_y;                  // where the figure stands relative to the frame's own position
     char name[16];                              // empty: the sequence does not exist
     uint8_t frames_per_second;
-    uint8_t reserved[7];
+    uint8_t padding[7];
 };
 static_assert(sizeof(Sequence) == 0x98);
 
@@ -35,14 +35,14 @@ struct Animation {
     int16_t frame;
     int16_t segment, repeat;
     int8_t direction;                           // 1 or -1, order of frames
-    uint8_t reserved_39;
+    uint8_t padding_39;
     uint16_t interval_ms;                       // between steps
     uint8_t timed;                              // next_step is valid
     uint8_t one_segment;                        // stop after the first segment
     uint8_t running;
     uint8_t no_other_segment;                   // the sequence has only one
     uint8_t resting;                            // reached a picture that never changes again
-    uint8_t reserved_41[7];
+    uint8_t padding_41[7];
 };
 static_assert(sizeof(Animation) == 0x48);
 

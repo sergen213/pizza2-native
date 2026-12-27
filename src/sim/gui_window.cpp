@@ -17,7 +17,7 @@ void Window::begin(MenuSystem& m, Surface& screen, uint32_t new_handler) {
     shown = 0;
     composed = {};
     background.name[0] = 0;
-    background.sprite = reserved_98.sprite = {};
+    background.sprite = unused_tile_overlay.sprite = {};
     context = screen.new_child();
     changed_all = is_filled = 1;
     by_id = in_order = {};
@@ -28,11 +28,13 @@ void Window::begin(MenuSystem& m, Surface& screen, uint32_t new_handler) {
     border[0] = {};
     menu = &m;
     image = {};
-    image_is_copy = reserved_13c[0] = reserved_2bc = 0;
-    reserved_15c[0] = reserved_15c[1] = reserved_15c[3] = reserved_15c[4] = reserved_15c[5] = reserved_15c[6] = 0;
-    reserved_15c[2] = 1;
-    reserved_178[0] = 0;
-    reserved_27c[0] = reserved_27c[2] = reserved_298 = 0;
+    image_is_copy = unused_keeps_area = unused_2bc = 0;
+    Tiles& tiles = unused_tiles;
+    tiles.places = tiles.pictures = 0;
+    tiles.changed = 1;
+    tiles.is_on = tiles.is_being_drawn = tiles.place_count = tiles.picture_count = 0;
+    tiles.file[0] = 0;
+    unused_draw_after = unused_draw_before = unused_new_ids = 0;
     end_function = 0;
     has_timer = 0;
 }
@@ -63,7 +65,7 @@ void Window::create_box(MenuSystem& m, Surface& screen, const Rect& place, uint3
     const int32_t left = border[Left]->canvas().width, top = border[Top]->canvas().height, right = border[Right]->canvas().width, bottom = border[Bottom]->canvas().height;
     finish(place.left, place.top, left + right + place.right, top + bottom + place.bottom);
     inside = {area.left + left, area.top + top, area.right - right, area.bottom - bottom};
-    reserved_2c4 = 0;
+    unused_2c4 = 0;
 }
 void Window::create_with_sprite(MenuSystem& m, Surface& screen, const char* sprite_file, int32_t x, int32_t y, uint32_t new_handler) {
     wanted = {x, y, 0, 0};

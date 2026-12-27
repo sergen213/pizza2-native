@@ -6,7 +6,7 @@ struct GameSettings;
 class CityWorkPorts {
 public:
     virtual GameSettings& settings() = 0;                                   // of the running game
-    virtual void unknown_word(const char*) = 0;                             // in a city's text file; for the log
+    virtual void report_unknown_word(const char*) = 0;                             // in a city's text file; for the log
 protected:
     ~CityWorkPorts() = default;
 };

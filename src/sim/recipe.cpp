@@ -151,7 +151,7 @@ void Recipe::create(bool with_toppings) {
     toppings().create(0);
     vtable() = host().vtable(Class::Recipe);
     sales() = nullptr;
-    on_menu() = flag_1dd() = 0;
+    on_menu() = is_changed() = 0;
     target_group() = guest_group::BigShots;
     recently_sold() = 0;
     std::strcpy(name(), texts()[232]);

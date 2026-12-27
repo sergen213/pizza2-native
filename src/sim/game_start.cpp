@@ -107,9 +107,7 @@ void add_city(Game& g, City& city, int32_t population, int32_t companies) {
 GameStartPorts& game_start_ports() { return *g_ports; }
 
 void create_game(Game& g) {
-    const auto clear = [&g](std::initializer_list<uint32_t> fields) { for (const uint32_t at : fields) g.field<int32_t>(at) = 0; };
-    const auto unset = [&g](std::initializer_list<uint32_t> fields) { for (const uint32_t at : fields) g.field<int32_t>(at) = -1; };
-    for (const uint32_t at : {0x04, 0x20, 0x3c, 0x58, 0x74}) g.field<List>(at).create(0);     // cities, staff, people, cars, types of furniture
+    for (List* const l : {&g.cities(), &g.staff(), &g.people(), &g.cars(), &g.furniture_types()}) l->create(0);
     g.messages().vtable() = host().vtable(Class::Messages);
     g.messages().create();
     g.timers().create();
@@ -122,27 +120,43 @@ void create_game(Game& g) {
     g.steps_timer() = g.drawing_timer() = kNoTimer;
     g.drag() = Game::Drag::None;
     g.person_was_chosen() = 0;
-    clear({0x150c, 0x384});
-    unset({0x2d90});
+    g.restarts_figures() = g.town_height() = 0;
+    g.unused_2d90() = -1;
     g.small_map_is_plain() = program().options.small_map_is_plain;
-    g.field<Ptr<Lock>>(0x23c) = new_lock("Game");
-    g.field<Ptr<Lock>>(0x240) = new_lock("IsoRedraw");
-    g.field<Ptr<Lock>>(0x244) = new_lock("PersonAnim");
-    g.field<Ptr<Lock>>(0x248) = new_lock("MapAnim");
-    clear({0x2fc, 0x300, 0x258, 0x94, 0x90, 0x2da0});
+    constexpr const char* kLockNames[] = {"Game", "IsoRedraw", "PersonAnim", "MapAnim"};
+    for (size_t i = 0; i < std::size(kLockNames); ++i) g.locks()[i] = new_lock(kLockNames[i]);
+    g.shown_map() = nullptr;
+    g.background() = nullptr;
+    g.loading() = 0;
+    g.clock_object() = nullptr;
+    g.rivals() = nullptr;
+    g.view_height() = 0;
     g.paused() = 1;
     g_ports->drag_distance() = {0, 0};
     choose_pages(g);
-    g.field<Ptr<Picture>>(0xa0) = load_picture("MASK.PCX");     // where the dough is
+    g.pizza_mask() = load_picture("MASK.PCX");
     g.building_symbols() = load_animations(*program().display, *program().files, "MINSYM.ani");
     find_pizza_places(g);
 
     g.view() = g.next_view() = Game::CityView;
     g.shows_city() = 1;
     // Nothing is open, chosen or placed yet.
-    clear({0x2e0, 0x280, 0x2e8, 0x25c, 0x260, 0x264, 0x268, 0x26c, 0x270, 0x27c, 0x284, 0x2d8, 0x98, 0x9c, 0x340, 0x24c, 0x250, 0x254, 0x2ec, 0x2f0, 0x2f8, 0x350, 0x354, 0x364, 0x368,
-           0x218, 0x21c, 0x220, 0x358, 0x35c, 0x2f4, 0x2e4});
-    unset({0x274, 0x278, 0x33c, 0x348, 0x34c, 0x344, 0x360});
+    for (Ptr<gui::Window>* const w : {&g.main_window(), &g.tabs(), &g.page(), &g.dialog(), &g.tutorial(), &g.dialog_owner()}) *w = nullptr;
+    g.dialog_list() = nullptr;
+    g.dialog_position() = g.dialog_subject() = 0;
+    g.dialog_yes() = g.dialog_no() = -1;
+    g.next_view_option() = g.glossary_topic() = g.page_state() = g.subject() = 0;
+    g.shown_recipe() = nullptr;
+    g.shown_restaurant() = nullptr;
+    g.shown_building() = nullptr;
+    g.shown_person() = nullptr;
+    g.shown_furniture() = nullptr;
+    g.shows_room() = g.placed_column() = g.placed_row() = g.placed_type() = -1;
+    g.placed_direction() = g.placed_variant() = g.can_be_placed() = g.ignores_click() = 0;
+    g.windows_act() = g.rivals_act() = g.figures_act() = 0;
+    g.own_company() = g.user() = g.current_city() = g.ticks_of_slot() = g.people_left() = 0;
+    g.unused_2f8() = g.unused_364() = 0;
+    g.unused_360() = -1;
     set_daylight(g, program().options.brightness);
     std::fill_n(g.plane_origins(), kCompanies, -1);
     g_ports->game_slot() = &g;                                  // the clock and the computer players look there
@@ -177,7 +191,7 @@ void destroy_game(Game& g) {
     destroy(drawing_ports().changed_area());
     menu().close(menu().find(g.small_map_number()));
     g_ports->destroy(g.building_symbols().get());
-    g_ports->destroy(&g.pizza_view());
+    g_ports->destroy(g.pizza_mask().get());
     if (NumberDisplay* const d = g.money_display().get()) {
         d->destroy();
         host().release(d);

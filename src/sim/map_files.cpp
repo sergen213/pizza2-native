@@ -30,7 +30,7 @@ void load_node(Reader& r, Node& n, int32_t index) {
     r.get(n.x);
     r.get(n.y);
     r.get(n.links);
-    r.get(n.unknown_24);
+    r.get(n.unused_24);
     n.flags = 0;
 }
 void save_node(Writer& w, const Node& n) {
@@ -42,7 +42,7 @@ void save_node(Writer& w, const Node& n) {
     w.put(n.x);
     w.put(n.y);
     w.put(n.links);
-    w.put(n.unknown_24);
+    w.put(n.unused_24);
 }
 Archives& archives_of(SpriteLibrary& l) { return *from_address<Archives>(l.container()); }
 // The object is there even when the file is missing.
@@ -68,7 +68,7 @@ int32_t load_sprite_index(Reader& r, SpriteLibrary& library, bool names) {
     r.read(name, sizeof name);
     if (!std::strcmp(name, library.sprites()[index].name)) return index;
     const int32_t found = library.find(name);
-    if (found == -1) map_ports().unknown_sprite(name);
+    if (found == -1) map_ports().report_unknown_sprite(name);
     return found;
 }
 } // namespace
@@ -167,8 +167,8 @@ void Map::destroy() {
     }
     host().release(states().get());
     host().release(cells().get());
-    host().release(field_50().get());
-    host().release(field_54().get());
+    host().release(unused_50().get());
+    host().release(unused_54().get());
     host().release(ghost().get());                          // its state stays behind
     host().release(pointed_at().get());
     const auto destroy = [](Object* o) { host().destroy(o); };
@@ -194,11 +194,11 @@ void Map::load(Reader& r) {
     draws_ground() = draws_objects() = 1;
     draws_footpaths() = draws_roads() = 0;
     r.get<int32_t>();
-    field_60() = 0;
+    is_placing() = 0;
     r.get(has_picture());
     r.read(picture_name(), kNameBytes);
     r.get(last_node_id());
-    r.get(field_f0());
+    r.get(unused_f0());
 
     const int32_t count = cell_count();
     cells() = new_objects<Cell>(count);
@@ -206,11 +206,11 @@ void Map::load(Reader& r) {
     ghost()->state = new_objects<CellState>(1);
     state_count() = count;
     states() = new_objects<CellState>(count);
-    field_50() = field_54() = nullptr;
-    field_58() = field_5c() = -1;
+    unused_50() = unused_54() = nullptr;
+    unused_58() = unused_5c() = -1;
     ghost_sprite() = 0;
     link_colour() = 0xffff;
-    field_b8() = 0;
+    hides_ghost() = 0;
     figures() = nullptr;
     changed() = 1;
     feet_x() = kWheelsX;
@@ -292,11 +292,11 @@ void Map::save(Writer& w) {
     for (int32_t* const f : {&cell_width(), &cell_height(), &shown_columns(), &shown_rows(), &columns(), &rows(), &view_x(), &view_y(),
                              &view_min_x(), &view_min_y(), &view_max_x(), &view_max_y()}) w.put(*f);
     w.write(&draws_ground(), 4 * sizeof(int32_t));
-    w.put(field_60());
+    w.put(is_placing());
     w.put(has_picture());
     w.write(picture_name(), kNameBytes);
     w.put(last_node_id());
-    w.put(field_f0());
+    w.put(unused_f0());
     w.put(footpath_count());
     w.put(road_count());
     for (const Graph g : {Graph::Footpaths, Graph::Roads}) for (int32_t i = 0; i < node_count(g); ++i) save_node(w, nodes(g)[i]);

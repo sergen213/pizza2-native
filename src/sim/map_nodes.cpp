@@ -99,7 +99,7 @@ Node* Map::fill_node(Graph g, Node& n, int32_t x, int32_t y) {
     n.x = view_x() + x;
     n.y = view_y() + y;
     std::ranges::fill(n.links, int16_t(-1));
-    n.unknown_24 = 0;
+    n.unused_24 = 0;
     ++node_count(g);
     return &n;
 }

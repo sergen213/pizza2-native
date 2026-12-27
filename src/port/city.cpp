@@ -18,7 +18,7 @@ constexpr addr kSettings = 0x57bb20;
 
 struct Ports final : CityWorkPorts {
     GameSettings& settings() override { return ref<GameSettings>(kSettings); }
-    void unknown_word(const char* word) override { log::warn(log::Cat::App, "unknown word in the file of a city: {}", word); }
+    void report_unknown_word(const char* word) override { log::warn(log::Cat::App, "unknown word in the file of a city: {}", word); }
 } g_ports;
 
 void save(Call& c) {

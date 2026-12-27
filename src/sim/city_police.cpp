@@ -85,7 +85,7 @@ bool City::start_raid(Restaurant& r, Job job) {
     squad->restaurant = r.number();
     int32_t light, medium, heavy;
     squad->officers = police_strength(light, medium, heavy);
-    squad->unknown_14 = 0;
+    squad->unused_14 = 0;
     squad->returned = squad->killed = 0;
     const int32_t number = int32_t(squad - squads());
     const WorkList stations(buildings_of(BuildingType::Police, nullptr, false));
@@ -104,7 +104,7 @@ bool City::raid(Restaurant& r) { return start_raid(r, Job::RaidAll); }
 void City::end_raid(RaidResult, int32_t squad) {
     PoliceSquad& s = squads()[squad];
     s.state = s.restaurant = s.officers = PoliceSquad::kNone;
-    s.unknown_14 = 0;
+    s.unused_14 = 0;
     s.returned = s.killed = 0;
     // When the men came back, a raid on the stock room of the company with the least police_attention was meant to follow. It never
     // does: the original compares the counter of its loop with the end, which it has always reached.

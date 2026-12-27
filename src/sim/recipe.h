@@ -45,7 +45,7 @@ struct Recipe : Object {
     int32_t& share(int32_t kind) { return field<int32_t>(0x1bc + size_t(kind) * 4); }               // percent of the weight
     int32_t& weight() { return field<int32_t>(0x1d8); }
     uint8_t& on_menu() { return field<uint8_t>(0x1dc); }
-    uint8_t& flag_1dd() { return field<uint8_t>(0x1dd); }
+    uint8_t& is_changed() { return field<uint8_t>(0x1dd); }                     // in the editor, since it was opened or saved
     int32_t& coverage(int32_t sector) { return field<int32_t>(0x1e0 + size_t(sector) * 4); }        // covered pixels
     int32_t& is_original() { return field<int32_t>(0x240); }                    // no company has a similar recipe
     int32_t& evenness() { return field<int32_t>(0x244); }

@@ -158,7 +158,7 @@ struct Missions : Object {
     static int32_t underworld_talent();
     static int32_t underworld_staff();
     static int32_t wealth();
-    static int32_t score_share();
+    static int32_t medal_share();
     static int32_t best_restaurant();
     static int32_t best_staff();
     static int32_t bad_reputation();

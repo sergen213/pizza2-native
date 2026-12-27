@@ -99,7 +99,7 @@ void Game::resume() {
     if (clock_object()) clock().resume();
     map_ports().library().restart_clocks();
     paused() = 0;
-    field<int32_t>(0x150c) = 1;
+    restarts_figures() = 1;
     show_time(*this, nullptr);
 }
 
@@ -141,7 +141,7 @@ void Game::end_hour() {
         p->id() = -1;
         if (shown_person().get() == p) {
             shown_person() = nullptr;
-            field<int32_t>(0x2da8) = 1;
+            person_was_chosen() = 1;
             tell_window(main_window(), kPersonIsGone);
         }
         host().destroy(p);

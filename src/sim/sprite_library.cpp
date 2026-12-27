@@ -44,7 +44,7 @@ void SpriteLibrary::load() {
         entry.animations = animations > 0 ? new_list(uint32_t(animations)) : nullptr;
         for (int32_t k = 0; k < animations; ++k) {
             auto* const a = static_cast<SpriteAnimation*>(host().allocate(sizeof(SpriteAnimation)));
-            index.read(a, offsetof(SpriteAnimation, reserved_45));
+            index.read(a, offsetof(SpriteAnimation, padding_45));
             a->set = new_animations(drawing_ports().display_surface(), archives, a->file);
             entry.animations->add(a);
         }

@@ -1,3 +1,4 @@
+#include <array>
 #include <cstring>
 #include "sim/branch_views.h"
 #include "sim/car.h"
@@ -24,6 +25,7 @@
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
 #include "sim/rivals.h"
+#include "sim/save_head.h"
 #include "sim/settings.h"
 #include "sim/sound.h"
 #include "sim/sprite_library.h"
@@ -39,19 +41,16 @@ constexpr int32_t kMostStaff = 999'999, kMostPeople = 100'000;  // more means a 
 // Where in the file the sections end.
 struct Directory { int32_t cities, maps, staff, players, cars, companies, people, file; };
 
-struct Header {                                                 // for the list of saved games
-    char title[64], company[64], player[64];
-    uint8_t companies, places[kCompanies], reserved;            // places: 0 nobody, 1 the user, 2 somebody else
-    int32_t hour, minute, quarter, year;
-    uint8_t saved_at[16];
-    uint32_t unknown, magic;
-};
-static_assert(sizeof(Header) == 0xf0);
-
-struct Part { uint32_t offset, bytes; };
-// Fields of the game in the order of the file: the pages of all views, what is shown, and settings of the user.
-constexpr Part kParts[] = {{0x298, 32}, {0x2b8, 32}, {0x2d8, 4}, {0x2dc, 4}, {0x2ec, 4}, {0x2f0, 4}, {0x2f4, 4}, {0x2e8, 4}, {0x2f8, 4}, {0x33c, 4}, {0x348, 4},
-                           {0x34c, 4}, {0x350, 4}, {0x344, 4}, {0x354, 4}, {0x340, 4}, {0x364, 4}, {0x368, 4}, {0x360, 4}, {0x358, 4}, {0x35c, 4}, {0x2d90, 4}};
+// The pages of all views, what is shown, and what the user is placing.
+auto fields_in_file(Game& g) {
+    constexpr size_t kPages = 8;                                // one for every view, and one more
+    return std::to_array<SavedField>({
+        saved(&g.page_number(0), kPages), saved(&g.last_page_number(0), kPages), saved(g.page_state()), saved(g.next_view()), saved(g.own_company()),
+        saved(g.user()), saved(g.current_city()), saved(g.glossary_topic()), saved(g.unused_2f8()), saved(g.shows_room()), saved(g.placed_column()),
+        saved(g.placed_row()), saved(g.placed_direction()), saved(g.placed_type()), saved(g.placed_variant()), saved(g.ticks_of_slot()), saved(g.unused_364()),
+        saved(g.people_left()), saved(g.unused_360()), saved(g.can_be_placed()), saved(g.ignores_click()), saved(g.unused_2d90()),
+    });
+}
 
 template <class T> T* allocate(uint32_t bytes = T::kBytes) { return static_cast<T*>(host().allocate(bytes)); }
 bool flies(AnimationSet& planes, int32_t plane) { return plane >= 0 && plane < planes.capacity() && planes.animations()[plane].running; }
@@ -104,7 +103,7 @@ void Game::save(Writer& out) {
     out.put(directory);
     out.put(kVersion);
     out.write(&city_work_ports().settings(), sizeof(GameSettings));
-    for (const Part p : kParts) out.write(&field<uint8_t>(p.offset), p.bytes);
+    for (const SavedField& f : fields_in_file(*this)) out.write(f.at, f.bytes);
     for (const auto save_page : kSavePage) save_page(out);
     save_clock(clock(), ports.start_year(), out);
     messages().save(out);
@@ -163,8 +162,7 @@ struct EventsIgnored {
 bool Game::load(Reader& in, LoadStage& reached) {
     const EventsIgnored until_the_end;
     GamePorts& ports = game_ports();
-    int32_t& clock_is_loaded = field<int32_t>(0x2e24);
-    clock_is_loaded = 0;
+    load_destroyed_it() = 0;
     reached = LoadStage::Begin;
     clear();
     const auto directory = in.get<Directory>();
@@ -184,9 +182,9 @@ bool Game::load(Reader& in, LoadStage& reached) {
     if (ports.save_version() < kOldestVersion) return false;
     reached = LoadStage::Data;
     in.read(&city_work_ports().settings(), sizeof(GameSettings));
-    for (const Part p : kParts) in.read(&field<uint8_t>(p.offset), p.bytes);
+    for (const SavedField& f : fields_in_file(*this)) in.read(f.at, f.bytes);
     for (const auto load_page : kLoadPage) load_page(in);
-    clock_is_loaded = 1;
+    load_destroyed_it() = 1;                                    // unless the end of the file is reached
     load_clock(clock(), ports.save_version(), ports.start_year(), in);
     messages().load(in);
     SpriteLibrary& library = map_ports().library();
@@ -304,25 +302,24 @@ bool Game::load(Reader& in, LoadStage& reached) {
 }
 
 bool Game::save_to(const char* title, int32_t number) {
-    constexpr uint32_t kUnknown = 0x11, kMagic = 0x13738317;
     GamePorts& ports = game_ports();
     const bool was_running = !paused();
     if (was_running) pause();
     lock(false);
-    Header header{};
+    SaveHead header{};
     ports.show_waiting(true);
     header.hour = clock().hour;
     header.minute = clock().shown_step * 5;
     header.quarter = clock().shown_quarter;
     header.year = clock().year;
-    ports.write_now(title ? nullptr : header.title, header.saved_at);
+    ports.write_now(title ? nullptr : header.title, &header.saved_at);
     if (title) std::strcpy(header.title, title);
-    header.unknown = kUnknown;
-    header.magic = kMagic;
+    header.unused_e8 = SaveHead::kUnusedValue;
+    header.magic = SaveHead::kMagic;
     for (int32_t i = 0; i < kCompanies; ++i) {
         Company* const c = company_or_none(i);
         if (!c) continue;
-        header.places[i] = is_own(c) ? 1 : 2;
+        header.places[i] = is_own(c) ? SaveHead::User : SaveHead::SomebodyElse;
         ++header.companies;
         if (!is_own(c)) continue;
         std::strcpy(header.company, c->name());
@@ -350,9 +347,9 @@ void Game::clear() {
         stop_planes();
     }
     messages().clear();
-    field<int32_t>(0x98) = 0;
+    shown_recipe() = nullptr;
     shown_restaurant() = nullptr;
-    field<int32_t>(0x360) = -1;
+    unused_360() = -1;
     close_tutorial(*this);
     ports.shown_recipe() = nullptr;
     for (int32_t i = 0; i < kCompanies; ++i) {

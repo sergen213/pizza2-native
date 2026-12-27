@@ -9,8 +9,8 @@ void install();         // every part below, before the program starts
 
 void connect_texts();       // called by install_host()
 void install_texts();
-void connect_preferences(); // called by install_host()
-void install_preferences();
+void connect_boxes(); // called by install_host()
+void install_boxes();
 void install_city_screen();
 void install_random();
 void install_clock();

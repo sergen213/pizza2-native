@@ -149,7 +149,7 @@ void take_up_furniture(Furniture& f) {
     f.redraw(m);
     Cell& cell = m.cells()[f.tile()];
     clear_marks(cell);
-    m.field_60() = 1;
+    m.is_placing() = 1;
     m.ghost_sprite() = cell.state->object.sprite;
     g.placed_direction() = type.direction_of(cell.state->object.sprite, f.variant());
     m.put_sprite(cell, kNoSprite, 1);
@@ -169,7 +169,7 @@ void sell_shown_furniture(Furniture& f) {
     Map& m = *r.map();
     if (cannot_be_moved(r, f, *g.furniture_types().at<FurnitureType>(f.type()))) return;
     g.placed_type() = -1;
-    m.field_60() = 0;
+    m.is_placing() = 0;
     r.sell_from_room(&f);
     m.changed() = 1;
 }

@@ -254,7 +254,7 @@ void Rivals::replace_victim(Restaurant& r, Person& victim) {
         if (s->employee->person() != &victim) continue;
         // The record of the dismissed one is still readable.
         r.dismiss(s, false);
-        ++g.played_city().unknown_10b4();
+        ++g.played_city().employees_killed();
         if (!rival(player).is_computer()) return;
         const int32_t slot = s->slot;
         if (Shift* const other = hire_best(r, number(s->employee->profession()))) other->slot = slot;

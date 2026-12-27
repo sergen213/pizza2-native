@@ -125,7 +125,7 @@ void place(IngredientShelf& s, int32_t x, int32_t y) {
     const gui::MenuSystem& menu = window_ports().menu();
     Recipe& recipe = *s.recipe;
     List& toppings = recipe.toppings();
-    recipe.flag_1dd() = 1;
+    recipe.is_changed() = 1;
     for (int32_t i = toppings.count - 1; i >= 0; --i) {
         auto* const topping = toppings.at<Topping>(i);
         if (topping->removed() != 1) continue;
@@ -164,13 +164,13 @@ bool take_back(IngredientShelf& s) {
     --s.placed;
     game().main_window()->hide_now(kFirstTopping + s.placed);
     s.recipe->toppings().at<Topping>(s.placed)->removed() = 1;
-    s.recipe->flag_1dd() = 1;
+    s.recipe->is_changed() = 1;
     return true;
 }
 bool repeat(IngredientShelf& s) {
     if (s.placed >= s.recipe->toppings().count) return false;
     s.recipe->toppings().at<Topping>(s.placed)->removed() = 0;
-    s.recipe->flag_1dd() = 1;
+    s.recipe->is_changed() = 1;
     game().main_window()->show(kFirstTopping + s.placed, true);
     ++s.placed;
     return true;
@@ -317,7 +317,7 @@ void clear_pizza(gui::Window& w, Game& g) {
     Recipe& recipe = *editor().recipe;
     remove_toppings(*g.main_window());
     recipe.clear_toppings();
-    recipe.flag_1dd() = 1;
+    recipe.is_changed() = 1;
     rate(g, recipe);
     w.show(kSave, true);
     editor().placed = 0;
@@ -339,7 +339,7 @@ void fill_create_recipe(gui::Window& w, bool is_new) {
     if (Recipe* const recipe = s.recipe.get()) {
         w.set_text(kTitle, recipe->name());
         s.placed = recipe->visible_toppings();
-        if (recipe->flag_1dd() == 1) w.show(kSave, true);
+        if (recipe->is_changed() == 1) w.show(kSave, true);
     } else {
         w.set_text(kTitle, texts()[235]);
         s.placed = 0;
@@ -447,7 +447,7 @@ void on_create_contest_recipe_event(gui::Window& w, int32_t id, gui::Note note, 
     case kClearPizza:
         remove_toppings(*g.main_window());
         s.recipe->clear_toppings();
-        s.recipe->flag_1dd() = 1;
+        s.recipe->is_changed() = 1;
         s.placed = 0;
         show_contest_moods(w, g);
         break;

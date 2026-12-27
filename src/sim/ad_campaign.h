@@ -18,7 +18,7 @@ struct AdCampaign : Object {
     int32_t& ingredient() { return field<int32_t>(0x18); }              // that guests shall like, plus 1; 0: none
     int32_t& against() { return field<int32_t>(0x1c); }                 // number of a company or kNone. The one with number 0 does not count
     int32_t& daily_cost() { return field<int32_t>(0x20); }              // a day is a quarter
-    int32_t& unknown_24() { return field<int32_t>(0x24); }
+    int32_t& unused_24() { return field<int32_t>(0x24); }               // always 0, and saved
     int32_t& effect() { return field<int32_t>(0x28); }                  // when it began
     int32_t& place() { return field<int32_t>(0x2c); }                   // of the poster, on the map
 

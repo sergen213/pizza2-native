@@ -27,8 +27,7 @@ struct Event {
 struct MenuSystem {
     static constexpr int32_t kWindows = 100, kQueue = 1024;
     struct FontEntry {
-        char name[64];
-        uint8_t reserved_40[0xc4];
+        char name[260];
         Ptr<Font> font;
         int32_t users;
         Ptr<FontEntry> next;
@@ -38,7 +37,7 @@ struct MenuSystem {
     static_assert(sizeof(PictureEntry) == 0x48);
 
     uint32_t vtable;
-    int32_t reserved_004;
+    int32_t unused_004;                                     // no code touches it
     int32_t clears_screen;                                  // before every picture, for the authors
     Ptr<Surface> context;                                   // of the screen
     Ptr<Archives> archives;
@@ -77,10 +76,10 @@ struct MenuSystem {
     Shared<int32_t> event_first, event_end;             // every thread may write the end, under queue_lock
     Ptr<FontEntry> fonts;
     Ptr<Window> hover_window;                               // the one of hover_element
-    int32_t reserved_82cc;
+    int32_t unused_82cc;                                    // this and unused_82d8 are only set to 0
     Ptr<Window> hint_window;                                // the one of hint_element
     Ptr<Element> hover_element;                             // under the mouse
-    int32_t reserved_82d8;
+    int32_t unused_82d8;
     Ptr<Element> hint_element;                              // the mouse rests here
     uint32_t hint_time;                                     // when its hint is shown
     int32_t hint_x, hint_y;                                 // from the mouse
@@ -94,7 +93,7 @@ struct MenuSystem {
     uint32_t thread;                                        // the one that does all the work
     Ptr<Cursor> cursor;
     Ptr<Sprite> cursor_sprite;
-    int32_t reserved_8318;
+    int32_t unused_8318;                                    // only set to 0
     int32_t tells_moves;                                    // the game wants every move of the mouse
     uint32_t system_window;
     NumberList ticking;                                     // of Element*
@@ -104,17 +103,19 @@ struct MenuSystem {
     int32_t right_is_down, left_is_down;
     uint32_t cursor_event;
     int32_t has_image;                                      // the screen is an image in memory
-    Point leave_point;
-    uint8_t reserved_8364[0x38];
-    uint32_t reserved_839c[4];
-    uint32_t reserved_83ac;
+    // A cursor that every picture would have in it. The game never loads one. The memory of its name, which nobody writes, is also given as place of the
+    // mouse to an element whose window is hidden.
+    PictureRef unused_cursor;
+    Point unused_cursor_place;
+    int32_t unused_cursor_is_shown;
+    uint32_t unused_transition;                             // an object that would blend from one picture of the screen to the next; never made
     int64_t counts_per_second;
     int32_t windows_changed;
     int32_t cursor_was_erased;
     Rect cursor_area;                                       // where it was
     Rect drawn;                                             // changed part of the last picture
     int32_t next_number;                                    // of a window
-    int32_t reserved_83e4;
+    int32_t draws_all_always;                               // every window for every picture; the game leaves it off
 
     // Beginning and end: gui_screen.cpp
     void create(Surface& display, uint32_t system_window, Archives&, Size screen);

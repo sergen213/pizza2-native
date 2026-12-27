@@ -7,10 +7,10 @@ struct Palette {
     static constexpr int32_t kColours = 256, kFileBytes = 3 * kColours;
     Ptr<uint8_t> file;                              // blue, green, red; null when they were only needed for the table
     uint16_t colours[kColours];
-    uint16_t reserved_204;
+    uint16_t unused_204;                            // no code touches it
     int16_t shared;                                 // kOwn: belongs to one sprite; every palette of the shipped files does
     uint8_t six_green_bits;                         // false for sprites with coverage levels, which mix colours of 5 bits
-    uint8_t reserved_209[3];
+    uint8_t padding_209[3];
     static constexpr int16_t kOwn = -1;
 
     void create(bool six_bits, const uint8_t* from, bool drop_file);

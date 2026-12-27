@@ -317,7 +317,7 @@ void stop_placing(Game& g, bool tells_page) {
     Map* const map = r->map().get();
     if (map) map->redraw_ghost();                           // the picture that hangs on the mouse
     g.placed_type() = -1;
-    if (map) map->field_60() = 0;
+    if (map) map->is_placing() = 0;
     g.can_be_placed() = 0;
 }
 } // namespace pc2::sim

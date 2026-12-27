@@ -471,7 +471,7 @@ static void show_police_state(gui::Window& w) {
     show_percent(w, kShare, city.police_share(own));
     show_number(w, 8120, city.people_killed());
     show_number(w, 8121, city.gangsters_jailed());
-    show_number(w, 8180, city.unknown_10b4());
+    show_number(w, 8180, city.employees_killed());
     show_number(w, 8181, city.fire_bombs());
     int32_t donations = 0;
     for (int32_t i = 0; i < kCompanies; ++i) if (Company* const c = game().company_or_none(i)) donations += city.police_donations()[c->number()];

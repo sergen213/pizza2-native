@@ -1,4 +1,5 @@
 // How restaurants begin, grow and end, and how they are saved.
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <strings.h>
@@ -27,16 +28,25 @@ Map* load_empty_room(Restaurant& r, int size) {
     return map;
 }
 
-// The plain fields in the order of saved games.
-struct Part { uint16_t offset, bytes; };
-constexpr Part kParts[] = {
-    {0x04, 0x20}, {0x2c, 4}, {0x24, 4}, {0x28, 4}, {0x30, 4}, {0x34, 4}, {0x3c, 4}, {0x40, 4}, {0x44, 0x144}, {0x188, 0x144}, {0x554, 0xe10}, {0x1364, 0x24},
-    {0x2cc, 0x144}, {0x410, 0x144}, {0x1388, 0x48}, {0x13d0, 0x48}, {0x1418, 0x48}, {0x1460, 0x48}, {0x14a8, 4}, {0x14ac, 4}, {0x14c8, 4}, {0x14cc, 4}, {0x14d0, 4},
-    {0x14d4, 4}, {0x14c0, 4}, {0x14d8, 4}, {0x16f5, 1}, {0x16f4, 1}, {0x14b0, 4}, {0x1714, 4}, {0x1718, 4}, {0x171c, 4}, {0x1720, 4}, {0x1724, 4}, {0x151c, 0x1a0},
-    {0x16bc, 0x34}, {0x177c, 0x20}, {0x179c, 0x20}, {0x17bc, 0x20}, {0x17dc, 0x20}, {0x17fc, 0x20}, {0x181c, 0x20}, {0x183c, 0x14}, {0x1850, 4}, {0x1854, 4}, {0x1858, 4},
-    {0x185c, 4}, {0x1860, 4}, {0x1864, 4}, {0x1868, 4}, {0x186c, 4}, {0x1870, 4}, {0x1874, 4}, {0x1878, 4}, {0x38, 4}, {0x1898, 0x40}, {0x18d8, 0xc0}, {0x187c, 4},
-    {0x19fc, 4}, {0x1a00, 4}, {0x1a04, 4}, {0x1880, 4}, {0x19b4, 0x10}, {0x14b4, 4}, {0x1a20, 1}, {0x1a21, 1}, {0x1884, 0x10}, {0x1a2c, 4}, {0x1a30, 4}, {0x1a34, 4},
-    {0x1a38, 4}, {0x1a24, 4}, {0x14b8, 4}, {0x14bc, 4}};
+constexpr int kStyleShares = kStyles + 1;
+auto fields_in_file(Restaurant& r) {
+    return std::to_array<SavedField>({
+        saved(r.name(), Restaurant::kNameBytes), saved(r.pending_change()), saved(r.style()), saved(r.warnings()), saved(r.company()), saved(r.city()),
+        saved(r.number()), saved(r.opened_on()), saved(r.guests_today()), saved(r.guests_yesterday()), saved(r.guests_by_day()),
+        saved(r.guests_lost(), Restaurant::kGuestRows), saved(r.sales_today()), saved(r.sales_yesterday()), saved(r.statistics()), saved(r.margin_percent()),
+        saved(r.margin_fixed()), saved(r.least_freshness()), saved(r.least_condition()), saved(r.courtesy()), saved(r.staff_pressure()), saved(r.haggling()),
+        saved(r.music()), saved(r.closed()), saved(r.bought()), saved(r.rent()), saved(r.menu_rated()), saved(r.room_rated()), saved(r.furniture_money()),
+        saved(r.furniture_moves(), 2), saved(r.reports(), kSlots), saved(r.report()), saved(r.menu_ratings(), kGuestGroups),
+        saved(r.price_ratings(), kGuestGroups), saved(r.staff_ratings(), kGuestGroups), saved(r.style_ratings(), kGuestGroups),
+        saved(r.layout_ratings(), kGuestGroups), saved(r.comfort_ratings(), kGuestGroups), saved(r.style_shares(), kStyleShares), saved(r.uniformity()),
+        saved(r.style_purity()), saved(r.fullness()), saved(r.evenness()), saved(r.free_sides()), saved(r.chairs_per_table()), saved(r.decoration()),
+        saved(r.extras()), saved(r.oven_grade()), saved(r.unused_1874()), saved(r.layout_faults()), saved(r.size()), saved(r.guests_by_sex()),
+        saved(r.guests_lost_to()), saved(r.victims()), saved(r.flooring()), saved(r.wallpaper()), saved(r.style_of_room()), saved(r.official_expected()),
+        saved(r.unused_19b4()), saved(r.stars()), saved(r.dark()), saved(r.unused_1a21()), saved(r.visits_by_punks()), saved(r.visits_by_thugs()),
+        saved(r.visits_by_couriers()), saved(r.visits_by_gangsters()), saved(r.furnish_style()), saved(r.furnish_money()), saved(r.furnish_floor()),
+        saved(r.furnish_walls()), saved(r.sold_out_told()), saved(r.hours_with_vermin()), saved(r.hours_with_victims()),
+    });
+}
 constexpr int kFirstVersionWithPlans = 0x2c;    // that saves computer_plans()
 
 } // namespace
@@ -48,12 +58,12 @@ void Restaurant::construct(int size, int company, int city) {
     this->city() = city;
     this->size() = size;
     number() = -1;
-    field<int32_t>(0x24) = 0;
+    style() = 0;
     warnings() = 0;
     pending_change() = NoChange;
-    std::fill_n(&field<int32_t>(0x44), 4 * 81, 0);                  // guests and sales of two days
-    std::fill_n(&guests_by_day()[0][0], 9 * kChartDays, 0);
-    std::fill_n(guests_lost(), 9, 0);
+    std::memset(&guests_today(), 0, 2 * (sizeof guests_today() + sizeof sales_today()));   // and those of yesterday
+    std::fill_n(&guests_by_day()[0][0], kGuestRows * kChartDays, 0);
+    std::fill_n(guests_lost(), kGuestRows, 0);
     std::fill_n(&statistics()[0][0][0], kStatistics * 2 * 9, 0);
     margin_percent() = 100;
     margin_fixed() = 10;
@@ -66,20 +76,21 @@ void Restaurant::construct(int size, int company, int city) {
     std::fill_n(reports(), kSlots, SlotReport{});
     report() = {};
     building() = nullptr;
-    field<uint8_t>(0x16f4) = 1;
+    bought() = 1;
     closed() = 0;
     menu_rated() = room_rated() = 0;
     start_furnishing(0);
     std::fill_n(menu_ratings(), 3 * kGuestGroups, 0);                // of menu, prices and staff
     victims() = 0;
-    std::fill_n(&field<int32_t>(0x1880), 5, 0);
+    std::ranges::fill(official_expected(), uint8_t(0));
+    visits_by_punks() = visits_by_thugs() = visits_by_couriers() = visits_by_gangsters() = 0;
     computer_plans() = 0;
     std::fill_n(&guests_by_sex()[0][0], kGuestGroups * 2, 0);
     std::fill_n(&guests_lost_to()[0][0], kGuestGroups * kCompanies, 0);
-    std::fill_n(&field<int32_t>(0x19b4), 4, 0);
+    std::ranges::fill(unused_19b4(), 0);
     flooring() = style_of_room() = kBare;
     wallpaper() = 0;
-    dark() = field<uint8_t>(0x1a21) = 0;
+    dark() = unused_1a21() = 0;
     sold_out_told() = 0;
     rivals() = nullptr;
     furnish_style() = 1;
@@ -210,7 +221,7 @@ void Restaurant::enlarge() {
 
 void Restaurant::save(Writer& out) {
     City& c = *game().city(city());
-    for (const Part& p : kParts) out.write(&field<uint8_t>(p.offset), p.bytes);
+    for (const SavedField& f : fields_in_file(*this)) out.write(f.at, f.bytes);
     out.put(computer_plans());
     out.put(own_pizza() ? 1 : 0);
     if (own_pizza()) out.put(company_of(*this).recipes().position_of(address_of(own_pizza().get())));
@@ -256,7 +267,7 @@ void Restaurant::construct(Reader& in, Company& owner) {
     load(in, owner);
 }
 void Restaurant::load(Reader& in, Company& owner) {
-    for (const Part& p : kParts) in.read(&field<uint8_t>(p.offset), p.bytes);
+    for (const SavedField& f : fields_in_file(*this)) in.read(f.at, f.bytes);
     if (map_ports().save_version() < kFirstVersionWithPlans) computer_plans() = 0;
     else in.get(computer_plans());
     City& c = *game().city(city());

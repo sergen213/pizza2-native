@@ -264,7 +264,7 @@ TEST_F(MapDrawing, Extras) {
             }
             for (sim::Map* m : rooms) {
                 zoom(*m, 0);
-                m->field_60() = 1;
+                m->is_placing() = 1;
                 for (int32_t i = 0; i < 12; ++i) {
                     m->ghost_sprite() = int32_t(random() % uint32_t(library().sprite_count()));
                     if (library().sprites()[m->ghost_sprite()].layer != 1) continue;
@@ -275,7 +275,7 @@ TEST_F(MapDrawing, Extras) {
                     m->draws_footpaths() = i > 8;
                     draw(*m);
                 }
-                m->field_60() = m->draws_footpaths() = 0;
+                m->is_placing() = m->draws_footpaths() = 0;
             }
             return result_count;
         }, o);
