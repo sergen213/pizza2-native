@@ -5,6 +5,7 @@
 #include <fstream>
 #include <mutex>
 #include <unistd.h>
+#include "game/internal.h"
 #include "game/save_format.h"
 
 using namespace pc2;
@@ -57,6 +58,45 @@ TEST_F(LiveGame, SpeedScalesTheClockExactly) {
         for (int i = 0; i < steps; ++i) next();
         const double ratio = std::chrono::duration<double>(clock::now() - from).count() * speed / (steps * 3.125);
         EXPECT_NEAR(ratio, 1, 0.03) << speed << "x";
+    }
+}
+
+// The new look asks for a town with every refresh of the screen.
+TEST_F(LiveGame, AWindowThatAsksForTownsChangesNothingInTheGame) {
+    using namespace guest;
+    constexpr addr kStepGame = 0x481190;                    // every 200 ms of game time
+    static addr step, draw;
+    static std::atomic<int> steps, towns, chances;
+    ASSERT_TRUE(game->start(std::getenv("PC2_GAME_DIR"), dir)) << game->error;
+    step = hook(kStepGame, "count steps", [](Call& c) { ++steps; c.r.eax = call(step, {}); }, 0);
+    draw = hook(game::function::kDrawMap, "count towns", [](Call& c) {
+        ++towns;
+        chances += game::decoration_chance();
+        c.r.eax = thiscall(draw, c.r.ecx, {c.args[0]});
+    }, 4);
+    ASSERT_TRUE(game->new_game());
+    game->pause(500);
+    constexpr auto kRefresh = std::chrono::microseconds(6062);
+    for (const double speed : {1.0, 8.0}) {
+        SCOPED_TRACE(speed);
+        game::set_speed(speed);
+        const auto ask_for = [&](int refreshes) { for (auto next = clock::now(); refreshes--; std::this_thread::sleep_until(next += kRefresh)) game::ask_for_town(); };
+        ask_for(50);
+        steps = towns = chances = 0;
+        const auto from = clock::now();
+        constexpr int kRefreshes = 1000;
+        ask_for(kRefreshes);
+        const double seconds = std::chrono::duration<double>(clock::now() - from).count();
+        EXPECT_NEAR(steps, 5 * speed * seconds, 1 + 0.02 * 5 * speed * seconds);
+        EXPECT_GT(towns, 0.95 * kRefreshes);
+        EXPECT_LE(towns, kRefreshes + 1);
+        // 59 of 10,000 in 83 ms, as in the original.
+        EXPECT_NEAR(chances, 59 * speed * seconds / 0.083, 0.02 * 59 * speed * seconds / 0.083);
+        // Nobody asks any more: every 16 ms, as before.
+        game->pause(300);
+        towns = 0;
+        game->pause(1000);
+        EXPECT_NEAR(towns, 1000 / game::kUsualPeriodMs, 6);
     }
 }
 
