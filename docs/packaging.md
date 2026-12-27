@@ -91,7 +91,7 @@ packaging/build-in-container.sh --with-art .local/art/ship-bc7
 ```
 
 `pc2-art-bc7` makes BC7 blocks with all mipmap levels out of the PNG files and compresses them with zstd. With four threads it takes
-@TIME@ minutes. The report has a line for each picture, the worst first after `sort -n`: decibels, worst block, size, file. A picture below
+25 minutes. The report has a line for each picture, the worst first after `sort -n`: decibels, worst block, size, file. A picture below
 `--least` decibels (36) stays a PNG file. Look at the worst ones beside the PNG files before a release. A pack of PNG files can still be
 packaged; it needs four times as much memory on the card.
 

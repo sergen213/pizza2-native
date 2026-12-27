@@ -22,8 +22,8 @@ constexpr std::chrono::seconds kLongestWait{3}, kLongestTurn{1}; // for the art 
 constexpr size_t kMostWaiting = size_t(8) << 20;    // art for the next frame of the player, before more is loaded ahead
 constexpr int kMostAhead = 2;                       // files loaded ahead at a time: one thread stays free for what is needed now
 constexpr size_t kMaxPending = 90;                 // batches kept for a player that does not run
-// For a pack that lists its pages. In BC7 with all levels our own has 74 MiB that stay on the card and at most 27 MiB for one page. A third is for pages,
-// so the last four or so are kept, and the rest for the game's own pictures. Without BC7 everything is four times as large.
+// For a pack that lists its pages. In BC7 with all levels our own has 78 MiB that stay on the card and at most 25 MiB for one page. A quarter is for pages,
+// so the last three or so are kept, and the rest for the game's own pictures. Without BC7 everything is four times as large.
 constexpr size_t kPackBudget = size_t(192) << 20;
 
 struct Texture {
@@ -322,7 +322,7 @@ private:
             if (const auto it = textures_.find(p.first); it != textures_.end()) discard(it);
             return true;
         });
-        const size_t for_pages = budget_ / 3;
+        const size_t for_pages = budget_ / 4;
         if (page_bytes_ > for_pages) drop(true, [&] { return page_bytes_ <= for_pages; });
         if (texture_bytes_ > budget_ || textures_.size() > kMostTextures) drop(false, [&] { return texture_bytes_ <= budget_ / 4 * 3 && textures_.size() <= kMostTextures / 4 * 3; });
     }

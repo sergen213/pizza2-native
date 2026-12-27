@@ -12,7 +12,7 @@ namespace {
 constexpr uint32_t kFrame = 0x1000;
 constexpr int W = 800, H = 600, kPages = 6;
 constexpr size_t kPageArt = 1398128;            // 1024x1024 in blocks with all levels
-constexpr size_t kBudget = kPageArt * 10;       // a third is for pages: three of them
+constexpr size_t kBudget = kPageArt * 12;       // a quarter is for pages: three of them
 
 // One block of a single colour; all four bytes odd, because they share their lowest bit.
 void solid(std::byte* to, uint32_t rgba) {

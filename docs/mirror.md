@@ -42,11 +42,13 @@ Format: comment in `src/mirror/mirror.h`. A pack holds PNG files, or finished on
 |---|---|---|
 | On the card | RGBA8, the card makes the smaller levels | BC7 with all levels, a quarter of it |
 | Card without BC7, picture that the game has recoloured or turned | the same | decoded on a background thread, then as PNG |
-| Pages | loaded ahead, stay | loaded when they are shown; the last four or so stay |
+| Pages | loaded ahead, stay | loaded when they are shown; the last three or so stay |
+
+None of the pictures of our present pack is recoloured or turned by the game; people and furniture would be.
 
 Files are read on three background threads. What is needed now comes first; meanwhile the other art is loaded ahead, two files at a time and at most
-about 8 MiB for one frame of the player. Single pictures come first, then the pages around the main menu, then those of the towns. When the index of a pack
-lists its `pages`, these are left out: @PAGE@
+about 8 MiB for one frame of the player. Single pictures come first, then the pages around the main menu, then those of the towns. What the index of a pack
+lists as `pages` is left out.
 
 A page appears with all of its art. Until then the page before it is seen, at most 3 s for the first page and 1 s for a later one. A town does not
 wait: there the original is shown until a file is ready, then the game redraws its screen once.
@@ -56,13 +58,24 @@ Textures that the present frame does not use are dropped above a limit, the game
 | Pack | Limit |
 |---|---|
 | PNG files | a third of the card's memory, at least 683 MiB and at most 2 GiB; 1.33 GiB when its size is unknown (OpenGL) |
-| with a list of pages | 192 MiB, of which 64 MiB are for pages; four times as much without BC7. Less on a card below 2.3 GiB |
+| with a list of pages | 192 MiB, of which 48 MiB are for pages; four times as much without BC7. Less on a card below 2.3 GiB |
 
 Loading ahead stops at 7/8 of the limit. When a card refuses a picture, the limit is halved and nothing is loaded ahead any more. The layers and the ground
 of a town are not in these numbers.
 
 A player that does not run, for example in a minimized window, gets nothing after 90 batches, and of those only the
 textures. When it runs again it gets new layers; its textures stay, and its last picture is shown until the new one is complete.
+
+Measured with our pack in a window of 2560x1440 on the development machine, Vulkan, through the main menu, all pages, a town and a restaurant:
+
+| | PNG | finished |
+|---|---|---|
+| Card memory of the process, at most | 2300 MiB | 479 MiB |
+| of that all textures and layers, at most | | 291 MiB |
+| Single pictures ready after the window opens | 5.0 s (with the pages) | 0.6 s |
+| A page that is not on the card appears after | 130 to 230 ms | 9 to 19 ms |
+
+Without BC7 the finished pack takes at most 967 MiB, and a page 83 to 165 ms. Without any art the process takes 76 MiB.
 
 ## Checking
 
@@ -92,7 +105,7 @@ the scene moved.
 
 - Not covered by the runs: mission briefing, video scene, won campaign, sprite cursor pixels (left out of the comparison).
 - Text in canvases that a pixel loop changed afterwards falls back to guest pixels.
-- Uploading a 3200x2400 picture happens in one step on the main thread and can miss a display refresh.
+- Uploading a large PNG picture happens in one step on the main thread and can miss a display refresh.
 
 ## Split menu in wide windows
 
