@@ -307,7 +307,7 @@ TEST_F(Pack, TheGroundOfACityComesWithItAndGoesWithIt) {
         }));
         show_town({shadow}, false, true);
         EXPECT_TRUE(wait([&] { return pixel(2, 2) != seen; }));
-        near(pixel(2, 2), times(seen, 124));
+        near(pixel(2, 2), times(seen, 127));
         EXPECT_EQ(pixel(10, 2), seen);
         EXPECT_EQ(c.compressed, card.takes_blocks);
         EXPECT_EQ(std::ranges::count_if(c.textures, [&](const auto& t) { return t.second.w == card.width && t.second.format == PixelFormat::RGBA8; }), 1);

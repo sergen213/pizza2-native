@@ -201,7 +201,7 @@ public:
                 is_loading_ahead_ = false;
                 log::info(log::Cat::Resources, "replacement art is ready: {} pictures, {} MiB", textures_.size(), texture_bytes_ >> 20);
             }
-            if (waits_since_ != clock::time_point{} && clock::now() >= waits_since_ + longest_wait()) { page_is_complete(); redraw_expected_ = false; if (frame_layer_) compose(); }
+            if (waits_since_ != clock::time_point{} && clock::now() >= waits_since_ + longest_wait()) { page_is_complete(); redraw_expected_ = false; if (frame_layer_ && !ground_left_out_) compose(); }
             if (work) {
                 if (auto* ui = std::get_if<UiBatch>(&job)) frame(*ui);
                 else iso(std::get<IsoBatch>(job));
@@ -369,6 +369,7 @@ private:
     }
     int ground_side(BlockFormat f) const { return card_.takes(f) && budget_ >= kPackBudget ? card_.side : std::min(card_.side, kSmallGround); }
     void load_ground(const Ground& g) { if (const auto* file = art_.ground(g.base->hash)) load(key_of(*file), *file, {.ground = g.base->hash}); }
+    uint64_t key_of_ground(const Ground& g) const { const auto* file = art_.ground(g.base->hash); return file ? key_of(*file) : 0; }
     // Everything that stands in it, too, so nothing is loaded while the user moves the view. What he left behind goes first: both together are too much.
     // With little memory a picture is loaded when it is seen.
     void open_town(const Ground& g) {
@@ -755,7 +756,7 @@ private:
             if (scale_) emit(frame_layer_, c, 0, 0, all, -1);
         }
         if (std::exchange(picture_, picture) != picture) complete_ = false;
-        if (covers_all && !has_view) view_opens_ = false;   // a page: the user has left the view before it was complete
+        if (covers_all && !has_view) view_opens_ = ground_left_out_ = false;   // a page: the user has left the view before it was complete
         // The windows around a view do not change when it does, so the art is in the picture when both have been drawn again.
         if (view_opens_ ? b.redrawn == full_redraws() && view_redraws_ == full_redraws() : full) redraw_expected_ = false;
         check(b);
@@ -814,7 +815,7 @@ private:
         if (!has_art || (complete_ && !is_menu)) { waits_since_ = {}; return; }
         // A page appears with all of its art. Until then the one before it is seen. The same for what a menu shows later, and for a town or restaurant
         // when it opens. Afterwards it goes on without the art of what comes into the view: waiting for that would stutter.
-        if (loading_ || redraw_expected_) {
+        if (loading_ || redraw_expected_ || ground_left_out_) {
             out_.shown = false;
             if (waits_since_ == clock::time_point{}) waits_since_ = clock::now();
             return;
@@ -905,29 +906,28 @@ private:
         }
         if (g.plain || g.shades) g.stale.push_back({u.x, u.y, u.x + u.w, u.y + u.h});
     }
-    std::shared_ptr<std::vector<uint16_t>> ground_pixels(const Ground& g, Box b, bool shades) const {
-        auto px = std::make_shared<std::vector<uint16_t>>(size_t(b.w()) * size_t(b.h()));
-        for (int y = b.t; y < b.b; ++y)
-            for (int x = b.l; x < b.r; ++x) {
-                const size_t i = size_t(y) * size_t(g.w) + size_t(x);
-                const uint16_t s = shades ? g.shade[i] : 0;
-                (*px)[size_t(y - b.t) * size_t(b.w()) + size_t(x - b.l)] = shades ? uint16_t((s >> 3) << 11 | (s >> 2) << 5 | s >> 3) : g.px[i];
-            }
+    template <class T> static std::shared_ptr<std::vector<T>> part_of(const std::vector<T>& all, int width, Box b) {
+        auto px = std::make_shared<std::vector<T>>(size_t(b.w()) * size_t(b.h()));
+        for (int y = b.t; y < b.b; ++y) std::copy_n(all.data() + size_t(y) * size_t(width) + size_t(b.l), b.w(), px->data() + size_t(y - b.t) * size_t(b.w()));
         return px;
     }
     void emit_ground(Ground& g, int sx, int sy, int zoom) {
         const Box all{0, 0, g.w, g.h};
         if (g.art) ++replaced_;
+        // Its art is on the way, and nobody sees the town before: no need to give the original to the card for that moment.
+        ground_left_out_ = !g.art && !g.plain && view_opens_ && loading_ && pending_.contains(key_of_ground(g));
+        if (ground_left_out_) return;
         Handle& own = g.art ? g.shades : g.plain;
         for (const Box& b : g.stale)
             for (const bool shades : {false, true})
                 if (const Handle t = shades ? g.shades : g.plain) {
                     GpuOp& o = op(GpuOp::UpdateTexture, t);
-                    auto px = ground_pixels(g, b, shades);
-                    o.rect = b.rect(); o.stride = size_t(b.w()) * 2; o.data = std::shared_ptr<const void>(px, px->data());
+                    const auto send = [&](auto px) { o.rect = b.rect(); o.stride = size_t(b.w()) * sizeof((*px)[0]); o.data = std::shared_ptr<const void>(px, px->data()); };
+                    if (shades) send(part_of(g.shade, g.w, b));
+                    else send(part_of(g.px, g.w, b));
                 }
         g.stale.clear();
-        if (!own) own = new_texture(g.w, g.h, PixelFormat::RGB565, ground_pixels(g, all, g.art != 0), true);
+        if (!own) own = g.art ? new_texture(g.w, g.h, PixelFormat::Grey8, part_of(g.shade, g.w, all), true) : new_texture(g.w, g.h, PixelFormat::RGB565, part_of(g.px, g.w, all), true);
         const Box src = Box{sx, sy, sx + (iso_w_ << zoom), sy + (iso_h_ << zoom)} & all;
         if (src.empty()) return;
         const float f = 1.0f / float(1 << zoom);
@@ -1063,6 +1063,7 @@ private:
     bool first_ = true;             // no page was shown with its art so far
     bool complete_ = false;         // the page on the screen was
     bool scene_comes_ = false;      // the game is about to draw a page with a scene
+    bool ground_left_out_ = false;  // the view was drawn without the ground, because its art was not there yet
     bool view_opens_ = false;       // a town or restaurant has opened, and its first picture is not on the screen yet
     uint32_t iso_redraws_ = 0, view_redraws_ = 0; // full_redraws() when the view was drawn: on its layer, and that on the screen
     game::View view_;
