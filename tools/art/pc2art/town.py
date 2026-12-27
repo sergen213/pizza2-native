@@ -215,15 +215,34 @@ def cut(d, day):
 TILE = 256                 # Kandinsky's tile in source pixels; a sheet of this size costs one
 
 
-def backdrop(picture, reach=6.0):
-    """The calm surroundings of the drawings on a sheet: near an outline a mixture of the colours along it, further away their average. A model
-    that sees a hard step there draws an outline of its own; without any step it would not see thin posts at all."""
+def backdrop(picture):
+    """The flat colour around the drawings of a sheet: calm, and as different as possible from the colours along their outlines. On such a ground
+    Kandinsky draws clean outlines of its own, which `matte` can read."""
     seen = picture[..., 3] > 0
     rim = seen & (cv2.erode(seen.astype(np.uint8), np.ones((3, 3), np.uint8)) == 0)
-    near = cv2.GaussianBlur(merge.border_fill(picture[..., :3].astype(np.float32), rim), (0, 0), 5)
-    far = cv2.GaussianBlur(near, (0, 0), 40)
-    away = np.clip(ndimage.distance_transform_edt(~seen) / reach, 0, 1)[..., None]
-    return near * (1 - away) + far * away
+    colours = picture[rim][:, :3].astype(np.float32)
+    colours = colours[::max(1, len(colours) // 4000)]
+    muted = [np.array([v + r, v, v + b], np.float32) for v in range(70, 191, 10) for r in (-20, 0, 20) for b in (-20, 0, 20)]
+    return max(muted, key=lambda c: np.percentile(np.linalg.norm(colours - c, axis=1), 8))
+
+
+def matte(got, back, alpha):
+    """Coverage of a redrawn picture on the colour `back`: Kandinsky's own outline where it stands out from the ground, else that of the original.
+    It stays within a source pixel of the original's."""
+    k = np.ones((3, 3), np.uint8)
+    plain = outline(alpha).astype(np.float32) / 255
+    seen = (alpha > 0).astype(np.uint8)
+    core = (cv2.erode(U.grow(seen, S, cv2.INTER_NEAREST), k) > 0) & (plain > 0.9)
+    if not core.any():
+        return outline(alpha)
+    ink = cv2.GaussianBlur(merge.border_fill(got, core), (0, 0), 1.5) - back
+    size = np.linalg.norm(ink, axis=2)
+    own = np.clip((((got - back) * ink).sum(axis=2) / np.maximum(size, 1) ** 2 - 0.5) * 1.6 + 0.5, 0, 1)
+    around = np.pad(seen, 1)
+    own[U.grow(cv2.dilate(around, k)[1:-1, 1:-1], S, cv2.INTER_NEAREST) == 0] = 0
+    own[U.grow(cv2.erode(around, k)[1:-1, 1:-1], S, cv2.INTER_NEAREST) == 1] = 1
+    sure = np.clip((cv2.GaussianBlur(size, (0, 0), S) - 25) / 25, 0, 1)
+    return ((own * sure + plain * (1 - sure)) * 255 + 0.5).astype(np.uint8)
 
 
 def sheets_of(drawings, gap=10):
@@ -258,8 +277,8 @@ def write_sheets(drawings, tag=""):
         for d, x, y in cells:
             c[y:y + d.h, x:x + d.w] = d.day
         name = tag + hashlib.sha1("".join(f"{d.hash}{x},{y};" for d, x, y in cells).encode()).hexdigest()[:12]
-        cv2.imwrite(str(OUT / f"kandinsky/in/{name}.png"), np.where(c[..., 3:] > 0, c[..., :3], backdrop(c) + 0.5).astype(np.uint8)[..., ::-1])
-        (OUT / f"kandinsky/in/{name}.json").write_text(json.dumps([[d.name, x, y] for d, x, y in cells]))
+        cv2.imwrite(str(OUT / f"kandinsky/in/{name}.png"), np.where(c[..., 3:] > 0, c[..., :3], back := backdrop(c)).astype(np.uint8)[..., ::-1])
+        (OUT / f"kandinsky/in/{name}.json").write_text(json.dumps({"back": back.tolist(), "cells": [[d.name, x, y] for d, x, y in cells]}))
         names.append(name)
     return names
 
@@ -270,12 +289,14 @@ def take_sheet(name):
     small = cv2.imread(str(OUT / f"kandinsky/in/{name}.png"))[..., ::-1].astype(np.float32)
     assert big.shape[0] == small.shape[0] * S and big.shape[1] == small.shape[1] * S, name
     p = 8
-    for n, x, y in json.loads((OUT / f"kandinsky/in/{name}.json").read_text()):
+    about = json.loads((OUT / f"kandinsky/in/{name}.json").read_text())
+    for n, x, y in about["cells"]:
         d = drawing(n)
         box = lambda k: np.s_[(y - p) * k:(y + d.h + p) * k, (x - p) * k:(x + d.w + p) * k]
         got, shift, cc = sheet.align(U.grow(small[box(1)], S), big[box(S)], max_shift=1.6 * S, motion=cv2.MOTION_TRANSLATION)
-        plain = np.dstack([np.clip(U.grow(U.bleed(d.day, 0), S), 0, 255).astype(np.uint8), outline(d.day[..., 3])])
-        rgba, raw = merge.compose(d, got[p * S:-p * S, p * S:-p * S], plain)
+        got = got[p * S:-p * S, p * S:-p * S]
+        plain = np.dstack([np.clip(U.grow(U.bleed(d.day, 0), S), 0, 255).astype(np.uint8), matte(got, np.array(about["back"], np.float32), d.day[..., 3])])
+        rgba, raw = merge.compose(d, got, plain)
         m = merge.judge(d, raw, shift / S, cc)
         m["stray"] = U.examine(d, rgba)["stray"]
         U.write(d.file("redrawn"), rgba)
