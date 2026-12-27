@@ -501,6 +501,7 @@ bool GlCanvas::begin_present(int& w, int& h) {
 void GlCanvas::end_present(const Pass& pass) {
     draw_pass(pass, 0, true);
     submit();
+    const ScreenWait wait(stats_);
     if (!SDL_GL_SwapWindow(window_)) log::warn(Cat::Renderer, "swapping failed: {}", SDL_GetError());
 }
 

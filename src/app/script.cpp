@@ -40,7 +40,7 @@ bool save_picture(const Picture& p, const fs::path& file) {
     return formats::write_png(file, image, error);
 }
 
-ScriptResult run_script(const fs::path& file, const fs::path& out, FrameStore& frames, const std::function<bool(const fs::path&)>& save_window) {
+ScriptResult run_script(const fs::path& file, const fs::path& out, FrameStore& frames, const ScriptWindow& window) {
     std::ifstream in(file);
     if (!in) return {false, "cannot read " + file.string()};
     fs::create_directories(out);
@@ -114,7 +114,13 @@ ScriptResult run_script(const fs::path& file, const fs::path& out, FrameStore& f
             Picture p;
             if (!frames.take(p)) return {false, std::format("line {}: no picture yet", number)};
             if (!save_picture(p, out / a)) return {false, "cannot write " + (out / a).string()};
-        } else if (op == "window") { s >> a; if (save_window && !save_window(out / a)) return {false, "cannot save the window picture"}; }
+        } else if (op == "window") { s >> a; if (window.save && !window.save(out / a)) return {false, "cannot save the window picture"}; }
+        else if (op == "point") { s >> x >> y; if (window.point) window.point(x, y); sleep(30); }
+        else if (op == "pace" || op == "pace_moving") {
+            s >> x;
+            std::getline(s >> std::ws, a);
+            if (window.measure) log::info(log::Cat::Renderer, "pace, {}: {}", a, window.measure(std::chrono::milliseconds(x), op == "pace_moving"));
+        }
         else if (op == "mark") { std::getline(s >> std::ws, a); log::info(log::Cat::App, "script: {} (presents {}, changed {})", a, frames.stored(), frames.changed()); }
         else if (op == "clock") log::info(log::Cat::App, "script: clock {}", game_clock());
         else if (op == "wait_films" || op == "wait_screen" || op == "wait_game") {

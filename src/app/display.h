@@ -11,6 +11,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include "app/frame_clock.h"
 #include "app/frame_store.h"
 #include "app/overlay.h"
 #include "core/config.h"
@@ -27,10 +28,14 @@ namespace pc2::mirror { class Player; }
 #include "mirror/mirror.h"
 namespace pc2::formats { struct Image; }
 namespace pc2::app {
-struct FrameStats { // milliseconds between presents
-    std::vector<float> intervals;
+struct FrameStats {
+    // What a present showed that the one before did not. Repeat: nothing, or something of the window itself.
+    enum class New : uint8_t { Town, Windows, Repeat };
+    std::vector<float> intervals;                     // milliseconds between presents
+    std::vector<New> what;                            // of the same presents
     uint64_t presents = 0, content = 0;
-    double seconds = 0;
+    double seconds = 0, draw_ms = 0, waited_ms = 0, gpu_ms = 0; // all but the first are sums; draw_ms contains the wait for the screen
+    std::vector<float> delays;                        // ms from a move of the mouse to the present of the first town drawn after it
 };
 
 class Display final : public win32::Host {
@@ -50,7 +55,10 @@ public:
     int window_width() const { return win_w_; }
     int window_height() const { return win_h_; }
     FrameStore& frames() { return frames_; }
-    FrameStats take_stats();
+    FrameStats take_stats();                          // main thread
+    // Another thread, for scripts: the presents of that time in one line. moves: with small moves of the mouse meanwhile.
+    std::string measure(std::chrono::milliseconds, bool moves);
+    void push_pointer(int window_x, int window_y);    // any thread, for scripts: as if the mouse was there
     std::string renderer_name() const;
     Canvas* canvas() { return canvas_.get(); }
 
@@ -62,10 +70,18 @@ public:
 
 private:
     Layout layout() const;
-    void draw();
+    void draw();                                      // the newest picture
+    void show();                                      // the one that was taken
+    void take_picture(int64_t newest_town = INT64_MAX);
+    void take_what_is_due();                          // for the next turn of the clock; the rest waits
+    bool take_turn();                                 // in the new look: asks the game and shows what is due. false: nothing was shown
+    std::chrono::steady_clock::time_point next_wake(std::chrono::steady_clock::time_point now) const;
+    void choose_rate();
+    void set_visible(bool);
+    void nudge();                                     // any thread: the main thread looks what there is to do
     bool create_canvas(std::string& error);
     void release_canvas();                            // everything that lives on the GPU
-    void fit_player();                                // mirror detail that suits the window
+    bool fit_player();                                // mirror detail that suits the window; true: a new player
     void handle(const SDL_Event&);
     void pointer(double window_x, double window_y);   // physical pixels
     void move_guest(double x, double y);
@@ -79,6 +95,8 @@ private:
     SDL_Window* window_ = nullptr;
     std::unique_ptr<Canvas> canvas_;
     std::unique_ptr<mirror::Player> player_;
+    FrameClock clock_;                                // for the pictures of the player
+    LayerId shown_ = 0;                               // the player's picture
     mirror::Player::Menu menu_;                       // of the picture on screen
     bool wide_menu_ = false;
     TextureId backdrop_ = 0;
@@ -91,6 +109,9 @@ private:
     std::chrono::steady_clock::time_point remark_ends_{};
     std::function<std::vector<std::string>()> more_lines_;
     FrameStats stats_;
+    FrameStats::New new_ = FrameStats::New::Repeat;   // since the last present
+    int64_t new_town_ = 0, mouse_moved_ = 0;          // steady clock, ns: the town in it was begun; first move that no town has shown yet
+    bool fresh_ = false;                              // picture_ has other pixels since then
     int win_w_ = 0, win_h_ = 0;
     bool focused_ = true, visible_ = true, dirty_ = true, overlay_on_ = false;
     double guest_x_ = 400, guest_y_ = 300;            // may be fractional while scrolling
@@ -101,7 +122,7 @@ private:
     SDL_Cursor* arrow_ = nullptr; SDL_Cursor* wait_ = nullptr;
     SDL_Gamepad* pad_ = nullptr;
     uint32_t wake_event_ = 0;
-    std::atomic<bool> wake_pending_{false};
+    std::atomic<bool> wake_pending_{false}, picture_waits_{false}, player_shows_{false};
     std::mutex tasks_mutex_;
     std::vector<std::function<void()>> tasks_;
     std::jthread backdrop_loader_;                    // last: ends before anything it uses

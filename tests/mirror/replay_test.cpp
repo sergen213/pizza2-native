@@ -482,6 +482,7 @@ struct OpeningView : Replay {
     SoftCanvas c;
     std::optional<Player> p;
     std::vector<std::filesystem::path> unread;
+    std::vector<uint8_t> light = std::vector<uint8_t>(W * H, 0xff); // of the view
 
     void SetUp() override {
         p.emplace(c, 1);
@@ -544,7 +545,7 @@ struct OpeningView : Replay {
         IsoBatch b;
         b.canvas = kIso; b.opens = opens; b.w = W; b.h = H;
         b.color.assign(W * H, 0);
-        b.light.assign(W * H, 0xff);
+        b.light = light;
         for (size_t i = 0; i < things.size(); ++i) {
             b.cmds.push_back(draw(0, picture(3, 3, things[i]), int(i) * 4, 0));
             draw_fill({b.color.data(), W, H, W}, {int(i) * 4, 0, int(i) * 4 + 3, 3}, things[i]);
@@ -586,6 +587,29 @@ TEST_F(OpeningView, AppearsTogetherWithItsArt) {
     EXPECT_EQ(color_at(1, 1), lit(kArt));
     deliver(next);
     EXPECT_TRUE(wait([&] { draw_view(false, {kHouse, kNext}); return color_at(5, 1) == lit(kArt); }));
+}
+// Only the last of the views that wait is drawn. The shadows of one before it were taken for those on the card.
+TEST_F(OpeningView, HasTheLightOfThePictureThatIsShown) {
+    constexpr uint16_t kHouse = 0x1357, kStreet = 0x2468;
+    const auto shadow = [&](uint8_t level) { std::fill_n(light.begin() + W, W, level); };   // on the second line
+    const auto house = slow_art(picture(3, 3, kHouse));
+    shadow(0x80);
+    draw_view(true, {kStreet});
+    ASSERT_TRUE(wait([&] { draw_view(false, {kStreet}); const uint32_t now = color_at(1, 1); return now != rgba_565(kGreen) && now != 0xff000000u; }));
+    const uint32_t expected = color_at(1, 1);
+    shadow(0x40);
+    draw_view(false, {kStreet});
+    ASSERT_TRUE(wait([&] { return color_at(1, 1) != expected; }));
+    draw_view(true, {kStreet, kHouse});                     // from now on they wait
+    for (const uint8_t level : {0x80, 0xff, 0xff}) {
+        shadow(level);
+        draw_view(false, {kStreet, kHouse});
+    }
+    deliver(house);
+    ASSERT_TRUE(wait([&] { draw_view(false, {kStreet, kHouse}); return color_at(1, 1) == lit(rgba_565(kStreet)); }));
+    shadow(0x80);
+    draw_view(false, {kStreet, kHouse});
+    EXPECT_TRUE(comes(1, 1, expected)) << std::hex << color_at(1, 1) << ' ' << expected;
 }
 // The windows around the view are drawn once and not again when it changes.
 TEST_F(OpeningView, WaitsForTheArtOfItsWindows) {

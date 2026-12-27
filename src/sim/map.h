@@ -327,6 +327,7 @@ private:
     void draw_ground(const Rect& clip);
     Rect place_of(Figure&);                         // with the lights of a car
     void collect(const Rect& on_map);
+    void leave_out_lines();
     void add_bubble(Figure&, Rect& place);
     void make_shades();
     void restore_picture(const Rect& part);
@@ -347,6 +348,7 @@ private:
     void move_planes();
 };
 
+void draw_only_seen_lines(bool);            // of the smaller views; off: the hidden buffer behind a view is the same as in the original, too
 void drop_animations(Layer&);
 void clear_marks(Cell&);
 int32_t map_distance(int32_t x1, int32_t y1, int32_t x2, int32_t y2); // rows count more than columns

@@ -258,6 +258,7 @@ private:
         if (scale_ > 0 && !g_queue.attach && !out_.ops.empty()) {
             const bool shown = out_.shown || out_.loaded;       // art that only waits for the player keeps the next from being loaded
             if (g_queue.out.size() >= kMaxPending) pause();
+            out_.ready = clock::now().time_since_epoch().count();
             g_queue.out.push_back(std::move(out_));
             l.unlock();
             if (shown && options_.on_ready) options_.on_ready();
@@ -286,11 +287,20 @@ private:
         scale_ = std::exchange(paused_scale_, 0);
         out_ = {};
         out_.new_layers = true;
+        for (const Handle t : left_on_card_) op(GpuOp::DestroyTexture, t);
+        left_on_card_.clear();
         make_layers();
+        for (const auto& [a, g] : grounds_) if (g.base) open_town(g);  // it may have opened meanwhile, or its art have come
+    }
+    void destroy_texture(Handle t) {                // of a ground; also while nobody runs the batches
+        if (!t) return;
+        if (paused_scale_) left_on_card_.push_back(t);
+        else if (scale_) op(GpuOp::DestroyTexture, t);
     }
     void restart(int scale) {
         scale_ = scale > 0 ? scale : 0;
         paused_scale_ = 0;
+        left_on_card_.clear();
         out_ = {};
         textures_.clear();
         passing_.clear();
@@ -368,7 +378,7 @@ private:
         art_.request(key, file, !card_.takes(format) || how.recolour >= 0 || how.turn, how.ground ? ground_side(format) : 0);
     }
     int ground_side(BlockFormat f) const { return card_.takes(f) && budget_ >= kPackBudget ? card_.side : std::min(card_.side, kSmallGround); }
-    void load_ground(const Ground& g) { if (const auto* file = art_.ground(g.base->hash)) load(key_of(*file), *file, {.ground = g.base->hash}); }
+    void load_ground(const Ground& g) { if (const auto* file = g.art ? nullptr : art_.ground(g.base->hash)) load(key_of(*file), *file, {.ground = g.base->hash}); }
     uint64_t key_of_ground(const Ground& g) const { const auto* file = art_.ground(g.base->hash); return file ? key_of(*file) : 0; }
     // Everything that stands in it, too, so nothing is loaded while the user moves the view. What he left behind goes first: both together are too much.
     // With little memory a picture is loaded when it is seen.
@@ -885,7 +895,7 @@ private:
     void update_ground(GroundUpdate& u) {
         if (u.drop) {
             if (const auto it = grounds_.find(u.picture); it != grounds_.end()) {
-                if (scale_) for (const Handle t : {it->second.plain, it->second.shades, it->second.art}) if (t) op(GpuOp::DestroyTexture, t);
+                for (const Handle t : {it->second.plain, it->second.shades, it->second.art}) destroy_texture(t);
                 if (it->second.art) log::debug(log::Cat::Resources, "ground {:016x} is given back", it->second.base->hash);
                 grounds_.erase(it);
             }
@@ -893,7 +903,7 @@ private:
         }
         Ground& g = grounds_[u.picture];
         if (u.base) {
-            if (g.art) op(GpuOp::DestroyTexture, std::exchange(g.art, 0));
+            destroy_texture(std::exchange(g.art, 0));
             g.base = std::move(u.base);
             g.w = g.base->w; g.h = g.base->h;
             g.palette = g.base->palette;
@@ -954,6 +964,7 @@ private:
     void iso(IsoBatch& b) {
         batch_start_ = ticks_;
         if (b.opens) { view_opens_ = true; complete_ = false; opened_ = clock::now(); }
+        out_.town_began = b.began;
         iso_redraws_ = full_redraws();
         if (waits_since_ != clock::time_point{}) forget_view(after_last_view(), out_.ops.end());    // nobody has shown it
         for (GroundUpdate& u : b.ground) update_ground(u);
@@ -980,11 +991,14 @@ private:
                 const auto it = grounds_.find(c.source);
                 if (it == grounds_.end() || !it->second.base) continue;
                 Ground& g = it->second;
-                for (int y = 0; y < b.h; ++y) {
+                const int step = 1 << b.zoom, first = std::max(0, (step - 1 - c.x) >> b.zoom), last = std::min(b.w, (g.w - c.x + step - 1) >> b.zoom);
+                for (int y = 0; y < b.h && first < last; ++y) {
                     const int gy = c.y + (y << b.zoom);
                     if (gy < 0 || gy >= g.h) continue;
-                    for (int x = 0, gx = c.x; x < b.w; ++x, gx += 1 << b.zoom)
-                        if (gx >= 0 && gx < g.w) iso_px_[size_t(y * b.w + x)] = g.px[size_t(gy) * size_t(g.w) + size_t(gx)];
+                    uint16_t* const to = iso_px_.data() + size_t(y) * size_t(b.w);
+                    const uint16_t* const from = g.px.data() + size_t(gy) * size_t(g.w) + c.x;
+                    if (step == 1) std::memcpy(to + first, from + first, size_t(last - first) * 2);
+                    else for (int x = first; x < last; ++x) to[x] = from[x << b.zoom];
                 }
                 if (scale_) emit_ground(g, c.x, c.y, b.zoom);
                 continue;
@@ -1020,19 +1034,33 @@ private:
         g_queue.stats.fallback_pixels += pixels;
         g_queue.stats.replaced += std::exchange(replaced_, 0);
     }
-    void emit_light(const IsoBatch& b) {
+    void emit_light(IsoBatch& b) {
         SpriteDraw d;
         d.blend = Blend::Multiply;
         d.dest = {0, 0, float(b.w), float(b.h)};
-        if (std::all_of(b.light.begin(), b.light.end(), [l = b.light[0]](uint8_t v) { return v == l; })) d.color = light_rgba(b.light[0]);
-        else {
-            auto px = std::make_shared<std::vector<uint32_t>>(b.light.size());
-            std::transform(b.light.begin(), b.light.end(), px->begin(), light_rgba);
-            if (!light_texture_) light_texture_ = new_texture(b.w, b.h, PixelFormat::RGBA8, px, false);
-            else {
-                GpuOp& o = op(GpuOp::UpdateTexture, light_texture_);
-                o.rect = {0, 0, b.w, b.h}; o.stride = size_t(b.w) * 4; o.data = std::shared_ptr<const void>(px, px->data());
+        if (std::all_of(b.light.begin(), b.light.end(), [l = b.light[0]](uint8_t v) { return v == l; })) {
+            d.color = light_rgba(b.light[0]);
+            light_.clear();                     // the texture may never get what it was to hold: the views before this one can be left out
+        } else {
+            // While the view stands still only the shadows of people move. Of the views that wait only the last one stays, so each has all of its light.
+            const size_t w = size_t(b.w);
+            int top = 0, bottom = b.h;
+            if (light_texture_ && light_.size() == b.light.size() && waits_since_ == clock::time_point{}) {
+                const auto same = [&](int y) { return std::memcmp(light_.data() + size_t(y) * w, b.light.data() + size_t(y) * w, w) == 0; };
+                while (top < bottom && same(top)) ++top;
+                while (top < bottom && same(bottom - 1)) --bottom;
             }
+            if (top < bottom) {
+                const auto from = b.light.begin() + long(size_t(top) * w);
+                auto px = std::make_shared<std::vector<uint32_t>>(size_t(bottom - top) * w);
+                std::transform(from, from + long(px->size()), px->begin(), light_rgba);
+                if (!light_texture_) light_texture_ = new_texture(b.w, b.h, PixelFormat::RGBA8, px, false);
+                else {
+                    GpuOp& o = op(GpuOp::UpdateTexture, light_texture_);
+                    o.rect = {0, top, b.w, bottom - top}; o.stride = w * 4; o.data = std::shared_ptr<const void>(px, px->data());
+                }
+            }
+            light_ = std::move(b.light);
             d.texture = light_texture_;
             d.source = {0, 0, float(b.w), float(b.h)};
             d.linear = false;
@@ -1044,6 +1072,7 @@ private:
     Art art_;
     int scale_ = 0;                 // 0 = no player, only the reference check runs
     int paused_scale_ = 0;          // of a player that does not run at the moment
+    std::vector<Handle> left_on_card_; // textures of grounds that have closed meanwhile
     Batch out_;
     Handle handles_ = 0;
     uint64_t serial_ = 0, ticks_ = 0, batch_start_ = 0, b_count_ = 0, replaced_ = 0;
@@ -1083,6 +1112,7 @@ private:
     uint32_t iso_canvas_ = 0;       // the canvas that iso_layer_ stands for
     std::vector<uint16_t> iso_px_;
     Handle iso_layer_ = 0, light_texture_ = 0;
+    std::vector<uint8_t> light_;    // what light_texture_ holds
 };
 } // namespace
 

@@ -1128,7 +1128,10 @@ bool VulkanCanvas::begin_present(int& w, int& h) {
     for (int attempt = 0; attempt < 3; ++attempt) {
         if (pixel_w != asked_w_ || pixel_h != asked_h_) suboptimal_seen_ = false;
         if ((!swapchain_ || swapchain_stale_ || pixel_w != asked_w_ || pixel_h != asked_h_) && !create_swapchain(pixel_w, pixel_h)) return false;
-        const VkResult r = vk_.AcquireNextImageKHR(device_, swapchain_, kAcquireTimeout, slot().acquired, VK_NULL_HANDLE, &image_index_);
+        const VkResult r = [&] {
+            const ScreenWait wait(stats_);
+            return vk_.AcquireNextImageKHR(device_, swapchain_, kAcquireTimeout, slot().acquired, VK_NULL_HANDLE, &image_index_);
+        }();
         if (r == VK_TIMEOUT || r == VK_NOT_READY) return false;
         if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_SURFACE_LOST_KHR) { swapchain_stale_ = true; continue; }
         if (!check(r, "vkAcquireNextImageKHR")) return false;
@@ -1161,7 +1164,10 @@ void VulkanCanvas::end_present(const Pass& pass) {
     info.swapchainCount = 1;
     info.pSwapchains = &swapchain_;
     info.pImageIndices = &image_index_;
-    const VkResult r = vk_.QueuePresentKHR(queue_, &info);
+    const VkResult r = [&] {
+        const ScreenWait wait(stats_);
+        return vk_.QueuePresentKHR(queue_, &info);
+    }();
     if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_SURFACE_LOST_KHR) swapchain_stale_ = true;
     else if (r == VK_SUBOPTIMAL_KHR) { // some drivers report this forever: rebuild once per size
         swapchain_stale_ |= !suboptimal_seen_;

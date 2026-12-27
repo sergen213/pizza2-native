@@ -31,7 +31,6 @@ using namespace pc2;
 using namespace pc2::live;
 namespace fs = std::filesystem;
 namespace {
-constexpr int kStepsOfHour = 12, kStepsOfDay = 24 * kStepsOfHour;
 
 struct Options {
     fs::path game_dir, work, load, save_to, out;                // out: the lines, otherwise on the standard output

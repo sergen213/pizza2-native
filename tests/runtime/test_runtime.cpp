@@ -117,4 +117,5 @@ TEST(RuntimeEnd, AMissingFunctionIsNamed) {
     for (int i = 0; i < 1000 && !has_exited(&code); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     EXPECT_EQ(code, kMissingFunction);
     EXPECT_NE(missing_function().find("0x401040"), std::string::npos) << missing_function();
+    handles().close(thread);
 }

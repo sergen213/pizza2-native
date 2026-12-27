@@ -60,6 +60,7 @@ RectF present_rect(const PresentQuad&);
 struct RendererStats {
     std::string backend, device;
     double gpu_ms = 0;           // latest finished frame, between two present() calls
+    double waited_ms = 0;        // in the last present(), for the screen
     uint64_t uploaded_bytes = 0; // pixel data of the last frame
     uint32_t draws = 0;          // draw calls of the last frame
     uint64_t texture_bytes = 0;  // all images now alive

@@ -64,7 +64,16 @@ public:
     // wide_menu: the window is wider than 4:3, so menus with a "menus" entry in the art pack may be split.
     Player(Canvas&, int scale, bool wide_menu = false);
     ~Player();
-    LayerId update();                                 // runs newly published work; returns the screen layer (0 = nothing yet)
+    // Runs newly published work; returns the screen layer (0 = nothing yet). A town or restaurant that the game began to draw after newest_town
+    // (steady clock, ns) waits for a later call, and all that came after it.
+    LayerId update(int64_t newest_town = INT64_MAX);
+    bool waits() const;                               // something does
+    bool starts_again() const;                        // the card had no room: update() has to be called for some more presents
+    // What the last update() brought: another picture, and when the game began to draw the town or restaurant in it, 0 = not anew.
+    bool has_new_picture() const;
+    int64_t new_town_began() const;
+    struct Town { int64_t began, ready; };            // ready: its picture could be shown
+    const std::vector<Town>& arrived() const;         // since the update() before, also those that wait
     bool starts() const;                              // the first picture is on its way
     int scale() const;
     const game::View& view() const;                   // of the picture that update() returned: a page can wait for its art

@@ -94,6 +94,7 @@ struct UiBatch {
 struct IsoBatch {
     uint32_t canvas = 0;                        // the 16-bit sprite it is composed into
     bool opens = false;                         // it is the first picture there: another view has opened
+    int64_t began = 0;                          // game::town_drawing_began
     int zoom = 0, w = 0, h = 0;                 // screen pixels; draws are in buffer pixels, w << zoom
     std::vector<Cmd> cmds;
     std::vector<GroundUpdate> ground;
@@ -136,6 +137,8 @@ struct Side { Handle texture = 0; RectF source, dest; };
 struct Batch {
     bool reset = false;                         // everything created earlier is void
     bool new_layers = false;                    // all earlier layers are, the textures stay
+    int64_t town_began = 0;                     // when the game began to draw its town or restaurant, if that is new; steady clock, ns
+    int64_t ready = 0;                          // when this batch was complete
     std::vector<GpuOp> ops;
     std::vector<SpriteDraw> sprites;
     // State after a Show.

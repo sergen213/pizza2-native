@@ -45,6 +45,10 @@ Edit only the files your task owns. Need a contract change in someone else's hea
 - Never use the default Wine prefix. Reference prefix: `.local/reference-prefix`.
 - No fake results. A test that did not run is SKIPPED/UNVERIFIED, never PASS.
 - Never display windows on the user's desktop during tests: use a private headless session (see `docs/testing.md`).
+- Other sessions share this machine: start builds, game runs, tests and other heavy commands through `cpu-slot` (in
+  `~/.local/bin`): `cpu-slot -n 4 ninja -C build/x -j4`, `cpu-slot timeout 240 CMD`
+  (time limit inside, so that waiting does not count), software rendering `LP_NUM_THREADS=2 cpu-slot -n 2 CMD`. Commands of a
+  few seconds need no slot. `cpu-slot --status` shows who holds them.
 
 ## Conventions
 C++26, GCC and Clang, `-Wall -Wextra` clean. Namespace `pc2`. `snake_case` functions and variables, `PascalCase`
