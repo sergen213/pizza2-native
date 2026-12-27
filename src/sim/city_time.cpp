@@ -144,25 +144,25 @@ void City::headquarters_finished(int32_t company) {
     ++headquarters_level()[company];
     game().company_or_none(company)->headquarters_level_since() = uint16_t(game().clock().days);
 }
-void City::finish_work(Building& b) {
-    const int32_t owner = b.company();
+void City::finish_work(Building& house) {
+    const int32_t owner = house.company();
     const bool own = owner == game().own_player_company();
-    leave_page_of(b);
+    leave_page_of(house);
     if (own) window_ports().sound().play_statement(kBuildingDone);
     Restaurant* extended = nullptr;
-    switch (b.next_type()) {
+    switch (house.next_type()) {
     case BuildingType::Restaurant: {
         Company& c = *game().company_or_none(owner);
-        if (b.premises() == -1) {
+        if (house.premises() == -1) {
             // open_restaurant() has changed the building already.
-            Restaurant* const r = c.restaurants().at<Restaurant>(game().rivals()->open_restaurant(number(), b, c.player(), 0, true));
+            Restaurant* const r = c.restaurants().at<Restaurant>(game().rivals()->open_restaurant(number(), house, c.player(), 0, true));
             if (!r) return;
             r->rent() = int32_t(double(file().prices) * 200);
             if (own) game().missions().check(Mission::BuildRestaurant);
             return;
         }
         if (own) game().missions().check(Mission::ExtendRestaurant);
-        extended = c.restaurants().at<Restaurant>(b.premises());
+        extended = c.restaurants().at<Restaurant>(house.premises());
         extended->finish_rebuilding();
         extended->check_all();
         if (extended->size() == 2 && extended->company() == game().own_player_company()) game().missions().check(Mission::LargestRestaurant);
@@ -171,22 +171,22 @@ void City::finish_work(Building& b) {
     }
     case BuildingType::Warehouse: {
         Company& c = *game().company_or_none(owner);
-        if (b.premises() == -1) {
-            c.warehouses().at<Warehouse>(game().rivals()->open_warehouse(number(), b, c.number(), 0, true))->is_built() = 1;
+        if (house.premises() == -1) {
+            c.warehouses().at<Warehouse>(game().rivals()->open_warehouse(number(), house, c.number(), 0, true))->is_built() = 1;
             if (own) game().missions().check(Mission::BuildWarehouse);
             break;
         }
         for (Warehouse* w : items<Warehouse>(c.warehouses()))
-            if (w->building().get() == &b) { w->level() = (b.next_sprite() - building_sprite::kWarehouse) >> 2; break; }
+            if (w->building().get() == &house) { w->level() = (house.next_sprite() - building_sprite::kWarehouse) >> 2; break; }
         if (own) game().missions().check(Mission::ExtendWarehouse);
         break;
     }
     case BuildingType::Police:
-        add_station(b);
+        add_station(house);
         if (own) game().missions().check(Mission::BuildPoliceStation);
         break;
     case BuildingType::Headquarters: {
-        game().company_or_none(owner)->headquarters() = &b;
+        game().company_or_none(owner)->headquarters() = &house;
         City& city = *game().city(game().current_city());
         if (own) game().missions().check(city.headquarters_level()[owner] ? Mission::ExtendHeadquarters : Mission::BuildHeadquarters);
         city.headquarters_finished(owner);
@@ -194,9 +194,9 @@ void City::finish_work(Building& b) {
         break;
     }
     default:
-        share_guests(game(), b);
+        share_guests(game(), house);
     }
-    b.change_to(b.next_type(), b.next_sprite());
+    house.change_to(house.next_type(), house.next_sprite());
     if (extended) extended->check_all();
     map()->changed() = 1;
 }

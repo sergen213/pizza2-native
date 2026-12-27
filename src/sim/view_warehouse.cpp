@@ -141,11 +141,11 @@ void on_rival_warehouse_event(gui::Window& w, int32_t id, gui::Note note, uint32
 static void show_stock_now(gui::Window& w) {
     enum { kFill = 1091, kFreshness, kSize = 1297, kWarehouseLabel, kWarehouse = 1305, kHelpers = 1313, kFetchers, kLoad, kStocked };
     enum { kVisitIt = 8002, kSupplier = 8033, kVisitItsSupplier, kSupplierLabel = 8041, kSupplierFreshness, kFillLabel, kWarehouseFill, kFaces = 8316 };
-    Restaurant& r = *game().shown_restaurant();
-    w.set_value(kSize, kRoom[r.size()]);
-    w.set_value(kFill, kSmallRoom[r.size()]);
-    w.set_value(kFreshness, r.mean_freshness());
-    Warehouse* const house = own_company().warehouse_for(&r);
+    Restaurant& restaurant = *game().shown_restaurant();
+    w.set_value(kSize, kRoom[restaurant.size()]);
+    w.set_value(kFill, kSmallRoom[restaurant.size()]);
+    w.set_value(kFreshness, restaurant.mean_freshness());
+    Warehouse* const house = own_company().warehouse_for(&restaurant);
     Supplier* supplier = nullptr;
     const char* const nothing = texts()[kNothing];
     if (!house) {
@@ -168,16 +168,16 @@ static void show_stock_now(gui::Window& w) {
         }
     }
     int32_t helpers = 0, fetchers = 0;
-    for (int32_t i = 0; i < r.count_staff(kAll); ++i) {
-        Employee& e = *r.staff().at<Shift>(i)->employee;
+    for (int32_t i = 0; i < restaurant.count_staff(kAll); ++i) {
+        Employee& e = *restaurant.staff().at<Shift>(i)->employee;
         if (e.profession() != Profession::ErrandBoy || e.person()->off_duty()) continue;
         ++helpers;
         fetchers += e.duty() == Duty::FetchStock;
     }
     show_number(w, kHelpers, helpers);
     show_number(w, kFetchers, fetchers);
-    show_percent(w, kLoad, r.job_load(int(Profession::ErrandBoy)));
-    show_percent(w, kStocked, r.stock_level());
+    show_percent(w, kLoad, restaurant.job_load(int(Profession::ErrandBoy)));
+    show_percent(w, kStocked, restaurant.stock_level());
     show_satisfaction(w, kFaces, supplier, supplier ? percent_fresh(*supplier) : 0);
 }
 void show_stock(gui::Window& w) {

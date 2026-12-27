@@ -228,52 +228,52 @@ std::vector<std::string> problems_of(Restaurant& r, int32_t guests) {
     return out;
 }
 // One restaurant of the company, for the view.
-MindView::Place describe(Rivals& rivals, Restaurant& r, Company& own, const std::string& city_name, const Compass& where, MindMemory& memory) {
+MindView::Place describe(Rivals& rivals, Restaurant& restaurant, Company& own, const std::string& city_name, const Compass& where, MindMemory& memory) {
     constexpr int32_t kWeek = 7;
     constexpr size_t kGroupsShown = 3;
-    MindView::Place p;
-    p.number = mind_number(r);
-    p.name = text(r.name());
-    p.city = city_name;
-    p.district = where(*r.building());
-    p.style = style_name(r.style());
-    p.size = r.size();
-    p.seats = r.map() ? r.count_usable_chairs() : 0;
-    p.staff = r.staff().count;
-    std::vector<int32_t> groups = guests_of(r.guests_yesterday());
-    const std::vector<int32_t> today = guests_of(r.guests_today());
-    p.guests_today = std::accumulate(today.begin(), today.end(), 0);
-    p.guests_yesterday = std::accumulate(groups.begin(), groups.end(), 0);
+    MindView::Place place;
+    place.number = mind_number(restaurant);
+    place.name = text(restaurant.name());
+    place.city = city_name;
+    place.district = where(*restaurant.building());
+    place.style = style_name(restaurant.style());
+    place.size = restaurant.size();
+    place.seats = restaurant.map() ? restaurant.count_usable_chairs() : 0;
+    place.staff = restaurant.staff().count;
+    std::vector<int32_t> groups = guests_of(restaurant.guests_yesterday());
+    const std::vector<int32_t> today = guests_of(restaurant.guests_today());
+    place.guests_today = std::accumulate(today.begin(), today.end(), 0);
+    place.guests_yesterday = std::accumulate(groups.begin(), groups.end(), 0);
     for (size_t i = 0; i < groups.size(); ++i) groups[i] += today[i];
     std::vector<size_t> order(groups.size());
     std::iota(order.begin(), order.end(), 0uz);
     std::ranges::stable_sort(order, std::greater{}, [&](size_t i) { return groups[i]; });
-    for (size_t i = 0; i < kGroupsShown && groups[order[i]] > 0; ++i) p.frequent_guests.push_back(text(phrases::kGuestGroups[int32_t(order[i])]));
+    for (size_t i = 0; i < kGroupsShown && groups[order[i]] > 0; ++i) place.frequent_guests.push_back(text(phrases::kGuestGroups[int32_t(order[i])]));
     int32_t sum, each[kWeek];
-    rivals.last_profits(r, sum, each, kWeek);
-    p.profit_yesterday = each[0];
-    p.profit_week = sum;
-    p.rating = rating_of(r);
-    p.menu = r.menu_rating(kAll);
-    p.prices = r.price_rating(kAll);
-    p.room = r.room_rating(kAll);
-    p.service = r.staff_rating(kAll);
+    rivals.last_profits(restaurant, sum, each, kWeek);
+    place.profit_yesterday = each[0];
+    place.profit_week = sum;
+    place.rating = rating_of(restaurant);
+    place.menu = restaurant.menu_rating(kAll);
+    place.prices = restaurant.price_rating(kAll);
+    place.room = restaurant.room_rating(kAll);
+    place.service = restaurant.staff_rating(kAll);
     constexpr int kStaff = 1, kIngredients = 2;     // groups of expenses
-    for (int kind = 0; kind < kSales; ++kind) p.sales_yesterday += truncate(r.income(kind, kAll, game().quarter() - 1));
-    p.ingredients_yesterday = truncate(r.expense_group(kIngredients, game().quarter() - 1));
-    p.staff_yesterday = truncate(r.expense_group(kStaff, game().quarter() - 1));
-    p.profit_today = r.income(kAll, kAll, game().quarter()) - r.expenses(kAll, kAll, game().quarter());
-    if (AdCampaign* const a = own.advertising_of(r.number()); a && a->running()) p.advertising = a->daily_cost();
-    for (AdCampaign* a : items<AdCampaign>(own.campaigns())) p.posters += a->kind() == AdCampaign::Kind::Poster && a->restaurant() == r.number();
-    p.free_walls = int32_t(rivals.poster_walls(r).size());
+    for (int kind = 0; kind < kSales; ++kind) place.sales_yesterday += truncate(restaurant.income(kind, kAll, game().quarter() - 1));
+    place.ingredients_yesterday = truncate(restaurant.expense_group(kIngredients, game().quarter() - 1));
+    place.staff_yesterday = truncate(restaurant.expense_group(kStaff, game().quarter() - 1));
+    place.profit_today = restaurant.income(kAll, kAll, game().quarter()) - restaurant.expenses(kAll, kAll, game().quarter());
+    if (AdCampaign* const a = own.advertising_of(restaurant.number()); a && a->running()) place.advertising = a->daily_cost();
+    for (AdCampaign* a : items<AdCampaign>(own.campaigns())) place.posters += a->kind() == AdCampaign::Kind::Poster && a->restaurant() == restaurant.number();
+    place.free_walls = int32_t(rivals.poster_walls(restaurant).size());
     {
         const std::lock_guard l(g_lock);
-        if (const auto price = memory.prices.find(p.number); price != memory.prices.end()) p.price_percent = price->second.percent;
+        if (const auto price = memory.prices.find(place.number); price != memory.prices.end()) place.price_percent = price->second.percent;
     }
-    p.is_open = !r.closed() && !r.building()->hours_of_work() && r.pending_change() == Restaurant::NoChange;
-    p.needs_furniture = r.warnings() & Restaurant::EquipmentMissing;
-    p.problems = problems_of(r, p.guests_yesterday);
-    return p;
+    place.is_open = !restaurant.closed() && !restaurant.building()->hours_of_work() && restaurant.pending_change() == Restaurant::NoChange;
+    place.needs_furniture = restaurant.warnings() & Restaurant::EquipmentMissing;
+    place.problems = problems_of(restaurant, place.guests_yesterday);
+    return place;
 }
 // Places for a new restaurant that the company can pay, the best first.
 std::vector<MindView::Site> sites_for(Rivals& rivals, int32_t player, const std::string& city_name, const Compass& where, double money) {
@@ -376,38 +376,38 @@ MindView Rivals::view_for(int32_t player) {
     City& city = g.played_city();
     const Compass where(city);
     const std::string city_name = text(city.file().name);
-    MindView v;
-    v.player = player;
-    v.year = g.clock().year;
-    v.quarter = g.clock().shown_quarter + 1;
-    v.hour = g.clock().hour;
-    v.days_played = g.quarter();
-    v.company = text(own.name());
-    v.name = text(own.leader()->name());
-    v.goal = "have the highest score of all companies: money, many good restaurants, satisfied guests";
+    MindView seen;
+    seen.player = player;
+    seen.year = g.clock().year;
+    seen.quarter = g.clock().shown_quarter + 1;
+    seen.hour = g.clock().hour;
+    seen.days_played = g.quarter();
+    seen.company = text(own.name());
+    seen.name = text(own.leader()->name());
+    seen.goal = "have the highest score of all companies: money, many good restaurants, satisfied guests";
     const double money = shared(own.money());               // the other thread pays wages from it
-    v.money = std::max(money, 0.0);
-    v.debts = std::max(-money, 0.0);
-    v.costs_a_day = costs_a_day(own);
-    if (AdCampaign* const a = own.company_advertising(); a && a->running()) v.advertising = a->daily_cost();
-    v.mayor_money = int32_t(city.mayor_donations()[own.number()]);
-    v.costs_a_day += v.advertising + v.mayor_money;
-    v.pizzas = own.recipes_on_menu();
-    v.most_pizzas = menu_size(own);
-    v.rank = rank_of(own);
-    v.score = score_of(own);
-    v.headquarters_level = own.level();
-    v.gangsters = own.available(int32_t(Role::Gangster));
-    v.anger = rival.anger();
-    for (int32_t i = 0; i < kGuestGroups; ++i) v.guests.push_back({i, text(phrases::kGuestGroups[i])});
-    for (int32_t i = 0; i < kStyles; ++i) v.styles.push_back({i, style_name(i)});
+    seen.money = std::max(money, 0.0);
+    seen.debts = std::max(-money, 0.0);
+    seen.costs_a_day = costs_a_day(own);
+    if (AdCampaign* const a = own.company_advertising(); a && a->running()) seen.advertising = a->daily_cost();
+    seen.mayor_money = int32_t(city.mayor_donations()[own.number()]);
+    seen.costs_a_day += seen.advertising + seen.mayor_money;
+    seen.pizzas = own.recipes_on_menu();
+    seen.most_pizzas = menu_size(own);
+    seen.rank = rank_of(own);
+    seen.score = score_of(own);
+    seen.headquarters_level = own.level();
+    seen.gangsters = own.available(int32_t(Role::Gangster));
+    seen.anger = rival.anger();
+    for (int32_t i = 0; i < kGuestGroups; ++i) seen.guests.push_back({i, text(phrases::kGuestGroups[i])});
+    for (int32_t i = 0; i < kStyles; ++i) seen.styles.push_back({i, style_name(i)});
 
     MindMemory& memory = mind_memory(player);
     {
         const Locked figures(g.figures_lock());     // people come and go while they are counted
         for (Restaurant* r : items<Restaurant>(own.restaurants())) {
-            v.places.push_back(describe(*this, *r, own, city_name, where, memory));
-            v.costs_a_day += v.places.back().advertising + v.places.back().posters * Move::kPosterMoney;
+            seen.places.push_back(describe(*this, *r, own, city_name, where, memory));
+            seen.costs_a_day += seen.places.back().advertising + seen.places.back().posters * Move::kPosterMoney;
         }
 
         for (int32_t i = 0; i < kCompanies; ++i) {
@@ -417,20 +417,20 @@ MindView Rivals::view_for(int32_t player) {
                 .score = score_of(*c), .places = {}};
             for (Restaurant* r : items<Restaurant>(c->restaurants()))
                 o.places.push_back({mind_number(*r), text(r->name()), city_name, where(*r->building()), style_name(r->style()), r->size(), rating_of(*r)});
-            v.others.push_back(std::move(o));
+            seen.others.push_back(std::move(o));
         }
     }
 
-    for (int32_t k = 0; k < Move::kKinds; ++k) if (why_not(player, Move::Kind(k)).empty()) v.possible.push_back(Move::Kind(k));
-    if (std::ranges::contains(v.possible, Move::Kind::Sabotage))
-        for (int32_t s = 0; s < Move::kSabotages; ++s) if (why_not(player, Move::Sabotage(s)).empty()) v.possible_sabotage.push_back(Move::Sabotage(s));
+    for (int32_t k = 0; k < Move::kKinds; ++k) if (why_not(player, Move::Kind(k)).empty()) seen.possible.push_back(Move::Kind(k));
+    if (std::ranges::contains(seen.possible, Move::Kind::Sabotage))
+        for (int32_t s = 0; s < Move::kSabotages; ++s) if (why_not(player, Move::Sabotage(s)).empty()) seen.possible_sabotage.push_back(Move::Sabotage(s));
 
-    if (std::ranges::contains(v.possible, Move::Kind::OpenRestaurant)) {
-        v.sites = sites_for(*this, player, city_name, where, money);
-        if (v.sites.empty()) std::erase(v.possible, Move::Kind::OpenRestaurant);     // not enough money for any
+    if (std::ranges::contains(seen.possible, Move::Kind::OpenRestaurant)) {
+        seen.sites = sites_for(*this, player, city_name, where, money);
+        if (seen.sites.empty()) std::erase(seen.possible, Move::Kind::OpenRestaurant);     // not enough money for any
     }
 
-    v.news = news_for(*this, own, memory, v.headquarters_level);
-    return v;
+    seen.news = news_for(*this, own, memory, seen.headquarters_level);
+    return seen;
 }
 } // namespace pc2::sim

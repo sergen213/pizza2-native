@@ -70,10 +70,10 @@ void fill_player_status(gui::Window& w) {
 void on_player_status_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
     using namespace player_status;
     Game& g = game();
-    Rival& r = g.rivals()->rival(shown());
+    Rival& shown_player = g.rivals()->rival(shown());
     if (note == gui::Note::Slider) {
-        if (id == kBoldness) r.boldness() = int16_t(value);
-        else if (id == kAnger) r.anger() = int16_t(value);
+        if (id == kBoldness) shown_player.boldness() = int16_t(value);
+        else if (id == kAnger) shown_player.anger() = int16_t(value);
     } else if (note == gui::Note::Edit && id == kMoney) {
         Company& c = company(g);
         const auto change = float(std::atof(w.input(kMoney)) - c.money());
@@ -91,7 +91,7 @@ void on_player_status_event(gui::Window& w, int32_t id, gui::Note note, uint32_t
         if (++shown() == g.company_count()) shown() = 0;
         show_chosen_player(w);
         break;
-    case kIsComputer: r.is_computer() = int32_t(value); break;
+    case kIsComputer: shown_player.is_computer() = int32_t(value); break;
     case kLessMoney:
     case kMoreMoney: {
         Company& c = company(g);
@@ -102,9 +102,9 @@ void on_player_status_event(gui::Window& w, int32_t id, gui::Note note, uint32_t
         break;
     }
     case kLife:
-        if (r.state() == Plan::CloseDown) g.rivals()->restart(company(g));
+        if (shown_player.state() == Plan::CloseDown) g.rivals()->restart(company(g));
         else g.rivals()->close_down(company(g));
-        show_life(w, r);
+        show_life(w, shown_player);
         break;
     case kPlay: become_company(g, shown()); break;
     case kClose: close_dialog(g); break;

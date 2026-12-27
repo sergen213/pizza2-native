@@ -75,10 +75,10 @@ bool Rivals::choose_among(std::span<const Plan> plans, Intention& i) {
     return true;
 }
 
-void Rivals::rate(Plan plan, Intention& i) {
-    const int32_t player = i.player, count = rival(player).company()->restaurants().count;
-    i.plan = plan;
-    i.weight = 0;
+void Rivals::rate(Plan plan, Intention& intention) {
+    const int32_t player = intention.player, count = rival(player).company()->restaurants().count;
+    intention.plan = plan;
+    intention.weight = 0;
     // The first open restaurant for which something is or is not done yet.
     const auto first_with = [&](int32_t flag, bool done) -> Restaurant* {
         for (int32_t n = 0; n < count; ++n)
@@ -86,30 +86,32 @@ void Rivals::rate(Plan plan, Intention& i) {
         return nullptr;
     };
     switch (plan) {
-    case Plan::Branches: i.weight = 80; break;
-    case Plan::BuyRestaurant: i.weight = 20; break;
+    case Plan::Branches: intention.weight = 80; break;
+    case Plan::BuyRestaurant: intention.weight = 20; break;
     case Plan::ImproveRestaurant:
         if (count <= 0) break;
-        i.restaurant = random_restaurant(player);
-        i.weight = 20 * count;
+        intention.restaurant = random_restaurant(player);
+        intention.weight = 20 * count;
         break;
     case Plan::GiveUpRestaurant:
         if (count <= 0) break;
-        i.restaurant = random_restaurant(player);
-        i.weight = 5 * count;
+        intention.restaurant = random_restaurant(player);
+        intention.weight = 5 * count;
         break;
     case Plan::Furnish:
-        if (Restaurant* const r = first_with(Restaurant::EquipmentMissing, true)) { i.restaurant = r->number(); i.weight = 100; }
+        if (Restaurant* const r = first_with(Restaurant::EquipmentMissing, true)) { intention.restaurant = r->number(); intention.weight = 100; }
         break;
     case Plan::InventRecipe:
-        if (Restaurant* const r = first_with(Restaurant::OwnPizzaChecked, false)) { i.restaurant = r->number(); i.weight = 200; }
+        if (Restaurant* const r = first_with(Restaurant::OwnPizzaChecked, false)) { intention.restaurant = r->number(); intention.weight = 200; }
         break;
-    case Plan::CheckStores: i.weight = first_with(Restaurant::StoreChecked, false) ? 200 : 20; break;
-    case Plan::CheckRestaurants: i.weight = 40; break;
-    case Plan::InstructManager: case Plan::CheckGuards: case Plan::Syndicate: i.weight = 20; break;
-    case Plan::Annoy: case Plan::ManageGangsters: i.weight = 50; break;
-    case Plan::Surroundings: i.weight = 10; break;
-    case Plan::Advertise: case Plan::ImproveSecurity: case Plan::BribeMayor: case Plan::CheckHeadquarters: case Plan::CheckProtection: i.weight = 30; break;
+    case Plan::CheckStores: intention.weight = first_with(Restaurant::StoreChecked, false) ? 200 : 20; break;
+    case Plan::CheckRestaurants: intention.weight = 40; break;
+    case Plan::InstructManager: case Plan::CheckGuards: case Plan::Syndicate: intention.weight = 20; break;
+    case Plan::Annoy: case Plan::ManageGangsters: intention.weight = 50; break;
+    case Plan::Surroundings: intention.weight = 10; break;
+    case Plan::Advertise: case Plan::ImproveSecurity: case Plan::BribeMayor: case Plan::CheckHeadquarters: case Plan::CheckProtection:
+        intention.weight = 30;
+        break;
     default: break;                             // ImproveStaff is only intended after an opening
     }
 }
@@ -138,12 +140,12 @@ void Rivals::forget_plan(int32_t player, Plan plan, int32_t restaurant) {
 }
 
 void Rivals::carry_out(int32_t player) {
-    Rival& r = rival(player);
-    const int32_t id = r.intentions()[0].restaurant;
-    Plan plan = r.intentions()[0].plan;
+    Rival& self = rival(player);
+    const int32_t id = self.intentions()[0].restaurant;
+    Plan plan = self.intentions()[0].plan;
     Restaurant* place = nullptr;
     if (id >= 0) {
-        Company* const c = game().company_or_none(r.company_number());
+        Company* const c = game().company_or_none(self.company_number());
         place = c ? c->restaurants().at<Restaurant>(id) : nullptr;
         if (!place) plan = Plan::Forget;
     }
@@ -179,7 +181,7 @@ void Rivals::carry_out(int32_t player) {
     case Outcome::Done: case Outcome::NoMoney: forget_plan(player, plan, id); break;
     case Outcome::TryAgain: {
         // The first place, whatever stands there now: a new restaurant has brought its own plans.
-        int16_t& patience = r.intentions()[0].patience;
+        int16_t& patience = self.intentions()[0].patience;
         if (patience-- != 0 && patience < 1) forget_plan(player, plan, id);
         break;
     }

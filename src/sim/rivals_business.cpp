@@ -99,24 +99,25 @@ void Rivals::choose_music(Restaurant& r, SlotReport* reports) {
 }
 
 // Moves the extra charge until four fifths of the guests are satisfied.
-bool Rivals::set_prices(Restaurant& r) {
-    const MindPrices scaled(r);
+bool Rivals::set_prices(Restaurant& restaurant) {
+    const MindPrices scaled(restaurant);
     constexpr int32_t kLeastPercent = 50, kMostPercent = 150, kMostExtra = 99, kUsualExtra = 10, kFirstStep = 16;
     constexpr int32_t kGood = 50, kBad = 30;
-    int32_t extra = r.margin_fixed();
-    if (r.margin_percent() < kLeastPercent || r.margin_percent() > kMostPercent) {
-        r.margin_percent() = int32_t(random().in_range(kLeastPercent, kMostPercent));
-        r.menu_rated() = 0;
+    int32_t extra = restaurant.margin_fixed();
+    if (restaurant.margin_percent() < kLeastPercent || restaurant.margin_percent() > kMostPercent) {
+        restaurant.margin_percent() = int32_t(random().in_range(kLeastPercent, kMostPercent));
+        restaurant.menu_rated() = 0;
     }
     int32_t guests[kGuestGroups];
-    std::copy_n(game().city(r.city())->share(), kGuestGroups, guests);
-    for (const SlotReport& s : std::span(r.reports(), kSlots)) for (int group = 0; group < kGuestGroups; ++group) guests[group] += s.guests_by_type[group];
+    std::copy_n(game().city(restaurant.city())->share(), kGuestGroups, guests);
+    for (const SlotReport& s : std::span(restaurant.reports(), kSlots)) for (int group = 0; group < kGuestGroups; ++group)
+        guests[group] += s.guests_by_type[group];
     const int32_t wanted = std::accumulate(std::begin(guests), std::end(guests), 0) * 4 / 5;
     int32_t step = kFirstStep, direction = 0;
     do {
         int32_t satisfied = 0;
         for (int32_t group = 0; group < kGuestGroups; ++group) {
-            const int32_t rating = r.rating(group, false);
+            const int32_t rating = restaurant.rating(group, false);
             if (rating >= kGood) satisfied += guests[group];
             else if (rating > kBad) satisfied += (rating - kBad) * guests[group] / (kGood - kBad);
         }
@@ -126,12 +127,12 @@ bool Rivals::set_prices(Restaurant& r) {
         direction = now;
         extra += direction * step;
         if (extra < 0 || extra > kMostExtra) {
-            r.margin_fixed() = kUsualExtra;
-            r.menu_rated() = 0;
+            restaurant.margin_fixed() = kUsualExtra;
+            restaurant.menu_rated() = 0;
             return true;
         }
-        r.margin_fixed() = extra;
-        r.menu_rated() = 0;
+        restaurant.margin_fixed() = extra;
+        restaurant.menu_rated() = 0;
     } while (step > 1);
     return true;
 }
@@ -319,18 +320,18 @@ namespace {
 constexpr int32_t kCompanyAdvertising = Move::kMostForCompany, kRestaurantAdvertising = Move::kMostForRestaurant, kPoster = Move::kPosterMoney;
 }
 // Tries every slogan, means and competitor and keeps what has most effect.
-bool Rivals::improve_advertising(int32_t player, AdCampaign& a) {
+bool Rivals::improve_advertising(int32_t player, AdCampaign& campaign) {
     constexpr int32_t kLeastLevel = 3, kLeastRestaurants = 3, kSlogans = 12, kMeans = 4;
     Company& c = *rival(player).company();
     const int32_t company = rival(player).company_number();
-    if (a.kind() != AdCampaign::Kind::Poster) c.stop_advertising(&a, false);
-    switch (a.kind()) {
+    if (campaign.kind() != AdCampaign::Kind::Poster) c.stop_advertising(&campaign, false);
+    switch (campaign.kind()) {
     case AdCampaign::Kind::Company:
         if (c.level() < kLeastLevel || c.restaurants().count < kLeastRestaurants) return false;
-        a.daily_cost() = kCompanyAdvertising;
+        campaign.daily_cost() = kCompanyAdvertising;
         break;
-    case AdCampaign::Kind::Restaurant: a.daily_cost() = kRestaurantAdvertising; break;
-    case AdCampaign::Kind::Poster: a.daily_cost() = kPoster; break;
+    case AdCampaign::Kind::Restaurant: campaign.daily_cost() = kRestaurantAdvertising; break;
+    case AdCampaign::Kind::Poster: campaign.daily_cost() = kPoster; break;
     }
     // The ingredient on which the menu depends most.
     if (c.recipes().count > 0) {
@@ -342,31 +343,31 @@ bool Rivals::improve_advertising(int32_t player, AdCampaign& a) {
             for (int n = 0; n < kIngredients; ++n) if (r->amount(n) > 0) value[n] += truncate(g.ingredient(n)->price()) * r->amount(n);
         }
         const auto* const dearest = std::ranges::max_element(value);
-        if (*dearest > 0) a.ingredient() = int32_t(dearest - value) + 1;
+        if (*dearest > 0) campaign.ingredient() = int32_t(dearest - value) + 1;
     }
-    a.slogan() = 0;
-    a.praises() = 0;
-    a.against() = kNobody;
-    const auto effect = [&] { return a.rating(company); };
+    campaign.slogan() = 0;
+    campaign.praises() = 0;
+    campaign.against() = kNobody;
+    const auto effect = [&] { return campaign.rating(company); };
     int32_t now = effect(), gain = 0, best = 0;
     // The comparison starts anew whenever the best gain so far is 0.
     const auto compare = [&](int32_t choice) { if (const int32_t g = effect() - now; !gain || g > gain) { gain = g; best = choice; } };
-    for (int32_t slogan = 1; slogan <= kSlogans; ++slogan) { a.slogan() = slogan; compare(slogan); }
-    a.slogan() = gain > 0 ? best : 0;
+    for (int32_t slogan = 1; slogan <= kSlogans; ++slogan) { campaign.slogan() = slogan; compare(slogan); }
+    campaign.slogan() = gain > 0 ? best : 0;
     if (gain > 0) now += gain;
     for (int32_t i = 0; i < kMeans; ++i) {
-        const int32_t before = a.praises();
-        a.praises() = before | 1 << i;
+        const int32_t before = campaign.praises();
+        campaign.praises() = before | 1 << i;
         if (const int32_t g = effect() - now; g > 0) now += g;
-        else a.praises() = before;
+        else campaign.praises() = before;
     }
     gain = best = 0;
     for (int32_t i = 0, count = game().company_count(); i < count; ++i) {
         if (i == company) continue;
-        a.against() = i;
+        campaign.against() = i;
         compare(i);
     }
-    a.against() = gain > 0 ? best : kNobody;
+    campaign.against() = gain > 0 ? best : kNobody;
     return true;
 }
 // Divides a part of the profit among company and restaurants, by effect.

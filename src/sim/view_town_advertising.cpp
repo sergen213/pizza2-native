@@ -119,14 +119,14 @@ void fill_town_advertising(gui::Window& w) {
 }
 void on_town_advertising_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
     Game& g = game();
-    AdCampaign& c = campaign();
+    AdCampaign& advertising = campaign();
     switch (note) {
     case gui::Note::Button:
         if (id == kHelp) return help(g, "st_werbung.txt", kTitle);
         if (id == kStart) return start_or_stop(g, w);
         if (id >= kFirstMeans && id < kFirstMeans + kMeans) {
             const int32_t bit = 1 << (kMeans - 1 - (id - kFirstMeans)), all = (1 << kMeans) - 1;
-            c.praises() = value == 1 ? c.praises() | bit : c.praises() & (all ^ bit);
+            advertising.praises() = value == 1 ? advertising.praises() | bit : advertising.praises() & (all ^ bit);
         }
         switch (id) {
         case kSlogan: list_slogans(g); break;
@@ -135,27 +135,27 @@ void on_town_advertising_event(gui::Window& w, int32_t id, gui::Note note, uint3
         case kIngredientBefore: turn_ingredients(w, -1); break;
         case kIngredient: list_ingredients(g); break;
         case kIngredientNext: turn_ingredients(w, 1); break;
-        case kRivalBefore: set_rival(g, w, g.previous_company(c.against(), false)); break;
+        case kRivalBefore: set_rival(g, w, g.previous_company(advertising.against(), false)); break;
         case kRival: list_rivals(g); break;
-        case kRivalNext: set_rival(g, w, g.next_company(c.against(), false)); break;
+        case kRivalNext: set_rival(g, w, g.next_company(advertising.against(), false)); break;
         default: break;
         }
         if (id <= 1000 || id >= 1200) return;               // a button of another kind of window
         break;
     case gui::Note::Slider:
         if (id != kCost) return;
-        c.daily_cost() = int32_t(value);
-        c.start(true, g.own_player_company()); // also when it was stopped
+        advertising.daily_cost() = int32_t(value);
+        advertising.start(true, g.own_player_company()); // also when it was stopped
         return show_ratings(g, w);
     case gui::Note::SliderChanged:
         if (id != kCost) return;
-        c.daily_cost() = int32_t(value);
-        show_price(w, kCostText, c.daily_cost());
+        advertising.daily_cost() = int32_t(value);
+        show_price(w, kCostText, advertising.daily_cost());
         break;
     case gui::Note::Answer:
         if (id == kSloganChosen) {
-            c.slogan() = g.dialog_position();
-            w.set_button_text(kSlogan, slogan(c.slogan()));
+            advertising.slogan() = g.dialog_position();
+            w.set_button_text(kSlogan, slogan(advertising.slogan()));
         } else if (id == kAdvertisedIngredientChosen) {
             choose_ingredient(w, g.dialog_position());
             return show_ratings(g, w);

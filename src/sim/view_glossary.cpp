@@ -323,16 +323,16 @@ void show_person_entry(gui::Window& w) {
     constexpr int32_t kTypeNames = 592;                     // phrases
     constexpr int32_t kTasteRows = 9, kTasteRatings = kRatings + kTableRows * kZones;
     Game& g = game();
-    const TownViewState::Table& t = town_view_state().persons;
+    const TownViewState::Table& table = town_view_state().persons;
     int32_t& variant = town_view_state().person_variant;
-    mark_line(w, t.entry - t.first);
-    show_phrase(w, kName, kPersonNames + t.entry);
-    show_phrase(w, kText, kPersonTexts + t.entry);
-    variant = int32_t(random().in_range(0, uint32_t(kPersonInfo[t.entry].films)));
-    play_person_film(w, t.entry, variant);
-    window_ports().sound().play_glossary_person(t.entry, variant);
+    mark_line(w, table.entry - table.first);
+    show_phrase(w, kName, kPersonNames + table.entry);
+    show_phrase(w, kText, kPersonTexts + table.entry);
+    variant = int32_t(random().in_range(0, uint32_t(kPersonInfo[table.entry].films)));
+    play_person_film(w, table.entry, variant);
+    window_ports().sound().play_glossary_person(table.entry, variant);
     variant = 0;
-    const bool is_guest = t.entry < kGuestGroups;
+    const bool is_guest = table.entry < kGuestGroups;
     for (int32_t id = kFirstTasteTitle; id < kTasteTitlesEnd; ++id) w.show(id, is_guest);
     for (int32_t id = kRatings; id < kRatings + 90; ++id) w.remove(id);
     if (!is_guest) {
@@ -342,18 +342,18 @@ void show_person_entry(gui::Window& w) {
     int32_t x, y, visits[kTableRows][kZones] = {}, tastes[kTasteRows][2];
     BuildingType types[kTableRows];
     place_of(w, kFirstRating, x, y);
-    const int32_t rows = count_destinations(g, t.entry, types, visits);
+    const int32_t rows = count_destinations(g, table.entry, types, visits);
     for (int32_t row = 0; row < kTableRows; ++row) {
         show_phrase(w, kFirstDestination + row, row < rows ? kTypeNames + int32_t(types[row]) : kBlank);
-        for (int32_t zone = 0; zone < kZones; ++zone) add_rating(w, t, kRatings + row * kZones + zone, x, y, zone, row, kSmallRating, visits[row][zone]);
+        for (int32_t zone = 0; zone < kZones; ++zone) add_rating(w, table, kRatings + row * kZones + zone, x, y, zone, row, kSmallRating, visits[row][zone]);
     }
     place_of(w, kFirstTaste, x, y);
     // The original takes the place on the page for the number of the group, which is wrong when the list was scrolled. If the entry is above
     // the page it even reads beside its tables; here it is the group itself then.
-    const int32_t place = t.entry - t.first;
-    find_tastes(g.played_city(), place >= 0 ? place : t.entry, tastes);
+    const int32_t place = table.entry - table.first;
+    find_tastes(g.played_city(), place >= 0 ? place : table.entry, tastes);
     for (int32_t row = 0; row < kTasteRows; ++row) for (int32_t i = 0; i < 2; ++i)
-        add_rating(w, t, kTasteRatings + row * 2 + i, x, y, i, row, "BEWERTUNG2__%02d.spr", tastes[row][i]);
+        add_rating(w, table, kTasteRatings + row * 2 + i, x, y, i, row, "BEWERTUNG2__%02d.spr", tastes[row][i]);
 }
 } // namespace
 void fill_glossary_persons(gui::Window& w) {

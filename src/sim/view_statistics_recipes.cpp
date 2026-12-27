@@ -89,16 +89,16 @@ void show_recipes(Game& g, gui::Window& w, int32_t first) {
 void draw_graph(Game& g, gui::Window& w) {
     constexpr int32_t kEdge = 5;
     auto& s = state();
-    gui::Canvas& c = canvas(w, kCanvas);
-    c.clear();
+    gui::Canvas& curves = canvas(w, kCanvas);
+    curves.clear();
     const int32_t played = g.clock().days;
-    if (!played) return show_no_data(c, *s.font);
-    if (!s.all || !s.all->live) return c.redraw();
+    if (!played) return show_no_data(curves, *s.font);
+    if (!s.all || !s.all->live) return curves.redraw();
     Company& own = own_company(g);
     Restaurant* const branch = shown_branch(own);
     const Quarters quarters(played);
-    const int32_t count = s.all->live, width = c.size().width - kEdge, height = c.size().height - kEdge;
-    gui::Brush* const unused = c.round_brush(0, kEdge);     // as in the original
+    const int32_t count = s.all->live, width = curves.size().width - kEdge, height = curves.size().height - kEdge;
+    gui::Brush* const unused = curves.round_brush(0, kEdge);     // as in the original
     float most = 0;
     if (s.order == Sold) {
         if (Recipe* const best = own.most_sold_to(s.groups, branch)) most = float(best->most_sold_on_a_day(s.groups));
@@ -115,17 +115,17 @@ void draw_graph(Game& g, gui::Window& w) {
             Recipe& r = recipe(i);
             const float right = float(double(left) + step), size = float(r.average_rating(s.groups) * scale);
             const Colour colour = colour_of(own, branch, r);
-            c.fill(truncate(left), height - truncate(size), truncate(right), height, colour);
+            curves.fill(truncate(left), height - truncate(size), truncate(right), height, colour);
             left = right;
         }
     } else for (int32_t i = 0; i < count; ++i) if (is_shown(i)) {
         Recipe& r = recipe(i);
         const float begin = quarters.first ? float(height - value_of(r, quarters.first - 1) * scale) : float(height);
-        draw_curve(c, height, step, 2, begin, quarters.first, quarters.end, colour_of(own, branch, r), [&](int32_t quarter) {
+        draw_curve(curves, height, step, 2, begin, quarters.first, quarters.end, colour_of(own, branch, r), [&](int32_t quarter) {
             return value_of(r, quarter) * scale;
         });
     }
-    c.redraw();
+    curves.redraw();
     gui::Canvas::delete_brush(unused);
 }
 void show_again(Game& g, gui::Window& w) {

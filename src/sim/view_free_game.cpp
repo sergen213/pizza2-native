@@ -330,36 +330,37 @@ void start_game() {
     s.has_missions = 0;
 }
 void press(gui::Window& w, int32_t id, uint32_t value) {
-    GameSettings& s = menu_ports().settings();
+    GameSettings& settings = menu_ports().settings();
     const int32_t cities = page().cities.live;
     switch (id) {
     case kFewerStartHeadquarters:
     case kMoreStartHeadquarters:
-        s.start_headquarters = id == kFewerStartHeadquarters ? std::max(s.start_headquarters - 1, 0) : std::min(s.start_headquarters + 1, s.most_headquarters);
-        set_number(w, kStartHeadquartersText, s.start_headquarters);
+        settings.start_headquarters = id == kFewerStartHeadquarters ? std::max(settings.start_headquarters - 1, 0)
+            : std::min(settings.start_headquarters + 1, settings.most_headquarters);
+        set_number(w, kStartHeadquartersText, settings.start_headquarters);
         break;
     case kMoreMostHeadquarters:
-        s.most_headquarters = std::min(s.most_headquarters + 1, kMostHeadquarters);
-        set_number(w, kMostHeadquartersText, s.most_headquarters);
+        settings.most_headquarters = std::min(settings.most_headquarters + 1, kMostHeadquarters);
+        set_number(w, kMostHeadquartersText, settings.most_headquarters);
         break;
     case kLessMostHeadquarters:
-        s.most_headquarters = std::max(s.most_headquarters - 1, 0);
-        if (s.most_headquarters < s.start_headquarters) {
-            s.start_headquarters = s.most_headquarters;
-            set_number(w, kStartHeadquartersText, s.start_headquarters);
+        settings.most_headquarters = std::max(settings.most_headquarters - 1, 0);
+        if (settings.most_headquarters < settings.start_headquarters) {
+            settings.start_headquarters = settings.most_headquarters;
+            set_number(w, kStartHeadquartersText, settings.start_headquarters);
         }
-        set_number(w, kMostHeadquartersText, s.most_headquarters);
+        set_number(w, kMostHeadquartersText, settings.most_headquarters);
         break;
-    case kPreviousCity: show_chosen_city(w, s.mission - 1 < 0 ? cities - 1 : s.mission - 1); break;
-    case kNextCity: show_chosen_city(w, s.mission + 1 == cities ? 0 : s.mission + 1); break;
+    case kPreviousCity: show_chosen_city(w, settings.mission - 1 < 0 ? cities - 1 : settings.mission - 1); break;
+    case kNextCity: show_chosen_city(w, settings.mission + 1 == cities ? 0 : settings.mission + 1); break;
     case kCityName: choose_city(); break;
     case kHasMissions:
-        s.has_missions = value != 0;
+        settings.has_missions = value != 0;
         show_rivals(w);
         break;
-    case kHaveRestaurants: s.rivals_have_restaurants = value != 0; break;
-    case kHasStart: s.has_start_headquarters = value != 0; break;
-    case kHasMost: s.has_most_headquarters = value != 0; break;
+    case kHaveRestaurants: settings.rivals_have_restaurants = value != 0; break;
+    case kHasStart: settings.has_start_headquarters = value != 0; break;
+    case kHasMost: settings.has_most_headquarters = value != 0; break;
     case kMainMenu:
         menu_ports().next_page() = MenuPage::Main;
         if (page().list_is_open) close_choices();
@@ -368,7 +369,7 @@ void press(gui::Window& w, int32_t id, uint32_t value) {
     default:
         if (press_goal(w, id) || press_in_row(w, id)) break;
         if (id >= kTakesPart && id < kTakesPart + kRivals) {
-            s.companies[1 + id - kTakesPart].takes_part = int32_t(value);
+            settings.companies[1 + id - kTakesPart].takes_part = int32_t(value);
             show_rivals(w);
         }
         break;
@@ -410,8 +411,8 @@ void fill_free_game(gui::Window& w) {
     page().page = &w;
     for (const InRow i : {kLine, kLessTalent, kMoreTalent, kTalent}) w.hide_now(row(0) + i);
     for (int32_t c = 0; c < GameSettings::kCompanies; ++c) for (const InRow i : {kLessMoney, kMoreMoney}) make_repeating(w, row(c) + i);
-    GameSettings& s = menu_ports().settings();
-    const CompanyChoice& user = s.companies[0];
+    GameSettings& settings = menu_ports().settings();
+    const CompanyChoice& user = settings.companies[0];
     w.set_text(kNames, user.player_name);
     w.set_text(kNames + 1, user.company_name);
     show_portrait(w, user, kPortrait);
@@ -421,30 +422,30 @@ void fill_free_game(gui::Window& w) {
     show_records(w);
     take_last_rivals();
     for (int32_t c = 1; c <= kRivals; ++c) {
-        const CompanyChoice& rival = s.companies[c];
+        const CompanyChoice& rival = settings.companies[c];
         w.set_text(kNames + c * 2, rival.player_name);
         w.set_text(kNames + c * 2 + 1, rival.company_name);
         show_portrait(w, rival, kRivalPortraits[c - 1]);
         show_company_logo(w, kRivalLogos[c - 1], rival.logo, rival.colour);
     }
-    for (int32_t c = 1; c <= kRivals; ++c) w.press(kTakesPart + c - 1, s.companies[c].takes_part);
+    for (int32_t c = 1; c <= kRivals; ++c) w.press(kTakesPart + c - 1, settings.companies[c].takes_part);
     show_rivals(w);
-    w.press(kHasMissions, s.has_missions);
-    w.press(kHaveRestaurants, s.rivals_have_restaurants);
-    w.press(kHasStart, s.has_start_headquarters);
-    w.press(kHasMost, s.has_most_headquarters);
-    set_number(w, kStartHeadquartersText, s.start_headquarters);
-    set_number(w, kMostHeadquartersText, s.most_headquarters);
+    w.press(kHasMissions, settings.has_missions);
+    w.press(kHaveRestaurants, settings.rivals_have_restaurants);
+    w.press(kHasStart, settings.has_start_headquarters);
+    w.press(kHasMost, settings.has_most_headquarters);
+    set_number(w, kStartHeadquartersText, settings.start_headquarters);
+    set_number(w, kMostHeadquartersText, settings.most_headquarters);
     const auto set_slider = [&](int32_t id, int32_t first, int32_t last, int32_t value) {
         w.set_range(id, first, last, false);
         w.set_value(id, value);
         w.follow_slider(id, true);
     };
-    set_slider(kPopulation, 100, 500, s.population);
-    set_slider(kYears, 10, kForEver * 10, s.play_time * 10);
-    set_slider(kDifficulty, 0, 10, s.difficulty);
-    w.set_button_text(kCityName, city_name(s.mission));
-    for (int32_t i = 0; i < kChosenGoals; ++i) w.set_button_text(goal_button(i), goal_name(s.goals[i]));
+    set_slider(kPopulation, 100, 500, settings.population);
+    set_slider(kYears, 10, kForEver * 10, settings.play_time * 10);
+    set_slider(kDifficulty, 0, 10, settings.difficulty);
+    w.set_button_text(kCityName, city_name(settings.mission));
+    for (int32_t i = 0; i < kChosenGoals; ++i) w.set_button_text(goal_button(i), goal_name(settings.goals[i]));
     show_advantages(w);
     show_population(w);
     show_years(w);

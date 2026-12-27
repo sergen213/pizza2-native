@@ -19,10 +19,10 @@ template <class T> T* allocate(uint32_t bytes = sizeof(T)) { return static_cast<
 } // namespace
 
 void MenuSystem::create(Surface& display, uint32_t new_window, Archives& files, Size screen) {
-    Ports& p = ports();
+    Ports& system = ports();
     queue_lock.create();
     ticking.create();
-    vtable = p.menu_vtable();
+    vtable = system.menu_vtable();
     clears_screen = 0;
     archives = &files;
     std::fill(std::begin(windows), std::end(windows), Ptr<Window>{});
@@ -71,12 +71,12 @@ void MenuSystem::create(Surface& display, uint32_t new_window, Archives& files, 
     unused_cursor_is_shown = 0;
     unused_cursor_place = {Cursor::kKeep, Cursor::kKeep};
     unused_transition = 0;
-    counts_per_second = p.counts_per_second();
+    counts_per_second = system.counts_per_second();
     windows_changed = 0;
     next_number = 4000;
     draws_all_always = 0;
 
-    p.receive_messages(this);
+    system.receive_messages(this);
     context = display.new_child();
     lock = allocate<Lock>();
     lock->create("MenuCriticalSection");

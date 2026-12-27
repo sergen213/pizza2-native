@@ -409,14 +409,14 @@ void blow_up(Person& p, Building& b, Blast kind) {
     game().played_city().start_explosion(int32_t(kind), b);
     give_up_jobs_at(game(), &b, true, &p);
 }
-void attack_headquarters(Person& p) {
-    Building& b = *p.building();
-    p.hide_in(&b);
-    if (b.destroyed()) return p.turn_back(false);
-    forget_fight(p);
-    const bool gangster = p.is(Role::Gangster);
+void attack_headquarters(Person& attacker) {
+    Building& b = *attacker.building();
+    attacker.hide_in(&b);
+    if (b.destroyed()) return attacker.turn_back(false);
+    forget_fight(attacker);
+    const bool gangster = attacker.is(Role::Gangster);
     if (gangster) {
-        p.set_state(State::AmbushOutside);
+        attacker.set_state(State::AmbushOutside);
         if (b.company() == game().own_player_company()) tell_of_attack(b, 4, 2, 10);
     }
     int defenders = 0;
@@ -426,24 +426,24 @@ void attack_headquarters(Person& p) {
         ++defenders;
         if (gangster) v.set_state(State::DefenceOutside);
     }
-    if (!p.is(Role::Courier)) return;
-    Company& c = *game().company_or_none(p.hired_by());
+    if (!attacker.is(Role::Courier)) return;
+    Company& c = *game().company_or_none(attacker.hired_by());
     if (defenders) {
-        p.set_state(State::Gone);
+        attacker.set_state(State::Gone);
         game().people_left() = true;
-        c.lose(p.id());
-        b.leave(p, false);
+        c.lose(attacker.id());
+        b.leave(attacker, false);
         ++c.bombs_foiled();
         ++game().player_of(*game().company_or_none(b.company())).crimes();
         return;
     }
-    blow_up(p, b, Blast::Headquarters);
+    blow_up(attacker, b, Blast::Headquarters);
     b.destroyed() = true;
     b.station() = kExploding;
-    p.settle_in(*c.headquarters());
-    p.set_gait(kEmptyHands);
+    attacker.settle_in(*c.headquarters());
+    attacker.set_gait(kEmptyHands);
     ++c.bombs_set();
-    if (p.hired_by() == game().own_player_company()) {
+    if (attacker.hired_by() == game().own_player_company()) {
         constexpr int kBlowUpHeadquarters = 20, kBlowUpAnything = 29;
         users_goals().add_progress(kBlowUpHeadquarters);
         users_goals().add_progress(kBlowUpAnything);

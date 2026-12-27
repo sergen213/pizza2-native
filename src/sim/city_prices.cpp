@@ -67,53 +67,53 @@ City::Neighbourhood City::neighbourhood(Building& centre) {
     }
     return n;
 }
-City::Quote City::quote(Building& b, Work w, int32_t company) {
+City::Quote City::quote(Building& house, Work w, int32_t company) {
     constexpr int32_t kRestaurantRent[] = {300, 600, 1200}, kWarehouseRent[] = {200, 400, 800}; // by size
-    Quote q;
+    Quote quote;
     int32_t rent = 0;                           // 0: only by purchase
     switch (w) {
     case Work::Restaurant:
-        if (b.looks_like_empty_restaurant()) rent = kRestaurantRent[b.size_by_sprite()];
-        else q.conversion = 5000;
+        if (house.looks_like_empty_restaurant()) rent = kRestaurantRent[house.size_by_sprite()];
+        else quote.conversion = 5000;
         break;
     case Work::Warehouse:
-        if (b.looks_like_empty_warehouse()) rent = kWarehouseRent[b.size_by_sprite()];
-        else q.conversion = 4000;
+        if (house.looks_like_empty_warehouse()) rent = kWarehouseRent[house.size_by_sprite()];
+        else quote.conversion = 4000;
         break;
-    case Work::PoliceStation: q.conversion = 6000; break;
+    case Work::PoliceStation: quote.conversion = 6000; break;
     case Work::OtherBuilding: case Work::Change: case Work::Demolition: break;
-    case Work::Headquarters: q.conversion = 3000; break;
+    case Work::Headquarters: quote.conversion = 3000; break;
     }
-    const Neighbourhood n = neighbourhood(b);
-    q.has_station = n.has_station;
+    const Neighbourhood n = neighbourhood(house);
+    quote.has_station = n.has_station;
     double location = location_factor(n);
     const bool is_player = company == game().own_player_company();
     const int32_t favour = mayor_favour()[company];
     const auto dearer = [&](int32_t amount) { return amount + truncate(mayor_surcharge(amount, favour)); };
 
-    if (!rent && b.can_be_bought()) {
+    if (!rent && house.can_be_bought()) {
         int32_t value = 0;
         if (w == Work::PoliceStation) location = 0;
-        else value = (visits_planned(b) + 6) * b.price() / 20;
+        else value = (visits_planned(house) + 6) * house.price() / 20;
         value += truncate(location * 5000.0);
-        q.conversion = truncate(double(q.conversion) * price_level());
-        q.price = dearer(truncate(double(value) * price_level())) + q.conversion;
+        quote.conversion = truncate(double(quote.conversion) * price_level());
+        quote.price = dearer(truncate(double(value) * price_level())) + quote.conversion;
         if (is_player) {
             const double factor = price_factor(*game().player(0)->missions(), w);
-            q.price = truncate(q.price * factor);
-            q.conversion = truncate(q.conversion * factor);
+            quote.price = truncate(quote.price * factor);
+            quote.conversion = truncate(quote.conversion * factor);
         }
     }
-    if (rent && b.for_rent()) {
-        q.rent = dearer(truncate(double(truncate(rent * location)) * rents()));
+    if (rent && house.for_rent()) {
+        quote.rent = dearer(truncate(double(truncate(rent * location)) * rents()));
         if (is_player) {
             Missions& m = *game().player(0)->missions();
-            if (m.no_rent()) q.rent = 0;
-            else if (m.half_rent()) q.rent /= 2;
-            else if (m.dear_rent()) q.rent = half_as_much_again(q.rent);
+            if (m.no_rent()) quote.rent = 0;
+            else if (m.half_rent()) quote.rent /= 2;
+            else if (m.dear_rent()) quote.rent = half_as_much_again(quote.rent);
         }
     }
-    return q;
+    return quote;
 }
 int32_t City::resale_value(Building& b, int32_t size) {
     constexpr float kKept[] = {0.7f, 0.75f, 0.8f};

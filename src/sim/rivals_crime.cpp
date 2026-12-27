@@ -108,51 +108,51 @@ Outcome Rivals::check_protection(int32_t player) {
 int32_t Rivals::hours_between_annoyances(int32_t player) { return ((100 - rival(player).anger()) >> 1) + 1; }
 Outcome Rivals::annoy(int32_t player) {
     constexpr int32_t kMostAttempts = 10;
-    Rival& r = rival(player);
+    Rival& self = rival(player);
     const int32_t now = int32_t(game().clock().total_hours);
-    if (now < r.next_annoyance()) return Outcome::Done;
-    r.next_annoyance() = now + hours_between_annoyances(player);
-    Company& c = *game().company_or_none(r.company_number());
-    const int32_t level = c.level();
+    if (now < self.next_annoyance()) return Outcome::Done;
+    self.next_annoyance() = now + hours_between_annoyances(player);
+    Company& company = *game().company_or_none(self.company_number());
+    const int32_t level = company.level();
     if (!level) return Outcome::Done;
-    if (r.annoyance() == Annoyance::None) {
-        r.annoyance() = Annoyance(random().in_range(1, uint32_t(level)));   // the headquarters decide what is possible
-        int32_t& variant = r.annoyance_variant();
-        switch (r.annoyance()) {
+    if (self.annoyance() == Annoyance::None) {
+        self.annoyance() = Annoyance(random().in_range(1, uint32_t(level)));   // the headquarters decide what is possible
+        int32_t& variant = self.annoyance_variant();
+        switch (self.annoyance()) {
         case Annoyance::Official: variant = random().next() & 3; break;
         case Annoyance::Punks: case Annoyance::Vermin: case Annoyance::Kidnapping: variant = random().next() & 1; break;
         case Annoyance::Gang: variant = random().next() & 1 ? 3 : random().next() % 3; break;
         case Annoyance::Destruction: variant = 0; break;
         default: break;
         }
-        r.annoyance_attempts() = 0;
+        self.annoyance_attempts() = 0;
     }
     int32_t result = kNothing;
     if (Restaurant* const victim = choose_victim(player)) {
-        const int32_t variant = r.annoyance_variant();
-        switch (r.annoyance()) {
-        case Annoyance::Official: result = order_inspection(c, *victim); break;
+        const int32_t variant = self.annoyance_variant();
+        switch (self.annoyance()) {
+        case Annoyance::Official: result = order_inspection(company, *victim); break;
         case Annoyance::Punks:
-            if (variant == 0) result = send_punk(c, *victim);
-            else if (variant == 1) result = send_punks(c, *victim);
+            if (variant == 0) result = send_punk(company, *victim);
+            else if (variant == 1) result = send_punks(company, *victim);
             break;
         case Annoyance::Vermin:
-            if (variant == 0) result = send_courier(c, *victim, kCockroaches);
-            else if (variant == 1) result = send_courier(c, *victim, kWoodworms);
+            if (variant == 0) result = send_courier(company, *victim, kCockroaches);
+            else if (variant == 1) result = send_courier(company, *victim, kWoodworms);
             break;
         case Annoyance::Gang:
-            if (variant == 0) result = send_courier(c, *victim, kRats);
-            else if (variant == 1) result = send_courier(c, *victim, kStinkBomb);
-            else if (variant == 2) result = send_thugs(c, *victim);
-            else if (variant == 3) result = extort(c, *victim);
+            if (variant == 0) result = send_courier(company, *victim, kRats);
+            else if (variant == 1) result = send_courier(company, *victim, kStinkBomb);
+            else if (variant == 2) result = send_thugs(company, *victim);
+            else if (variant == 3) result = extort(company, *victim);
             break;
         // The original does not look at the results of these two, so the anger stays and the next idea follows at once.
-        case Annoyance::Kidnapping: if (variant == 0) kidnap(c, *victim); break;
-        case Annoyance::Destruction: if (variant == 0) destroy(c, *victim); break;
+        case Annoyance::Kidnapping: if (variant == 0) kidnap(company, *victim); break;
+        case Annoyance::Destruction: if (variant == 0) destroy(company, *victim); break;
         default: break;
         }
     }
-    const auto forget_it = [&] { r.annoyance() = Annoyance::None; r.annoyance_variant() = -1; };
+    const auto forget_it = [&] { self.annoyance() = Annoyance::None; self.annoyance_variant() = -1; };
     switch (result) {
     case kSucceeded:
         change_anger(player, -kAngerPerCrime);
@@ -160,16 +160,16 @@ Outcome Rivals::annoy(int32_t player) {
         return Outcome::Done;
     case kNoMoney: return Outcome::Done;        // the same thing later
     case kNotNow:
-        ++r.annoyance_attempts();
-        if (int32_t(random().in_range(0, kMostAttempts)) < r.annoyance_attempts()) forget_it();
-        else r.next_annoyance() = now + 1;
+        ++self.annoyance_attempts();
+        if (int32_t(random().in_range(0, kMostAttempts)) < self.annoyance_attempts()) forget_it();
+        else self.next_annoyance() = now + 1;
         return Outcome::Done;
     case kLater:
-        r.next_annoyance() = now + 1;
+        self.next_annoyance() = now + 1;
         return Outcome::Done;
     default:
         forget_it();
-        r.next_annoyance() = now;
+        self.next_annoyance() = now;
         return Outcome::TryAgain;
     }
 }

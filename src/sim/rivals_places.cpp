@@ -268,15 +268,15 @@ int32_t Rivals::open_restaurant(int32_t city_number, Building& b, int32_t player
     constexpr uint32_t kBytes = 0x1a3c;
     Game& g = game();
     City& city = *g.city(city_number);
-    Rival& r = rival(player);
-    const int32_t company = r.company_number();
+    Rival& self = rival(player);
+    const int32_t company = self.company_number();
     {
         const LockedGame lock;
         if (b.company() != kNobody && b.company() != company) return -1;    // somebody was faster
         take_off_market(b);
         city.set_owner(b, company);
     }
-    Company& c = *g.company_or_none(company);
+    Company& own = *g.company_or_none(company);
     step_aside(true);
     auto* const place = static_cast<Restaurant*>(host().allocate(kBytes));
     place->construct(size, company, city_number);
@@ -287,7 +287,7 @@ int32_t Rivals::open_restaurant(int32_t city_number, Building& b, int32_t player
         place->choose_name();
         place->style() = 0;
         place->move_into(&b);
-        id = c.add_restaurant(place);
+        id = own.add_restaurant(place);
         place->number() = id;
         b.premises() = id;
         const int32_t sprite = b.sprite_from(building_sprite::of_size(building_sprite::kRestaurant, size));
@@ -295,7 +295,7 @@ int32_t Rivals::open_restaurant(int32_t city_number, Building& b, int32_t player
         if (finished) take_off_market(b);
         place->check_all();
     }
-    if (r.is_computer()) enlarge_if_worthwhile(*place, nullptr);
+    if (self.is_computer()) enlarge_if_worthwhile(*place, nullptr);
     city.map()->changed() = 1;
     if (game().main_window()) {
         tell_window(game().main_window(), kRestaurantsHaveChanged, 1);
@@ -305,8 +305,8 @@ int32_t Rivals::open_restaurant(int32_t city_number, Building& b, int32_t player
         }
     }
     tell_window(game().page(), kRestaurantsHaveChanged, 1);
-    if (r.exists()) for (const Plan p : {Plan::CheckStores, Plan::ImproveStaff, Plan::Furnish, Plan::InventRecipe}) intend(player, p, id, -1);
-    if (!r.is_computer() && c.restaurants().count == 2 && !c.warehouses().count) suggest_warehouse();
+    if (self.exists()) for (const Plan p : {Plan::CheckStores, Plan::ImproveStaff, Plan::Furnish, Plan::InventRecipe}) intend(player, p, id, -1);
+    if (!self.is_computer() && own.restaurants().count == 2 && !own.warehouses().count) suggest_warehouse();
     return id;
 }
 int32_t Rivals::open_warehouse(int32_t city_number, Building& b, int32_t company, int32_t level, bool finished) {
@@ -504,7 +504,7 @@ Outcome Rivals::check_stores(int32_t player) {
     return Outcome::Done;
 }
 // One warehouse has to be enough. It grows with the number of restaurants.
-Outcome Rivals::supply(int32_t player, Restaurant& r) {
+Outcome Rivals::supply(int32_t player, Restaurant& restaurant) {
     constexpr int32_t kRestaurantsPerLevel = 4, kMostLevel = 2;
     constexpr float kRentAfterPurchase = 200;
     Game& g = game();
@@ -522,10 +522,10 @@ Outcome Rivals::supply(int32_t player, Restaurant& r) {
                     city.start_work(b, Work::Warehouse, company, BuildingType::Any, kAsItIs);
                 }
             }
-            if (w->fill_percent() > 0) c.supply_from(&r, w);
+            if (w->fill_percent() > 0) c.supply_from(&restaurant, w);
         }
     } else {
-        const int32_t city_number = r.city();
+        const int32_t city_number = restaurant.city();
         City& city = *g.city(city_number);
         Building* b = cheapest_warehouse(company, city);
         const bool rents = b;
@@ -539,7 +539,7 @@ Outcome Rivals::supply(int32_t player, Restaurant& r) {
         if (rents) c.pay(Expense::WarehouseRent, float(q.rent), false, kAll);
         else c.pay(Expense::Building, float(q.price), false, kAll);
     }
-    r.warnings() |= Restaurant::StoreChecked;
+    restaurant.warnings() |= Restaurant::StoreChecked;
     return Outcome::Done;
 }
 

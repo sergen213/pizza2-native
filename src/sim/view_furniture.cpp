@@ -40,10 +40,10 @@ void show_furniture_now(gui::Window& w) {
     enum { kName = 1417, kStyleLabel, kStyle, kPriceLabel = 1422, kValueLabel = 1424, kPicture = 8006, kCondition = 1465, kRepairs = 1468, kCount = 1474,
         kPriceOfAll, kValueOfAll, kCleanliness = 8009 };
     constexpr int32_t kStyles = 451;
-    Restaurant& r = *game().shown_restaurant();
-    Player& owner = owner_of(r);
+    Restaurant& restaurant = *game().shown_restaurant();
+    Player& owner = owner_of(restaurant);
     Furniture* const f = game().shown_furniture().get();
-    const bool is_there = object_window_ports().furniture_range() == kThisPiece && r.owns(f);
+    const bool is_there = object_window_ports().furniture_range() == kThisPiece && restaurant.owns(f);
     for (const int32_t id : {int32_t(kPicture), int32_t(kName), int32_t(kStyleLabel), int32_t(kStyle), int32_t(kPriceLabel), int32_t(kPriceNew),
         int32_t(kValueLabel), int32_t(kValue)})
         w.show(id, is_there);
@@ -62,11 +62,11 @@ void show_furniture_now(gui::Window& w) {
         show_money(w, kPriceNew, worth.value + worth.repair);
         show_money(w, kValue, worth.value);
     }
-    const int32_t count = r.furniture().count;
+    const int32_t count = restaurant.furniture().count;
     print(w, kCount, "%d %s", count, texts()[kPieces]);
     int32_t value = 0, repairs = 0, condition = 0;
     for (int32_t i = 0; i < count; ++i) {
-        Furniture& piece = *r.furniture().at<Furniture>(i);
+        Furniture& piece = *restaurant.furniture().at<Furniture>(i);
         const Furniture::Worth worth = piece.worth(owner);
         value += worth.value;
         repairs += worth.repair;
@@ -75,9 +75,9 @@ void show_furniture_now(gui::Window& w) {
     show_money(w, kPriceOfAll, value + repairs);
     show_money(w, kValueOfAll, value);
     show_money(w, kRepairs, repairs);
-    w.set_value(kCleanliness, r.cleanliness());
+    w.set_value(kCleanliness, restaurant.cleanliness());
     w.set_value(kCondition, count ? condition / count : 0);
-    show_room_ratings(w, r);
+    show_room_ratings(w, restaurant);
 }
 void repair_everything(Restaurant& r) {
     const List& all = r.furniture();
@@ -134,27 +134,27 @@ void show_oven_now(gui::Window& w) {
         kCount = 1490 };
     ObjectWindows& state = object_windows();
     Game& g = game();
-    Restaurant& r = *g.shown_restaurant();
-    Player& owner = owner_of(r);
-    w.set_value(kLoad, r.job_load(int(Profession::Cook)));
-    w.set_value(kCleanliness, r.cleanliness());
-    print(w, kCount, "%d %s", r.count_furniture(uint32_t(FurnitureKind::Oven)), texts()[kPieces]);
-    state.ovens = r.furniture_of(uint32_t(FurnitureKind::Oven));    // the original forgets the list that was there
+    Restaurant& restaurant = *g.shown_restaurant();
+    Player& owner = owner_of(restaurant);
+    w.set_value(kLoad, restaurant.job_load(int(Profession::Cook)));
+    w.set_value(kCleanliness, restaurant.cleanliness());
+    print(w, kCount, "%d %s", restaurant.count_furniture(uint32_t(FurnitureKind::Oven)), texts()[kPieces]);
+    state.ovens = restaurant.furniture_of(uint32_t(FurnitureKind::Oven));    // the original forgets the list that was there
     int32_t speed = 0, repairs = 0, condition = 0;
     Furniture* last = nullptr;
     const int32_t count = state.ovens->count;
     for (int32_t i = 0; i < count; ++i) {
         last = state.ovens->at<Furniture>(i);
         constexpr int32_t kUsualSteps = 15;
-        speed += std::max((kUsualSteps - r.baking_steps(type_of(*last))) * 10 / 3 + 100, 0);
+        speed += std::max((kUsualSteps - restaurant.baking_steps(type_of(*last))) * 10 / 3 + 100, 0);
         repairs += last->worth(owner).repair;
         condition += last->condition();
     }
     show_number(w, kSpeed, speed);
     int32_t skill = 0;
-    for (int32_t i = 0, n = r.count_staff(kAll); i < n; ++i) {
-        Employee* const e = r.staff().at<Shift>(i)->employee.get();
-        if (e->profession() == Profession::Cook && r.is_on_shift(e, uint32_t(g.three_hours()))) skill += e->ability();
+    for (int32_t i = 0, n = restaurant.count_staff(kAll); i < n; ++i) {
+        Employee* const e = restaurant.staff().at<Shift>(i)->employee.get();
+        if (e->profession() == Profession::Cook && restaurant.is_on_shift(e, uint32_t(g.three_hours()))) skill += e->ability();
     }
     show_number(w, kSkill, skill);
     show_money(w, kPriceNew, truncate(type_of(*state.oven).price(own_company().leader())));
@@ -164,7 +164,7 @@ void show_oven_now(gui::Window& w) {
     show_money(w, kRepairAll, repairs);
     w.set_value(kMeanCondition, count ? condition / count : 0);
     w.set_value(kCondition, last->condition());             // of the last oven, whichever is shown: a mistake of the original
-    show_room_ratings(w, r);
+    show_room_ratings(w, restaurant);
 }
 void show_picture_of_oven(gui::Window& w) {
     constexpr int32_t kPicture = 8001;

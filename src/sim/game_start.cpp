@@ -289,16 +289,16 @@ void find_first_recipes(Game& g, int32_t count, int32_t difficulty) {
         show_loading_progress(50 * (i + 1) / count + 50);
     }
 }
-void fill_new_game(Game& g, GameSettings& s) {
-    give_way_to_user(s);
+void fill_new_game(Game& g, GameSettings& settings) {
+    give_way_to_user(settings);
     City& city = *allocate<City>(kCityBytes);
-    city.create(s.city);
-    const auto companies = int32_t(std::ranges::count_if(s.companies, [](const CompanyChoice& c) { return c.takes_part != 0; }));
-    add_city(g, city, s.free_game ? s.population : city.file().population, companies);
-    if (!s.free_game) {
+    city.create(settings.city);
+    const auto companies = int32_t(std::ranges::count_if(settings.companies, [](const CompanyChoice& c) { return c.takes_part != 0; }));
+    add_city(g, city, settings.free_game ? settings.population : city.file().population, companies);
+    if (!settings.free_game) {
         city.propose_settings();
         for (int32_t i = 0; i < GameSettings::kCompanies; ++i) {
-            CompanyChoice& c = s.companies[i];
+            CompanyChoice& c = settings.companies[i];
             c.takes_part = i <= city.file().rival_count;
             if (c.takes_part) c.money = 100;
         }
@@ -306,17 +306,17 @@ void fill_new_game(Game& g, GameSettings& s) {
     sound().enter_town();
     show_loading_progress(50);
 
-    const int32_t usual_money = start_money(s.difficulty);
+    const int32_t usual_money = start_money(settings.difficulty);
     int32_t count = 0;
-    for (const CompanyChoice& c : s.companies) {
+    for (const CompanyChoice& c : settings.companies) {
         if (!c.takes_part) continue;
-        create_company(g, c, count, money_of(s, city, count, usual_money));
+        create_company(g, c, count, money_of(settings, city, count, usual_money));
         ++count;
     }
-    if (s.mission > 0 && !s.free_game) {
+    if (settings.mission > 0 && !settings.free_game) {
         constexpr int32_t kLastMission = 9, kLeastMoney = 40'000;
         g.player(0)->take_choice();
-        if (s.mission == kLastMission) {
+        if (settings.mission == kLastMission) {
             int32_t& money = g_ports->campaign_money();
             money = std::max(money, kLeastMoney);
             g.company(0)->money() = money;
@@ -324,11 +324,11 @@ void fill_new_game(Game& g, GameSettings& s) {
     }
     g.rivals()->start_game();
     g.rivals()->sleep_at_start();
-    if (!s.free_game) {
+    if (!settings.free_game) {
         g.rivals()->place_police(city.file().police_count);
         set_characters(*g.rivals(), city.file());
     }
-    find_first_recipes(g, count, s.difficulty);
+    find_first_recipes(g, count, settings.difficulty);
     show_small_labels(g);
 }
 } // namespace

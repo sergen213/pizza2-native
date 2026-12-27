@@ -234,26 +234,26 @@ void show_shifts(gui::Window& w, int32_t first, Company& c, int32_t restaurant, 
         for (const int32_t id : {kLeftPictures + row, kRightPictures + row}) w.set_feels_mouse(id, 0);
     }
 }
-void show_employee(gui::Window& w, Company& c, int32_t restaurant, bool in_statistics, int32_t position) {
+void show_employee(gui::Window& w, Company& company, int32_t restaurant, bool in_statistics, int32_t position) {
     constexpr int32_t kOtherPage = 7894;                    // what the ids are larger there
     enum { kWageText = 1321, kAbilityText, kNameText, kDutyText = 1325, kAgeText, kOtherPortrait = 9010 };
     Game& g = game();
-    Restaurant& r = *c.restaurants().at<Restaurant>(restaurant);
-    Employee& e = *shift(r, position)->employee;
-    const int32_t profession = int32_t(e.profession());
+    Restaurant& workplace = *company.restaurants().at<Restaurant>(restaurant);
+    Employee& employee = *shift(workplace, position)->employee;
+    const int32_t profession = int32_t(employee.profession());
     if (!in_statistics) {
-        w.set_text(kNameText, e.person()->name());
-        show_number(w, kAgeText, e.age());
+        w.set_text(kNameText, employee.person()->name());
+        show_number(w, kAgeText, employee.age());
         show_phrase(w, kDutyText, kDutyName + profession);
-        show_number(w, kAbilityText, e.ability());
-        show_number(w, kWageText, e.wage());
+        show_number(w, kAbilityText, employee.ability());
+        show_number(w, kWageText, employee.wage());
     }
     show_phrase(w, kQualification, kQualificationName + profession);
     if (in_statistics) show_phrase(w, kOtherQualification, kQualificationName + profession);
-    const bool is_errand_boy = e.profession() == Profession::ErrandBoy;
+    const bool is_errand_boy = employee.profession() == Profession::ErrandBoy;
     if (is_errand_boy) {
         w.hide_now(kTrainSkillButton);
-        w.press(kAnswersPhone, e.duty() == Duty::AnswerPhone);
+        w.press(kAnswersPhone, employee.duty() == Duty::AnswerPhone);
         show_all(w, {kAnswersPhone, kAnswersPhoneText});
     } else {
         w.show(kTrainSkillButton, true);
@@ -261,22 +261,22 @@ void show_employee(gui::Window& w, Company& c, int32_t restaurant, bool in_stati
     }
     // For each value a slider with what is still to come, and one with what it is now.
     const int32_t first = kFirstValue + (in_statistics ? 0 : kOtherPage);
-    const int32_t values[] = {e.skill(), e.speed(), e.motivation(), e.health()};
+    const int32_t values[] = {employee.skill(), employee.speed(), employee.motivation(), employee.health()};
     for (int32_t i = 0; i < 4; ++i) {
         w.set_range(first + i * 2 + 1, 0, 100, false);
         w.set_range(first + i * 2, 0, 100, false);
         w.set_value(first + i * 2 + 1, values[i]);
-        w.set_value(first + i * 2, values[i] + e.pending(Employee::Value(i)));
+        w.set_value(first + i * 2, values[i] + employee.pending(Employee::Value(i)));
     }
     const int32_t portrait = in_statistics ? int32_t(kPortrait) : int32_t(kOtherPortrait);
-    program().portraits->show(address_of(&w), portrait, e);
+    program().portraits->show(address_of(&w), portrait, employee);
     w.set_feels_mouse(portrait, 1);
-    if (!e.is_stable()) hide_all(w, {kTrainSkillButton, kTrainSpeedButton, kCureButton});
+    if (!employee.is_stable()) hide_all(w, {kTrainSkillButton, kTrainSpeedButton, kCureButton});
     else {
         if (!is_errand_boy) w.show(kTrainSkillButton, true);
         show_all(w, {kTrainSpeedButton, kCureButton});
     }
-    if (!can_be_trained(g, c, r)) hide_all(w, {kTrainSkillButton, kTrainSpeedButton, kBonusButton, kCureButton});
+    if (!can_be_trained(g, company, workplace)) hide_all(w, {kTrainSkillButton, kTrainSpeedButton, kBonusButton, kCureButton});
 }
 
 void fill_staff_statistics(gui::Window& w) {
@@ -295,13 +295,13 @@ void fill_staff_statistics(gui::Window& w) {
     w.set_button_text(kBonusButton, price);
     for (int32_t id = kFirstSlider; id < kSlidersEnd; ++id) w.follow_slider(id, true);
     if (Restaurant* const shown = g.shown_restaurant().get()) s.restaurant = shown->number();
-    Restaurant* r = s.restaurant == -1 ? nullptr : shown_restaurant();
-    if (!r && s.company->restaurants().live > 0) {
+    Restaurant* chosen = s.restaurant == -1 ? nullptr : shown_restaurant();
+    if (!chosen && s.company->restaurants().live > 0) {
         s.restaurant = 0;
-        r = shown_restaurant();
+        chosen = shown_restaurant();
     }
-    const int32_t count = r ? r->count_staff(kAll) : 0;
-    w.set_button_text(kRestaurantName, r ? r->name() : texts()[kNoRestaurant]);
+    const int32_t count = chosen ? chosen->count_staff(kAll) : 0;
+    w.set_button_text(kRestaurantName, chosen ? chosen->name() : texts()[kNoRestaurant]);
     show_all(w, {kBefore, kNext, 1324, 1326, 1325, 1319, 1322, 1320, 1321, kScrollBar, kDismissButton}, count > 0);
     for (int32_t row = 0; row < kRows; ++row) w.show(kFirstRow + row * kTextsOfRow, count > 0);
     hide_range(w, kSprites, kFirstMark);
@@ -322,7 +322,7 @@ void fill_staff_statistics(gui::Window& w) {
         for (int32_t group = 0; group < kGuestGroups; ++group) show_mood(w, kMoods, group, 0, nullptr);
         return;
     }
-    if (s.employee == kNobody || !shift(*r, s.employee)) s.employee = 0;
+    if (s.employee == kNobody || !shift(*chosen, s.employee)) s.employee = 0;
     if (count > kRows) {
         if (s.employee >= 0) s.first = s.employee;
         s.first = std::min(s.first, count - kRows);
@@ -337,8 +337,9 @@ void fill_staff_statistics(gui::Window& w) {
     show_shifts(w, s.first, *s.company, s.restaurant, s.employee);
     show_rows(g, w);
     show_employee(w, *s.company, s.restaurant, true, s.employee);
-    for (int32_t group = 0; group < kGuestGroups; ++group) show_mood(w, kMoods, group, r->staff_rating(group), texts()[kStaffRating]);
-    if (!can_be_trained(g, *s.company, *r)) hide_all(w, {kAnswersPhone, kAnswersPhoneText, kTrainSkillButton, kTrainSpeedButton, kBonusButton, kCureButton});
+    for (int32_t group = 0; group < kGuestGroups; ++group) show_mood(w, kMoods, group, chosen->staff_rating(group), texts()[kStaffRating]);
+    if (!can_be_trained(g, *s.company, *chosen))
+        hide_all(w, {kAnswersPhone, kAnswersPhoneText, kTrainSkillButton, kTrainSpeedButton, kBonusButton, kCureButton});
 }
 void end_staff_statistics() { release(state().font); }
 

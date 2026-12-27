@@ -186,21 +186,21 @@ void close_upper_page() {
     s.upper_page = nullptr;
 }
 void run_main_menu() {
-    ProgramState& s = program();
-    read_campaign_cities(s.campaign_cities);
-    s.upper_page = nullptr;
+    ProgramState& state = program();
+    read_campaign_cities(state.campaign_cities);
+    state.upper_page = nullptr;
     gui::Window* window = nullptr;
-    const auto close = [&] { if (window) s.menu->close(std::exchange(window, nullptr)); };
+    const auto close = [&] { if (window) state.menu->close(std::exchange(window, nullptr)); };
     const auto show = [&](gui::Window& w) {
-        s.menu->show(w.number);
-        s.next_page = MenuPage::Same;
+        state.menu->show(w.number);
+        state.next_page = MenuPage::Same;
     };
     while (!g_ports->wait_in_main_menu()) {
-        const MenuPage next = s.next_page;
-        if (next != MenuPage::Same) s.page = next;
+        const MenuPage next = state.next_page;
+        if (next != MenuPage::Same) state.page = next;
         switch (next) {
         case MenuPage::Main:
-            choose_defaults(s.settings);
+            choose_defaults(state.settings);
             [[fallthrough]];
         case MenuPage::Campaigns: case MenuPage::FreeGame: case MenuPage::Character:
             close();
@@ -208,33 +208,33 @@ void run_main_menu() {
             show(*window);
             break;
         case MenuPage::LoadGame: case MenuPage::Options:
-            if (s.upper_page) break;                    // until it is closed
-            s.upper_page = open_menu_page(next);
-            show(*s.upper_page);
+            if (state.upper_page) break;                    // until it is closed
+            state.upper_page = open_menu_page(next);
+            show(*state.upper_page);
             break;
         case MenuPage::Play:                            // the game decides what comes afterwards
             close();
-            s.game_is_left = 0;
+            state.game_is_left = 0;
             g_ports->run_game();
-            s.game_is_left = 0;
+            state.game_is_left = 0;
             break;
         case MenuPage::PlaySavedGame:
             close_upper_page();
             close();
-            s.menu->run_once(true);
-            if (s.settings.saved_game[0]) g_ports->run_game();
+            state.menu->run_once(true);
+            if (state.settings.saved_game[0]) g_ports->run_game();
             break;
         case MenuPage::Nothing:
             close();
-            s.next_page = MenuPage::Same;
+            state.next_page = MenuPage::Same;
             break;
         case MenuPage::Same: break;
         }
-        s.menu->run_once(true);
+        state.menu->run_once(true);
     }
     end_drawing();
-    g_ports->destroy(reinterpret_cast<Object*>(s.names.get()));
-    destroy(s.library);
+    g_ports->destroy(reinterpret_cast<Object*>(state.names.get()));
+    destroy(state.library);
 }
 
 // ---- settings of a new game ----------------------------------------------------------------------------------------------

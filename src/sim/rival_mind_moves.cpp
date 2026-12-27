@@ -276,44 +276,44 @@ struct Mover {
         default: return "too few of your people have time, two gangsters and a courier are needed";
         }
     }
-    Answer sabotage(const Move& m) {
-        const auto kind = int32_t(m.sabotage);
+    Answer sabotage(const Move& move) {
+        const auto kind = int32_t(move.sabotage);
         if (kind < 0 || kind >= Move::kSabotages) return impossible("there is no such sabotage");
-        Restaurant* const r = restaurant_with_mind_number(m.restaurant);
-        if (!r) return impossible(std::format("there is no restaurant {}", m.restaurant));
+        Restaurant* const r = restaurant_with_mind_number(move.restaurant);
+        if (!r) return impossible(std::format("there is no restaurant {}", move.restaurant));
         if (r->company() == own.number()) return impossible("that is your own restaurant");
         if (own.protects()[r->company()]) return impossible("that company pays you for protection");
-        if (const std::string why = rivals.why_not(player, m.sabotage); !why.empty()) return impossible(why);
+        if (const std::string why = rivals.why_not(player, move.sabotage); !why.empty()) return impossible(why);
         if (!busy(*r).empty()) return impossible("that restaurant is closed now");
-        const bool only_with_reserve = m.sabotage == Move::Sabotage::Kidnapping || m.sabotage == Move::Sabotage::DestroyRestaurant
-            || m.sabotage == Move::Sabotage::DestroyHeadquarters;
-        int32_t needed = rivals.price_of(own, *r, m.sabotage);
+        const bool only_with_reserve = move.sabotage == Move::Sabotage::Kidnapping || move.sabotage == Move::Sabotage::DestroyRestaurant
+            || move.sabotage == Move::Sabotage::DestroyHeadquarters;
+        int32_t needed = rivals.price_of(own, *r, move.sabotage);
         if (only_with_reserve) needed = rivals.cash_wanted(own, needed) + 1;
         if (!has(own, needed)) return impossible(too_little(needed, own));
-        if (m.sabotage == Move::Sabotage::DestroyHeadquarters && !game().company_or_none(r->company())->headquarters())
+        if (move.sabotage == Move::Sabotage::DestroyHeadquarters && !game().company_or_none(r->company())->headquarters())
             return impossible("that company has no headquarters");
 
         const int32_t couriers = own.available(int32_t(Role::Courier));
         struct Seen { int32_t annoyances, gangsters, couriers; };
         const auto look = [&] { return Seen{own.annoyances(), own.idle(Role::Gangster), own.idle(Role::Courier)}; };
         const Seen before = look();
-        const int32_t result = rivals.commit(own, *r, m.sabotage);
+        const int32_t result = rivals.commit(own, *r, move.sabotage);
         const Seen after = look();
         rival.next_annoyance() = now() + (result == Rivals::kSucceeded ? rivals.hours_between_annoyances(player) : 1);
         switch (result) {
         case Rivals::kSucceeded: break;
         case Rivals::kNoMoney: return failed(too_little(needed, own));
-        default: return failed(why_nothing(m.sabotage));
+        default: return failed(why_nothing(move.sabotage));
         }
         bool happened = after.annoyances > before.annoyances;
-        if (m.sabotage == Move::Sabotage::Extortion) happened = after.gangsters < before.gangsters;
-        else if (m.sabotage == Move::Sabotage::Kidnapping) happened = true;
+        if (move.sabotage == Move::Sabotage::Extortion) happened = after.gangsters < before.gangsters;
+        else if (move.sabotage == Move::Sabotage::Kidnapping) happened = true;
         else if (only_with_reserve) {
             happened = after.couriers < before.couriers;
             if (!happened && couriers < 2) return failed("a courier was looked for first: two are needed. Try it again");
         }
         if (!happened) return failed("it came to nothing");
-        if (!only_with_reserve || m.sabotage == Move::Sabotage::Kidnapping) rivals.change_anger(player, -3);
+        if (!only_with_reserve || move.sabotage == Move::Sabotage::Kidnapping) rivals.change_anger(player, -3);
         return done("your people are on their way");
     }
     Answer wait(const Move& m) {
@@ -355,8 +355,8 @@ MoveResult Rivals::make_move(int32_t player, const Move& m) {
 
 // What stands against any move of this kind.
 std::string Rivals::why_not(int32_t player, Move::Kind kind) {
-    Rival& r = rival(player);
-    Company& own = *r.company();
+    Rival& self = rival(player);
+    Company& own = *self.company();
     City& city = game().played_city();
     const int32_t restaurants = own.restaurants().count;
     switch (kind) {
@@ -397,7 +397,7 @@ std::string Rivals::why_not(int32_t player, Move::Kind kind) {
     case BribeMayor: case Wait: return "";
     case Sabotage:
         if (own.level() < 1) return needs_level(1, own);
-        return now() < r.next_annoyance() ? std::format("too early after the last one, wait {} hours", r.next_annoyance() - now()) : "";
+        return now() < self.next_annoyance() ? std::format("too early after the last one, wait {} hours", self.next_annoyance() - now()) : "";
     }
     return "there is no such move";
 }

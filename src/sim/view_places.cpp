@@ -221,20 +221,20 @@ void show_building_site(gui::Window& w) {
     enum { kPriceText = 1039, kPrice = 1049, kReady, kOwner, kPicture = 8020, kWhat };
     ObjectWindows& state = object_windows();
     state.site = game().shown_building();
-    Building& b = *state.site;
-    Company* const c = b.company() == -1 || b.type() == BuildingType::Police ? nullptr : game().company_or_none(b.company());
-    int32_t colour = c ? c->colour_index() + 1 : -1, sprite = b.next_sprite();
+    Building& place = *state.site;
+    Company* const owner = place.company() == -1 || place.type() == BuildingType::Police ? nullptr : game().company_or_none(place.company());
+    int32_t colour = owner ? owner->colour_index() + 1 : -1, sprite = place.next_sprite();
     enum { kRestaurantName = 406, kWarehouseName = 608, kPoliceName, kNoName = 16 };     // phrases
     char what[0x80];
     const auto name = [&](int32_t phrase) { std::snprintf(what, sizeof what, "%s", texts()[phrase]); };
-    switch (b.next_type()) {
+    switch (place.next_type()) {
     case BuildingType::Restaurant:
-        sprite = b.sprite_from(building_sprite::kRestaurant);
+        sprite = place.sprite_from(building_sprite::kRestaurant);
         name(kRestaurantName);
         break;
     case BuildingType::Warehouse: {
-        Warehouse* const house = game().company_or_none(b.company())->warehouse_in(&b); // one that grows, or a new one
-        sprite = b.sprite_from(building_sprite::of_size(building_sprite::kWarehouse, house ? house->level() + 1 : 0));
+        Warehouse* const house = game().company_or_none(place.company())->warehouse_in(&place); // one that grows, or a new one
+        sprite = place.sprite_from(building_sprite::of_size(building_sprite::kWarehouse, house ? house->level() + 1 : 0));
         name(kWarehouseName);
         break;
     }
@@ -243,18 +243,18 @@ void show_building_site(gui::Window& w) {
         name(kPoliceName);
         break;
     case BuildingType::Headquarters:
-        std::snprintf(what, sizeof what, "%s %s%d", texts()[text_id::kHeadquartersBuilding], texts()[text_id::kLevel], c->level() + 1);
+        std::snprintf(what, sizeof what, "%s %s%d", texts()[text_id::kHeadquartersBuilding], texts()[text_id::kLevel], owner->level() + 1);
         break;
     default: name(kNoName); break;
     }
     w.set_text(kWhat, what);
-    show_building_picture(w, sprite, BuildingPicture::Large, kPicture, colour, b);
+    show_building_picture(w, sprite, BuildingPicture::Large, kPicture, colour, place);
     constexpr int32_t kMayor = 164;
-    w.set_text(kOwner, c ? c->name() : texts()[kMayor]);
+    w.set_text(kOwner, owner ? owner->name() : texts()[kMayor]);
     show_hours_left(w);
-    const Date ready = date_in(b.hours_of_work());
+    const Date ready = date_in(place.hours_of_work());
     print(w, kReady, "%d/%d", ready.quarter + 1, ready.year);
-    if (c) show_money(w, kPrice, cost_of_work(b));
+    if (owner) show_money(w, kPrice, cost_of_work(place));
     else show_visible(w, {kPrice, kPriceText}, false);
     show_neighbours(w, kPlaceOnMap);
 }

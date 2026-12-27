@@ -199,36 +199,36 @@ void on_rival_attacks_event(gui::Window& w, int32_t id, gui::Note note, uint32_t
         return;
     }
     if (note != gui::Note::Button) return;
-    Restaurant& r = *shown_rival();
+    Restaurant& restaurant = *shown_rival();
     Company& own = own_company();
     switch (id) {
     case kHelp: help("ff_attacken.txt", kAttacks); break;
     case kPlantBomb: {
         constexpr int32_t kLevel = 6, kNeedsLevel = 48;
-        if (!is_attackable(r.building().get())) return;
+        if (!is_attackable(restaurant.building().get())) return;
         if (own.level() < kLevel) return warn(kNeedsLevel);
         Person* const courier = free_criminal(Role::Courier, kNoFreeCourier);
         if (!courier || !pay_for_crime(own, kBombPrice.of(kBomb))) return;
         kBombPrice.use_up();
-        send_courier(*courier, r, Job::PlantFireBomb);
+        send_courier(*courier, restaurant, Job::PlantFireBomb);
         user_missions().note(Mission::BombRestaurant, courier->id());
         break;
     }
     case kSendThug: {
-        if (!is_attackable(r.building().get())) return;
+        if (!is_attackable(restaurant.building().get())) return;
         Person* const thug = free_criminal(Role::Thug, kNoFreeThug);
         if (!thug || !pay_for_crime(own, kThugPrice.of(kAttack))) return;
         kThugPrice.use_up();
-        send_to_restaurant(*thug, r, Job::SmashFurniture);
+        send_to_restaurant(*thug, restaurant, Job::SmashFurniture);
         ++own.attacks();
         break;
     }
     case kSendGangster: {
-        if (!is_attackable(r.building().get())) return;
+        if (!is_attackable(restaurant.building().get())) return;
         Person* const gangster = free_criminal(Role::Gangster, kNoFreeGangster);
         if (!gangster || !pay_for_crime(own, kGangsterPrice.of(kAttack))) return;
         kGangsterPrice.use_up();
-        send_armed(*gangster, r, Job::FrightenGuests);
+        send_armed(*gangster, restaurant, Job::FrightenGuests);
         ++own.attacks();
         user_missions().note(Mission::WinShooting, gangster->id());
         break;
@@ -239,13 +239,13 @@ void on_rival_attacks_event(gui::Window& w, int32_t id, gui::Note note, uint32_t
             w.set_feels_mouse(kDemandSlider, 1);
             w.set_value(kDemandSlider, kLeastDemand);
             state.demanded = kLeastDemand;
-            own.end_protection(r.company(), game().own_player_company(), true);
+            own.end_protection(restaurant.company(), game().own_player_company(), true);
         } else {
             Henchman* const gangster = own.find_idle(Role::Gangster);
             if (!gangster) return warn(kNoFreeGangster);
             state.can_demand = 0;
             w.set_feels_mouse(kDemandSlider, 0);
-            own.demand_protection(&r, state.demanded, gangster);
+            own.demand_protection(&restaurant, state.demanded, gangster);
         }
         break;
     default: break;
@@ -283,17 +283,17 @@ void show_rival_information(gui::Window& w, bool of_building) {
     Game& g = game();
     ObjectWindows& state = object_windows();
     const char* const nothing = texts()[text_id::kSpace];
-    Restaurant* r;
+    Restaurant* restaurant;
     if (of_building) {
         Building& b = *g.shown_building();
         state.rival = g.company_or_none(b.company());
-        r = state.rival->restaurants().at<Restaurant>(b.premises());
-        w.set_text(kRestaurant, r->name());
+        restaurant = state.rival->restaurants().at<Restaurant>(b.premises());
+        w.set_text(kRestaurant, restaurant->name());
     } else {
-        r = shown_rival();
-        state.rival = g.company_or_none(r->company());
+        restaurant = shown_rival();
+        state.rival = g.company_or_none(restaurant->company());
     }
-    AdCampaign* const campaign = state.rival->advertising_of(r->number());
+    AdCampaign* const campaign = state.rival->advertising_of(restaurant->number());
     if (!campaign || campaign->daily_cost() < 1) {
         w.set_text(kSlogan, texts()[kNoAdvertising]);
         w.set_text(kPraises, texts()[kNoAdvertising]);
@@ -315,8 +315,8 @@ void show_rival_information(gui::Window& w, bool of_building) {
     }
     w.set_text(kName, state.rival->name());
     show_logo(w, of_building ? kLogoOfBuilding : kLogo, state.rival.get());
-    show_guests(w, kLostGuests, state.rival->number(), r);
-    show_ratings(w, kFaces, texts()[text_id::kRestaurantRating], [&](int32_t group) { return r->rating(group, true); });
+    show_guests(w, kLostGuests, state.rival->number(), restaurant);
+    show_ratings(w, kFaces, texts()[text_id::kRestaurantRating], [&](int32_t group) { return restaurant->rating(group, true); });
 }
 void on_rival_information_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     constexpr int32_t kLostGuests = 1184;

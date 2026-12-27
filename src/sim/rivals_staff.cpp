@@ -163,16 +163,16 @@ int32_t missing_staff(Restaurant& r, const SlotReport* reports, Profession profe
 int32_t first_staff(int32_t size, Profession profession) { return size + (profession == Profession::ErrandBoy ? 5 : 2); }
 } // namespace
 
-bool Rivals::plan_shifts(Restaurant& r, SlotReport* reports) {
+bool Rivals::plan_shifts(Restaurant& restaurant, SlotReport* reports) {
     LocalList free;                             // those of the profession who have no shift yet
     Hours hours;
-    if (!reports) hours = usual_hours(r.size());
+    if (!reports) hours = usual_hours(restaurant.size());
     else {
         hours = hours_for(reports);
         if (hours.closed() == kSlots) {         // nobody comes
             Game& g = game();
-            Company* const c = g.company_or_none(r.company());
-            if (!g.is_own(c) && !mind_decides(c->player())) { give_up(r, false); return false; }
+            Company* const c = g.company_or_none(restaurant.company());
+            if (!g.is_own(c) && !mind_decides(c->player())) { give_up(restaurant, false); return false; }
             hours.open[3] = hours.open[4] = hours.open[5] = true;
         } else close_for_the_night(hours);
     }
@@ -181,21 +181,21 @@ bool Rivals::plan_shifts(Restaurant& r, SlotReport* reports) {
 
     bool changed = false;
     for (const Profession profession : {Profession::Cook, Profession::Waiter, Profession::ErrandBoy}) {
-        for (int32_t i = 0, count = r.staff().count; i < count; ++i) {
-            Shift* const s = r.staff().at<Shift>(i);
+        for (int32_t i = 0, count = restaurant.staff().count; i < count; ++i) {
+            Shift* const s = restaurant.staff().at<Shift>(i);
             const Profession his = s->employee->profession();
             if (his == profession) free.add(s);
             if (his == Profession::Manager) s->slot = managers_slot;
         }
         int32_t demand[kSlots];
         std::ranges::copy(hours.guests, demand);
-        int32_t missing = reports ? missing_staff(r, reports, profession) : first_staff(r.size(), profession);
+        int32_t missing = reports ? missing_staff(restaurant, reports, profession) : first_staff(restaurant.size(), profession);
 
         const auto next = [&]() -> Shift& {
             Shift* s = free.at<Shift>(0);
             if (s) free.remove(0);
             else {
-                s = hire_best(r, number(profession));
+                s = hire_best(restaurant, number(profession));
                 missing = std::max(missing - 1, 0);
                 changed = true;
             }
@@ -216,11 +216,11 @@ bool Rivals::plan_shifts(Restaurant& r, SlotReport* reports) {
             }
         }
         if (missing < 0 && free.count > 0) {
-            r.dismiss(free.at<Shift>(0), false);
+            restaurant.dismiss(free.at<Shift>(0), false);
             free.remove(0);
             changed = true;
         }
-        for (; missing > 0; --missing) { changed = true; free.add(hire_best(r, number(profession))); }
+        for (; missing > 0; --missing) { changed = true; free.add(hire_best(restaurant, number(profession))); }
         // The others work where most guests are left.
         while (free.count > 0) {
             Shift& s = *free.at<Shift>(0);
@@ -232,12 +232,12 @@ bool Rivals::plan_shifts(Restaurant& r, SlotReport* reports) {
                 if (best < 0 || guests > most) { best = i; most = guests; }
             }
             if (best >= 0 && most > 0) works_from(s, best);
-            else r.dismiss(&s, false);
+            else restaurant.dismiss(&s, false);
             free.remove(0);
         }
     }
-    r.check_staff();
-    r.staff_changed();
+    restaurant.check_staff();
+    restaurant.staff_changed();
     return changed;
 }
 

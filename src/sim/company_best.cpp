@@ -21,42 +21,43 @@ template <class... Facts> void take_better(int32_t& best_points, int32_t points,
 }
 template <class T> std::pair<T*, const T*> fact(T& best, const T& s) { return {&best, &s}; }
 
-void add(Score& best, const Score& s) {
+void add(Score& best, const Score& other) {
     const auto pairs = [](Score::Points& best_points, const Score::Points& points, auto& best_facts, const auto& facts) {
         auto* const to = reinterpret_cast<Score::Count*>(&best_facts);
         const auto* const from = reinterpret_cast<const Score::Count*>(&facts);
         for (int i = 0; i < 4; ++i) take_better(best_points[i], points[i], fact(to[i], from[i]));
     };
-    pairs(best.building_points, s.building_points, best.buildings, s.buildings);
-    pairs(best.mission_points, s.mission_points, best.missions, s.missions);
-    pairs(best.rating_points, s.rating_points, best.ratings, s.ratings);
-    take_better(best.finance_points[3], s.finance_points[3], fact(best.finances.cash, s.finances.cash));
-    take_better(best.recipe_points[1], s.recipe_points[1], fact(best.recipes.sold, s.recipes.sold));
-    take_better(best.recipe_points[2], s.recipe_points[2], fact(best.recipes.rating, s.recipes.rating), fact(best.recipes.best_rating, s.recipes.best_rating));
-    take_better(best.recipe_points[3], s.recipe_points[3], fact(best.recipes.contests_won, s.recipes.contests_won),
-        fact(best.recipes.contests_started, s.recipes.contests_started));
+    pairs(best.building_points, other.building_points, best.buildings, other.buildings);
+    pairs(best.mission_points, other.mission_points, best.missions, other.missions);
+    pairs(best.rating_points, other.rating_points, best.ratings, other.ratings);
+    take_better(best.finance_points[3], other.finance_points[3], fact(best.finances.cash, other.finances.cash));
+    take_better(best.recipe_points[1], other.recipe_points[1], fact(best.recipes.sold, other.recipes.sold));
+    take_better(best.recipe_points[2], other.recipe_points[2], fact(best.recipes.rating, other.recipes.rating),
+        fact(best.recipes.best_rating, other.recipes.best_rating));
+    take_better(best.recipe_points[3], other.recipe_points[3], fact(best.recipes.contests_won, other.recipes.contests_won),
+        fact(best.recipes.contests_started, other.recipes.contests_started));
 
-    raise(best.staff.cooks, s.staff.cooks);
-    raise(best.staff.service, s.staff.service);
-    raise(best.staff.errand_boys, s.staff.errand_boys);
-    raise(best.staff.managers, s.staff.managers);
-    raise(best.finances.sales, s.finances.sales);
-    raise(best.finances.profit, s.finances.profit);
-    raise(best.finances.yield, s.finances.yield);
-    raise(best.advertising.expenses, s.advertising.expenses);
-    raise(best.advertising.influence, s.advertising.influence);
-    raise(best.advertising.guests, s.advertising.guests);
-    raise(best.advertising.lured_guests, s.advertising.lured_guests);
-    raise(best.recipes.total, s.recipes.total);
-    raise(best.recipes.on_menu, s.recipes.on_menu);
-    raise(best.crimes.annoyances, s.crimes.annoyances);
-    raise(best.crimes.most_annoyances, s.crimes.most_annoyances);
-    raise(best.crimes.attacks, s.crimes.attacks);
-    raise(best.crimes.most_attacks, s.crimes.most_attacks);
-    raise(best.crimes.shots, s.crimes.shots);
-    raise(best.crimes.fewest_shots, s.crimes.fewest_shots);
-    raise(best.crimes.bombs_set, s.crimes.bombs_set);
-    raise(best.crimes.bombs_suffered, s.crimes.bombs_suffered);
+    raise(best.staff.cooks, other.staff.cooks);
+    raise(best.staff.service, other.staff.service);
+    raise(best.staff.errand_boys, other.staff.errand_boys);
+    raise(best.staff.managers, other.staff.managers);
+    raise(best.finances.sales, other.finances.sales);
+    raise(best.finances.profit, other.finances.profit);
+    raise(best.finances.yield, other.finances.yield);
+    raise(best.advertising.expenses, other.advertising.expenses);
+    raise(best.advertising.influence, other.advertising.influence);
+    raise(best.advertising.guests, other.advertising.guests);
+    raise(best.advertising.lured_guests, other.advertising.lured_guests);
+    raise(best.recipes.total, other.recipes.total);
+    raise(best.recipes.on_menu, other.recipes.on_menu);
+    raise(best.crimes.annoyances, other.crimes.annoyances);
+    raise(best.crimes.most_annoyances, other.crimes.most_annoyances);
+    raise(best.crimes.attacks, other.crimes.attacks);
+    raise(best.crimes.most_attacks, other.crimes.most_attacks);
+    raise(best.crimes.shots, other.crimes.shots);
+    raise(best.crimes.fewest_shots, other.crimes.fewest_shots);
+    raise(best.crimes.bombs_set, other.crimes.bombs_set);
+    raise(best.crimes.bombs_suffered, other.crimes.bombs_suffered);
 }
 int32_t sum(const Score::Points& p) { return p[0] + p[1] + p[2] + p[3]; }
 } // namespace

@@ -227,39 +227,39 @@ bool AnimationSet::finish_segment(int32_t index, int32_t& steps) {
 }
 bool AnimationSet::advance(int32_t index, uint32_t now, double& x, double& y, bool* arrived) {
     if (arrived) *arrived = false;
-    Animation& a = animations()[index];
-    if (!a.running) return false;
-    int32_t steps = a.steps_left;
-    const uint16_t interval_ms = a.interval_ms;
-    a.steps_left = 0;
-    if (!a.timed) {
-        a.next_step = now + interval_ms;
-        a.timed = 1;
+    Animation& animation = animations()[index];
+    if (!animation.running) return false;
+    int32_t steps = animation.steps_left;
+    const uint16_t interval_ms = animation.interval_ms;
+    animation.steps_left = 0;
+    if (!animation.timed) {
+        animation.next_step = now + interval_ms;
+        animation.timed = 1;
     } else {
-        if (a.resting) return false;
-        for (; a.next_step <= now; ++steps) a.next_step += interval_ms;
+        if (animation.resting) return false;
+        for (; animation.next_step <= now; ++steps) animation.next_step += interval_ms;
     }
     for (; steps > 0; --steps) {
-        const Segment& s = sequences()[a.sequence].segments[a.segment];
-        const bool way_back = s.there_and_back && (a.repeat & 1);
-        if (a.frame != (way_back ? s.first : s.last)) next_frame(a);
-        else if (++a.repeat < s.repeats) {
+        const Segment& s = sequences()[animation.sequence].segments[animation.segment];
+        const bool way_back = s.there_and_back && (animation.repeat & 1);
+        if (animation.frame != (way_back ? s.first : s.last)) next_frame(animation);
+        else if (++animation.repeat < s.repeats) {
             if (s.there_and_back) {
-                a.direction = int8_t(-a.direction);
-                next_frame(a);
-            } else a.frame = s.first;
+                animation.direction = int8_t(-animation.direction);
+                next_frame(animation);
+            } else animation.frame = s.first;
         } else if (!finish_segment(index, steps)) return true;
 
-        const Sequence& sequence = sequences()[a.sequence];
+        const Sequence& sequence = sequences()[animation.sequence];
         x += sequence.step_x;
         y += sequence.step_y;
         if (!arrived) continue;
         const auto reached = [](double step, double at, double target) { return step == 0 || (step > 0 ? at >= target : at <= target); };
-        if (reached(sequence.step_x, x, a.target_x) && reached(sequence.step_y, y, a.target_y)) {
-            a.steps_left = int16_t(steps - 1);
+        if (reached(sequence.step_x, x, animation.target_x) && reached(sequence.step_y, y, animation.target_y)) {
+            animation.steps_left = int16_t(steps - 1);
             *arrived = true;
-            x = a.target_x;
-            y = a.target_y;
+            x = animation.target_x;
+            y = animation.target_y;
             break;
         }
     }

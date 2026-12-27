@@ -450,8 +450,8 @@ bool Furnisher::place(int32_t width, int32_t depth, const char* pattern, const S
         const char c = cell(row, column);
         return c == '#' || c == (in_kitchen ? kWallOfOthers : kWallOfGuests);
     };
-    const Bounds b = bounds(map_);
-    const int32_t rows = b.end_row - b.row, columns = b.end_column - b.column;
+    const Bounds room = bounds(map_);
+    const int32_t rows = room.end_row - room.row, columns = room.end_column - room.column;
     const auto add = [&](int32_t row, int32_t column, WallSide side) { places[count++] = {row, column, side}; return count < kMostPlaces; };
     // Both return false when there is no more room for places.
     const auto along_walls = [&](int32_t row, int32_t column) {
@@ -509,7 +509,7 @@ bool Furnisher::place(int32_t width, int32_t depth, const char* pattern, const S
         // The cell on which the sprite stands. Below a wall the original puts it one row higher than the cells it marked.
         const int32_t x = wide == 3 ? 1 : wide == 4 || wide == 5 ? 2 : 0;
         const int32_t y = (deep == 2 || deep == 3 ? 1 : deep == 4 ? 3 : deep == 5 ? 2 : 0) - (chosen.side == WallAbove && where != Where::Anywhere);
-        add_piece(sprite, b.column + chosen.column + column + x, b.row + chosen.row + row + y, false);
+        add_piece(sprite, room.column + chosen.column + column + x, room.row + chosen.row + row + y, false);
         for (int32_t r = row; r < row + deep; ++r) for (int32_t c = column; c < column + wide; ++c) plan[size_t(r * plan_width + c)] = ' ';
     }
     return true;

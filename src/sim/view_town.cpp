@@ -239,12 +239,12 @@ void on_town_screen_event(gui::Window& w, int32_t id, gui::Note note, uint32_t v
     }
 }
 
-void show_building_page(Building& b, bool gives_orders) {
+void show_building_page(Building& house, bool gives_orders) {
     Game& g = game();
-    if (b.type() == BuildingType::Administration) {
+    if (house.type() == BuildingType::Administration) {
         constexpr int32_t kVisitAdministration = 2;         // step of the tutorial
         if (g.subject() == kAdministrationPage) return;
-        select(g, b);
+        select(g, house);
         g.subject() = kAdministrationPage;
         open_page_number(g, Game::OfficeView, kAdministrationPage);
         change_view(g, Game::OfficeView, 0);
@@ -254,20 +254,20 @@ void show_building_page(Building& b, bool gives_orders) {
         }
         return;
     }
-    if (b.type() == BuildingType::Headquarters && b.company() == g.own_player_company()) {
+    if (house.type() == BuildingType::Headquarters && house.company() == g.own_player_company()) {
         if (g.subject() == kSelectedPage) return;
-        g.shown_building() = &b;
+        g.shown_building() = &house;
         g.shown_person() = nullptr;
         g.person_was_chosen() = 1;
-        b.show();
+        house.show();
         const int32_t page = gives_orders ? kGuardsPage : kSelectedPage;
         g.subject() = page;
         open_page_number(g, Game::HeadquartersView, page);
         change_view(g, Game::HeadquartersView, 0);
         return;
     }
-    if (b.for_rent() && b.company() == City::kNobody) {
-        g.shown_building() = &b;
+    if (house.for_rent() && house.company() == City::kNobody) {
+        g.shown_building() = &house;
         open_page_number(g, g.view(), kRentPage);
         g.tabs()->notify(kTabsHaveChanged, gui::Note::Answer);
         g.subject() = 0;
@@ -276,18 +276,18 @@ void show_building_page(Building& b, bool gives_orders) {
         return;
     }
     constexpr int32_t kLevelForCriminals = 3, kLevelForPosters = 2;
-    if (b.type() == BuildingType::Jail && g.played_city().headquarters_level()[g.own_player_company()] < kLevelForCriminals)
+    if (house.type() == BuildingType::Jail && g.played_city().headquarters_level()[g.own_player_company()] < kLevelForCriminals)
         return refuse(g, kAttention, text_id::kNoCriminalsAllowedYet);
-    if (b.type() == BuildingType::Poster && b.company() == City::kNobody) {
+    if (house.type() == BuildingType::Poster && house.company() == City::kNobody) {
         if (own_company(g).level() < kLevelForPosters) return refuse(g, kAttention, text_id::kNoPostersAllowedYet);
         if (!own_company(g).restaurants().live) return refuse(g, kAttention, text_id::kYouHaveNoRestaurants);
     }
-    if (show_subject(g, &b, nullptr, nullptr, false) != kRestaurant) return;
-    const List& all = g.company_or_none(b.company())->restaurants();
+    if (show_subject(g, &house, nullptr, nullptr, false) != kRestaurant) return;
+    const List& all = g.company_or_none(house.company())->restaurants();
     Restaurant* here = nullptr;
     for (int32_t i = 0; i < all.live; ++i) {
         here = all.at<Restaurant>(i);
-        if (here->building().get() == &b) break;
+        if (here->building().get() == &house) break;
     }
     show_restaurant(g, *here);
     change_view(g, Game::RestaurantView, 0);

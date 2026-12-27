@@ -155,16 +155,16 @@ void City::add_station(Building& b) {
     open_stations(&b);
     ++police_stations();
 }
-int32_t City::start_work(Building& b, Work work, int32_t company, BuildingType type, int32_t sprite) {
+int32_t City::start_work(Building& building, Work work, int32_t company, BuildingType type, int32_t sprite) {
     using namespace building_sprite;
-    Map& its_map = *game().cities().at<City>(b.city())->map();
+    Map& its_map = *game().cities().at<City>(building.city())->map();
     BuildingType now = BuildingType::BuildingSite;
     int32_t taken_size = 0;
-    const auto build = [&b](BuildingType what, int32_t looks, int32_t hours) {
-        b.hours_of_work() = hours;
-        b.for_sale() = b.for_rent() = 0;
-        b.next_type() = what;
-        b.next_sprite() = looks;
+    const auto build = [&building](BuildingType what, int32_t looks, int32_t hours) {
+        building.hours_of_work() = hours;
+        building.for_sale() = building.for_rent() = 0;
+        building.next_type() = what;
+        building.next_sprite() = looks;
     };
     switch (work) {
     case Work::Restaurant:
@@ -172,59 +172,59 @@ int32_t City::start_work(Building& b, Work work, int32_t company, BuildingType t
         const bool restaurant = work == Work::Restaurant;
         const BuildingType wanted = restaurant ? BuildingType::Restaurant : BuildingType::Warehouse;
         const int32_t site = restaurant ? kRestaurantSite : kWarehouseSite, finished = restaurant ? kRestaurant : kWarehouse, hours = restaurant ? 2 : 3;
-        if (b.type() == wanted) { // an extension; business goes on
+        if (building.type() == wanted) { // an extension; business goes on
             now = wanted;
-            const int32_t larger = b.size_by_sprite() + 1;
-            b.hours_of_work() = hours;
-            b.next_type() = wanted;
-            b.next_sprite() = b.sprite_from(of_size(finished, larger));
-            sprite = b.sprite_from(of_size(site, larger));
-        } else if (is_empty_restaurant(b.type())) { // also for a warehouse; empty warehouses have other types and end up below
+            const int32_t larger = building.size_by_sprite() + 1;
+            building.hours_of_work() = hours;
+            building.next_type() = wanted;
+            building.next_sprite() = building.sprite_from(of_size(finished, larger));
+            sprite = building.sprite_from(of_size(site, larger));
+        } else if (is_empty_restaurant(building.type())) { // also for a warehouse; empty warehouses have other types and end up below
             now = wanted;
-            taken_size = int32_t(b.type()) - int32_t(BuildingType::EmptyRestaurant);
-            sprite = b.sprite_from(of_size(site, taken_size));
+            taken_size = int32_t(building.type()) - int32_t(BuildingType::EmptyRestaurant);
+            sprite = building.sprite_from(of_size(site, taken_size));
         } else {
-            const int32_t looks = sprite == -1 ? b.sprite_from(finished) : sprite;
-            sprite = b.sprite_from(site);
-            b.evict();
+            const int32_t looks = sprite == -1 ? building.sprite_from(finished) : sprite;
+            sprite = building.sprite_from(site);
+            building.evict();
             build(wanted, looks, hours);
         }
         break;
     }
     case Work::PoliceStation:
-        sprite = b.sprite_from(kPoliceSite);
-        b.evict();
-        build(BuildingType::Police, b.sprite_from(kPolice), 5);
+        sprite = building.sprite_from(kPoliceSite);
+        building.evict();
+        build(BuildingType::Police, building.sprite_from(kPolice), 5);
         break;
     case Work::Headquarters: {
         const int32_t level = headquarters_level()[company];
-        sprite = b.sprite_from(of_size(kHeadquartersSite, level));
-        const int32_t looks = b.sprite_from(of_size(kHeadquarters, level));
-        if (!level) b.evict();
+        sprite = building.sprite_from(of_size(kHeadquartersSite, level));
+        const int32_t looks = building.sprite_from(of_size(kHeadquarters, level));
+        if (!level) building.evict();
         build(BuildingType::Headquarters, looks, 4);
         break;
     }
     case Work::OtherBuilding:
-        b.evict();
-        b.hours_of_work() = int32_t(random().in_range(6, 10));
-        b.next_type() = type;
-        b.next_sprite() = sprite;
-        sprite = b.sprite_from(kSite);
+        building.evict();
+        building.hours_of_work() = int32_t(random().in_range(6, 10));
+        building.next_type() = type;
+        building.next_sprite() = sprite;
+        sprite = building.sprite_from(kSite);
         break;
     case Work::Change:
         now = type;
-        if (!b.looks_like_empty_restaurant()) b.evict();
-        if (type == BuildingType::Police) add_station(b);
+        if (!building.looks_like_empty_restaurant()) building.evict();
+        if (type == BuildingType::Police) add_station(building);
         break;
     case Work::Demolition:
         now = type;
-        sprite = b.sprite_from(kRuin);
-        b.evict();
+        sprite = building.sprite_from(kRuin);
+        building.evict();
         break;
     }
-    if (now == BuildingType::BuildingSite) b.set_owner(its_map, company);
-    else set_owner(b, company);
-    b.change_to(now, sprite);
+    if (now == BuildingType::BuildingSite) building.set_owner(its_map, company);
+    else set_owner(building, company);
+    building.change_to(now, sprite);
     draw_small_map(game());
     its_map.changed() = 1;
     return taken_size;

@@ -183,22 +183,22 @@ void Map::destroy() {
     changed_parts().destroy();
     stations().destroy();
 }
-void Map::load(Reader& r) {
-    r.get<int32_t>();                                       // version
-    const bool names = r.get<int32_t>() == 0;
-    for (int32_t* const f : {&cell_width(), &cell_height(), &shown_columns(), &shown_rows(), &columns(), &rows(), &view_x(), &view_y()}) r.get(*f);
+void Map::load(Reader& in) {
+    in.get<int32_t>();                                       // version
+    const bool names = in.get<int32_t>() == 0;
+    for (int32_t* const f : {&cell_width(), &cell_height(), &shown_columns(), &shown_rows(), &columns(), &rows(), &view_x(), &view_y()}) in.get(*f);
     wanted_view_x() = view_x();
     wanted_view_y() = view_y();
-    for (int32_t* const f : {&view_min_x(), &view_min_y(), &view_max_x(), &view_max_y()}) r.get(*f);
-    r.get<std::array<int32_t, 4>>();
+    for (int32_t* const f : {&view_min_x(), &view_min_y(), &view_max_x(), &view_max_y()}) in.get(*f);
+    in.get<std::array<int32_t, 4>>();
     draws_ground() = draws_objects() = 1;
     draws_footpaths() = draws_roads() = 0;
-    r.get<int32_t>();
+    in.get<int32_t>();
     is_placing() = 0;
-    r.get(has_picture());
-    r.read(picture_name(), kNameBytes);
-    r.get(last_node_id());
-    r.get(unused_f0());
+    in.get(has_picture());
+    in.read(picture_name(), kNameBytes);
+    in.get(last_node_id());
+    in.get(unused_f0());
 
     const int32_t count = cell_count();
     cells() = new_objects<Cell>(count);
@@ -218,18 +218,18 @@ void Map::load(Reader& r) {
     host().create_section(path_section());
     set_cell_sizes();
     choose_empty_sprites();
-    load_nodes(r);
+    load_nodes(in);
     clear_cells();
     for (int32_t i = 0; i < cell_count();) {
-        if (r.get<int32_t>() == kSkip) i += r.get<int32_t>();
-        else load_cell(r, *cell(i++)->state, names);
+        if (in.get<int32_t>() == kSkip) i += in.get<int32_t>();
+        else load_cell(in, *cell(i++)->state, names);
     }
 
     kitchen() = nullptr;
-    if (r.get<int32_t>() == 1) {
-        const int32_t numbers = r.get<int32_t>();
+    if (in.get<int32_t>() == 1) {
+        const int32_t numbers = in.get<int32_t>();
         kitchen() = static_cast<NumberList*>(host().allocate(uint32_t(numbers + 1) * sizeof(int32_t)));
-        for (int32_t i = 0; i <= numbers; ++i) r.get((&kitchen()->count)[i]);
+        for (int32_t i = 0; i <= numbers; ++i) in.get((&kitchen()->count)[i]);
     }
     if (!has_picture()) picture() = nullptr;
     else if (is_room()) {                                   // the name is that of a picture; there is a sprite beside it
@@ -354,37 +354,38 @@ void Map::save_figure(Writer& w, Figure& f) {
         if (n) w.put(n->id);
     }
 }
-void Map::load_figure(Reader& r, Figure& f) {
-    AnimationSet& set = *f.animations();
+void Map::load_figure(Reader& r, Figure& figure) {
+    AnimationSet& set = *figure.animations();
     const uint8_t moves = r.get<uint8_t>();
     const int32_t x = r.get<int32_t>(), y = r.get<int32_t>();
-    set.set_position(f.animation(), x, y);
+    set.set_position(figure.animation(), x, y);
     const int32_t target_x = r.get<int32_t>(), target_y = r.get<int32_t>();
-    set.set_target(f.animation(), target_x, target_y);
-    r.get(f.bubble());
-    r.get(f.second_bubble());
-    r.get(f.sequence());
-    r.get(f.flags());
-    f.path_position() = int16_t(r.get<int32_t>());
-    for (int32_t* const v : {&f.first_sequence(), &f.cell(), &f.next_cell(), &f.awaited_cell(), &f.awaited_next_cell(), &f.waiting_side()}) r.get(*v);
+    set.set_target(figure.animation(), target_x, target_y);
+    r.get(figure.bubble());
+    r.get(figure.second_bubble());
+    r.get(figure.sequence());
+    r.get(figure.flags());
+    figure.path_position() = int16_t(r.get<int32_t>());
+    for (int32_t* const v : {&figure.first_sequence(), &figure.cell(), &figure.next_cell(), &figure.awaited_cell(), &figure.awaited_next_cell(),
+        &figure.waiting_side()}) r.get(*v);
     const bool two_claims = map_ports().save_version() >= kFirstVersionWithTwoClaims;
     const auto get_claims = [&](int32_t& here, int32_t& next) {
         if (two_claims) r.get(here);
         else here = -1;
         r.get(next);
     };
-    get_claims(f.claimed_cell(), f.claimed_next_cell());
-    r.get(f.times_waited());
-    get_claims(f.blocked_cell(), f.blocked_next_cell());
-    f.drawn() = Figure::kDrawnNowhere;                   // nowhere
-    const Graph graph = f.is_car() ? Graph::Roads : Graph::Footpaths;
+    get_claims(figure.claimed_cell(), figure.claimed_next_cell());
+    r.get(figure.times_waited());
+    get_claims(figure.blocked_cell(), figure.blocked_next_cell());
+    figure.drawn() = Figure::kDrawnNowhere;                   // nowhere
+    const Graph graph = figure.is_car() ? Graph::Roads : Graph::Footpaths;
     const auto get_node = [&] { return node_with_id(graph, r.get<uint16_t>()); };
     const int32_t steps = r.get<int32_t>();
-    f.path().clear();
-    for (int32_t i = 0; i < steps; ++i) f.path().add(get_node());
-    f.node() = r.get<int32_t>() ? get_node() : nullptr;
-    f.previous_node() = r.get<int32_t>() ? get_node() : nullptr;
-    set.restart_clock(f.animation());
-    if (moves) set.start(f.animation(), f.sequence());
+    figure.path().clear();
+    for (int32_t i = 0; i < steps; ++i) figure.path().add(get_node());
+    figure.node() = r.get<int32_t>() ? get_node() : nullptr;
+    figure.previous_node() = r.get<int32_t>() ? get_node() : nullptr;
+    set.restart_clock(figure.animation());
+    if (moves) set.start(figure.animation(), figure.sequence());
 }
 } // namespace pc2::sim

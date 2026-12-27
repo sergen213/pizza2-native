@@ -142,7 +142,7 @@ bool MenuSystem::give_to_holder(Message m) {
     return m == Message::LeftRelease || m == Message::RightRelease;
 }
 // Returns whether the mouse is on this window. held: what the element answered, if there is one.
-bool MenuSystem::give_to_window(Message m, Window& w, uint32_t& held) {
+bool MenuSystem::give_to_window(Message message, Window& w, uint32_t& held) {
     const Mouse& now = ports().mouse();
     if (!w.shown || !w.contains(now.at)) return false;
     if (modal && modal.get() != &w) {
@@ -160,7 +160,7 @@ bool MenuSystem::give_to_window(Message m, Window& w, uint32_t& held) {
             if (e->reports_hover) w.notify(e->id, Note::Hover, e->help.value);
             if (!has_hints) hint_was_shown = 1;
         }
-        held = e->locked ? 0 : e->message(m, 0, address_of(&now));
+        held = e->locked ? 0 : e->message(message, 0, address_of(&now));
         hover_element = e;
         return true;
     }
@@ -171,9 +171,9 @@ bool MenuSystem::give_to_window(Message m, Window& w, uint32_t& held) {
     }
     hover_element = {};
     if (!on_window) return false;                           // it can be seen through here
-    if (m == Message::LeftRelease || m == Message::RightRelease) {
+    if (message == Message::LeftRelease || message == Message::RightRelease) {
         ports().window_click() = now.at;
-        w.notify(Window::kNoElement, m == Message::LeftRelease ? Note::LeftClick : Note::RightClick, address_of(&ports().window_click()));
+        w.notify(Window::kNoElement, message == Message::LeftRelease ? Note::LeftClick : Note::RightClick, address_of(&ports().window_click()));
     }
     return true;
 }
@@ -187,11 +187,11 @@ void MenuSystem::mouse(int32_t message, int32_t x, int32_t y, uint32_t keys) {
         ports().game_click() = {x, y};
         post(handler, 0, address_of(this), note, address_of(&ports().game_click()));
     };
-    Message m;
+    Message next;
     Note note{};
     switch (message) {
     case InputMessage::kMouseMove:
-        m = Message::MouseMove;
+        next = Message::MouseMove;
         if (tells_moves) {
             ports().game_click() = {x, y};
             post(handler, 0, address_of(this), Note::MouseMove, address_of(&ports().game_click()));
@@ -205,19 +205,19 @@ void MenuSystem::mouse(int32_t message, int32_t x, int32_t y, uint32_t keys) {
             }
         }
         break;
-    case InputMessage::kLeftDown: m = Message::LeftPress; note = Note::LeftButtonDown; break;
-    case InputMessage::kLeftUp: m = Message::LeftRelease; note = Note::LeftButtonUp; break;
-    case InputMessage::kRightDown: m = Message::RightPress; note = Note::RightButtonDown; break;
-    case InputMessage::kRightUp: m = Message::RightRelease; note = Note::RightButtonUp; break;
+    case InputMessage::kLeftDown: next = Message::LeftPress; note = Note::LeftButtonDown; break;
+    case InputMessage::kLeftUp: next = Message::LeftRelease; note = Note::LeftButtonUp; break;
+    case InputMessage::kRightDown: next = Message::RightPress; note = Note::RightButtonDown; break;
+    case InputMessage::kRightUp: next = Message::RightRelease; note = Note::RightButtonUp; break;
     default: return;
     }
-    if (m != Message::MouseMove) hide_hint();
+    if (next != Message::MouseMove) hide_hint();
     uint32_t held = keys;                                   // the original's: only an element's answer should count
     if (mouse_element) {
-        if (give_to_holder(m)) return;
+        if (give_to_holder(next)) return;
         held = 0;
     }
-    if (m == Message::MouseMove) {
+    if (next == Message::MouseMove) {
         // Is the last element still under the mouse? Another window, even a hidden one, may lie on its window.
         int32_t i = count - 1;
         while (i >= 0 && !(windows[i] && (windows[i] == hover_window || windows[i]->contains(now.at)))) --i;
@@ -226,7 +226,7 @@ void MenuSystem::mouse(int32_t message, int32_t x, int32_t y, uint32_t keys) {
         end_hover();
     }
     for (int32_t i = count - 1; i >= 0; --i) {
-        if (!windows[i] || !give_to_window(m, *windows[i], held)) continue;
+        if (!windows[i] || !give_to_window(next, *windows[i], held)) continue;
         if (hover_element) {
             hover_window = windows[i];
             mouse_window = held ? hover_window : nullptr;
@@ -234,7 +234,7 @@ void MenuSystem::mouse(int32_t message, int32_t x, int32_t y, uint32_t keys) {
         }
         break;
     }
-    if (m != Message::MouseMove) tell_handler(note);
+    if (next != Message::MouseMove) tell_handler(note);
     else if (handler) ports().game_click() = {x, y};
 }
 void MenuSystem::start_repeating(Window& w, Element& e) {

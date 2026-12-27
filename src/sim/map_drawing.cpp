@@ -120,17 +120,17 @@ void Map::draw_lights(const Cell& c) {
     }
     light_up(c, entry.glow.get());
 }
-void Map::draw_layer(Cell& c, int32_t layer, Depth depth) {
-    Layer& l = c.state->layer(layer);
+void Map::draw_layer(Cell& cell, int32_t layer, Depth depth) {
+    Layer& l = cell.state->layer(layer);
     Sprite* const sprite = library()->sprite(l.sprite);
     if (!sprite) return;
     if (depth != Depth::All) {
-        const int32_t bottom = place_in_view(c, *sprite).y + view_y() + sprite->position().y + sprite->picture().height;
-        if ((bottom <= middle(c).y) != (depth == Depth::BehindPeople)) return;
+        const int32_t bottom = place_in_view(cell, *sprite).y + view_y() + sprite->position().y + sprite->picture().height;
+        if ((bottom <= middle(cell).y) != (depth == Depth::BehindPeople)) return;
     }
     const auto draw = [&](CellAnimation& a, Image::Figure way) {
         AnimationSet& set = *a.kind->set;
-        const Point at = place_in_view(c, set);
+        const Point at = place_in_view(cell, set);
         set.draw_in_view(*canvas(), changed_area(), a.animation, at.x, at.y, way, 0);
         set.advance(a.animation, map_ports().game_ms());
     };
@@ -139,8 +139,8 @@ void Map::draw_layer(Cell& c, int32_t layer, Depth depth) {
     CellAnimation* const instead = std::find_if(begin, end, [](const CellAnimation& a) { return a.runs && a.kind->place == SpriteAnimation::Instead; });
     if (instead != end) draw(*instead, Image::Figure::Shadow);
     else {
-        if (begin != end) recolour(*sprite, c.state->flags[1]);
-        draw_sprite(c, sprite);
+        if (begin != end) recolour(*sprite, cell.state->flags[1]);
+        draw_sprite(cell, sprite);
     }
     for (CellAnimation* a = begin; a != end; ++a) {
         AnimationSet& set = *a->kind->set;
@@ -153,7 +153,7 @@ void Map::draw_layer(Cell& c, int32_t layer, Depth depth) {
             set.start_segment(a->animation, 0, true);
         }
     }
-    if (instead == end && layer == kObjects) draw_lights(c);
+    if (instead == end && layer == kObjects) draw_lights(cell);
 }
 void Map::draw_marks(const Cell& c, Task task) {
     Sprite* const sprite = library()->sprite(is_room() ? c.state->marks : c.state->object.sprite);
@@ -244,43 +244,43 @@ void Map::collect(const Rect& r) { changed_area().add({r.left - view_x(), r.top 
 void Map::draw_figures(Cell& c, Image::Figure way) {
     const int32_t zoom = drawing_ports().zoom();
     if (zoom == 2) return;                          // too small
-    Surface& s = *canvas();
+    Surface& surface = *canvas();
     ChangedArea& changed = changed_area();
     const bool first_pass = way == Image::Figure::Mark;
-    for (Figure* f = c.state->figures.get(); f; f = f->next_on_cell().get()) {
-        if (is_hidden(*f)) continue;
-        const Point at = position_of(*f);
+    for (Figure* figure = c.state->figures.get(); figure; figure = figure->next_on_cell().get()) {
+        if (is_hidden(*figure)) continue;
+        const Point at = position_of(*figure);
         const Point in_view{at.x - view_x(), at.y - view_y()};
-        AnimationSet& set = *f->animations();
-        const int32_t animation = f->animation();
+        AnimationSet& set = *figure->animations();
+        const int32_t animation = figure->animation();
         const uint32_t outline = way == Image::Figure::Outline ? 0xffff : 0; // yellow
         link_colour() = int32_t(outline);
-        if (&set == library()->explosion().get()) set.draw_in_view(s, changed, animation, in_view.x, in_view.y, Image::Figure::Plain, outline);
-        else if (Car* const car = car_of(*f)) {
+        if (&set == library()->explosion().get()) set.draw_in_view(surface, changed, animation, in_view.x, in_view.y, Image::Figure::Plain, outline);
+        else if (Car* const car = car_of(*figure)) {
             if (first_pass) {
-                set.draw_in_view(s, changed, animation, in_view.x, in_view.y, Image::Figure::Plain, outline);
+                set.draw_in_view(surface, changed, animation, in_view.x, in_view.y, Image::Figure::Plain, outline);
                 if (AnimationSet* const lights = lights_of(*library(), *car)) {
                     lights->set_frame(car->lights(), set.frame(animation));
-                    lights->light_up(s, changed, car->lights(), in_view.x, in_view.y);
+                    lights->light_up(surface, changed, car->lights(), in_view.x, in_view.y);
                 }
             }
         } else if (zoom == 0) {
-            set.draw_in_view(s, changed, animation, in_view.x, in_view.y, way, outline);
+            set.draw_in_view(surface, changed, animation, in_view.x, in_view.y, way, outline);
             if (Sprite* const shadow = drawing_ports().person_shadow().get(); shadow && first_pass)
-                shadow->cast_shadow(s, feet_x() + in_view.x - 64, feet_y() + in_view.y - 77);
-        } else if (first_pass) set.draw_in_view(s, changed, animation, in_view.x, in_view.y, Image::Figure::Plain, outline);
+                shadow->cast_shadow(surface, feet_x() + in_view.x - 64, feet_y() + in_view.y - 77);
+        } else if (first_pass) set.draw_in_view(surface, changed, animation, in_view.x, in_view.y, Image::Figure::Plain, outline);
 
-        if (bubble(*f) == -1 || bubble(*f) == 0) continue;
+        if (bubble(*figure) == -1 || bubble(*figure) == 0) continue;
         AnimationSet& signs = *library()->signs();
         Point head = in_view;
         set.add_frame_corner(animation, head.x, head.y);
         head.x -= signs.canvas_width() >> 2;
         head.y -= signs.canvas_height() + kBubbleDistance;
         link_colour() = kWhite;
-        for (const int32_t frame : {bubble(*f), second_bubble(*f)}) {
+        for (const int32_t frame : {bubble(*figure), second_bubble(*figure)}) {
             if (frame == -1) break;
-            signs.set_frame(f->person(), frame);
-            signs.draw_in_view(s, changed, f->person(), head.x, head.y, way, kWhite);
+            signs.set_frame(figure->person(), frame);
+            signs.draw_in_view(surface, changed, figure->person(), head.x, head.y, way, kWhite);
         }
     }
 }

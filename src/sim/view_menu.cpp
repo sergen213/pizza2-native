@@ -331,38 +331,38 @@ void fill_character(gui::Window& w) {
 }
 void on_character_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
     using namespace character;
-    Character& c = menu_ports().state().character;
+    Character& character = menu_ports().state().character;
     show_help_line(w, note, value);
     if (note == gui::Note::Edit) {
-        if (id == kCompanyName) std::strcpy(c.company_name, gui::pointer<const char>(value));
-        else if (id == kPlayerName) std::strcpy(c.player_name, gui::pointer<const char>(value));
+        if (id == kCompanyName) std::strcpy(character.company_name, gui::pointer<const char>(value));
+        else if (id == kPlayerName) std::strcpy(character.player_name, gui::pointer<const char>(value));
     }
     if (note != gui::Note::Button) return;
     if (id >= kLessHair && id <= kMoreHead) {
-        int32_t* const parts[] = {&c.hair, &c.eyes, &c.mouth, &c.head};
+        int32_t* const parts[] = {&character.hair, &character.eyes, &character.mouth, &character.head};
         const int32_t part = (id - kLessHair) / 2;
         turn(*parts[part], (id - kLessHair) % 2 != 0, menu_ports().portrait_count(part));
         show_portrait(w);
     } else if (id == kLessLogo || id == kMoreLogo) {
-        turn(c.logo, id == kMoreLogo, kLogos);
+        turn(character.logo, id == kMoreLogo, kLogos);
         show_logo(w);
     } else if (id == kLessColour || id == kMoreColour) {
-        turn(c.colour, id == kMoreColour, kColours);
+        turn(character.colour, id == kMoreColour, kColours);
         show_logo(w);
     } else if (id >= kTalentButtons && id < kTalentButtons + 2 * kTalents) {
-        int32_t& talent = c.talents[(id - kTalentButtons) / 2];
+        int32_t& talent = character.talents[(id - kTalentButtons) / 2];
         const int32_t change = (id - kTalentButtons) % 2 ? 1 : -1;
         if (talent * change >= kMostTalent) return;         // from -3 to 3
         talent += change;
-        c.points_left -= change;
+        character.points_left -= change;
         show_talents(w);
     } else if (id == kWoman || id == kMan) {
-        c.look = kMan - id;
+        character.look = kMan - id;
         show_portrait(w);
     } else if (id == kBack) menu_ports().next_page() = MenuPage::Main;
     else if (id == kOk) {
         constexpr int kTooManyPoints = 13, kTooBad = 14;    // phrases
-        if (c.points_left < 0) show_notice(texts()[kTooBad], texts()[kTooManyPoints]);
+        if (character.points_left < 0) show_notice(texts()[kTooBad], texts()[kTooManyPoints]);
         else take(w);
     }
 }
