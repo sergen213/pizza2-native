@@ -292,8 +292,7 @@ void Display::handle(const SDL_Event& e) {
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: SDL_GetWindowSizeInPixels(window_, &win_w_, &win_h_); if (canvas_) canvas_->resize(); dirty_ = true; break;
     case SDL_EVENT_WINDOW_EXPOSED: case SDL_EVENT_WINDOW_RESTORED: case SDL_EVENT_WINDOW_SHOWN: visible_ = true; dirty_ = true; break;
     case SDL_EVENT_WINDOW_MINIMIZED: case SDL_EVENT_WINDOW_OCCLUDED: case SDL_EVENT_WINDOW_HIDDEN:
-        visible_ = false;
-        player_.reset(); menu_ = {}; // nobody would take its work; the next draw starts a new one
+        visible_ = false; // the player stays with its textures and is given no more than a few frames to catch up with
         break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE: pointer_inside_ = false; break;
     case SDL_EVENT_WINDOW_FOCUS_GAINED: focused_ = true; win32::post_focus(true); dirty_ = true; break;
