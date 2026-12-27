@@ -1,6 +1,7 @@
 #pragma once
 // Everything the two backends share: ids, clipping, batching, hazards between draws and updates. A backend supplies
 // images, streaming memory and the execution of a Pass.
+#include <chrono>
 #include <array>
 #include <cstddef>
 #include "renderer/canvas.h"
@@ -124,6 +125,12 @@ protected:
     void drop_images(); // a backend's destructor calls this while its device still exists
 
     RendererStats stats_;
+    struct ScreenWait { // around a call that may wait for the screen
+        explicit ScreenWait(RendererStats& s) : stats(s) {}
+        ~ScreenWait() { stats.waited_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begins).count(); }
+        RendererStats& stats;
+        const std::chrono::steady_clock::time_point begins = std::chrono::steady_clock::now();
+    };
     RendererStats frame_;       // counters of the frame being recorded
     size_t streamed_ = 0;       // bytes of streaming memory used by it
     bool lost_ = false;

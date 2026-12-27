@@ -96,6 +96,43 @@ TEST_F(MapDrawing, Cities) {
     });
 }
 
+// The new look draws only what is seen of the smaller views. The picture is the same; the buffer behind it is not, so it is emptied at the end.
+TEST_F(MapDrawing, OnlySeenLinesOfCities) {
+    ASSERT_NO_FATAL_FAILURE(open("third-quarter.piz"));
+    on_guest([&] {
+        const Installed native(install);
+        prepare();
+        find_maps();
+        ASSERT_FALSE(cities.empty());
+        sim::draw_only_seen_lines(true);
+        CompareOptions o;
+        o.timeout_ms = 200'000;
+        const Comparison c = native.compare([&] {
+            std::minstd_rand random(5);
+            seed(8);
+            for (const int32_t z : {1, 2}) for (sim::Map* m : cities) {
+                zoom(*m, z);
+                for (int32_t place = 0; place < 6; ++place) {
+                    ref<int32_t>(0x585518) = std::array{255, 165, 130, 60}[size_t(place) % 4]; // daylight
+                    look_at(*m, int32_t(random() % 5000), int32_t(random() % 2500));
+                    draw(*m);
+                    for (int32_t frame = 0; frame < 6; ++frame) {
+                        move(*m, random, frame == 2);
+                        if (frame & 1) m->changed() = 1;    // as the recorder of the new look does before every picture
+                        draw(*m);
+                    }
+                }
+                sim::Sprite& buffer = *library().view_buffer();
+                std::memset(buffer.data().get(), 0, size_t(buffer.data_bytes()));
+            }
+            return result_count;
+        }, o);
+        sim::draw_only_seen_lines(false);
+        EXPECT_TRUE(c) << c;
+        EXPECT_EQ(c.original_result, cities.size() * 84);
+    });
+}
+
 TEST_F(MapDrawing, Rooms) {
     ASSERT_NO_FATAL_FAILURE(open("third-quarter.piz"));
     on_guest([&] {
@@ -448,7 +485,11 @@ TEST_F(MapDrawing, Speed) {
         for (size_t i = 0; i < views.size(); ++i) {
             const auto& [name, map, z] = views[i];
             const auto now = measure(*map, z);
-            std::printf("%s: original %.2f ms (median %.2f), native %.2f ms (median %.2f)\n", name.c_str(), original[i].first, original[i].second, now.first, now.second);
+            sim::draw_only_seen_lines(true);
+            const auto seen = measure(*map, z);
+            sim::draw_only_seen_lines(false);
+            std::printf("%s: original %.2f ms (median %.2f), native %.2f ms (median %.2f), only seen lines %.2f ms (median %.2f)\n", name.c_str(), original[i].first,
+                original[i].second, now.first, now.second, seen.first, seen.second);
             EXPECT_LT(now.first, 1.5 * original[i].first) << name;
         }
         double load = 0;

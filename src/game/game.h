@@ -13,6 +13,11 @@ namespace pc2::game {
 void install_timing(const Settings&);
 void set_speed(double multiplier);          // 1 = original; applies to clock, entities, walking and computer players alike
 double speed();
+inline std::atomic<int64_t> town_drawing_began{0};  // steady clock, ns: the picture of the town or restaurant that is drawn now, or the last one
+inline std::atomic<int64_t> town_drawing_took{0};   // ns: the last finished one
+// Any thread, does not wait: the game draws its town or restaurant now, or as soon as it has drawn the present picture. While a window asks again
+// and again it is drawn only then. Otherwise it is drawn every 16 ms.
+void ask_for_town();
 
 // fixes.cpp: crashes of the original program
 void install_fixes();

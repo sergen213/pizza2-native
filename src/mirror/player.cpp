@@ -3,6 +3,7 @@
 #include "mirror/internal.h"
 #include <algorithm>
 #include <chrono>
+#include <deque>
 #include <unordered_map>
 #include <utility>
 
@@ -18,6 +19,12 @@ struct Player::Impl {
     int composed_w = 0, composed_h = 0;
     double ms = 0;
     bool wide_menu = false;
+    std::deque<Batch> waiting{};
+    std::vector<Town> arrived{};
+    int64_t arrives = 0;            // a town whose picture has not arrived yet
+    int64_t town_is_drawn = 0;      // since the last picture
+    bool new_picture = false;       // these two: by the last update()
+    int64_t new_town = 0;
     size_t budget = kTextureBudget;
     bool ahead = true;
     // When the card has no room for a picture, all are given back and the replay starts again. A few frames later: until then the card uses them.
@@ -46,6 +53,7 @@ struct Player::Impl {
     }
     void forget_last() { if (last) canvas.destroy_layer(std::exchange(last, 0)); }
     void start() { attach(scale, wide_menu, budget, ahead, canvas.takes_compressed_textures()); }
+    void fetch();
     void clear() {
         for (const auto& [h, t] : textures) canvas.destroy_texture(t);
         for (const auto& [h, l] : layers) canvas.destroy_layer(l);
@@ -63,6 +71,14 @@ struct Player::Impl {
         return out;
     }
 
+    // The game shows its screen again and again, also when it has drawn nothing.
+    bool changes(const Batch& b) const {
+        if (b.ops.size() != 1 || b.reset || b.new_layers || last) return true;      // more than the Show
+        const auto same = [](const std::vector<Side>& x, const std::vector<Side>& y) { return std::ranges::equal(x, y, {}, &Side::texture, &Side::texture); };
+        const RectF &x = b.cursor_dest, &y = state.cursor_dest;
+        return b.screen != state.screen || b.cursor != state.cursor || x.x != y.x || x.y != y.y || b.w != state.w || b.h != state.h || b.view != state.view || b.split != state.split ||
+               b.live != state.live || !same(b.sides, state.sides) || !same(b.scene, state.scene) || !same(b.overlay, state.overlay);
+    }
     void run(Batch& b) {
         if (b.reset) clear();
         if (b.new_layers) {
@@ -100,7 +116,10 @@ struct Player::Impl {
                 break;
             case GpuOp::Show: break;
         }
+        if (b.town_began) town_is_drawn = b.town_began;
         if (!b.shown) return;
+        new_picture |= changes(b);
+        if (town_is_drawn) new_town = std::exchange(town_is_drawn, 0);
         b.ops.clear(); b.sprites.clear();
         state = std::move(b);
         forget_last();
@@ -124,6 +143,14 @@ struct Player::Impl {
     }
 };
 
+void Player::Impl::fetch() {
+    arrived.clear();
+    for (Batch& b : take_batches()) {
+        if (b.town_began) arrives = b.town_began;
+        if (b.shown && arrives) arrived.push_back({std::exchange(arrives, 0), b.ready});
+        waiting.push_back(std::move(b));
+    }
+}
 Player::Player(Canvas& c, int scale, bool wide_menu) : impl_(new Impl{c, std::max(scale, 1), {}, {}, {}}) {
     impl_->wide_menu = wide_menu;
     // For a pack of PNG files, which can need nearly 2 GiB. The replay takes less for one that lists its pages.
@@ -135,21 +162,30 @@ Player::~Player() {
     impl_->clear();
     if (impl_->composed) impl_->canvas.destroy_layer(impl_->composed);
 }
-LayerId Player::update() {
-    auto batches = take_batches();
+LayerId Player::update(int64_t newest_town) {
+    impl_->new_picture = false;
+    impl_->new_town = 0;
+    impl_->fetch();
+    auto& batches = impl_->waiting;
     if (impl_->restart_in) {                        // what comes meanwhile is void
+        batches.clear();
         if (!--impl_->restart_in) impl_->start();
         return impl_->result;
     }
     if (impl_->refused) impl_->make_room();
-    if (batches.empty() || impl_->restart_in) return impl_->result;
+    if (batches.empty() || batches.front().town_began > newest_town || impl_->restart_in) return impl_->result;
     const auto begin = std::chrono::steady_clock::now();
-    for (Batch& b : batches) impl_->run(b);
+    for (; !batches.empty() && batches.front().town_began <= newest_town; batches.pop_front()) impl_->run(batches.front());
     impl_->compose();
     if (impl_->refused) impl_->make_room();
     impl_->ms += (std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count() - impl_->ms) / 16;
     return impl_->result;
 }
+bool Player::waits() const { return !impl_->waiting.empty() || impl_->restart_in; }
+bool Player::starts_again() const { return impl_->restart_in; }
+const std::vector<Player::Town>& Player::arrived() const { return impl_->arrived; }
+bool Player::has_new_picture() const { return impl_->new_picture; }
+int64_t Player::new_town_began() const { return impl_->new_town; }
 bool Player::starts() const { return !impl_->result && replay_alive(); }
 int Player::scale() const { return impl_->scale; }
 const game::View& Player::view() const { return impl_->state.view; }

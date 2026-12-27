@@ -29,6 +29,7 @@ Rect box(int32_t left, int32_t top, int32_t width, int32_t height) { return {lef
 constexpr int32_t kNight = 0xa0, kLampsWithLateLight = 0x78, kSignsWithLateLight = 0x8c; // lights are on when the daylight is not brighter
 constexpr uint32_t kWhite = 0xffffff;
 constexpr int32_t kObjects = 1;                     // the layer
+bool g_only_seen_lines = false;
 } // namespace
 
 // ---- the library's buffer --------------------------------------------------------------------------------------
@@ -398,6 +399,17 @@ void Map::draw_ground(const Rect& clip) {
         drawing_ports().draw_picture_ground(*picture(), *canvas(), changed_area(), from.x, from.y);
     }
 }
+// In smaller views compose() reads only every second or fourth line. The original draws the others, too, which takes most of the time of such a picture.
+void draw_only_seen_lines(bool on) { g_only_seen_lines = on; }
+void Map::leave_out_lines() {
+    const int32_t zoom = drawing_ports().zoom();
+    if (!zoom || !g_only_seen_lines) return;
+    ChangedArea& changed = changed_area();
+    for (int32_t y = 0; y < changed.height(); ++y) if (y & ((1 << zoom) - 1)) changed.line(y)->left = ChangedArea::Span::kNone;
+    if (zoom == 2) return;                          // draw_figures() draws nobody
+    // The outline of a bubble depends on what is drawn on the lines above and below. People have none in this view.
+    for (Figure* f = figures().get(); f; f = f->next().get()) if (!is_hidden(*f) && bubble(*f) != -1 && bubble(*f) != 0) collect(f->drawn());
+}
 void Map::draw(const Rect& clip) {
     while (changed_parts().live > 0) {
         Rect* const part = changed_parts().at<Rect>(0);
@@ -412,7 +424,9 @@ void Map::draw(const Rect& clip) {
         changed() = 1;
     }
     canvas() = library()->view();
+    const bool draws_all = changed();
     collect_changes();
+    if (draws_all) leave_out_lines();
     canvas()->set_clip(clip.left, clip.top, clip.right, clip.bottom);
     if (draws_ground()) draw_ground(clip);
     draw_ranges(game(), *this);

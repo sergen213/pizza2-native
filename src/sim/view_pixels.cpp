@@ -8,14 +8,10 @@
 #include "sim/runs.h"
 #include "sim/sprite.h"
 #include "sim/surface.h"
+#include "sim/view_rows.h"
 
 namespace pc2::sim {
 namespace {
-struct __attribute__((packed)) ViewPixel {
-    uint16_t colour;
-    uint8_t light;
-};
-static_assert(sizeof(ViewPixel) == 3);
 ViewPixel* view_row(Surface& s, int32_t y) { return reinterpret_cast<ViewPixel*>(reinterpret_cast<std::byte*>(s.pixels().get()) + y * s.row()); }
 
 // Calls draw(row in the view, row of the picture) and in it use(from, to) for the changed parts of a row.
@@ -51,6 +47,26 @@ void draw_runs(Surface& s, ChangedArea& changed, const Part& p, const Unit* from
 }
 } // namespace
 
+namespace {
+// The same as draw_runs() for pixels that hide what is behind them, which is most of a town. They come in long groups.
+void draw_side_by_side(Surface& s, ChangedArea& changed, const Part& p, const uint8_t* from, int32_t width, uint8_t key, const uint16_t* colours, uint8_t light) {
+    using Row = RowReader<uint8_t, false>;
+    for (int32_t y = p.y; y < p.top; ++y) from = Row(from, key).end(width);
+    for (int32_t y = p.top; y < p.bottom; ++y) {
+        ViewPixel* const to = view_row(s, y) + p.x;
+        Row row(from, key);
+        int32_t done = p.left;
+        for_changed(changed.line(y), p.left, p.right, [&](int32_t left, int32_t right) {
+            if (left < done) row = {from, key};     // the parts are not always in order
+            done = right;
+            row.skip_to(left - p.x);
+            row.read_groups_to(right - p.x, [&](int32_t x, const uint8_t* units, int32_t count) { put_view_pixels(to + x, units, count, colours, light); });
+        });
+        if (y + 1 < p.bottom) from = row.end(width);
+    }
+}
+} // namespace
+
 void Image::draw_in_view(Surface& s, ChangedArea& changed, const uint8_t* data, const uint16_t* colours, int32_t x, int32_t y, uint8_t light) {
     if (bits_per_pixel() != 8) return;
     if (has_position()) { x += left(); y += top(); }
@@ -63,7 +79,7 @@ void Image::draw_in_view(Surface& s, ChangedArea& changed, const uint8_t* data, 
             to = {p[0] == kOpaque ? from_555(colours[p[1]]) : mixed(to.colour, colours[p[1]], p[0] >> 2), light};
         });
     } else if (flags() & kRuns) {
-        draw_runs<uint8_t, false>(s, changed, part, data, width, invisible, [&](ViewPixel& to, const uint8_t* p) { to = {colours[*p], light}; });
+        draw_side_by_side(s, changed, part, data, width, invisible, colours, light);
     } else {
         for (int32_t line = part.top; line < part.bottom; ++line) {
             const uint8_t* const from = data + (line - y) * width - x;
@@ -176,30 +192,20 @@ void Picture::draw_ground(Surface& s, ChangedArea& changed, int32_t from_x, int3
         const uint8_t* const from = data().get() + (from_y + line) * width() + from_x; // not limited on the left and above
         ViewPixel* const to = view_row(s, y + line) + x;
         for (const ChangedArea::Span* span = changed.line(line); uint16_t(span->left) != uint16_t(ChangedArea::Span::kNone) && span->left < right; ++span)
-            for (int32_t i = span->left, end = std::min(int32_t(span->right), right); i < end; ++i) to[i] = {colours[from[i]], light};
+            put_view_pixels(to + span->left, from + span->left, std::min(int32_t(span->right), right) - span->left, colours, light);
     }
 }
 void Sprite::compose(Surface& s, ChangedArea& changed, const uint8_t* view, int32_t x, int32_t y, int32_t zoom) {
     if (zoom < 0 || zoom > 2) return;
-    // A light that the pattern takes below 0 becomes very bright; the game has no lights as dark as that.
-    constexpr uint32_t kChannels = 31u << 22 | 31u << 11 | 31u;
     const int32_t round_up = (1 << zoom) - 1;
     const int32_t lines = std::min(changed.height(), int32_t(rows())) >> zoom;
     for (int32_t line = 0; line < lines; ++line) {
         const auto* const from_row = reinterpret_cast<const ViewPixel*>(view + (line << zoom) * row_bytes());
         uint16_t* const to_row = s.pixels().get() + (y + line) * s.row() + x;
-        const int8_t* const pattern = kLightPattern[(lines - line) & 3];
+        const auto& pattern = kLightPattern[(lines - line) & 3];
         for (const ChangedArea::Span* span = changed.line(line << zoom); uint16_t(span->left) != uint16_t(ChangedArea::Span::kNone); ++span) {
             const int32_t first = (span->left + round_up) >> zoom, count = (span->right - span->left) >> zoom;
-            const ViewPixel* const from = from_row + (first << zoom);
-            uint16_t* const to = to_row + first;
-            for (int32_t i = 0; i < count; ++i) {
-                const ViewPixel p = from[i << zoom];
-                const uint32_t light = (uint32_t(std::min(p.light + pattern[i & 3], 255)) & 255) >> 3;
-                // Green moves up by 16 bits. So every channel has room for its product, and one multiplication does all three.
-                const uint32_t darker = ((p.colour | uint32_t(p.colour) << 16) & kChannels) * light >> 5 & kChannels;
-                to[i] = uint16_t(darker | darker >> 16);
-            }
+            darken_view_row(from_row + (first << zoom), 1 << zoom, count, pattern, to_row + first);
         }
     }
 }

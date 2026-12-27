@@ -53,7 +53,8 @@ void install_input();                     // part of install_timing()
 // ---- measurements and test switches ----
 struct RedrawStats { uint64_t count, total_ns, max_ns; };
 RedrawStats redraw_stats(bool reset);
-void set_redraw_period(int ms);           // real milliseconds between city redraws; 16 by default
+constexpr int kUsualPeriodMs = 16;
+void set_redraw_period(int ms);           // real milliseconds between city redraws while no window asks for them
 int64_t game_time_ns();                   // the clock that set_speed() scales
 void let_time_jump(bool);                 // over all waiting: days in seconds, with the same work of all threads as in the real game
 bool time_jumps();

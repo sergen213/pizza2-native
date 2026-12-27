@@ -24,6 +24,24 @@ inline uint32_t scale8(uint32_t c, uint32_t a) { const uint32_t t = c * a + 128;
 inline uint32_t premultiplied(uint32_t r, uint32_t g, uint32_t b, uint32_t a) {
     return scale8(r, a) | scale8(g, a) << 8 | scale8(b, a) << 16 | a << 24;
 }
+// The light of a town and most grounds, every frame: nothing to multiply.
+bool is_opaque(const std::byte* row, int w) {
+    constexpr int kGroup = 16;
+    constexpr uint32_t kAlpha = 0xff000000u;
+    int x = 0;
+    for (; x + kGroup <= w; x += kGroup) {
+        uint32_t v[kGroup], all = kAlpha;
+        std::memcpy(v, row + size_t(x) * 4, sizeof v);
+        for (const uint32_t p : v) all &= p;
+        if (all != kAlpha) return false;
+    }
+    for (; x < w; ++x) {
+        uint32_t v;
+        std::memcpy(&v, row + size_t(x) * 4, 4);
+        if (v < kAlpha) return false;
+    }
+    return true;
+}
 inline uint32_t expand5(uint32_t v) { return (v * 527 + 23) >> 6; } // round(v * 255 / 31)
 inline uint32_t expand6(uint32_t v) { return (v * 259 + 33) >> 6; } // round(v * 255 / 63)
 
@@ -66,8 +84,11 @@ void convert_pixels(PixelFormat format, const void* src, size_t stride, int w, i
             return premultiplied(v >> 16 & 255, v >> 8 & 255, v & 255, v >> 24); });
         break;
     case PixelFormat::RGBA8:
-        convert_rows<uint32_t>(src, stride, w, h, dst, [](uint32_t v) {
-            return premultiplied(v & 255, v >> 8 & 255, v >> 16 & 255, v >> 24); });
+        for (int y = 0; y < h; ++y, dst += w) {
+            const auto* const row = static_cast<const std::byte*>(src) + size_t(y) * stride;
+            if (is_opaque(row, w)) std::memcpy(dst, row, size_t(w) * 4);
+            else convert_rows<uint32_t>(row, stride, w, 1, dst, [](uint32_t v) { return premultiplied(v & 255, v >> 8 & 255, v >> 16 & 255, v >> 24); });
+        }
         break;
     }
 }
@@ -361,6 +382,7 @@ void CanvasCore::present(std::span<const PresentQuad> quads) {
         else if (Image* texture = q.layer ? nullptr : textures_.find(q.texture)) prepare_source(*texture);
     }
     flush();
+    stats_.waited_ms = 0;
     last_present_.assign(quads.begin(), quads.end());
     int w = 0, h = 0;
     if (begin_present(w, h)) {

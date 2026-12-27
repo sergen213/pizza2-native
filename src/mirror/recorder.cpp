@@ -3,6 +3,8 @@
 #include "core/log.h"
 #include "mirror/internal.h"
 #include "runtime/guest.h"
+#include "sim/map.h"
+#include "sim/view_rows.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -610,6 +612,7 @@ void h_iso_compose(guest::Call& c) { // 0x4ea400
     b.zoom = ref<int>(kZoom); b.w = ref<int>(kBufferWidth); b.h = ref<int>(kBufferHeight);
     b.canvas = ref<addr>(canvas + 0x28);
     b.opens = opens;
+    b.began = game::town_drawing_began;
     const int stride = ref<int16_t>(buffer + 6), step = 3 << b.zoom;
     if (!b.canvas || stride < b.w * step || ref<int16_t>(buffer + 8) < b.h << b.zoom) return;
     b.color.resize(size_t(b.w) * size_t(b.h));
@@ -618,8 +621,8 @@ void h_iso_compose(guest::Call& c) { // 0x4ea400
     uint16_t* color = b.color.data();
     uint8_t* light = b.light.data();
     for (int y = 0; y < b.h; ++y) {
-        const uint8_t* p = rows + (y << b.zoom) * stride;
-        for (int x = 0; x < b.w; ++x, p += step) { std::memcpy(color++, p, 2); *light++ = p[2]; }
+        sim::split_view_row(reinterpret_cast<const sim::ViewPixel*>(rows + (y << b.zoom) * stride), 1 << b.zoom, b.w, color, light);
+        color += b.w; light += b.w;
     }
     b.cmds = std::move(t_iso_cmds);
     t_iso_cmds.reserve(b.cmds.size() + 64);
@@ -720,6 +723,7 @@ bool install(const Options& o, std::string& error) {
         if (!s.original) { error = std::format("cannot hook {:#x}", s.at); return false; }
     }
     g_art_dir = o.art_dir;
+    sim::draw_only_seen_lines(true);
     g_active = true;
     return true;
 }
