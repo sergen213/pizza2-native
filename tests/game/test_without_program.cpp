@@ -1118,8 +1118,7 @@ TEST_F(OpeningTown, IsNeverBlack) {
     ASSERT_TRUE(user.go(sim::Game::CityView));
     const int before = pictures;
     ASSERT_TRUE(user.go(sim::Game::StatisticsView));
-    MainThread::passes(3);
-    EXPECT_GT(pictures, before);
+    EXPECT_TRUE(game->wait([&] { return pictures > before; }, 5000));
     quit();
 }
 

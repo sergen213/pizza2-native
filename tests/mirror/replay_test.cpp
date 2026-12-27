@@ -534,6 +534,11 @@ struct OpeningView : Replay {
         const LayerId l = p->update();
         return l ? c.layers.at(l).px.at(size_t(y * W + x)) : 0;
     }
+    // Soon, as the replay has a thread of its own, but long before it gives up waiting for art.
+    bool comes(int x, int y, uint32_t color) {
+        for (const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500); std::chrono::steady_clock::now() < end;) if (color_at(x, y) == color) return true;
+        return false;
+    }
     // One picture of the view with things in it at x = 0, 4, 8..., and what the game shows of it.
     void draw_view(bool opens, const std::vector<uint16_t>& things, uint32_t redrawn = ~0u, std::vector<Cmd> windows = {}) {
         IsoBatch b;
@@ -577,27 +582,30 @@ TEST_F(OpeningView, AppearsTogetherWithItsArt) {
     EXPECT_LT(c.drawn - drawn, 50) << "the player drew every picture that nobody was to see";
     // Now the user scrolls, and another house comes into the view. That does not wait.
     draw_view(false, {kHouse, kNext});
-    EXPECT_EQ(color_at(5, 1), lit(rgba_565(kNext)));
+    EXPECT_TRUE(comes(5, 1, lit(rgba_565(kNext))));
     EXPECT_EQ(color_at(1, 1), lit(kArt));
     deliver(next);
     EXPECT_TRUE(wait([&] { draw_view(false, {kHouse, kNext}); return color_at(5, 1) == lit(kArt); }));
 }
 // The windows around the view are drawn once and not again when it changes.
 TEST_F(OpeningView, WaitsForTheArtOfItsWindows) {
-    constexpr uint16_t kButton = 0x3456;
+    constexpr uint16_t kButton = 0x3456, kHouse = 0x4321; // this house has no art
     const auto button = slow_art(picture(3, 3, kButton));
     const auto windows = [&] { auto m = picture(3, 3, kButton); decode(*m); return std::vector<Cmd>{draw(kFrame, std::move(m), 20, 8)}; };
     const auto view = [&](uint32_t redrawn, bool with_windows, bool opens = false) {
         const auto before = screen;
-        if (with_windows) return draw_view(opens, {}, redrawn, windows());
+        if (with_windows) return draw_view(opens, {kHouse}, redrawn, windows());
         // The game leaves the windows alone, so what it drew of the view is not below them.
         IsoBatch b;
         b.canvas = kIso; b.w = W; b.h = H;
+        b.cmds = {draw(0, picture(3, 3, kHouse), 0, 0)};
         b.color.assign(W * H, 0);
+        draw_fill({b.color.data(), W, H, W}, {0, 0, 3, 3}, kHouse);
         b.light.assign(W * H, 0xff);
+        auto part = std::make_shared<Pixels>(W, 8, std::vector<uint16_t>(b.color.begin(), b.color.begin() + W * 8));
         submit(std::move(b));
         Cmd show = canvas(kFrame, kIso, 0, 0, W, 8, -1);
-        show.pixels = std::make_shared<Pixels>(W, 8, std::vector<uint16_t>(W * 8, 0));
+        show.pixels = std::move(part);
         const Stats stats = recorder_stats();
         submit(UiBatch{kFrame, W, H, {std::move(show)}, before, {}, redrawn});
         ASSERT_TRUE(wait([&] { return recorder_stats().frames > stats.frames; }));
@@ -612,7 +620,7 @@ TEST_F(OpeningView, WaitsForTheArtOfItsWindows) {
         ASSERT_EQ(color_at(0, 15), rgba_565(kGreen)) << "a button has its old look";
     }
     view(full_redraws(), true);
-    EXPECT_EQ(color_at(21, 9), kArt);
+    EXPECT_TRUE(comes(21, 9, kArt));
     EXPECT_EQ(color_at(0, 15), 0xff000000u);
 }
 TEST_F(OpeningView, DoesNotWaitForArtThatIsMissingOrBroken) {
@@ -622,7 +630,7 @@ TEST_F(OpeningView, DoesNotWaitForArtThatIsMissingOrBroken) {
     name_art(picture(3, 3, kGone), dir / "there-is-no-such-file.png");
     const auto begin = std::chrono::steady_clock::now();
     draw_view(true, {kNoArt});
-    EXPECT_EQ(color_at(1, 1), lit(rgba_565(kNoArt)));
+    EXPECT_TRUE(comes(1, 1, lit(rgba_565(kNoArt))));
     draw_view(true, {kBroken, kGone});
     ASSERT_TRUE(wait([&] { draw_view(false, {kBroken, kGone}); return color_at(1, 1) == lit(rgba_565(kBroken)); }));
     EXPECT_EQ(color_at(5, 1), lit(rgba_565(kGone)));
@@ -645,8 +653,6 @@ TEST_F(OpeningView, IsForgottenWhenAPageComes) {
     draw_view(true, {kHouse});
     ASSERT_EQ(color_at(20, 10), rgba_565(kGreen));
     const std::vector<uint16_t> page(size_t(MW * MH), kBlue);
-    const auto begin = std::chrono::steady_clock::now();
     submit(UiBatch{kFrame, MW, MH, {draw(kFrame, picture(MW, MH, kBlue), 0, 0)}, page});
-    EXPECT_TRUE(wait([&] { return color_at(0, 0) == rgba_565(kBlue); }));
-    EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::milliseconds(2000));
+    EXPECT_TRUE(comes(0, 0, rgba_565(kBlue)));
 }
