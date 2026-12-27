@@ -12,6 +12,8 @@ Code: `src/mirror`. Hooked functions and their arguments: `draw-hooks.md`.
    operations at N times the size with replacement art.
 4. The software result is compared with the guest picture **in every frame**. Differing rectangles are taken from the guest
    pixels, and the images involved are read again. A wrong or unrecorded draw therefore costs sharpness, not correctness.
+   An image that is involved more than three times is always taken from the guest pixels, without its art. So a difference that comes back
+   with every redraw has to be repaired, however small it is.
 5. `player.cpp` runs the operations on the main thread. `Options::on_ready` announces new work.
 
 Original pixels are point sampled at the layer scale and stay as sharp as in Classic. Only replacement art, and city

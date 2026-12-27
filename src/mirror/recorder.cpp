@@ -115,7 +115,7 @@ size_t glyph_size(const uint8_t* p, int w, int h) {
     return size_t(q - p);
 }
 
-struct Shape { int w, h; uint8_t flags, bpp; uint16_t key; bool glyph = false; };
+struct Shape { int w, h; uint8_t flags, bpp; uint16_t key; bool glyph = false, sprite = false; };
 // The image at `data`, copied when it is new or has changed. Lock held.
 ImagePtr image_at(addr owner, addr data, addr palette, const Shape& s) {
     if (s.w <= 0 || s.h <= 0 || s.w > 8192 || s.h > 8192) return {};
@@ -132,7 +132,7 @@ ImagePtr image_at(addr owner, addr data, addr palette, const Shape& s) {
     for (Variant& v : source.variants)
         if (v.palette == palette && v.palette_print == palette_print) return v.image;
     auto m = std::make_shared<Image>();
-    m->w = s.w; m->h = s.h; m->flags = s.flags; m->bpp = s.bpp; m->key = s.key; m->glyph = s.glyph; m->guest = data;
+    m->w = s.w; m->h = s.h; m->flags = s.flags; m->bpp = s.bpp; m->key = s.key; m->glyph = s.glyph; m->sprite = s.sprite; m->guest = data;
     if (source.variants.empty()) {
         source.size = s.glyph ? glyph_size(bytes, s.w, s.h) : encoded_size(bytes, s.w, s.h, s.flags, s.bpp, s.key);
         source.print = print_bytes(bytes, source.size);
@@ -258,7 +258,7 @@ Shape sprite_shape(addr s, int stride = -1, int height = -1) {
     if (stride == -1) stride = ref<int16_t>(s + 6);
     if (height == -1) height = ref<int16_t>(s + 8);
     const uint8_t flags = ref<uint8_t>(s + 4);
-    return {bpp > 8 ? stride / 2 : stride, height, uint8_t(flags & ~formats::kOffset), bpp, uint16_t(ref<uint32_t>(s + 0x1c))};
+    return {bpp > 8 ? stride / 2 : stride, height, uint8_t(flags & ~formats::kOffset), bpp, uint16_t(ref<uint32_t>(s + 0x1c)), false, true};
 }
 void h_sprite(guest::Call& c) { // 0x53a780 (ctx, data, palette, x, y, stride, height)
     const addr self = c.r.ecx, data = c.args[1], palette = c.args[2];
