@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cstring>
 #include <map>
-#include "formats/bc7.h"
+#include "formats/blocks.h"
 #include "mirror/internal.h"
 
 namespace pc2::mirror {
@@ -15,18 +15,18 @@ public:
     std::map<uint32_t, Plane> textures, layers;
     size_t most_textures = ~size_t(0);
     int refused = 0, created = 0, drawn = 0, compressed = 0;
-    bool takes_blocks = false;
+    bool has_blocks = false;
     TextureId create_texture(int w, int h, PixelFormat f, bool) override { if (textures.size() >= most_textures) { ++refused; return 0; } ++created; textures[++next] = {w, h, 1, f, std::vector<uint32_t>(size_t(w * h))}; return next; }
-    TextureId create_compressed_texture(int w, int h, std::span<const std::byte> levels) override {
-        EXPECT_TRUE(takes_blocks);
-        EXPECT_EQ(levels.size(), formats::bc7_size(w, h));
+    TextureId create_compressed_texture(int w, int h, BlockFormat f, std::span<const std::byte> levels) override {
+        EXPECT_TRUE(has_blocks);
+        EXPECT_EQ(levels.size(), formats::blocks_size(w, h, f));
         auto copy = std::make_shared<std::byte[]>(levels.size());
         std::ranges::copy(levels, copy.get());
         ++created; ++compressed;
-        textures[++next] = {w, h, 1, PixelFormat::RGBA8, formats::decode_bc7({w, h, levels.size(), std::move(copy)}).rgba};
+        textures[++next] = {w, h, 1, PixelFormat::RGBA8, formats::decode_blocks({w, h, levels.size(), std::move(copy), f}).rgba};
         return next;
     }
-    bool takes_compressed_textures() const override { return takes_blocks; }
+    bool takes_blocks(BlockFormat) const override { return has_blocks; }
     void update_texture(TextureId t, Rect r, const void* data, size_t stride) override { write(textures.at(t), r, data, stride, textures.at(t).format); }
     void destroy_texture(TextureId t) override { EXPECT_EQ(textures.erase(t), 1u); }
     LayerId create_layer(int w, int h, int scale) override { layers[++next] = {w * scale, h * scale, scale, PixelFormat::RGBA8, std::vector<uint32_t>(size_t(w * h * scale * scale), 0xff000000u)}; return next; }
@@ -74,7 +74,7 @@ private:
     static void write(Plane& p, Rect r, const void* data, size_t stride, PixelFormat f) {
         for (int y = 0; y < r.h; ++y) {
             const auto* row = static_cast<const uint8_t*>(data) + size_t(y) * stride;
-            for (int x = 0; x < r.w; ++x) p.px.at(size_t((r.y + y) * p.w + r.x + x)) = f == PixelFormat::RGB565 ? rgba_565(reinterpret_cast<const uint16_t*>(row)[x]) : reinterpret_cast<const uint32_t*>(row)[x];
+            for (int x = 0; x < r.w; ++x) p.px.at(size_t((r.y + y) * p.w + r.x + x)) = f == PixelFormat::Grey8 ? row[x] * 0x010101u | 0xff000000u : f == PixelFormat::RGB565 ? rgba_565(reinterpret_cast<const uint16_t*>(row)[x]) : reinterpret_cast<const uint32_t*>(row)[x];
         }
     }
     uint32_t next = 0;

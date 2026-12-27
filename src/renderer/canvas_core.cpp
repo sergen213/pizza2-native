@@ -24,6 +24,24 @@ inline uint32_t scale8(uint32_t c, uint32_t a) { const uint32_t t = c * a + 128;
 inline uint32_t premultiplied(uint32_t r, uint32_t g, uint32_t b, uint32_t a) {
     return scale8(r, a) | scale8(g, a) << 8 | scale8(b, a) << 16 | a << 24;
 }
+// The light of a town and most grounds, every frame: nothing to multiply.
+bool is_opaque(const std::byte* row, int w) {
+    constexpr int kGroup = 16;
+    constexpr uint32_t kAlpha = 0xff000000u;
+    int x = 0;
+    for (; x + kGroup <= w; x += kGroup) {
+        uint32_t v[kGroup], all = kAlpha;
+        std::memcpy(v, row + size_t(x) * 4, sizeof v);
+        for (const uint32_t p : v) all &= p;
+        if (all != kAlpha) return false;
+    }
+    for (; x < w; ++x) {
+        uint32_t v;
+        std::memcpy(&v, row + size_t(x) * 4, 4);
+        if (v < kAlpha) return false;
+    }
+    return true;
+}
 inline uint32_t expand5(uint32_t v) { return (v * 527 + 23) >> 6; } // round(v * 255 / 31)
 inline uint32_t expand6(uint32_t v) { return (v * 259 + 33) >> 6; } // round(v * 255 / 63)
 
@@ -66,15 +84,19 @@ void convert_pixels(PixelFormat format, const void* src, size_t stride, int w, i
             return premultiplied(v >> 16 & 255, v >> 8 & 255, v & 255, v >> 24); });
         break;
     case PixelFormat::RGBA8:
-        convert_rows<uint32_t>(src, stride, w, h, dst, [](uint32_t v) {
-            return premultiplied(v & 255, v >> 8 & 255, v >> 16 & 255, v >> 24); });
+        for (int y = 0; y < h; ++y, dst += w) {
+            const auto* const row = static_cast<const std::byte*>(src) + size_t(y) * stride;
+            if (is_opaque(row, w)) std::memcpy(dst, row, size_t(w) * 4);
+            else convert_rows<uint32_t>(row, stride, w, 1, dst, [](uint32_t v) { return premultiplied(v & 255, v >> 8 & 255, v >> 16 & 255, v >> 24); });
+        }
         break;
+    case PixelFormat::Grey8: break; // copied as it is
     }
 }
 
 TextureId CanvasCore::create_texture(int w, int h, PixelFormat format, bool mipmaps) {
     if (lost_ || w <= 0 || h <= 0) return 0;
-    auto image = make_image(w, h, mipmaps ? std::bit_width(unsigned(std::max(w, h))) : 1, Use::Texture);
+    auto image = make_image(w, h, mipmaps ? std::bit_width(unsigned(std::max(w, h))) : 1, format == PixelFormat::Grey8 ? Use::Grey : Use::Texture);
     if (!image) return 0;
     image->format = format;
     return textures_.add(std::move(image));
@@ -83,15 +105,18 @@ TextureId CanvasCore::create_texture(int w, int h, PixelFormat format, bool mipm
 void CanvasCore::update_texture(TextureId id, Rect rect, const void* pixels, size_t stride) {
     Image* image = textures_.find(id);
     auto* bytes = static_cast<const std::byte*>(pixels);
-    if (lost_ || !image || image->compressed || !clip_upload(rect, image->w, image->h, bytes, stride, bytes_per_pixel(image->format))) return;
+    if (lost_ || !image || image->blocks || !clip_upload(rect, image->w, image->h, bytes, stride, bytes_per_pixel(image->format))) return;
     if (image->pass == pass_serial_) flush(); // draws recorded so far keep the old contents
     if (!image->defined && (rect.w != image->w || rect.h != image->h)) {
         limit_stream();
         clear_image(*image);
     }
     const bool had_contents = image->defined;
-    const bool sent = send(*image, 0, rect, 1, size_t(rect.w) * 4, [&](std::byte* out, int row, int rows) {
-        convert_pixels(image->format, bytes + size_t(row) * stride, stride, rect.w, rows, reinterpret_cast<uint32_t*>(out)); });
+    const bool grey = image->format == PixelFormat::Grey8;
+    const bool sent = send(*image, 0, rect, 1, size_t(rect.w) * (grey ? 1 : 4), [&](std::byte* out, int row, int rows) {
+        const std::byte* const from = bytes + size_t(row) * stride;
+        if (grey) for (int y = 0; y < rows; ++y) std::memcpy(out + size_t(y) * size_t(rect.w), from + size_t(y) * stride, size_t(rect.w));
+        else convert_pixels(image->format, from, stride, rect.w, rows, reinterpret_cast<uint32_t*>(out)); });
     if (!sent) image->defined = had_contents; // a half-sent new picture is cleared before it is seen
     image->stale_mips = image->levels > 1;
 }
@@ -115,11 +140,11 @@ template <class F> bool CanvasCore::send(Image& image, int level, Rect area, int
     return true;
 }
 
-TextureId CanvasCore::create_compressed_texture(int w, int h, std::span<const std::byte> levels) {
-    if (lost_ || !compressed_ || w <= 0 || h <= 0) return 0;
+TextureId CanvasCore::create_compressed_texture(int w, int h, BlockFormat format, std::span<const std::byte> levels) {
+    if (lost_ || !takes_blocks(format) || w <= 0 || h <= 0) return 0;
     const int count = std::bit_width(unsigned(std::max(w, h)));
     const auto level_size = [&](int level) { return Rect{0, 0, std::max(w >> level, 1), std::max(h >> level, 1)}; };
-    const auto row_bytes = [](Rect r) { return (size_t(r.w) + 3) / 4 * kBlockBytes; };
+    const auto row_bytes = [&](Rect r) { return (size_t(r.w) + 3) / 4 * block_bytes(format); };
     const auto bytes = [&](Rect r) { return row_bytes(r) * ((size_t(r.h) + 3) / 4); };
     size_t expected = 0;
     for (int level = 0; level < count; ++level) expected += bytes(level_size(level));
@@ -127,9 +152,9 @@ TextureId CanvasCore::create_compressed_texture(int w, int h, std::span<const st
         log::error(log::Cat::Renderer, "a compressed picture of {}x{} has {} bytes, not {}", w, h, levels.size(), expected);
         return 0;
     }
-    auto image = make_image(w, h, count, Use::Compressed);
+    auto image = make_image(w, h, count, format == BlockFormat::Bc1 ? Use::Bc1 : Use::Bc7);
     if (!image) return 0;
-    image->compressed = true;
+    image->blocks = format;
     const std::byte* from = levels.data();
     for (int level = 0; level < count; ++level) {
         const Rect area = level_size(level);
@@ -361,6 +386,7 @@ void CanvasCore::present(std::span<const PresentQuad> quads) {
         else if (Image* texture = q.layer ? nullptr : textures_.find(q.texture)) prepare_source(*texture);
     }
     flush();
+    stats_.waited_ms = 0;
     last_present_.assign(quads.begin(), quads.end());
     int w = 0, h = 0;
     if (begin_present(w, h)) {

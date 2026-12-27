@@ -6,11 +6,12 @@
 and `XDG_RUNTIME_DIR`. Nothing appears on the user's screen, and SDL and Qt programs find only the private display.
 
 ```
-scripts/headless.sh [--size 1920x1200] [--scale 1.5] [--x11] [--shot-after SECONDS:out.png] [--keep-log kwin.log] <command...>
+scripts/headless.sh [--size 1920x1200] [--scale 1.5] [--refresh 165] [--x11] [--shot-after SECONDS:out.png] [--keep-log kwin.log] <command...>
 scripts/headless.sh shot out.png        # inside a session: picture of the whole output
 ```
 
-- `--size` is in pixels, `--scale` is the desktop scale (set with `kscreen-doctor`). The output runs at 60 Hz.
+- `--size` is in pixels, `--scale` is the desktop scale (set with `kscreen-doctor`). The output runs at 60 Hz, or with `--refresh` at
+  another rate that `kscreen-doctor` adds as a mode.
 - `WAYLAND_DISPLAY` and `DISPLAY` are both set; `--x11` makes SDL use Xwayland. SDL audio defaults to the dummy driver.
 - The exit status is the command's own, 77 if no session could be started (CTest: skipped).
 - A call inside a session reuses it. At the end every process of the session is stopped and its directory removed.
@@ -20,6 +21,20 @@ scripts/headless.sh shot out.png        # inside a session: picture of the whole
 
 Checked with Vulkan and OpenGL clients over Wayland and Xwayland on KWin 6.8.4, NVIDIA 580.196.11.
 `SDL_RestoreWindow` does not bring a minimised window back under Wayland, there or on a real desktop.
+
+## Even pictures
+
+`pace MS TEXT` in a script writes one line into the log: presents per second, the times between them (mean, median, 1 %, 99 %, the share that is more than 1 ms
+from the median), what was new in them (a town, windows, nothing), and what redraw, replay and present cost. `pace_moving` moves the mouse meanwhile and adds the
+time from a move to the first town that was drawn after it. `point X Y` puts the mouse there in pixels of the window; at the edge it scrolls.
+
+```
+scripts/headless.sh --size 2560x1440 --refresh 165 build/.../pizza2-native --skip-launcher --enhanced --borderless --script FILE ...
+```
+
+On a busy computer the numbers say little: the same program had 2 % and 12 % of uneven pictures. Give it priority
+(`systemd-run --user --scope -p CPUWeight=10000`) and compare two programs in the same minutes. The rules themselves are tested without real time
+(`tests/app/frame_clock_test.cpp`).
 
 ## Long games
 

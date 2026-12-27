@@ -1,40 +1,217 @@
-"""City ground pictures, 4096x2048 to 8192x4096, in overlapping blocks."""
+"""City ground pictures, 4096x2048, at three times the size.
+
+Kandinsky ImageSR 2.0 (localsr) redraws overlapping blocks of the original at 4x. `cut` writes the blocks, a shell loop with
+.local/kandinsky.sh redraws them, `build` reduces them to 3x, gives them the tones of the source back and joins them along the cheapest path.
+Gravel, and a part of the lawns, come from `template`, and so does a block in PLAIN: two upscaler models mixed, then corrected to the source.
+The shadows of buildings are not in these pictures: the game bakes them into its own copy, and the mirror multiplies them on top."""
+import json
+
 import cv2
 import numpy as np
 
 from . import assets, upscale
 from .assets import ART
+from .scenes import quiet, seam_mask
 
 OUT = ART / "ground"
-BLOCK, LAP, S = 1024, 24, 2
+S = 3
+BLOCK, LAP = 1024, 24                   # of the upscaler, in source pixels
+# The model works in tiles of 256 source pixels, 192 apart, about 10 s each. Blocks of 3 and 4 tiles, laid 25 to 32 pixels over each other, need 200 for a city.
+
+
+def spread(size, blocks):
+    """(first pixel, size) of each block."""
+    step = (sum(blocks) - size) / (len(blocks) - 1)
+    return [(round(sum(blocks[:i]) - i * step), b) for i, b in enumerate(blocks)]
+
+
+COLUMNS, ROWS = spread(4096, [832, 640, 640, 640, 640, 832]), spread(2048, [640, 832, 640])
+PLAIN = {}                              # {city: {(column, row), ...}}: turned down after looking
+
+
+def cities():
+    return {i.stem: i for i in assets.images().values() if i.name.startswith("backgrounds/")}
 
 
 def path(img):
-    return OUT / f"{img.hash}.png"
+    return OUT / "x3" / f"{img.stem}.png"
 
 
-def enlarge(img):
-    src = img.rgba()[..., :3]
+def write(path, bgr):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name("." + path.name)
+    cv2.imwrite(str(tmp), (np.clip(bgr, 0, 255) + 0.5).astype(np.uint8), [cv2.IMWRITE_PNG_COMPRESSION, 4])
+    tmp.rename(path)
+
+
+# ---- the template ---------------------------------------------------------------------------------------------------
+
+def modelled(src, model):
+    """The whole picture through one model, at S times the size."""
     h, w = src.shape[:2]
     p = np.pad(src, ((LAP, LAP), (LAP, LAP), (0, 0)), mode="edge")
+    at = [(y, x) for y in range(0, h, BLOCK) for x in range(0, w, BLOCK)]
     out = np.empty((h * S, w * S, 3), np.uint8)
-    for y in range(0, h, BLOCK):
-        for x in range(0, w, BLOCK):
-            part = p[y:y + BLOCK + 2 * LAP, x:x + BLOCK + 2 * LAP].astype(np.float32)
-            big = upscale.esrgan([part])[0]
-            big = cv2.resize(big, (part.shape[1] * S, part.shape[0] * S), interpolation=cv2.INTER_AREA)
-            # half of the pixel-scale grain stays: asphalt and grass are noise by design
-            big = upscale.back_project(big, part, 0.5)[LAP * S:-LAP * S, LAP * S:-LAP * S]
-            out[y * S:(y + BLOCK) * S, x * S:(x + BLOCK) * S] = (big + 0.5).astype(np.uint8)
+    for (y, x), big in zip(at, upscale.esrgan([p[y:y + BLOCK + 2 * LAP, x:x + BLOCK + 2 * LAP] for y, x in at], model=model, side=BLOCK)):
+        big = cv2.resize(big, (big.shape[1] // 4 * S, big.shape[0] // 4 * S), interpolation=cv2.INTER_AREA)[LAP * S:-LAP * S, LAP * S:-LAP * S]
+        out[y * S:y * S + big.shape[0], x * S:x * S + big.shape[1]] = big
     return out
 
 
+def grain(src, seed=1):
+    """Noise finer than a source pixel, as strong as the source's own noise there. Lines and spots do not count as noise."""
+    g = src.mean(axis=2).astype(np.float32)
+    fine = np.abs(g - cv2.GaussianBlur(g, (0, 0), 1))
+    level = cv2.GaussianBlur(cv2.medianBlur(fine, 5), (0, 0), 3) * 1.48
+    n = np.random.default_rng(seed).standard_normal((g.shape[0] * S, g.shape[1] * S), np.float32)
+    n = cv2.GaussianBlur(n, (0, 0), 0.7)
+    n -= cv2.GaussianBlur(n, (0, 0), 2.5)
+    return n / n.std() * cv2.resize(level, (n.shape[1], n.shape[0]), interpolation=cv2.INTER_LINEAR)
+
+
+def template(img, line=0.35, keep=0.5, noise=0.45, sharp=0.3):
+    path = OUT / "template" / f"{img.stem}.png"
+    if not path.exists():
+        src = img.rgba()[..., 2::-1].astype(np.float32)
+        big = modelled(src, upscale.PAINT).astype(np.float32) * (1 - line)
+        big += modelled(src, upscale.LINE).astype(np.float32) * line    # PAINT invents scratches, LINE keeps the pattern of the paving
+        big += sharp * (big - cv2.GaussianBlur(big, (0, 0), 1.2))
+        big = upscale.back_project(big, quiet(src).astype(np.float32), keep)
+        write(path, big + noise * grain(src)[..., None])
+    return cv2.imread(str(path))
+
+
+# ---- blocks redrawn ------------------------------------------------------------------------------------------------
+
+def redrawn(img, i, j, kind="out"):
+    return OUT / "kandinsky" / kind / f"{img.stem}-{i}-{j}.png"
+
+
+def cut(only=None):
+    """Writes the blocks; returns the name of each that still has to be redrawn."""
+    todo = []
+    for name, img in cities().items():
+        if only and name not in only:
+            continue
+        src = img.rgba()[..., 2::-1]
+        for j, (y, h) in enumerate(ROWS):
+            for i, (x, w) in enumerate(COLUMNS):
+                if not redrawn(img, i, j, "in").exists():
+                    write(redrawn(img, i, j, "in"), src[y:y + h, x:x + w])
+                if not redrawn(img, i, j).exists():
+                    todo.append(redrawn(img, i, j).stem)
+    return todo
+
+
+def flat(x):
+    """Brightness without tone and contrast, for comparing the shapes of two pictures."""
+    g = cv2.GaussianBlur(cv2.cvtColor(np.clip(x, 0, 255).astype(np.uint8), cv2.COLOR_BGR2GRAY).astype(np.float32), (0, 0), 1.2)
+    m = cv2.GaussianBlur(g, (0, 0), 20)
+    return np.clip(128 + 40 * (g - m) / (np.sqrt(cv2.GaussianBlur((g - m) ** 2, (0, 0), 20)) + 4), 0, 255).astype(np.uint8)
+
+
+def offsets(ref, got, half=48, reach=12, step=32):
+    """Displacement of `got` against `ref` at a grid of points: rows of x, y, dx, dy, likeness. Points without shapes are left out."""
+    a, b = flat(ref), flat(got)
+    h, w = a.shape
+    out = []
+    for y in range(half + reach, h - half - reach, step):
+        for x in range(half + reach, w - half - reach, step):
+            part = a[y - half:y + half, x - half:x + half]
+            if part.std() < 12:
+                continue
+            r = cv2.matchTemplate(b[y - half - reach:y + half + reach, x - half - reach:x + half + reach], part, cv2.TM_CCOEFF_NORMED)
+            _, best, _, (px, py) = cv2.minMaxLoc(r)
+            if best < 0.45 or px in (0, 2 * reach) or py in (0, 2 * reach):
+                continue
+            peak = lambda l, n: 0 if l + n == 2 * best else (l - n) / (l + n - 2 * best) / 2
+            out.append((x, y, px - reach + peak(r[py, px - 1], r[py, px + 1]), py - reach + peak(r[py - 1, px], r[py + 1, px]), best))
+    return np.array(out, np.float32).reshape(-1, 5)
+
+
+def displacement(ref, got):
+    """Median and 95th percentile in source pixels."""
+    o = offsets(ref, got, 24, 9)
+    return [round(float(v), 2) for v in np.percentile(np.hypot(o[:, 2], o[:, 3]) / S, (50, 95))] if len(o) else [0, 0]
+
+
+def settle(got, src):
+    """A block at S times the size with the tones of the original; and how good it is."""
+    big = cv2.resize(got, (src.shape[1] * S, src.shape[0] * S), interpolation=cv2.INTER_AREA).astype(np.float32)
+    ref = cv2.resize(src, (big.shape[1], big.shape[0]), interpolation=cv2.INTER_CUBIC)
+    m = {"shift": displacement(ref, big), "tone": round(float(np.abs(cv2.GaussianBlur(upscale.shrink(big, S) - src, (0, 0), 4)).mean()), 1)}
+    big = upscale.back_project(big, src, 0, sigma=2, rounds=3)
+    m["left"] = round(float(np.abs(cv2.GaussianBlur(upscale.shrink(big, S) - src, (0, 0), 1)).mean()), 1)
+    return big, m
+
+
+def materials(src):
+    """Where gravel and lawn are, at S times the size. The model makes curls like letters of the one and a woven pattern of the other."""
+    f = src.astype(np.float32)
+    grey, near = f.mean(axis=2), cv2.medianBlur(src, 7).astype(np.float32)
+    rough = cv2.blur(np.abs(grey - cv2.blur(grey, (3, 3))), (7, 7))
+    level = near.mean(axis=2)
+    gravel = (near[..., 2] - near[..., 0] < 34) & (np.abs(near[..., 1] - level) < 9) & (rough > 7) & (level > 85) & (level < 165) & (cv2.dilate(grey, np.ones((5, 5))) < 222)
+    gravel = cv2.morphologyEx(gravel.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    gravel = cv2.morphologyEx(gravel, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    n, label, stats, _ = cv2.connectedComponentsWithStats(gravel)
+    gravel = cv2.dilate(np.isin(label, [i for i in range(1, n) if stats[i][4] >= 250]).astype(np.uint8), np.ones((3, 3), np.uint8))
+    mean, soft = cv2.GaussianBlur(grey, (0, 0), 2.5), cv2.GaussianBlur(f, (0, 0), 2)
+    rough_ = np.sqrt(np.maximum(cv2.GaussianBlur(grey * grey, (0, 0), 2.5) - mean * mean, 0))
+    lawn = (soft[..., 1] > soft[..., 2] + 5) & (soft[..., 1] > soft[..., 0] + 35) & (rough_ < 9)
+    grown = lambda m: np.clip(cv2.resize(cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1), None, fx=S, fy=S, interpolation=cv2.INTER_LINEAR), 0, 1)[..., None]
+    return grown(gravel), grown(lawn)
+
+
+def mended(big, img):
+    plain, (gravel, lawn) = template(img).astype(np.float32), materials(img.rgba()[..., 2::-1].copy())
+    big = big + (plain - big) * gravel
+    return big + (plain - big) * lawn * 0.6
+
+
+def joined(blocks, xs, ys):
+    """{(column, row): block} to one picture: the blocks of a row first, then the rows."""
+    def add(acc, new, at, axis):
+        if axis == 0:
+            acc, new = acc.swapaxes(0, 1), new.swapaxes(0, 1)
+        lap = acc.shape[1] - at
+        m = seam_mask(acc[:, at:], new[:, :lap], 1, soft=2.5)
+        acc = np.concatenate([acc[:, :at], acc[:, at:] * (1 - m) + new[:, :lap] * m, new[:, lap:]], axis=1)
+        return acc.swapaxes(0, 1) if axis == 0 else acc
+    whole = None
+    for j, y in enumerate(ys):
+        row = blocks[0, j]
+        for i, x in enumerate(xs[1:], 1):
+            row = add(row, blocks[i, j], x * S, 1)
+        whole = row if whole is None else add(whole, row, y * S, 0)
+    return whole
+
+
+def build(only=None):
+    for name, img in cities().items():
+        if only and name not in only:
+            continue
+        src, blocks, report = quiet(img.rgba()[..., 2::-1]).astype(np.float32), {}, {}
+        for j, (y, h) in enumerate(ROWS):
+            for i, (x, w) in enumerate(COLUMNS):
+                if (i, j) in PLAIN.get(name, ()):
+                    blocks[i, j] = template(img)[y * S:(y + h) * S, x * S:(x + w) * S].astype(np.float32)
+                    continue
+                blocks[i, j], m = settle(cv2.imread(str(redrawn(img, i, j))), src[y:y + h, x:x + w])
+                report[f"{i}-{j}"] = m
+                print(name, i, j, json.dumps(m), flush=True)
+        write(path(img), mended(joined(blocks, [x for x, _ in COLUMNS], [y for y, _ in ROWS]), img))
+        path(img).with_suffix(".json").write_text(json.dumps(report, indent=1))
+
+
 def run():
-    OUT.mkdir(exist_ok=True)
-    for img in assets.images().values():
-        if img.name.startswith("backgrounds/") and not path(img).exists():
-            rgb = enlarge(img)
-            tmp = path(img).with_name("." + path(img).name)
-            cv2.imwrite(str(tmp), rgb[..., ::-1], [cv2.IMWRITE_PNG_COMPRESSION, 6])
-            tmp.rename(path(img))
-            print(img.name, flush=True)
+    todo = cut()
+    print("\n".join(todo))              # for the shell loop
+    build([name for name in cities() if not any(t.startswith(name) for t in todo) and not path(cities()[name]).exists()] or ["nothing"])
+
+
+def entries():
+    """For the pack: links [(file, its path in the pack)] and the index's "grounds"."""
+    done = [img for img in cities().values() if path(img).exists()]
+    rel = lambda img: f"grounds/{img.stem}.png"
+    return [(path(img), rel(img)) for img in done], {img.hash: {"file": rel(img), "scale": S, "w": img.w, "h": img.h, "name": img.name} for img in done}

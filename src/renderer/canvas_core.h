@@ -1,8 +1,10 @@
 #pragma once
 // Everything the two backends share: ids, clipping, batching, hazards between draws and updates. A backend supplies
 // images, streaming memory and the execution of a Pass.
+#include <chrono>
 #include <array>
 #include <cstddef>
+#include <optional>
 #include "renderer/canvas.h"
 
 namespace pc2::render {
@@ -22,12 +24,11 @@ enum class Kind : uint32_t { Solid, Nearest, Linear, Area, Stream, StreamSmooth 
 constexpr uint32_t kImageSlots = 15; // plus the pixel stream: 16 units, the minimum both APIs guarantee
 constexpr size_t kChunkBytes = 4u << 20; // larger pictures are sent in pieces of this size
 constexpr uint64_t kIdleFrames = 300;    // what a rare large update needed is given back after so many frames without use
-constexpr int kBlockBytes = 16;          // BC7: 4x4 texels
 
 struct Image {
     virtual ~Image() = default;
     int w = 0, h = 0, levels = 1;
-    bool compressed = false;                // BC7; never updated
+    std::optional<BlockFormat> blocks;      // compressed; never updated
     int scale = 1;                          // layers: pixels per guest pixel
     PixelFormat format = PixelFormat::RGBA8; // what update_texture() is given; storage is always premultiplied
     bool defined = false;                   // has contents (or a pending clear)
@@ -36,7 +37,8 @@ struct Image {
     uint32_t slot = 0;                      // in that batch
 };
 
-enum class Use { Texture, Compressed, Target };
+enum class Use { Texture, Grey, Bc7, Bc1, Target };
+constexpr std::optional<BlockFormat> blocks_of(Use u) { return u == Use::Bc7 ? std::optional(BlockFormat::Bc7) : u == Use::Bc1 ? std::optional(BlockFormat::Bc1) : std::nullopt; }
 
 struct Stream { std::byte* data = nullptr; uint32_t buffer = 0, offset = 0; }; // buffer 0 = allocation failed
 
@@ -93,8 +95,8 @@ public:
     TextureId create_texture(int w, int h, PixelFormat, bool mipmaps) final;
     void update_texture(TextureId, Rect, const void* pixels, size_t stride) final;
     void destroy_texture(TextureId) final;
-    TextureId create_compressed_texture(int w, int h, std::span<const std::byte> levels) final;
-    bool takes_compressed_textures() const final { return compressed_; }
+    TextureId create_compressed_texture(int w, int h, BlockFormat, std::span<const std::byte> levels) final;
+    bool takes_blocks(BlockFormat f) const final { return takes_[size_t(f)]; }
     LayerId create_layer(int guest_w, int guest_h, int scale) final;
     void destroy_layer(LayerId) final;
     void upload_layer(LayerId, Rect, const void* pixels, size_t stride, PixelFormat, bool smooth) final;
@@ -124,10 +126,16 @@ protected:
     void drop_images(); // a backend's destructor calls this while its device still exists
 
     RendererStats stats_;
+    struct ScreenWait { // around a call that may wait for the screen
+        explicit ScreenWait(RendererStats& s) : stats(s) {}
+        ~ScreenWait() { stats.waited_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begins).count(); }
+        RendererStats& stats;
+        const std::chrono::steady_clock::time_point begins = std::chrono::steady_clock::now();
+    };
     RendererStats frame_;       // counters of the frame being recorded
     size_t streamed_ = 0;       // bytes of streaming memory used by it
     bool lost_ = false;
-    bool compressed_ = false;   // the device samples BC7
+    bool takes_[2] = {};        // the device samples it, by BlockFormat
 
 private:
     void begin(Image& target);
@@ -151,7 +159,7 @@ private:
 
 // Expands to premultiplied RGBA8, packed rows.
 void convert_pixels(PixelFormat, const void* src, size_t stride, int w, int h, uint32_t* dst);
-constexpr int bytes_per_pixel(PixelFormat f) { return f == PixelFormat::RGB565 || f == PixelFormat::XRGB1555 ? 2 : 4; }
+constexpr int bytes_per_pixel(PixelFormat f) { return f == PixelFormat::Grey8 ? 1 : f == PixelFormat::RGB565 || f == PixelFormat::XRGB1555 ? 2 : 4; }
 
 // The window must have been created for the API in question.
 std::unique_ptr<Canvas> make_vulkan_canvas(SDL_Window*, bool vsync, bool allow_software, std::string& error);

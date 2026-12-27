@@ -159,7 +159,10 @@ int main(int argc, char** argv) {
         script = std::thread([&, f] { if (!app::run_script(f, paths.cache, frames, {}).ok) guest::request_exit(1); bench_ready = true; });
     } else if (!cl.script.empty()) {
         script = std::thread([&] {
-            const auto r = app::run_script(cl.script, cl.output_dir.empty() ? fs::path(".") : cl.output_dir, frames, display ? [&](const fs::path& p) { return display->save_window(p); } : std::function<bool(const fs::path&)>{});
+            app::ScriptWindow window;
+            if (display) window = {.save = [&](const fs::path& p) { return display->save_window(p); }, .measure = [&](std::chrono::milliseconds time, bool moves) { return display->measure(time, moves); },
+                                   .point = [&](int x, int y) { display->push_pointer(x, y); }};
+            const auto r = app::run_script(cl.script, cl.output_dir.empty() ? fs::path(".") : cl.output_dir, frames, window);
             if (!r.ok) { log::error(log::Cat::App, "script: {}", r.error); script_ok = false; guest::request_exit(1); }
             script_done = true;
         });

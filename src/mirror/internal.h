@@ -94,6 +94,7 @@ struct UiBatch {
 struct IsoBatch {
     uint32_t canvas = 0;                        // the 16-bit sprite it is composed into
     bool opens = false;                         // it is the first picture there: another view has opened
+    int64_t began = 0;                          // game::town_drawing_began
     int zoom = 0, w = 0, h = 0;                 // screen pixels; draws are in buffer pixels, w << zoom
     std::vector<Cmd> cmds;
     std::vector<GroundUpdate> ground;
@@ -127,7 +128,8 @@ struct GpuOp {
     int x = 0, y = 0;                           // Copy: destination
     uint32_t first = 0, count = 0;              // Draw: range of Batch::sprites, texture fields hold handles
     PixelFormat format = PixelFormat::RGB565;
-    size_t blocks = 0;                          // CreateTexture: data is this many bytes of BC7 with all levels instead of pixels
+    size_t blocks = 0;                          // CreateTexture: data is this many bytes of blocks with all levels instead of pixels
+    BlockFormat block_format = BlockFormat::Bc7;
     bool flag = false;                          // mipmaps, or smooth upload
     std::shared_ptr<const void> data; size_t stride = 0; // stride in bytes
 };
@@ -135,6 +137,8 @@ struct Side { Handle texture = 0; RectF source, dest; };
 struct Batch {
     bool reset = false;                         // everything created earlier is void
     bool new_layers = false;                    // all earlier layers are, the textures stay
+    int64_t town_began = 0;                     // when the game began to draw its town or restaurant, if that is new; steady clock, ns
+    int64_t ready = 0;                          // when this batch was complete
     std::vector<GpuOp> ops;
     std::vector<SpriteDraw> sprites;
     // State after a Show.
@@ -156,8 +160,13 @@ void submit(UiBatch&&);
 void submit(IsoBatch&&);
 bool replay_alive();
 constexpr size_t kTextureBudget = (size_t(4) << 30) / 3; // bytes of cached textures with their mipmaps before the oldest are dropped, when the size of the card is unknown
-// Main thread: a player starts with an empty canvas. ahead: art is loaded before it is needed. blocks: the canvas takes compressed textures.
-void attach(int scale, bool wide_menu = false, size_t budget = kTextureBudget, bool ahead = true, bool blocks = false);
+struct Card {                                   // what the canvas takes
+    bool blocks[2] = {};                        // by BlockFormat
+    int side = 16384;                           // of the largest texture; every card with BC7 takes this
+    bool takes(BlockFormat f) const { return blocks[size_t(f)]; }
+};
+// Main thread: a player starts with an empty canvas. ahead: art is loaded before it is needed.
+void attach(int scale, bool wide_menu = false, size_t budget = kTextureBudget, bool ahead = true, Card = {});
 void detach();
 std::vector<Batch> take_batches();
 Stats replay_stats();

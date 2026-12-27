@@ -5,10 +5,12 @@
 // `scale` times the guest resolution, using replacement art where available. The original code always runs too, so
 // guest state and pixel reads are unaffected. Whatever the replay does not reproduce is uploaded from the guest's pixels.
 //
-// Replacement art: <art_dir>/index.json and PNG files, or .bc7 files made of them by tools/art/bc7 (formats/bc7.h).
+// Replacement art: <art_dir>/index.json and PNG files, or .bc7 and .bc1 files made of them by tools/art/bc7 (formats/blocks.h).
 //   {"schema": 1,
 //    "images": {"<hash>": {"file": "ab/<hash>.png", "scale": 4, "w": 62, "h": 251, "name": "mauerbogen.spr"}},
 //    "glyphs": {"<hash>": {"file": "..."}},
+//    "grounds": {"<hash>": {"file": "..."}},
+//    "towns":  {"<hash of a ground>": ["<hash of an image>", ...]},
 //    "wide":   {"<hash>": [{"file": "...", "rect": [x, y, w, h]}]},
 //    "menus":  {"<hash>": {"split": 596, "live": true, "scene": [as wide], "overlay": [as wide], "replace": {"<hash>": "file"}}},
 //    "scenes": {"<name>": [{"file": "...", "base": "...", "rect": [x, y, w, h]}]},
@@ -18,6 +20,8 @@
 // around a full-screen picture, placed in guest pixels relative to that picture. "scenes" are backgrounds the game draws
 // itself on wide pages (game::SceneArt): "base" has the size of the rectangle and is a PNG, "file" replaces it on the GPU. "pages" lists
 // large pictures that are only loaded when they are shown and dropped again after some other pages; all else is loaded ahead and stays.
+// An image with "object": true stands in a town. Those that "towns" lists for a city come and go with it, the others when they are seen; all of them have a limit.
+// "grounds" are the streets of the cities, without the shadows that the game bakes into them; one is loaded with its city and given back with it.
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -60,7 +64,16 @@ public:
     // wide_menu: the window is wider than 4:3, so menus with a "menus" entry in the art pack may be split.
     Player(Canvas&, int scale, bool wide_menu = false);
     ~Player();
-    LayerId update();                                 // runs newly published work; returns the screen layer (0 = nothing yet)
+    // Runs newly published work; returns the screen layer (0 = nothing yet). A town or restaurant that the game began to draw after newest_town
+    // (steady clock, ns) waits for a later call, and all that came after it.
+    LayerId update(int64_t newest_town = INT64_MAX);
+    bool waits() const;                               // something does
+    bool starts_again() const;                        // the card had no room: update() has to be called for some more presents
+    // What the last update() brought: another picture, and when the game began to draw the town or restaurant in it, 0 = not anew.
+    bool has_new_picture() const;
+    int64_t new_town_began() const;
+    struct Town { int64_t began, ready; };            // ready: its picture could be shown
+    const std::vector<Town>& arrived() const;         // since the update() before, also those that wait
     bool starts() const;                              // the first picture is on its way
     int scale() const;
     const game::View& view() const;                   // of the picture that update() returned: a page can wait for its art

@@ -7,6 +7,7 @@
 #
 #   --size WxH          pixel size of the output                      (PC2_HEADLESS_SIZE, default 1920x1200)
 #   --scale S           desktop scale, may be fractional              (PC2_HEADLESS_SCALE, default 1)
+#   --refresh HZ        refresh rate of the output                    (PC2_HEADLESS_REFRESH, default 60)
 #   --x11               point SDL at Xwayland instead of Wayland      (PC2_HEADLESS_DRIVER=x11)
 #   --shot-after S:PNG  take a picture S seconds after the start; repeatable
 #   --keep-log FILE     copy the compositor log to FILE
@@ -31,6 +32,7 @@ fi
 
 size=${PC2_HEADLESS_SIZE:-1920x1200}
 scale=${PC2_HEADLESS_SCALE:-1}
+refresh=${PC2_HEADLESS_REFRESH:-60}
 driver=${PC2_HEADLESS_DRIVER:-wayland}
 keep_log=
 shots=()
@@ -38,6 +40,7 @@ while [ $# -gt 0 ]; do
     case $1 in
         --size) size=${2:?}; shift 2 ;;
         --scale) scale=${2:?}; shift 2 ;;
+        --refresh) refresh=${2:?}; shift 2 ;;
         --x11) driver=x11; shift ;;
         --shot-after) shots+=("${2:?}"); shift 2 ;;
         --keep-log) keep_log=${2:?}; shift 2 ;;
@@ -119,6 +122,11 @@ export WAYLAND_DISPLAY=pc2-headless SDL_VIDEODRIVER=$driver SDL_AUDIODRIVER=${SD
 export QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-wayland} XDG_SESSION_TYPE=wayland
 [ "$driver" = x11 ] && XDG_SESSION_TYPE=x11
 
+if [ "$refresh" != 60 ]; then # the output has only 60 Hz until another mode is added; that becomes mode 2
+    command -v kscreen-doctor >/dev/null || die "a refresh rate needs kscreen-doctor"
+    timeout 20 kscreen-doctor "output.Virtual-0.addCustomMode.${size%x*}.${size#*x}.${refresh}000.full" >> "$dir/kwin.log" 2>&1
+    timeout 20 kscreen-doctor output.Virtual-0.mode.2 >> "$dir/kwin.log" 2>&1 || die "a refresh rate of $refresh Hz was refused"
+fi
 if [ "$scale" != 1 ]; then # kwin_wayland --scale enlarges the output instead of scaling it
     command -v kscreen-doctor >/dev/null || die "a desktop scale needs kscreen-doctor"
     timeout 20 kscreen-doctor "output.Virtual-0.scale.$scale" >> "$dir/kwin.log" 2>&1 || die "scale $scale was refused"

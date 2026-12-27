@@ -24,16 +24,24 @@ constexpr std::chrono::seconds kLongestWait{3}, kLongestTurn{1};
 constexpr size_t kMostWaiting = size_t(8) << 20;    // art for the next frame of the player, before more is loaded ahead
 constexpr int kMostAhead = 2;                       // files loaded ahead at a time: one thread stays free for what is needed now
 constexpr size_t kMaxPending = 90;                 // batches kept for a player that does not run
-// For a pack that lists its pages. In BC7 with all levels our own has 78 MiB that stay on the card and at most 25 MiB for one page. A quarter is for pages,
-// so the last three or so are kept, and the rest for the game's own pictures. Without BC7 everything is four times as large.
+// For a pack that lists its pages. In BC7 with all levels our own has 78 MiB that stay on the card, at most 25 MiB for one page, and up to 80 MiB for what
+// stands in one town. A quarter is for pages, so the last three or so are kept until a town needs the room, and the rest for the game's own pictures.
+// Without BC7 everything is four times as large.
 constexpr size_t kPackBudget = size_t(192) << 20;
+constexpr size_t object_budget(size_t all) { return all / 12 * 5; }
+// A ground at three times the size has 48 MiB in BC1. Its largest level is left out on a small card, and where it would be pixels: 384 MiB.
+constexpr int kSmallGround = 8192;
 
+// Kinds of textures, in the order in which they are given back when there are too many: the game's own pictures are made again at once, a page waits
+// for its art, and what stands in a town would be seen in its old look for a moment, as would the rest, which every page uses.
+enum class Kind : uint8_t { Own, Page, Object, Rest };
 struct Texture {
     Handle handle = 0;
     int w = 0, h = 0;
     size_t bytes = 0;
     uint64_t used = 0;
-    bool replaced = false, page = false;
+    Kind kind = Kind::Own;
+    bool replaced() const { return kind != Kind::Own; }
 };
 struct Surface {                    // a canvas or picture the game draws into
     int w = 0, h = 0;
@@ -50,10 +58,11 @@ struct Ground {
     std::vector<uint16_t> px;       // with shadows, original size
     std::vector<uint8_t> shade;
     std::array<uint16_t, 256> palette{};
-    Handle plain = 0, shades = 0;
+    Handle plain = 0, shades = 0, art = 0; // art needs shades and no plain
+    int art_w = 0, art_h = 0;
     std::vector<Box> stale;         // areas not yet in the textures
 };
-struct Pending { int turn = 0, recolour = -1; bool ahead = false, page = false; };
+struct Pending { int turn = 0, recolour = -1; bool ahead = false; Kind kind = Kind::Rest; uint64_t ground = 0; }; // ground: hash of the city picture
 struct Loaded { uint64_t key; ArtPicture picture; };
 
 struct Queue {
@@ -64,7 +73,8 @@ struct Queue {
     std::vector<std::pair<uint64_t, std::string>> replacements;
     std::vector<std::vector<uint16_t>> spare;
     int attach = 0;                 // scale of a new player, -1 = detached
-    bool wide_menu = false, ahead = true, blocks = false;
+    bool wide_menu = false, ahead = true;
+    Card card;
     size_t budget = kTextureBudget;
     std::vector<Batch> out;
     Stats stats;
@@ -161,8 +171,8 @@ public:
                 else g_queue.wake.wait_until(l, stop, waits_since_ + longest_wait(), something);
                 if (stop.stop_requested()) return;
                 attach = std::exchange(g_queue.attach, 0);
-                if (attach) { wide_menu_ = g_queue.wide_menu; loads_ahead_ = g_queue.ahead; blocks_ = g_queue.blocks; budget_ = g_queue.budget; }
-                if (attach && art_.has_pages()) budget_ = blocks_ ? std::min(budget_ / 4, kPackBudget) : std::min(budget_, kPackBudget * 4);
+                if (attach) { wide_menu_ = g_queue.wide_menu; loads_ahead_ = g_queue.ahead; card_ = g_queue.card; budget_ = g_queue.budget; }
+                if (attach && art_.has_pages()) budget_ = card_.takes(BlockFormat::Bc7) ? std::min(budget_ / 4, kPackBudget) : std::min(budget_, kPackBudget * 4);
                 back = !attach && player_is_back();
                 loaded.swap(g_queue.loaded);
                 scene.swap(g_queue.replacements);
@@ -191,7 +201,7 @@ public:
                 is_loading_ahead_ = false;
                 log::info(log::Cat::Resources, "replacement art is ready: {} pictures, {} MiB", textures_.size(), texture_bytes_ >> 20);
             }
-            if (waits_since_ != clock::time_point{} && clock::now() >= waits_since_ + longest_wait()) { page_is_complete(); redraw_expected_ = false; if (frame_layer_) compose(); }
+            if (waits_since_ != clock::time_point{} && clock::now() >= waits_since_ + longest_wait()) { page_is_complete(); redraw_expected_ = false; if (frame_layer_ && !ground_left_out_) compose(); }
             if (work) {
                 if (auto* ui = std::get_if<UiBatch>(&job)) frame(*ui);
                 else iso(std::get<IsoBatch>(job));
@@ -233,10 +243,10 @@ private:
         o.data = std::shared_ptr<const void>(px, px->data());
         return a;
     }
-    Handle new_texture(formats::Bc7 m) {
+    Handle new_texture(formats::BlockPicture m) {
         const Handle a = ++handles_;
         GpuOp& o = op(GpuOp::CreateTexture, a);
-        o.rect = {0, 0, m.width, m.height}; o.blocks = m.size;
+        o.rect = {0, 0, m.width, m.height}; o.blocks = m.size; o.block_format = m.format;
         o.data = std::shared_ptr<const void>(m.levels, m.levels.get());
         return a;
     }
@@ -248,6 +258,7 @@ private:
         if (scale_ > 0 && !g_queue.attach && !out_.ops.empty()) {
             const bool shown = out_.shown || out_.loaded;       // art that only waits for the player keeps the next from being loaded
             if (g_queue.out.size() >= kMaxPending) pause();
+            out_.ready = clock::now().time_since_epoch().count();
             g_queue.out.push_back(std::move(out_));
             l.unlock();
             if (shown && options_.on_ready) options_.on_ready();
@@ -276,19 +287,30 @@ private:
         scale_ = std::exchange(paused_scale_, 0);
         out_ = {};
         out_.new_layers = true;
+        for (const Handle t : left_on_card_) op(GpuOp::DestroyTexture, t);
+        left_on_card_.clear();
         make_layers();
+        for (const auto& [a, g] : grounds_) if (g.base) open_town(g);  // it may have opened meanwhile, or its art have come
+    }
+    void destroy_texture(Handle t) {                // of a ground; also while nobody runs the batches
+        if (!t) return;
+        if (paused_scale_) left_on_card_.push_back(t);
+        else if (scale_) op(GpuOp::DestroyTexture, t);
     }
     void restart(int scale) {
         scale_ = scale > 0 ? scale : 0;
         paused_scale_ = 0;
+        left_on_card_.clear();
         out_ = {};
         textures_.clear();
         passing_.clear();
         patches_.clear();
-        texture_bytes_ = page_bytes_ = 0;
-        for (auto& [a, g] : grounds_) { g.plain = g.shades = 0; g.stale.clear(); }
+        texture_bytes_ = 0;
+        kind_bytes_.fill(0);
+        for (auto& [a, g] : grounds_) { g.plain = g.shades = g.art = 0; g.stale.clear(); }
         light_texture_ = 0;
         if (scale_ && first_) load_first_page();
+        if (scale_) for (const auto& [a, g] : grounds_) if (g.base) open_town(g);
         plan_ahead();
         if (!scale_) { for (auto& [a, s] : surfaces_) if (s.layer) s.layer = ~0u; return; }
         out_.reset = true;
@@ -313,7 +335,7 @@ private:
         t.used = ++ticks_;
         if (const auto it = textures_.find(key); it != textures_.end()) discard(it);
         texture_bytes_ += t.bytes;
-        if (t.page) page_bytes_ += t.bytes;
+        kind_bytes_[size_t(t.kind)] += t.bytes;
         return textures_[key] = t;
     }
     void trim() {
@@ -324,16 +346,16 @@ private:
             if (const auto it = textures_.find(p.first); it != textures_.end()) discard(it);
             return true;
         });
-        const size_t for_pages = budget_ / 4;
-        if (page_bytes_ > for_pages) drop(true, [&] { return page_bytes_ <= for_pages; });
-        if (texture_bytes_ > budget_ || textures_.size() > kMostTextures) drop(false, [&] { return texture_bytes_ <= budget_ / 4 * 3 && textures_.size() <= kMostTextures / 4 * 3; });
+        for (const auto& [kind, most] : {std::pair{Kind::Page, budget_ / 4}, {Kind::Object, object_budget(budget_)}})
+            if (const size_t& bytes = kind_bytes_[size_t(kind)]; bytes > most) drop([&](const Texture& t) { return t.kind == kind; }, [&] { return bytes <= most; });
+        if (texture_bytes_ > budget_ || textures_.size() > kMostTextures) drop([](const Texture&) { return true; }, [&] { return texture_bytes_ <= budget_ / 4 * 3 && textures_.size() <= kMostTextures / 4 * 3; });
     }
-    // What this batch did not use. The game's own pictures go first, they are made again at once, and then what was not used for the longest time.
-    template <class F> void drop(bool only_pages, F&& enough) {
-        std::vector<std::tuple<bool, uint64_t, uint64_t>> order;
-        for (const auto& [k, t] : textures_) if (t.used < batch_start_ && (t.page || !only_pages)) order.push_back({t.replaced, t.used, k});
+    // What this batch did not use, by kind, and of a kind first what was not used for the longest time.
+    template <class Which, class Enough> void drop(Which&& which, Enough&& enough) {
+        std::vector<std::tuple<Kind, uint64_t, uint64_t>> order;
+        for (const auto& [k, t] : textures_) if (t.used < batch_start_ && which(t)) order.push_back({t.kind, t.used, k});
         std::sort(order.begin(), order.end());
-        for (const auto& [replaced, used, k] : order) {
+        for (const auto& [kind, used, k] : order) {
             if (enough()) return;
             discard(textures_.find(k));
         }
@@ -341,20 +363,38 @@ private:
     void discard(std::unordered_map<uint64_t, Texture>::iterator it) {
         op(GpuOp::DestroyTexture, it->second.handle);
         texture_bytes_ -= it->second.bytes;
-        if (it->second.page) page_bytes_ -= it->second.bytes;
+        kind_bytes_[size_t(it->second.kind)] -= it->second.bytes;
         textures_.erase(it);
     }
     void load(uint64_t key, const std::string& file, Pending how = {}) {
-        how.page = art_.is_page(file);
+        how.kind = art_.is_page(file) ? Kind::Page : art_.is_object(file) ? Kind::Object : Kind::Rest;
         const auto [it, fresh] = pending_.try_emplace(key, how);
         if (!fresh) {
             if (it->second.ahead && !how.ahead) { it->second.ahead = false; --ahead_now_; ++loading_; } // now somebody waits for it
             return;
         }
         ++(how.ahead ? ahead_now_ : loading_);
-        art_.request(key, file, !blocks_ || how.recolour >= 0 || how.turn);
+        const BlockFormat format = file.ends_with(".bc1") ? BlockFormat::Bc1 : BlockFormat::Bc7;
+        art_.request(key, file, !card_.takes(format) || how.recolour >= 0 || how.turn, how.ground ? ground_side(format) : 0);
     }
-    static uint64_t key_of(const WideArt& a) { return std::hash<std::string>{}(a.file) | 3ull << 62; } // pages share the scene around them
+    int ground_side(BlockFormat f) const { return card_.takes(f) && budget_ >= kPackBudget ? card_.side : std::min(card_.side, kSmallGround); }
+    void load_ground(const Ground& g) { if (const auto* file = g.art ? nullptr : art_.ground(g.base->hash)) load(key_of(*file), *file, {.ground = g.base->hash}); }
+    uint64_t key_of_ground(const Ground& g) const { const auto* file = art_.ground(g.base->hash); return file ? key_of(*file) : 0; }
+    // Everything that stands in it, too, so nothing is loaded while the user moves the view. What he left behind goes first: both together are too much.
+    // With little memory a picture is loaded when it is seen.
+    void open_town(const Ground& g) {
+        load_ground(g);
+        const auto* objects = art_.town(g.base->hash);
+        if (!objects || !loads_ahead_ || budget_ < kPackBudget) return;
+        const std::unordered_set<uint64_t> here(objects->begin(), objects->end());
+        for (auto it = textures_.begin(); it != textures_.end();) {
+            const auto t = it++;
+            if (t->second.kind == Kind::Object && !here.contains(t->first)) discard(t);
+        }
+        for (const uint64_t hash : here) if (const auto it = textures_.find(hash); it == textures_.end() || !it->second.replaced()) if (const auto* file = art_.image(hash)) load(hash, *file);
+    }
+    static uint64_t key_of(const std::string& file) { return std::hash<std::string>{}(file) | 3ull << 62; }
+    static uint64_t key_of(const WideArt& a) { return key_of(a.file); } // pages share the scene around them
     void load_piece(const WideArt& a) { sides_of_.insert(key_of(a)); load(key_of(a), a.file); }
     // Before the game shows it: large pictures take a moment, and the original would be seen meanwhile.
     void load_first_page() {
@@ -367,7 +407,7 @@ private:
         }
     }
     // The rest of the art, when nothing else is to do: single pictures, which nothing waits for in a town, the pages around the main menu, and those
-    // of the towns. Not what the pack lists as pages: these come when they are shown.
+    // of the towns. Not what the pack lists as pages, which come when they are shown, and what stands in the towns.
     void plan_ahead() {
         ahead_.clear();
         is_loading_ahead_ = false;
@@ -381,7 +421,7 @@ private:
             }
         };
         if (wide_menu_) { pages(false); pages(true); }          // the last one is loaded first
-        for (const auto& [hash, file] : art_.images()) if (!art_.is_page(file) && (!wide_menu_ || !art_.menu_image(hash))) ahead_.emplace_back(hash, file);
+        for (const auto& [hash, file] : art_.images()) if (!art_.is_page(file) && !art_.is_object(file) && (!wide_menu_ || !art_.menu_image(hash))) ahead_.emplace_back(hash, file);
         is_loading_ahead_ = !ahead_.empty();
     }
     // With the lock of the queue. No frame of the player gets much at once.
@@ -433,25 +473,40 @@ private:
         --(it->second.ahead ? ahead_now_ : loading_);
         const Pending how = std::exchange(it->second, {});
         formats::Image& image = a.picture.image;
-        if (!blocks_ && a.picture.blocks.size) { image = formats::decode_bc7(a.picture.blocks); a.picture.blocks = {}; } // asked for by the player before
+        // Asked for by the player before, whose card was another one.
+        if (how.ground) formats::leave_out_levels(a.picture.blocks, ground_side(a.picture.blocks.format));
+        if (!card_.takes(a.picture.blocks.format) && a.picture.blocks.size) { image = formats::decode_blocks(a.picture.blocks); a.picture.blocks = {}; }
         if (image.rgba.empty() && !a.picture.blocks.size) return; // stays pending, so a broken file is tried only once
         pending_.erase(it);
         if (!scale_ || (how.ahead && !loads_ahead_)) return;
         if (how.recolour >= 0) recolour(image, how.recolour);
         if (how.turn) { int w, h; image.rgba = turned(image.rgba, image.width, image.height, how.turn, w, h); image.width = w; image.height = h; }
-        Texture t{.replaced = true, .page = how.page};
-        if (formats::Bc7& b = a.picture.blocks; b.size) {
+        Texture t{.kind = how.kind};
+        if (formats::BlockPicture& b = a.picture.blocks; b.size) {
             t.w = b.width; t.h = b.height; t.bytes = b.size;
             t.handle = new_texture(std::move(b));
         } else {
             t.w = image.width; t.h = image.height; t.bytes = texture_size(t.w, t.h, 4, true);
             t.handle = new_texture(t.w, t.h, PixelFormat::RGBA8, std::make_shared<std::vector<uint32_t>>(std::move(image.rgba)), true);
         }
+        out_.loaded += t.bytes;
+        if (how.ground) { use_ground(how.ground, t); return; }
         const bool was_drawn = textures_.contains(a.key);
         remember(a.key, t);
-        out_.loaded += t.bytes;
         if (sides_of_.contains(a.key)) { show(); return; }
         if (!was_drawn) return;
+        redraw_expected_ = true;
+        request_full_redraw();
+    }
+
+    void use_ground(uint64_t hash, const Texture& t) {
+        const auto it = std::ranges::find_if(grounds_, [&](const auto& g) { return g.second.base && g.second.base->hash == hash && !g.second.art; });
+        if (it == grounds_.end()) { op(GpuOp::DestroyTexture, t.handle); return; } // the city is gone
+        Ground& g = it->second;
+        g.art = t.handle; g.art_w = t.w; g.art_h = t.h;
+        log::debug(log::Cat::Resources, "ground {:016x}: {}x{}, {} MiB", hash, t.w, t.h, t.bytes >> 20);
+        if (!g.plain) return;
+        op(GpuOp::DestroyTexture, std::exchange(g.plain, 0));
         redraw_expected_ = true;
         request_full_redraw();
     }
@@ -467,14 +522,14 @@ private:
             d.texture = t.handle;
             d.source = {0, 0, float(t.w), float(t.h)};
             d.dest = {float(c.x + dx), float(c.y + dy), float(w), float(h)};
-            d.linear = t.replaced; // original pixels stay as sharp as without the mirror
-            if (t.replaced) ++replaced_;
+            d.linear = t.replaced(); // original pixels stay as sharp as without the mirror
+            if (t.replaced()) ++replaced_;
         };
         switch (c.op) {
         case Cmd::Draw: {
             if (!c.image->hash) return;
             const Texture& t = texture_of(*c.image, false);
-            if (wide_menu_ && !t.replaced && art_.menu_image(c.image->hash)) menu_ready_ = false; // still loading
+            if (wide_menu_ && !t.replaced() && art_.menu_image(c.image->hash)) menu_ready_ = false; // still loading
             whole(c.image->w, c.image->h, t);
             break;
         }
@@ -502,7 +557,7 @@ private:
             if (it == textures_.end()) {
                 auto px = std::make_shared<std::vector<uint32_t>>(p.px.size());
                 for (size_t i = 0; i < p.px.size(); ++i) if (p.px[i] != hole) (*px)[i] = rgba_565(p.px[i]);
-                Texture t{0, p.w, p.h, p.px.size() * 4, 0, false};
+                Texture t{0, p.w, p.h, p.px.size() * 4};
                 t.handle = new_texture(p.w, p.h, PixelFormat::RGBA8, std::move(px), false);
                 remember(p.texture, t);
                 patches_.emplace_back(p.texture, c.pixels);
@@ -712,7 +767,7 @@ private:
             if (scale_) emit(frame_layer_, c, 0, 0, all, -1);
         }
         if (std::exchange(picture_, picture) != picture) complete_ = false;
-        if (covers_all && !has_view) view_opens_ = false;   // a page: the user has left the view before it was complete
+        if (covers_all && !has_view) view_opens_ = ground_left_out_ = false;   // a page: the user has left the view before it was complete
         // The windows around a view do not change when it does, so the art is in the picture when both have been drawn again.
         if (view_opens_ ? b.redrawn == full_redraws() && view_redraws_ == full_redraws() : full) redraw_expected_ = false;
         check(b);
@@ -771,14 +826,17 @@ private:
         if (!has_art || (complete_ && !is_menu)) { waits_since_ = {}; return; }
         // A page appears with all of its art. Until then the one before it is seen. The same for what a menu shows later, and for a town or restaurant
         // when it opens. Afterwards it goes on without the art of what comes into the view: waiting for that would stutter.
-        if (loading_ || redraw_expected_) {
+        if (loading_ || redraw_expected_ || ground_left_out_) {
             out_.shown = false;
             if (waits_since_ == clock::time_point{}) waits_since_ = clock::now();
             return;
         }
         page_is_complete();
     }
-    void page_is_complete() { complete_ = true; first_ = scene_comes_ = view_opens_ = false; waits_since_ = {}; }
+    void page_is_complete() {
+        if (view_opens_) log::debug(log::Cat::Resources, "the view is complete after {} ms", std::chrono::duration_cast<std::chrono::milliseconds>(clock::now() - opened_).count());
+        complete_ = true; first_ = scene_comes_ = view_opens_ = false; waits_since_ = {};
+    }
     clock::duration longest_wait() const { return first_ || view_opens_ ? kLongestWait : kLongestTurn; }
     void compose() {
         op(GpuOp::Show, frame_layer_);
@@ -837,21 +895,23 @@ private:
     void update_ground(GroundUpdate& u) {
         if (u.drop) {
             if (const auto it = grounds_.find(u.picture); it != grounds_.end()) {
-                if (scale_) for (const Handle t : {it->second.plain, it->second.shades}) if (t) op(GpuOp::DestroyTexture, t);
+                for (const Handle t : {it->second.plain, it->second.shades, it->second.art}) destroy_texture(t);
+                if (it->second.art) log::debug(log::Cat::Resources, "ground {:016x} is given back", it->second.base->hash);
                 grounds_.erase(it);
             }
             return;
         }
         Ground& g = grounds_[u.picture];
         if (u.base) {
+            destroy_texture(std::exchange(g.art, 0));
             g.base = std::move(u.base);
             g.w = g.base->w; g.h = g.base->h;
             g.palette = g.base->palette;
             decode(*g.base);
-            g.px = g.base->px;
+            g.px = std::exchange(g.base->px, {});
             g.shade.assign(g.px.size(), 255);
-            if (g.plain) g.stale.push_back({0, 0, g.w, g.h});
-            if (!art_.image(g.base->hash)) std::vector<uint16_t>().swap(g.base->px);
+            if (g.plain || g.shades) g.stale.push_back({0, 0, g.w, g.h});
+            if (scale_) open_town(g);
             return;
         }
         if (g.px.empty()) return;
@@ -861,54 +921,50 @@ private:
         }
         if (g.plain || g.shades) g.stale.push_back({u.x, u.y, u.x + u.w, u.y + u.h});
     }
-    std::shared_ptr<std::vector<uint16_t>> ground_pixels(const Ground& g, Box b, bool shades) const {
-        auto px = std::make_shared<std::vector<uint16_t>>(size_t(b.w()) * size_t(b.h()));
-        for (int y = b.t; y < b.b; ++y)
-            for (int x = b.l; x < b.r; ++x) {
-                const size_t i = size_t(y) * size_t(g.w) + size_t(x);
-                const uint16_t s = shades ? g.shade[i] : 0;
-                (*px)[size_t(y - b.t) * size_t(b.w()) + size_t(x - b.l)] = shades ? uint16_t((s >> 3) << 11 | (s >> 2) << 5 | s >> 3) : g.px[i];
-            }
+    template <class T> static std::shared_ptr<std::vector<T>> part_of(const std::vector<T>& all, int width, Box b) {
+        auto px = std::make_shared<std::vector<T>>(size_t(b.w()) * size_t(b.h()));
+        for (int y = b.t; y < b.b; ++y) std::copy_n(all.data() + size_t(y) * size_t(width) + size_t(b.l), b.w(), px->data() + size_t(y - b.t) * size_t(b.w()));
         return px;
     }
     void emit_ground(Ground& g, int sx, int sy, int zoom) {
         const Box all{0, 0, g.w, g.h};
-        const Texture* art = nullptr;
-        if (art_.image(g.base->hash)) {
-            const Texture& t = texture_of(*g.base, true);
-            if (t.replaced) { art = &t; ++replaced_; if (!g.base->px.empty()) std::vector<uint16_t>().swap(g.base->px); }
-        }
-        Handle& own = art ? g.shades : g.plain;
+        if (g.art) ++replaced_;
+        // Its art is on the way, and nobody sees the town before: no need to give the original to the card for that moment.
+        ground_left_out_ = !g.art && !g.plain && view_opens_ && loading_ && pending_.contains(key_of_ground(g));
+        if (ground_left_out_) return;
+        Handle& own = g.art ? g.shades : g.plain;
         for (const Box& b : g.stale)
             for (const bool shades : {false, true})
                 if (const Handle t = shades ? g.shades : g.plain) {
                     GpuOp& o = op(GpuOp::UpdateTexture, t);
-                    auto px = ground_pixels(g, b, shades);
-                    o.rect = b.rect(); o.stride = size_t(b.w()) * 2; o.data = std::shared_ptr<const void>(px, px->data());
+                    const auto send = [&](auto px) { o.rect = b.rect(); o.stride = size_t(b.w()) * sizeof((*px)[0]); o.data = std::shared_ptr<const void>(px, px->data()); };
+                    if (shades) send(part_of(g.shade, g.w, b));
+                    else send(part_of(g.px, g.w, b));
                 }
         g.stale.clear();
-        if (!own) own = new_texture(g.w, g.h, PixelFormat::RGB565, ground_pixels(g, all, art != nullptr), true);
+        if (!own) own = g.art ? new_texture(g.w, g.h, PixelFormat::Grey8, part_of(g.shade, g.w, all), true) : new_texture(g.w, g.h, PixelFormat::RGB565, part_of(g.px, g.w, all), true);
         const Box src = Box{sx, sy, sx + (iso_w_ << zoom), sy + (iso_h_ << zoom)} & all;
         if (src.empty()) return;
         const float f = 1.0f / float(1 << zoom);
         SpriteDraw d;
         d.dest = {float(src.l - sx) * f, float(src.t - sy) * f, float(src.w()) * f, float(src.h()) * f};
         d.source = {float(src.l), float(src.t), float(src.w()), float(src.h())};
-        if (art) {
-            const float kx = float(art->w) / float(g.w), ky = float(art->h) / float(g.h);
+        if (g.art) {
+            const float kx = float(g.art_w) / float(g.w), ky = float(g.art_h) / float(g.h);
             SpriteDraw a = d;
-            a.texture = art->handle; a.blend = Blend::Opaque;
+            a.texture = g.art; a.blend = Blend::Opaque;
             a.source = {d.source.x * kx, d.source.y * ky, d.source.w * kx, d.source.h * ky};
             sprite(iso_layer_, a);
         }
         d.texture = own;
-        d.linear = art != nullptr || scale_ < 1 << zoom;
-        d.blend = art ? Blend::Multiply : Blend::Opaque;
+        d.linear = g.art || scale_ < 1 << zoom;
+        d.blend = g.art ? Blend::Multiply : Blend::Opaque;
         sprite(iso_layer_, d);
     }
     void iso(IsoBatch& b) {
         batch_start_ = ticks_;
-        if (b.opens) { view_opens_ = true; complete_ = false; }
+        if (b.opens) { view_opens_ = true; complete_ = false; opened_ = clock::now(); }
+        out_.town_began = b.began;
         iso_redraws_ = full_redraws();
         if (waits_since_ != clock::time_point{}) forget_view(after_last_view(), out_.ops.end());    // nobody has shown it
         for (GroundUpdate& u : b.ground) update_ground(u);
@@ -935,11 +991,14 @@ private:
                 const auto it = grounds_.find(c.source);
                 if (it == grounds_.end() || !it->second.base) continue;
                 Ground& g = it->second;
-                for (int y = 0; y < b.h; ++y) {
+                const int step = 1 << b.zoom, first = std::max(0, (step - 1 - c.x) >> b.zoom), last = std::min(b.w, (g.w - c.x + step - 1) >> b.zoom);
+                for (int y = 0; y < b.h && first < last; ++y) {
                     const int gy = c.y + (y << b.zoom);
                     if (gy < 0 || gy >= g.h) continue;
-                    for (int x = 0, gx = c.x; x < b.w; ++x, gx += 1 << b.zoom)
-                        if (gx >= 0 && gx < g.w) iso_px_[size_t(y * b.w + x)] = g.px[size_t(gy) * size_t(g.w) + size_t(gx)];
+                    uint16_t* const to = iso_px_.data() + size_t(y) * size_t(b.w);
+                    const uint16_t* const from = g.px.data() + size_t(gy) * size_t(g.w) + c.x;
+                    if (step == 1) std::memcpy(to + first, from + first, size_t(last - first) * 2);
+                    else for (int x = first; x < last; ++x) to[x] = from[x << b.zoom];
                 }
                 if (scale_) emit_ground(g, c.x, c.y, b.zoom);
                 continue;
@@ -947,14 +1006,14 @@ private:
             decode(*c.image);
             draw_iso(v, *c.image, c.x, c.y, b.zoom, c.op);
             if (!scale_ || c.op == Cmd::Reveal || !c.image->hash) continue;
+            const Texture& t = texture_of(*c.image, true);  // also of what lies just outside, so its art is there when it comes into the view
             if (c.x >= b.w << b.zoom || c.y >= b.h << b.zoom) continue;
-            const Texture& t = texture_of(*c.image, true);
-            if (t.replaced) ++replaced_;
+            if (t.replaced()) ++replaced_;
             SpriteDraw d;
             d.texture = t.handle;
             d.source = {0, 0, float(t.w), float(t.h)};
             d.dest = {float(c.x) * f, float(c.y) * f, float(c.image->w) * f, float(c.image->h) * f};
-            d.linear = t.replaced || scale_ < 1 << b.zoom;
+            d.linear = t.replaced() || scale_ < 1 << b.zoom;
             sprite(iso_layer_, d);
         }
         const auto wrong = differences(v, b.color.data(), b.w, {});
@@ -975,19 +1034,33 @@ private:
         g_queue.stats.fallback_pixels += pixels;
         g_queue.stats.replaced += std::exchange(replaced_, 0);
     }
-    void emit_light(const IsoBatch& b) {
+    void emit_light(IsoBatch& b) {
         SpriteDraw d;
         d.blend = Blend::Multiply;
         d.dest = {0, 0, float(b.w), float(b.h)};
-        if (std::all_of(b.light.begin(), b.light.end(), [l = b.light[0]](uint8_t v) { return v == l; })) d.color = light_rgba(b.light[0]);
-        else {
-            auto px = std::make_shared<std::vector<uint32_t>>(b.light.size());
-            std::transform(b.light.begin(), b.light.end(), px->begin(), light_rgba);
-            if (!light_texture_) light_texture_ = new_texture(b.w, b.h, PixelFormat::RGBA8, px, false);
-            else {
-                GpuOp& o = op(GpuOp::UpdateTexture, light_texture_);
-                o.rect = {0, 0, b.w, b.h}; o.stride = size_t(b.w) * 4; o.data = std::shared_ptr<const void>(px, px->data());
+        if (std::all_of(b.light.begin(), b.light.end(), [l = b.light[0]](uint8_t v) { return v == l; })) {
+            d.color = light_rgba(b.light[0]);
+            light_.clear();                     // the texture may never get what it was to hold: the views before this one can be left out
+        } else {
+            // While the view stands still only the shadows of people move. Of the views that wait only the last one stays, so each has all of its light.
+            const size_t w = size_t(b.w);
+            int top = 0, bottom = b.h;
+            if (light_texture_ && light_.size() == b.light.size() && waits_since_ == clock::time_point{}) {
+                const auto same = [&](int y) { return std::memcmp(light_.data() + size_t(y) * w, b.light.data() + size_t(y) * w, w) == 0; };
+                while (top < bottom && same(top)) ++top;
+                while (top < bottom && same(bottom - 1)) --bottom;
             }
+            if (top < bottom) {
+                const auto from = b.light.begin() + long(size_t(top) * w);
+                auto px = std::make_shared<std::vector<uint32_t>>(size_t(bottom - top) * w);
+                std::transform(from, from + long(px->size()), px->begin(), light_rgba);
+                if (!light_texture_) light_texture_ = new_texture(b.w, b.h, PixelFormat::RGBA8, px, false);
+                else {
+                    GpuOp& o = op(GpuOp::UpdateTexture, light_texture_);
+                    o.rect = {0, top, b.w, bottom - top}; o.stride = w * 4; o.data = std::shared_ptr<const void>(px, px->data());
+                }
+            }
+            light_ = std::move(b.light);
             d.texture = light_texture_;
             d.source = {0, 0, float(b.w), float(b.h)};
             d.linear = false;
@@ -999,6 +1072,7 @@ private:
     Art art_;
     int scale_ = 0;                 // 0 = no player, only the reference check runs
     int paused_scale_ = 0;          // of a player that does not run at the moment
+    std::vector<Handle> left_on_card_; // textures of grounds that have closed meanwhile
     Batch out_;
     Handle handles_ = 0;
     uint64_t serial_ = 0, ticks_ = 0, batch_start_ = 0, b_count_ = 0, replaced_ = 0;
@@ -1007,7 +1081,8 @@ private:
     std::vector<std::pair<uint64_t, std::weak_ptr<const Pixels>>> patches_; // textures of pixels that are drawn as long as a surface has them
     std::unordered_map<uint64_t, Pending> pending_;
     std::set<uint64_t> sides_of_;
-    size_t texture_bytes_ = 0, page_bytes_ = 0;  // with all levels; pages are a part of both
+    size_t texture_bytes_ = 0;      // with all levels
+    std::array<size_t, 4> kind_bytes_{};
     std::unordered_map<uint32_t, Surface> surfaces_;
     std::unordered_map<uint32_t, Ground> grounds_;
     int w_ = 0, h_ = 0;
@@ -1016,16 +1091,18 @@ private:
     Cmd cursor_;
     int loading_ = 0, ahead_now_ = 0; // files requested and not yet here: that something waits for, and others
     std::vector<std::pair<uint64_t, std::string>> ahead_; // to be loaded, from the end
-    bool loads_ahead_ = true, is_loading_ahead_ = false, blocks_ = false;
+    bool loads_ahead_ = true, is_loading_ahead_ = false;
+    Card card_;
     size_t budget_ = kTextureBudget;
     bool first_ = true;             // no page was shown with its art so far
     bool complete_ = false;         // the page on the screen was
     bool scene_comes_ = false;      // the game is about to draw a page with a scene
+    bool ground_left_out_ = false;  // the view was drawn without the ground, because its art was not there yet
     bool view_opens_ = false;       // a town or restaurant has opened, and its first picture is not on the screen yet
     uint32_t iso_redraws_ = 0, view_redraws_ = 0; // full_redraws() when the view was drawn: on its layer, and that on the screen
     game::View view_;
     bool redraw_expected_ = false;  // art has come that is not in the picture yet
-    clock::time_point waits_since_{};
+    clock::time_point waits_since_{}, opened_{};
     uint64_t picture_ = 0;          // last full-screen picture
     ImagePtr picture_image_;
     Box box_;                       // last one that crosses the split of a live menu
@@ -1035,6 +1112,7 @@ private:
     uint32_t iso_canvas_ = 0;       // the canvas that iso_layer_ stands for
     std::vector<uint16_t> iso_px_;
     Handle iso_layer_ = 0, light_texture_ = 0;
+    std::vector<uint8_t> light_;    // what light_texture_ holds
 };
 } // namespace
 
@@ -1057,8 +1135,8 @@ void submit(IsoBatch&& b) {
     { std::lock_guard l(g_queue.mutex); g_queue.work.emplace_back(std::move(b)); }
     g_queue.wake.notify_one();
 }
-void attach(int scale, bool wide_menu, size_t budget, bool ahead, bool blocks) {
-    { std::lock_guard l(g_queue.mutex); g_queue.attach = scale; g_queue.wide_menu = wide_menu; g_queue.budget = budget; g_queue.ahead = ahead; g_queue.blocks = blocks; g_queue.out.clear(); }
+void attach(int scale, bool wide_menu, size_t budget, bool ahead, Card card) {
+    { std::lock_guard l(g_queue.mutex); g_queue.attach = scale; g_queue.wide_menu = wide_menu; g_queue.budget = budget; g_queue.ahead = ahead; g_queue.card = card; g_queue.out.clear(); }
     g_queue.wake.notify_one();
 }
 void detach() { attach(-1); }

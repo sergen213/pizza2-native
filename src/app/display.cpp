@@ -4,6 +4,7 @@
 #include "core/log.h"
 #include "formats/png.h"
 #include "game/game.h"
+#include "game/internal.h"
 #include "mirror/art.h"
 #include "mirror/mirror.h"
 #include "runtime/guest.h"
@@ -11,13 +12,18 @@
 #include <algorithm>
 #include <cmath>
 #include <ctime>
+#include <numeric>
+#include <sys/resource.h>
 #include <thread>
 #include <utility>
 
 namespace fs = std::filesystem;
 namespace pc2::app {
 using clock = std::chrono::steady_clock;
-namespace { constexpr std::chrono::seconds kRemarkTime{9}; }
+namespace {
+constexpr std::chrono::seconds kRemarkTime{9};
+constexpr int kHiddenPeriodMs = 83;     // nobody sees the town, but people only walk when it is drawn
+} // namespace
 
 Display::Display(const Settings& s, const Paths& p) : settings_(s), paths_(p), overlay_on_(s.overlay) {}
 Display::~Display() { close(); }
@@ -36,7 +42,7 @@ void Display::release_canvas() {
         if (backdrop_) canvas_->destroy_texture(backdrop_);
         if (layer_) canvas_->destroy_layer(layer_);
     }
-    backdrop_ = 0; layer_ = 0;
+    backdrop_ = 0; layer_ = 0; shown_ = 0;
     menu_ = {};
     canvas_.reset();
     if (window_) SDL_DestroyWindow(window_);
@@ -78,6 +84,7 @@ bool Display::create_canvas(std::string& error) {
     SDL_SetWindowMinimumSize(window_, 400, 300);
     SDL_GetWindowSizeInPixels(window_, &win_w_, &win_h_);
     SDL_StartTextInput(window_);
+    choose_rate();
     log::info(log::Cat::Renderer, "{} window {}x{} px", renderer_name(), win_w_, win_h_);
     return true;
 }
@@ -89,24 +96,36 @@ void Display::set_backdrop(const fs::path& png) {
         on_main([this, image] { backdrop_image_ = image; dirty_ = true; });
     });
 }
-void Display::fit_player() {
-    if (settings_.art != Art::Enhanced) return;
+bool Display::fit_player() {
+    if (settings_.art != Art::Enhanced) return false;
     const int k = std::clamp(int(std::ceil(std::min(win_w_ / 800.0, win_h_ / 600.0))), 1, 4); // smallest whole scale at least as fine as the window
     const bool wide = settings_.aspect == Aspect::Wide && int64_t(win_w_) * 600 > int64_t(win_h_) * 800;
-    if (player_ && player_->scale() == k && wide_menu_ == wide) return;
+    if (player_ && player_->scale() == k && wide_menu_ == wide) return false;
+    shown_ = 0;
     player_.reset(); // before the new one: they share the recorder
     player_ = std::make_unique<mirror::Player>(*canvas_, k, wide_menu_ = wide);
+    return true;
+}
+void Display::choose_rate() {
+    const SDL_DisplayMode* const mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window_));
+    const double screen = mode && mode->refresh_rate > 0 ? mode->refresh_rate : FrameClock::kUsualRate;
+    const int limit = focused_ ? settings_.fps_limit : settings_.background_fps;
+    clock_.set_rate(limit <= 0 ? screen : settings_.vsync ? std::min<double>(limit, screen) : limit);
 }
 std::string Display::renderer_name() const { if (!canvas_) return "none"; const auto s = canvas_->stats(); return s.backend + " (" + s.device + ")"; }
 
 // ---- guest side ----------------------------------------------------------------------------------------------
 void Display::wake() {
+    picture_waits_ = true;
+    nudge();
+}
+void Display::nudge() {
     if (wake_pending_.exchange(true)) return;
     SDL_Event e{};
     e.type = wake_event_;
     SDL_PushEvent(&e);
 }
-void Display::present(const win32::Frame& f) { if (frames_.store(f.pixels, f.width, f.height, f.pitch, game::current_view())) wake(); }
+void Display::present(const win32::Frame& f) { if (frames_.store(f.pixels, f.width, f.height, f.pitch, game::current_view()) && !player_shows_) wake(); }
 void Display::set_cursor(uint32_t c) { cursor_ = c; on_main([this] {
     const uint32_t now = cursor_;
     if (!now) { SDL_HideCursor(); return; }
@@ -144,7 +163,7 @@ int Display::message_box(std::string_view text, std::string_view caption, uint32
     while (result.wait_for(std::chrono::milliseconds(100)) != std::future_status::ready) if (guest::has_exited()) return 2;
     return result.get();
 }
-void Display::on_main(std::function<void()> f) { { std::lock_guard l(tasks_mutex_); tasks_.push_back(std::move(f)); } wake(); }
+void Display::on_main(std::function<void()> f) { { std::lock_guard l(tasks_mutex_); tasks_.push_back(std::move(f)); } nudge(); }
 void Display::show_remark(std::string text) { on_main([this, t = std::move(text)] { remark_ = t; remark_ends_ = clock::now() + kRemarkTime; dirty_ = true; }); }
 
 // ---- presentation ----------------------------------------------------------------------------------------------
@@ -153,6 +172,23 @@ Layout Display::layout() const {
     Layout l = Layout::fit(win_w_, win_h_, v.x, v.w, picture_.height ? picture_.height : 600, settings_.filter == Filter::Integer);
     if (menu_.split && !v.wide && l.x > 0) l.split_at(menu_.split, win_w_);
     return l;
+}
+void Display::take_picture(int64_t newest_town) {
+    const game::View before = picture_.view;
+    const int split = std::exchange(menu_, {}).split;
+    shown_ = player_ ? player_->update(newest_town) : 0;
+    using enum FrameStats::New;
+    if (shown_) { // the game's own picture is not needed
+        menu_ = player_->menu();
+        picture_.view = player_->view();
+        if (player_->new_town_began()) { new_ = Town; new_town_ = player_->new_town_began(); }
+        else if (player_->has_new_picture() && new_ == Repeat) new_ = Windows;
+    } else if (frames_.take(picture_)) {
+        fresh_ = true;
+        new_ = Windows;
+    }
+    player_shows_ = player_ && (shown_ || player_->starts());
+    if ((picture_.view != before || menu_.split != split) && pointer_inside_ && !relative_) pointer(pointer_px_, pointer_py_); // another guest column is under the resting pointer
 }
 void Display::draw() {
     if (canvas_ && canvas_->lost()) {
@@ -167,14 +203,13 @@ void Display::draw() {
     }
     if (!canvas_ || win_w_ <= 0 || win_h_ <= 0) return;
     fit_player();
-    LayerId shown = 0;
-    const game::View before = picture_.view;
-    const int split = std::exchange(menu_, {}).split;
-    if (player_) { shown = player_->update(); if (shown) menu_ = player_->menu(); }
-    const bool fresh = frames_.take(picture_);
-    if (shown) picture_.view = player_->view();
-    if ((picture_.view != before || menu_.split != split) && pointer_inside_ && !relative_) pointer(pointer_px_, pointer_py_); // another guest column is under the resting pointer
-    if (fresh) ++stats_.content;
+    take_picture();
+    show();
+}
+void Display::show() {
+    LayerId shown = shown_;
+    const bool fresh = std::exchange(fresh_, false);
+    if (new_ != FrameStats::New::Repeat) ++stats_.content;
     if (!shown && picture_.width && !(player_ && player_->starts())) {
         const bool created = !layer_;
         if (created) layer_ = canvas_->create_layer(picture_.width, picture_.height, 1);
@@ -232,6 +267,47 @@ void Display::draw() {
         quads.push_back(remark_box_.quad(l.x + (map - remark_box_.width() * scale) / 2, l.y + (l.view_h - 56) * l.scale - remark_box_.height() * scale, scale));
     }
     canvas_->present(quads);
+    clock_.presented(clock::now(), std::chrono::nanoseconds(int64_t(canvas_->stats().waited_ms * 1e6)));
+}
+// Everything is prepared as soon as it is there, so that nothing but the present is left for the turn.
+void Display::take_what_is_due() {
+    const auto now = clock::now();
+    const auto ns = [](clock::time_point t) { return int64_t(t.time_since_epoch().count()); };
+    take_picture(clock_.town_lives(now) ? ns(clock_.newest_to_show()) : INT64_MAX);
+    for (const mirror::Player::Town& t : player_->arrived()) {
+        clock_.town_arrived(clock::time_point(clock::duration(t.began)), clock::time_point(clock::duration(t.ready)));
+        clock_.town_took(std::chrono::nanoseconds(game::town_drawing_took));
+    }
+    if (new_ != FrameStats::New::Repeat || player_->starts_again()) dirty_ = true;
+}
+clock::time_point Display::next_wake(clock::time_point now) const {
+    using namespace std::chrono_literals;
+    clock::time_point wake = now + (pad_ ? 8ms : overlay_on_ ? 100ms : 250ms);
+    if (!visible_) return wake;
+    const bool town_lives = clock_.town_lives(now);
+    if (town_lives) wake = std::min(wake, clock_.next_question());
+    if (town_lives || dirty_ || player_->waits()) wake = std::min(wake, clock_.next_turn());
+    return wake;
+}
+bool Display::take_turn() {
+    if (!visible_) return false;
+    if (picture_waits_.exchange(false)) take_what_is_due();
+    const auto now = clock::now();
+    const bool town_lives = clock_.town_lives(now);
+    if (town_lives && now >= clock_.next_question() && clock_.ask(now)) game::ask_for_town();
+    if (canvas_ && canvas_->lost()) { draw(); return true; }        // also when nothing is new: the window is black now
+    if (now < clock_.next_turn() || !(town_lives || dirty_ || player_->waits())) return false;
+    if (const bool other_player = fit_player(); other_player || player_->waits()) take_what_is_due(); // or what was too young for the turn before
+    clock_.turn(now);
+    if (new_ == FrameStats::New::Windows && clock_.windows_wait(now)) return false;
+    if (!std::exchange(dirty_, false) || !canvas_ || win_w_ <= 0 || win_h_ <= 0) return false;
+    show();
+    return true;
+}
+void Display::set_visible(bool on) {
+    if (std::exchange(visible_, on) == on || !player_) return;
+    game::set_redraw_period(on ? game::kUsualPeriodMs : kHiddenPeriodMs);
+    if (!on) clock_.rest();
 }
 
 // ---- input --------------------------------------------------------------------------------------------------------
@@ -291,18 +367,21 @@ void Display::handle(const SDL_Event& e) {
     switch (e.type) {
     case SDL_EVENT_QUIT: case SDL_EVENT_WINDOW_CLOSE_REQUESTED: win32::post_close(); break;
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: SDL_GetWindowSizeInPixels(window_, &win_w_, &win_h_); if (canvas_) canvas_->resize(); dirty_ = true; break;
-    case SDL_EVENT_WINDOW_EXPOSED: case SDL_EVENT_WINDOW_RESTORED: case SDL_EVENT_WINDOW_SHOWN: visible_ = true; dirty_ = true; break;
+    case SDL_EVENT_WINDOW_DISPLAY_CHANGED: case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED: choose_rate(); break;
+    case SDL_EVENT_WINDOW_EXPOSED: case SDL_EVENT_WINDOW_RESTORED: case SDL_EVENT_WINDOW_SHOWN: set_visible(true); dirty_ = true; break;
     case SDL_EVENT_WINDOW_MINIMIZED: case SDL_EVENT_WINDOW_OCCLUDED: case SDL_EVENT_WINDOW_HIDDEN:
-        visible_ = false; // the player stays with its textures and is given no more than a few frames to catch up with
+        set_visible(false); // the player stays with its textures and is given no more than a few frames to catch up with
         break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE: pointer_inside_ = false; break;
-    case SDL_EVENT_WINDOW_FOCUS_GAINED: focused_ = true; win32::post_focus(true); dirty_ = true; break;
+    case SDL_EVENT_WINDOW_FOCUS_GAINED: focused_ = true; choose_rate(); win32::post_focus(true); dirty_ = true; break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         focused_ = false;
+        choose_rate();
         if (relative_) button(win32::Button::Right, false);
         win32::post_focus(false);
         break;
     case SDL_EVENT_MOUSE_MOTION:
+        if (!mouse_moved_) mouse_moved_ = clock::now().time_since_epoch().count();
         if (relative_) {
             const double k = density / layout().scale * settings_.mouse_sensitivity;
             guest_x_ += e.motion.xrel * k; guest_y_ += e.motion.yrel * k;
@@ -388,6 +467,7 @@ void Display::run(const std::function<bool()>& keep_going, bool uncapped) {
         const auto now = clock::now();
         if (pad_) { pad_update(std::min(std::chrono::duration<double>(now - last_pad).count(), 0.1)); }
         last_pad = now;
+        const bool by_turns = player_ && !uncapped;     // the old look shows a picture as soon as the game has one
         const int limit = !focused_ ? settings_.background_fps : settings_.fps_limit;
         const auto due = limit > 0 && !uncapped ? last + std::chrono::nanoseconds(1'000'000'000 / limit) : last;
         SDL_Event e;
@@ -395,30 +475,101 @@ void Display::run(const std::function<bool()>& keep_going, bool uncapped) {
         int timeout = pad_ ? 8 : overlay_on_ ? 100 : 250;
         if (dirty_ && visible_) timeout = std::max(0, int(std::chrono::ceil<std::chrono::milliseconds>(due - now).count()));
         if (uncapped) timeout = 0;
+        if (by_turns) {
+            const auto left = next_wake(now) - now;
+            timeout = std::max(0, int(std::chrono::floor<std::chrono::milliseconds>(left).count()));
+            if (timeout == 0 && left > left.zero()) std::this_thread::sleep_for(left); // the system waits for events in whole ms only
+        }
         if (SDL_WaitEventTimeout(&e, timeout)) {
             do {
-                if (e.type == wake_event_) { wake_pending_ = false; dirty_ = true; }
+                if (e.type == wake_event_) { wake_pending_ = false; if (!by_turns) dirty_ = true; }
                 else handle(e);
             } while (SDL_PollEvent(&e));
-        } else if (overlay_on_) dirty_ = true;
+        } else if (overlay_on_ && !(by_turns && clock_.town_lives(clock::now()))) dirty_ = true;
         update_scroll();
         std::vector<std::function<void()>> todo;
         { std::lock_guard l(tasks_mutex_); todo.swap(tasks_); }
         for (auto& f : todo) f();
         if (!remark_.empty() && clock::now() > remark_ends_) { remark_.clear(); dirty_ = true; }
-        if (!visible_ && !uncapped) continue;
-        if ((!dirty_ || clock::now() < due) && !uncapped) continue;
-        dirty_ = false;
-        draw();
+        const auto begins = clock::now();
+        if (by_turns) { if (!player_ || !take_turn()) continue; }
+        else {
+            if (!visible_ && !uncapped) continue;
+            if ((!dirty_ || begins < due) && !uncapped) continue;
+            dirty_ = false;
+            draw();
+        }
         const auto done = clock::now();
         stats_.intervals.push_back(std::chrono::duration<float, std::milli>(done - last).count());
-        if (stats_.intervals.size() > 1'000'000) stats_.intervals.erase(stats_.intervals.begin(), stats_.intervals.begin() + 500'000);
+        stats_.what.push_back(std::exchange(new_, FrameStats::New::Repeat));
+        if (const int64_t town = std::exchange(new_town_, 0); mouse_moved_ && town >= mouse_moved_) stats_.delays.push_back(float(done.time_since_epoch().count() - std::exchange(mouse_moved_, 0)) / 1e6f);
+        stats_.draw_ms += std::chrono::duration<double, std::milli>(done - begins).count();
+        if (canvas_) {
+            const RendererStats s = canvas_->stats();
+            stats_.gpu_ms += s.gpu_ms;
+            stats_.waited_ms += s.waited_ms;
+        }
+        if (stats_.intervals.size() > 1'000'000) {
+            stats_.intervals.erase(stats_.intervals.begin(), stats_.intervals.begin() + 500'000);
+            stats_.what.erase(stats_.what.begin(), stats_.what.begin() + 500'000);
+        }
         ++stats_.presents;
         last = done;
     }
     stats_.seconds += std::chrono::duration<double>(clock::now() - begin).count();
 }
 FrameStats Display::take_stats() { return std::exchange(stats_, {}); }
+void Display::push_pointer(int x, int y) {
+    on_main([this, x, y] {
+        SDL_Event e{};
+        e.type = SDL_EVENT_MOUSE_MOTION;
+        const float density = SDL_GetWindowPixelDensity(window_);
+        e.motion.x = float(x) / density; e.motion.y = float(y) / density;
+        handle(e);
+    });
+}
+std::string Display::measure(std::chrono::milliseconds time, bool moves) {
+    struct Taken { FrameStats frames; game::RedrawStats redraws; mirror::Stats mirror; clock::time_point at; int turns = 0; double lead = 0, cpu = 0; };
+    const auto cpu_seconds = [] { // of all threads
+        rusage u{};
+        getrusage(RUSAGE_SELF, &u);
+        return double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6;
+    };
+    const auto take = [&] {
+        const auto taken = std::make_shared<std::promise<Taken>>();
+        auto result = taken->get_future();
+        on_main([this, taken, cpu_seconds] { taken->set_value({take_stats(), game::redraw_stats(true), player_ ? player_->stats() : mirror::Stats{}, clock::now(), clock_.turns_for_a_town(),
+            std::chrono::duration<double, std::milli>(clock_.lead()).count(), cpu_seconds()}); });
+        return result.wait_for(std::chrono::seconds(20)) == std::future_status::ready ? result.get() : Taken{};
+    };
+    const Taken before = take();
+    if (moves) for (int i = 0; clock::now() < before.at + time; ++i) { // the time between them fits no refresh rate
+        push_pointer(int(pointer_px_), int(pointer_py_) + (i & 1 ? 1 : -1));
+        std::this_thread::sleep_for(std::chrono::milliseconds(41));
+    } else std::this_thread::sleep_for(time);
+    Taken t = take();
+    std::vector<float>& v = t.frames.intervals;
+    const double seconds = std::chrono::duration<double>(t.at - before.at).count();
+    if (v.size() < 2 || seconds <= 0) return std::format("{} presents; {} town redraws in {:.1f} s", v.size(), t.redraws.count, seconds);
+    std::ranges::sort(v);
+    const size_t n = v.size();
+    const auto at = [&](double q) { return v[std::min(n - 1, size_t(q * double(n)))]; };
+    const float median = at(0.5);
+    const auto far = std::ranges::count_if(v, [&](float ms) { return std::abs(ms - median) > 1; });
+    const auto rate = [&](FrameStats::New what) { return double(std::ranges::count(t.frames.what, what)) / seconds; };
+    const double redraws = double(std::max<uint64_t>(t.redraws.count, 1));
+    std::string delays;
+    if (auto& d = t.frames.delays; !d.empty()) {
+        std::ranges::sort(d);
+        delays = std::format("; mouse to town mean {:.1f} 95% {:.1f} ms", std::accumulate(d.begin(), d.end(), 0.0) / double(d.size()), d[d.size() * 95 / 100]);
+    }
+    using enum FrameStats::New;
+    return std::format("{:.1f} presents/s; interval mean {:.2f} median {:.2f} 1% {:.2f} 99% {:.2f} max {:.2f} ms, {:.1f} % further than 1 ms from the median; "
+                       "town {:.1f} windows {:.1f} repeated {:.1f} /s; town redraw {:.1f}/s mean {:.2f} max {:.2f} ms, recording {:.2f}, replay {:.2f}, player {:.2f}, draw {:.2f} with {:.2f} of waiting, gpu {:.2f} ms",
+        double(n) / seconds, 1000 * seconds / double(n), median, at(0.01), at(0.99), v.back(), 100.0 * double(far) / double(n), rate(Town), rate(Windows), rate(Repeat),
+        double(t.redraws.count) / seconds, double(t.redraws.total_ns) / redraws / 1e6, double(t.redraws.max_ns) / 1e6, t.mirror.record_ms, t.mirror.worker_ms, t.mirror.replay_ms,
+        t.frames.draw_ms / double(n), t.frames.waited_ms / double(n), t.frames.gpu_ms / double(n)) + std::format("; at the end a town every {} turns, asked {:.1f} ms before; {:.0f} % of a core", t.turns, t.lead, 100 * (t.cpu - before.cpu) / seconds) + delays;
+}
 
 bool Display::save_window(const fs::path& file) {
     const auto done = std::make_shared<std::promise<bool>>();

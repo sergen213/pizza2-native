@@ -154,10 +154,28 @@ void draw_iso(const View& d, const Image& m, int x, int y, int zoom, Cmd::Op mod
     const int step = 1 << zoom, up = step - 1;
     const int x0 = std::max(0, (x + up) >> zoom), x1 = std::min(d.w, (x + m.w + up) >> zoom);
     const int y0 = std::max(0, (y + up) >> zoom), y1 = std::min(d.h, (y + m.h + up) >> zoom);
+    const auto draw = [&](uint16_t* to, size_t i, int n) {
+        for (; n > 0; --n, ++to, i += size_t(step)) {
+            const int l = m.level[i];
+            if (l) *to = l == 15 ? m.px[i] : blend(*to, m.px[i], l);
+        }
+    };
     for (int yy = y0; yy < y1; ++yy) {
         uint16_t* to = d.px + size_t(yy) * size_t(d.pitch) + x0;
         size_t i = size_t((yy << zoom) - y) * size_t(m.w) + size_t((x0 << zoom) - x);
-        for (int n = x1 - x0; n > 0; --n, ++to, i += size_t(step)) {
+        int n = x1 - x0;
+        if (mode == Cmd::Draw && !m.opaque) {   // nearly all; most neighbours are covered completely or not at all
+            constexpr int kGroup = 8;
+            constexpr uint64_t kCovered = 0x0f0f0f0f0f0f0f0f;
+            if (zoom == 0) for (; n >= kGroup; n -= kGroup, to += kGroup, i += kGroup) {
+                const auto levels = load<uint64_t>(m.level.data() + i);
+                if (levels == kCovered) std::memcpy(to, m.px.data() + i, kGroup * sizeof *to);
+                else if (levels) draw(to, i, kGroup);
+            }
+            draw(to, i, n);
+            continue;
+        }
+        for (; n > 0; --n, ++to, i += size_t(step)) {
             const int l = m.opaque ? 15 : m.level[i];
             if (!l || (mode == Cmd::Reveal && *to != 0xffff)) continue;
             *to = mode == Cmd::Marker ? uint16_t(0xffff) : l == 15 ? m.px[i] : blend(*to, m.px[i], l);

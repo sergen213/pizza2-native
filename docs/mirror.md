@@ -14,7 +14,8 @@ Code: `src/mirror`. Hooked functions and their arguments: `draw-hooks.md`.
    pixels, and the images involved are read again. A wrong or unrecorded draw therefore costs sharpness, not correctness.
    An image that is involved more than three times is always taken from the guest pixels, without its art. So a difference that comes back
    with every redraw has to be repaired, however small it is.
-5. `player.cpp` runs the operations on the main thread. `Options::on_ready` announces new work.
+5. `player.cpp` runs the operations on the main thread. `Options::on_ready` announces new work. A town that would be seen too early waits there
+   (`timing-analysis.md`, section 10).
 
 Original pixels are point sampled at the layer scale and stay as sharp as in Classic. Only replacement art, and city
 views zoomed out further than the layer scale can show, are filtered.
@@ -26,7 +27,7 @@ views zoomed out further than the layer scale can show, are filtered.
 | Films | guest pixels of each frame |
 | Slider bars, grey loading background | guest pixels, because they are made by pixel loops |
 | Lines, discs | the pixels that have the drawn colour |
-| City ground | picture and baked shadows are separate, so replacement ground keeps the shadows |
+| City ground | picture and baked shadows are separate: replacement ground is multiplied with one shade for each original pixel, see "City ground" |
 | Recoloured or rotated images | art of the base image, recoloured or turned the same way |
 | Light | light plane of the guest, one value per original pixel |
 | People behind buildings | normal draw at the first pass; the outline comes from the guest buffer |
@@ -38,7 +39,7 @@ With complete redraws there were none. Time per tick, partial and complete: 18.4
 
 ## Replacement art
 
-Format: comment in `src/mirror/mirror.h`. A pack holds PNG files, or finished ones (`.bc7`, `src/formats/bc7.h`) that `tools/art/bc7` makes of them.
+Format: comment in `src/mirror/mirror.h`. A pack holds PNG files, or finished ones (`.bc7` and `.bc1`, `src/formats/blocks.h`) that `tools/art/bc7` makes of them.
 
 | | PNG | finished |
 |---|---|---|
@@ -46,7 +47,7 @@ Format: comment in `src/mirror/mirror.h`. A pack holds PNG files, or finished on
 | Card without BC7, picture that the game has recoloured or turned | the same | decoded on a background thread, then as PNG |
 | Pages | loaded ahead, stay | loaded when they are shown; the last three or so stay |
 
-None of the pictures of our present pack is recoloured or turned by the game; people and furniture would be.
+Of our present pack the game recolours the roofs of restaurants, stores and headquarters, in the colours of the companies. These are pixels on the card.
 
 Files are read on three background threads. What is needed now comes first; meanwhile the other art is loaded ahead, two files at a time and at most
 about 8 MiB for one frame of the player. Single pictures come first, then the pages around the main menu, then those of the towns. What the index of a pack
@@ -60,15 +61,38 @@ missing in the pack or cannot be read. Only the picture waits; input, sound and 
 In both looks the game itself shows no town before its map has been drawn for the first time (`sim::waits_for_map()`). The map is drawn on another
 thread than the windows, and after loading the town was black for up to a second.
 
-Textures that the present frame does not use are dropped above a limit, the game's own pictures first and art last. All sizes count the smaller levels.
+Textures that the present frame does not use are dropped above a limit: the game's own pictures first, then pages, then what stands in towns, other art last. All sizes
+count the smaller levels.
 
 | Pack | Limit |
 |---|---|
 | PNG files | a third of the card's memory, at least 683 MiB and at most 2 GiB; 1.33 GiB when its size is unknown (OpenGL) |
-| with a list of pages | 192 MiB, of which 48 MiB are for pages; four times as much without BC7. Less on a card below 2.3 GiB |
+| with a list of pages | 192 MiB, of which 48 MiB are for pages and 80 MiB for what stands in towns; four times as much without BC7. Less on a card below 2.3 GiB |
 
 Loading ahead stops at 7/8 of the limit. When a card refuses a picture, the limit is halved and nothing is loaded ahead any more. The layers and the ground
 of a town are not in these numbers.
+
+### What stands in a town
+
+Houses, monuments, trees, street furniture and traffic have `object` in the index. They are never loaded ahead. `towns` lists for each city what its map holds. All of that is
+loaded when the city opens, before the town is seen, so nothing is read while the user moves the view; what only stood in the city before is given back first. What somebody builds
+is not in the list and comes when it is seen, or lies just outside the view. On a card below 2.3 GiB nothing is loaded before it is seen.
+
+### City ground
+
+The index names the streets of a city under `grounds`. The file is read on a loader thread when the city opens, never ahead, and the town waits for it like for
+its other art. When the city is closed, or another one is loaded, the card gets it back; so there is only one at a time. While it is shown, the original picture is not on the card,
+only its shades (11 MiB). It does not count in the limits above and is not dropped with the art that was not used for long.
+
+A town brings about 60 MiB at once. Only 24 MiB of the memory for uploads are on the card, the rest is in the computer's memory. Before, each change of the city took
+160 MiB more for some seconds. Measured over five changes between Berlin and London: the allocations on the card stay between 344 and 360 MiB from the first one on. Over the main menu, the page for a free game, every page of a town, both
+zooms, a restaurant and a second city the whole process takes at most 466 MiB with the grounds, without other art for what stands in the towns.
+
+It has three times the size of the original, 12288x6144, in BC1: 48 MiB on the card, half of BC7. Grain of stone and grass hides what BC1 loses. On the screen (2560x1440, zoom 0)
+it was 40.4 dB from the picture without loss; BC7 at 2.5 times the size, which takes 67 MiB, 35.3 dB.
+
+The largest level is left out (then the ground has 1.5 times the size of the original) when the card takes no texture of that size, on a card below 2.3 GiB, and on one without BC1,
+where the file becomes pixels: 96 instead of 384 MiB. A PNG ground that is too large for the card is not used.
 
 A player that does not run, for example in a minimized window, gets nothing after 90 batches, and of those only the
 textures. When it runs again it gets new layers; its textures stay, and its last picture is shown until the new one is complete.

@@ -33,10 +33,11 @@ inline Color straight_pixel(PixelFormat f, const uint8_t* p) {
         if (f == PixelFormat::RGB565) return {(v >> 11) / 31.0, (v >> 5 & 63) / 63.0, (v & 31) / 31.0, 1};
         return {(v >> 10 & 31) / 31.0, (v >> 5 & 31) / 31.0, (v & 31) / 31.0, 1};
     }
+    if (f == PixelFormat::Grey8) return {p[0] / 255.0, p[0] / 255.0, p[0] / 255.0, 1};
     const int r = f == PixelFormat::RGBA8 ? 0 : 2;
     return {p[r] / 255.0, p[1] / 255.0, p[2 - r] / 255.0, p[3] / 255.0};
 }
-inline int pixel_size(PixelFormat f) { return f == PixelFormat::RGB565 || f == PixelFormat::XRGB1555 ? 2 : 4; }
+inline int pixel_size(PixelFormat f) { return f == PixelFormat::Grey8 ? 1 : f == PixelFormat::RGB565 || f == PixelFormat::XRGB1555 ? 2 : 4; }
 
 struct Texture {
     std::vector<Picture> levels; // premultiplied

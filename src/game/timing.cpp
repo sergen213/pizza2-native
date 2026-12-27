@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <set>
+#include <utility>
 #include "core/log.h"
 #include "game/internal.h"
 #include "runtime/sync.h"
@@ -91,32 +92,59 @@ uint32_t wait_or_input(std::span<const uint32_t> handles, uint32_t ms) {
 }
 
 // ---- city redraw ---------------------------------------------------------------------------------------------
-constexpr int kUsualPeriodMs = 16, kUsualDecorationChance = 59;
+constexpr int kUsualDecorationChance = 59;
+constexpr int kOriginalPeriodMs = 83, kMostDecorationChance = 126;
 std::atomic<int> g_period{kUsualPeriodMs};
 int g_applied = 0; // timer thread only
 std::atomic<int> g_decoration_chance{kUsualDecorationChance};
 addr g_redraw;
 std::atomic<uint64_t> g_redraws{0}, g_redraw_ns{0}, g_redraw_max{0};
 
+// The window can ask for every redraw, so that it comes in time for a refresh of the screen. As long as it does, the timer's own turns are far
+// apart and only a reserve.
+constexpr int kReservePeriodMs = 100;
+uint32_t g_ask_event;
+std::atomic<bool> g_asked{false};
+std::atomic<int64_t> g_asked_at{-1'000'000'000};        // real
+bool window_asks() { return real_ns() - g_asked_at < int64_t(kReservePeriodMs) * 1'000'000; }
+// The game's thread for its timers is about to look at them.
+void answer_window(sim::Timers& timers) {
+    if (!g_asked.exchange(false)) return;
+    const sim::Locked all(timers.lock);
+    for (sim::Timer* t = timers.first.get(); t; t = t->next.get()) if (t->function == function::kDrawGame) t->left = 0;
+}
+// The original draws every 83 ms and lets a decoration start with 59 of 10,000 (cmp eax, 60 at 0x4ee306). Here the time between two redraws is not
+// always the same and the chance less than some whole numbers: the part that is missing is added to the next one.
+void set_decoration_chance_for_time() { // timer thread
+    static int64_t last = game_time_ns();
+    static double rest = 0;
+    const int64_t now = game_time_ns(), passed = now - std::exchange(last, now);
+    if (!window_asks()) return;                         // apply_period() has set it
+    const double chance = rest + double(kUsualDecorationChance) * double(passed) / (kOriginalPeriodMs * 1e6);
+    const int whole = int(std::clamp(chance, 0.0, double(kMostDecorationChance)));
+    rest = std::clamp(chance - whole, 0.0, 1.0);        // a long pause is not made up for
+    g_decoration_chance = whole;
+}
+
 // The timer runs on game time, so its period grows with the speed. Called inside the callback: this thread then owns
 // the timer list.
 void apply_period() {
-    const int want = std::max(1, int(std::lround(g_period * speed())));
+    const int want = std::max(1, int(std::lround((window_asks() ? kReservePeriodMs : g_period.load()) * speed())));
     sim::Game* const game = game_or_none();
     if (!game) return;
     for (sim::Timer* t = game->timers().first.get(); t; t = t->next.get())
         if (t->function == function::kDrawGame) t->period = want;
     if (want == g_applied) return;
     g_applied = want;
-    // The original draws every 83 ms and lets a decoration start with 59 of 10,000 (cmp eax, 60 at 0x4ee306).
-    constexpr double kChance = kUsualDecorationChance;
-    constexpr int kPeriod = 83, kMostChance = 126;
-    g_decoration_chance = std::clamp(int(std::lround(kChance * want / kPeriod)), 1, kMostChance);
+    g_decoration_chance = std::clamp(int(std::lround(double(kUsualDecorationChance) * want / kOriginalPeriodMs)), 1, kMostDecorationChance);
 }
 void redraw(Call& c) {
     const int64_t from = real_ns();
+    town_drawing_began = from;
+    set_decoration_chance_for_time();
     c.r.eax = call(g_redraw, {c.args[0]});
     const uint64_t took = uint64_t(real_ns() - from);
+    town_drawing_took = int64_t(took);
     ++g_redraws;
     g_redraw_ns += took;
     if (took > g_redraw_max) g_redraw_max = took;
@@ -160,7 +188,19 @@ void set_speed(double multiplier) {
     }
     log::info(log::Cat::App, "game speed {}x", multiplier);
 }
-bool wait_game_time(uint32_t handle, uint32_t ms) { return game_wait({&handle, 1}, ms) != kWaitTimeout || has_exited(); }
+bool wait_game_time(uint32_t handle, uint32_t ms) {
+    sim::Game* const game = g_ask_event ? game_or_none() : nullptr;
+    if (!game || game->timers().event != handle) return game_wait({&handle, 1}, ms) != kWaitTimeout || has_exited();
+    const uint32_t either[] = {handle, g_ask_event};
+    const uint32_t result = game_wait(either, ms);
+    answer_window(game->timers());
+    return result != kWaitTimeout || has_exited();
+}
+void ask_for_town() {
+    g_asked_at = real_ns();
+    g_asked = true;
+    if (const auto e = handles().as<EventObject>(g_ask_event)) e->set();
+}
 void wait_for_input(uint32_t ms) { wait_or_input({}, ms); }
 void input_arrived() { if (input_pending()) if (const auto e = handles().as<EventObject>(g_input_event)) e->set(); }
 bool wait_in_main_menu() {
@@ -183,6 +223,7 @@ RedrawStats redraw_stats(bool reset) {
 void install_timing(const Settings& s) {
     { std::lock_guard l(g_clock_mutex); g_base = int64_t(win32::now_ms()) * 1'000'000; g_since = real_ns(); g_speed = 1; }
     g_input_event = handles().add(new EventObject(false, false));
+    g_ask_event = handles().add(new EventObject(false, false));
     install_input();
     g_redraw = hook(function::kDrawGame, "redraw", redraw, 0);
     g_plays_opening = !s.skip_intro;
