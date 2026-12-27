@@ -160,8 +160,9 @@ Node* Map::connect_door(int32_t x, int32_t y, int32_t side) {
     };
     set_line();
     struct { int32_t a, b; Point at; } best{};
-    int32_t smallest = 10'000'000;
-    for (int32_t radius = kFirstRadius; smallest == 10'000'000;) {
+    constexpr int32_t kFartherThanAny = 10'000'000;
+    int32_t smallest = kFartherThanAny;
+    for (int32_t radius = kFirstRadius; smallest == kFartherThanAny;) {
         radius += kMoreRadius;
         nodes_near(*near, door, kMostNodes, radius);
         if (radius >= kLastRadius) {

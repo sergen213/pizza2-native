@@ -91,9 +91,10 @@ uint32_t wait_or_input(std::span<const uint32_t> handles, uint32_t ms) {
 }
 
 // ---- city redraw ---------------------------------------------------------------------------------------------
-std::atomic<int> g_period{16};
+constexpr int kUsualPeriodMs = 16, kUsualDecorationChance = 59;
+std::atomic<int> g_period{kUsualPeriodMs};
 int g_applied = 0; // timer thread only
-std::atomic<int> g_decoration_chance{59};
+std::atomic<int> g_decoration_chance{kUsualDecorationChance};
 addr g_redraw;
 std::atomic<uint64_t> g_redraws{0}, g_redraw_ns{0}, g_redraw_max{0};
 
@@ -108,7 +109,7 @@ void apply_period() {
     if (want == g_applied) return;
     g_applied = want;
     // The original draws every 83 ms and lets a decoration start with 59 of 10,000 (cmp eax, 60 at 0x4ee306).
-    constexpr double kChance = 59;
+    constexpr double kChance = kUsualDecorationChance;
     constexpr int kPeriod = 83, kMostChance = 126;
     g_decoration_chance = std::clamp(int(std::lround(kChance * want / kPeriod)), 1, kMostChance);
 }

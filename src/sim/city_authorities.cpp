@@ -61,7 +61,8 @@ int32_t City::best_sponsor() {
 }
 int32_t City::smallest_sponsor() {
     int32_t smallest = kNobody;
-    uint32_t least = 999'999'999;
+    constexpr int32_t kMoreThanAny = 999'999'999;
+    uint32_t least = kMoreThanAny;
     for (int32_t i = 0; i < kCompanies; ++i) {
         if (!game().company_or_none(i) || mayor_donations()[i] >= least) continue;
         least = mayor_donations()[i];

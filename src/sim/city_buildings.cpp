@@ -76,7 +76,8 @@ int32_t City::count(BuildingType type) {
 Building* City::nearest_department_store(Building& from) {
     Node* const start = map()->node(Graph::Footpaths, from.door());
     Building* nearest = nullptr;
-    int32_t least = 10'000'000;
+    constexpr int32_t kFartherThanAny = 10'000'000;
+    int32_t least = kFartherThanAny;
     for (Building* b : items<Building>(buildings())) {
         if (b->type() != BuildingType::DepartmentStore || b->door() == -1) continue;
         const int32_t distance = map()->distance(*start, *map()->node(Graph::Footpaths, b->door()), nullptr);
@@ -350,7 +351,8 @@ Restaurant* best_room() { return best_of_all([](Restaurant& r) { return r.room_r
 Building* favourite_of(Person& p, List& restaurants) {
     // Of several equal ones the last. An empty list comes back itself; callers do not ask with one.
     Building* favourite = reinterpret_cast<Building*>(&restaurants);
-    int32_t highest = -10'000;
+    constexpr int32_t kWorseThanAny = -10'000;
+    int32_t highest = kWorseThanAny;
     for (Building* b : items<Building>(restaurants)) {
         const int32_t opinion = p.opinion(game().restaurant(b->company(), b->premises())->company());
         if (opinion >= highest) { highest = opinion; favourite = b; }

@@ -69,7 +69,8 @@ int32_t Recipe::sold(int32_t day, const uint8_t* groups, int32_t restaurant) {
 }
 int32_t Recipe::first_day() {
     if (!sales()) return 0;
-    int32_t day = 99'999'999;
+    constexpr int32_t kLaterThanAny = 99'999'999;
+    int32_t day = kLaterThanAny;
     for_sales(sales().get(), kAll, kAll, [&](const Sale& s) { day = std::min(day, s.day); });
     return day;
 }

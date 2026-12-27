@@ -47,7 +47,8 @@ int32_t Company::built_restaurants() {
 }
 Restaurant* Company::restaurant_nearest_to(Building* b) {
     Restaurant* nearest = nullptr;
-    int32_t best = 999'999'999;
+    constexpr int32_t kFartherThanAny = 999'999'999;
+    int32_t best = kFartherThanAny;
     const int32_t x = b->x(), y = b->y();
     for (Restaurant* r : items<Restaurant>(restaurants())) {
         const int32_t dx = x - r->building()->x(), dy = y - r->building()->y();

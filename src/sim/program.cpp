@@ -342,7 +342,8 @@ void show_notice(const char* button, const char* text) {
     s.menu->modal = &w;
     while (!s.notice_is_read && !gui::ports().is_ending()) {
         s.menu->run_once(false);
-        gui::ports().wait_for_input(10);
+        constexpr uint32_t kPauseMs = 10;
+        gui::ports().wait_for_input(kPauseMs);
     }
     s.menu->modal = {};
     s.menu->close(&w);

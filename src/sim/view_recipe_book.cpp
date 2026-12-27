@@ -52,7 +52,8 @@ bool may_delete(Game& g, Recipe& recipe, bool is_special, Deletion& answer) {
         ask(g, kDeleteUsedRecipe, texts()[text_id::kRecipeInformation], question, kKeepUsedRecipe, nullptr, -1, true);
         while (!gui::ports().is_ending() && answer == Deletion::Asked && g.dialog_position() == 1) {
             window_ports().menu().run_once(false);
-            gui::ports().wait_for_input(10);
+            constexpr uint32_t kPauseMs = 10;
+            gui::ports().wait_for_input(kPauseMs);
         }
     }
     return g.dialog_position() && answer != Deletion::No;

@@ -299,7 +299,10 @@ bool page_window(addr window) {
 // First column of elements that belong to the sidebar: the clock of the pizza editor hangs on its arch, the statistics
 // put the button for help beside the tabs.
 constexpr int32_t kFirstIngredient = 100000;  // the elements of the ingredients on a pizza
-int page_edge(addr window) { return window == g_page.window ? 525 : 565; }
+int page_edge(addr window) {
+    constexpr int kOfPage = 525, kOfOthers = 565;
+    return window == g_page.window ? kOfPage : kOfOthers;
+}
 int page_shift(addr window, int x, int y) {
     if (window == g_page.window && y >= kTopOfStatusBar) return 0;
     return x >= page_edge(window) ? dx() : content_shift();

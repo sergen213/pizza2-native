@@ -70,7 +70,8 @@ int32_t Rivals::most_crooks(Company& c, Role role) {
     return std::min(c.most_staff(role), (rival_of(c).anger() >> 5) + base);
 }
 float Rivals::crook_price(Company& c, Role role) {
-    const int32_t price = role == Role::Gangster ? 20'000 : role == Role::Thug ? 10'000 : 5'000;
+    constexpr int32_t kGangster = 20'000, kThug = 10'000, kOther = 5'000;
+    const int32_t price = role == Role::Gangster ? kGangster : role == Role::Thug ? kThug : kOther;
     const int32_t percent = (10 - talent(c, Talent::Gangster)) * 10;
     return float(double(percent) * float(price) * 0.01f);
 }

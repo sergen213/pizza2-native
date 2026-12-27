@@ -71,7 +71,8 @@ Person* Restaurant::nearest_vermin(Person& hunter) {
         x += map()->feet_x();
         y += map()->feet_y();
     };
-    int x = 0, y = 0, shortest = 90'000'000;
+    constexpr int kFartherThanAny = 90'000'000;
+    int x = 0, y = 0, shortest = kFartherThanAny;
     position(hunter, x, y);
     Person* nearest = nullptr;
     int px = 0, py = 0;

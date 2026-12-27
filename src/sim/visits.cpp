@@ -417,7 +417,8 @@ void attack_headquarters(Person& attacker) {
     const bool gangster = attacker.is(Role::Gangster);
     if (gangster) {
         attacker.set_state(State::AmbushOutside);
-        if (b.company() == game().own_player_company()) tell_of_attack(b, 4, 2, 10);
+        constexpr int32_t kPage = 10;
+        if (b.company() == game().own_player_company()) tell_of_attack(b, statement::kAttackOnHeadquarters, Game::HeadquartersView, kPage);
     }
     int defenders = 0;
     for (int i = 0; i < b.visitors().count; ++i) {
@@ -463,7 +464,7 @@ void arrive_at_warehouse(Person& p) {
     b.station() = kExploding;
     p.settle_in(*c.headquarters());
     p.set_gait(kEmptyHands);
-    if (b.company() == game().own_player_company()) tell_of_attack(b, 5, -1, -1);
+    if (b.company() == game().own_player_company()) tell_of_attack(b, statement::kAttackOnWarehouse, -1, -1);
 }
 
 void disappear(Person& p) {

@@ -86,7 +86,8 @@ void Warehouse::restock() {
 }
 void Warehouse::order_if_empty() {
     const auto is_on_its_way = [this] { return count_on_the_way(game(), Job::DeliverStock, Role::Supplier, building().get(), kAnyCompany) > 0; };
-    if (fill_percent() > 33 || is_on_its_way() || building()->hours_of_work() || supplier() == kNone) return;
+    constexpr int32_t kEnough = 33;
+    if (fill_percent() > kEnough || is_on_its_way() || building()->hours_of_work() || supplier() == kNone) return;
     City& c = *game().city(city());
     c.send_suppliers(*this, *c.building_at(c.supplier(supplier())->place));
 }

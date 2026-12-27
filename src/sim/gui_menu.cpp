@@ -231,7 +231,8 @@ int32_t MenuSystem::ask(const char* text, std::span<const char* const> buttons) 
     modal = &w;
     while (!box_is_answered && !ports().is_ending()) {
         run_once(false);
-        ports().wait_for_input(10);
+        constexpr uint32_t kPauseMs = 10;
+        ports().wait_for_input(kPauseMs);
     }
     modal = {};
     close(&w);

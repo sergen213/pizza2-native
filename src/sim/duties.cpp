@@ -97,7 +97,8 @@ void give_back_chair(Person& p) {
 void enter_as_guest(Person& p, Restaurant& r) {
     r.guest_came(p.guest_group());
     if (p.fears_gangsters() && count_at_work(game(), Job::Harass, Role::Punk, r.building().get(), -1)) return look_around(p, AfraidOfGangsters);
-    if (!r.is_open(60)) {
+    constexpr int kMinutesAhead = 60;
+    if (!r.is_open(kMinutesAhead)) {
         look_around(p, State::ClosingSoon);
         ++r.report().closed;
         return;
@@ -378,7 +379,8 @@ Person* nearest_caller(Person& p, Restaurant& r) {
     Node& here = *footpath(city, p.building()->door());
     List& buildings = *game().cities().at<City>(p.city())->phoning_buildings();
     Person* nearest = nullptr;
-    int shortest = 99'999'999;
+    constexpr int kFartherThanAny = 99'999'999;
+    int shortest = kFartherThanAny;
     for (int i = 0; i < buildings.count; ++i) {
         Building* const b = buildings.at<Building>(i);
         if (!b) continue;

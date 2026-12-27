@@ -132,7 +132,8 @@ double Restaurant::ingredient_factor() {
 int Restaurant::bake(Order* order, int /*always 1*/) {
     if (!order) return 0;
     Person& guest = *game().people().at<Person>(order->guest);
-    const int wanted = guest.role() == Role::FatMan ? 200 : 100;
+    constexpr int kWhole = 100, kDouble = 200;
+    const int wanted = guest.role() == Role::FatMan ? kDouble : kWhole;
     const int tip = std::max((rating(guest.guest_group(), true) - guest.expected_rating()) >> 1, 0);
     Recipe& recipe = *order->recipe;
     const int32_t* const amounts = &recipe.amount(0);
