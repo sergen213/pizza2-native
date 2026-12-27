@@ -1,4 +1,4 @@
-#include "formats/bc7.h"
+#include "formats/blocks.h"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -11,7 +11,7 @@
 
 namespace pc2::formats {
 namespace {
-constexpr char kMagic[] = "PC2-BC7\n";
+constexpr const char* kMagic[] = {"PC2-BC7\n", "PC2-BC1\n"}; // by BlockFormat
 constexpr size_t kHeader = 16;
 constexpr int kLargest = 16384;
 using File = std::unique_ptr<std::FILE, decltype([](std::FILE* f) { std::fclose(f); })>;
@@ -44,31 +44,34 @@ constexpr uint8_t kAnchorsOfThree[2][64] = {
     {15, 8, 8, 3, 15, 15, 3, 8, 15, 15, 15, 15, 15, 15, 15, 8, 15, 8, 15, 3, 15, 8, 15, 8, 3, 15, 6, 10, 15, 15, 10, 8,
      15, 3, 15, 10, 10, 8, 9, 10, 6, 15, 8, 15, 3, 6, 6, 8, 15, 3, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 3, 15, 15, 8}};
 
-template <class F> void each_level(int w, int h, F&& use) {
+template <class F> void each_level(int w, int h, BlockFormat f, F&& use) {
     for (;; w = std::max(1, w / 2), h = std::max(1, h / 2)) {
-        use(size_t((w + 3) / 4) * size_t((h + 3) / 4) * 16);
+        use(size_t((w + 3) / 4) * size_t((h + 3) / 4) * block_bytes(f));
         if (w == 1 && h == 1) return;
     }
 }
 } // namespace
 
-size_t bc7_size(int width, int height) {
+size_t blocks_size(int width, int height, BlockFormat f) {
     size_t sum = 0;
-    each_level(width, height, [&](size_t bytes) { sum += bytes; });
+    each_level(width, height, f, [&](size_t bytes) { sum += bytes; });
     return sum;
 }
 
-bool read_bc7(const std::filesystem::path& path, Bc7& out, std::string& error) {
+bool read_blocks(const std::filesystem::path& path, BlockPicture& out, std::string& error) {
     out = {};
     const File file(std::fopen(path.c_str(), "rb"));
     if (!file) { error = std::strerror(errno); return false; }
     char head[kHeader];
     uint32_t w = 0, h = 0;
-    if (std::fread(head, 1, kHeader, file.get()) != kHeader || std::memcmp(head, kMagic, 8)) { error = "not a BC7 picture"; return false; }
+    const bool complete = std::fread(head, 1, kHeader, file.get()) == kHeader;
+    const auto magic = std::ranges::find_if(kMagic, [&](const char* m) { return complete && !std::memcmp(head, m, 8); });
+    if (magic == std::end(kMagic)) { error = "not a picture of blocks"; return false; }
+    const auto format = BlockFormat(magic - kMagic);
     std::memcpy(&w, head + 8, 4);
     std::memcpy(&h, head + 12, 4);
     if (!w || !h || w > uint32_t(kLargest) || h > uint32_t(kLargest)) { error = "impossible size"; return false; }
-    const size_t size = bc7_size(int(w), int(h));
+    const size_t size = blocks_size(int(w), int(h), format);
     std::error_code ec;
     const auto length = std::filesystem::file_size(path, ec);
     if (ec || length <= kHeader || length > kHeader + ZSTD_compressBound(size)) { error = "impossible length"; return false; }
@@ -79,18 +82,18 @@ bool read_bc7(const std::filesystem::path& path, Bc7& out, std::string& error) {
     const size_t got = ZSTD_decompress(levels.get(), size, packed.data(), packed.size());
     if (ZSTD_isError(got)) { error = ZSTD_getErrorName(got); return false; }
     if (got != size) { error = "the data ends early"; return false; }
-    out = {int(w), int(h), size, std::move(levels)};
+    out = {int(w), int(h), size, std::move(levels), format};
     return true;
 }
 
-bool write_bc7(const std::filesystem::path& path, const Bc7& picture, int zstd_level, std::string& error) {
-    if (picture.width <= 0 || picture.height <= 0 || picture.width > kLargest || picture.height > kLargest || picture.size != bc7_size(picture.width, picture.height)) {
+bool write_blocks(const std::filesystem::path& path, const BlockPicture& picture, int zstd_level, std::string& error) {
+    if (picture.width <= 0 || picture.height <= 0 || picture.width > kLargest || picture.height > kLargest || picture.size != blocks_size(picture.width, picture.height, picture.format)) {
         error = "not a complete picture";
         return false;
     }
     std::vector<char> data(kHeader + ZSTD_compressBound(picture.size));
     const uint32_t w = uint32_t(picture.width), h = uint32_t(picture.height);
-    std::memcpy(data.data(), kMagic, 8);
+    std::memcpy(data.data(), kMagic[size_t(picture.format)], 8);
     std::memcpy(data.data() + 8, &w, 4);
     std::memcpy(data.data() + 12, &h, 4);
     const std::unique_ptr<ZSTD_CCtx, decltype([](ZSTD_CCtx* c) { ZSTD_freeCCtx(c); })> context(ZSTD_createCCtx());
@@ -158,9 +161,29 @@ void decode_bc7_block(const std::byte* block, uint32_t (&rgba)[16]) {
     }
 }
 
-void leave_out_levels(Bc7& picture, int side) {
+void decode_bc1_block(const std::byte* block, uint32_t (&rgba)[16]) {
+    uint16_t ends[2];
+    uint32_t indices;
+    std::memcpy(ends, block, 4);
+    std::memcpy(&indices, block + 4, 4);
+    uint32_t colors[4];
+    for (int i = 0; i < 2; ++i) {
+        const uint32_t r = ends[i] >> 11, g = ends[i] >> 5 & 63, b = ends[i] & 31;
+        colors[i] = (r << 3 | r >> 2) | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2) << 16 | 0xff000000u;
+    }
+    const auto mix = [&](uint32_t one, uint32_t two) {
+        uint32_t out = 0xff000000u;
+        for (int s = 0; s < 24; s += 8) out |= ((colors[0] >> s & 255) * one + (colors[1] >> s & 255) * two + (one + two) / 2) / (one + two) << s;
+        return out;
+    };
+    colors[2] = ends[0] > ends[1] ? mix(2, 1) : mix(1, 1);
+    colors[3] = ends[0] > ends[1] ? mix(1, 2) : 0xff000000u;
+    for (int i = 0; i < 16; ++i) rgba[i] = colors[indices >> 2 * i & 3];
+}
+
+void leave_out_levels(BlockPicture& picture, int side) {
     while (picture.size && std::max(picture.width, picture.height) > side) {
-        const size_t first = size_t((picture.width + 3) / 4) * size_t((picture.height + 3) / 4) * 16;
+        const size_t first = size_t((picture.width + 3) / 4) * size_t((picture.height + 3) / 4) * block_bytes(picture.format);
         picture.levels = {picture.levels, picture.levels.get() + first};
         picture.size -= first;
         picture.width = std::max(1, picture.width / 2);
@@ -168,7 +191,7 @@ void leave_out_levels(Bc7& picture, int side) {
     }
 }
 
-Image decode_bc7(const Bc7& picture) {
+Image decode_blocks(const BlockPicture& picture) {
     Image out;
     if (!picture.size) return out;
     out.width = picture.width; out.height = picture.height;
@@ -176,8 +199,8 @@ Image decode_bc7(const Bc7& picture) {
     const std::byte* block = picture.levels.get();
     uint32_t px[16];
     for (int y = 0; y < out.height; y += 4)
-        for (int x = 0; x < out.width; x += 4, block += 16) {
-            decode_bc7_block(block, px);
+        for (int x = 0; x < out.width; x += 4, block += block_bytes(picture.format)) {
+            picture.format == BlockFormat::Bc1 ? decode_bc1_block(block, px) : decode_bc7_block(block, px);
             for (uint32_t& p : px)
                 if (const uint32_t a = p >> 24; a == 0) p = 0;
                 else if (a < 255) {

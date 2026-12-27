@@ -5,7 +5,7 @@
 // `scale` times the guest resolution, using replacement art where available. The original code always runs too, so
 // guest state and pixel reads are unaffected. Whatever the replay does not reproduce is uploaded from the guest's pixels.
 //
-// Replacement art: <art_dir>/index.json and PNG files, or .bc7 files made of them by tools/art/bc7 (formats/bc7.h).
+// Replacement art: <art_dir>/index.json and PNG files, or .bc7 and .bc1 files made of them by tools/art/bc7 (formats/blocks.h).
 //   {"schema": 1,
 //    "images": {"<hash>": {"file": "ab/<hash>.png", "scale": 4, "w": 62, "h": 251, "name": "mauerbogen.spr"}},
 //    "glyphs": {"<hash>": {"file": "..."}},

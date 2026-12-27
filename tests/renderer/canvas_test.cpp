@@ -600,11 +600,11 @@ struct Compressed {
 };
 
 TEST_P(CanvasTest, CompressedPicturesEqualTheSameOnesInRgba8) {
-    if (!canvas->takes_compressed_textures()) GTEST_SKIP() << "no BC7 here";
+    if (!canvas->takes_blocks(BlockFormat::Bc7)) GTEST_SKIP() << "no BC7 here";
     for (const auto& [w, h] : {std::pair{64, 48}, {37, 29}, {130, 7}, {5, 3}, {1, 1}}) {
         SCOPED_TRACE(std::to_string(w) + "x" + std::to_string(h));
         const Compressed picture(noise, w, h);
-        const TextureId bc7 = canvas->create_compressed_texture(w, h, picture.bytes), rgba = picture.as_rgba8(*canvas);
+        const TextureId bc7 = canvas->create_compressed_texture(w, h, BlockFormat::Bc7, picture.bytes), rgba = picture.as_rgba8(*canvas);
         ASSERT_TRUE(bc7);
         for (const bool linear : {false, true}) {
             Layer model(160, 120, 2);
@@ -657,10 +657,10 @@ TEST_P(CanvasTest, CompressedPicturesEqualTheSameOnesInRgba8) {
 }
 
 TEST_P(CanvasTest, CompressedPicturesUseTheirOwnSmallerLevels) {
-    if (!canvas->takes_compressed_textures()) GTEST_SKIP() << "no BC7 here";
+    if (!canvas->takes_blocks(BlockFormat::Bc7)) GTEST_SKIP() << "no BC7 here";
     for (const auto& [w, h] : {std::pair{128, 128}, {101, 59}, {90, 6}}) {
         const Compressed picture(noise, w, h);
-        const TextureId t = canvas->create_compressed_texture(w, h, picture.bytes);
+        const TextureId t = canvas->create_compressed_texture(w, h, BlockFormat::Bc7, picture.bytes);
         ASSERT_TRUE(t);
         Layer model(400, 130, 1);
         const LayerId id = noisy_layer(model);
@@ -672,6 +672,49 @@ TEST_P(CanvasTest, CompressedPicturesUseTheirOwnSmallerLevels) {
             x += d.dest.w + 1;
         }
         EXPECT_TRUE(layer_is(id, model, 3)) << w << "x" << h;
+        canvas->destroy_layer(id);
+        canvas->destroy_texture(t);
+    }
+}
+
+// Cards mix the two colours of a BC1 block each in its own way, by a few steps.
+TEST_P(CanvasTest, OpaquePicturesInBc1HaveTheirLevelsAndColours) {
+    if (!canvas->takes_blocks(BlockFormat::Bc1)) GTEST_SKIP() << "no BC1 here";
+    for (const auto& [w, h] : {std::pair{128, 128}, {101, 59}, {2, 1}}) {
+        Texture model(w, h, PixelFormat::RGBA8, true);
+        std::vector<std::byte> bytes;
+        for (Picture& level : model.levels)
+            for (int y = 0; y < level.h; y += 4)
+                for (int x = 0; x < level.w; x += 4) {
+                    uint16_t ends[2] = {uint16_t(noise.in(1, 0xffff)), 0};
+                    ends[1] = uint16_t(noise.in(0, ends[0] - 1));
+                    const uint32_t both[] = {uint32_t(ends[0] | ends[1] << 16), noise.color()};
+                    bytes.insert(bytes.end(), reinterpret_cast<const std::byte*>(both), reinterpret_cast<const std::byte*>(both + 2));
+                    const auto wide = [](uint16_t c, int channel) { const int v = channel == 1 ? c >> 5 & 63 : c >> (channel ? 0 : 11) & 31; return channel == 1 ? v << 2 | v >> 4 : v << 3 | v >> 2; };
+                    for (int i = 0; i < 16; ++i) {
+                        if (x + i % 4 >= level.w || y + i / 4 >= level.h) continue;
+                        const uint32_t index = both[1] >> 2 * i & 3;
+                        constexpr int kShare[] = {3, 0, 2, 1};
+                        uint32_t texel = 0xff000000u;
+                        for (int c = 0; c < 3; ++c) texel |= uint32_t((wide(ends[0], c) * kShare[index] + wide(ends[1], c) * (3 - kShare[index]) + 1) / 3) << 8 * c;
+                        level.at(x + i % 4, y + i / 4) = texel;
+                    }
+                }
+        const uint64_t before = canvas->stats().texture_bytes;
+        EXPECT_EQ(canvas->create_compressed_texture(w, h, BlockFormat::Bc1, std::span(bytes).first(bytes.size() - 8)), 0u);
+        const TextureId t = canvas->create_compressed_texture(w, h, BlockFormat::Bc1, bytes);
+        ASSERT_TRUE(t);
+        EXPECT_GE(canvas->stats().texture_bytes, before + bytes.size());
+        Layer want(300, 130, 1);
+        const LayerId id = noisy_layer(want);
+        float x = 0;
+        for (const float size : {1.f, 0.5f, 0.25f}) {
+            const SpriteDraw d{.texture = t, .source = {0, 0, float(w), float(h)}, .dest = {x, 0, std::max(float(w) * size, 1.f), std::max(float(h) * size, 1.f)}};
+            canvas->draw(id, {&d, 1});
+            want.draw(d, &model);
+            x += d.dest.w + 1;
+        }
+        EXPECT_TRUE(layer_is(id, want, 9)) << w << "x" << h;
         canvas->destroy_layer(id);
         canvas->destroy_texture(t);
     }
@@ -698,26 +741,26 @@ TEST_P(CanvasTest, LargePicturesArriveInOnePiece) { // they are sent in several
     };
     EXPECT_TRUE(is(t, model.levels[0]));
     canvas->destroy_texture(t);
-    if (!canvas->takes_compressed_textures()) return;
+    if (!canvas->takes_blocks(BlockFormat::Bc7)) return;
     const Compressed picture(noise, kW, kH);
-    const TextureId bc7 = canvas->create_compressed_texture(kW, kH, picture.bytes);
+    const TextureId bc7 = canvas->create_compressed_texture(kW, kH, BlockFormat::Bc7, picture.bytes);
     EXPECT_TRUE(is(bc7, picture.model.levels[0]));
     canvas->destroy_texture(bc7);
 }
 
 TEST_P(CanvasTest, CompressedPicturesAreCountedCheckedAndGivenBack) {
-    if (!canvas->takes_compressed_textures()) GTEST_SKIP() << "no BC7 here";
+    if (!canvas->takes_blocks(BlockFormat::Bc7)) GTEST_SKIP() << "no BC7 here";
     const auto settled = [&] { for (int i = 0; i < 4; ++i) canvas->present({}); return canvas->stats().texture_bytes; };
     const uint64_t before = settled();
     const Compressed picture(noise, 250, 131);
     std::vector<std::byte> longer = picture.bytes;
     longer.resize(longer.size() + 16);
-    EXPECT_EQ(canvas->create_compressed_texture(250, 131, longer), 0u);
-    EXPECT_EQ(canvas->create_compressed_texture(250, 131, std::span(picture.bytes).first(picture.bytes.size() - 16)), 0u);
-    EXPECT_EQ(canvas->create_compressed_texture(250, 131, {}), 0u);
-    EXPECT_EQ(canvas->create_compressed_texture(0, 131, picture.bytes), 0u);
+    EXPECT_EQ(canvas->create_compressed_texture(250, 131, BlockFormat::Bc7, longer), 0u);
+    EXPECT_EQ(canvas->create_compressed_texture(250, 131, BlockFormat::Bc7, std::span(picture.bytes).first(picture.bytes.size() - 16)), 0u);
+    EXPECT_EQ(canvas->create_compressed_texture(250, 131, BlockFormat::Bc7, {}), 0u);
+    EXPECT_EQ(canvas->create_compressed_texture(0, 131, BlockFormat::Bc7, picture.bytes), 0u);
     EXPECT_EQ(settled(), before);
-    const TextureId t = canvas->create_compressed_texture(250, 131, picture.bytes);
+    const TextureId t = canvas->create_compressed_texture(250, 131, BlockFormat::Bc7, picture.bytes);
     ASSERT_TRUE(t);
     EXPECT_GE(canvas->stats().texture_bytes, before + picture.bytes.size());
     EXPECT_LT(canvas->stats().texture_bytes, before + 250 * 131 * 4);

@@ -11,7 +11,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-#include "formats/bc7.h"
+#include "formats/blocks.h"
 #include "formats/sprite.h"
 
 namespace pc2::mirror {
@@ -22,7 +22,7 @@ struct WideArt { std::string file; float x = 0, y = 0, w = 0, h = 0; };
 // A menu picture whose controls, from column `split` on, move to the right edge of a wide window (mirror.h).
 struct MenuArt { int split = 0; bool live = false; std::vector<WideArt> scene, overlay; std::vector<std::pair<uint64_t, std::string>> replace; };
 struct SceneArt { WideArt art; std::string base; };
-struct ArtPicture { formats::Image image; formats::Bc7 blocks; }; // one of them, or none when the file could not be read
+struct ArtPicture { formats::Image image; formats::BlockPicture blocks; }; // one of them, or none when the file could not be read
 
 class Art {
 public:

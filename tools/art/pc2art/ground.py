@@ -18,13 +18,24 @@ BLOCK, LAP = 1024, 24                   # of the upscaler, in source pixels
 TW, TH = 1448 // S, 1086 // S           # a block for GPT Image 2, which answers with about 1.57 million pixels
 LEAST_LAP = 24
 
-PROMPT = """This is an archival restoration, not a redesign. The attached picture is a fixed template: a cut-out of the painted ground of a city, seen at an angle from above, from a late-1990s game. It shows asphalt streets with white markings, pavements of pale stone slabs, and possibly lawns with paths and small flowers along their edges, cobbled lanes, canals with stone walls, bushes, sand and water. There are no buildings, vehicles or people.
+PROMPT = """This is an archival restoration, not a redesign. The attached picture is a fixed template: a cut-out of the painted ground of a city, seen at an angle from above, from a late-1990s game. In the whole city there are asphalt streets with white markings, pavements of small stone slabs, lawns with paths and tiny flowers along their edges, {what}; this cut-out shows only some of it.
 Rules:
 - Same canvas and framing to the pixel. Every kerb, line, marking, wall, path, slab, flower, stone, stain and shadow stays at exactly the same position, size and angle. The picture continues beyond its borders; do not add borders or vignettes.
 - Same palette, brightness, contrast and softness of the shadows everywhere. Do not make it warmer, more saturated or more contrasty. Dark smooth patches are shadows of buildings: keep them exactly as they are.
-- Only recover crisp natural high-resolution surface detail that fits what is there: fine even mineral grain in the asphalt with the same cloudy stains (no cracks where the template has none), slightly worn edges of the white paint, the joints and faces of each stone slab, single blades in the grass, single stones in gravel and walls, leaves in bushes. Street markings stay straight and evenly spaced, with the same number of stripes.
+- Every surface stays the material it is. Brown and grey-brown strips beside water and at the foot of walls are dry earth and mud with small stones, never water, without ripples or reflections. The line where the water ends stays where it is. Water is calm.
+- Asphalt is fine, flat and even, like a photograph of a smooth street from far above: soft cloudy stains and hardly visible powder-fine grain. No worm-like, curled, scaly, woven or bubbly texture, no cracks where the template has none.
+- Otherwise only recover crisp natural detail that fits what is there: clean straight edges of the white paint, the joints of each slab in the same pattern as in the template, short fine grass, single stones in gravel and walls.
+- Bushes, hedges and reeds keep their outline and their very small leaves: many tiny leaves as in the template, no big leaves, no new highlights.
+- Street markings stay straight and evenly spaced, with the same number of stripes.
 - No repeating pattern anywhere: no two slabs, stones or patches look alike.
 - Do not add, remove, move or replace any object. No text, no new signs, no new plants."""
+CANAL = "canals and rivers with stone walls, bushes, bridges"
+WHAT = {
+    "ber": CANAL, "lon": CANAL + ", a pond", "mad": "roundabouts, a pond", "mos": CANAL,
+    "par": CANAL + ", an iron lattice tower", "rio": "a sand beach with small sunshades and people, a wooden hut, rocks, the sea, a rocky hill",
+    "rom": CANAL + ", an excavated field of ruins", "syd": "the sea with quays, wooden piles, low cliffs, a sand beach, rocks, ponds",
+    "tok": "the sea with quays on wooden piles, a red lattice tower", "yor": "the sea with quays on wooden piles, canals with bushes, ponds",
+}
 STRICT = "\n- IMPORTANT: an earlier attempt moved or changed things. Trace the template exactly, like an overlay that must match it pixel for pixel."
 
 
@@ -176,7 +187,7 @@ def joined(blocks, xs, ys):
     return whole
 
 
-def redrawn(img, workers=6, tries=3):
+def redrawn(img, workers=5, tries=2):
     out = path(img)
     if out.exists():
         return out
@@ -185,7 +196,7 @@ def redrawn(img, workers=6, tries=3):
     cut = lambda a, i, j, s: a[ys[j] * s:(ys[j] + TH) * s, xs[i] * s:(xs[i] + TW) * s]
     todo, blocks, report = [(i, j) for j in range(len(ys)) for i in range(len(xs))], {}, {}
     for attempt in range(tries):
-        jobs = [(f"ground-{img.stem}-{i}-{j}-{attempt}", cut(big, i, j, S), PROMPT + STRICT * bool(attempt) + "\n" * max(0, attempt - 1)) for i, j in todo]
+        jobs = [(f"ground-{img.stem}-{i}-{j}-{attempt}", cut(big, i, j, S), PROMPT.format(what=WHAT[img.stem]) + STRICT * bool(attempt) + "\n" * max(0, attempt - 1)) for i, j in todo]
         for (i, j), answer in zip(list(todo), codex.run_all(jobs, workers)):
             if answer is None:
                 continue
@@ -203,7 +214,14 @@ def redrawn(img, workers=6, tries=3):
     return out
 
 
-def run(only=None, workers=6):
+def run(only=None, workers=5):
     for name, img in cities().items():
         if not only or name in only:
             print(redrawn(img, workers), flush=True)
+
+
+def entries():
+    """For the pack: links [(file, its path in the pack)] and the index's "grounds"."""
+    done = [img for img in cities().values() if path(img).exists()]
+    rel = lambda img: f"grounds/{img.stem}.png"
+    return [(path(img), rel(img)) for img in done], {img.hash: {"file": rel(img), "scale": S, "w": img.w, "h": img.h, "name": img.name} for img in done}

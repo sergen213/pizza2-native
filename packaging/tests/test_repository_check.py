@@ -43,6 +43,7 @@ class RepositoryCheck(unittest.TestCase):
         self.refused("tools/art/menu.txt", b"\x89PNG\r\n", "image outside")
         self.refused("tools/art/menu.bc7", b"x", "image outside")
         self.refused("tools/art/menu.bin", b"PC2-BC7\n", "image outside")
+        self.refused("tools/art/street.bc1", b"x", "image outside")
 
     def test_art_pack_index(self):
         self.refused("art/index.json", b'{"schema": 1, "entries": []}', "art pack")

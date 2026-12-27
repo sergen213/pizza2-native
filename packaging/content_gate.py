@@ -8,7 +8,7 @@ The licence texts and the source list for the bundled libraries must be complete
 
 A file must pass every rule: its path is on the allow list, its content matches its type (ELF, text, icon), it is not
 an original game file (SHA-256), its extension is not a game or media format, and it is below the size limits.
-With --art an art pack may be present: its index, PNG and .bc7 files and the notice that says what they are, nothing else.
+With --art an art pack may be present: its index, PNG, .bc7 and .bc1 files and the notice that says what they are, nothing else.
 original-files.sha256 holds only hashes, so CI can check without owning the game. With --originals (an extracted
 game) the project's executables are also searched for embedded pieces of those files.
 """
@@ -27,6 +27,7 @@ HASHES = HERE / "original-files.sha256"
 APP_ID = "io.github.sergen213.Pizza2Native"
 MAX_FILE = 48 << 20
 MAX_TOTAL = 320 << 20
+MAX_TOTAL_WITH_ART = 1200 << 20     # docs/packaging.md
 ART = "usr/share/pizza2-native/art/"
 
 # path pattern -> kind of content
@@ -131,14 +132,14 @@ def licence_errors(root):
 
 
 def art_error(path, name):
-    """An art pack holds PNG files, .bc7 files (src/formats/bc7.h), one JSON index and the notice."""
+    """An art pack holds PNG files, .bc7 and .bc1 files (src/formats/blocks.h), one JSON index and the notice."""
     if name == "NOTICE.txt":
         return None if path.read_bytes() == (HERE / "licences/art-notice.txt").read_bytes() else "not the project's notice"
     if name == "index.json":
         return content_error(path, "text")
     with path.open("rb") as f:
-        good = f.read(8) == {".png": b"\x89PNG\r\n\x1a\n", ".bc7": b"PC2-BC7\n"}.get(path.suffix)
-    return None if good else "only PNG and .bc7 files belong into an art pack"
+        good = f.read(8) == {".png": b"\x89PNG\r\n\x1a\n", ".bc7": b"PC2-BC7\n", ".bc1": b"PC2-BC1\n"}.get(path.suffix)
+    return None if good else "only PNG, .bc7 and .bc1 files belong into an art pack"
 
 
 def check(root, *, art=False, originals=None, hashes=None):
@@ -187,8 +188,9 @@ def check(root, *, art=False, originals=None, hashes=None):
     problems += licence_errors(root)
     if art and not (root / ART / "NOTICE.txt").is_file():
         problems.append("the notice of the art pack is missing")
-    if total > MAX_TOTAL and not art:
-        problems.append(f"{total} bytes in total, more than {MAX_TOTAL}")
+    limit = MAX_TOTAL_WITH_ART if art else MAX_TOTAL
+    if total > limit:
+        problems.append(f"{total} bytes in total, more than {limit}")
     return problems
 
 

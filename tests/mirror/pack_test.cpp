@@ -21,8 +21,8 @@ void solid(std::byte* to, uint32_t rgba) {
     v |= static_cast<unsigned __int128>(3) << 63;
     std::memcpy(to, &v, 16);
 }
-formats::Bc7 blocks(int w, int h, uint32_t left, uint32_t right) {
-    formats::Bc7 p{w, h, formats::bc7_size(w, h), {}};
+formats::BlockPicture blocks(int w, int h, uint32_t left, uint32_t right) {
+    formats::BlockPicture p{w, h, formats::blocks_size(w, h), {}};
     p.levels = std::make_shared<std::byte[]>(p.size);
     for (size_t i = 0; i < p.size / 16; ++i) solid(&p.levels[i * 16], int(i) % (w / 4) < w / 8 ? left : right);
     return p;
@@ -42,8 +42,9 @@ ImagePtr kept_as_png() { return picture(4, 4, 0x1234); }
 ImagePtr half_clear() { return picture(4, 4, 0x4321); }
 ImagePtr broken() { return picture(4, 4, 0x3333); }
 // The streets of a city. The largest level of their art, 128x64, has a colour of its own.
-constexpr int GW = 64, GH = 32;
-constexpr uint32_t kFine = 0xffc1a181u, kCoarse = 0xff4161c1u, kCity = 0x5000, kIso = 0x6000;
+constexpr int GW = 64, GH = 32, VW = 80, VH = 48; // and the view of them
+constexpr uint16_t kFine = 0x851f, kCoarse = 0x2b1f;
+constexpr uint32_t kCity = 0x5000, kIso = 0x6000;
 constexpr uint16_t kStreet = 0x7bef, kDark = 0x39e7;
 ImagePtr streets() { auto m = picture(GW, GH, kStreet); m->palette[1] = kDark; return m; }
 // Eight-bit pictures with a palette that the game changes, as faces and clothes.
@@ -68,14 +69,14 @@ struct Pack : testing::Test {
         const auto add = [&](uint64_t hash, const std::string& file) { images += std::format(R"({}"{:016x}":{{"file":"{}"}})", images.empty() ? "" : ",", hash, file); };
         for (int i = 0; i <= kPages; ++i) { // the last one is damaged
             const std::string name = std::format("page{}.bc7", i);
-            EXPECT_TRUE(formats::write_bc7(dir / name, blocks(1024, 1024, page_art(i), page_art(i)), 1, error)) << error;
+            EXPECT_TRUE(formats::write_blocks(dir / name, blocks(1024, 1024, page_art(i), page_art(i)), 1, error)) << error;
             add(hash_of(picture(W, H, page_color(i))), name);
             pages += std::format(R"({}"{}")", i ? "," : "", name);
         }
         std::filesystem::resize_file(dir / std::format("page{}.bc7", kPages), 60);
-        formats::write_bc7(dir / "sides.bc7", blocks(16, 8, kLeft, kRight), 1, error);
-        formats::write_bc7(dir / "clear.bc7", blocks(16, 16, 0x81211141u, 0x81211141u), 1, error);
-        formats::write_bc7(dir / "colour.bc7", blocks(8, 8, 0xff412101u, 0xff412101u), 1, error);
+        formats::write_blocks(dir / "sides.bc7", blocks(16, 8, kLeft, kRight), 1, error);
+        formats::write_blocks(dir / "clear.bc7", blocks(16, 16, 0x81211141u, 0x81211141u), 1, error);
+        formats::write_blocks(dir / "colour.bc7", blocks(8, 8, 0xff412101u, 0xff412101u), 1, error);
         std::ofstream(dir / "broken.bc7") << "PC2-BC7\n and then something else";
         formats::write_png(dir / "kept.png", formats::Image{8, 8, std::vector<uint32_t>(64, 0xff00ffffu)}, error);
         add(hash_of(two_sides()), "sides.bc7");
@@ -85,10 +86,11 @@ struct Pack : testing::Test {
         auto plain = coloured(0);
         decode(*plain);
         add(plain->plain_hash, "colour.bc7");
-        auto ground = blocks(GW * 2, GH * 2, kCoarse, kCoarse);
-        for (size_t i = 0; i < size_t(GW * GH) / 4; ++i) solid(&ground.levels[i * 16], kFine);
-        formats::write_bc7(dir / "ground.bc7", ground, 1, error);
-        std::ofstream(dir / "index.json") << std::format(R"({{"schema":1,"images":{{{}}},"grounds":{{"{:016x}":{{"file":"ground.bc7"}}}},"pages":[{}]}})", images, hash_of(streets()), pages);
+        formats::BlockPicture ground{GW * 2, GH * 2, formats::blocks_size(GW * 2, GH * 2, BlockFormat::Bc1), {}, BlockFormat::Bc1};
+        ground.levels = std::make_shared<std::byte[]>(ground.size);
+        for (size_t i = 0; i < ground.size / 8; ++i) for (const size_t end : {0, 2}) std::memcpy(&ground.levels[i * 8 + end], i < size_t(GW * GH) / 4 ? &kFine : &kCoarse, 2);
+        formats::write_blocks(dir / "ground.bc1", ground, 1, error);
+        std::ofstream(dir / "index.json") << std::format(R"({{"schema":1,"images":{{{}}},"grounds":{{"{:016x}":{{"file":"ground.bc1"}}}},"pages":[{}]}})", images, hash_of(streets()), pages);
         Options o;
         o.art_dir = dir;
         start_replay(o);
@@ -100,9 +102,9 @@ struct Pack : testing::Test {
         for (int i = 0; i < 2000; ++i) { if (f()) return true; std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
         return false;
     }
-    static void publish(std::vector<Cmd> cmds, const std::vector<uint16_t>& px) {
+    static void publish(std::vector<Cmd> cmds, const std::vector<uint16_t>& px, int w = W, int h = H) {
         const uint64_t before = recorder_stats().frames;
-        submit(UiBatch{kFrame, W, H, std::move(cmds), px});
+        submit(UiBatch{kFrame, w, h, std::move(cmds), px, {}, full_redraws()});
         wait([&] { return recorder_stats().frames > before; });
     }
     static void turn_to(int page) { publish({draw(kFrame, picture(W, H, page_color(page)), 0, 0)}, std::vector<uint16_t>(size_t(W * H), page_color(page))); }
@@ -129,21 +131,21 @@ struct Pack : testing::Test {
     // One picture of a town: only streets, with a shadow of 8x8 pixels once `baked` has come.
     static void show_town(std::vector<GroundUpdate> updates, bool opens, bool shadow) {
         IsoBatch b;
-        b.canvas = kIso; b.opens = opens; b.w = W; b.h = H;
+        b.canvas = kIso; b.opens = opens; b.w = VW; b.h = VH;
         b.ground = std::move(updates);
-        b.color.assign(size_t(W * H), 0);
-        b.light.assign(size_t(W * H), 0xff);
-        draw_fill({b.color.data(), W, H, W}, {0, 0, GW, GH}, kStreet);
-        if (shadow) draw_fill({b.color.data(), W, H, W}, {0, 0, 8, 8}, kDark);
+        b.color.assign(size_t(VW * VH), 0);
+        b.light.assign(size_t(VW * VH), 0xff);
+        draw_fill({b.color.data(), VW, VH, VW}, {0, 0, GW, GH}, kStreet);
+        if (shadow) draw_fill({b.color.data(), VW, VH, VW}, {0, 0, 8, 8}, kDark);
         Cmd c;
         c.op = Cmd::Ground; c.source = kCity;
         b.cmds.push_back(c);
         const auto screen = b.color;
         submit(std::move(b));
-        Cmd show = canvas(kFrame, kIso, 0, 0, W, H, -1);
-        show.pixels = std::make_shared<Pixels>(W, H, screen);
+        Cmd show = canvas(kFrame, kIso, 0, 0, VW, VH, -1);
+        show.pixels = std::make_shared<Pixels>(VW, VH, screen);
         const uint64_t wrong = recorder_stats().fallbacks;
-        publish({std::move(show)}, screen);
+        publish({std::move(show)}, screen, VW, VH);
         EXPECT_EQ(recorder_stats().fallbacks, wrong);
     }
     static uint32_t times(uint32_t color, uint32_t factor) { uint32_t out = 0xff000000u; for (int c = 0; c < 24; c += 8) out |= (color >> c & 255) * factor / 255 << c; return out; }
@@ -155,9 +157,9 @@ TEST_F(Pack, APageGivenBackComesAgainCompleteWithoutItsOldLook) {
     for (const bool takes_blocks : {true, false}) {
         SCOPED_TRACE(takes_blocks);
         SoftCanvas c;
-        c.takes_blocks = takes_blocks;
+        c.has_blocks = takes_blocks;
         Player p(c, 1);
-        attach(1, false, kBudget * 4, true, takes_blocks);
+        attach(1, false, kBudget * 4, true, {{takes_blocks, takes_blocks}});
         uint32_t before = 0;
         for (int round = 0; round < 2; ++round)
             for (int page = 0; page < kPages; ++page) {
@@ -181,7 +183,7 @@ TEST_F(Pack, APageGivenBackComesAgainCompleteWithoutItsOldLook) {
 }
 TEST_F(Pack, OnlyWhatIsNoPageIsLoadedAhead) {
     SoftCanvas c;
-    c.takes_blocks = true;
+    c.has_blocks = true;
     Player p(c, 1);
     publish({fill(kFrame, {0, 0, W, H}, 0)}, std::vector<uint16_t>(size_t(W * H)));
     ASSERT_TRUE(wait([&] { p.update(); return c.textures.size() >= kAhead; }));
@@ -193,9 +195,9 @@ TEST_F(Pack, OnlyWhatIsNoPageIsLoadedAhead) {
 }
 TEST_F(Pack, SmallPicturesStayWhenPagesCome) {
     SoftCanvas c;
-    c.takes_blocks = true;
+    c.has_blocks = true;
     Player p(c, 1);
-    attach(1, false, kBudget * 4, true, true);
+    attach(1, false, kBudget * 4, true, {{true, true}});
     ASSERT_TRUE(wait([&] { p.update(); return c.textures.size() >= kAhead; }));
     for (int page = 0; page < kPages; ++page) EXPECT_TRUE(wait([&] { turn_to(page); return corner(c, p) == page_art(page); }));
     size_t small = 0;
@@ -206,7 +208,7 @@ TEST_F(Pack, ACanvasWithoutBc7ShowsTheSamePicture) {
     std::vector<uint32_t> seen[2];
     for (const bool takes_blocks : {true, false}) {
         SoftCanvas c;
-        c.takes_blocks = takes_blocks;
+        c.has_blocks = takes_blocks;
         Player p(c, 2);
         for (const ImagePtr& m : {two_sides(), half_clear(), kept_as_png()}) {
             auto original = std::make_shared<Image>(*m);
@@ -224,7 +226,7 @@ TEST_F(Pack, ACanvasWithoutBc7ShowsTheSamePicture) {
 }
 TEST_F(Pack, TurnedAndRecolouredPicturesGetTheirPixels) {
     SoftCanvas c;
-    c.takes_blocks = true;
+    c.has_blocks = true;
     Player p(c, 2);
     const auto turned = art_of(c, p, mirrored(), rgba_565(0x001f));
     EXPECT_EQ(turned[0], kRight);
@@ -234,7 +236,7 @@ TEST_F(Pack, TurnedAndRecolouredPicturesGetTheirPixels) {
 }
 TEST_F(Pack, ABrokenFileLeavesTheOriginal) {
     SoftCanvas c;
-    c.takes_blocks = true;
+    c.has_blocks = true;
     Player p(c, 1);
     turn_to(0);
     ASSERT_TRUE(wait([&] { turn_to(0); return corner(c, p) == page_art(0); }));
@@ -263,15 +265,15 @@ TEST_F(Pack, TheLayerForAPictureOnThePointerGoesWithIt) {
 }
 // The town is not seen before its ground is there, the shadows lie on the new picture as on the old one, and the card gets it back with the city.
 TEST_F(Pack, TheGroundOfACityComesWithItAndGoesWithIt) {
-    struct Card { bool takes_blocks; int side; size_t budget; uint32_t color; int width; };
-    for (const Card& card : {Card{true, kLargestTexture, kTextureBudget, kFine, 128}, Card{true, 64, kTextureBudget, kCoarse, 64}, Card{false, kLargestTexture, kTextureBudget, kFine, 128},
-                             Card{false, 100, kTextureBudget, kCoarse, 64}}) {
+    struct Card { bool takes_blocks; int side; uint16_t color; int width; };
+    for (const Card& card : {Card{true, 16384, kFine, 128}, Card{true, 64, kCoarse, 64}, Card{false, 16384, kFine, 128},
+                             Card{false, 100, kCoarse, 64}}) {
         SCOPED_TRACE(std::format("blocks {} side {}", card.takes_blocks, card.side));
         SoftCanvas c;
-        c.takes_blocks = card.takes_blocks;
+        c.has_blocks = card.takes_blocks;
         Player p(c, 1);
-        attach(1, false, card.budget, false, card.takes_blocks, card.side);
-        publish({fill(kFrame, {0, 0, W, H}, 0x07e0)}, std::vector<uint16_t>(size_t(W * H), 0x07e0));
+        attach(1, false, kTextureBudget, false, {{card.takes_blocks, card.takes_blocks}, card.side});
+        publish({fill(kFrame, {0, 0, VW, VH}, 0x07e0)}, std::vector<uint16_t>(size_t(VW * VH), 0x07e0), VW, VH);
         ASSERT_TRUE(wait([&] { return corner(c, p) == rgba_565(0x07e0); }));
         const size_t before = c.textures.size();
         GroundUpdate city, shadow;
@@ -280,9 +282,9 @@ TEST_F(Pack, TheGroundOfACityComesWithItAndGoesWithIt) {
         shadow.w = shadow.h = 8;
         shadow.index.assign(64, 1);
         shadow.shade.assign(64, 127);
-        const auto pixel = [&](int x, int y) { const LayerId l = p.update(); return l ? c.layers.at(l).px[size_t(y * W + x)] : 0; };
+        const auto pixel = [&](int x, int y) { const LayerId l = p.update(); return l ? c.layers.at(l).px[size_t(y * VW + x)] : 0; };
         show_town({city}, true, false);
-        const uint32_t seen = times(card.color, 247);
+        const uint32_t seen = times(rgba_565(card.color), 247);
         ASSERT_TRUE(wait([&] {
             show_town({}, false, false);
             const uint32_t now = pixel(20, 20);
@@ -299,10 +301,10 @@ TEST_F(Pack, TheGroundOfACityComesWithItAndGoesWithIt) {
         GroundUpdate gone;
         gone.picture = kCity; gone.drop = true;
         IsoBatch b;
-        b.canvas = kIso; b.w = W; b.h = H; b.color.assign(size_t(W * H), 0); b.light.assign(size_t(W * H), 0xff);
+        b.canvas = kIso; b.w = VW; b.h = VH; b.color.assign(size_t(VW * VH), 0); b.light.assign(size_t(VW * VH), 0xff);
         b.ground.push_back(gone);
         submit(std::move(b));
-        publish({fill(kFrame, {0, 0, W, H}, 0)}, std::vector<uint16_t>(size_t(W * H)));
+        publish({fill(kFrame, {0, 0, VW, VH}, 0)}, std::vector<uint16_t>(size_t(VW * VH)), VW, VH);
         EXPECT_TRUE(wait([&] { p.update(); return c.textures.size() == before; })) << c.textures.size();
     }
 }

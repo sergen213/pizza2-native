@@ -1,4 +1,4 @@
-// Makes the art pack for a release out of a PNG pack: BC7 for the graphics card, compressed with zstd.
+// Makes the art pack for a release out of a PNG pack: BC7, and BC1 for the grounds of the cities, for the graphics card, compressed with zstd.
 #include <algorithm>
 #include <atomic>
 #include <charconv>
@@ -22,7 +22,9 @@ constexpr const char* kUsage = "usage: pc2-art-bc7 [--threads N] [--least DECIBE
 constexpr int kPagePixels = 2'000'000;
 bool part_of_a_town(const std::string& name) { return name.contains("/bg00"); } // side bar and status bar are cut out of these
 
-struct Picture { bool page = true; };
+// BC1 at three times the size of the original looks better than BC7 at 2.5 times, which needs more room (docs/mirror.md). Its limit is lower for that reason.
+constexpr double kLeastGround = 30;
+struct Picture { bool page = true, ground = false; };
 // Every "file", and the pictures of "replace", which are plain names. "base" pictures are read by the game itself and stay as they are.
 template <class F> void each_file(nlohmann::json& j, F&& use) {
     if (j.is_array()) for (auto& e : j) each_file(e, use);
@@ -64,13 +66,13 @@ int main(int argc, char** argv) {
         Picture& p = pictures[file.get<std::string>()];
         p.page &= !part_of_a_town(entry.value("name", ""));
     });
-    if (index.contains("grounds")) each_file(index["grounds"], [&](const nlohmann::json& file, const nlohmann::json&) { pictures[file.get<std::string>()].page = false; });
+    if (index.contains("grounds")) each_file(index["grounds"], [&](const nlohmann::json& file, const nlohmann::json&) { pictures[file.get<std::string>()] = {.page = false, .ground = true}; });
 
     std::vector<std::pair<const std::string, Picture>*> work;
     for (auto& p : pictures) work.push_back(&p);
     std::atomic<size_t> next = 0, failed = 0;
     std::mutex mutex;
-    struct Row { formats::Bc7 size; art::Difference difference; bool blocks; };
+    struct Row { formats::BlockPicture size; art::Difference difference; bool blocks; };
     std::map<std::string, Row> rows;
     const auto run = [&] {
         for (size_t i; (i = next++) < work.size();) {
@@ -79,13 +81,13 @@ int main(int argc, char** argv) {
             std::string error;
             Row row{};
             if (!mirror::read_png(from / name, image, error)) { std::println(stderr, "{}: {}", name, error); ++failed; continue; }
-            formats::Bc7 blocks = art::encode_bc7(image);
+            formats::BlockPicture blocks = art::encode_blocks(image, picture.ground ? BlockFormat::Bc1 : BlockFormat::Bc7);
             row.difference = art::compare(image, blocks);
-            row.blocks = row.difference.psnr >= least;
+            row.blocks = row.difference.psnr >= (picture.ground ? std::min(least, kLeastGround) : least);
             std::error_code ec;
-            const fs::path target = to / fs::path(name).replace_extension(".bc7");
+            const fs::path target = to / fs::path(name).replace_extension(picture.ground ? ".bc1" : ".bc7");
             fs::create_directories(target.parent_path(), ec);
-            if (row.blocks ? !formats::write_bc7(target, blocks, 19, error) : !take_over(from / name, to / name)) { std::println(stderr, "{}: {}", name, error.empty() ? "cannot be copied" : error); ++failed; continue; }
+            if (row.blocks ? !formats::write_blocks(target, blocks, 19, error) : !take_over(from / name, to / name)) { std::println(stderr, "{}: {}", name, error.empty() ? "cannot be copied" : error); ++failed; continue; }
             blocks.levels.reset();
             row.size = std::move(blocks);
             const std::lock_guard lock(mutex);
@@ -103,7 +105,7 @@ int main(int argc, char** argv) {
     each_file(index, [&](nlohmann::json& file, const nlohmann::json& entry) {
         const std::string name = file.get<std::string>();
         const Row& row = rows.at(name);
-        if (row.blocks) file = fs::path(name).replace_extension(".bc7").string();
+        if (row.blocks) file = fs::path(name).replace_extension(pictures.at(name).ground ? ".bc1" : ".bc7").string();
         if (pictures.at(name).page && row.size.width * row.size.height >= kPagePixels) pages.insert(file.get<std::string>());
         if (entry.contains("base")) bases.insert(entry["base"].get<std::string>());
     });

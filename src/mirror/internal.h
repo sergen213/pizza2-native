@@ -127,7 +127,8 @@ struct GpuOp {
     int x = 0, y = 0;                           // Copy: destination
     uint32_t first = 0, count = 0;              // Draw: range of Batch::sprites, texture fields hold handles
     PixelFormat format = PixelFormat::RGB565;
-    size_t blocks = 0;                          // CreateTexture: data is this many bytes of BC7 with all levels instead of pixels
+    size_t blocks = 0;                          // CreateTexture: data is this many bytes of blocks with all levels instead of pixels
+    BlockFormat block_format = BlockFormat::Bc7;
     bool flag = false;                          // mipmaps, or smooth upload
     std::shared_ptr<const void> data; size_t stride = 0; // stride in bytes
 };
@@ -156,10 +157,13 @@ void submit(UiBatch&&);
 void submit(IsoBatch&&);
 bool replay_alive();
 constexpr size_t kTextureBudget = (size_t(4) << 30) / 3; // bytes of cached textures with their mipmaps before the oldest are dropped, when the size of the card is unknown
-constexpr int kLargestTexture = 16384;          // side that every card with BC7 takes
-// Main thread: a player starts with an empty canvas. ahead: art is loaded before it is needed. blocks: the canvas takes compressed textures.
-// side: of the largest texture it takes.
-void attach(int scale, bool wide_menu = false, size_t budget = kTextureBudget, bool ahead = true, bool blocks = false, int side = kLargestTexture);
+struct Card {                                   // what the canvas takes
+    bool blocks[2] = {};                        // by BlockFormat
+    int side = 16384;                           // of the largest texture; every card with BC7 takes this
+    bool takes(BlockFormat f) const { return blocks[size_t(f)]; }
+};
+// Main thread: a player starts with an empty canvas. ahead: art is loaded before it is needed.
+void attach(int scale, bool wide_menu = false, size_t budget = kTextureBudget, bool ahead = true, Card = {});
 void detach();
 std::vector<Batch> take_batches();
 Stats replay_stats();

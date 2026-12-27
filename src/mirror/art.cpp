@@ -146,8 +146,8 @@ void Art::run(std::stop_token stop) {
         ArtPicture picture;
         std::string error;
         const fs::path file = dir_ / job.file;
-        const bool blocks = file.extension() == ".bc7";
-        if (!(blocks ? formats::read_bc7(file, picture.blocks, error) : read_png(file, picture.image, error))) log::warn(log::Cat::Resources, "replacement art {}: {}", job.file, error);
+        const bool blocks = file.extension() != ".png";
+        if (!(blocks ? formats::read_blocks(file, picture.blocks, error) : read_png(file, picture.image, error))) log::warn(log::Cat::Resources, "replacement art {}: {}", job.file, error);
         if (job.side) {
             formats::leave_out_levels(picture.blocks, job.side);
             if (const formats::Image& m = picture.image; std::max(m.width, m.height) > job.side) {
@@ -155,7 +155,7 @@ void Art::run(std::stop_token stop) {
                 picture = {};
             }
         }
-        if (blocks && job.as_pixels) { picture.image = formats::decode_bc7(picture.blocks); picture.blocks = {}; }
+        if (blocks && job.as_pixels) { picture.image = formats::decode_blocks(picture.blocks); picture.blocks = {}; }
         done_(job.key, std::move(picture));
     }
 }
