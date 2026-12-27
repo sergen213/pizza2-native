@@ -3,7 +3,8 @@
 pizza2-native is licensed under GPL-3.0 (see `LICENSE`). The source code contains no part of
 *Pizza Connection 2*. The AppImage of a release also contains replacement art, which is **not** under the GPL:
 
-> Redrawn and extended versions of interface pictures and backgrounds of the game, made with GPT Image 2 and Real-ESRGAN.
+> Redrawn and extended versions of pictures of the game: the interface, the backgrounds, the ground of the towns and what stands and drives in them,
+> made with GPT Image 2, Kandinsky ImageSR 2.0 and Real-ESRGAN.
 > The rights in the originals belong to their owners. Full notice: `usr/share/pizza2-native/art/NOTICE.txt` in the image,
 > `packaging/licences/art-notice.txt` in the source code.
 
@@ -45,6 +46,8 @@ compiled in are in `packaging/licences/compiled-in`.
 | Component | Licence |
 |---|---|
 | [Convection Texture Tools](https://github.com/elasota/ConvectionKernels), © Eric Lasota: the BC7 encoder of `tools/art/bc7`, in no program of ours that is handed out | MIT |
+| [Kandinsky ImageSR 2.0](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0), © 2026 kandinskylab, © 2026 gen-ai-team: redrew the towns. Neither the model nor its code is handed out | MIT; its image decoder comes from [FLUX.1 schnell](https://huggingface.co/black-forest-labs/FLUX.1-schnell), © Black Forest Labs, Apache-2.0 |
+| [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN), © Xintao Wang: templates and enlarged pictures. Neither the model nor its code is handed out | BSD-3-Clause |
 
 ## MIT licence text (nlohmann/json, Vulkan Memory Allocator)
 

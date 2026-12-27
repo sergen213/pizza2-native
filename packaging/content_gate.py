@@ -26,6 +26,7 @@ HERE = Path(__file__).resolve().parent
 HASHES = HERE / "original-files.sha256"
 APP_ID = "io.github.sergen213.Pizza2Native"
 MAX_FILE = 48 << 20
+MAX_SIDE = 16384                    # of a picture, as in src/formats/blocks.cpp
 MAX_TOTAL = 320 << 20
 MAX_TOTAL_WITH_ART = 1200 << 20     # docs/packaging.md
 ART = "usr/share/pizza2-native/art/"
@@ -138,8 +139,33 @@ def art_error(path, name):
     if name == "index.json":
         return content_error(path, "text")
     with path.open("rb") as f:
-        good = f.read(8) == {".png": b"\x89PNG\r\n\x1a\n", ".bc7": b"PC2-BC7\n", ".bc1": b"PC2-BC1\n"}.get(path.suffix)
-    return None if good else "only PNG, .bc7 and .bc1 files belong into an art pack"
+        head = f.read(34)
+    if head[:8] != {".png": b"\x89PNG\r\n\x1a\n", ".bc7": b"PC2-BC7\n", ".bc1": b"PC2-BC1\n"}.get(path.suffix):
+        return "only PNG, .bc7 and .bc1 files belong into an art pack"
+    return None if path.suffix == ".png" else blocks_error(head, 16 if path.suffix == ".bc7" else 8)
+
+
+def blocks_error(head, block):
+    """The start of a .bc7 or .bc1 file: a possible size, then a zstd frame that announces exactly the levels of that size."""
+    width, height = (int.from_bytes(head[at:at + 4], "little") for at in (8, 12))
+    if not (0 < width <= MAX_SIDE and 0 < height <= MAX_SIDE):
+        return f"impossible size {width}x{height}"
+    if head[16:20] != b"\x28\xb5\x2f\xfd" or len(head) < 21:
+        return "no zstd frame after the size"
+    flags = head[20]
+    single, dictionary = flags >> 5 & 1, (0, 1, 2, 4)[flags & 3]
+    bytes_of_size = (single, 2, 4, 8)[flags >> 6]
+    at = 21 + (1 - single) + dictionary
+    if flags & 8 or not bytes_of_size or len(head) < at + bytes_of_size:
+        return "the zstd frame does not tell its size"
+    announced = int.from_bytes(head[at:at + bytes_of_size], "little") + (256 if bytes_of_size == 2 else 0)
+    levels = 0
+    while True:
+        levels += (width + 3) // 4 * ((height + 3) // 4) * block
+        if width == height == 1:
+            break
+        width, height = max(width // 2, 1), max(height // 2, 1)
+    return None if announced == levels else f"holds {announced} bytes instead of {levels}"
 
 
 def check(root, *, art=False, originals=None, hashes=None):
