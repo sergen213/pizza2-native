@@ -61,6 +61,7 @@ inline void hire_people(Dice& d) {
     sim::Game& g = sim::game();
     const auto everybody = companies();
     const auto places = restaurants();
+    sim::Building& house = *all<sim::Building>(g.played_city().buildings()).front();
     for (int32_t i = 0; i < g.people().count; ++i) {
         int32_t id = 0;
         auto* const p = sim::from_address<Person>(g.people().find(i, &id));
@@ -83,6 +84,12 @@ inline void hire_people(Dice& d) {
         auto* const h = guest::ptr<sim::Henchman>(guest::alloc(sizeof(sim::Henchman)));
         *h = {id, p->role()};
         c.staff().add(h);
+        // Only who is in a building waits for orders. At some hours nearly everybody is in the street.
+        if (p->job() == Job::None && !p->inside() && d.one_in(2)) {
+            if (!p->building()) p->building() = &house;
+            p->building()->enter(*p);
+            p->hidden() = 1;
+        }
     }
 }
 inline void vary_companies(Dice& d) {
