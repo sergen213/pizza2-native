@@ -45,7 +45,11 @@ struct Player::Impl {
         pause = std::min(pause * 2, kLongestPause);
     }
     void forget_last() { if (last) canvas.destroy_layer(std::exchange(last, 0)); }
-    void start() { attach(scale, wide_menu, budget, ahead, canvas.takes_compressed_textures()); }
+    void start() {
+        Card card{{canvas.takes_blocks(BlockFormat::Bc7), canvas.takes_blocks(BlockFormat::Bc1)}};
+        if (const uint32_t side = canvas.stats().largest_texture) card.side = int(side);
+        attach(scale, wide_menu, budget, ahead, card);
+    }
     void clear() {
         for (const auto& [h, t] : textures) canvas.destroy_texture(t);
         for (const auto& [h, l] : layers) canvas.destroy_layer(l);
@@ -76,7 +80,7 @@ struct Player::Impl {
         for (const GpuOp& o : b.ops) switch (o.kind) {
             case GpuOp::CreateTexture:
                 if (o.blocks) {
-                    if (const TextureId t = canvas.create_compressed_texture(o.rect.w, o.rect.h, {static_cast<const std::byte*>(o.data.get()), o.blocks})) textures[o.a] = t;
+                    if (const TextureId t = canvas.create_compressed_texture(o.rect.w, o.rect.h, o.block_format, {static_cast<const std::byte*>(o.data.get()), o.blocks})) textures[o.a] = t;
                     else refused = true;
                     break;
                 }

@@ -20,7 +20,7 @@ constexpr uint32_t kFragmentSpirv[] = {
 #include "sprite.frag.spv.inc"
 };
 
-constexpr VkFormat kImageFormat = VK_FORMAT_R8G8B8A8_UNORM, kCompressedFormat = VK_FORMAT_BC7_UNORM_BLOCK;
+constexpr VkFormat kImageFormat = VK_FORMAT_R8G8B8A8_UNORM, kBlockFormats[] = {VK_FORMAT_BC7_UNORM_BLOCK, VK_FORMAT_BC1_RGB_UNORM_BLOCK}; // by BlockFormat
 constexpr VkDeviceSize kMemoryBlock = 64u << 20;        // the allocator's own 256 MiB leave a lot unused
 constexpr uint32_t kSlots = 2;                         // frames the CPU may be ahead
 constexpr uint64_t kAcquireTimeout = 100'000'000;      // ns; an occluded FIFO window may never get an image back
@@ -350,7 +350,7 @@ bool VulkanCanvas::create_device(std::string& error) {
     VkPhysicalDeviceFeatures2 offered{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     vk_.GetPhysicalDeviceFeatures2(gpu_, &offered);
     features.textureCompressionBC = offered.features.textureCompressionBC;
-    compressed_ = features.textureCompressionBC;
+    takes_[0] = takes_[1] = features.textureCompressionBC;
     VkDeviceCreateInfo info{.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     info.pNext = dynamic_rendering_ ? &dynamic : nullptr;
     info.queueCreateInfoCount = 1;
@@ -385,6 +385,7 @@ bool VulkanCanvas::create_device(std::string& error) {
     allocator.pVulkanFunctions = &functions;
     allocator.preferredLargeHeapBlockSize = kMemoryBlock;
     if (vmaCreateAllocator(&allocator, &allocator_) != VK_SUCCESS) { error = "no Vulkan memory allocator"; return false; }
+    stats_.largest_texture = properties_.limits.maxImageDimension2D;
     const VkPhysicalDeviceMemoryProperties* memory = nullptr;
     vmaGetMemoryProperties(allocator_, &memory);
     for (uint32_t i = 0; i < memory->memoryHeapCount; ++i)
@@ -596,7 +597,8 @@ bool VulkanCanvas::create_target_view(VulkanImage& i, VkFormat format) {
 
 std::unique_ptr<Image> VulkanCanvas::make_image(int w, int h, int levels, Use use) {
     const bool target = use == Use::Target;
-    const VkFormat format = use == Use::Compressed ? kCompressedFormat : kImageFormat;
+    const auto blocks = blocks_of(use);
+    const VkFormat format = blocks ? kBlockFormats[size_t(*blocks)] : kImageFormat;
     if (uint32_t(std::max(w, h)) > properties_.limits.maxImageDimension2D) {
         log::error(Cat::Renderer, "an image of {}x{} exceeds the limit of {}", w, h, properties_.limits.maxImageDimension2D);
         return nullptr;
@@ -613,7 +615,7 @@ std::unique_ptr<Image> VulkanCanvas::make_image(int w, int h, int levels, Use us
     info.arrayLayers = 1;
     info.samples = VK_SAMPLE_COUNT_1_BIT;
     info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    if (use != Use::Compressed) info.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    if (!blocks) info.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     if (target) info.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     VmaAllocationCreateInfo memory{};
     memory.usage = VMA_MEMORY_USAGE_AUTO;

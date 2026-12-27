@@ -18,6 +18,8 @@ constexpr const char* kFragmentSource =
     #include "sprite.frag.glsl.inc"
     ;
 
+constexpr GLenum gl_format(BlockFormat f) { return f == BlockFormat::Bc1 ? GL_COMPRESSED_RGB_S3TC_DXT1_EXT : GL_COMPRESSED_RGBA_BPTC_UNORM; }
+
 constexpr int kSlots = 3; // frames whose streaming memory may still be read
 constexpr int kStreamUnit = int(kImageSlots);
 
@@ -134,7 +136,7 @@ bool GlCanvas::init(bool vsync, std::string& error) {
     gl_.GetIntegerv(GL_MINOR_VERSION, &minor);
     if (major * 10 + minor < 33) { error = std::format("OpenGL {}.{} is older than 3.3", major, minor); return false; }
     bool storage = major * 10 + minor >= 44, debug = major * 10 + minor >= 43, robust = major * 10 + minor >= 45;
-    bool bptc = major * 10 + minor >= 42, texture_storage = bptc;
+    bool bptc = major * 10 + minor >= 42, texture_storage = bptc, s3tc = false;
     gl_.GetIntegerv(GL_NUM_EXTENSIONS, &count);
     for (GLint i = 0; i < count; ++i) {
         const auto* name = reinterpret_cast<const char*>(gl_.GetStringi(GL_EXTENSIONS, GLuint(i)));
@@ -142,21 +144,25 @@ bool GlCanvas::init(bool vsync, std::string& error) {
         debug |= !std::strcmp(name, "GL_KHR_debug");
         robust |= !std::strcmp(name, "GL_KHR_robustness");
         bptc |= !std::strcmp(name, "GL_ARB_texture_compression_bptc");
+        s3tc |= !std::strcmp(name, "GL_EXT_texture_compression_s3tc") || !std::strcmp(name, "GL_EXT_texture_compression_dxt1");
         texture_storage |= !std::strcmp(name, "GL_ARB_texture_storage");
     }
     if (const char* off = std::getenv("PC2_GL_NO_PERSISTENT"); off && *off == '1') storage = false;
     Api::optional(gl_.BufferStorage, storage, "glBufferStorage");
     Api::optional(gl_.DebugMessageCallback, debug, "glDebugMessageCallback");
     Api::optional(gl_.GetGraphicsResetStatus, robust, "glGetGraphicsResetStatus");
-    Api::optional(gl_.TexStorage2D, bptc && texture_storage, "glTexStorage2D");
-    Api::optional(gl_.CompressedTexSubImage2D, bptc && texture_storage, "glCompressedTexSubImage2D");
-    compressed_ = gl_.TexStorage2D && gl_.CompressedTexSubImage2D;
+    Api::optional(gl_.TexStorage2D, texture_storage, "glTexStorage2D");
+    Api::optional(gl_.CompressedTexSubImage2D, texture_storage, "glCompressedTexSubImage2D");
+    const bool blocks = gl_.TexStorage2D && gl_.CompressedTexSubImage2D;
+    takes_[size_t(BlockFormat::Bc7)] = blocks && bptc;
+    takes_[size_t(BlockFormat::Bc1)] = blocks && s3tc;
     if (const char* wanted = std::getenv("PC2_GL_DEBUG"); wanted && *wanted == '1' && gl_.DebugMessageCallback) {
         gl_.Enable(GL_DEBUG_OUTPUT);
         gl_.Enable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
         gl_.DebugMessageCallback(on_message, this);
     }
     gl_.GetIntegerv(GL_MAX_TEXTURE_SIZE, &max_size_);
+    stats_.largest_texture = uint32_t(max_size_);
     gl_.GetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE, &max_words_);
     if (size_t(max_words_) < kChunkBytes / 4) { error = "the OpenGL driver's buffer textures are too small"; return false; }
     if (!build_program(error)) return false;
@@ -245,11 +251,12 @@ std::unique_ptr<Image> GlCanvas::make_image(int w, int h, int levels, Use use) {
     gl_.ActiveTexture(GL_TEXTURE0);
     gl_.BindTexture(GL_TEXTURE_2D, i->texture);
     gl_.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-    if (use == Use::Compressed) gl_.TexStorage2D(GL_TEXTURE_2D, levels, GL_COMPRESSED_RGBA_BPTC_UNORM, w, h);
+    const auto blocks = blocks_of(use);
+    if (blocks) gl_.TexStorage2D(GL_TEXTURE_2D, levels, gl_format(*blocks), w, h);
     for (int level = 0; level < levels; ++level) {
         const int lw = std::max(w >> level, 1), lh = std::max(h >> level, 1);
-        if (use != Use::Compressed) gl_.TexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, lw, lh, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-        i->bytes += use == Use::Compressed ? (uint64_t(lw) + 3) / 4 * ((uint64_t(lh) + 3) / 4) * kBlockBytes : uint64_t(lw) * uint64_t(lh) * 4;
+        if (!blocks) gl_.TexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, lw, lh, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        i->bytes += blocks ? (uint64_t(lw) + 3) / 4 * ((uint64_t(lh) + 3) / 4) * block_bytes(*blocks) : uint64_t(lw) * uint64_t(lh) * 4;
     }
     gl_.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, levels - 1);
     gl_.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, levels > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
@@ -387,7 +394,7 @@ void GlCanvas::copy_to_image(Image& image, int level, Rect r, const Stream& s) {
     gl_.BindTexture(GL_TEXTURE_2D, static_cast<GlImage&>(image).texture);
     gl_.BindBuffer(GL_PIXEL_UNPACK_BUFFER, c.buffer);
     const auto* from = reinterpret_cast<const void*>(uintptr_t(s.offset));
-    if (image.compressed) gl_.CompressedTexSubImage2D(GL_TEXTURE_2D, level, r.x, r.y, r.w, r.h, GL_COMPRESSED_RGBA_BPTC_UNORM, (r.w + 3) / 4 * ((r.h + 3) / 4) * kBlockBytes, from);
+    if (image.blocks) gl_.CompressedTexSubImage2D(GL_TEXTURE_2D, level, r.x, r.y, r.w, r.h, gl_format(*image.blocks), (r.w + 3) / 4 * ((r.h + 3) / 4) * GLsizei(block_bytes(*image.blocks)), from);
     else gl_.TexSubImage2D(GL_TEXTURE_2D, level, r.x, r.y, r.w, r.h, GL_RGBA, GL_UNSIGNED_BYTE, from);
     gl_.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
 }

@@ -26,7 +26,7 @@ views zoomed out further than the layer scale can show, are filtered.
 | Films | guest pixels of each frame |
 | Slider bars, grey loading background | guest pixels, because they are made by pixel loops |
 | Lines, discs | the pixels that have the drawn colour |
-| City ground | picture and baked shadows are separate, so replacement ground keeps the shadows |
+| City ground | picture and baked shadows are separate: replacement ground is multiplied with one shade for each original pixel, see "City ground" |
 | Recoloured or rotated images | art of the base image, recoloured or turned the same way |
 | Light | light plane of the guest, one value per original pixel |
 | People behind buildings | normal draw at the first pass; the outline comes from the guest buffer |
@@ -38,7 +38,7 @@ With complete redraws there were none. Time per tick, partial and complete: 18.4
 
 ## Replacement art
 
-Format: comment in `src/mirror/mirror.h`. A pack holds PNG files, or finished ones (`.bc7`, `src/formats/bc7.h`) that `tools/art/bc7` makes of them.
+Format: comment in `src/mirror/mirror.h`. A pack holds PNG files, or finished ones (`.bc7` and `.bc1`, `src/formats/blocks.h`) that `tools/art/bc7` makes of them.
 
 | | PNG | finished |
 |---|---|---|
@@ -69,6 +69,18 @@ Textures that the present frame does not use are dropped above a limit, the game
 
 Loading ahead stops at 7/8 of the limit. When a card refuses a picture, the limit is halved and nothing is loaded ahead any more. The layers and the ground
 of a town are not in these numbers.
+
+### City ground
+
+The index names the streets of a city under `grounds`. The file is read on a loader thread when the city opens, never ahead, and the town waits for it like for
+its other art. When the city is closed, or another one is loaded, the card gets it back; so there is only one at a time. While it is shown, the original picture is not on the card,
+only its shades (21 MiB). It does not count in the limits above and is not dropped with the art that was not used for long.
+
+It has three times the size of the original, 12288x6144, in BC1: 48 MiB on the card, half of BC7. Grain of stone and grass hides what BC1 loses. On the screen (2560x1440, zoom 0)
+it was 40.4 dB from the picture without loss; BC7 at 2.5 times the size, which takes 67 MiB, 35.3 dB.
+
+The largest level is left out (then the ground has 1.5 times the size of the original) when the card takes no texture of that size, on a card below 2.3 GiB, and on one without BC1,
+where the file becomes pixels: 96 instead of 384 MiB. A PNG ground that is too large for the card is not used.
 
 A player that does not run, for example in a minimized window, gets nothing after 90 batches, and of those only the
 textures. When it runs again it gets new layers; its textures stay, and its last picture is shown until the new one is complete.
