@@ -4,6 +4,7 @@
 // The guest game composes 16-bit surfaces in software. The host mirrors every guest surface that reaches
 // the screen as a GPU "layer" of guest-size x scale pixels, so original pixels and higher-resolution
 // replacement art can be composited in the game's own drawing order. All methods run on the main thread.
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -71,6 +72,10 @@ public:
     virtual TextureId create_texture(int w, int h, PixelFormat, bool mipmaps) = 0;
     virtual void update_texture(TextureId, Rect, const void* pixels, size_t stride) = 0; // parts never written are transparent
     virtual void destroy_texture(TextureId) = 0;
+    // A finished picture in BC7 blocks, a quarter of the size of RGBA8: premultiplied, all mipmap levels from the full size down to 1x1 one after the
+    // other without gaps, each level (w + 3) / 4 * ((h + 3) / 4) blocks of 16 bytes. It cannot be updated. 0 = the card has no room or no BC7.
+    virtual TextureId create_compressed_texture(int /*w*/, int /*h*/, std::span<const std::byte> /*levels*/) { return 0; }
+    virtual bool takes_compressed_textures() const { return false; }
 
     virtual LayerId create_layer(int guest_w, int guest_h, int scale) = 0; // cleared to opaque black
     virtual void destroy_layer(LayerId) = 0;

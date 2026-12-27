@@ -119,6 +119,7 @@ bool Art::open(const fs::path& dir, Done done, std::string& error) {
             for (const auto& [k, e] : v["replace"].items()) if (const uint64_t i = key(k)) if (auto f = file(e.is_string() ? nlohmann::json{{"file", e}} : e); !f.empty()) { m.replace.emplace_back(i, f); menu_images_[i] = std::move(f); }
         menus_[h] = std::move(m);
     });
+    if (json.contains("pages") && json["pages"].is_array()) for (const auto& e : json["pages"]) if (e.is_string()) pages_.insert(e.get<std::string>());
     done_ = std::move(done);
     for (int i = 0; i < 3; ++i) threads_.emplace_back([this](std::stop_token s) { run(s); });
     return true;
@@ -128,23 +129,26 @@ Art::~Art() {
     wake_.notify_all();
     threads_.clear();
 }
-void Art::request(uint64_t key, const std::string& file) {
-    { std::lock_guard l(mutex_); queue_.emplace_back(key, file); }
+void Art::request(uint64_t key, const std::string& file, bool as_pixels) {
+    { std::lock_guard l(mutex_); queue_.push_back({key, file, as_pixels}); }
     wake_.notify_one();
 }
 void Art::run(std::stop_token stop) {
     for (;;) {
-        std::pair<uint64_t, std::string> job;
+        Job job;
         {
             std::unique_lock l(mutex_);
             if (!wake_.wait(l, stop, [&] { return !queue_.empty(); })) return;
             job = std::move(queue_.front());
             queue_.pop_front();
         }
-        formats::Image image;
+        ArtPicture picture;
         std::string error;
-        if (!read_png(dir_ / job.second, image, error)) log::warn(log::Cat::Resources, "replacement art {}: {}", job.second, error);
-        done_(job.first, std::move(image));
+        const fs::path file = dir_ / job.file;
+        const bool blocks = file.extension() == ".bc7";
+        if (!(blocks ? formats::read_bc7(file, picture.blocks, error) : read_png(file, picture.image, error))) log::warn(log::Cat::Resources, "replacement art {}: {}", job.file, error);
+        if (blocks && job.as_pixels) { picture.image = formats::decode_bc7(picture.blocks); picture.blocks = {}; }
+        done_(job.key, std::move(picture));
     }
 }
 } // namespace pc2::mirror

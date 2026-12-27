@@ -74,7 +74,7 @@ void convert_pixels(PixelFormat format, const void* src, size_t stride, int w, i
 
 TextureId CanvasCore::create_texture(int w, int h, PixelFormat format, bool mipmaps) {
     if (lost_ || w <= 0 || h <= 0) return 0;
-    auto image = make_image(w, h, mipmaps ? std::bit_width(unsigned(std::max(w, h))) : 1, false);
+    auto image = make_image(w, h, mipmaps ? std::bit_width(unsigned(std::max(w, h))) : 1, Use::Texture);
     if (!image) return 0;
     image->format = format;
     return textures_.add(std::move(image));
@@ -83,19 +83,64 @@ TextureId CanvasCore::create_texture(int w, int h, PixelFormat format, bool mipm
 void CanvasCore::update_texture(TextureId id, Rect rect, const void* pixels, size_t stride) {
     Image* image = textures_.find(id);
     auto* bytes = static_cast<const std::byte*>(pixels);
-    if (lost_ || !image || !clip_upload(rect, image->w, image->h, bytes, stride, bytes_per_pixel(image->format))) return;
+    if (lost_ || !image || image->compressed || !clip_upload(rect, image->w, image->h, bytes, stride, bytes_per_pixel(image->format))) return;
     if (image->pass == pass_serial_) flush(); // draws recorded so far keep the old contents
-    limit_stream();
-    if (!image->defined && (rect.w != image->w || rect.h != image->h)) clear_image(*image);
-    const size_t size = size_t(rect.w) * size_t(rect.h) * 4;
-    const Stream s = stream(size);
-    if (!s.data) return;
-    convert_pixels(image->format, bytes, stride, rect.w, rect.h, reinterpret_cast<uint32_t*>(s.data));
-    copy_to_image(*image, rect, s);
-    image->defined = true;
+    if (!image->defined && (rect.w != image->w || rect.h != image->h)) {
+        limit_stream();
+        clear_image(*image);
+    }
+    const bool had_contents = image->defined;
+    const bool sent = send(*image, 0, rect, 1, size_t(rect.w) * 4, [&](std::byte* out, int row, int rows) {
+        convert_pixels(image->format, bytes + size_t(row) * stride, stride, rect.w, rows, reinterpret_cast<uint32_t*>(out)); });
+    if (!sent) image->defined = had_contents; // a half-sent new picture is cleared before it is seen
     image->stale_mips = image->levels > 1;
-    streamed_ += size;
-    frame_.uploaded_bytes += size;
+}
+
+// Sends an area in pieces that fit the streaming memory. fill(out, first, count) writes rows of row_bytes, each row_height texels high.
+template <class F> bool CanvasCore::send(Image& image, int level, Rect area, int row_height, size_t row_bytes, F fill) {
+    const int rows = (area.h + row_height - 1) / row_height, most = std::max(int(kChunkBytes / row_bytes), 1);
+    for (int row = 0; row < rows; row += most) {
+        limit_stream();
+        const int count = std::min(most, rows - row);
+        const size_t size = size_t(count) * row_bytes;
+        const Stream s = stream(size);
+        if (!s.data) return false;
+        fill(s.data, row, count);
+        const int top = row * row_height;
+        copy_to_image(image, level, {area.x, area.y + top, area.w, std::min(count * row_height, area.h - top)}, s);
+        image.defined = true;
+        streamed_ += size;
+        frame_.uploaded_bytes += size;
+    }
+    return true;
+}
+
+TextureId CanvasCore::create_compressed_texture(int w, int h, std::span<const std::byte> levels) {
+    if (lost_ || !compressed_ || w <= 0 || h <= 0) return 0;
+    const int count = std::bit_width(unsigned(std::max(w, h)));
+    const auto level_size = [&](int level) { return Rect{0, 0, std::max(w >> level, 1), std::max(h >> level, 1)}; };
+    const auto row_bytes = [](Rect r) { return (size_t(r.w) + 3) / 4 * kBlockBytes; };
+    const auto bytes = [&](Rect r) { return row_bytes(r) * ((size_t(r.h) + 3) / 4); };
+    size_t expected = 0;
+    for (int level = 0; level < count; ++level) expected += bytes(level_size(level));
+    if (levels.size() != expected) {
+        log::error(log::Cat::Renderer, "a compressed picture of {}x{} has {} bytes, not {}", w, h, levels.size(), expected);
+        return 0;
+    }
+    auto image = make_image(w, h, count, Use::Compressed);
+    if (!image) return 0;
+    image->compressed = true;
+    const std::byte* from = levels.data();
+    for (int level = 0; level < count; ++level) {
+        const Rect area = level_size(level);
+        const size_t row = row_bytes(area);
+        if (!send(*image, level, area, 4, row, [&](std::byte* out, int first, int rows) { std::memcpy(out, from + size_t(first) * row, size_t(rows) * row); })) {
+            release_image(std::move(image));
+            return 0;
+        }
+        from += bytes(area);
+    }
+    return textures_.add(std::move(image));
 }
 
 void CanvasCore::destroy_texture(TextureId id) {
@@ -105,7 +150,7 @@ void CanvasCore::destroy_texture(TextureId id) {
 
 LayerId CanvasCore::create_layer(int guest_w, int guest_h, int scale) {
     if (lost_ || guest_w <= 0 || guest_h <= 0 || scale <= 0 || guest_w > 65536 / scale || guest_h > 65536 / scale) return 0;
-    auto image = make_image(guest_w * scale, guest_h * scale, 1, true);
+    auto image = make_image(guest_w * scale, guest_h * scale, 1, Use::Target);
     if (!image) return 0;
     image->scale = scale;
     return layers_.add(std::move(image));
@@ -260,9 +305,10 @@ void CanvasCore::copy_layer(LayerId dst_id, int dx, int dy, LayerId src_id, Rect
             const int sw = std::max(src->w, scratch_ ? scratch_->w : 0), sh = std::max(src->h, scratch_ ? scratch_->h : 0);
             flush();
             if (scratch_) release_image(std::move(scratch_));
-            scratch_ = make_image(sw, sh, 1, true);
+            scratch_ = make_image(sw, sh, 1, Use::Target);
             if (!scratch_) return;
         }
+        scratch_idle_ = 0;
         scratch_->defined = true; // the part read below is always written first
         const RectF parked{0, 0, source.w, source.h};
         begin(*scratch_);
@@ -339,13 +385,14 @@ void CanvasCore::end_frame() {
     stats_.uploaded_bytes = frame_.uploaded_bytes;
     frame_ = {};
     streamed_ = 0;
+    if (scratch_ && ++scratch_idle_ > kIdleFrames) release_image(std::move(scratch_));
 }
 
 std::vector<uint32_t> CanvasCore::read_window(int& w, int& h) {
     w = window_w_;
     h = window_h_;
     if (lost_ || w <= 0 || h <= 0) { w = h = 0; return {}; }
-    auto image = make_image(w, h, 1, true);
+    auto image = make_image(w, h, 1, Use::Target);
     if (!image) { w = h = 0; return {}; }
     begin(*image);
     window_quads(last_present_);

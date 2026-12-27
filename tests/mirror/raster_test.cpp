@@ -53,6 +53,24 @@ TEST_F(Raster, ClipsOnEverySide) {
     EXPECT_EQ(at(7, 2), kBlue);
     EXPECT_EQ(at(0, 0), 0);
 }
+// A mark on the small map differed in every picture, and after four of them the art of the window around it was not used any more.
+TEST_F(Raster, ForgetsTheEndOfShortRowsLikeTheGame) {
+    Image m;
+    m.w = 7; m.h = 4; m.bpp = 8; m.flags = formats::kKeyed; m.key = 0; m.sprite = true;
+    m.guest = 0x1002;                                   // the rows begin two, three, none and one pixels before an address that can be divided by four
+    m.palette[1] = kRed;
+    m.bytes.assign(28, 1);
+    decode(m);
+    draw_image(view, m, 0, 0, {0, 0, 8, 4});
+    for (int y = 0; y < 4; ++y) for (int x = 0; x < 8; ++x) EXPECT_EQ(at(x, y), x < 7 ? kRed : 0) << x << ',' << y;
+    std::fill(px.begin(), px.end(), uint16_t(0));
+    draw_image(view, m, 0, 0, {0, 0, 5, 4});            // no group of four is left behind the first pixels
+    for (const auto& [y, drawn] : {std::pair{0, 2}, {1, 3}, {2, 5}, {3, 5}})
+        for (int x = 0; x < 8; ++x) EXPECT_EQ(at(x, y), x < drawn ? kRed : 0) << x << ',' << y;
+    m.sprite = false;                                   // pictures are drawn as a whole
+    draw_image(view, m, 0, 0, {0, 0, 5, 4});
+    EXPECT_EQ(std::count(px.begin(), px.end(), kRed), 20);
+}
 TEST_F(Raster, IsoViewSamplesEveryNthPixel) {
     std::vector<uint16_t> source(8 * 8);
     for (size_t i = 0; i < source.size(); ++i) source[i] = uint16_t(i + 1);

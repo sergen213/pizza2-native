@@ -20,18 +20,23 @@ static_assert(sizeof(Instance) == 64);
 enum class Kind : uint32_t { Solid, Nearest, Linear, Area, Stream, StreamSmooth };
 
 constexpr uint32_t kImageSlots = 15; // plus the pixel stream: 16 units, the minimum both APIs guarantee
-constexpr size_t kChunkBytes = 8u << 20;
+constexpr size_t kChunkBytes = 4u << 20; // larger pictures are sent in pieces of this size
+constexpr uint64_t kIdleFrames = 300;    // what a rare large update needed is given back after so many frames without use
+constexpr int kBlockBytes = 16;          // BC7: 4x4 texels
 
 struct Image {
     virtual ~Image() = default;
     int w = 0, h = 0, levels = 1;
+    bool compressed = false;                // BC7; never updated
     int scale = 1;                          // layers: pixels per guest pixel
-    PixelFormat format = PixelFormat::RGBA8; // what update_texture() is given; storage is always premultiplied RGBA8
+    PixelFormat format = PixelFormat::RGBA8; // what update_texture() is given; storage is always premultiplied
     bool defined = false;                   // has contents (or a pending clear)
     bool stale_mips = false;
     uint64_t pass = 0, batch = 0;           // last pass / batch that reads it
     uint32_t slot = 0;                      // in that batch
 };
+
+enum class Use { Texture, Compressed, Target };
 
 struct Stream { std::byte* data = nullptr; uint32_t buffer = 0, offset = 0; }; // buffer 0 = allocation failed
 
@@ -88,6 +93,8 @@ public:
     TextureId create_texture(int w, int h, PixelFormat, bool mipmaps) final;
     void update_texture(TextureId, Rect, const void* pixels, size_t stride) final;
     void destroy_texture(TextureId) final;
+    TextureId create_compressed_texture(int w, int h, std::span<const std::byte> levels) final;
+    bool takes_compressed_textures() const final { return compressed_; }
     LayerId create_layer(int guest_w, int guest_h, int scale) final;
     void destroy_layer(LayerId) final;
     void upload_layer(LayerId, Rect, const void* pixels, size_t stride, PixelFormat, bool smooth) final;
@@ -101,10 +108,10 @@ public:
 
 protected:
     // Returns null when the image does not fit the device or its memory.
-    virtual std::unique_ptr<Image> make_image(int w, int h, int levels, bool target) = 0;
+    virtual std::unique_ptr<Image> make_image(int w, int h, int levels, Use) = 0;
     virtual void release_image(std::unique_ptr<Image>) = 0; // after the GPU is done with it
     virtual Stream stream(size_t bytes) = 0;                // write-only memory, valid until the frame is submitted
-    virtual void copy_to_image(Image&, Rect, const Stream&) = 0;
+    virtual void copy_to_image(Image&, int level, Rect, const Stream&) = 0; // rows without gaps; compressed images: whole blocks
     virtual void clear_image(Image&) = 0;                   // to transparent black
     virtual void build_mips(Image&) = 0;
     virtual void render(const Pass&) = 0;                   // into pass.target
@@ -120,11 +127,13 @@ protected:
     RendererStats frame_;       // counters of the frame being recorded
     size_t streamed_ = 0;       // bytes of streaming memory used by it
     bool lost_ = false;
+    bool compressed_ = false;   // the device samples BC7
 
 private:
     void begin(Image& target);
     void flush();
     void limit_stream();
+    template <class F> bool send(Image&, int level, Rect, int row_height, size_t row_bytes, F fill);
     void prepare_source(Image&);
     void quad(Image* image, const Stream* pixels, uint32_t row_words, RectF source, RectF dest, Span clip,
               uint32_t tint, Blend, Kind, PixelFormat = PixelFormat::RGB565);
@@ -133,6 +142,7 @@ private:
 
     Pool<Image> textures_, layers_;
     std::unique_ptr<Image> scratch_; // for copies within one layer
+    uint64_t scratch_idle_ = 0;      // frames since the last one
     Pass pass_;
     uint64_t pass_serial_ = 1, batch_serial_ = 0;
     std::vector<PresentQuad> last_present_;

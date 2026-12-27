@@ -1,11 +1,15 @@
 // The replay and the player against a small software canvas.
 #include <gtest/gtest.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <thread>
 #include "formats/png.h"
 #include "mirror/internal.h"
+#include "soft_canvas.h"
 
 using namespace pc2;
 using namespace pc2::mirror;
@@ -13,86 +17,6 @@ namespace {
 constexpr int W = 32, H = 16;
 constexpr uint32_t kFrame = 0x1000, kCanvas = 0x2000, kCopy = 0x3000, kIso = 0x4000;
 constexpr uint16_t kRed = 0xf800, kGreen = 0x07c0, kBlue = 0x001f;
-
-// Layers at their real scale, point sampling, no filtering.
-class SoftCanvas : public Canvas {
-public:
-    struct Plane { int w = 0, h = 0, scale = 1; PixelFormat format = PixelFormat::RGBA8; std::vector<uint32_t> px; };
-    std::map<uint32_t, Plane> textures, layers;
-    size_t most_textures = ~size_t(0);
-    int refused = 0, created = 0, drawn = 0;
-    TextureId create_texture(int w, int h, PixelFormat f, bool) override { if (textures.size() >= most_textures) { ++refused; return 0; } ++created; textures[++next] = {w, h, 1, f, std::vector<uint32_t>(size_t(w * h))}; return next; }
-    void update_texture(TextureId t, Rect r, const void* data, size_t stride) override { write(textures.at(t), r, data, stride, textures.at(t).format); }
-    void destroy_texture(TextureId t) override { EXPECT_EQ(textures.erase(t), 1u); }
-    LayerId create_layer(int w, int h, int scale) override { layers[++next] = {w * scale, h * scale, scale, PixelFormat::RGBA8, std::vector<uint32_t>(size_t(w * h * scale * scale), 0xff000000u)}; return next; }
-    void destroy_layer(LayerId l) override { EXPECT_EQ(layers.erase(l), 1u); }
-    void upload_layer(LayerId l, Rect r, const void* data, size_t stride, PixelFormat f, bool) override {
-        Plane tmp{r.w, r.h, 1, f, std::vector<uint32_t>(size_t(r.w * r.h))}, &p = layers.at(l);
-        write(tmp, {0, 0, r.w, r.h}, data, stride, f);
-        for (int y = 0; y < r.h * p.scale; ++y) for (int x = 0; x < r.w * p.scale; ++x) p.px[size_t((r.y * p.scale + y) * p.w + r.x * p.scale + x)] = tmp.px[size_t(y / p.scale * r.w + x / p.scale)] | 0xff000000u;
-    }
-    void copy_layer(LayerId d, int dx, int dy, LayerId s, Rect r) override {
-        Plane &to = layers.at(d); const Plane from = layers.at(s);
-        for (int y = 0; y < r.h * to.scale; ++y) for (int x = 0; x < r.w * to.scale; ++x) to.px[size_t((dy * to.scale + y) * to.w + dx * to.scale + x)] = from.px.at(size_t((r.y * from.scale + y) * from.w + r.x * from.scale + x));
-    }
-    void draw(LayerId l, std::span<const SpriteDraw> all) override {
-        Plane& p = layers.at(l);
-        drawn += int(all.size());
-        for (const SpriteDraw& d : all) {
-            const Plane* t = d.texture ? &textures.at(d.texture) : nullptr;
-            for (int y = 0; y < p.h; ++y) for (int x = 0; x < p.w; ++x) {
-                const float gx = (float(x) + 0.5f) / float(p.scale), gy = (float(y) + 0.5f) / float(p.scale);
-                if (gx < d.dest.x || gy < d.dest.y || gx >= d.dest.x + d.dest.w || gy >= d.dest.y + d.dest.h) continue;
-                if (d.clip.w && (gx < float(d.clip.x) || gy < float(d.clip.y) || gx >= float(d.clip.x + d.clip.w) || gy >= float(d.clip.y + d.clip.h))) continue;
-                uint32_t s = d.color;
-                if (t) s = mul(t->px[size_t(int(d.source.y + (gy - d.dest.y) / d.dest.h * d.source.h) * t->w + int(d.source.x + (gx - d.dest.x) / d.dest.w * d.source.w))], d.color);
-                uint32_t& to = p.px[size_t(y * p.w + x)];
-                const uint32_t a = d.blend == Blend::Opaque ? 255 : s >> 24;
-                if (d.blend == Blend::Multiply) to = mul(to, s) | 0xff000000u;
-                else {
-                    uint32_t out = 0xff000000u;
-                    for (int c = 0; c < 24; c += 8) out |= ((s >> c & 255) * a + (to >> c & 255) * (255 - a)) / 255 << c;
-                    to = out;
-                }
-            }
-        }
-    }
-    void present(std::span<const PresentQuad>) override {}
-    void resize() override {}
-    void set_vsync(bool) override {}
-    std::vector<uint32_t> read_window(int&, int&) override { return {}; }
-    std::vector<uint32_t> read_layer(LayerId l, int& w, int& h) override { w = layers.at(l).w; h = layers.at(l).h; return layers.at(l).px; }
-    RendererStats stats() const override { return {}; }
-    bool lost() const override { return false; }
-private:
-    static uint32_t mul(uint32_t a, uint32_t b) { uint32_t o = 0; for (int c = 0; c < 32; c += 8) o |= (a >> c & 255) * (b >> c & 255) / 255 << c; return o; }
-    static void write(Plane& p, Rect r, const void* data, size_t stride, PixelFormat f) {
-        for (int y = 0; y < r.h; ++y) {
-            const auto* row = static_cast<const uint8_t*>(data) + size_t(y) * stride;
-            for (int x = 0; x < r.w; ++x) p.px.at(size_t((r.y + y) * p.w + r.x + x)) = f == PixelFormat::RGB565 ? rgba_565(reinterpret_cast<const uint16_t*>(row)[x]) : reinterpret_cast<const uint32_t*>(row)[x];
-        }
-    }
-    uint32_t next = 0;
-};
-
-ImagePtr picture(int w, int h, uint16_t color, std::initializer_list<int> holes = {}) {
-    auto m = std::make_shared<Image>();
-    m->w = w; m->h = h; m->bpp = 16; m->key = 1;
-    std::vector<uint16_t> px(size_t(w * h), color);
-    for (int i : holes) px[size_t(i)] = 1;
-    if (holes.size()) m->flags = formats::kKeyed;
-    m->bytes.resize(px.size() * 2);
-    std::memcpy(m->bytes.data(), px.data(), m->bytes.size());
-    return m;
-}
-Cmd draw(uint32_t target, ImagePtr m, int x, int y) {
-    Cmd c;
-    c.op = Cmd::Draw; c.target = target; c.x = x; c.y = y; c.clip = {x, y, x + m->w, y + m->h}; c.image = std::move(m);
-    return c;
-}
-Cmd fill(uint32_t target, Box b, uint16_t color) { Cmd c; c.op = Cmd::Fill; c.target = target; c.clip = b; c.color = color; return c; }
-Cmd base(uint32_t target, int w, int h, uint16_t color) { Cmd c; c.op = Cmd::Base; c.target = target; c.w = w; c.h = h; c.color = color; return c; }
-Cmd canvas(uint32_t target, uint32_t source, int x, int y, int w, int h, int key) { Cmd c; c.op = Cmd::Surface; c.target = target; c.source = source; c.x = x; c.y = y; c.clip = {x, y, x + w, y + h}; c.key = key; return c; }
 
 constexpr int MW = 800, MH = 600;
 uint64_t menu_hash() { static const uint64_t h = [] { auto m = picture(MW, MH, kRed); decode(*m); return m->hash; }(); return h; }
@@ -550,4 +474,185 @@ TEST_F(Replay, ShowsArtForAPictureNamedAtRunTime) {
         const auto px = shown(c, p);                        // nothing until the art is there
         return !px.empty() && px[size_t(10 * W * 2 + 20)] == 0xff00ffffu;
     }));
+}
+
+// A town or a restaurant opens. Its art comes from pipes, so it is there when the test wants it.
+struct OpeningView : Replay {
+    static constexpr uint32_t kArt = 0xff00ffffu;
+    SoftCanvas c;
+    std::optional<Player> p;
+    std::vector<std::filesystem::path> unread;
+
+    void SetUp() override {
+        p.emplace(c, 1);
+        attach(1, false, kTextureBudget, false);
+        guest_fill({0, 0, W, H}, kGreen);
+        publish({fill(kFrame, {0, 0, W, H}, kGreen)});
+        ASSERT_TRUE(wait([&] { return color_at(0, 0) == rgba_565(kGreen); }));
+    }
+    // Whoever still waits for art gets it, so that the replay ends. Nobody may have asked for it when a test has failed.
+    void TearDown() override {
+        for (const auto& file : unread) {
+            const auto pipe = file.string() + ".pipe";
+            std::filesystem::rename(file, pipe);
+            std::filesystem::copy_file(dir / "hd.png", file);
+            if (const int to = open(pipe.c_str(), O_WRONLY | O_NONBLOCK); to >= 0) close(to);
+            std::filesystem::remove(pipe);
+        }
+    }
+    // Art that takes its time. Named while no player asks for it, so that only the picture does.
+    std::filesystem::path slow_art(const ImagePtr& m) {
+        const auto file = dir / std::format("slow-{:04x}.png", m->px.empty() ? (decode(*m), m->px[0]) : m->px[0]);
+        EXPECT_EQ(mkfifo(file.c_str(), 0600), 0);
+        name_art(m, file);
+        unread.push_back(file);
+        return file;
+    }
+    void name_art(const ImagePtr& m, const std::filesystem::path& file) {
+        detach();
+        decode(*m);
+        replace_image(m->hash, file.filename().string());
+        publish({});
+        attach(1, false, kTextureBudget, false);
+        publish({});
+        ASSERT_TRUE(wait([&] { return color_at(0, 0) == rgba_565(screen[0]); }));
+    }
+    void deliver(std::filesystem::path file) {  // waits until somebody reads
+        std::ifstream art(dir / "hd.png", std::ios::binary);
+        { std::ofstream out(file, std::ios::binary); out << art.rdbuf(); }
+        std::erase(unread, file);
+        std::filesystem::remove(file);
+        std::filesystem::copy_file(dir / "hd.png", file);
+    }
+    static uint32_t lit(uint32_t color) {       // full daylight of the game is 31/32
+        uint32_t out = 0xff000000u;
+        for (int s = 0; s < 24; s += 8) out |= (color >> s & 255) * 247 / 255 << s;
+        return out;
+    }
+    uint32_t color_at(int x, int y) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        const LayerId l = p->update();
+        return l ? c.layers.at(l).px.at(size_t(y * W + x)) : 0;
+    }
+    // Soon, as the replay has a thread of its own, but long before it gives up waiting for art.
+    bool comes(int x, int y, uint32_t color) {
+        for (const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500); std::chrono::steady_clock::now() < end;) if (color_at(x, y) == color) return true;
+        return false;
+    }
+    // One picture of the view with things in it at x = 0, 4, 8..., and what the game shows of it.
+    void draw_view(bool opens, const std::vector<uint16_t>& things, uint32_t redrawn = ~0u, std::vector<Cmd> windows = {}) {
+        IsoBatch b;
+        b.canvas = kIso; b.opens = opens; b.w = W; b.h = H;
+        b.color.assign(W * H, 0);
+        b.light.assign(W * H, 0xff);
+        for (size_t i = 0; i < things.size(); ++i) {
+            b.cmds.push_back(draw(0, picture(3, 3, things[i]), int(i) * 4, 0));
+            draw_fill({b.color.data(), W, H, W}, {int(i) * 4, 0, int(i) * 4 + 3, 3}, things[i]);
+        }
+        screen = b.color;
+        submit(std::move(b));
+        Cmd show = canvas(kFrame, kIso, 0, 0, W, H, -1);
+        show.pixels = std::make_shared<Pixels>(W, H, screen);
+        std::vector<Cmd> cmds{std::move(show)};
+        for (Cmd& w : windows) { draw_fill({screen.data(), W, H, W}, w.clip, w.image->px[0]); cmds.push_back(std::move(w)); }
+        const Stats before = recorder_stats();
+        submit(UiBatch{kFrame, W, H, std::move(cmds), screen, {}, redrawn});
+        ASSERT_TRUE(wait([&] { return recorder_stats().frames > before.frames; }));
+        EXPECT_EQ(recorder_stats().fallbacks, before.fallbacks);
+    }
+};
+// In the first seconds of a town some houses had their old look.
+TEST_F(OpeningView, AppearsTogetherWithItsArt) {
+    constexpr uint16_t kHouse = 0x1234, kNext = 0x2345;
+    const auto house = slow_art(picture(3, 3, kHouse)), next = slow_art(picture(3, 3, kNext));
+    draw_view(true, {kHouse});
+    for (int i = 0; i < 200; ++i) {
+        ASSERT_EQ(color_at(20, 10), rgba_565(kGreen)) << "the town is seen without its art, picture " << i;
+        draw_view(false, {kHouse});
+    }
+    deliver(house);
+    const int drawn = c.drawn;
+    ASSERT_TRUE(wait([&] {
+        draw_view(false, {kHouse});
+        const uint32_t now = color_at(1, 1);
+        EXPECT_TRUE(now == rgba_565(kGreen) || now == lit(kArt)) << std::hex << now;
+        return now == lit(kArt);
+    }));
+    EXPECT_EQ(color_at(20, 10), 0xff000000u);
+    EXPECT_LT(c.drawn - drawn, 50) << "the player drew every picture that nobody was to see";
+    // Now the user scrolls, and another house comes into the view. That does not wait.
+    draw_view(false, {kHouse, kNext});
+    EXPECT_TRUE(comes(5, 1, lit(rgba_565(kNext))));
+    EXPECT_EQ(color_at(1, 1), lit(kArt));
+    deliver(next);
+    EXPECT_TRUE(wait([&] { draw_view(false, {kHouse, kNext}); return color_at(5, 1) == lit(kArt); }));
+}
+// The windows around the view are drawn once and not again when it changes.
+TEST_F(OpeningView, WaitsForTheArtOfItsWindows) {
+    constexpr uint16_t kButton = 0x3456, kHouse = 0x4321; // this house has no art
+    const auto button = slow_art(picture(3, 3, kButton));
+    const auto windows = [&] { auto m = picture(3, 3, kButton); decode(*m); return std::vector<Cmd>{draw(kFrame, std::move(m), 20, 8)}; };
+    const auto view = [&](uint32_t redrawn, bool with_windows, bool opens = false) {
+        const auto before = screen;
+        if (with_windows) return draw_view(opens, {kHouse}, redrawn, windows());
+        // The game leaves the windows alone, so what it drew of the view is not below them.
+        IsoBatch b;
+        b.canvas = kIso; b.w = W; b.h = H;
+        b.cmds = {draw(0, picture(3, 3, kHouse), 0, 0)};
+        b.color.assign(W * H, 0);
+        draw_fill({b.color.data(), W, H, W}, {0, 0, 3, 3}, kHouse);
+        b.light.assign(W * H, 0xff);
+        auto part = std::make_shared<Pixels>(W, 8, std::vector<uint16_t>(b.color.begin(), b.color.begin() + W * 8));
+        submit(std::move(b));
+        Cmd show = canvas(kFrame, kIso, 0, 0, W, 8, -1);
+        show.pixels = std::move(part);
+        const Stats stats = recorder_stats();
+        submit(UiBatch{kFrame, W, H, {std::move(show)}, before, {}, redrawn});
+        ASSERT_TRUE(wait([&] { return recorder_stats().frames > stats.frames; }));
+        EXPECT_EQ(recorder_stats().fallbacks, stats.fallbacks);
+    };
+    const uint32_t redrawn = full_redraws();
+    view(redrawn, true, true);
+    deliver(button);
+    ASSERT_TRUE(wait([&] { return full_redraws() != redrawn; }));
+    for (int i = 0; i < 20; ++i) {
+        view(redrawn, false);
+        ASSERT_EQ(color_at(0, 15), rgba_565(kGreen)) << "a button has its old look";
+    }
+    view(full_redraws(), true);
+    EXPECT_TRUE(comes(21, 9, kArt));
+    EXPECT_EQ(color_at(0, 15), 0xff000000u);
+}
+TEST_F(OpeningView, DoesNotWaitForArtThatIsMissingOrBroken) {
+    constexpr uint16_t kNoArt = 0x4567, kBroken = 0x5678, kGone = 0x6789;
+    std::ofstream(dir / "broken.png") << "this is no picture";
+    name_art(picture(3, 3, kBroken), dir / "broken.png");
+    name_art(picture(3, 3, kGone), dir / "there-is-no-such-file.png");
+    const auto begin = std::chrono::steady_clock::now();
+    draw_view(true, {kNoArt});
+    EXPECT_TRUE(comes(1, 1, lit(rgba_565(kNoArt))));
+    draw_view(true, {kBroken, kGone});
+    ASSERT_TRUE(wait([&] { draw_view(false, {kBroken, kGone}); return color_at(1, 1) == lit(rgba_565(kBroken)); }));
+    EXPECT_EQ(color_at(5, 1), lit(rgba_565(kGone)));
+    EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::milliseconds(2500));
+}
+TEST_F(OpeningView, DoesNotWaitForEver) {
+    constexpr uint16_t kHouse = 0x789a;
+    slow_art(picture(3, 3, kHouse));
+    const auto begin = std::chrono::steady_clock::now();
+    draw_view(true, {kHouse});
+    ASSERT_TRUE(wait([&] { draw_view(false, {kHouse}); return color_at(1, 1) != rgba_565(kGreen); }));
+    EXPECT_EQ(color_at(1, 1), lit(rgba_565(kHouse)));
+    EXPECT_EQ(color_at(20, 10), 0xff000000u);
+    EXPECT_GT(std::chrono::steady_clock::now() - begin, std::chrono::milliseconds(2500));
+}
+// Whoever leaves a town before it was complete waits for the page only.
+TEST_F(OpeningView, IsForgottenWhenAPageComes) {
+    constexpr uint16_t kHouse = 0x89ab;
+    slow_art(picture(3, 3, kHouse));
+    draw_view(true, {kHouse});
+    ASSERT_EQ(color_at(20, 10), rgba_565(kGreen));
+    const std::vector<uint16_t> page(size_t(MW * MH), kBlue);
+    submit(UiBatch{kFrame, MW, MH, {draw(kFrame, picture(MW, MH, kBlue), 0, 0)}, page});
+    EXPECT_TRUE(comes(0, 0, rgba_565(kBlue)));
 }

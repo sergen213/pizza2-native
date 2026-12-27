@@ -127,10 +127,16 @@ void draw_map_picture(Game& g) {
         }
         if (gui::Window* const w = window_ports().map_window().get(); w && g.background()) {
             const Locked windows(*window_ports().menu().lock);
-            if (window_ports().menu().has(w)) draw_background(g, *w);   // in the original a window that was closed just now crashes it
+            if (window_ports().menu().has(w)) {             // in the original a window that was closed just now crashes it
+                draw_background(g, *w);
+                map_is_drawn();
+            }
             return;
         }
-        if (Map* const map = g.shown_map().get()) draw_map(g, *map);
+        if (Map* const map = g.shown_map().get()) {
+            draw_map(g, *map);
+            map_is_drawn();
+        }
     }
     game_start_ports().wake_up();
 }

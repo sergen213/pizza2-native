@@ -10,6 +10,10 @@
   people behind buildings until the graphics card took no more pictures
 - Enhanced pages and towns appear at once. The original pictures were seen for a moment whenever something was shown for the first time. All redrawn
   pictures are now loaded in the first seconds after the start, on cards with enough memory; otherwise the page before stays until the next is complete
+- The town is no longer black for a moment after a saved game is loaded, a new game begins or you come back to it. You see the picture before until the
+  town is drawn. The original has this fault, too
+- Enhanced towns and restaurants appear together with their redrawn windows
+- Fixed in Enhanced mode: in some games the windows around the town lost their redrawn look after a few seconds, for as long as you stayed there
 - After the window was minimized for a while, all redrawn pictures were loaded again. They stay now
 - Enhanced mode: guards have a photo on the page where you hire them. The original shows an empty frame
 - Fixed a picture that is upside down with OpenGL and the Mesa driver, which AMD and Intel cards use. Vulkan and NVIDIA cards were not affected

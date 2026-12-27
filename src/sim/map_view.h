@@ -26,6 +26,10 @@ bool update_light(Game&, Map&);                             // for the time of t
 void draw_small_map(Game&);
 void show_small_labels(Game&);
 void count_guests_near(Game&, Building&, int32_t distance, int32_t (&counts)[kGuestGroups]);
+// A canvas is empty until the timer's thread has drawn on it for the first time, which can take a second after loading. No picture is shown
+// until then. The original shows a black town.
+bool waits_for_map(Game&);
+void map_is_drawn();                                        // told by draw_map_picture()
 void save_from_time_to_time(Game&);                         // every minute of play
 void stop_timers(Game&);
 } // namespace pc2::sim

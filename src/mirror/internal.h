@@ -24,6 +24,7 @@ struct Image {
     int w = 0, h = 0;
     uint8_t flags = 0, bpp = 0;                 // formats::PixelFlags
     bool glyph = false;                         // bytes are .fnt data
+    bool sprite = false;                        // drawn by 0x53a780, not as a picture
     bool passing = false;                       // made for one frame: the outline of somebody behind a building
     uint16_t key = 0;
     uint32_t guest = 0;                         // where the pixels were, for diagnostics and re-reading
@@ -82,9 +83,17 @@ struct GroundUpdate {
     std::shared_ptr<std::array<uint16_t, 256>> palette;
 };
 
-struct UiBatch { uint32_t frame = 0; int w = 0, h = 0; std::vector<Cmd> cmds; std::vector<uint16_t> picture; game::View view{}; };
+struct UiBatch {
+    uint32_t frame = 0;
+    int w = 0, h = 0;
+    std::vector<Cmd> cmds;
+    std::vector<uint16_t> picture;
+    game::View view{};
+    uint32_t redrawn = 0;                       // the last request_full_redraw() that was carried out
+};
 struct IsoBatch {
     uint32_t canvas = 0;                        // the 16-bit sprite it is composed into
+    bool opens = false;                         // it is the first picture there: another view has opened
     int zoom = 0, w = 0, h = 0;                 // screen pixels; draws are in buffer pixels, w << zoom
     std::vector<Cmd> cmds;
     std::vector<GroundUpdate> ground;
@@ -106,6 +115,7 @@ uint32_t rgba_565(uint16_t);
 
 // ---- recorder.cpp ----------------------------------------------------------------------------------
 void request_full_redraw();                     // any thread; the game redraws its whole screen once
+uint32_t full_redraws();                        // how many were requested
 void distrust(uint32_t guest_pixels);           // any thread; the next use reads the pixels again
 
 // ---- replay.cpp ------------------------------------------------------------------------------------
@@ -117,6 +127,7 @@ struct GpuOp {
     int x = 0, y = 0;                           // Copy: destination
     uint32_t first = 0, count = 0;              // Draw: range of Batch::sprites, texture fields hold handles
     PixelFormat format = PixelFormat::RGB565;
+    size_t blocks = 0;                          // CreateTexture: data is this many bytes of BC7 with all levels instead of pixels
     bool flag = false;                          // mipmaps, or smooth upload
     std::shared_ptr<const void> data; size_t stride = 0; // stride in bytes
 };
@@ -144,8 +155,9 @@ void replace_image(uint64_t hash, std::string file); // any thread; art for an i
 void submit(UiBatch&&);
 void submit(IsoBatch&&);
 bool replay_alive();
-constexpr size_t kTextureBudget = size_t(1) << 30; // bytes of cached textures before the oldest are dropped, when the size of the card is unknown
-void attach(int scale, bool wide_menu = false, size_t budget = kTextureBudget, bool ahead = true); // main thread: a player starts with an empty canvas. ahead: art is loaded before it is needed
+constexpr size_t kTextureBudget = (size_t(4) << 30) / 3; // bytes of cached textures with their mipmaps before the oldest are dropped, when the size of the card is unknown
+// Main thread: a player starts with an empty canvas. ahead: art is loaded before it is needed. blocks: the canvas takes compressed textures.
+void attach(int scale, bool wide_menu = false, size_t budget = kTextureBudget, bool ahead = true, bool blocks = false);
 void detach();
 std::vector<Batch> take_batches();
 Stats replay_stats();

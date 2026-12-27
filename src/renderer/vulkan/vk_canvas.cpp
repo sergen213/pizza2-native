@@ -20,7 +20,8 @@ constexpr uint32_t kFragmentSpirv[] = {
 #include "sprite.frag.spv.inc"
 };
 
-constexpr VkFormat kImageFormat = VK_FORMAT_R8G8B8A8_UNORM;
+constexpr VkFormat kImageFormat = VK_FORMAT_R8G8B8A8_UNORM, kCompressedFormat = VK_FORMAT_BC7_UNORM_BLOCK;
+constexpr VkDeviceSize kMemoryBlock = 64u << 20;        // the allocator's own 256 MiB leave a lot unused
 constexpr uint32_t kSlots = 2;                         // frames the CPU may be ahead
 constexpr uint64_t kAcquireTimeout = 100'000'000;      // ns; an occluded FIFO window may never get an image back
 constexpr VkAccessFlags kWrites = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -88,7 +89,8 @@ struct Chunk {
     VkBuffer buffer = VK_NULL_HANDLE;
     VmaAllocation memory = nullptr;
     std::byte* data = nullptr;
-    VkDeviceSize size = 0, used = 0;
+    VkDeviceSize size = 0, used = 0; // size 0: given back, the entry is free
+    uint64_t frame = 0;              // the last one that needed it
 };
 
 class VulkanCanvas final : public CanvasCore {
@@ -100,10 +102,10 @@ public:
     void set_vsync(bool on) override { swapchain_stale_ |= on != vsync_; vsync_ = on; }
 
 protected:
-    std::unique_ptr<Image> make_image(int w, int h, int levels, bool target) override;
+    std::unique_ptr<Image> make_image(int w, int h, int levels, Use) override;
     void release_image(std::unique_ptr<Image>) override;
     Stream stream(size_t bytes) override;
-    void copy_to_image(Image&, Rect, const Stream&) override;
+    void copy_to_image(Image&, int level, Rect, const Stream&) override;
     void clear_image(Image&) override;
     void build_mips(Image&) override;
     void render(const Pass&) override;
@@ -345,6 +347,10 @@ bool VulkanCanvas::create_device(std::string& error) {
     queue.pQueuePriorities = &priority;
     VkPhysicalDeviceFeatures features{};
     features.dualSrcBlend = VK_TRUE;
+    VkPhysicalDeviceFeatures2 offered{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+    vk_.GetPhysicalDeviceFeatures2(gpu_, &offered);
+    features.textureCompressionBC = offered.features.textureCompressionBC;
+    compressed_ = features.textureCompressionBC;
     VkDeviceCreateInfo info{.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     info.pNext = dynamic_rendering_ ? &dynamic : nullptr;
     info.queueCreateInfoCount = 1;
@@ -377,6 +383,7 @@ bool VulkanCanvas::create_device(std::string& error) {
     allocator.instance = instance_;
     allocator.vulkanApiVersion = VK_API_VERSION_1_2;
     allocator.pVulkanFunctions = &functions;
+    allocator.preferredLargeHeapBlockSize = kMemoryBlock;
     if (vmaCreateAllocator(&allocator, &allocator_) != VK_SUCCESS) { error = "no Vulkan memory allocator"; return false; }
     const VkPhysicalDeviceMemoryProperties* memory = nullptr;
     vmaGetMemoryProperties(allocator_, &memory);
@@ -441,7 +448,7 @@ bool VulkanCanvas::create_objects(std::string& error) {
             if (!check(vk_.CreateQueryPool(device_, &queries, nullptr, &s.queries), "vkCreateQueryPool")) return false;
         }
     }
-    auto blank = make_image(1, 1, 1, false);
+    auto blank = make_image(1, 1, 1, Use::Texture);
     if (!blank) return false;
     blank_.reset(static_cast<VulkanImage*>(blank.release()));
     clear_image(*blank_);
@@ -587,7 +594,9 @@ bool VulkanCanvas::create_target_view(VulkanImage& i, VkFormat format) {
     return check(vk_.CreateImageView(device_, &view, nullptr, &i.view), "vkCreateImageView");
 }
 
-std::unique_ptr<Image> VulkanCanvas::make_image(int w, int h, int levels, bool target) {
+std::unique_ptr<Image> VulkanCanvas::make_image(int w, int h, int levels, Use use) {
+    const bool target = use == Use::Target;
+    const VkFormat format = use == Use::Compressed ? kCompressedFormat : kImageFormat;
     if (uint32_t(std::max(w, h)) > properties_.limits.maxImageDimension2D) {
         log::error(Cat::Renderer, "an image of {}x{} exceeds the limit of {}", w, h, properties_.limits.maxImageDimension2D);
         return nullptr;
@@ -598,12 +607,13 @@ std::unique_ptr<Image> VulkanCanvas::make_image(int w, int h, int levels, bool t
     i->levels = levels;
     VkImageCreateInfo info{.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     info.imageType = VK_IMAGE_TYPE_2D;
-    info.format = kImageFormat;
+    info.format = format;
     info.extent = {uint32_t(w), uint32_t(h), 1};
     info.mipLevels = uint32_t(levels);
     info.arrayLayers = 1;
     info.samples = VK_SAMPLE_COUNT_1_BIT;
-    info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    if (use != Use::Compressed) info.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     if (target) info.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     VmaAllocationCreateInfo memory{};
     memory.usage = VMA_MEMORY_USAGE_AUTO;
@@ -611,7 +621,7 @@ std::unique_ptr<Image> VulkanCanvas::make_image(int w, int h, int levels, bool t
     VmaAllocationInfo got{};
     if (!check(vmaCreateImage(allocator_, &info, &memory, &i->image, &i->memory, &got), "vmaCreateImage")) return nullptr;
     i->bytes = got.size;
-    bool ok = create_target_view(*i, kImageFormat);
+    bool ok = create_target_view(*i, format);
     if (ok && target && !dynamic_rendering_) {
         VkFramebufferCreateInfo framebuffer{.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
         framebuffer.renderPass = target_for(kImageFormat)->passes[0];
@@ -643,10 +653,11 @@ Stream VulkanCanvas::stream(size_t bytes) {
     if (!start()) return {};
     Slot& s = slot();
     if (s.chunks.empty() || chunks_[s.chunks.back()].used + bytes > chunks_[s.chunks.back()].size) {
-        auto it = std::ranges::find_if(free_chunks_, [&](uint32_t c) { return chunks_[c].size >= bytes; });
-        if (it != free_chunks_.end()) {
+        // The one used last, so that the others stay idle and can be given back.
+        const auto it = std::ranges::find_if(free_chunks_.rbegin(), free_chunks_.rend(), [&](uint32_t c) { return chunks_[c].size >= bytes; });
+        if (it != free_chunks_.rend()) {
             s.chunks.push_back(*it);
-            free_chunks_.erase(it);
+            free_chunks_.erase(std::next(it).base());
         } else {
             VkBufferCreateInfo info{.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
             info.size = std::max(bytes, kChunkBytes);
@@ -654,6 +665,7 @@ Stream VulkanCanvas::stream(size_t bytes) {
             VmaAllocationCreateInfo memory{};
             memory.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE; // host-visible video memory where it exists
             memory.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+            memory.flags |= VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT; // else one piece would keep a whole block of them alive
             memory.requiredFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
             Chunk c;
             VmaAllocationInfo got{};
@@ -661,8 +673,10 @@ Stream VulkanCanvas::stream(size_t bytes) {
                 !check(vmaCreateBuffer(allocator_, &info, &memory, &c.buffer, &c.memory, &got), "vmaCreateBuffer")) return {};
             c.data = static_cast<std::byte*>(got.pMappedData);
             c.size = info.size;
-            s.chunks.push_back(uint32_t(chunks_.size()));
-            chunks_.push_back(c);
+            const auto entry = std::ranges::find(chunks_, VkDeviceSize(0), &Chunk::size);
+            s.chunks.push_back(uint32_t(entry - chunks_.begin()));
+            if (entry == chunks_.end()) chunks_.push_back(c);
+            else *entry = c;
         }
     }
     Chunk& c = chunks_[s.chunks.back()];
@@ -690,13 +704,13 @@ void VulkanCanvas::transition(VkCommandBuffer cb, VulkanImage& i, VkImageLayout 
     i.access = access;
 }
 
-void VulkanCanvas::copy_to_image(Image& image, Rect r, const Stream& s) {
+void VulkanCanvas::copy_to_image(Image& image, int level, Rect r, const Stream& s) {
     auto& i = static_cast<VulkanImage&>(image);
     const VkCommandBuffer cb = transfer_commands(i);
     transition(cb, i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, !i.defined);
     VkBufferImageCopy copy{};
     copy.bufferOffset = s.offset;
-    copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, uint32_t(level), 0, 1};
     copy.imageOffset = {r.x, r.y, 0};
     copy.imageExtent = {uint32_t(r.w), uint32_t(r.h), 1};
     vk_.CmdCopyBufferToImage(cb, chunks_[s.buffer - 1].buffer, i.image, i.layout, 1, &copy);
@@ -768,8 +782,18 @@ void VulkanCanvas::recycle(Slot& s) {
     s.submitted = false;
     for (auto& i : s.garbage) destroy_now(*i);
     s.garbage.clear();
-    for (uint32_t c : s.chunks) { chunks_[c].used = 0; free_chunks_.push_back(c); }
+    for (uint32_t c : s.chunks) {
+        chunks_[c].used = 0;
+        chunks_[c].frame = frame_;
+        free_chunks_.push_back(c);
+    }
     s.chunks.clear();
+    std::erase_if(free_chunks_, [this](uint32_t c) {
+        if (frame_ - chunks_[c].frame <= kIdleFrames) return false;
+        vmaDestroyBuffer(allocator_, chunks_[c].buffer, chunks_[c].memory);
+        chunks_[c] = {};
+        return true;
+    });
     for (size_t p = 0; p < s.pools_used; ++p) vk_.ResetDescriptorPool(device_, s.descriptor_pools[p], 0);
     s.pools_used = 0;
     s.sets_left = 0;

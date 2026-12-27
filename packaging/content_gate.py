@@ -8,7 +8,7 @@ The licence texts and the source list for the bundled libraries must be complete
 
 A file must pass every rule: its path is on the allow list, its content matches its type (ELF, text, icon), it is not
 an original game file (SHA-256), its extension is not a game or media format, and it is below the size limits.
-With --art an art pack may be present: its index, PNG files and the notice that says what they are, nothing else.
+With --art an art pack may be present: its index, PNG and .bc7 files and the notice that says what they are, nothing else.
 original-files.sha256 holds only hashes, so CI can check without owning the game. With --originals (an extracted
 game) the project's executables are also searched for embedded pieces of those files.
 """
@@ -131,13 +131,14 @@ def licence_errors(root):
 
 
 def art_error(path, name):
-    """An art pack holds PNG files, one JSON index and the notice."""
+    """An art pack holds PNG files, .bc7 files (src/formats/bc7.h), one JSON index and the notice."""
     if name == "NOTICE.txt":
         return None if path.read_bytes() == (HERE / "licences/art-notice.txt").read_bytes() else "not the project's notice"
     if name == "index.json":
         return content_error(path, "text")
     with path.open("rb") as f:
-        return None if name.endswith(".png") and f.read(8) == b"\x89PNG\r\n\x1a\n" else "only PNG files belong into an art pack"
+        good = f.read(8) == {".png": b"\x89PNG\r\n\x1a\n", ".bc7": b"PC2-BC7\n"}.get(path.suffix)
+    return None if good else "only PNG and .bc7 files belong into an art pack"
 
 
 def check(root, *, art=False, originals=None, hashes=None):

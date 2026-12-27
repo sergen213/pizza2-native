@@ -1,5 +1,6 @@
 #include "sim/map_view.h"
 #include <algorithm>
+#include <atomic>
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/clock.h"
@@ -25,6 +26,7 @@ namespace {
 constexpr int32_t kMapCanvas = 42, kSmallMap = 99'999;      // ids of elements
 constexpr int32_t kSmallMapSize = 128;
 constexpr int32_t kDaylight = 251;
+std::atomic<bool> g_canvas_is_empty = false;                // read without the lock of the figures
 
 void remove_background(Game& g) {
     if (g.background()) window_ports().remove(g.background().get());
@@ -46,6 +48,13 @@ void add_map_canvas(Game& g, gui::Window& w) {
     w.set_feels_mouse(kMapCanvas, true);
     const Locked figures(g.figures_lock());                     // so that nobody draws the map at the same time, as he can in the original
     window_ports().create_map_view(&canvas, g.view_height());
+    g_canvas_is_empty = true;
+}
+bool waits_for_map(Game& g) { return g_canvas_is_empty && (g.shown_map() || g.background()); }
+void map_is_drawn() {
+    if (!g_canvas_is_empty) return;
+    const Locked windows(*window_ports().menu().lock);      // a picture that was begun before must not be shown any more
+    g_canvas_is_empty = false;
 }
 void set_shown_map(Game& g, Map* map) {
     const Locked figures(g.figures_lock());
@@ -188,5 +197,6 @@ void stop_timers(Game& g) {
         if (*id != -1) g.timers().remove(*id);
         *id = -1;
     }
+    g_canvas_is_empty = false;                              // nobody draws the map any more
 }
 } // namespace pc2::sim

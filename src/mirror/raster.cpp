@@ -109,8 +109,20 @@ template <class Pixel> static void clipped(const View& d, int w, int h, int x, i
         for (int n = b.w(); n; --n, ++to, ++i) pixel(*to, i);
     }
 }
+// Unpacked 8-bit pixels: the game draws up to an address that can be divided by four, and then groups of four. When not even one group is left, it
+// forgets the rest of the row (sim/image.cpp). The marks on the small map are so narrow that it happens to them.
+static void draw_small_pixels(const View& d, const Image& m, int x, int y, Box clip) {
+    const Box b = Box{x, y, x + m.w, y + m.h} & clip & Box{0, 0, d.w, d.h};
+    for (int yy = b.t; yy < b.b && b.l < b.r; ++yy) {
+        uint16_t* const to = d.px + size_t(yy) * size_t(d.pitch) + b.l;
+        const size_t from = size_t(yy - y) * size_t(m.w) + size_t(b.l - x);
+        const int before = std::min(int(-(m.guest + uint32_t(from)) & 3), b.w()), n = b.w() - before < 4 ? before : b.w();
+        for (int i = 0; i < n; ++i) if (m.opaque || m.level[from + size_t(i)]) to[i] = m.px[from + size_t(i)];
+    }
+}
 void draw_image(const View& d, const Image& m, int x, int y, Box clip) {
     if (!m.hash) return;
+    if (m.sprite && m.bpp == 8 && !(m.flags & (formats::kAlpha | formats::kRle))) return draw_small_pixels(d, m, x, y, clip);
     if (m.opaque) return draw_pixels(d, m.px.data(), m.w, m.h, m.w, x, y, clip, -1);
     clipped(d, m.w, m.h, x, y, clip, [&](uint16_t& to, size_t i) {
         if (const int l = m.level[i]) to = l == 15 ? m.px[i] : blend(to, m.px[i], l);

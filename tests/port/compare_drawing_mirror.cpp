@@ -37,6 +37,5 @@ TEST_F(MirrorCompare, SeesEverythingNativeCodeDraws) {
     std::printf("%lu frames, %lu views of maps, %lu draws, %lu differences\n", s.frames, s.iso_frames, s.draws, s.fallbacks);
     EXPECT_GT(s.iso_frames, 100u);
     EXPECT_GT(s.draws, 10'000u);
-    // With original code it is the same: the game forgets the last pixels in the rows of a mark of 7 pixels on the small map, the mirror does not.
-    EXPECT_LE(s.fallbacks, 8u) << s.mismatch;
+    EXPECT_EQ(s.fallbacks, 0u) << s.mismatch;
 }

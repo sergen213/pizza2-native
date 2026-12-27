@@ -45,7 +45,8 @@
 
 ## Limits by design
 
-- With the redrawn pictures the game needs about 1.6 GB on the graphics card in a wide window. On cards with less than 6 GB it loads fewer of them ahead
+- With the redrawn pictures the game needs about 0.5 GB on the graphics card in a wide window of 2560x1440, about 1 GB on a card without BC7
+  pictures. With an own pack of PNG files it can be more than 2 GB; on cards with less than 6 GB it loads fewer of these ahead.
 - x86-64 only, and the first 2 GiB of the address space must be free for the game: its objects keep the pointers of 32 bits that saved games and
   tables were made for.
 - Hotkeys cannot be changed. The launcher has no "Continue" button; use "Continue game" in the main menu.

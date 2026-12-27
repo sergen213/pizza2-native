@@ -49,7 +49,8 @@ addr g_frame = 0, g_primary = 0, g_iso_canvas = 0;
 uint64_t g_cycles = 0, g_draws = 0, g_uploads = 0;
 double g_ms_per_cycle = 0;
 
-std::atomic<bool> g_active = false, g_redraw = false;
+std::atomic<bool> g_active = false;
+std::atomic<uint32_t> g_redraws_wanted = 0, g_redraws_done = 0;
 std::filesystem::path g_art_dir;                // set before g_active
 thread_local bool t_iso = false, t_quiet = false; // inside the iso renderer / inside the sprite cursor
 thread_local std::vector<Cmd> t_iso_cmds;
@@ -115,7 +116,7 @@ size_t glyph_size(const uint8_t* p, int w, int h) {
     return size_t(q - p);
 }
 
-struct Shape { int w, h; uint8_t flags, bpp; uint16_t key; bool glyph = false; };
+struct Shape { int w, h; uint8_t flags, bpp; uint16_t key; bool glyph = false, sprite = false; };
 // The image at `data`, copied when it is new or has changed. Lock held.
 ImagePtr image_at(addr owner, addr data, addr palette, const Shape& s) {
     if (s.w <= 0 || s.h <= 0 || s.w > 8192 || s.h > 8192) return {};
@@ -132,7 +133,7 @@ ImagePtr image_at(addr owner, addr data, addr palette, const Shape& s) {
     for (Variant& v : source.variants)
         if (v.palette == palette && v.palette_print == palette_print) return v.image;
     auto m = std::make_shared<Image>();
-    m->w = s.w; m->h = s.h; m->flags = s.flags; m->bpp = s.bpp; m->key = s.key; m->glyph = s.glyph; m->guest = data;
+    m->w = s.w; m->h = s.h; m->flags = s.flags; m->bpp = s.bpp; m->key = s.key; m->glyph = s.glyph; m->sprite = s.sprite; m->guest = data;
     if (source.variants.empty()) {
         source.size = s.glyph ? glyph_size(bytes, s.w, s.h) : encoded_size(bytes, s.w, s.h, s.flags, s.bpp, s.key);
         source.print = print_bytes(bytes, source.size);
@@ -258,7 +259,7 @@ Shape sprite_shape(addr s, int stride = -1, int height = -1) {
     if (stride == -1) stride = ref<int16_t>(s + 6);
     if (height == -1) height = ref<int16_t>(s + 8);
     const uint8_t flags = ref<uint8_t>(s + 4);
-    return {bpp > 8 ? stride / 2 : stride, height, uint8_t(flags & ~formats::kOffset), bpp, uint16_t(ref<uint32_t>(s + 0x1c))};
+    return {bpp > 8 ? stride / 2 : stride, height, uint8_t(flags & ~formats::kOffset), bpp, uint16_t(ref<uint32_t>(s + 0x1c)), false, true};
 }
 void h_sprite(guest::Call& c) { // 0x53a780 (ctx, data, palette, x, y, stride, height)
     const addr self = c.r.ecx, data = c.args[1], palette = c.args[2];
@@ -514,7 +515,7 @@ void h_cursor_erase(guest::Call& c) { // 0x51eb50
     push(Cmd::CursorOff, g_frame);
 }
 void h_draw_game(guest::Call& c) { // 0x526100
-    if (g_redraw.exchange(false)) guest::thiscall(0x526e50, c.r.ecx, {}); // marks the whole screen as changed
+    if (const uint32_t wanted = g_redraws_wanted; g_redraws_done.exchange(wanted) != wanted) guest::thiscall(0x526e50, c.r.ecx, {}); // marks the whole screen as changed
     original(kDrawGame, c);
 }
 
@@ -592,12 +593,13 @@ void h_iso_mode(guest::Call& c) { // 0x53b8f0 (ctx, data, palette, x, y, mode, c
 }
 void h_iso_compose(guest::Call& c) { // 0x4ea400
     const addr iso = c.r.ecx;
+    bool opens = false;
     if (t_iso && ref<addr>(iso + 0x2f880)) { // the main thread may show the canvas at any moment from here on
         const addr canvas = ref<addr>(ref<addr>(iso + 0x2f880) + 0x28);
         std::lock_guard l(g_mutex);
         if (g_canvases.erase(canvas)) push(Cmd::Drop, canvas);
         g_sources.erase(canvas);
-        g_iso_canvas = canvas;
+        opens = std::exchange(g_iso_canvas, canvas) != canvas;
     }
     original(kIsoCompose, c);
     if (!t_iso) return;
@@ -607,6 +609,7 @@ void h_iso_compose(guest::Call& c) { // 0x4ea400
     IsoBatch b;
     b.zoom = ref<int>(kZoom); b.w = ref<int>(kBufferWidth); b.h = ref<int>(kBufferHeight);
     b.canvas = ref<addr>(canvas + 0x28);
+    b.opens = opens;
     const int stride = ref<int16_t>(buffer + 6), step = 3 << b.zoom;
     if (!b.canvas || stride < b.w * step || ref<int16_t>(buffer + 8) < b.h << b.zoom) return;
     b.color.resize(size_t(b.w) * size_t(b.h));
@@ -763,6 +766,7 @@ void publish_frame(const uint16_t* pixels, int w, int h, int pitch, const game::
         g_primary = guest::to_guest(pixels);
         if (g_frame == g_primary) g_frame = 0;
         b.frame = g_frame; b.w = w; b.h = h; b.view = view;
+        b.redrawn = g_redraws_done;
         b.cmds = std::move(g_cmds);
         g_cmds.clear();
         g_cmds.reserve(b.cmds.size() + 64);
@@ -776,7 +780,8 @@ void publish_frame(const uint16_t* pixels, int w, int h, int pitch, const game::
     submit(std::move(b));
 }
 
-void request_full_redraw() { g_redraw = true; }
+void request_full_redraw() { ++g_redraws_wanted; }
+uint32_t full_redraws() { return g_redraws_wanted; }
 void distrust(uint32_t data) {
     std::lock_guard l(g_mutex);
     ++g_distrust[data];

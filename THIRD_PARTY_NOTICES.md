@@ -26,6 +26,7 @@ pizza2-native is licensed under GPL-3.0 (see `LICENSE`). The source code contain
 | [curl](https://curl.se/) (libcurl), © Daniel Stenberg and many contributors, for the connection to a language model | curl (like MIT). The AppImage carries a build with only HTTP and HTTPS, which needs nothing but OpenSSL |
 | [zlib](https://zlib.net/) | zlib |
 | [libpng](http://www.libpng.org/) | libpng-2.0 |
+| [Zstandard](https://facebook.github.io/zstd/) (libzstd), © Meta Platforms, Inc. and affiliates | BSD-3-Clause |
 
 The AppImage also contains libraries that these need. Each one is listed with version and licence in
 `usr/share/doc/pizza2-native/bundled-libraries.json`; the texts are in `usr/share/licenses`. `SOURCES.md` in the same
@@ -38,6 +39,12 @@ compiled in are in `packaging/licences/compiled-in`.
 |---|---|
 | [innoextract 1.9](https://constexpr.org/innoextract/), © Daniel Scharrer | zlib; contains Boost (BSL-1.0), liblzma (public domain), bzip2, zlib and libstdc++ (GPL-3.0 with runtime exception) |
 | [AppImage runtime](https://github.com/AppImage/type2-runtime) 20251108 | MIT; contains libfuse (LGPL-2.1), squashfuse (BSD-2-Clause), musl (MIT), zstd (BSD-3-Clause), zlib, mimalloc (MIT) |
+
+## Only for making the art pack
+
+| Component | Licence |
+|---|---|
+| [Convection Texture Tools](https://github.com/elasota/ConvectionKernels), © Eric Lasota: the BC7 encoder of `tools/art/bc7`, in no program of ours that is handed out | MIT |
 
 ## MIT licence text (nlohmann/json, Vulkan Memory Allocator)
 
