@@ -110,4 +110,7 @@ cmake --build build/port -j3 --target compare_<part>
 PC2_GAME_DIR=/path/to/installed/game build/port/tests/port/compare_<part> --gtest_filter=...   # one test per process
 ```
 
+After work that must not change the game, such as new names, `tests/game/frozen_play` shows it for whole games: it loads a saved game, plays it for some
+hours in one thread with a clock and random numbers that do not depend on the computer, and saves it. Two builds have to write the same bytes.
+
 After installing, `test_live_game` has to pass, one test per process as well (`ctest -R LiveGame`).

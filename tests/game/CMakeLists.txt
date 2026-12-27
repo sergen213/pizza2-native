@@ -18,6 +18,10 @@ add_test(NAME LongPlay.TwoMissions COMMAND long_play - --mission 0 --missions 2 
 add_test(NAME LongPlay.LostMission COMMAND long_play - --mission 1 --days 1 --user none --end lose)
 set_tests_properties(LongPlay.FreeGame LongPlay.TwoMissions LongPlay.LostMission PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 LABELS "live")
 
+# The same game for two builds: see there.
+add_executable(frozen_play frozen_play.cpp)
+target_link_libraries(frozen_play PRIVATE pc2_app)
+
 add_executable(test_without_program test_without_program.cpp)
 target_link_libraries(test_without_program PRIVATE pc2_app GTest::gtest)
 gtest_discover_tests(test_without_program PROPERTIES TIMEOUT 600 LABELS "live")
