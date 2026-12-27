@@ -2,6 +2,7 @@
 #include <QCoreApplication>
 #include <QLineEdit>
 #include <QStringListModel>
+#include <QVBoxLayout>
 #include "launcher/pages.h"
 #include "launcher/theme.h"
 #include "llm/check.h"
@@ -103,10 +104,14 @@ public:
     }
     // Only for one of those who can decide.
     Card* part(const std::string& partner, const QString& title) {
+        auto* holder = new QWidget;             // the look of a card hangs on its name
+        holder->setObjectName(QString::fromStdString("llm_part_" + partner));
+        auto* layout = new QVBoxLayout(holder);
+        layout->setContentsMargins(0, 0, 0, 0);
         auto* card = new Card(title);
-        card->setObjectName(QString::fromStdString("llm_part_" + partner));
-        body->addWidget(card);
-        follow(context_, card, [this, card, partner] { card->setVisible(context_.settings.get().llm_partner == partner); });
+        layout->addWidget(card);
+        body->addWidget(holder);
+        follow(context_, holder, [this, holder, partner] { holder->setVisible(context_.settings.get().llm_partner == partner); });
         return card;
     }
     ~OpponentsView() override { *cancel_ = true; } // the program would wait for the answer at its end
