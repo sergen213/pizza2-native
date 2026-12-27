@@ -827,7 +827,6 @@ TEST_F(WithoutProgram, ARivalStopsAdvertisingWhileNoRestaurantIsShown) {
         sim::Game& g = *running_game();
         const sim::Locked figures(g.figures_lock());
         auto& a = *guest::ptr<sim::AdCampaign>(guest::alloc(sim::AdCampaign::kBytes));
-        std::memset(static_cast<void*>(&a), 0, sim::AdCampaign::kBytes);
         a.kind() = sim::AdCampaign::Kind::Restaurant;
         a.running() = 1;
         const auto shown = g.shown_restaurant();
@@ -855,7 +854,6 @@ TEST_F(WithoutProgram, AdvertisingForARestaurantThatIsGivenUp) {
         sim::Game& g = *running_game();
         ASSERT_GT(g.company(1)->restaurants().count, 0);
         auto& a = *guest::ptr<sim::AdCampaign>(guest::alloc(sim::AdCampaign::kBytes));
-        std::memset(static_cast<void*>(&a), 0, sim::AdCampaign::kBytes);
         a.kind() = sim::AdCampaign::Kind::Restaurant;
         a.restaurant() = g.company(1)->restaurants().count;
         const int32_t without_praise = a.rating_for(1, 0);
