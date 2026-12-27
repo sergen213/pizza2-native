@@ -7,7 +7,7 @@ Goal and reasons: [architecture decision 0](architecture-decisions.md). What is 
 | Directory | Rule |
 |---|---|
 | `src/sim` | The game. No addresses of original functions or globals, no `runtime` or `win32` headers. Readable C++ with names that say what a thing means |
-| `src/port` | The bridge. The only place with addresses. One file per part, with `install_<part>()` |
+| `src/port` | The bridge. The only place with addresses, besides the hooks of `src/game`, which are listed in `game/internal.h`. One file per part: a table `kFunctions` with one row for each function (address, name, first bytes), and `install_<part>()` |
 | `tests/port` | `compare_<part>.cpp`: the original decides what is right |
 
 `sim/host.h` offers what every part needs: game memory, locks, random numbers. What only one part needs, such as original functions that are
@@ -18,7 +18,21 @@ function becomes native, call it directly and remove it from the ports class.
 
 Original and native code work on the same objects until everything is ported, so objects keep the original's layout. A class derives
 from `sim::Object` and lists its understood fields as one-line accessors with their offsets, sorted by offset. One header per class, named
-after it; every offset appears there once, with a meaning or not at all. Lists are `sim::List`.
+after it; every offset appears there once. Lists are `sim::List`.
+
+## Names
+
+- **Fields** say what they do. One that no code of the original reads is `unused_<offset>`, with a comment that says what happens to it (always 0, only
+  saved, ...); `padding_<offset>` is only there for alignment. Look for readers and writers in the machine code before you call a field unused.
+- **Offsets** stand in headers only. A `.cpp` file uses the accessors. What a saved game holds is a list of fields (`saved()` in `sim/stream.h`,
+  `fields_in_file()`), in the order of the file.
+- **Numbers** that carry a meaning have a name: texts `text_id::k...` (`sim/text_numbers.h`), motions of people `motion::k...` (`sim/motions.h`), signs above
+  their heads `Sign`, what they say `sentence::k...`, what the adviser says `statement::k...`, views `Game::View`. The elements of a window are a local `enum`.
+  Coordinates, colours, tables whose columns have names, and the weights of a rule that stands in one line stay as they are.
+- **Letters**: `g` is the game, `w` the window, `p` the person and `r` the restaurant that a function is about, `s` the state of a page. Other names of one
+  letter only in short functions and formulas.
+- **Lines** have at most 160 characters, and one with a block of several statements is broken. A function that decides something has at most 80 lines.
+- **Ghidra** knows the functions of the original by the same names: `.local/ghidra/names-ours.txt` (address, name, native file).
 
 ## Steps
 
@@ -55,7 +69,7 @@ Every kind of window has one function that is told what happens in it: `(window,
   `events<on_message_event>(Window::Message, "events of a message", {first 5 bytes})`. It takes the original's address, so every window gets it,
   and hooks on that address keep working.
 - **Speak** to elements with the named functions of `gui::Window` (`set_text`, `press`, `set_value`, `hide_now`, ...). Texts are
-  `texts()[number]`; the number is that of the phrase in the language file, the same as `phrase(number)` in the layouts.
+  `texts()[text_id::k...]`; the number is that of the phrase in the language file, the same as `phrase(number)` in the layouts.
 - **Dialogs and pages** are in `sim/game_windows.h`: `show_message`, `ask`, `show_help`, `choose_from_list`, `ask_for_text`, `close_dialog`,
   `change_view`. The answer comes to the owner's function as `Note::Answer` with the id that the caller chose; name it in `enum Answer`.
   Questions about the game that several windows ask are in `sim/game_queries.h`.
