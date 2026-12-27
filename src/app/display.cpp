@@ -172,6 +172,7 @@ void Display::draw() {
     const int split = std::exchange(menu_, {}).split;
     if (player_) { shown = player_->update(); if (shown) menu_ = player_->menu(); }
     const bool fresh = frames_.take(picture_);
+    if (shown) picture_.view = player_->view();
     if ((picture_.view != before || menu_.split != split) && pointer_inside_ && !relative_) pointer(pointer_px_, pointer_py_); // another guest column is under the resting pointer
     if (fresh) ++stats_.content;
     if (!shown && picture_.width && !(player_ && player_->starts())) {

@@ -20,7 +20,8 @@ public:
     struct Plane { int w = 0, h = 0, scale = 1; PixelFormat format = PixelFormat::RGBA8; std::vector<uint32_t> px; };
     std::map<uint32_t, Plane> textures, layers;
     size_t most_textures = ~size_t(0);
-    TextureId create_texture(int w, int h, PixelFormat f, bool) override { if (textures.size() >= most_textures) return 0; textures[++next] = {w, h, 1, f, std::vector<uint32_t>(size_t(w * h))}; return next; }
+    int refused = 0, created = 0;
+    TextureId create_texture(int w, int h, PixelFormat f, bool) override { if (textures.size() >= most_textures) { ++refused; return 0; } ++created; textures[++next] = {w, h, 1, f, std::vector<uint32_t>(size_t(w * h))}; return next; }
     void update_texture(TextureId t, Rect r, const void* data, size_t stride) override { write(textures.at(t), r, data, stride, textures.at(t).format); }
     void destroy_texture(TextureId t) override { EXPECT_EQ(textures.erase(t), 1u); }
     LayerId create_layer(int w, int h, int scale) override { layers[++next] = {w * scale, h * scale, scale, PixelFormat::RGBA8, std::vector<uint32_t>(size_t(w * h * scale * scale), 0xff000000u)}; return next; }
@@ -167,6 +168,89 @@ TEST_F(Replay, TheFirstPageAppearsTogetherWithItsArt) {
     EXPECT_EQ(p.menu().split, 596);
     EXPECT_EQ(p.menu().scene.size(), 1u);
 }
+// Whoever turned to a page for the first time saw its original for a moment.
+TEST_F(Replay, ALaterPageAppearsTogetherWithItsArt) {
+    const std::vector<uint16_t> before(size_t(MW * MH), kBlue), page(size_t(MW * MH), kGreen);
+    const auto turn_to = [&](uint16_t color, const std::vector<uint16_t>& px, const game::View& view) {
+        const uint64_t frames = recorder_stats().frames;
+        submit(UiBatch{kFrame, MW, MH, {draw(kFrame, picture(MW, MH, color), 0, 0)}, px, view});
+        wait([&] { return recorder_stats().frames > frames; });
+    };
+    for (const bool ahead : {false, true}) {
+        SCOPED_TRACE(ahead);
+        SoftCanvas c;
+        Player p(c, 1, true);
+        attach(1, true, kTextureBudget, ahead);
+        turn_to(kBlue, before, {100, 800, true});
+        LayerId shown = 0;
+        ASSERT_TRUE(wait([&] { return (shown = p.update()) != 0; }));
+        constexpr size_t kOfThePack = 4;                    // three images and the picture around the menus
+        if (ahead) {
+            ASSERT_TRUE(wait([&] { p.update(); return c.textures.size() == 1 + kOfThePack; })) << c.textures.size();
+        }
+        int turns = 0;
+        EXPECT_TRUE(wait([&] {
+            ++turns;
+            turn_to(kGreen, page, {0, 800, false});
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            shown = p.update();
+            if (p.menu().split) return true;
+            EXPECT_EQ(c.layers.at(shown).px[0], rgba_565(kBlue)) << "the page is seen without its art";
+            EXPECT_TRUE(p.view().wide) << "the page before is shown at the place of this one";
+            return false;
+        }));
+        if (ahead) { EXPECT_EQ(turns, 1); }
+        EXPECT_FALSE(p.view().wide);
+    }
+}
+// A minimized window runs no player. All art was loaded again every second and a half meanwhile.
+TEST_F(Replay, APlayerThatComesBackKeepsItsTextures) {
+    SoftCanvas c;
+    Player p(c, 1);
+    const auto frame = [&](int i) {
+        const int x = i % 20;
+        guest_fill({0, 0, W, H}, 0);
+        guest_fill({x, 5, x + 3, 8}, kGreen);
+        guest_fill({x + 5, 5, x + 8, 8}, kRed);
+        return publish({fill(kFrame, {0, 0, W, H}, 0), draw(kFrame, picture(3, 3, kGreen), x, 5), draw(kFrame, picture(3, 3, kRed), x + 5, 5)});
+    };
+    ASSERT_EQ(frame(0), 0u);
+    ASSERT_TRUE(wait([&] { shown(c, p); return c.textures.size() >= 2; }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));        // the art of the pack
+    shown(c, p);
+    frame(1);
+    expect_guest_picture(shown(c, p), 1);
+    for (int round = 0; round < 2; ++round) {
+        const int created = c.created;
+        const size_t layers = c.layers.size();
+        for (int i = 0; i < 250; ++i) ASSERT_EQ(frame(i), 0u);
+        shown(c, p);                                        // what was left waiting
+        shown(c, p);
+        frame(7);
+        expect_guest_picture(shown(c, p), 1);
+        EXPECT_EQ(c.created, created) << "a texture was made again";
+        EXPECT_EQ(c.layers.size(), layers);
+    }
+}
+// A card that has refused a picture is not filled again with what nobody looks at.
+TEST_F(Replay, ACardWithoutRoomGetsOnlyWhatIsSeen) {
+    SoftCanvas c;
+    c.most_textures = 3;
+    Player p(c, 1, true);
+    guest_fill({0, 0, W, H}, 0);
+    guest_fill({2, 2, 6, 6}, kRed);
+    const auto complete = [&] {
+        publish({fill(kFrame, {0, 0, W, H}, 0), draw(kFrame, picture(4, 4, kRed), 2, 2)});
+        const auto px = shown(c, p);
+        return px.size() == size_t(W * H) && px[size_t(2 * W + 2)] == rgba_565(kRed);
+    };
+    ASSERT_TRUE(wait([&] { shown(c, p); return c.refused > 0; }));
+    ASSERT_TRUE(wait(complete));
+    const int refused = c.refused;
+    for (int i = 0; i < 20; ++i) EXPECT_TRUE(complete());
+    EXPECT_EQ(c.refused, refused);
+    EXPECT_LE(c.textures.size(), 2u);                                       // the picture, and what is around the page that was last on the whole screen
+}
 TEST_F(Replay, DrawsCanvasesCopiesAndKeysLikeTheGuest) {
     SoftCanvas c;
     Player p(c, 2);
@@ -225,6 +309,7 @@ TEST_F(Replay, ShowsReplacementArtInPlaceOfTheOriginal) {
 TEST_F(Replay, OutlinesOfEarlierFramesAreGivenBack) {
     SoftCanvas c;
     Player p(c, 1);
+    attach(1, false, kTextureBudget, false);
     guest_fill({0, 0, W, H}, 0);
     size_t most = 0;
     for (int i = 0; i < 300; ++i) {
@@ -243,6 +328,7 @@ TEST_F(Replay, OutlinesOfEarlierFramesAreGivenBack) {
 TEST_F(Replay, PixelsOfEarlierFramesAreGivenBack) {
     SoftCanvas c;
     Player p(c, 1);
+    attach(1, false, kTextureBudget, false);
     guest_fill({0, 0, W, H}, 0);
     size_t most = 0;
     for (int i = 0; i < 300; ++i) {
@@ -263,6 +349,7 @@ TEST_F(Replay, ACardWithoutRoomForMorePicturesRecovers) {
     SoftCanvas c;
     c.most_textures = 4;
     Player p(c, 1);
+    attach(1, false, kTextureBudget, false);
     const auto frame = [&](int first) {
         std::vector<Cmd> all{fill(kFrame, {0, 0, W, H}, 0)};
         guest_fill({0, 0, W, H}, 0);
@@ -424,5 +511,9 @@ TEST_F(Replay, ShowsArtForAPictureNamedAtRunTime) {
     guest_fill({0, 0, W, H}, 0);
     guest_fill({10, 5, 15, 9}, kGreen);
     const auto frame = [&] { return publish({fill(kFrame, {0, 0, W, H}, 0), draw(kFrame, picture(5, 4, kGreen), 10, 5)}); };
-    EXPECT_TRUE(wait([&] { EXPECT_EQ(frame(), 0u); return shown(c, p)[size_t(10 * W * 2 + 20)] == 0xff00ffffu; }));
+    EXPECT_TRUE(wait([&] {
+        EXPECT_EQ(frame(), 0u);
+        const auto px = shown(c, p);                        // nothing until the art is there
+        return !px.empty() && px[size_t(10 * W * 2 + 20)] == 0xff00ffffu;
+    }));
 }

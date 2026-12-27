@@ -34,6 +34,8 @@
 #include "sim/object_windows.h"
 #include "sim/menu_windows.h"
 #include "sim/placing.h"
+#include "sim/portraits.h"
+#include "sim/sprite.h"
 #include "sim/program.h"
 #include "sim/restaurant.h"
 #include "sim/view_pages_town.h"
@@ -566,6 +568,59 @@ TEST_F(WithoutProgram, StaffStatisticsOfARestaurantThatIsGone) {
         for (const int32_t answer : {sim::kSkillCourse, sim::kTreatment}) running_game()->page()->notify(answer, gui::Note::Answer);
     });
     game->pause(300);
+    EXPECT_FALSE(guest::has_exited());
+    quit();
+}
+// The original shows an empty frame.
+TEST_F(WithoutProgram, GuardsHaveFacesWhereTheyAreHired) {
+    const char* const saves = std::getenv("PC2_SAVE_DIR");
+    if (!saves) GTEST_SKIP() << "PC2_SAVE_DIR is not set";
+    ASSERT_NO_FATAL_FAILURE(load(fs::path(saves) / "third-quarter.piz"));
+    MainThread::install();
+    MainThread::run([] {
+        constexpr int32_t kHiringPage = 9, kCooks = 8100, kGuards = 8104, kNext = 1121, kFace = 8003;
+        sim::Game& g = *running_game();
+        g.played_city().headquarters_level()[g.own_player_company()] = 4;
+        sim::let_guards_have_faces(true);
+        const auto open = [&]() -> gui::Window& {
+            g.next_view() = sim::kAdministrationView;
+            sim::change_to_next_view(g);
+            sim::program().menu->deliver();
+            sim::close_page(g);
+            g.page_number(sim::kAdministrationView) = kHiringPage;
+            sim::program().menu->show(int32_t(sim::open_administration_page(g)));
+            return *g.page();
+        };
+        const auto face = [](gui::Window& w) {
+            sim::Sprite& s = *w.picture(kFace)->sprite;
+            const auto* const px = reinterpret_cast<const uint8_t*>(s.pixels());
+            return std::vector<uint8_t>(px, px + size_t(s.row_bytes()) * size_t(s.rows()));
+        };
+        const auto click = [](gui::Window& w, int32_t id) { sim::on_hire_staff_event(w, id, gui::Note::Button, 1); };
+        std::vector<std::pair<int32_t, std::vector<uint8_t>>> seen;
+        for (int round = 0; round < 2; ++round) {
+            gui::Window& w = open();
+            click(w, kCooks);
+            const auto cook = face(w);
+            click(w, kGuards);
+            for (int i = 0; i < 5; ++i) {
+                Person* const guard = sim::branch_views().hiring.guard.get();
+                ASSERT_TRUE(guard);
+                const auto now = face(w);
+                EXPECT_NE(now, cook);
+                EXPECT_NE(now, std::vector<uint8_t>(now.size(), now[0]));
+                const auto known = std::ranges::find(seen, guard->id(), &std::pair<int32_t, std::vector<uint8_t>>::first);
+                if (known == seen.end()) seen.emplace_back(guard->id(), now);
+                else EXPECT_EQ(known->second, now) << "another face for the same guard";
+                click(w, kNext);
+            }
+            click(w, kCooks);
+            EXPECT_EQ(face(w), cook);
+        }
+        ASSERT_GT(seen.size(), 2u);
+        EXPECT_NE(seen[0].second, seen[1].second);
+        sim::let_guards_have_faces(false);
+    });
     EXPECT_FALSE(guest::has_exited());
     quit();
 }

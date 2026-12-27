@@ -22,6 +22,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "game/game.h"
 #include "renderer/canvas.h"
 
 namespace pc2::mirror {
@@ -35,7 +36,7 @@ struct Options {
 bool install(const Options&, std::string& error);
 
 // Guest thread: called by DirectDraw when the primary changed; publishes everything recorded so far as one frame.
-void publish_frame(const uint16_t* pixels, int width, int height, int pitch); // pitch in pixels
+void publish_frame(const uint16_t* pixels, int width, int height, int pitch, const game::View& = {}); // pitch in pixels
 
 // Any thread, after install(). The small pictures of a scene, or nothing when the pack lacks one of its files.
 struct ScenePicture { int x = 0, y = 0, w = 0, h = 0; std::vector<uint16_t> pixels; };
@@ -60,6 +61,7 @@ public:
     LayerId update();                                 // runs newly published work; returns the screen layer (0 = nothing yet)
     bool starts() const;                              // the first picture is on its way
     int scale() const;
+    const game::View& view() const;                   // of the picture that update() returned: a page can wait for its art
     Stats stats() const;
     // Art around the full-screen picture now shown; empty for other screens. dest is in guest pixels.
     struct Backdrop { TextureId texture = 0; RectF source; RectF dest; };

@@ -16,10 +16,11 @@
 namespace pc2::mirror {
 namespace {
 using clock = std::chrono::steady_clock;
-constexpr size_t kTextureBudget = size_t(1) << 30; // bytes of cached textures before the oldest are dropped
 constexpr size_t kMostTextures = 1 << 15;           // and how many: a driver has a limit of its own, however small they are
 constexpr uint64_t kMainMenu = 0xfb8ed888fb56ad7f;  // the picture that every start shows first
-constexpr std::chrono::seconds kLongestWait{3};    // for the art of the first page
+constexpr std::chrono::seconds kLongestWait{3}, kLongestTurn{1}; // for the art of the first page, and of a later one
+constexpr size_t kMostWaiting = size_t(8) << 20;    // art for the next frame of the player, before more is loaded ahead
+constexpr int kMostAhead = 2;                       // files loaded ahead at a time: one thread stays free for what is needed now
 constexpr size_t kMaxPending = 90;                 // batches kept for a player that does not run
 
 struct Texture {
@@ -47,7 +48,7 @@ struct Ground {
     Handle plain = 0, shades = 0;
     std::vector<Box> stale;         // areas not yet in the textures
 };
-struct Pending { int turn = 0, recolour = -1; };
+struct Pending { int turn = 0, recolour = -1; bool ahead = false; };
 struct Loaded { uint64_t key; formats::Image image; };
 
 struct Queue {
@@ -58,7 +59,8 @@ struct Queue {
     std::vector<std::pair<uint64_t, std::string>> replacements;
     std::vector<std::vector<uint16_t>> spare;
     int attach = 0;                 // scale of a new player, -1 = detached
-    bool wide_menu = false;
+    bool wide_menu = false, ahead = true;
+    size_t budget = kTextureBudget;
     std::vector<Batch> out;
     Stats stats;
 } g_queue;
@@ -136,26 +138,46 @@ public:
         for (;;) {
             std::variant<UiBatch, IsoBatch> job;
             std::vector<Loaded> loaded;
+            std::vector<std::pair<uint64_t, std::string>> scene, ahead;
             int attach = 0;
-            bool work = false;
+            bool work = false, back = false;
             {
                 std::unique_lock l(g_queue.mutex);
-                const auto something = [] { return !g_queue.work.empty() || !g_queue.loaded.empty() || g_queue.attach; };
+                const auto something = [this] { return !g_queue.work.empty() || !g_queue.loaded.empty() || g_queue.attach || may_load_ahead() || player_is_back(); };
                 if (waits_since_ == clock::time_point{}) g_queue.wake.wait(l, stop, something);
-                else g_queue.wake.wait_until(l, stop, waits_since_ + kLongestWait, something);
+                else g_queue.wake.wait_until(l, stop, waits_since_ + longest_wait(), something);
                 if (stop.stop_requested()) return;
                 attach = std::exchange(g_queue.attach, 0);
-                if (attach) wide_menu_ = g_queue.wide_menu;
+                if (attach) { wide_menu_ = g_queue.wide_menu; budget_ = g_queue.budget; loads_ahead_ = g_queue.ahead; }
+                back = !attach && player_is_back();
                 loaded.swap(g_queue.loaded);
-                for (auto& [hash, file] : g_queue.replacements) art_.add_image(hash, std::move(file)); // before the work that draws them
-                g_queue.replacements.clear();
+                scene.swap(g_queue.replacements);
+                for (; !attach && may_load_ahead(); ahead_.pop_back()) {
+                    ahead.push_back(std::move(ahead_.back()));
+                    ++ahead_now_;
+                }
                 if (!g_queue.work.empty()) { job = std::move(g_queue.work.front()); g_queue.work.pop_front(); work = true; }
             }
             g_queue.drained.notify_all();
             const auto begin = clock::now();
             if (attach) restart(attach);
-            for (auto& a : loaded) { --loading_; use_art(std::move(a)); }
-            if (waits_since_ != clock::time_point{} && clock::now() >= waits_since_ + kLongestWait) { started_ = true; waits_since_ = {}; show(); }
+            else if (back) go_on();
+            for (auto& a : loaded) use_art(std::move(a));
+            for (auto& [hash, file] : scene) {              // before the work that draws them
+                art_.add_image(hash, file);
+                if (scale_) load(hash, file);
+                scene_comes_ = true;
+                complete_ = false;
+            }
+            for (const auto& [key, file] : ahead) {
+                --ahead_now_;
+                if (!textures_.contains(key)) load(key, file, {.ahead = true});
+            }
+            if (is_loading_ahead_ && ahead_.empty() && !ahead_now_) {
+                is_loading_ahead_ = false;
+                log::info(log::Cat::Resources, "replacement art is ready: {} pictures, {} MiB", textures_.size(), texture_bytes_ >> 20);
+            }
+            if (waits_since_ != clock::time_point{} && clock::now() >= waits_since_ + longest_wait()) { page_is_complete(); redraw_expected_ = false; if (frame_layer_) compose(); }
             if (work) {
                 if (auto* ui = std::get_if<UiBatch>(&job)) frame(*ui);
                 else iso(std::get<IsoBatch>(job));
@@ -203,28 +225,50 @@ private:
         if (ms >= 0) s.worker_ms += (ms - s.worker_ms) / 16;
         if (waits_since_ != clock::time_point{}) return;    // the player draws into the picture that is on the screen: it gets all at once
         if (scale_ > 0 && !g_queue.attach && !out_.ops.empty()) {
-            const bool shown = out_.shown;
-            if (g_queue.out.size() >= kMaxPending) { g_queue.out.clear(); g_queue.attach = scale_; g_queue.wake.notify_one(); } // start over
-            else g_queue.out.push_back(std::move(out_));
+            const bool shown = out_.shown || out_.loaded;       // art that only waits for the player keeps the next from being loaded
+            if (g_queue.out.size() >= kMaxPending) pause();
+            g_queue.out.push_back(std::move(out_));
             l.unlock();
             if (shown && options_.on_ready) options_.on_ready();
         }
         out_ = {};
     }
+    // Nobody runs the batches, for example because the window is minimized. The player gets those that wait when he is back, and new layers then.
+    // His textures stay: loading all art again would take seconds.
+    void pause() {
+        const auto give_back = [&](Handle& t) { if (t) op(GpuOp::DestroyTexture, std::exchange(t, 0)); };
+        for (auto& [a, g] : grounds_) { give_back(g.plain); give_back(g.shades); g.stale.clear(); }
+        give_back(light_texture_);
+        paused_scale_ = std::exchange(scale_, 0);
+        for (auto& [a, s] : surfaces_) if (s.layer) s.layer = ~0u;
+    }
+    bool player_is_back() const { return paused_scale_ && g_queue.out.empty(); } // with the lock of the queue
+    void go_on() {
+        scale_ = std::exchange(paused_scale_, 0);
+        out_ = {};
+        out_.new_layers = true;
+        make_layers();
+    }
     void restart(int scale) {
         scale_ = scale > 0 ? scale : 0;
+        paused_scale_ = 0;
         out_ = {};
         textures_.clear();
         passing_.clear();
         patches_.clear();
         texture_bytes_ = 0;
         for (auto& [a, g] : grounds_) { g.plain = g.shades = 0; g.stale.clear(); }
-        frame_layer_ = iso_layer_ = light_texture_ = 0;
-        menu_ready_ = false;
-        iso_canvas_ = 0;
-        if (scale_ && !started_) load_first_page();
+        light_texture_ = 0;
+        if (scale_ && first_) load_first_page();
+        plan_ahead();
         if (!scale_) { for (auto& [a, s] : surfaces_) if (s.layer) s.layer = ~0u; return; }
         out_.reset = true;
+        make_layers();
+    }
+    void make_layers() {
+        frame_layer_ = iso_layer_ = 0;
+        menu_ready_ = false;
+        iso_canvas_ = 0;
         for (auto& [a, s] : surfaces_) if (s.layer) { s.layer = new_layer(s.w, s.h); upload_view(s.layer, s.view(), {0, 0, s.w, s.h}); }
         if (!frame_.empty()) {
             frame_layer_ = new_layer(w_, h_);
@@ -251,12 +295,12 @@ private:
             if (const auto it = textures_.find(p.first); it != textures_.end()) discard(it);
             return true;
         });
-        if (texture_bytes_ <= kTextureBudget && textures_.size() <= kMostTextures) return;
+        if (texture_bytes_ <= budget_ && textures_.size() <= kMostTextures) return;
         std::vector<std::pair<uint64_t, uint64_t>> order;
         for (const auto& [k, t] : textures_) if (t.used < batch_start_) order.push_back({t.used, k});
         std::sort(order.begin(), order.end());
         for (const auto& [used, k] : order) {
-            if (texture_bytes_ <= kTextureBudget / 4 * 3 && textures_.size() <= kMostTextures / 4 * 3) break;
+            if (texture_bytes_ <= budget_ / 4 * 3 && textures_.size() <= kMostTextures / 4 * 3) break;
             discard(textures_.find(k));
         }
     }
@@ -266,8 +310,12 @@ private:
         textures_.erase(it);
     }
     void load(uint64_t key, const std::string& file, Pending how = {}) {
-        if (!pending_.try_emplace(key, how).second) return;
-        ++loading_;
+        const auto [it, fresh] = pending_.try_emplace(key, how);
+        if (!fresh) {
+            if (it->second.ahead && !how.ahead) { it->second.ahead = false; --ahead_now_; ++loading_; } // now somebody waits for it
+            return;
+        }
+        ++(how.ahead ? ahead_now_ : loading_);
         art_.request(key, file);
     }
     static uint64_t key_of(const WideArt& a) { return std::hash<std::string>{}(a.file) | 3ull << 62; } // pages share the scene around them
@@ -281,6 +329,31 @@ private:
             if (const auto* wide = art_.wide(kMainMenu)) for (const WideArt& a : *wide) load_piece(a);
             if (const auto* file = art_.image(kMainMenu)) load(kMainMenu, *file);
         }
+    }
+    // The rest of the art, when nothing else is to do: single pictures, which nothing waits for in a town, the pages around the main menu, and those
+    // of the towns.
+    void plan_ahead() {
+        ahead_.clear();
+        is_loading_ahead_ = false;
+        if (!scale_ || !loads_ahead_) return;
+        const auto pages = [&](bool near) {
+            const MenuArt* const first = art_.menu(kMainMenu);
+            for (const auto& [hash, menu] : art_.menus()) {
+                if ((first && menu.scene.front().file == first->scene.front().file) != near) continue;
+                for (const auto* pieces : {&menu.scene, &menu.overlay}) for (const WideArt& a : *pieces) { sides_of_.insert(key_of(a)); ahead_.emplace_back(key_of(a), a.file); }
+                ahead_.insert(ahead_.end(), menu.replace.begin(), menu.replace.end());
+            }
+        };
+        if (wide_menu_) { pages(false); pages(true); }          // the last one is loaded first
+        for (const auto& [hash, file] : art_.images()) if (!wide_menu_ || !art_.menu_image(hash)) ahead_.emplace_back(hash, file);
+        is_loading_ahead_ = !ahead_.empty();
+    }
+    // With the lock of the queue. No frame of the player gets much at once.
+    bool may_load_ahead() const {
+        if (ahead_.empty() || ahead_now_ >= kMostAhead || loading_ || scale_ <= 0 || texture_bytes_ >= budget_ / 8 * 7) return false;
+        size_t waiting = 0;
+        for (const Batch& b : g_queue.out) waiting += b.loaded;
+        return waiting < kMostWaiting && g_queue.out.size() < kMaxPending / 4;
     }
     // Art for an image, directly or through what it was recoloured or rotated from.
     const std::string* find_art(Image& m, Pending& how) {
@@ -323,17 +396,21 @@ private:
     void use_art(Loaded a) {
         const auto it = pending_.find(a.key);
         if (it == pending_.end()) return;
+        --(it->second.ahead ? ahead_now_ : loading_);
+        const Pending how = std::exchange(it->second, {});
         if (a.image.rgba.empty()) return; // stays pending, so a broken file is tried only once
-        const Pending how = it->second;
         pending_.erase(it);
-        if (!scale_) return;
+        if (!scale_ || (how.ahead && !loads_ahead_)) return;
         if (how.recolour >= 0) recolour(a.image, how.recolour);
         if (how.turn) { int w, h; a.image.rgba = turned(a.image.rgba, a.image.width, a.image.height, how.turn, w, h); a.image.width = w; a.image.height = h; }
         const int w = a.image.width, h = a.image.height;
         Texture t{0, w, h, a.image.rgba.size() * 4, 0, true};
         t.handle = new_texture(w, h, PixelFormat::RGBA8, std::make_shared<std::vector<uint32_t>>(std::move(a.image.rgba)), true);
+        const bool was_drawn = textures_.contains(a.key);
         remember(a.key, t);
+        out_.loaded += t.bytes;
         if (sides_of_.contains(a.key)) { show(); return; }
+        if (!was_drawn) return;
         redraw_expected_ = true;
         request_full_redraw();
     }
@@ -544,6 +621,7 @@ private:
     void frame(UiBatch& b) {
         batch_start_ = ticks_;
         ++b_count_;
+        view_ = b.view;
         if (w_ != b.w || h_ != b.h || frame_.empty()) {
             w_ = b.w; h_ = b.h;
             frame_.assign(size_t(w_) * size_t(h_), 0);
@@ -570,7 +648,7 @@ private:
             else if (const MenuArt* menu = wide_menu_ ? art_.menu(picture) : nullptr; menu && menu->live && crosses(c, menu->split)) box_ = c.clip & Box{0, 0, 800, 600}; // the frame may be wider
             if (scale_) emit(frame_layer_, c, 0, 0, all, -1);
         }
-        picture_ = picture;
+        if (std::exchange(picture_, picture) != picture) complete_ = false;
         if (full) redraw_expected_ = false;
         check(b);
         if (scale_) { show(); trim(); }
@@ -624,21 +702,24 @@ private:
     void show() {
         if (!frame_layer_) return;
         compose();
-        if (started_ || !(art_.wide(picture_) || art_.image(picture_) || (wide_menu_ && art_.menu(picture_)))) return;
-        // The first page of the game appears with all of its art.
+        const bool is_menu = wide_menu_ && art_.menu(picture_), has_art = is_menu || scene_comes_ || art_.wide(picture_) || art_.image(picture_);
+        if (!has_art || (complete_ && !is_menu)) { waits_since_ = {}; return; }
+        // A page appears with all of its art. Until then the one before it is seen. The same for what a menu shows later; a town goes on.
         if (loading_ || redraw_expected_) {
             out_.shown = false;
             if (waits_since_ == clock::time_point{}) waits_since_ = clock::now();
             return;
         }
-        started_ = true;
-        waits_since_ = {};
+        page_is_complete();
     }
+    void page_is_complete() { complete_ = true; first_ = scene_comes_ = false; waits_since_ = {}; }
+    clock::duration longest_wait() const { return first_ ? kLongestWait : kLongestTurn; }
     void compose() {
         op(GpuOp::Show, frame_layer_);
         out_.shown = true;
         out_.screen = frame_layer_;
         out_.w = w_; out_.h = h_;
+        out_.view = view_;
         out_.cursor = 0;
         if (cursor_.image && cursor_.image->hash) {
             const Texture& t = texture_of(*cursor_.image, false);
@@ -848,6 +929,7 @@ private:
     Options options_;
     Art art_;
     int scale_ = 0;                 // 0 = no player, only the reference check runs
+    int paused_scale_ = 0;          // of a player that does not run at the moment
     Batch out_;
     Handle handles_ = 0;
     uint64_t serial_ = 0, ticks_ = 0, batch_start_ = 0, b_count_ = 0, replaced_ = 0;
@@ -863,8 +945,14 @@ private:
     std::vector<uint16_t> frame_;
     Handle frame_layer_ = 0;
     Cmd cursor_;
-    int loading_ = 0;               // files requested and not yet here
-    bool started_ = false;          // a page was shown with its art
+    int loading_ = 0, ahead_now_ = 0; // files requested and not yet here: that something waits for, and others
+    std::vector<std::pair<uint64_t, std::string>> ahead_; // to be loaded, from the end
+    bool loads_ahead_ = true, is_loading_ahead_ = false;
+    size_t budget_ = kTextureBudget;
+    bool first_ = true;             // no page was shown with its art so far
+    bool complete_ = false;         // the page on the screen was
+    bool scene_comes_ = false;      // the game is about to draw a page with a scene
+    game::View view_;
     bool redraw_expected_ = false;  // art has come that is not in the picture yet
     clock::time_point waits_since_{};
     uint64_t picture_ = 0;          // last full-screen picture
@@ -898,9 +986,17 @@ void submit(IsoBatch&& b) {
     { std::lock_guard l(g_queue.mutex); g_queue.work.emplace_back(std::move(b)); }
     g_queue.wake.notify_one();
 }
-void attach(int scale, bool wide_menu) { { std::lock_guard l(g_queue.mutex); g_queue.attach = scale; g_queue.wide_menu = wide_menu; g_queue.out.clear(); } g_queue.wake.notify_one(); }
+void attach(int scale, bool wide_menu, size_t budget, bool ahead) {
+    { std::lock_guard l(g_queue.mutex); g_queue.attach = scale; g_queue.wide_menu = wide_menu; g_queue.budget = budget; g_queue.ahead = ahead; g_queue.out.clear(); }
+    g_queue.wake.notify_one();
+}
 void detach() { attach(-1); }
-std::vector<Batch> take_batches() { std::lock_guard l(g_queue.mutex); return std::exchange(g_queue.out, {}); }
+std::vector<Batch> take_batches() {
+    std::vector<Batch> out;
+    { std::lock_guard l(g_queue.mutex); out.swap(g_queue.out); }
+    if (!out.empty()) g_queue.wake.notify_one();
+    return out;
+}
 Stats recorder_stats() { std::lock_guard l(g_queue.mutex); return g_queue.stats; }
 void add_record_time(double ms, uint64_t draws, uint64_t uploads) {
     std::lock_guard l(g_queue.mutex);

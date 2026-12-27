@@ -2,6 +2,7 @@
 #include "port/screen.h"
 #include <cstring>
 #include <mutex>
+#include "game/game.h"
 #include "game/internal.h"
 #include "mirror/mirror.h"
 #include "port/port.h"
@@ -49,7 +50,7 @@ private:
     }
     uint16_t* shown() { return drawn() + bytes() / 2; }
     void present() {
-        mirror::publish_frame(shown(), width(), height(), width());
+        mirror::publish_frame(shown(), width(), height(), width(), game::current_view());
         win32::g_host->present({shown(), width(), height(), width()});
     }
 } g_screen;

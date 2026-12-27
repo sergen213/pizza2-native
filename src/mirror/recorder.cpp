@@ -753,7 +753,7 @@ std::vector<ScenePicture> scene(const std::string& name) {
     return out;
 }
 
-void publish_frame(const uint16_t* pixels, int w, int h, int pitch) {
+void publish_frame(const uint16_t* pixels, int w, int h, int pitch, const game::View& view) {
     if (!g_active) return;
     UiBatch b;
     double ms;
@@ -762,7 +762,7 @@ void publish_frame(const uint16_t* pixels, int w, int h, int pitch) {
         Locked l;
         g_primary = guest::to_guest(pixels);
         if (g_frame == g_primary) g_frame = 0;
-        b.frame = g_frame; b.w = w; b.h = h;
+        b.frame = g_frame; b.w = w; b.h = h; b.view = view;
         b.cmds = std::move(g_cmds);
         g_cmds.clear();
         g_cmds.reserve(b.cmds.size() + 64);

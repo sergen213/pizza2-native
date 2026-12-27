@@ -83,6 +83,10 @@ Software Vulkan, a copy of a player's saved game, the whole town, pages and a re
 | 19 pages before and after the repair | PASS: identical |
 | The card refuses pictures for 5 seconds | PASS: complete again one second later |
 | Main menu after three starts, before and after | the original menu was seen every time, now never |
+| Frames of a tour through menus, town, restaurant, statistics and recipes that showed an original although there is art for it, before and after loading ahead | 205 and 54; when the tour begins at once 280 and 47. All but 1 and 2 of them in the first 5 seconds, which begin with the loading picture |
+| Pages of that tour that were seen without their art, before and after | 2 and 0; when it begins at once 3 and 0 |
+| All art loaded after the start | 8 to 12 seconds, 1.2 GiB |
+| Guards on the page where they are hired | PASS: eight guards, each always with the same face; the save format and the game's chance are not touched |
 | All tests of the renderer on software Vulkan and OpenGL (Mesa) | PASS: 84. The window's picture was upside down in OpenGL before |
 | The same on a real card, for longer than 20 minutes | UNVERIFIED |
 

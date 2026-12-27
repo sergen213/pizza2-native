@@ -319,6 +319,10 @@ void show_guard(gui::Window& w, Game& g) {
     w.set_text(kTrade, texts()[408]);
     print(w, kWage, "%d $", (100 - g.player(c.player())->talent(Talent::Guard) * 30) * 500 / 100);
     w.set_text(kName, state().guard->name());
+    if (guards_have_faces()) {
+        w.show(kFace, true);
+        program().portraits->show_guard(address_of(&w), kFace, *state().guard);
+    }
     show_no_moods(w, kMood);
 }
 void show(gui::Window& w) {

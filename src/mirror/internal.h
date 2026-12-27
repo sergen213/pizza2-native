@@ -82,7 +82,7 @@ struct GroundUpdate {
     std::shared_ptr<std::array<uint16_t, 256>> palette;
 };
 
-struct UiBatch { uint32_t frame = 0; int w = 0, h = 0; std::vector<Cmd> cmds; std::vector<uint16_t> picture; };
+struct UiBatch { uint32_t frame = 0; int w = 0, h = 0; std::vector<Cmd> cmds; std::vector<uint16_t> picture; game::View view{}; };
 struct IsoBatch {
     uint32_t canvas = 0;                        // the 16-bit sprite it is composed into
     int zoom = 0, w = 0, h = 0;                 // screen pixels; draws are in buffer pixels, w << zoom
@@ -123,6 +123,7 @@ struct GpuOp {
 struct Side { Handle texture = 0; RectF source, dest; };
 struct Batch {
     bool reset = false;                         // everything created earlier is void
+    bool new_layers = false;                    // all earlier layers are, the textures stay
     std::vector<GpuOp> ops;
     std::vector<SpriteDraw> sprites;
     // State after a Show.
@@ -130,10 +131,12 @@ struct Batch {
     Handle screen = 0, cursor = 0;
     RectF cursor_source, cursor_dest;
     int w = 0, h = 0;
+    game::View view;
     std::vector<Side> sides;
     int split = 0;                              // > 0: show the menu split, with these pieces
     bool live = false;
     std::vector<Side> scene, overlay;
+    size_t loaded = 0;                          // bytes of art in it
 };
 
 bool start_replay(const Options&);
@@ -141,7 +144,8 @@ void replace_image(uint64_t hash, std::string file); // any thread; art for an i
 void submit(UiBatch&&);
 void submit(IsoBatch&&);
 bool replay_alive();
-void attach(int scale, bool wide_menu = false);                         // main thread: a player starts with an empty canvas
+constexpr size_t kTextureBudget = size_t(1) << 30; // bytes of cached textures before the oldest are dropped, when the size of the card is unknown
+void attach(int scale, bool wide_menu = false, size_t budget = kTextureBudget, bool ahead = true); // main thread: a player starts with an empty canvas. ahead: art is loaded before it is needed
 void detach();
 std::vector<Batch> take_batches();
 Stats replay_stats();

@@ -32,6 +32,8 @@ public:
     const std::vector<WideArt>* wide(uint64_t hash) const { const auto i = wide_.find(hash); return i == wide_.end() ? nullptr : &i->second; }
     const MenuArt* menu(uint64_t hash) const { const auto i = menus_.find(hash); return i == menus_.end() ? nullptr : &i->second; }
     const std::string* menu_image(uint64_t hash) const { return find(menu_images_, hash); } // used instead of image() in that layout
+    const std::unordered_map<uint64_t, std::string>& images() const { return images_; }
+    const std::unordered_map<uint64_t, MenuArt>& menus() const { return menus_; }
     void add_image(uint64_t hash, std::string file) { images_[hash] = std::move(file); }
     void request(uint64_t key, const std::string& file);
     size_t size() const { return images_.size() + glyphs_.size(); }

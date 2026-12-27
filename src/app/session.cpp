@@ -8,6 +8,7 @@
 #include "port/program_content.h"
 #include "port/startup.h"
 #include "runtime/guest.h"
+#include "sim/portraits.h"
 #include "sim/window.h"
 
 namespace fs = std::filesystem;
@@ -51,6 +52,7 @@ bool connect_game(const SessionOptions& o, bool native_code, std::string& error)
         return out;
     };
     game::install_widescreen(o.screen_width, std::move(scenes));
+    sim::let_guards_have_faces(o.settings.art == Art::Enhanced);
     if (o.settings.art == Art::Enhanced) {
         mirror::Options m;
         m.art_dir = o.art_dir; m.screen_width = o.screen_width; m.screen_height = o.screen_height; m.on_ready = o.picture_ready;

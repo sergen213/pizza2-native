@@ -36,8 +36,18 @@ With complete redraws there were none. Time per tick, partial and complete: 18.4
 
 ## Replacement art
 
-Format: comment in `src/mirror/mirror.h`. Files are decoded on three background threads. Until a file is ready the
-original is shown, then the game redraws its screen once. Unused textures are dropped above 1 GiB.
+Format: comment in `src/mirror/mirror.h`. Files are decoded on three background threads. What is needed now comes
+first; meanwhile all other art is loaded ahead, two files at a time and at most about 8 MiB for one frame of the player. Single pictures come first, then
+the pages around the main menu, then those of the towns.
+
+A page appears with all of its art. Until then the page before it is seen, at most 3 s for the first page and 1 s for a later one. A town does not
+wait: there the original is shown until a file is ready, then the game redraws its screen once.
+
+Unused textures are dropped above a quarter of the card's memory, at least 512 MiB and at most 1.5 GiB; above 1 GiB when its size is unknown (OpenGL).
+Loading ahead stops at 7/8 of that. All art of our pack needs about 1.2 GiB, and a third more on the card for the smaller levels. When a card refuses a
+picture, the limit is halved and nothing is loaded ahead any more.
+
+A player that does not run, for example in a minimized window, gets 90 batches and then nothing. When it runs again it gets new layers; its textures stay.
 
 ## Checking
 

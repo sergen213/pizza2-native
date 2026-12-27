@@ -378,6 +378,10 @@ bool VulkanCanvas::create_device(std::string& error) {
     allocator.vulkanApiVersion = VK_API_VERSION_1_2;
     allocator.pVulkanFunctions = &functions;
     if (vmaCreateAllocator(&allocator, &allocator_) != VK_SUCCESS) { error = "no Vulkan memory allocator"; return false; }
+    const VkPhysicalDeviceMemoryProperties* memory = nullptr;
+    vmaGetMemoryProperties(allocator_, &memory);
+    for (uint32_t i = 0; i < memory->memoryHeapCount; ++i)
+        if (memory->memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) stats_.memory_bytes = std::max<uint64_t>(stats_.memory_bytes, memory->memoryHeaps[i].size);
     return true;
 }
 

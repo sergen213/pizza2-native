@@ -4,6 +4,7 @@
 
 namespace pc2::sim {
 struct Employee;
+struct Person;
 struct Surface;
 struct Archives;
 class PortraitPorts {
@@ -14,6 +15,9 @@ protected:
 };
 void set_portrait_ports(PortraitPorts&);
 int32_t portrait_count(int part);
+// Guards have no personal file and so no face: the original shows an empty frame where they are hired. Off unless the program turns it on.
+void let_guards_have_faces(bool);
+bool guards_have_faces();
 
 // Faces of employees, put together from four pictures.
 struct Portraits : Object {
@@ -28,5 +32,6 @@ struct Portraits : Object {
     // Into a picture of a window. False: there is no such picture.
     bool show(uint32_t window, int32_t id, bool woman, const int32_t (&numbers)[kParts]);
     bool show(uint32_t window, int32_t id, Employee&);
+    bool show_guard(uint32_t window, int32_t id, Person&);              // the same face whenever he is shown
 };
 } // namespace pc2::sim

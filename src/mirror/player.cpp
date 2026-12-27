@@ -16,8 +16,11 @@ struct Player::Impl {
     int composed_w = 0, composed_h = 0;
     double ms = 0;
     bool wide_menu = false;
+    size_t budget = kTextureBudget;
+    bool ahead = true;
     // When the card has no room for a picture, all are given back and the replay starts again. A few frames later: until then the card uses them.
     static constexpr int kFramesUntilFree = 8;
+    static constexpr size_t kLeastBudget = size_t(256) << 20;
     static constexpr std::chrono::seconds kFirstPause{2}, kLongestPause{64};
     bool refused = false;
     int restart_in = 0;
@@ -33,10 +36,13 @@ struct Player::Impl {
         log::warn(log::Cat::Renderer, "the graphics card takes no more pictures ({} are there): all are loaded anew", textures.size());
         for (const auto& [h, t] : textures) canvas.destroy_texture(t);
         textures.clear();
+        budget = std::max(budget / 2, kLeastBudget);
+        ahead = false;                                          // only what is seen
         restart_in = kFramesUntilFree;
         no_restart_before = now + pause;
         pause = std::min(pause * 2, kLongestPause);
     }
+    void start() { attach(scale, wide_menu, budget, ahead); }
     void clear() {
         for (const auto& [h, t] : textures) canvas.destroy_texture(t);
         for (const auto& [h, l] : layers) canvas.destroy_layer(l);
@@ -55,6 +61,10 @@ struct Player::Impl {
 
     void run(Batch& b) {
         if (b.reset) clear();
+        if (b.new_layers) {
+            for (const auto& [h, l] : layers) canvas.destroy_layer(l);
+            layers.clear();
+        }
         std::vector<SpriteDraw> draws;
         for (const GpuOp& o : b.ops) switch (o.kind) {
             case GpuOp::CreateTexture:
@@ -98,7 +108,11 @@ struct Player::Impl {
     }
 };
 
-Player::Player(Canvas& c, int scale, bool wide_menu) : impl_(new Impl{c, std::max(scale, 1), {}, {}, {}}) { attach(impl_->scale, impl_->wide_menu = wide_menu); }
+Player::Player(Canvas& c, int scale, bool wide_menu) : impl_(new Impl{c, std::max(scale, 1), {}, {}, {}}) {
+    impl_->wide_menu = wide_menu;
+    if (const uint64_t memory = c.stats().memory_bytes) impl_->budget = size_t(std::clamp<uint64_t>(memory / 4, uint64_t(512) << 20, uint64_t(1536) << 20)); // all art of our pack needs about 1300 MiB
+    impl_->start();
+}
 Player::~Player() {
     detach();
     impl_->clear();
@@ -107,7 +121,7 @@ Player::~Player() {
 LayerId Player::update() {
     auto batches = take_batches();
     if (impl_->restart_in) {                        // what comes meanwhile is void
-        if (!--impl_->restart_in) attach(impl_->scale, impl_->wide_menu);
+        if (!--impl_->restart_in) impl_->start();
         return impl_->result;
     }
     if (impl_->refused) impl_->make_room();
@@ -121,6 +135,7 @@ LayerId Player::update() {
 }
 bool Player::starts() const { return !impl_->result && replay_alive(); }
 int Player::scale() const { return impl_->scale; }
+const game::View& Player::view() const { return impl_->state.view; }
 Stats Player::stats() const { Stats s = recorder_stats(); s.replay_ms = impl_->ms; return s; }
 std::vector<Player::Backdrop> Player::backdrop() const {
     return impl_->placed(impl_->state.sides);
