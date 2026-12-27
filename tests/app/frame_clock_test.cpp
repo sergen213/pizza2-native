@@ -168,6 +168,20 @@ TEST(FrameClock, WorkThatIsTooMuchIsTriedLessAndLessOften) {
     }
     EXPECT_LE(trials, 2);
 }
+TEST(FrameClock, WorkThatIsTooMuchNowAndThenDoesNotChangeTheRateAllTheTime) {
+    Window w(165);
+    const Time start = w.now;
+    w.work = [&](int) { return (w.now - start) % 10s < 500ms ? 5.0 : 3.6; };
+    w.begin();
+    int changes = 0;
+    for (int i = 0; i < 3000; ++i) {                        // five minutes
+        const int before = w.clock.turns_for_a_town();
+        w.run(100ms);
+        changes += w.clock.turns_for_a_town() != before;
+    }
+    EXPECT_GT(changes, 1);
+    EXPECT_LE(changes, 20);
+}
 TEST(FrameClock, ALateTownMovesNoOther) {
     Window w(100);
     w.begin();

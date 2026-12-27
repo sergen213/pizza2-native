@@ -110,7 +110,8 @@ void FrameClock::choose_turns(Time now) {
 void FrameClock::set_turns(int every, Time now) {
     const int most = std::max(int(kSlowest / period_), 1);
     every = std::clamp(every, 1, most);
-    if (every > every_ && more_often_since_ != Time{}) trial_ = now - more_often_since_ < trial_ * 2 ? std::min(trial_ * 2, kLastTrial) : kFirstTrial;
+    // What went well for some seconds only is tried again later and later, or the rate would change all the time.
+    if (every > every_ && more_often_since_ != Time{}) trial_ = now - more_often_since_ < trial_ * 8 ? std::min(trial_ * 2, kLastTrial) : kFirstTrial;
     every_ = every;
     overloads_ = 0;
     calm_since_.reset();
