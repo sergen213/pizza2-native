@@ -20,7 +20,7 @@ public:
     struct Plane { int w = 0, h = 0, scale = 1; PixelFormat format = PixelFormat::RGBA8; std::vector<uint32_t> px; };
     std::map<uint32_t, Plane> textures, layers;
     size_t most_textures = ~size_t(0);
-    int refused = 0, created = 0;
+    int refused = 0, created = 0, drawn = 0;
     TextureId create_texture(int w, int h, PixelFormat f, bool) override { if (textures.size() >= most_textures) { ++refused; return 0; } ++created; textures[++next] = {w, h, 1, f, std::vector<uint32_t>(size_t(w * h))}; return next; }
     void update_texture(TextureId t, Rect r, const void* data, size_t stride) override { write(textures.at(t), r, data, stride, textures.at(t).format); }
     void destroy_texture(TextureId t) override { EXPECT_EQ(textures.erase(t), 1u); }
@@ -37,6 +37,7 @@ public:
     }
     void draw(LayerId l, std::span<const SpriteDraw> all) override {
         Plane& p = layers.at(l);
+        drawn += int(all.size());
         for (const SpriteDraw& d : all) {
             const Plane* t = d.texture ? &textures.at(d.texture) : nullptr;
             for (int y = 0; y < p.h; ++y) for (int x = 0; x < p.w; ++x) {
@@ -223,14 +224,47 @@ TEST_F(Replay, APlayerThatComesBackKeepsItsTextures) {
     for (int round = 0; round < 2; ++round) {
         const int created = c.created;
         const size_t layers = c.layers.size();
+        const auto last = shown(c, p);
         for (int i = 0; i < 250; ++i) ASSERT_EQ(frame(i), 0u);
-        shown(c, p);                                        // what was left waiting
+        const int drawn = c.drawn;
+        const LayerId l = p.update();                       // what was left waiting
+        ASSERT_NE(l, 0u) << "the window is black";
+        EXPECT_EQ(c.layers.at(l).px, last);
+        EXPECT_EQ(c.drawn, drawn) << "old frames were drawn";
         shown(c, p);
         frame(7);
         expect_guest_picture(shown(c, p), 1);
         EXPECT_EQ(c.created, created) << "a texture was made again";
         EXPECT_EQ(c.layers.size(), layers);
     }
+}
+// The page was turned while nobody looked, and its art is not there yet.
+TEST_F(Replay, APlayerThatComesBackToAnotherPageIsNeverBlack) {
+    const std::vector<uint16_t> before(size_t(MW * MH), kBlue), page(size_t(MW * MH), kGreen);
+    const auto turn_to = [&](uint16_t color, const std::vector<uint16_t>& px) {
+        const uint64_t frames = recorder_stats().frames;
+        submit(UiBatch{kFrame, MW, MH, {draw(kFrame, picture(MW, MH, color), 0, 0)}, px});
+        wait([&] { return recorder_stats().frames > frames; });
+    };
+    SoftCanvas c;
+    Player p(c, 1, true);
+    attach(1, true, kTextureBudget, false);
+    turn_to(kBlue, before);
+    ASSERT_TRUE(wait([&] { const LayerId l = p.update(); return l && c.layers.at(l).px[0] == rgba_565(kBlue); }));
+    for (int i = 0; i < 100; ++i) turn_to(kBlue, before);
+    turn_to(kGreen, page);
+    EXPECT_TRUE(wait([&] {
+        const LayerId l = p.update();
+        EXPECT_NE(l, 0u) << "the window is black";
+        if (p.menu().split) return true;
+        if (l) { EXPECT_EQ(c.layers.at(l).px[0], rgba_565(kBlue)) << "the page is seen without its art"; }
+        turn_to(kGreen, page);
+        return false;
+    }));
+    turn_to(kGreen, page);
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    p.update();
+    EXPECT_EQ(c.layers.size(), 1u) << "the old layers are given back";
 }
 // A card that has refused a picture is not filled again with what nobody looks at.
 TEST_F(Replay, ACardWithoutRoomGetsOnlyWhatIsSeen) {

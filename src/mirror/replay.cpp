@@ -239,6 +239,14 @@ private:
         const auto give_back = [&](Handle& t) { if (t) op(GpuOp::DestroyTexture, std::exchange(t, 0)); };
         for (auto& [a, g] : grounds_) { give_back(g.plain); give_back(g.shades); g.stale.clear(); }
         give_back(light_texture_);
+        // New layers follow, so nothing has to be drawn on the old ones. Their last picture stays on the screen until then.
+        const auto keep_textures = [](Batch& b) {
+            std::erase_if(b.ops, [](const GpuOp& o) { return o.kind != GpuOp::CreateTexture && o.kind != GpuOp::UpdateTexture && o.kind != GpuOp::DestroyTexture; });
+            b.sprites.clear();
+            b.shown = false;
+        };
+        for (Batch& b : g_queue.out) keep_textures(b);
+        keep_textures(out_);
         paused_scale_ = std::exchange(scale_, 0);
         for (auto& [a, s] : surfaces_) if (s.layer) s.layer = ~0u;
     }

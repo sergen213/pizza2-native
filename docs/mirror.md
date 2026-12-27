@@ -47,7 +47,8 @@ Unused textures are dropped above a quarter of the card's memory, at least 512 M
 Loading ahead stops at 7/8 of that. All art of our pack needs about 1.2 GiB, and a third more on the card for the smaller levels. When a card refuses a
 picture, the limit is halved and nothing is loaded ahead any more.
 
-A player that does not run, for example in a minimized window, gets 90 batches and then nothing. When it runs again it gets new layers; its textures stay.
+A player that does not run, for example in a minimized window, gets nothing after 90 batches, and of those only the
+textures. When it runs again it gets new layers; its textures stay, and its last picture is shown until the new one is complete.
 
 ## Checking
 

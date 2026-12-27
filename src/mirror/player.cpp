@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <chrono>
 #include <unordered_map>
+#include <utility>
 
 namespace pc2::mirror {
 struct Player::Impl {
@@ -12,6 +13,7 @@ struct Player::Impl {
     std::unordered_map<Handle, TextureId> textures;
     std::unordered_map<Handle, LayerId> layers;
     Batch state;                    // of the last Show; ops and sprites unused
+    LayerId last = 0;               // of the layers before the present ones: stays until there is another picture
     LayerId composed = 0, result = 0; // composed: the screen with the sprite cursor on it
     int composed_w = 0, composed_h = 0;
     double ms = 0;
@@ -42,11 +44,13 @@ struct Player::Impl {
         no_restart_before = now + pause;
         pause = std::min(pause * 2, kLongestPause);
     }
+    void forget_last() { if (last) canvas.destroy_layer(std::exchange(last, 0)); }
     void start() { attach(scale, wide_menu, budget, ahead); }
     void clear() {
         for (const auto& [h, t] : textures) canvas.destroy_texture(t);
         for (const auto& [h, l] : layers) canvas.destroy_layer(l);
         textures.clear(); layers.clear();
+        forget_last();
         state = {};
         result = 0;
     }
@@ -62,8 +66,11 @@ struct Player::Impl {
     void run(Batch& b) {
         if (b.reset) clear();
         if (b.new_layers) {
-            for (const auto& [h, l] : layers) canvas.destroy_layer(l);
+            const LayerId screen = layer(state.screen);
+            if (screen) forget_last();
+            for (const auto& [h, l] : layers) if (l != screen) canvas.destroy_layer(l);
             layers.clear();
+            if (screen) last = screen;
         }
         std::vector<SpriteDraw> draws;
         for (const GpuOp& o : b.ops) switch (o.kind) {
@@ -91,9 +98,10 @@ struct Player::Impl {
         if (!b.shown) return;
         b.ops.clear(); b.sprites.clear();
         state = std::move(b);
+        forget_last();
     }
     void compose() {
-        result = layer(state.screen);
+        result = last ? last : layer(state.screen);
         const TextureId cursor = state.cursor ? texture(state.cursor) : 0;
         if (!result || !cursor) return;
         if (composed_w != state.w || composed_h != state.h) {
