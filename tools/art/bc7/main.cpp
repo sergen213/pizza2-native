@@ -16,7 +16,7 @@ namespace fs = std::filesystem;
 using namespace pc2;
 namespace {
 constexpr const char* kUsage = "usage: pc2-art-bc7 [--threads N] [--least DECIBELS] [--report FILE] PNG_PACK NEW_PACK\n"
-                               "  --least    a picture that comes out worse stays a PNG file (default 38)\n"
+                               "  --least    a picture that comes out worse stays a PNG file (default 36)\n"
                                "  --report   one line for each picture: decibels, worst block, width, height, file\n";
 // A page is only loaded when it is shown (mirror.h). What towns are made of has to be there before.
 constexpr int kPagePixels = 2'000'000;
@@ -42,7 +42,7 @@ bool take_over(const fs::path& from, const fs::path& to) {
 
 int main(int argc, char** argv) {
     unsigned threads = std::max(1u, std::thread::hardware_concurrency());
-    double least = 38;
+    double least = 36;
     fs::path report;
     std::vector<fs::path> paths;
     for (int i = 1; i < argc; ++i) {

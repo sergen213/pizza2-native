@@ -214,3 +214,21 @@ TEST_F(Pack, ABrokenFileLeavesTheOriginal) {
     draw_fill({screen.data(), W, H, W}, {0, 0, 4, 4}, 0x3333);
     EXPECT_TRUE(wait([&] { publish({fill(kFrame, {0, 0, W, H}, 0), draw(kFrame, broken(), 0, 0)}, screen); return corner(c, p) == rgba_565(0x3333); }));
 }
+// A picture on the pointer needs a second layer as large as the screen.
+TEST_F(Pack, TheLayerForAPictureOnThePointerGoesWithIt) {
+    SoftCanvas c;
+    Player p(c, 1);
+    const std::vector<uint16_t> screen(size_t(W * H));
+    const auto update = [&] { std::this_thread::sleep_for(std::chrono::milliseconds(20)); const LayerId l = p.update(); return l ? c.layers.at(l).px[size_t(7 * W + 5)] : 0; };
+    Cmd on = draw(kFrame, picture(4, 4, 0xf81f), 5, 7), off;
+    on.op = Cmd::Cursor;
+    off.op = Cmd::CursorOff;
+    for (int round = 0; round < 2; ++round) {
+        publish({fill(kFrame, {0, 0, W, H}, 0), on}, screen);
+        EXPECT_EQ(update(), rgba_565(0xf81f));
+        const size_t with = c.layers.size();
+        publish({off}, screen);
+        EXPECT_EQ(update(), 0xff000000u);
+        EXPECT_EQ(c.layers.size(), with - 1);
+    }
+}

@@ -35,20 +35,25 @@ Run time:
 | libcurl 7.87+ | connection to a language model (`src/llm`), only while one is switched on | curl (like MIT) |
 | zlib | asset tool and formats (`src/formats`) | zlib |
 | libpng | replacement art | libpng-2.0 |
+| libzstd 1.4+ | finished replacement art (`src/formats/bc7.cpp`) | BSD-3-Clause |
 | Vulkan loader or OpenGL | renderer | system |
 | innoextract 1.9 | child process, only for import and repair | zlib |
 
 Build only: CMake 3.30, Ninja, pkg-config (finds FFmpeg), a C++26 compiler (GCC 14 or newer, or Clang), nlohmann-json 3.9+ (MIT, headers only: manifest, Heroic and Minigalaxy
 files, language model), GoogleTest, Qt LinguistTools.
 
+Only for `tools/art/bc7`, which makes the art pack of a release: Convection Texture Tools (MIT), the BC7 encoder. CMake downloads the
+version with a fixed SHA-256 when `PC2_BUILD_ART_TOOL` is on. The game contains only our own decoder.
+
 `scripts/install-deps.sh` holds the package names for Arch/CachyOS, Debian/Ubuntu and Fedora and installs what is missing.
-Packages that the import, the films and the language model need:
+Packages that the import, the films, the language model and the finished art need:
 
 | | Arch, CachyOS | Debian, Ubuntu | Fedora |
 |---|---|---|---|
 | SHA-256 | `openssl` | `libssl-dev` | `openssl-devel` |
 | JSON | `nlohmann-json` | `nlohmann-json3-dev` | `json-devel` |
 | extractor | `innoextract` | `innoextract` | `innoextract` |
+| finished art | `zstd` | `libzstd-dev` | `libzstd-devel` |
 | films | `ffmpeg` | `libavformat-dev`, `libavcodec-dev`, `libavutil-dev` | `ffmpeg-free-devel` or `ffmpeg-devel` |
 | language model | `curl` | `libcurl4-openssl-dev` | `libcurl-devel` |
 

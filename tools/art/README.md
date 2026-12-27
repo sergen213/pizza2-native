@@ -48,6 +48,9 @@ changes.
 | `det` | deferred: upscaling of all sprites and animation frames on the GPU | `det/`, `det.jsonl` |
 | `ground`, `fonts` | deferred: city ground at 2x, glyphs | `ground/`, `glyphs.json` |
 
+`ship DIR` copies the pack with its large pictures at 3x, still as PNG files. `bc7/` is the program that makes the pack of a release out of
+that copy (`docs/packaging.md`).
+
 Still to do for the deferred part: `gen furniture`, `det`, `ground`, and `wide` for New York (its scene in the pack does not
 need it). The surroundings of the
 other screens were fitted with an older version of the seam code; a new `wide` run fits them again and may have to generate

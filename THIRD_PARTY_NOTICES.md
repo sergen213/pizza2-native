@@ -40,6 +40,12 @@ compiled in are in `packaging/licences/compiled-in`.
 | [innoextract 1.9](https://constexpr.org/innoextract/), © Daniel Scharrer | zlib; contains Boost (BSL-1.0), liblzma (public domain), bzip2, zlib and libstdc++ (GPL-3.0 with runtime exception) |
 | [AppImage runtime](https://github.com/AppImage/type2-runtime) 20251108 | MIT; contains libfuse (LGPL-2.1), squashfuse (BSD-2-Clause), musl (MIT), zstd (BSD-3-Clause), zlib, mimalloc (MIT) |
 
+## Only for making the art pack
+
+| Component | Licence |
+|---|---|
+| [Convection Texture Tools](https://github.com/elasota/ConvectionKernels), © Eric Lasota: the BC7 encoder of `tools/art/bc7`, in no program of ours that is handed out | MIT |
+
 ## MIT licence text (nlohmann/json, Vulkan Memory Allocator)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated

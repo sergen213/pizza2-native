@@ -85,11 +85,18 @@ is not in the repository, not under the GPL, and always comes with `licences/art
 
 ```sh
 .local/art/venv/bin/python tools/art/art.py ship .local/art/ship      # large backgrounds at 3x instead of 4x
-packaging/build-in-container.sh --with-art .local/art/ship
+cmake -S . -B build/port -DPC2_BUILD_ART_TOOL=ON && cmake --build build/port --target pc2-art-bc7
+build/port/tools/art/bc7/pc2-art-bc7 --report .local/art/ship-bc7.txt .local/art/ship .local/art/ship-bc7   # for the graphics card
+packaging/build-in-container.sh --with-art .local/art/ship-bc7
 ```
 
+`pc2-art-bc7` makes BC7 blocks with all mipmap levels out of the PNG files and compresses them with zstd. With four threads it takes
+@TIME@ minutes. The report has a line for each picture, the worst first after `sort -n`: decibels, worst block, size, file. A picture below
+`--least` decibels (36) stays a PNG file. Look at the worst ones beside the PNG files before a release. A pack of PNG files can still be
+packaged; it needs four times as much memory on the card.
+
 An image without art has `-noart` in its name; this is what GitHub's workflows build, because the art is not there. The
-gate accepts an art folder only with `--art`, and in it only PNG files, the index and the notice.
+gate accepts an art folder only with `--art`, and in it only PNG and `.bc7` files, the index and the notice.
 
 ## Content gate
 

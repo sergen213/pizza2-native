@@ -108,8 +108,11 @@ struct Player::Impl {
     void compose() {
         result = last ? last : layer(state.screen);
         const TextureId cursor = state.cursor ? texture(state.cursor) : 0;
-        if (!result || !cursor) return;
-        if (composed_w != state.w || composed_h != state.h) {
+        if (!result || !cursor) { // most screens have the cursor of the system instead
+            if (composed) canvas.destroy_layer(std::exchange(composed, 0));
+            return;
+        }
+        if (!composed || composed_w != state.w || composed_h != state.h) {
             if (composed) canvas.destroy_layer(composed);
             composed = canvas.create_layer(composed_w = state.w, composed_h = state.h, scale);
         }

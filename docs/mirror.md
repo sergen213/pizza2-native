@@ -36,16 +36,30 @@ With complete redraws there were none. Time per tick, partial and complete: 18.4
 
 ## Replacement art
 
-Format: comment in `src/mirror/mirror.h`. Files are decoded on three background threads. What is needed now comes
-first; meanwhile all other art is loaded ahead, two files at a time and at most about 8 MiB for one frame of the player. Single pictures come first, then
-the pages around the main menu, then those of the towns.
+Format: comment in `src/mirror/mirror.h`. A pack holds PNG files, or finished ones (`.bc7`, `src/formats/bc7.h`) that `tools/art/bc7` makes of them.
+
+| | PNG | finished |
+|---|---|---|
+| On the card | RGBA8, the card makes the smaller levels | BC7 with all levels, a quarter of it |
+| Card without BC7, picture that the game has recoloured or turned | the same | decoded on a background thread, then as PNG |
+| Pages | loaded ahead, stay | loaded when they are shown; the last four or so stay |
+
+Files are read on three background threads. What is needed now comes first; meanwhile the other art is loaded ahead, two files at a time and at most
+about 8 MiB for one frame of the player. Single pictures come first, then the pages around the main menu, then those of the towns. When the index of a pack
+lists its `pages`, these are left out: @PAGE@
 
 A page appears with all of its art. Until then the page before it is seen, at most 3 s for the first page and 1 s for a later one. A town does not
 wait: there the original is shown until a file is ready, then the game redraws its screen once.
 
-Unused textures are dropped above a quarter of the card's memory, at least 512 MiB and at most 1.5 GiB; above 1 GiB when its size is unknown (OpenGL).
-Loading ahead stops at 7/8 of that. All art of our pack needs about 1.2 GiB, and a third more on the card for the smaller levels. When a card refuses a
-picture, the limit is halved and nothing is loaded ahead any more.
+Textures that the present frame does not use are dropped above a limit, the game's own pictures first and art last. All sizes count the smaller levels.
+
+| Pack | Limit |
+|---|---|
+| PNG files | a third of the card's memory, at least 683 MiB and at most 2 GiB; 1.33 GiB when its size is unknown (OpenGL) |
+| with a list of pages | 192 MiB, of which 64 MiB are for pages; four times as much without BC7. Less on a card below 2.3 GiB |
+
+Loading ahead stops at 7/8 of the limit. When a card refuses a picture, the limit is halved and nothing is loaded ahead any more. The layers and the ground
+of a town are not in these numbers.
 
 A player that does not run, for example in a minimized window, gets nothing after 90 batches, and of those only the
 textures. When it runs again it gets new layers; its textures stay, and its last picture is shown until the new one is complete.
