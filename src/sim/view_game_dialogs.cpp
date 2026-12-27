@@ -23,7 +23,6 @@
 
 namespace pc2::sim {
 namespace {
-enum View : int32_t { kCity = 1, kHeadquarters, kAdministration, kRestaurant, kRecipes };
 void go_to_page(Game& g, int32_t view, int32_t page) {
     g.last_page_number(view) = g.page_number(view);
     g.page_number(view) = page;
@@ -164,8 +163,8 @@ bool follow_letter(Game& g) {
     const Message& letter = *found;
     const int32_t view = letter.values[0], page = letter.values[1];
     if (view == -1) return true;
-    Building* const b = view == kRestaurant || view == kHeadquarters ? g.played_city().buildings().at<Building>(letter.building) : nullptr;
-    if (b && view == kRestaurant) {
+    Building* const b = view == Game::RestaurantView || view == Game::HeadquartersView ? g.played_city().buildings().at<Building>(letter.building) : nullptr;
+    if (b && view == Game::RestaurantView) {
         Restaurant* const r = restaurant_of(g, b->company(), b->premises());
         if (!r) return false;
         g.shown_restaurant() = r;
@@ -314,29 +313,29 @@ void on_tutorial_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
     const auto administration = [&] { return g.played_city().random_building(BuildingType::Administration, nullptr, false); };
     switch (step) {                                         // most steps end when the user has done what they say
     case 0: next_step(1); break;
-    case 1: go_to_page(g, kCity, kRent); break;
+    case 1: go_to_page(g, Game::CityView, kRent); break;
     case 2:
         administration()->show();
         if (g.page_number(g.view()) == kRent) {
-            g.last_page_number(kCity) = g.page_number(kCity);
-            g.page_number(kCity) = kInformation;
+            g.last_page_number(Game::CityView) = g.page_number(Game::CityView);
+            g.page_number(Game::CityView) = kInformation;
         }
-        change_view(g, kCity, 0);
+        change_view(g, Game::CityView, 0);
         break;
     case 3:
     case 4:
-        go_to_page(g, kAdministration, kStaff);
+        go_to_page(g, Game::OfficeView, kStaff);
         g.shown_building() = administration();
         break;
     case 5:
-        go_to_page(g, kRecipes, kCreate);
+        go_to_page(g, Game::PizzaView, kCreate);
         next_step(6);
         break;
-    case 6: go_to_page(g, kRecipes, kCreate); break;
-    case 7: go_to_page(g, kRecipes, kMenu); break;
-    case 8: change_view(g, kCity, 0); break;
+    case 6: go_to_page(g, Game::PizzaView, kCreate); break;
+    case 7: go_to_page(g, Game::PizzaView, kMenu); break;
+    case 8: change_view(g, Game::CityView, 0); break;
     case 9:
-        go_to_page(g, kCity, kAims);
+        go_to_page(g, Game::CityView, kAims);
         next_step(Player::Tasks::kTutorialEnd);
         break;
     default: break;

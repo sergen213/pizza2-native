@@ -1,4 +1,4 @@
-// The phrases of the language file, in every form that a language can have; the player's stored choices; the boxes over everything.
+// The phrases of the language file, in every form that a language can have; the boxes over everything.
 #include "file_access.h"
 #include "installed.h"
 #include "memory_screen.h"
@@ -6,11 +6,10 @@
 #include <fstream>
 #include <set>
 #include "port/port.h"
-#include "port/boxes.h"
 #include "port/recipes.h"
+#include "port/start.h"
 #include "port/texts.h"
 #include "sim/archives.h"
-#include "sim/boxes.h"
 #include "sim/gui_menu.h"
 #include "sim/texts.h"
 
@@ -110,7 +109,12 @@ TEST_F(TextsCompare, Boxes) {
     on_guest([&] {
         skip_test_sprite();
         std::ranges::generate(MemoryScreen::use(replace).pixels(), [v = 0u]() mutable { return uint16_t(v += 977); });
-        const Installed native([] { port::set_system_ports(); install_all(port::boxes_functions()); });
+        const Installed native([] {
+            port::set_system_ports();
+            port::connect_start();
+            for (const port::Replacement& f : port::start_functions())
+                if (f.function == 0x406910 || f.function == 0x406a60 || f.function == 0x406d70) port::replace(f.function, f.name, f.expected, f.handler, f.arg_bytes);
+        });
         const auto check = [&](const char* what, const std::function<uint32_t()>& run) {
             CompareOptions o;
             ignore_file_access(o);
