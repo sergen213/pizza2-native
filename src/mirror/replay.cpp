@@ -24,13 +24,16 @@ constexpr std::chrono::seconds kLongestWait{3}, kLongestTurn{1};
 constexpr size_t kMostWaiting = size_t(8) << 20;    // art for the next frame of the player, before more is loaded ahead
 constexpr int kMostAhead = 2;                       // files loaded ahead at a time: one thread stays free for what is needed now
 constexpr size_t kMaxPending = 90;                 // batches kept for a player that does not run
+// For a pack that lists its pages. In BC7 with all levels our own has 78 MiB that stay on the card and at most 25 MiB for one page. A quarter is for pages,
+// so the last three or so are kept, and the rest for the game's own pictures. Without BC7 everything is four times as large.
+constexpr size_t kPackBudget = size_t(192) << 20;
 
 struct Texture {
     Handle handle = 0;
     int w = 0, h = 0;
     size_t bytes = 0;
     uint64_t used = 0;
-    bool replaced = false;
+    bool replaced = false, page = false;
 };
 struct Surface {                    // a canvas or picture the game draws into
     int w = 0, h = 0;
@@ -50,8 +53,8 @@ struct Ground {
     Handle plain = 0, shades = 0;
     std::vector<Box> stale;         // areas not yet in the textures
 };
-struct Pending { int turn = 0, recolour = -1; bool ahead = false; };
-struct Loaded { uint64_t key; formats::Image image; };
+struct Pending { int turn = 0, recolour = -1; bool ahead = false, page = false; };
+struct Loaded { uint64_t key; ArtPicture picture; };
 
 struct Queue {
     std::mutex mutex;
@@ -61,7 +64,7 @@ struct Queue {
     std::vector<std::pair<uint64_t, std::string>> replacements;
     std::vector<std::vector<uint16_t>> spare;
     int attach = 0;                 // scale of a new player, -1 = detached
-    bool wide_menu = false, ahead = true;
+    bool wide_menu = false, ahead = true, blocks = false;
     size_t budget = kTextureBudget;
     std::vector<Batch> out;
     Stats stats;
@@ -84,6 +87,14 @@ uint32_t light_rgba(uint8_t light) { // average of the 16 dither steps of 0x53c1
         return t;
     }();
     return table[light];
+}
+
+size_t texture_size(int w, int h, size_t texel, bool mipmaps) {
+    size_t sum = 0;
+    for (;; w = std::max(1, w / 2), h = std::max(1, h / 2)) {
+        sum += size_t(w) * size_t(h) * texel;
+        if (!mipmaps || (w == 1 && h == 1)) return sum;
+    }
 }
 
 // Turn: bit 2 swaps the axes first, then bit 0 mirrors x and bit 1 mirrors y.
@@ -129,7 +140,7 @@ public:
         if (std::getenv("PC2_MIRROR_VERIFY")) options_.verify = true;
         std::string error;
         if (!o.art_dir.empty()) {
-            if (art_.open(o.art_dir, [](uint64_t key, formats::Image m) {
+            if (art_.open(o.art_dir, [](uint64_t key, ArtPicture m) {
                     { std::lock_guard l(g_queue.mutex); g_queue.loaded.push_back({key, std::move(m)}); }
                     g_queue.wake.notify_one();
                 }, error)) log::info(log::Cat::Resources, "replacement art: {} images", art_.size());
@@ -150,7 +161,8 @@ public:
                 else g_queue.wake.wait_until(l, stop, waits_since_ + longest_wait(), something);
                 if (stop.stop_requested()) return;
                 attach = std::exchange(g_queue.attach, 0);
-                if (attach) { wide_menu_ = g_queue.wide_menu; budget_ = g_queue.budget; loads_ahead_ = g_queue.ahead; }
+                if (attach) { wide_menu_ = g_queue.wide_menu; loads_ahead_ = g_queue.ahead; blocks_ = g_queue.blocks; budget_ = g_queue.budget; }
+                if (attach && art_.has_pages()) budget_ = blocks_ ? std::min(budget_ / 4, kPackBudget) : std::min(budget_, kPackBudget * 4);
                 back = !attach && player_is_back();
                 loaded.swap(g_queue.loaded);
                 scene.swap(g_queue.replacements);
@@ -221,6 +233,13 @@ private:
         o.data = std::shared_ptr<const void>(px, px->data());
         return a;
     }
+    Handle new_texture(formats::Bc7 m) {
+        const Handle a = ++handles_;
+        GpuOp& o = op(GpuOp::CreateTexture, a);
+        o.rect = {0, 0, m.width, m.height}; o.blocks = m.size;
+        o.data = std::shared_ptr<const void>(m.levels, m.levels.get());
+        return a;
+    }
     void finish(double ms) {
         std::unique_lock l(g_queue.mutex);
         Stats& s = g_queue.stats;
@@ -266,7 +285,7 @@ private:
         textures_.clear();
         passing_.clear();
         patches_.clear();
-        texture_bytes_ = 0;
+        texture_bytes_ = page_bytes_ = 0;
         for (auto& [a, g] : grounds_) { g.plain = g.shades = 0; g.stale.clear(); }
         light_texture_ = 0;
         if (scale_ && first_) load_first_page();
@@ -292,10 +311,10 @@ private:
     // ---- textures ------------------------------------------------------------------------------------------
     Texture& remember(uint64_t key, Texture t) {
         t.used = ++ticks_;
+        if (const auto it = textures_.find(key); it != textures_.end()) discard(it);
         texture_bytes_ += t.bytes;
-        Texture& slot = textures_[key];
-        if (slot.handle) { op(GpuOp::DestroyTexture, slot.handle); texture_bytes_ -= slot.bytes; }
-        return slot = t;
+        if (t.page) page_bytes_ += t.bytes;
+        return textures_[key] = t;
     }
     void trim() {
         for (const uint64_t key : passing_) if (const auto it = textures_.find(key); it != textures_.end()) discard(it);
@@ -305,28 +324,35 @@ private:
             if (const auto it = textures_.find(p.first); it != textures_.end()) discard(it);
             return true;
         });
-        if (texture_bytes_ <= budget_ && textures_.size() <= kMostTextures) return;
-        std::vector<std::pair<uint64_t, uint64_t>> order;
-        for (const auto& [k, t] : textures_) if (t.used < batch_start_) order.push_back({t.used, k});
+        const size_t for_pages = budget_ / 4;
+        if (page_bytes_ > for_pages) drop(true, [&] { return page_bytes_ <= for_pages; });
+        if (texture_bytes_ > budget_ || textures_.size() > kMostTextures) drop(false, [&] { return texture_bytes_ <= budget_ / 4 * 3 && textures_.size() <= kMostTextures / 4 * 3; });
+    }
+    // What this batch did not use. The game's own pictures go first, they are made again at once, and then what was not used for the longest time.
+    template <class F> void drop(bool only_pages, F&& enough) {
+        std::vector<std::tuple<bool, uint64_t, uint64_t>> order;
+        for (const auto& [k, t] : textures_) if (t.used < batch_start_ && (t.page || !only_pages)) order.push_back({t.replaced, t.used, k});
         std::sort(order.begin(), order.end());
-        for (const auto& [used, k] : order) {
-            if (texture_bytes_ <= budget_ / 4 * 3 && textures_.size() <= kMostTextures / 4 * 3) break;
+        for (const auto& [replaced, used, k] : order) {
+            if (enough()) return;
             discard(textures_.find(k));
         }
     }
     void discard(std::unordered_map<uint64_t, Texture>::iterator it) {
         op(GpuOp::DestroyTexture, it->second.handle);
         texture_bytes_ -= it->second.bytes;
+        if (it->second.page) page_bytes_ -= it->second.bytes;
         textures_.erase(it);
     }
     void load(uint64_t key, const std::string& file, Pending how = {}) {
+        how.page = art_.is_page(file);
         const auto [it, fresh] = pending_.try_emplace(key, how);
         if (!fresh) {
             if (it->second.ahead && !how.ahead) { it->second.ahead = false; --ahead_now_; ++loading_; } // now somebody waits for it
             return;
         }
         ++(how.ahead ? ahead_now_ : loading_);
-        art_.request(key, file);
+        art_.request(key, file, !blocks_ || how.recolour >= 0 || how.turn);
     }
     static uint64_t key_of(const WideArt& a) { return std::hash<std::string>{}(a.file) | 3ull << 62; } // pages share the scene around them
     void load_piece(const WideArt& a) { sides_of_.insert(key_of(a)); load(key_of(a), a.file); }
@@ -341,7 +367,7 @@ private:
         }
     }
     // The rest of the art, when nothing else is to do: single pictures, which nothing waits for in a town, the pages around the main menu, and those
-    // of the towns.
+    // of the towns. Not what the pack lists as pages: these come when they are shown.
     void plan_ahead() {
         ahead_.clear();
         is_loading_ahead_ = false;
@@ -350,12 +376,12 @@ private:
             const MenuArt* const first = art_.menu(kMainMenu);
             for (const auto& [hash, menu] : art_.menus()) {
                 if ((first && menu.scene.front().file == first->scene.front().file) != near) continue;
-                for (const auto* pieces : {&menu.scene, &menu.overlay}) for (const WideArt& a : *pieces) { sides_of_.insert(key_of(a)); ahead_.emplace_back(key_of(a), a.file); }
-                ahead_.insert(ahead_.end(), menu.replace.begin(), menu.replace.end());
+                for (const auto* pieces : {&menu.scene, &menu.overlay}) for (const WideArt& a : *pieces) if (!art_.is_page(a.file)) { sides_of_.insert(key_of(a)); ahead_.emplace_back(key_of(a), a.file); }
+                std::ranges::copy_if(menu.replace, std::back_inserter(ahead_), [this](const auto& r) { return !art_.is_page(r.second); });
             }
         };
         if (wide_menu_) { pages(false); pages(true); }          // the last one is loaded first
-        for (const auto& [hash, file] : art_.images()) if (!wide_menu_ || !art_.menu_image(hash)) ahead_.emplace_back(hash, file);
+        for (const auto& [hash, file] : art_.images()) if (!art_.is_page(file) && (!wide_menu_ || !art_.menu_image(hash))) ahead_.emplace_back(hash, file);
         is_loading_ahead_ = !ahead_.empty();
     }
     // With the lock of the queue. No frame of the player gets much at once.
@@ -387,10 +413,9 @@ private:
         else if (art_.size())
             if (const auto* file = find_art(m, how)) load(m.texture, *file, how);
         const size_t n = size_t(m.w) * size_t(m.h);
-        Texture t{0, m.w, m.h, 0, 0, false};
+        Texture t{0, m.w, m.h, texture_size(m.w, m.h, m.opaque ? 2 : 4, mipmaps)};
         if (m.opaque) {
             t.handle = new_texture(m.w, m.h, PixelFormat::RGB565, std::make_shared<std::vector<uint16_t>>(m.px), mipmaps);
-            t.bytes = n * 2;
         } else {
             auto px = std::make_shared<std::vector<uint32_t>>(n);
             for (size_t i = 0; i < n; ++i)
@@ -399,7 +424,6 @@ private:
                     (*px)[i] = (rgba_565(c) & 0xffffff) | l * 17 << 24;
                 }
             t.handle = new_texture(m.w, m.h, PixelFormat::RGBA8, std::move(px), mipmaps);
-            t.bytes = n * 4;
         }
         return remember(m.texture, t);
     }
@@ -408,14 +432,21 @@ private:
         if (it == pending_.end()) return;
         --(it->second.ahead ? ahead_now_ : loading_);
         const Pending how = std::exchange(it->second, {});
-        if (a.image.rgba.empty()) return; // stays pending, so a broken file is tried only once
+        formats::Image& image = a.picture.image;
+        if (!blocks_ && a.picture.blocks.size) { image = formats::decode_bc7(a.picture.blocks); a.picture.blocks = {}; } // asked for by the player before
+        if (image.rgba.empty() && !a.picture.blocks.size) return; // stays pending, so a broken file is tried only once
         pending_.erase(it);
         if (!scale_ || (how.ahead && !loads_ahead_)) return;
-        if (how.recolour >= 0) recolour(a.image, how.recolour);
-        if (how.turn) { int w, h; a.image.rgba = turned(a.image.rgba, a.image.width, a.image.height, how.turn, w, h); a.image.width = w; a.image.height = h; }
-        const int w = a.image.width, h = a.image.height;
-        Texture t{0, w, h, a.image.rgba.size() * 4, 0, true};
-        t.handle = new_texture(w, h, PixelFormat::RGBA8, std::make_shared<std::vector<uint32_t>>(std::move(a.image.rgba)), true);
+        if (how.recolour >= 0) recolour(image, how.recolour);
+        if (how.turn) { int w, h; image.rgba = turned(image.rgba, image.width, image.height, how.turn, w, h); image.width = w; image.height = h; }
+        Texture t{.replaced = true, .page = how.page};
+        if (formats::Bc7& b = a.picture.blocks; b.size) {
+            t.w = b.width; t.h = b.height; t.bytes = b.size;
+            t.handle = new_texture(std::move(b));
+        } else {
+            t.w = image.width; t.h = image.height; t.bytes = texture_size(t.w, t.h, 4, true);
+            t.handle = new_texture(t.w, t.h, PixelFormat::RGBA8, std::make_shared<std::vector<uint32_t>>(std::move(image.rgba)), true);
+        }
         const bool was_drawn = textures_.contains(a.key);
         remember(a.key, t);
         out_.loaded += t.bytes;
@@ -976,7 +1007,7 @@ private:
     std::vector<std::pair<uint64_t, std::weak_ptr<const Pixels>>> patches_; // textures of pixels that are drawn as long as a surface has them
     std::unordered_map<uint64_t, Pending> pending_;
     std::set<uint64_t> sides_of_;
-    size_t texture_bytes_ = 0;
+    size_t texture_bytes_ = 0, page_bytes_ = 0;  // with all levels; pages are a part of both
     std::unordered_map<uint32_t, Surface> surfaces_;
     std::unordered_map<uint32_t, Ground> grounds_;
     int w_ = 0, h_ = 0;
@@ -985,7 +1016,7 @@ private:
     Cmd cursor_;
     int loading_ = 0, ahead_now_ = 0; // files requested and not yet here: that something waits for, and others
     std::vector<std::pair<uint64_t, std::string>> ahead_; // to be loaded, from the end
-    bool loads_ahead_ = true, is_loading_ahead_ = false;
+    bool loads_ahead_ = true, is_loading_ahead_ = false, blocks_ = false;
     size_t budget_ = kTextureBudget;
     bool first_ = true;             // no page was shown with its art so far
     bool complete_ = false;         // the page on the screen was
@@ -1026,8 +1057,8 @@ void submit(IsoBatch&& b) {
     { std::lock_guard l(g_queue.mutex); g_queue.work.emplace_back(std::move(b)); }
     g_queue.wake.notify_one();
 }
-void attach(int scale, bool wide_menu, size_t budget, bool ahead) {
-    { std::lock_guard l(g_queue.mutex); g_queue.attach = scale; g_queue.wide_menu = wide_menu; g_queue.budget = budget; g_queue.ahead = ahead; g_queue.out.clear(); }
+void attach(int scale, bool wide_menu, size_t budget, bool ahead, bool blocks) {
+    { std::lock_guard l(g_queue.mutex); g_queue.attach = scale; g_queue.wide_menu = wide_menu; g_queue.budget = budget; g_queue.ahead = ahead; g_queue.blocks = blocks; g_queue.out.clear(); }
     g_queue.wake.notify_one();
 }
 void detach() { attach(-1); }

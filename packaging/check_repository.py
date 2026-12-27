@@ -12,9 +12,9 @@ ROOT = Path(__file__).resolve().parent.parent
 MAX_TRACKED = 2 << 20
 EXEMPT = {"scripts/reference/relay.reg"}  # our own trace settings for the reference Wine prefix
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".jxl", ".avif", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".tga", ".pcx", ".qoi",
-                    ".dds", ".ktx", ".ktx2", ".psd", ".xcf", ".kra", ".ico", ".svg"}
+                    ".dds", ".ktx", ".ktx2", ".bc7", ".psd", ".xcf", ".kra", ".ico", ".svg"}
 IMAGE_FOLDERS = ("packaging/icon/", "src/launcher/art/")
-IMAGE_MAGIC = (b"\x89PNG\r\n", b"\xff\xd8\xff", b"GIF8", b"DDS ", b"qoif", b"\xffTGA", b"8BPS", b"gimp xcf")
+IMAGE_MAGIC = (b"\x89PNG\r\n", b"\xff\xd8\xff", b"GIF8", b"DDS ", b"qoif", b"\xffTGA", b"8BPS", b"gimp xcf", b"PC2-BC7\n")
 # Names that Ghidra and IDA invent. A few may be quoted in documents; a listing has many.
 DECOMPILER = re.compile(rb"\b(?:FUN_00[0-9a-f]{6}|DAT_00[0-9a-f]{6}|undefined[1248]|[a-z]{1,3}Var[0-9]+|unaff_[A-Z]+|in_FS_OFFSET"
                         rb"|sub_[0-9A-F]{6}|dword_[0-9A-F]{6}|__thiscall|LAB_00[0-9a-f]{6})\b")

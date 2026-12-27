@@ -6,8 +6,8 @@
 #   --bin-dir DIR      package pizza2-native and pizza2-launcher from DIR instead of building
 #   --out DIR          where the image goes              (default: dist)
 #   --version V        override the version in the file name
-#   --with-art DIR     embed an enhanced art pack, made with `tools/art/art.py ship DIR`. Releases contain one. Without
-#                      it the image is named "-noart"
+#   --with-art DIR     embed an enhanced art pack, made with `pc2-art-bc7` (docs/packaging.md). Releases
+#                      contain one. Without it the image is named "-noart"
 #   --originals DIR    extracted game for the content gate (default: .local/extracted when it exists)
 #   --max-glibc V      fail when a bundled file needs a newer glibc than V
 #   -- ARGS...         extra CMake configure arguments

@@ -183,11 +183,12 @@ void Display::draw() {
     }
     const Layout l = layout();
     std::vector<PresentQuad> quads;
-    if (backdrop_image_ && !backdrop_) {
-        backdrop_ = canvas_->create_texture(backdrop_image_->width, backdrop_image_->height, PixelFormat::RGBA8, true);
+    const bool backdrop_seen = backdrop_image_ && (l.x > 0 || l.y > 0) && !game::playing_film();
+    if (backdrop_seen && !backdrop_) { // presenting reads no smaller levels
+        backdrop_ = canvas_->create_texture(backdrop_image_->width, backdrop_image_->height, PixelFormat::RGBA8, false);
         canvas_->update_texture(backdrop_, {0, 0, backdrop_image_->width, backdrop_image_->height}, backdrop_image_->rgba.data(), size_t(backdrop_image_->width) * 4);
-    }
-    if (backdrop_ && (l.x > 0 || l.y > 0) && !game::playing_film()) { // cropped to fill, never stretched
+    } else if (!backdrop_seen && backdrop_) canvas_->destroy_texture(std::exchange(backdrop_, 0));
+    if (backdrop_) { // cropped to fill, never stretched
         const int image_w = backdrop_image_->width, image_h = backdrop_image_->height;
         const double k = std::max(double(win_w_) / image_w, double(win_h_) / image_h);
         const float w = float(win_w_ / k), h = float(win_h_ / k);

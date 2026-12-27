@@ -80,6 +80,7 @@ class ContentGate(unittest.TestCase):
 
     def put_art(self):
         self.put("usr/share/pizza2-native/art/ui/menu.png", b"\x89PNG\r\n\x1a\n")
+        self.put("usr/share/pizza2-native/art/ui/page.bc7", b"PC2-BC7\n" + bytes(40))
         self.put("usr/share/pizza2-native/art/index.json", b"{}")
         self.put("usr/share/pizza2-native/art/NOTICE.txt", (content_gate.HERE / "licences/art-notice.txt").read_bytes())
 
@@ -95,8 +96,9 @@ class ContentGate(unittest.TestCase):
 
     def test_other_files_in_an_art_pack(self):
         self.put_art()
-        self.put("usr/share/pizza2-native/art/sound.png", b"RIFF")
-        self.refused("only PNG files", art=True)
+        for name, data in (("sound.png", b"RIFF"), ("page.bc7", b"\x89PNG\r\n\x1a\n"), ("page.dds", b"DDS ")):
+            self.put(f"usr/share/pizza2-native/art/{name}", data)
+            self.refused(f"{name}: only PNG and .bc7 files", art=True)
 
     def test_original_inside_an_art_pack(self):
         self.put("usr/share/pizza2-native/art/daten.bin", ORIGINAL)

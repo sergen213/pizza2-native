@@ -5,17 +5,19 @@
 // `scale` times the guest resolution, using replacement art where available. The original code always runs too, so
 // guest state and pixel reads are unaffected. Whatever the replay does not reproduce is uploaded from the guest's pixels.
 //
-// Replacement art: <art_dir>/index.json and PNG files.
+// Replacement art: <art_dir>/index.json and PNG files, or .bc7 files made of them by tools/art/bc7 (formats/bc7.h).
 //   {"schema": 1,
 //    "images": {"<hash>": {"file": "ab/<hash>.png", "scale": 4, "w": 62, "h": 251, "name": "mauerbogen.spr"}},
 //    "glyphs": {"<hash>": {"file": "..."}},
 //    "wide":   {"<hash>": [{"file": "...", "rect": [x, y, w, h]}]},
 //    "menus":  {"<hash>": {"split": 596, "live": true, "scene": [as wide], "overlay": [as wide], "replace": {"<hash>": "file"}}},
-//    "scenes": {"<name>": [{"file": "...", "base": "...", "rect": [x, y, w, h]}]}}
+//    "scenes": {"<name>": [{"file": "...", "base": "...", "rect": [x, y, w, h]}]},
+//    "pages":  ["<file>", ...]}
 // <hash> is formats::content_hash (glyphs: mirror::glyph_hash in art.h) as 16 hexadecimal digits. Only "file" and "rect"
 // are required. PNGs have straight alpha and any size; they cover the rectangle of the original image. "wide" lists art
 // around a full-screen picture, placed in guest pixels relative to that picture. "scenes" are backgrounds the game draws
-// itself on wide pages (game::SceneArt): "base" has the size of the rectangle, "file" replaces it on the GPU.
+// itself on wide pages (game::SceneArt): "base" has the size of the rectangle and is a PNG, "file" replaces it on the GPU. "pages" lists
+// large pictures that are only loaded when they are shown and dropped again after some other pages; all else is loaded ahead and stays.
 #include <cstdint>
 #include <filesystem>
 #include <functional>
