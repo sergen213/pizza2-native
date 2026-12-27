@@ -7,6 +7,7 @@
 #include "sim/rival_mind_state.h"
 #include "sim/rival_news.h"
 #include "sim/rivals.h"
+#include "sim/rounding.h"
 
 namespace pc2::sim {
 namespace {
@@ -19,7 +20,7 @@ int32_t planning_price(int32_t style, const FurnishingOrder& order, Missions& mi
     if (order.grade == 0) price = price * 8 / 10;
     else if (order.grade == 2) price = price * 10 / 8;
     if (missions.free_furnishing()) return 0;
-    return missions.dear_furnishing() ? price * 15 / 10 : price;
+    return missions.dear_furnishing() ? half_as_much_again(price) : price;
 }
 Furnisher::Look look_for(const FurnishingOrder& order) {
     Furnisher::Look look;

@@ -14,6 +14,7 @@
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
 #include "sim/settings.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/warehouse.h"
 
@@ -214,31 +215,31 @@ uint32_t line_colour(int32_t number) {
     return kColours[number];
 }
 const char* role_name(Role role) {
-    if (role <= Role::LastGuest) return texts()[475 + int32_t(role)];
+    if (role <= Role::LastGuest) return texts()[text_id::kFirstGuestGroup + int32_t(role)];
     switch (role) {
-    case Role::Official: return texts()[485];
-    case Role::FatMan: return texts()[486];
-    case Role::Supplier: return texts()[1312];
-    case Role::Policeman: return texts()[1308];
-    case Role::Cleaner: return texts()[1313];
+    case Role::Official: return texts()[text_id::kOfficial];
+    case Role::FatMan: return texts()[text_id::kFatMan];
+    case Role::Supplier: return texts()[text_id::kSupplierTitle];
+    case Role::Policeman: return texts()[text_id::kPolicemanTitle];
+    case Role::Cleaner: return texts()[text_id::kCleanerTitle];
     case Role::Celebrity:
-    case Role::CelebrityGuest: return texts()[1296];
-    case Role::JobSeeker: return texts()[1302];
-    case Role::Cook: return texts()[1300];
-    case Role::Manager: return texts()[1301];
-    case Role::Waiter: return texts()[1299];
-    case Role::ErrandBoy: return texts()[1298];
-    case Role::Punk: return texts()[1304];
-    case Role::Guard: return texts()[1303];
-    case Role::Mayor: return texts()[1310];
-    case Role::Rat: return texts()[1315];
-    case Role::Cockroach: return texts()[1317];
-    case Role::Woodworm: return texts()[1316];
-    case Role::Gangster: return texts()[1307];
-    case Role::Thug: return texts()[1306];
-    case Role::Courier: return texts()[1305];
-    case Role::Exterminator: return texts()[1314];
-    case Role::FlyerBoy: return texts()[1311];
+    case Role::CelebrityGuest: return texts()[text_id::kCelebrityTitle];
+    case Role::JobSeeker: return texts()[text_id::kJobSeekerTitle];
+    case Role::Cook: return texts()[text_id::kCookTitle];
+    case Role::Manager: return texts()[text_id::kManagerTitle];
+    case Role::Waiter: return texts()[text_id::kWaiterTitle];
+    case Role::ErrandBoy: return texts()[text_id::kErrandBoyTitle];
+    case Role::Punk: return texts()[text_id::kPunkTitle];
+    case Role::Guard: return texts()[text_id::kGuardTitle];
+    case Role::Mayor: return texts()[text_id::kMayorTitle];
+    case Role::Rat: return texts()[text_id::kRatTitle];
+    case Role::Cockroach: return texts()[text_id::kCockroachTitle];
+    case Role::Woodworm: return texts()[text_id::kWoodwormTitle];
+    case Role::Gangster: return texts()[text_id::kGangsterTitle];
+    case Role::Thug: return texts()[text_id::kThugTitle];
+    case Role::Courier: return texts()[text_id::kCourierTitle];
+    case Role::Exterminator: return texts()[text_id::kExterminatorTitle];
+    case Role::FlyerBoy: return texts()[text_id::kFlyerBoyTitle];
     default: return "???";
     }
 }

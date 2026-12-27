@@ -36,7 +36,7 @@ void Car::create_figure() {
     for (int32_t* const number : {&f.cell(), &f.next_cell(), &f.awaited_cell(), &f.awaited_next_cell(), &f.waiting_side(), &f.claimed_cell(), &f.claimed_next_cell(), &f.blocked_cell(),
                                   &f.blocked_next_cell(), &f.times_waited()}) *number = kNone;
     map()->add_figure(f);
-    f.drawn() = {0xffff, 0xffff, -1, -1};
+    f.drawn() = Figure::kDrawnNowhere;
     f.owner() = nullptr;
     f.car() = this;
 }

@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdio>
 #include "sim/city.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/window_events.h"
 
@@ -109,7 +110,7 @@ void on_recipe_ingredients_event(gui::Window& w, int32_t id, gui::Note note, uin
     IngredientTable& t = branch_views().contest_table;
     if (note == gui::Note::Button) {
         if (id == kByWeight || id == kByCost) table::sort_by(w, t, id == kByWeight);
-        else if (id == kHelp) show_help(g, kHelpWasRead, "re_wettbewerb_zutaten.txt", texts()[252], nullptr);
+        else if (id == kHelp) show_help(g, kHelpWasRead, "re_wettbewerb_zutaten.txt", texts()[text_id::kRecipeIngredients], nullptr);
         return;
     }
     if (note == gui::Note::Slider) leave_dialog(g);
@@ -145,8 +146,8 @@ void on_contest_ingredients_event(gui::Window& w, int32_t id, gui::Note note, ui
     if (note == gui::Note::Button || note == gui::Note::Slider || note == gui::Note::SliderChanged) leave_dialog(g);
     if (note == gui::Note::Button) {
         if (id == kByWeight || id == kByCost) table::sort_by(w, t, id == kByWeight);
-        else if (id == table::kDelete) ask(g, kDeleteRecipe, texts()[252], texts()[233], kNoAnswer, nullptr, -1, false);
-        else if (id == kHelp) show_help(g, kHelpWasRead, "re_zutaten.txt", texts()[252], nullptr);
+        else if (id == table::kDelete) ask(g, kDeleteRecipe, texts()[text_id::kRecipeIngredients], texts()[text_id::kReallyDeleteRecipe], kNoAnswer, nullptr, -1, false);
+        else if (id == kHelp) show_help(g, kHelpWasRead, "re_zutaten.txt", texts()[text_id::kRecipeIngredients], nullptr);
     } else if (note == gui::Note::Answer) switch (id) {
     case kDeleteRecipe: delete_shown_recipe(w, g); break;
     case kDeleteUsedRecipe: branch_views().table_answer = Deletion::Yes; break;
@@ -165,7 +166,7 @@ constexpr int32_t kFaceCount = 18, kTakesPart = 0;
 
 auto& state() { return branch_views().contest; }
 bool takes_part(Company* c) { return c && c->contest_entry() == kTakesPart; }
-void show_hours(gui::Window& w, Game& g) { print(w, kHours, "%d %s", g.played_city().contest_hours(), texts()[54]); }
+void show_hours(gui::Window& w, Game& g) { print(w, kHours, "%d %s", g.played_city().contest_hours(), texts()[text_id::kHours]); }
 int32_t number_of_entrant(Game& g, int32_t position) {
     for (int32_t c = 0; c < kCompanies; ++c) if (takes_part(g.company_or_none(c)) && !position--) return c;
     return -1;
@@ -191,7 +192,7 @@ void fill_contest_task(gui::Window& w) {
     w.remove_groups();
     w.add_group(gui::Group::Kind::OneDown, contest::kButtons);
     w.press(contest::kButtons[0], true);
-    print(w, kTask, texts()[1679], texts()[475 + g.played_city().contest_group()]);
+    print(w, kTask, texts()[text_id::kContestTask], texts()[text_id::kFirstGuestGroup + g.played_city().contest_group()]);
     std::fill_n(s.entrants, kCompanies, nullptr);           // the original keeps those of an older contest with more entrants, and crashes when the user clicks one of them
     int32_t count = 0;
     for (int32_t c = 0; c < kCompanies; ++c) if (takes_part(g.company_or_none(c))) s.entrants[count++] = g.company_or_none(c);
@@ -213,7 +214,7 @@ void on_contest_task_event(gui::Window& w, int32_t id, gui::Note note, uint32_t)
     using namespace contest;
     Game& g = game();
     if (note == gui::Note::Button) {
-        if (id == kHelp) show_help(g, kHelpWasRead, "re_wettbewerb_info.txt", texts()[272], nullptr);
+        if (id == kHelp) show_help(g, kHelpWasRead, "re_wettbewerb_info.txt", texts()[text_id::kPizzaContest], nullptr);
         for (int32_t i = 0; i < kCompanies; ++i) if (id == contest::kButtons[i]) show_recipe_of(g, number_of_entrant(g, i));
     } else if (note == gui::Note::Answer && id == kHourHasPassed) show_hours(w, g);
 }

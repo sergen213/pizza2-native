@@ -241,8 +241,7 @@ void Restaurant::send_staff(int hour) {
         if (p.inside() && !is_on_shift(e, uint32_t(slot) & 7) && !is_on_shift(e, uint32_t(slot + 1) & 7)) {
             p.end_shift(this, true);
             p.until_slot() = (slot + 1) % 8;
-            constexpr int kGoodbye = 5;
-            window_ports().sound().say_in_restaurant(this, int32_t(p.role()), kGoodbye, p.is_man());
+            window_ports().sound().say_in_restaurant(this, int32_t(p.role()), sentence::kGoodbye, p.is_man());
             continue;
         }
         if (p.until_slot() == slot) {

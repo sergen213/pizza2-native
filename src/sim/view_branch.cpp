@@ -5,6 +5,7 @@
 #include "sim/gui_menu.h"
 #include "sim/rounding.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/view_tools.h"
 #include "sim/window_events.h"
@@ -24,12 +25,13 @@ void fill_branch_expansion(gui::Window& w) {
     constexpr int32_t kMood = 1250;
     show_extension(w);
     Restaurant& r = *game().shown_restaurant();
-    show_moods(w, kMood, texts()[1666], [&](int32_t group) { return r.room_rating(group); });
+    show_moods(w, kMood, texts()[text_id::kFurnitureRating], [&](int32_t group) { return r.room_rating(group); });
 }
 static void extend(Game& g, Restaurant& r) {
     const int32_t size = r.size();
     Missions& m = g.missions();
-    const ChangedPrice price{m.cheap_extension(), m.dear_extension(), 50};
+    constexpr int32_t kPercentIfCheap = 50;
+    const ChangedPrice price{m.cheap_extension(), m.dear_extension(), kPercentIfCheap};
     if (!r.spend(int(Expense::Building), float(price.of(g.city(r.city())->extension_cost(Work::Restaurant, size))), true, kAll)) {
         show_too_expensive(g);
         return;
@@ -46,7 +48,7 @@ void on_branch_expansion_event(gui::Window& w, int32_t id, gui::Note note, uint3
     Game& g = game();
     if (note == gui::Note::Button) {
         if (id == kExtend) extend(g, *g.shown_restaurant());
-        else if (id == kHelp) show_help(g, kHelpWasRead, "fi_bauen.txt", texts()[329], nullptr);
+        else if (id == kHelp) show_help(g, kHelpWasRead, "fi_bauen.txt", texts()[text_id::kExpandRestaurant], nullptr);
     } else if (note == gui::Note::Answer) {
         if (id == kOtherRestaurant && chosen_restaurant(g, value)) fill_branch_expansion(w);
         else if (id == kDayHasPassed || id == kHourHasPassed) show_extension(w);
@@ -56,6 +58,9 @@ void on_branch_expansion_event(gui::Window& w, int32_t id, gui::Note note, uint3
 // ---- balance ------------------------------------------------------------------------------------------------------------
 void fill_branch_balance(gui::Window& w) {
     enum { kResultName = 1084, kResult = 1126 };
+    enum { kAllCosts = 1137, kRent, kStocks, kFurniture = 1146, kBuilding, kIngredients = 1150, kStaff, kPurchasing = 1154, kOtherCosts, kAdvertising = 1159, kTraining = 8002 };
+    enum { kAllIncome = 1140, kSalesText, kDeliveries, kFurnitureSold, kOtherIncome = 1161 };
+    enum { kStaffGroup = 1, kAdvertisingGroup = 3 };        // of Restaurant::expense_group()
     constexpr int32_t kNoLoans[] = {1157, 1158};
     constexpr gui::Colour kRed = 0x0000ff, kGreen = 0x00a000;
     Game& g = game();
@@ -68,41 +73,41 @@ void fill_branch_balance(gui::Window& w) {
     const auto income = [&](int32_t kind) { return r.income(kind, year, day); };
 
     const double all_expenses = expense(kAll);
-    show(1137, all_expenses);
-    show(1150, expense(int32_t(Expense::Ingredients)));
-    const float furnishing = float(expense(14));
-    show(1139, expense(0) + furnishing);
-    show(1138, expense(int32_t(Expense::Rent)));
-    show(1147, expense(int32_t(Expense::Building)));
-    show(1146, expense(int32_t(Expense::Furniture)));
-    show(1151, r.expense_group(1, day));
-    show(1159, r.expense_group(3, day));
-    show(8002, expense(int32_t(Expense::Training)));
+    show(kAllCosts, all_expenses);
+    show(kIngredients, expense(int32_t(Expense::Ingredients)));
+    const float deliveries = float(expense(int32_t(Expense::Deliveries)));
+    show(kStocks, expense(int32_t(Expense::WarehouseRent)) + deliveries);
+    show(kRent, expense(int32_t(Expense::Rent)));
+    show(kBuilding, expense(int32_t(Expense::Building)));
+    show(kFurniture, expense(int32_t(Expense::Furniture)));
+    show(kStaff, r.expense_group(kStaffGroup, day));
+    show(kAdvertising, r.expense_group(kAdvertisingGroup, day));
+    show(kTraining, expense(int32_t(Expense::Training)));
     const float repairs = float(expense(int32_t(Expense::Repairs)));
-    show(1155, expense(int32_t(Expense::Planning)) + repairs);
-    show(1154, expense(int32_t(Expense::Purchasing)));
+    show(kOtherCosts, expense(int32_t(Expense::Planning)) + repairs);
+    show(kPurchasing, expense(int32_t(Expense::Purchasing)));
     for (const int32_t id : kNoLoans) w.hide_now(id);
 
     const double all_income = income(kAll);
-    show(1140, all_income);
+    show(kAllIncome, all_income);
     float sales = 0;                                        // the groups of guests are the first incomes
     for (int32_t group = 0; group < kGuestGroups; ++group) sales = float(income(group) + sales);
-    show(1141, sales);
-    show(1142, income(22));
-    show(1161, income(int32_t(Income::Other)));
-    show(1143, income(int32_t(Income::Furniture)));
+    show(kSalesText, sales);
+    show(kDeliveries, income(int32_t(Income::Deliveries)));
+    show(kOtherIncome, income(int32_t(Income::Other)));
+    show(kFurnitureSold, income(int32_t(Income::Furniture)));
 
     const float in = float(all_income), out = float(all_expenses);
     const gui::Colour colour = in < out ? kRed : kGreen;
     w.set_text_colour(kResultName, colour);
-    w.set_text(kResultName, texts()[in < out ? 291 : 292]);
+    w.set_text(kResultName, texts()[in < out ? text_id::kLoss : text_id::kProfit]);
     const double difference = in < out ? double(out) - in : double(in) - out;
     w.set_text_colour(kResult, colour);
     show(kResult, difference);
 }
 void on_branch_balance_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
     Game& g = game();
-    if (note == gui::Note::Button && id == kHelp) show_help(g, kHelpWasRead, "fi_bilanz.txt", texts()[278], nullptr);
+    if (note == gui::Note::Button && id == kHelp) show_help(g, kHelpWasRead, "fi_bilanz.txt", texts()[text_id::kBalance], nullptr);
     if (note != gui::Note::Answer) return;
     if (id == kOtherRestaurant) {
         if (int32_t(value) == -1) return;
@@ -127,16 +132,16 @@ void show(gui::Window& w) {
         w.show(kRentName, true);
         w.show(kRent, true);
         print(w, kRent, "%d $", r.rent());
-        w.set_button_text(kGiveUp, texts()[151]);
+        w.set_button_text(kGiveUp, texts()[text_id::kTerminate]);
     } else {
         w.hide_now(kRentName);
-        w.set_button_text(kGiveUp, texts()[1706]);
+        w.set_button_text(kGiveUp, texts()[text_id::kSell]);
         print(w, kRent, "%d $", g.played_city().resale_value(*r.building(), r.size()));
     }
-    w.set_button_text(kRename, texts()[323]);
+    w.set_button_text(kRename, texts()[text_id::kChangeName]);
     draw_capacity(w, kChart, *views.font, &r, views.shows);
     show_guests(w, kGuests, g.own_player_company(), &r);
-    show_moods(w, kMood, texts()[1667], [&](int32_t group) { return r.rating(group, true); });
+    show_moods(w, kMood, texts()[text_id::kRestaurantRating], [&](int32_t group) { return r.rating(group, true); });
 }
 } // namespace information
 } // namespace
@@ -159,14 +164,14 @@ void on_branch_information_event(gui::Window& w, int32_t id, gui::Note note, uin
     Restaurant* const r = g.shown_restaurant().get();
     const auto& views = branch_views().information;
     if (note == gui::Note::Button) {
-        if (id == kRename) ask_for_text(g, false, kRestaurantRenamed, texts()[322], texts()[248], r->name(), kNoAnswer, nullptr, 0);
+        if (id == kRename) ask_for_text(g, false, kRestaurantRenamed, texts()[text_id::kRestaurantInformation], texts()[text_id::kEnterName], r->name(), kNoAnswer, nullptr, 0);
         else if (id >= kCurves && id <= kLastCurve) {
             views.shows[id - kCurves] = int32_t(value);
             draw_capacity(w, kChart, *views.font, r, views.shows);
         } else if (id == kGiveUp) {
             if (r->building()->hours_of_work() == 0 && r->pending_change() == Restaurant::NoChange)
-                ask(g, kRestaurantGivenUp, texts()[322], texts()[r->bought() ? 1707 : 325], kNoAnswer, nullptr, -1, false);
-        } else if (id == kHelp) show_help(g, kHelpWasRead, "fi_info.txt", texts()[322], nullptr);
+                ask(g, kRestaurantGivenUp, texts()[text_id::kRestaurantInformation], texts()[r->bought() ? text_id::kReallySellRestaurant : text_id::kReallyEndLease], kNoAnswer, nullptr, -1, false);
+        } else if (id == kHelp) show_help(g, kHelpWasRead, "fi_info.txt", texts()[text_id::kRestaurantInformation], nullptr);
     } else if (note == gui::Note::Answer) switch (id) {
     case kRestaurantRenamed:
         r->rename(gui::pointer<const char>(value));
@@ -199,7 +204,7 @@ void show_speed(gui::Window& w, Restaurant& r) { print(w, kSpeed, "%d%%", trunca
 void show_pressure(gui::Window& w, Restaurant& r) { print(w, kPressureEffect, "%d", r.pressure_effect()); }
 void show_purchase(gui::Window& w, Restaurant& r) { print(w, kPurchase, "%d%%", truncate(r.purchase_factor() * 100)); }
 void show_courtesy(gui::Window& w, Restaurant& r) { print(w, kCourtesyBonus, "%+02d", r.courtesy_bonus()); }
-void show_staff_moods(gui::Window& w, Restaurant& r) { show_moods(w, kMood, texts()[1668], [&](int32_t group) { return r.staff_rating(group); }); }
+void show_staff_moods(gui::Window& w, Restaurant& r) { show_moods(w, kMood, texts()[text_id::kStaffRating], [&](int32_t group) { return r.staff_rating(group); }); }
 void set_plan(Restaurant& r, int32_t plan, bool on) {
     if (on) r.computer_plans() |= plan;
     else r.computer_plans() &= 0xff & ~plan;
@@ -240,7 +245,7 @@ void on_branch_manager_event(gui::Window& w, int32_t id, gui::Note note, uint32_
     case gui::Note::Button:
         if (id == kPlansStaff) set_plan(*r, Restaurant::kPlansStaff, value == 1);
         else if (id == kPlansPrices) set_plan(*r, Restaurant::kPlansPrices, value == 1);
-        else if (id == kHelp) show_help(g, kHelpWasRead, "fi_manager.txt", texts()[330], nullptr);
+        else if (id == kHelp) show_help(g, kHelpWasRead, "fi_manager.txt", texts()[text_id::kManager], nullptr);
         break;
     case gui::Note::Slider:                                 // was let go
         if (id == kFreshness) r->least_freshness() = int32_t(value);

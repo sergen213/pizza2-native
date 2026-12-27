@@ -4,6 +4,7 @@
 #include "sim/gui_press.h"
 #include "sim/host.h"
 #include "sim/new_list.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/window_events.h"
 
@@ -31,5 +32,5 @@ void finish_tutorial_step(Game& g) {
     ++g.player(0)->tasks()->tutorial_step();
     show_tutorial(g, false);
 }
-void show_too_expensive(Game& g) { show_message(g, kHelpWasRead, texts()[22], texts()[32], nullptr); }
+void show_too_expensive(Game& g) { show_message(g, kHelpWasRead, texts()[text_id::kAttention], texts()[text_id::kNotEnoughMoney], nullptr); }
 } // namespace pc2::sim

@@ -376,7 +376,7 @@ void Map::load_figure(Reader& r, Figure& f) {
     get_claims(f.claimed_cell(), f.claimed_next_cell());
     r.get(f.times_waited());
     get_claims(f.blocked_cell(), f.blocked_next_cell());
-    f.drawn() = {0xffff, 0xffff, -1, -1};                   // nowhere
+    f.drawn() = Figure::kDrawnNowhere;                   // nowhere
     const Graph graph = f.is_car() ? Graph::Roads : Graph::Footpaths;
     const auto get_node = [&] { return node_with_id(graph, r.get<uint16_t>()); };
     const int32_t steps = r.get<int32_t>();

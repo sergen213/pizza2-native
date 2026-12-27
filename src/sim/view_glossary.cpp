@@ -4,6 +4,7 @@
 #include "sim/building.h"
 #include "sim/city.h"
 #include "sim/person.h"
+#include "sim/text_numbers.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_internal.h"
 
@@ -20,7 +21,7 @@ void show_page(Game& g, int32_t button) {
     tell_main_window(g, kOtherStatistics);
 }
 bool is_page(int32_t id) { return id >= kBuildings && id <= kIcons; }
-void show_help(Game& g) { help(g, "sk_glossar.txt", 310); }
+void show_help(Game& g) { help(g, "sk_glossar.txt", text_id::kGlossary); }
 void mark_line(gui::Window& w, int32_t entry) { for (int32_t i = 0; i < kRows; ++i) w.press(kFirstLine + i, i == entry); }
 void group_pages(gui::Window& w, int32_t own) {
     one_down(w, {kPersons, kHouses, kBuildings, kIcons});
@@ -293,12 +294,13 @@ void find_tastes(City& town, int32_t group, int32_t (&percent)[9][2]) {
     for (int32_t i = 0; i < 6; ++i) percent[i][1] = kLiking[2 + file.trend[i] + file.kind_taste[i][group]];
     for (int32_t i = 0; i < 3; ++i) percent[6 + i][1] = kHabits[i][group];
 }
+constexpr int32_t kPersonFilm = 2177;
 void play_person_film(gui::Window& w, int32_t entry, int32_t variant) {
     constexpr const char* kSexes[] = {"m", "w"}, *kWeapons[] = {"mg", "pistole", "sniper"};
     const auto& info = kPersonInfo[entry];
     char film[64];
     std::snprintf(film, sizeof film, "%s%s", info.film, info.films == Films::One ? "" : info.films == Films::ManAndWoman ? kSexes[variant] : kWeapons[variant]);
-    play_film(w, 2177, film);
+    play_film(w, kPersonFilm, film);
 }
 void show_person_entry(gui::Window& w) {
     enum { kFirstTasteTitle = 2484, kTasteTitlesEnd = 2502, kFirstDestination = 2159, kFirstTaste = 8029 };

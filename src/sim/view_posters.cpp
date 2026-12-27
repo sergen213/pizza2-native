@@ -11,6 +11,7 @@
 #include "sim/new_list.h"
 #include "sim/object_windows.h"
 #include "sim/restaurant.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/window_ports.h"
 
@@ -24,7 +25,7 @@ constexpr int32_t kStyleCount = 13;
 const char* name_of_ingredient(int32_t campaign_ingredient) { return texts()[campaign_ingredient ? kIngredientNames + campaign_ingredient - 1 : kNoIngredient]; }
 const char* name_of_rival(int32_t company) { return company == AdCampaign::kNone ? texts()[kNoRival] : game().company_or_none(company)->name(); }
 void show_campaign_ratings(gui::Window& w, int32_t id, AdCampaign& c, int32_t company) {
-    show_ratings(w, id, texts()[1672], [&](int32_t group) { return bar_length(c.rating_for(company, group)); });
+    show_ratings(w, id, texts()[text_id::kAdvertisingRating], [&](int32_t group) { return bar_length(c.rating_for(company, group)); });
 }
 
 // ---- the user's own ---------------------------------------------------------------------------------------------------------------------------
@@ -91,7 +92,7 @@ void show_poster_advertising(gui::Window& w) {
         c->set_kind(AdCampaign::Kind::Poster);
         c->place() = b.place();
         c->restaurant() = state.poster_restaurant->number();
-        set_text_of_button(w, kStart, 195);
+        set_text_of_button(w, kStart, text_id::kStartPosters);
     }
     AdCampaign& c = poster();
     show_style(w);
@@ -138,7 +139,7 @@ void on_poster_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
     case kStyle: {
         List* const lines = new_list();
         for (int32_t i = 0; i < kStyleCount; ++i) add_line(*lines, texts()[kStyleNames + state.poster_styles[i]], 0);
-        choose(kChoosePosterStyle, 210, lines, poster().slogan());
+        choose(kChoosePosterStyle, text_id::kChooseSlogan, lines, poster().slogan());
         break;
     }
     case kIngredientBefore: choose_ingredient(w, state.poster_ingredient == 0 ? kIngredients : state.poster_ingredient - 1); break;
@@ -147,7 +148,7 @@ void on_poster_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
         List* const lines = new_list();
         add_line(*lines, texts()[kNoIngredient], 0);
         for (int32_t i = 0; i < kIngredients; ++i) add_line(*lines, texts()[kIngredientNames + state.poster_ingredients[i]], 0);
-        choose(kChoosePosterIngredient, 211, lines, 0);
+        choose(kChoosePosterIngredient, text_id::kChooseIngredient, lines, 0);
         break;
     }
     case kRivalBefore: choose_rival(w, g.previous_company(poster().against(), false)); break;
@@ -156,7 +157,7 @@ void on_poster_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
         List* const lines = new_list();
         add_line(*lines, texts()[kNoRival], 0);
         for (int32_t i = 1; i < kCompanies; ++i) if (Company* const c = g.company_or_none(i)) add_line(*lines, c->name(), 0);
-        choose(kChooseCompetitor, 212, lines, poster().against() == AdCampaign::kNone ? 0 : poster().against());
+        choose(kChooseCompetitor, text_id::kChooseCompetitor, lines, poster().against() == AdCampaign::kNone ? 0 : poster().against());
         break;
     }
     case kStart: if (g.shown_building()) start_poster(); break;
@@ -171,7 +172,7 @@ void on_poster_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
         const List& all = own_company().restaurants();
         List* const lines = new_list();
         for (int32_t i = 0; i < all.count; ++i) add_line(*lines, all.at<Restaurant>(i)->name(), uint32_t(i));
-        return choose(kChooseAdvertised, 276, lines, 0);
+        return choose(kChooseAdvertised, text_id::kChooseRestaurantOfRival, lines, 0);
     }
     default: break;
     }
@@ -199,10 +200,10 @@ void show_rival_poster(gui::Window& w) {
     w.set_text(kItsStyle, texts()[kStyleNames + state.rival_poster_styles[c.slogan()]]);
     set_text_of_button(w, kEnd, kQuit);
     const bool is_own = b.company() == game().own_player_company();
-    w.set_text(kCostLabel, texts()[is_own ? 205 : 206]);
+    w.set_text(kCostLabel, texts()[is_own ? text_id::kCostsPerDay : text_id::kCostsOfStopping]);
     show_money(w, kCost, is_own ? kPrice : c.daily_cost() * 10);
-    w.set_text(kCostLabel, texts()[is_own ? 123 : 124]);
-    set_text_of_button(w, kEnd, is_own ? 122 : 125);
+    w.set_text(kCostLabel, texts()[is_own ? text_id::kStopAdvertising : text_id::kBoycottAdvertising]);
+    set_text_of_button(w, kEnd, is_own ? text_id::kStopPoster : text_id::kBribePoster);
     show_campaign_ratings(w, kItsRatings, c, owner.number());
 }
 void on_rival_poster_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {

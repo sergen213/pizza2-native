@@ -36,6 +36,7 @@ struct Figure : Object {
     int32_t& blocked_next_cell() { return field<int32_t>(0x50); }
     int32_t& times_waited() { return field<int32_t>(0x54); }
     Ptr<AnimationSet>& animations() { return field<Ptr<AnimationSet>>(0x58); }
+    static constexpr Rect kDrawnNowhere{0xffff, 0xffff, -1, -1};
     Rect& drawn() { return field<Rect>(0x5c); }                     // where it was last drawn, on the map
     Ptr<Figure>& next_on_cell() { return field<Ptr<Figure>>(0x6c); }
     Ptr<Figure>& next() { return field<Ptr<Figure>>(0x70); }        // on the same map

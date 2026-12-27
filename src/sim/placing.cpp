@@ -99,7 +99,7 @@ bool press_while_furnishing(Game& g, int32_t note) {
     static Point pressed_at;                                // the corner of the view then
     const bool down = note == int32_t(gui::Note::GraphicRightPress);
     if (!down && note != int32_t(gui::Note::GraphicRightRelease)) return false;
-    if (g.view() != kRestaurantView || (g.page_number(kRestaurantView) != kFurnishingPage && g.page_state() != kChoosesFurniture)) return false;
+    if (g.view() != Game::RestaurantView || (g.page_number(Game::RestaurantView) != kFurnishingPage && g.page_state() != kChoosesFurniture)) return false;
     if (down) {
         pressed_at = {g.shown_map()->view_x(), g.shown_map()->view_y()};
         return true;

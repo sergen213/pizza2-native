@@ -6,6 +6,7 @@
 #include "sim/gui_canvas.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 
 namespace pc2::sim {
@@ -24,7 +25,7 @@ void draw_capacity(gui::Window& w, int32_t id, gui::Font& font, Restaurant* r, c
         const auto size = canvas.size();
         font.set_place_on_baseline(size.width / 2, size.height / 2, Font::Align::Middle);
         font.colour() = kBlack;
-        font.draw(*canvas.context, texts()[296]);
+        font.draw(*canvas.context, texts()[text_id::kNoData]);
         canvas.redraw();
         return;
     }

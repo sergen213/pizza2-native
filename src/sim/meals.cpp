@@ -20,9 +20,7 @@ int steps_left(Person& p, float share) {
 }
 constexpr float kSixteenth = 0.0625f, kNinth = 1.0f / 9;
 // Wishes are shown with a clock of 16 pictures that ends with `last`.
-void show_clock(Person& p, int last) { p.show_bubble_picture(std::min(last + 1 - steps_left(p, kSixteenth), last)); }
-
-constexpr int kFirstEatingMotion = 0x14; // then one for each side of the table
+void show_clock(Person& p, Sign last) { p.show_bubble_picture(std::min(int(last) + 1 - steps_left(p, kSixteenth), int(last))); }
 // What the pictures of a table show on its sides: 0 = nothing, otherwise a pizza with 0..8 parts eaten.
 constexpr uint8_t kPlates[4] = {0x28, 0x1e, 0x14, 0x0a};
 } // namespace
@@ -58,22 +56,25 @@ int rate_pizza(Person& p, Building& b, Order& o, bool by_quality) {
 
 namespace {
 // Pictures of the verdict that a guest shows after his meal.
-int verdict_on(Person& p, Restaurant& r, Recipe& recipe, int rating) {
+Sign verdict_on(Person& p, Restaurant& r, Recipe& recipe, int rating) {
+    constexpr int kPoorRoom = 30, kPoorStaff = 20, kPoorPizza = 30, kPoorMusic = 20;   // ratings below them are what he complains about
     const int group = p.guest_group();
     if (const int punks = r.building() ? r.building()->count_visitors(Role::Punk) : 0; punks > 0) {
         const int bearable = group == int(Role::Kid) ? 2 : group == int(Role::Student) ? 3 : group == int(Role::Lout) ? 4 : 0;
-        if (group != int(Role::Teen) && punks > bearable) return 0x64;
+        if (group != int(Role::Teen) && punks > bearable) return Sign::DislikesPunks;
     }
-    if (r.room_rating(group) < 30) return 0x66;
-    if (r.staff_rating(group) < 20) return 0x68;
-    if (recipe.rating_of(group) < 30) return 0x65;
+    if (r.room_rating(group) < kPoorRoom) return Sign::DislikesFurniture;
+    if (r.staff_rating(group) < kPoorStaff) return Sign::DislikesStaff;
+    if (recipe.rating_of(group) < kPoorPizza) return Sign::DislikesPizza;
     r.rate_comfort(group, true);
-    if (r.comfort_ratings()[group] < 20) return 0x67;
+    if (r.comfort_ratings()[group] < kPoorMusic) return Sign::DislikesMusic;
     r.rate_comfort(group, false);
-    if (r.is_cold()) return 0x6a;
-    return rating >= 85 ? 0x6d : rating >= 70 ? 0x6e : rating >= 55 ? 0x6f : rating >= 45 ? 0x70 : rating >= 30 ? 0x71 :
-           rating >= 15 ? 0x6d : // the best picture for one of the worst meals, as in the original
-           0x72;
+    if (r.is_cold()) return Sign::TooCold;
+    struct Step { int least; Sign sign; };
+    constexpr Step kSteps[] = {{85, Sign::Best}, {70, Sign::VeryGood}, {55, Sign::Good}, {45, Sign::Fair}, {30, Sign::Poor},
+                               {15, Sign::Best}};  // the best picture for one of the worst meals, as in the original
+    for (const Step& s : kSteps) if (rating >= s.least) return s.sign;
+    return Sign::Worst;
 }
 // The competitors he passed on his way here have lost him.
 void beat_competitors(Person& p, Restaurant& r) {
@@ -99,8 +100,8 @@ void judge_meal(Person& p, Building& b, Restaurant& r, Order& o) {
     o.rating = rate_pizza(p, b, o, true);
     const int sum = r.room_rating(group) + r.staff_rating(group) + r.menu_rating(group) + o.rating;
     const int rating = sum / 4 + r.people_bonus(group);
-    constexpr int kPleaseTourists = 6;
-    if (is_own(r) && rating > 79 && p.is(Role::Tourist)) users_goals().add_progress(kPleaseTourists);
+    constexpr int kPleaseTourists = 6, kPleased = 80, kHappy = 70;
+    if (is_own(r) && rating >= kPleased && p.is(Role::Tourist)) users_goals().add_progress(kPleaseTourists);
     if (!p.is_special_guest()) {
         ++p.visits(r.company());
         remember_rating(p, r, rating);
@@ -110,9 +111,9 @@ void judge_meal(Person& p, Building& b, Restaurant& r, Order& o) {
         }
     }
     rate_restaurant(p, r, rating);
-    p.verdict() = verdict_on(p, r, *o.recipe, rating);
+    p.verdict() = int32_t(verdict_on(p, r, *o.recipe, rating));
     // Where something in the restaurant itself displeased him, the rating of the pizza is not noticed.
-    if (p.verdict() > 0x6a && rating > 69 && is_own(r)) {
+    if (p.verdict() > int32_t(Sign::TooCold) && rating >= kHappy && is_own(r)) {
         game().missions().note(Mission::HappyGuests, 1);
         game().missions().check(Mission::HappyGuests);
     }
@@ -179,7 +180,7 @@ Cell* clear_plate(Person& p) {
     if (!p.figure()) return nullptr;
     Cell* const table = p.map()->beside_seat(p.goal(), p.figure()->sequence());
     if (!table || !table->state) return nullptr;
-    if (const int side = p.motion() - kFirstEatingMotion; side >= 0 && side < 4) table->state->flags[side] = 0;
+    if (const int side = p.motion() - motion::kGuestEats; side >= 0 && side < 4) table->state->flags[side] = 0;
     return table;
 }
 namespace {
@@ -199,7 +200,7 @@ void lose_patience(Person& p, Restaurant& r, Bubble complaint) {
     game().missions().note(Mission::LoseNoGuests, 1);
     game().missions().check_limit(Mission::LoseNoGuests, kNeglected);
 }
-void wait_at_table(Person& p, Restaurant& r, Bubble complaint, int last_picture, int minutes_needed) {
+void wait_at_table(Person& p, Restaurant& r, Bubble complaint, Sign last_picture, int minutes_needed) {
     if (!p.countdown()) return lose_patience(p, r, complaint);
     show_clock(p, last_picture);
     if (r.is_open(minutes_needed)) return;
@@ -211,17 +212,18 @@ void eat(Person& p) {
     if (p.countdown()) {
         const int eaten = std::min(9 - steps_left(p, kNinth), 8);
         table = p.map()->beside_seat(p.goal(), p.figure()->sequence());
-        if (const int side = p.motion() - kFirstEatingMotion; side >= 0 && side < 4) table->state->flags[side] = uint8_t(eaten + kPlates[side]);
+        if (const int side = p.motion() - motion::kGuestEats; side >= 0 && side < 4) table->state->flags[side] = uint8_t(eaten + kPlates[side]);
     } else {
         table = clear_plate(p);
         // A fat man orders again and again. He was meant to stop after a day, but the hours are taken from a field of the clock
         // that is always 0.
-        if (p.is(Role::FatMan) && int32_t(game().clock().total_hours) - p.counter() < 24) {
+        constexpr int32_t kDay = 24;
+        if (p.is(Role::FatMan) && int32_t(game().clock().total_hours) - p.counter() < kDay) {
             p.set_state(State::WaitingForWaiter);
             p.stop_motion();
             p.set_bubble(Bubble::WantsWaiter);
             p.start_countdown(Countdown::ForWaiter);
-            return p.start_motion(p.facing() + 0x10);
+            return p.start_motion(p.facing() + motion::kGuestSits);
         }
         leave_table(p);
         p.set_bubble(Bubble::Verdict);
@@ -231,12 +233,13 @@ void eat(Person& p) {
 }
 } // namespace
 void guest_waits(Person& p, int phase) {
+    constexpr int kMinutesToOrder = 40, kMinutesToEat = 15; // before the restaurant closes
     Restaurant& r = *game().restaurant_in(*p.pizzeria());
     if (phase % 10 == 0 && p.countdown() > 0) --p.countdown();
     if (!p.is_guest() && !p.is_special_guest()) return;
     switch (p.bubble()) {
-    case Bubble::WantsWaiter: return wait_at_table(p, r, Bubble::NoWaiterCame, 0x4e, 40);
-    case Bubble::WantsPizza: return wait_at_table(p, r, Bubble::NoPizzaCame, 0x5f, 15);
+    case Bubble::WantsWaiter: return wait_at_table(p, r, Bubble::NoWaiterCame, Sign::WaiterClockEnds, kMinutesToOrder);
+    case Bubble::WantsPizza: return wait_at_table(p, r, Bubble::NoPizzaCame, Sign::PizzaClockEnds, kMinutesToEat);
     case Bubble::NoWaiterCame: case Bubble::Verdict: case Bubble::Fading:
         if (!p.countdown()) p.set_bubble(Bubble::None);
         return;
@@ -307,7 +310,7 @@ void guest_outside(Person& p, int time_zone) {
     constexpr int kPhoneSteps = 16;
     switch (p.bubble()) {
     case Bubble::Hungry:
-        if (!over) return show_clock(p, 0x28);
+        if (!over) return show_clock(p, Sign::HungryClockEnds);
         p.start_countdown(Countdown::GiveUp);
         p.set_bubble(Bubble::GaveUp);
         forget_pizzerias();

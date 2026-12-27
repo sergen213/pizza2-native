@@ -14,6 +14,7 @@
 #include "sim/names.h"
 #include "sim/portraits.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/window_ports.h"
 
@@ -309,7 +310,7 @@ void fill_character(gui::Window& w) {
     const int32_t sexes[] = {kWoman, kMan};
     w.add_group(gui::Group::Kind::OneDown, sexes);
     w.press(kMan - c.look, true);
-    w.set_text(kLogoLabel, texts()[437]);
+    w.set_text(kLogoLabel, texts()[text_id::kLogo]);
     c.points_left = 0;
     for (int32_t t = 0; t < kTalents; ++t) {
         c.talents[t] = o.talents[t];

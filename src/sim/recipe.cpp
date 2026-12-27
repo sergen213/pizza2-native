@@ -6,6 +6,7 @@
 #include "sim/new_list.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 
 namespace pc2::sim {
@@ -154,7 +155,7 @@ void Recipe::create(bool with_toppings) {
     on_menu() = is_changed() = 0;
     target_group() = guest_group::BigShots;
     recently_sold() = 0;
-    std::strcpy(name(), texts()[232]);
+    std::strcpy(name(), texts()[text_id::kNamelessPizza]);
     start_empty();
     const uint32_t count = random().in_range(7, 7);     // also drawn for an empty recipe
     for (uint32_t i = 0; with_toppings && i < count; ++i) {

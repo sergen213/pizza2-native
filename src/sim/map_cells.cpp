@@ -4,6 +4,7 @@
 #include "sim/drawing_ports.h"
 #include "sim/host.h"
 #include "sim/map_ports.h"
+#include "sim/motions.h"
 #include "sim/picture.h"
 
 namespace pc2::sim {
@@ -89,10 +90,10 @@ Cell* Map::neighbour(Cell* from, Side side) {
 Cell* Map::beside_seat(int32_t number, int32_t sequence) {
     const int32_t own = cell(number)->state->number, column = own % columns(), row = own / columns();
     switch (sequence) {
-    case 20: return cell(column + 1, row + 4);
-    case 21: return cell(column + 4, row + 1);
-    case 22: return cell(column + 1, row - 2);
-    case 23: return cell(column - 2, row + 1);
+    case motion::kGuestEats: return cell(column + 1, row + 4);
+    case motion::kGuestEats + 1: return cell(column + 4, row + 1);
+    case motion::kGuestEats + 2: return cell(column + 1, row - 2);
+    case motion::kGuestEats + 3: return cell(column - 2, row + 1);
     default: return cell(column, row);
     }
 }

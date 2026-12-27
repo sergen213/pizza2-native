@@ -13,6 +13,7 @@
 #include "sim/player_ports.h"
 #include "sim/random.h"
 #include "sim/restaurant.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 
 namespace pc2::sim {
@@ -117,7 +118,7 @@ void run_missions(Player& p) {
             return;
         }
         m.offer(Missions::kChoose, Missions::kChoose, Mission::None, Missions::kChoose, Missions::kChoose, Reward::None, Punishment::None);
-        m.letter() = game().messages().tell(33, MessageKind::Mission, -1, -1, nullptr, true, texts()[51], texts()[16]);
+        m.letter() = game().messages().tell(statement::kNewMission, MessageKind::Mission, -1, -1, nullptr, true, texts()[text_id::kNewMission], texts()[text_id::kSpace]);
         m.offered() = true;
         return;
     }
@@ -135,7 +136,7 @@ void run_missions(Player& p) {
         tell_of_punishment(m.punishment());
     }
     m.forget();
-    m.hours_to_offer() = int32_t(random().in_range(19, 29));
+    m.hours_to_offer() = Missions::hours_until_next();
 }
 int32_t count_staff(Company& c) {
     int32_t all = 0;
@@ -147,7 +148,7 @@ void tell_of_talent(Talent t, int32_t level) {
     constexpr struct { PhraseList levels; int32_t talent; } kTexts[] = {{kEmployeesReached, 767}, {kAttacksReached, 768}, {kMedalsReached, 769}, {kRestaurantsReached, 770}, {kSalesReached, 771}, {kDefencesReached, 772}};
     const auto& [levels, talent] = kTexts[int(t)];
     const std::string text = std::string(levels[level - 1]) + " \n " + texts()[talent];
-    game().messages().tell(21, MessageKind::General, 1, 2, nullptr, false, texts()[742], text.c_str());
+    game().messages().tell(statement::kCharacterImproved, MessageKind::General, 1, 2, nullptr, false, texts()[text_id::kCharacterImproved], text.c_str());
 }
 // A talent grows with every goal of its kind that is reached, four times.
 void learn(Player& p, Company& c, Talent talent, const int32_t (&goals)[Player::kMostLevel], const auto& reached) {

@@ -43,7 +43,7 @@ inline void show_restaurant(Game& g, Restaurant& r) {       // for all pages, no
 // Rewards and punishments of missions change prices. Both are counters.
 struct PriceRule {
     int32_t &free, &dear;
-    int32_t applied_to(int32_t price) const { return free ? 0 : dear ? price * 15 / 10 : price; }
+    int32_t applied_to(int32_t price) const { return free ? 0 : dear ? half_as_much_again(price) : price; }
     void use_up() const {
         if (free) --free;
         else if (dear) --dear;

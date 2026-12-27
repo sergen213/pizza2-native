@@ -13,6 +13,7 @@
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/visits.h"
 #include "sim/window_events.h"
@@ -28,11 +29,10 @@ Medal* new_medal() {
 constexpr int32_t kOrdered = 2;             // an inspection that a competitor ordered
 constexpr int32_t kUnscheduled = -1;
 constexpr int32_t kMayor = 12;              // in the place of an office
-constexpr int32_t kInspector = 10, kViolationFound = 11, kNothingFound = 12;    // a voice, and what it says
 
 void announce_medal(MedalKind kind, Restaurant& r) {
-    const int32_t statement = kind == MedalKind::BestRestaurant ? 17 : 18;
-    game().messages().tell(statement, MessageKind::General, 4, 1, r.building().get(), false, texts()[139], texts()[140]);
+    const int32_t statement = kind == MedalKind::BestRestaurant ? statement::kBestRestaurant : statement::kBestRoom;
+    game().messages().tell(statement, MessageKind::General, 4, 1, r.building().get(), false, texts()[text_id::kMedalAwarded], texts()[text_id::kBestRestaurantOfYear]);
 }
 
 void add_percent(int32_t& value, int32_t change) { value = std::clamp(value + change, 0, 100); }
@@ -161,7 +161,7 @@ void City::finish_inspection(Office office, Restaurant& r, int32_t order, int32_
         game().company_or_none(r.company())->lose_official_favour();
         if (consent) *consent = std::max(0, *consent * 5 / 10 + skill * 3);
     } else if (consent) *consent = std::min(100, *consent * 18 / 10);
-    if (&r == game().shown_restaurant().get()) window_ports().sound().say(kInspector, violation ? kViolationFound : kNothingFound, true);
+    if (&r == game().shown_restaurant().get()) window_ports().sound().say(int32_t(Role::Official), violation ? sentence::kViolationFound : sentence::kNothingFound, true);
 }
 
 // --- Prizes
@@ -225,8 +225,8 @@ void City::finish_contest() {
     game().player_of(winner).medals().add(medal);
     {
         char text[256];
-        std::snprintf(text, sizeof text, texts()[1684], winner.name());
-        game().messages().tell(-1, MessageKind::Town, 1, 2, nullptr, false, texts()[1683], text);
+        std::snprintf(text, sizeof text, texts()[text_id::kContestWinner], winner.name());
+        game().messages().tell(statement::kNone, MessageKind::Town, 1, 2, nullptr, false, texts()[text_id::kContestIsOver], text);
     }
     contest_group() = contest_hours() = contest_prize() = contest_duration() = 0;
     for (int i = 0; i < kCompanies; ++i) if (Company* const c = game().company_or_none(i)) c->contest_entry() = -1;

@@ -62,11 +62,22 @@ enum class Errand : int32_t {
 // Wishes, complaints and signs above the head. The number decides the picture.
 enum class Bubble : int16_t {
     None = -1, Hungry = 0, GaveUp = 1, WantsWaiter = 2, NoWaiterCame = 3, Mayor = 4, WantsPizza = 5, NoPizzaCame = 6, Served = 7,
-    Verdict = 8, Empty = 9, NoIngredients = 0x0a, Fading = 0x0b, SawGangster = 0x0c, Unused0d = 0x0d,
-    Unused0e = 0x0e, NoChair = 0x0f, FetchesStock = 0x10, OnThePhone = 0x11,
+    Verdict = 8, Empty = 9, NoIngredients = 0x0a, Fading = 0x0b, SawGangster = 0x0c, NoWaiter = 0x0d /* never shown, like the next one */,
+    NoCook = 0x0e, NoChair = 0x0f, FetchesStock = 0x10, OnThePhone = 0x11,
     OffDuty = 0x12, Dismissed = 0x13, Disgusted = 0x14, CarriesParcel = 0x15, PizzaIsComing = 0x16, HygieneOfficial = 0x17, LabourOfficial = 0x18,
     TradeOfficial = 0x19, HygieneOfficialInside = 0x1a, LabourOfficialInside = 0x1b, TradeOfficialInside = 0x1c, Abducted = 0x1d,
-    Frightened = 0x1e, TooCold = 0x1f, Unused20 = 0x20, InTraining = 0x21, CarriesBomb = 0x22, ClosingSoon = 0x23, Exhausted = 0x24, OnLeave = 0x25, Unmotivated = 0x26, InTreatment = 0x27,
+    Frightened = 0x1e, TooCold = 0x1f, FearsBomb = 0x20 /* never shown */, InTraining = 0x21, CarriesBomb = 0x22, ClosingSoon = 0x23, Exhausted = 0x24,
+    Bribed = 0x25, Unmotivated = 0x26, InTreatment = 0x27,
+};
+// The pictures of the signs, in the order of their animation file, which names them. The clocks have 16 pictures, the bar has 18.
+enum class Sign : int16_t {
+    None = -1, NobodyThere = 0x10, NoCook = 0x11, NoWaiter = 0x12, Bomb = 0x18, HungryClock = 0x19, HungryClockEnds = 0x28, GivesUp = 0x29, Telephone = 0x2a, ErrandBoy = 0x2b,
+    Parcel = 0x2f, WaiterClock = 0x3f, WaiterClockEnds = 0x4e, NoWaiterCame = 0x4f, PizzaClock = 0x50, PizzaClockEnds = 0x5f, NoPizzaCame = 0x60,
+    FearsVermin = 0x61, FearsGangster = 0x62, FearsBomb = 0x63, DislikesPunks = 0x64, DislikesPizza = 0x65, DislikesFurniture = 0x66, DislikesMusic = 0x67,
+    DislikesStaff = 0x68, TooCold = 0x6a, NoChair = 0x6c, Best = 0x6d, VeryGood = 0x6e, Good = 0x6f, Fair = 0x70, Poor = 0x71, Worst = 0x72,
+    Unmotivated = 0x74, Ill = 0x75, InTraining = 0x76, InTreatment = 0x77, Bribed = 0x78, NoIngredients = 0x79, OffDuty = 0x7a, Dismissed = 0x7b,
+    TradeOfficial = 0x7d, LabourOfficial = 0x7e, HygieneOfficial = 0x7f, TradeOfficialInside = 0x80, LabourOfficialInside = 0x81, HygieneOfficialInside = 0x82,
+    Arrested = 0x86, Pays = 0x87, FullBar = 0x88, EmptyBar = 0x99, ClosingSoon = 0x9a,
 };
 
 // What sets the countdown of 0x504a90. Its length depends on the role.

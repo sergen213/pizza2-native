@@ -8,6 +8,7 @@
 #include "sim/portraits.h"
 #include "sim/restaurant.h"
 #include "sim/stream.h"
+#include "sim/text_numbers.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_internal.h"
 
@@ -74,12 +75,12 @@ void show_row(Game& g, gui::Window& w, int32_t row, Employee* e) {
         else show_phrase(w, first + t, kBlank);
     };
     show(kName, e ? e->person()->name() : "");
-    show(kAgeTitle, texts()[303]);
+    show(kAgeTitle, texts()[text_id::kAge]);
     show_value(kAge, e ? e->age() : 0);
     show(kDuty, e ? texts()[kDutyName + int32_t(e->profession())] : "");
-    show(kAbilityTitle, texts()[304]);
+    show(kAbilityTitle, texts()[text_id::kPerformance]);
     show_value(kAbility, e ? e->ability() : 0);
-    show(kWageTitle, texts()[305]);
+    show(kWageTitle, texts()[text_id::kSalary]);
     show_value(kWage, e ? e->wage() : 0);
     draw_development(g, w, e, row);
 }
@@ -128,7 +129,7 @@ void list_restaurants(Game& g) {
     const List& all = state().company->restaurants();
     if (all.live < 1) return;
     List* const lines = list_of_restaurants(*state().company);
-    choose_from_list(g, kRestaurantWasChosen, texts()[30], texts()[kBlank], lines, all.position_of(address_of(shown_restaurant())), nullptr);
+    choose_from_list(g, kRestaurantWasChosen, texts()[text_id::kChooseRestaurant], texts()[kBlank], lines, all.position_of(address_of(shown_restaurant())), nullptr);
 }
 void ask_for_measure(Game& g, int32_t answer, int32_t phrase, Employee::Measure m, const PriceRule& rule) {
     char text[256];
@@ -165,13 +166,13 @@ void on_button(Game& g, gui::Window& w, int32_t id) {
     case kNext: turn(g, w, 1); break;
     case kDismissButton: {
         char text[256];
-        std::snprintf(text, sizeof text, texts()[308], shown_employee().person()->name());
+        std::snprintf(text, sizeof text, texts()[text_id::kReallyDismiss], shown_employee().person()->name());
         question(g, kDismissEmployee, kStaffTitle, text);
         break;
     }
-    case kTrainSkillButton: if (shown_employee().skill() < 100) ask_for_measure(g, kSkillCourse, 332, Employee::Measure::TrainSkill, course_price(g)); break;
-    case kTrainSpeedButton: if (shown_employee().speed() < 100) ask_for_measure(g, kSpeedCourse, 332, Employee::Measure::TrainSpeed, course_price(g)); break;
-    case kCureButton: if (shown_employee().health() < 100) ask_for_measure(g, kTreatment, 333, Employee::Measure::Treatment, treatment_price(g)); break;
+    case kTrainSkillButton: if (shown_employee().skill() < 100) ask_for_measure(g, kSkillCourse, text_id::kReallyTrain, Employee::Measure::TrainSkill, course_price(g)); break;
+    case kTrainSpeedButton: if (shown_employee().speed() < 100) ask_for_measure(g, kSpeedCourse, text_id::kReallyTrain, Employee::Measure::TrainSpeed, course_price(g)); break;
+    case kCureButton: if (shown_employee().health() < 100) ask_for_measure(g, kTreatment, text_id::kReallyTreat, Employee::Measure::Treatment, treatment_price(g)); break;
     case kBonusButton: give_bonus(g, w); break;
     case kHelp: help(g, "sk_personal.txt", kStaffTitle); break;
     case kRestaurantBefore: turn_restaurants(g, w, restaurant_before); break;
@@ -275,7 +276,7 @@ void fill_staff_statistics(gui::Window& w) {
     load_graph_font(s.font);
     s.company = &own_company(g);
     s.first = 0;
-    show_phrase(w, kAnswersPhoneText, 306);
+    show_phrase(w, kAnswersPhoneText, text_id::kActive);
     char price[32];
     std::snprintf(price, sizeof price, texts()[kPrice], treatment_price(g).applied_to(kTreatmentPrice));
     w.set_button_text(kCureButton, price);
@@ -305,7 +306,7 @@ void fill_staff_statistics(gui::Window& w) {
             w.set_value(kFirstValue + i * 2 + 1, 0);
         }
         s.employee = kNobody;
-        for (const int32_t id : {kQualification, kOtherQualification}) show_phrase(w, id, 302);
+        for (const int32_t id : {kQualification, kOtherQualification}) show_phrase(w, id, text_id::kQualifications);
         for (int32_t row = 0; row < kRows; ++row) show_row(g, w, row, nullptr);
         for (int32_t group = 0; group < kGuestGroups; ++group) show_mood(w, kMoods, group, 0, nullptr);
         return;
@@ -390,7 +391,7 @@ void on_staff_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint3
             if (g.dialog_value() == -1) break;
             Restaurant* const r = s.company->restaurants().at<Restaurant>(g.dialog_value());
             if (!r) {
-                w.set_button_text(kRestaurantName, texts()[29]);
+                w.set_button_text(kRestaurantName, texts()[text_id::kNoRestaurants]);
                 break;
             }
             show_restaurant(g, *r);
@@ -403,7 +404,7 @@ void on_staff_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint3
             if (int32_t(value) == -1) break;
             Restaurant* const r = s.company->restaurants().at<Restaurant>(int32_t(value));
             if (!r) {
-                w.set_button_text(kRestaurantName, texts()[29]);
+                w.set_button_text(kRestaurantName, texts()[text_id::kNoRestaurants]);
                 break;
             }
             s.restaurant = r->number();

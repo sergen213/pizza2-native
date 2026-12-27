@@ -7,6 +7,7 @@
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
 #include "sim/stream.h"
+#include "sim/text_numbers.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_internal.h"
 
@@ -176,7 +177,7 @@ void on_recipe_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint
     if ((note == gui::Note::Button || note == gui::Note::Slider || note == gui::Note::SliderChanged) && g.dialog()) close_dialog(g);
     switch (note) {
     case gui::Note::Button:
-        if (id == kHelp) help(g, "sk_rezepte.txt", 275);
+        if (id == kHelp) help(g, "sk_rezepte.txt", text_id::kRecipes);
         else if (id >= kFirstGroup && id < kFirstGroup + kGroups) {
             s.groups[kGroupOfButton[id - kFirstGroup]] = value != 0;
             show_again(g, w);
@@ -191,7 +192,7 @@ void on_recipe_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint
             List* const lines = new_list();
             lines->add(new_entry(texts()[kAllRestaurants], uint32_t(kEverywhere)));
             for (int32_t i = 0; i < branches.live; ++i) lines->add(new_entry(branches.at<Restaurant>(i)->name(), uint32_t(branches.at<Restaurant>(i)->number())));
-            choose_from_list(g, kRecipesOfChosen, texts()[275], texts()[30], lines, 0, nullptr);
+            choose_from_list(g, kRecipesOfChosen, texts()[text_id::kRecipes], texts()[text_id::kChooseRestaurant], lines, 0, nullptr);
         }
         break;
     case gui::Note::Slider: if (id == kScrollBar) s.first = int32_t(value) / kSliderStep; break;

@@ -7,6 +7,7 @@
 #include "sim/city.h"
 #include "sim/new_list.h"
 #include "sim/sprite_library.h"
+#include "sim/text_numbers.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_internal.h"
 
@@ -68,19 +69,19 @@ void start_or_stop(Game& g, gui::Window& w) {
 void list_slogans(Game& g) {
     List* const lines = new_list();
     for (int32_t i = 0; i < kSlogans; ++i) lines->add(new_entry(slogan(i), 0));
-    choose_from_list(g, kSloganChosen, texts()[kTitle], texts()[210], lines, campaign().slogan(), nullptr);
+    choose_from_list(g, kSloganChosen, texts()[kTitle], texts()[text_id::kChooseSlogan], lines, campaign().slogan(), nullptr);
 }
 void list_ingredients(Game& g) {
     List* const lines = new_list();
     lines->add(new_entry(texts()[kNoIngredient], 0));
     for (int32_t i = 1; i <= kIngredients; ++i) lines->add(new_entry(ingredient(advertised_ingredient(i)), 0));
-    choose_from_list(g, kAdvertisedIngredientChosen, texts()[kTitle], texts()[211], lines, 0, nullptr);
+    choose_from_list(g, kAdvertisedIngredientChosen, texts()[kTitle], texts()[text_id::kChooseIngredient], lines, 0, nullptr);
 }
 void list_rivals(Game& g) {
     List* const lines = new_list();
     lines->add(new_entry(texts()[kNoRival], 0));
     for (int32_t i = 1; i < kCompanies; ++i) if (Company* const c = g.company_or_none(i)) lines->add(new_entry(c->name(), 0));
-    choose_from_list(g, kComparedRivalChosen, texts()[kTitle], texts()[212], lines, campaign().against() == -1 ? 0 : campaign().against(), nullptr);
+    choose_from_list(g, kComparedRivalChosen, texts()[kTitle], texts()[text_id::kChooseCompetitor], lines, campaign().against() == -1 ? 0 : campaign().against(), nullptr);
 }
 } // namespace
 

@@ -103,7 +103,7 @@ City::Quote City::quote(Building& b, Work w, int32_t company) {
             Missions& m = *game().player(0)->missions();
             if (m.no_rent()) q.rent = 0;
             else if (m.half_rent()) q.rent /= 2;
-            else if (m.dear_rent()) q.rent = q.rent * 15 / 10;
+            else if (m.dear_rent()) q.rent = half_as_much_again(q.rent);
         }
     }
     return q;

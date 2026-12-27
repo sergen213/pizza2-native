@@ -11,6 +11,7 @@
 #include "sim/original_sort.h"
 #include "sim/person.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/view_pages_town.h"
 #include "sim/window_events.h"
@@ -77,12 +78,12 @@ void show_person_or_his_place(Game& g, Person& p) {
         g.shown_person() = &p;
         g.person_was_chosen() = 1;
         window_ports().sound().say(int32_t(p.role()), 0, p.is_man());
-    } else if (p.role() == Role::JobSeeker && !g.company(g.own_company())->restaurants().count) show_message(g, kHelpWasRead, texts()[22], texts()[396], nullptr);
-    else if (p.condition() == Condition::Abducted) show_message(g, kHelpWasRead, texts()[22], texts()[155], nullptr);
+    } else if (p.role() == Role::JobSeeker && !g.company(g.own_company())->restaurants().count) show_message(g, kHelpWasRead, texts()[text_id::kAttention], texts()[text_id::kYouHaveNoRestaurants], nullptr);
+    else if (p.condition() == Condition::Abducted) show_message(g, kHelpWasRead, texts()[text_id::kAttention], texts()[text_id::kPersonWasKidnapped], nullptr);
     else show_subject(g, nullptr, &p, nullptr, false);
 }
 void choose_place(Game& g) {
-    if (g.view() == kRestaurantView) return;
+    if (g.view() == Game::RestaurantView) return;
     g.shown_person() = nullptr;
     g.person_was_chosen() = 1;
     List* const lines = new_list();
@@ -90,7 +91,7 @@ void choose_place(Game& g) {
     if (!city) return;
     city->list_places(*lines);
     sort(*lines, [](const ListEntry& a, const ListEntry& b) { return int32_t(a.place) > int32_t(b.place) ? 1 : a.place != b.place ? -1 : 0; });
-    choose_from_list(g, kPlaceWasChosen, texts()[740], texts()[741], lines, -1, nullptr);
+    choose_from_list(g, kPlaceWasChosen, texts()[text_id::kJumpTo], texts()[text_id::kPleaseChoose], lines, -1, nullptr);
     g.dialog_no() = 0;
 }
 void become_company(Game& g, int32_t company) {
@@ -99,8 +100,8 @@ void become_company(Game& g, int32_t company) {
     if (!c || company == g.own_company()) return;
     g.own_company() = company;
     g.user() = c->player();
-    g.last_page_number(kTownView) = g.page_number(kTownView);
-    g.page_number(kTownView) = 1;
-    change_view(g, kTownView, 0);
+    g.last_page_number(Game::CityView) = g.page_number(Game::CityView);
+    g.page_number(Game::CityView) = 1;
+    change_view(g, Game::CityView, 0);
 }
 } // namespace pc2::sim

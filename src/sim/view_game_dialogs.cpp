@@ -349,7 +349,7 @@ void on_offer_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
         if (id == kYes) m.accepted() = 1;
         else if (id == kNo) {
             m.offered() = 0;
-            m.hours_to_offer() = int32_t(random().in_range(19, 29));
+            m.hours_to_offer() = Missions::hours_until_next();
         } else return;
         close_dialog(g);
     } else if (note == gui::Note::WindowHide && !m.accepted()) {    // also without an answer

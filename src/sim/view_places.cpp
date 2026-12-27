@@ -15,6 +15,7 @@
 #include "sim/object_windows.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/warehouse.h"
 #include "sim/window_ports.h"
@@ -43,7 +44,7 @@ void on_rival_branch_event(gui::Window& w, int32_t id, gui::Note note, uint32_t)
     enum { kLostGuests = 1184, kVisit = 8001 };
     Building* const b = game().shown_building().get();
     if (note == gui::Note::Button) {
-        if (id == kHelp) help("In_fremde filiale.txt", 404);
+        if (id == kHelp) help("In_fremde filiale.txt", text_id::kBuilding);
         else if (id == kVisit) game().main_window()->notify(kVisitRival, gui::Note::Answer, address_of(restaurant_in(*b)));
     } else if (note == gui::Note::Answer && id == kPeopleHaveMoved && b) {
         Company* const c = game().company_or_none(b->company());
@@ -89,19 +90,19 @@ void show_branch(gui::Window& w) {
     state.branch = c.restaurants().at<Restaurant>(b.premises());
     Restaurant& r = *state.branch;
     state.branch_id = r.number();
-    set_text_of_button(w, kChooseOther, 434);
+    set_text_of_button(w, kChooseOther, text_id::kChangeRestaurant);
     w.set_text(kBranchName, r.name());
     if (Warehouse* const house = c.warehouse_for(&r)) {
         w.show(kVisitItsWarehouse, true);
-        print(w, kWarehouseName, "%s %s", texts()[433], house->name());
+        print(w, kWarehouseName, "%s %s", texts()[text_id::kWarehouseOf], house->name());
     } else {
         w.hide_now(kVisitItsWarehouse);
-        w.set_text(kWarehouseName, texts()[432]);
+        w.set_text(kWarehouseName, texts()[text_id::kNoWarehouseAssigned]);
     }
     show_use_of_capacity(w);
     show_guests(w, kLostGuestsOfBranch, game().own_player_company(), &r);
     for (int32_t i = 0; i < kLineCount; ++i) w.press(kLines + i, object_window_ports().branch_lines()[i] == 1);
-    show_ratings(w, kFaces, texts()[1667], [&](int32_t group) { return r.rating(group, true); });
+    show_ratings(w, kFaces, texts()[text_id::kRestaurantRating], [&](int32_t group) { return r.rating(group, true); });
 }
 void on_branch_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
     Game& g = game();
@@ -114,7 +115,7 @@ void on_branch_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
         return;
     }
     if (note != gui::Note::Button) return;
-    if (id == kBranchHelp) return help("In_filiale.txt", 406);
+    if (id == kBranchHelp) return help("In_filiale.txt", text_id::kRestaurant);
     if (id >= kLines && id < kLines + kLineCount) {
         object_window_ports().branch_lines()[id - kLines] = int32_t(value);
         return show_use_of_capacity(w);
@@ -135,7 +136,7 @@ void on_branch_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
         if (!all.count) return;
         List* const lines = new_list();
         for (int32_t i = 0; i < all.count; ++i) add_line(*lines, all.at<Restaurant>(i)->name(), uint32_t(all.at<Restaurant>(i)->number()));
-        choose_from_list(g, kChooseBranch, texts()[30], texts()[16], lines, state.branch->number(), nullptr);
+        choose_from_list(g, kChooseBranch, texts()[text_id::kChooseRestaurant], texts()[text_id::kSpace], lines, state.branch->number(), nullptr);
         break;
     }
     default: if (Warehouse* const house = c.warehouse_for(state.branch.get())) g.main_window()->notify(kVisitWarehouse, gui::Note::Answer, address_of(house->building().get())); break;
@@ -184,7 +185,7 @@ void show_public_building(gui::Window& w) {
     show_visitors(w);
     int32_t percent[kGuestGroups];
     most_interested(b.type(), percent);
-    show_ratings(w, kFaces, texts()[1701], [&](int32_t group) { return percent[group]; });
+    show_ratings(w, kFaces, texts()[text_id::kMaximum], [&](int32_t group) { return percent[group]; });
 }
 void on_public_building_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     constexpr int32_t kBuild = 8003;
@@ -197,9 +198,9 @@ void on_public_building_event(gui::Window& w, int32_t id, gui::Note note, uint32
 
 // ---- a building site ---------------------------------------------------------------------------------------------------------------------------
 namespace {
-enum { kPlaceOnMap = 8002 };
+enum { kHoursLeft = 1048, kPlaceOnMap = 8002 };
 constexpr int32_t kHours = 55;                              // phrase: "h"
-void show_hours_left(gui::Window& w) { print(w, 1048, "%d %s", object_windows().site->hours_of_work(), texts()[kHours]); }
+void show_hours_left(gui::Window& w) { print(w, kHoursLeft, "%d %s", object_windows().site->hours_of_work(), texts()[kHours]); }
 // What an extension of a restaurant or warehouse costs, or else the price of the building.
 int32_t cost_of_work(Building& b) {
     const bool is_restaurant = b.next_type() == BuildingType::Restaurant;
@@ -218,25 +219,26 @@ void show_building_site(gui::Window& w) {
     Building& b = *state.site;
     Company* const c = b.company() == -1 || b.type() == BuildingType::Police ? nullptr : game().company_or_none(b.company());
     int32_t colour = c ? c->colour_index() + 1 : -1, sprite = b.next_sprite();
+    enum { kRestaurantName = 406, kWarehouseName = 608, kPoliceName, kNoName = 16 };     // phrases
     char what[0x80];
     const auto name = [&](int32_t phrase) { std::snprintf(what, sizeof what, "%s", texts()[phrase]); };
     switch (b.next_type()) {
     case BuildingType::Restaurant:
         sprite = b.sprite_from(building_sprite::kRestaurant);
-        name(406);
+        name(kRestaurantName);
         break;
     case BuildingType::Warehouse: {
         Warehouse* const house = game().company_or_none(b.company())->warehouse_in(&b); // one that grows, or a new one
         sprite = b.sprite_from(building_sprite::of_size(building_sprite::kWarehouse, house ? house->level() + 1 : 0));
-        name(608);
+        name(kWarehouseName);
         break;
     }
     case BuildingType::Police:
         colour = -1;
-        name(609);
+        name(kPoliceName);
         break;
-    case BuildingType::Headquarters: std::snprintf(what, sizeof what, "%s %s%d", texts()[620], texts()[159], c->level() + 1); break;
-    default: name(16); break;
+    case BuildingType::Headquarters: std::snprintf(what, sizeof what, "%s %s%d", texts()[text_id::kHeadquartersBuilding], texts()[text_id::kLevel], c->level() + 1); break;
+    default: name(kNoName); break;
     }
     w.set_text(kWhat, what);
     show_building_picture(w, sprite, BuildingPicture::Large, kPicture, colour, b);
@@ -250,7 +252,7 @@ void show_building_site(gui::Window& w) {
     show_neighbours(w, kPlaceOnMap);
 }
 void on_building_site_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
-    if (note == gui::Note::Button && id == kHelp) help("In_Im Bau.txt", 415);
+    if (note == gui::Note::Button && id == kHelp) help("In_Im Bau.txt", text_id::kBuildingSite);
     else if (note == gui::Note::Answer) {
         if (id == kHourHasPassed) show_hours_left(w);
         else if (id == kPeopleHaveMoved) show_neighbours(w, kPlaceOnMap);
@@ -271,7 +273,7 @@ static void show_stadium_state(gui::Window& w) {
         return;
     }
     show_visible(w, {kWhen, kAt, kHour}, false);
-    w.set_text(kDate, texts()[121]);
+    w.set_text(kDate, texts()[text_id::kEventTakesPlace]);
     int32_t counts[kGuestGroups] = {};
     Game& g = game();
     for (int32_t i = 0; i < g.people().count; ++i) {
@@ -284,14 +286,14 @@ static void show_stadium_state(gui::Window& w) {
 }
 void show_stadium(gui::Window& w) {
     enum { kFaces = 1422, kPicture = 8021 };
-    show_ratings(w, kFaces, texts()[1674], [](int32_t group) { return played_city().event_interest(group); });
+    show_ratings(w, kFaces, texts()[text_id::kChanceOfVisit], [](int32_t group) { return played_city().event_interest(group); });
     Building& b = *game().shown_building();
     show_building_picture(w, b.sprite(), BuildingPicture::Large, kPicture, -1, b);
     show_stadium_state(w);
 }
 void on_stadium_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     constexpr int32_t kStadiumHelp = 8012;
-    if (note == gui::Note::Button && id == kStadiumHelp) help("In_Stadion.txt", 426);
+    if (note == gui::Note::Button && id == kStadiumHelp) help("In_Stadion.txt", text_id::kStadium);
     else if (note == gui::Note::Answer && id == kHourHasPassed) show_stadium_state(w);
 }
 } // namespace pc2::sim

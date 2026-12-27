@@ -16,6 +16,7 @@
 #include "sim/player.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 
 namespace pc2::sim {
@@ -50,7 +51,7 @@ void tell_result(int32_t statement, int32_t title, int32_t text, const char* eff
 }
 void tell_of_reward(Reward r) {
     constexpr int32_t kNoReward = 1286;     // check() tells of a success without one; the original then shows this text, which is about houses
-    tell_result(35, 154, 53, r == Reward::None ? texts()[kNoReward] : phrases::kRewards[int32_t(r) - 1]);
+    tell_result(statement::kMissionDone, text_id::kMissionDone, text_id::kMissionDoneText, r == Reward::None ? texts()[kNoReward] : phrases::kRewards[int32_t(r) - 1]);
 }
 } // namespace
 
@@ -59,7 +60,9 @@ void close_mission_letter() {
     constexpr int32_t kMission = 4567;                                          // what the dialog of a mission answers to "no"
     if (game().dialog() && game().dialog_no() == kMission) close_dialog(game());
 }
-void tell_of_punishment(Punishment p) { tell_result(36, 153, 52, phrases::kPenalties[int32_t(p) - 1]); }
+void tell_of_punishment(Punishment p) {
+    tell_result(statement::kMissionFailed, text_id::kMissionFailed, text_id::kMissionFailedText, phrases::kPenalties[int32_t(p) - 1]);
+}
 
 // ---- The object -------------------------------------------------------------------------------------------------------------
 void Missions::create() {
@@ -256,9 +259,10 @@ Mission Missions::choose_about_business() {
         if (level() == 1 && largest() == c.restaurants().count) choice = c.restaurants().count == kMostRestaurants ? 0 : 2;
         else if (level() == 0 && c.warehouses().count == 0) choice = between(0, 1) ? 0 : 2;
     }
-    if (choice == 2 && level() == 2) amount() = 200'000;
-    if (choice == 2 && level() == 3) amount() = 300'000;
-    if (choice == 0 && level() == 3) amount() = 20;
+    constexpr int32_t kMoney = 200'000, kMuchMoney = 300'000, kManyRestaurants = 20;
+    if (choice == 2 && level() == 2) amount() = kMoney;
+    if (choice == 2 && level() == 3) amount() = kMuchMoney;
+    if (choice == 0 && level() == 3) amount() = kManyRestaurants;
     return take(Mission::ExtendRestaurant, choice);
 }
 Mission Missions::choose_about_quality() {
@@ -293,8 +297,9 @@ Mission Missions::choose_mission() {
     case Kind::BusinessOrQuality: return half() ? choose_about_business() : choose_about_quality();
     case Kind::QualityOrUnderworld: return half() ? choose_about_quality() : choose_from_underworld();
     case Kind::Any: {
-        const uint32_t n = between(0, 300);
-        return n < 100 ? choose_from_underworld() : n <= 200 ? choose_about_business() : choose_about_quality();
+        constexpr uint32_t kThird = 100;
+        const uint32_t n = between(0, 3 * kThird);
+        return n < kThird ? choose_from_underworld() : n <= 2 * kThird ? choose_about_business() : choose_about_quality();
     }
     case Kind::None: break;
     }
@@ -353,17 +358,18 @@ void Missions::note(Mission m, int32_t item) {
     noted() = m;
     if (item != -1) counted().add(uint32_t(item));
 }
+int32_t Missions::hours_until_next() { return int32_t(between(19, 29)); }
 void Missions::succeed() {
     give_reward();
     game().messages().remove(letter(), true);
-    hours_to_offer() = int32_t(between(19, 29));
+    hours_to_offer() = hours_until_next();
     tell_of_reward(reward());
     forget();
     close_mission_letter();
 }
 void Missions::fail() {
     game().messages().remove(letter(), true);
-    hours_to_offer() = int32_t(between(19, 29));
+    hours_to_offer() = hours_until_next();
     offered() = false;
     close_mission_letter();
     punish();

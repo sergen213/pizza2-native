@@ -18,6 +18,8 @@
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
 #include "sim/rivals.h"
+#include "sim/rounding.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/warehouse.h"
 #include "sim/window_events.h"
@@ -27,6 +29,7 @@ namespace pc2::sim {
 namespace {
 constexpr float kPerHour = 1.0f / 24;                   // a played day has 24 hours; all running costs are per day
 constexpr double kOverdraftInterest = 0.004f;           // per hour
+constexpr int32_t kHoursToWarning = 24, kHoursToLastWarning = 36, kHoursToBankruptcy = 48;     // with less than nothing
 constexpr int32_t kBlank = 16, kDebtWarning = 144, kDebtLastWarning = 145;   // phrases
 constexpr int32_t kCompanyCampaignHours = 3;            // how often a campaign can change the taste of the guests
 
@@ -49,12 +52,12 @@ private:
 
 // The money on the screen counts from this sum to the new one.
 void show_money(double before, int64_t change) { if (NumberDisplay* const d = game().money_display().get()) d->roll(int64_t(before), change); }
-int32_t warn(int32_t title, int32_t text) { return game().messages().tell(-1, MessageKind::Warning, -1, -1, nullptr, false, texts()[title], texts()[text]); }
-void warn_of_debt(int32_t text) { warn(143, text); }
+int32_t warn(int32_t title, int32_t text) { return game().messages().tell(statement::kNone, MessageKind::Warning, -1, -1, nullptr, false, texts()[title], texts()[text]); }
+void warn_of_debt(int32_t text) { warn(text_id::kAccountOverdrawn, text); }
 void warn_of_bad_advertising() {                        // unless the user still has that letter
     constexpr int32_t kThisWarning = 2;
     Messages& all = game().messages();
-    if (!all.with_tag(kThisWarning)) all.set_tag(warn(148, 149), kThisWarning);
+    if (!all.with_tag(kThisWarning)) all.set_tag(warn(text_id::kBadAdvertising, text_id::kAdvertisingDoesHarm), kThisWarning);
 }
 } // namespace
 
@@ -146,7 +149,7 @@ void Company::close_quarter(bool year_ends) {
 
     const int32_t stage = level();
     pay(Expense::Headquarters, float(double(stage * stage * 188) * game().played_city().price_level()), false, kAll);
-    const float per_guard = float((100 - 30 * leader()->talent(Talent::Guard)) * 500 / 100);
+    const float per_guard = float(guard_wage(leader()->talent(Talent::Guard)));
     for (Henchman* e : items<Henchman>(staff())) {
         if (e->role != Role::Guard) continue;
         const int32_t id = game().person(e->person)->partner();
@@ -196,12 +199,12 @@ void Company::work_hour(int32_t hour, int32_t, int32_t) {
         ++hours_in_debt();
         pay(Expense::Interest, float(-(money() * kOverdraftInterest)), false, kAll);
         const bool own = game().is_own(this);
-        if (hours_in_debt() > 48) {
+        if (hours_in_debt() > kHoursToBankruptcy) {
             if (own) window_ports().menu().tell_game(gui::Note(GameNote::Bankrupt), 0);
             else rivals.close_down(*this);
         }
-        else if (hours_in_debt() == 36 && own) warn_of_debt(kDebtLastWarning);
-        else if (hours_in_debt() == 24 && own) warn_of_debt(kDebtWarning);
+        else if (hours_in_debt() == kHoursToLastWarning && own) warn_of_debt(kDebtLastWarning);
+        else if (hours_in_debt() == kHoursToWarning && own) warn_of_debt(kDebtWarning);
     }
     if (game().own_player_company() == number() && game().view() != Game::PizzaView) {
         if (automatic() & kInventsRecipes) rivals.invent_missing_recipe(player());
@@ -256,7 +259,7 @@ void Company::advertise(int32_t hour) {
             int32_t cost = a->daily_cost();
             if (number() == game().own_player_company()) {
                 if (free > 0) { --free; cost = 0; }
-                else if (dear > 0) { --dear; cost = cost * 15 / 10; }
+                else if (dear > 0) { --dear; cost = half_as_much_again(cost); }
             }
             Restaurant* const r = restaurants().at<Restaurant>(a->restaurant());
             r->spend(int(Expense::RestaurantAdvertising), per_hour(cost), false, kAll);

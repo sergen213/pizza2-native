@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <iterator>
+#include "sim/annoyance_prices.h"
 #include "sim/building.h"
 #include "sim/settings.h"
 #include "sim/city_work_ports.h"
@@ -366,14 +367,14 @@ int32_t Rivals::blow_up(Company& c, Restaurant& r, bool headquarters) {
 
 int32_t Rivals::price_of(Company& c, Restaurant& r, Move::Sabotage s) {
     // Guards who know their business make couriers dearer.
-    const auto courier = [&](int32_t price) { return with_percent(price, 100 + 30 * talent(*game().company_or_none(r.company()), Talent::Guard)); };
+    const auto courier = [&](int32_t price) { return with_percent(price, 100 + kVerminPercentForTalent * talent(*game().company_or_none(r.company()), Talent::Guard)); };
     switch (s) {
     using enum Move::Sabotage;
     case Inspection: return with_percent(kInspectionPrice, 100 - 3 * talent(c, Talent::Politician));
-    case Punk: return with_percent(kPunkPrice, 10 - talent(c, Talent::Gangster));
-    case Graffiti: return with_percent(kPunksPrice, 10 - talent(c, Talent::Gangster));      // for each one
-    case Rats: case StinkBomb: return courier(5'000);
-    case Cockroaches: case Woodworms: return courier(10'000);
+    case Punk: return with_percent(kPunkPrice, kPunkPercent - talent(c, Talent::Gangster));
+    case Graffiti: return with_percent(kPunksPrice, kPunkPercent - talent(c, Talent::Gangster));      // for each one
+    case Rats: case StinkBomb: return courier(kSmallVermin);
+    case Cockroaches: case Woodworms: return courier(kLargeVermin);
     case Extortion: return 0;
     case Kidnapping: return kKidnappingPrice;
     case DestroyRestaurant: case DestroyHeadquarters: return kDestructionPrice;

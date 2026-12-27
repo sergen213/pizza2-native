@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdio>
 #include "sim/gui_ports.h"
+#include "sim/menu_windows.h"
 #include "sim/messages.h"
 #include "sim/new_list.h"
 #include "sim/restaurant.h"
@@ -86,7 +87,7 @@ void open_page_number(Game& g, int32_t view, int32_t page) {
 }
 bool on_screen_event(Game& g, gui::Window& w, int32_t id, gui::Note note, uint32_t, int32_t own_button) {
     constexpr int32_t kFirstLetter = 7000, kLastLetter = 7010;
-    constexpr int32_t kViews[] = {1, 4, 5, 6, 7}, kProgram = 9;
+    constexpr int32_t kViews[] = {Game::CityView, Game::RestaurantView, Game::PizzaView, Game::StatisticsView, Game::SystemView};
     if (id >= kFirstLetter && id <= kLastLetter) {
         open_letter(g, int32_t(note), id);
         return true;
@@ -105,7 +106,7 @@ bool on_screen_event(Game& g, gui::Window& w, int32_t id, gui::Note note, uint32
         return true;
     case gui::Note::Answer:
         if (id == kRestaurantsHaveChanged) w.show(kRestaurantButton, own_company(g).restaurants_in(g.current_city()) != 0);
-        else if (id == kLeaveProgram) change_view(g, kProgram, 0);
+        else if (id == kLeaveProgram) change_view(g, result_view::kLost, 0);
         else return false;
         return true;
     default: return false;

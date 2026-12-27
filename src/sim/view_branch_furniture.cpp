@@ -9,6 +9,7 @@
 #include "sim/map.h"
 #include "sim/rounding.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/view_tools.h"
 #include "sim/window_events.h"
@@ -39,7 +40,7 @@ List* phrase_choices(int first, int32_t count, bool numbered) {
     for (int32_t i = 0; i < count; ++i) add_choice(*all, texts()[first + i], numbered ? uint32_t(i) : 0);
     return all;
 }
-void choose_colour(Game& g, int32_t now) { choose_from_list(g, kColourChosen, texts()[315], texts()[317], phrase_choices(kFirstColour, kColours, false), now, nullptr); }
+void choose_colour(Game& g, int32_t now) { choose_from_list(g, kColourChosen, texts()[text_id::kDecorator], texts()[text_id::kChooseColour], phrase_choices(kFirstColour, kColours, false), now, nullptr); }
 } // namespace
 
 // ---- furniture -----------------------------------------------------------------------------------------------------------
@@ -90,7 +91,7 @@ void show_shelf(gui::Window& w) {
 }
 void show_details(gui::Window& w, int32_t button) {
     if (button == kNoButton) {
-        for (const int32_t id : {kName, kStyleName, kPriceName, kPrice}) w.set_text(id, texts()[16]);
+        for (const int32_t id : {kName, kStyleName, kPriceName, kPrice}) w.set_text(id, texts()[text_id::kSpace]);
         return;
     }
     const int32_t style = button / kColumns, column = button % kColumns;
@@ -104,13 +105,13 @@ void show_details(gui::Window& w, int32_t button) {
         price = t->price(game().player(own_company(game()).player()).get());
     }
     w.set_text(kName, name);
-    w.set_text(kPriceName, texts()[326]);
+    w.set_text(kPriceName, texts()[text_id::kPrice]);
     w.set_text(kStyleName, texts()[kFirstStyle + style]);
     print(w, kPrice, "%0.2f", halves_up(price));
 }
 void show_music(gui::Window& w) {
     const int32_t music = state().music;
-    w.set_button_text(kMusic, texts()[music == kSilence ? 314 : kFirstMusic + music]);
+    w.set_button_text(kMusic, texts()[music == kSilence ? text_id::kNoMusic : kFirstMusic + music]);
 }
 void play(gui::Window& w) {
     show_music(w);
@@ -127,12 +128,12 @@ void show(gui::Window& w) {
     show_music(w);
     for (int32_t i = 0; i < kButtons; ++i) w.set_feels_mouse(kPictures + i, false);
     for (int32_t i = 0; i < kButtons; ++i) w.set_help(kPieces + i, true, nullptr);
-    w.set_text(kPrompt, texts()[16]);
+    w.set_text(kPrompt, texts()[text_id::kSpace]);
     show_shelf(w);
     show_colour(w, kSwatch, s.colour);
     w.set_feels_mouse(kSwatch, false);
     show_details(w, kNoButton);
-    show_moods(w, kMood, texts()[1666], [&](int32_t group) { return r.room_rating(group); });
+    show_moods(w, kMood, texts()[text_id::kFurnitureRating], [&](int32_t group) { return r.room_rating(group); });
 }
 void take_shelf(gui::Window& w, int32_t shelf) {
     stop_placing(game(), false);
@@ -156,7 +157,7 @@ void take_piece(gui::Window& w, int32_t button, bool down) {
     if (state().shelf == kRoom && (column == kFloor || column == kWalls)) {
         char question[256];                                 // both name the price of the floor, although the other one is paid for the walls
         std::snprintf(question, sizeof question, texts()[column == kFloor ? 7 : 8], truncate(floor_price(style)));
-        ask(g, column == kFloor ? kLayFloor : kChangeRoomStyle, texts()[22], question, kNoAnswer, nullptr, -1, false);
+        ask(g, column == kFloor ? kLayFloor : kChangeRoomStyle, texts()[text_id::kAttention], question, kNoAnswer, nullptr, -1, false);
         return;
     }
     int32_t type;
@@ -176,7 +177,7 @@ void fill_branch_furnishing(gui::Window& w) {
     window_ports().menu().tells_moves = 1;
     state().colour = game().placed_variant();
     branch_ports().at_end(w, PageEnd::Furnishing);
-    w.add_group(gui::Group::Kind::OneDown, std::array{1012, 1013, 1014, 1015, 1016, int32_t(kOvens)});
+    w.add_group(gui::Group::Kind::OneDown, kTabs);
     w.press(kTabs[state().shelf], true);
     std::array<int32_t, kButtons> pieces;
     for (int32_t i = 0; i < kButtons; ++i) pieces[size_t(i)] = kPieces + i;
@@ -210,12 +211,12 @@ void on_branch_furnishing_event(gui::Window& w, int32_t id, gui::Note note, uint
         case kNextMusic: s.music = s.music == kMusicPieces - 1 ? kSilence : s.music + 1; play(w); break;
         case kMusic: {
             List& choices = *new_choices();
-            add_choice(choices, texts()[314]);
+            add_choice(choices, texts()[text_id::kNoMusic]);
             for (int32_t i = 0; i < kMusicPieces; ++i) add_choice(choices, texts()[kFirstMusic + i], uint32_t(i));
-            choose_from_list(g, kMusicChosen, texts()[324], texts()[316], &choices, s.restaurant->music(), nullptr);
+            choose_from_list(g, kMusicChosen, texts()[text_id::kFurnishings], texts()[text_id::kChooseMusic], &choices, s.restaurant->music(), nullptr);
             break;
         }
-        case kHelp: show_help(g, kHelpWasRead, "fi_einrichtung.txt", texts()[324], nullptr); break;
+        case kHelp: show_help(g, kHelpWasRead, "fi_einrichtung.txt", texts()[text_id::kFurnishings], nullptr); break;
         default: break;
         }
         break;
@@ -273,10 +274,11 @@ auto& state() { return branch_views().decorator; }
 void show_price(gui::Window& w) {
     auto& s = state();
     Missions& m = game().missions();
+    constexpr int32_t kPrice = 250;                         // of the usual architect; the cheap one takes four fifths, the best one five quarters
     const int32_t wishes = s.ovens + 5 + s.style * 4;
-    const int32_t price = s.architect == 0 ? wishes * 2000 / 10 : s.architect == 2 ? wishes * 2500 / 8 : wishes * 250;
+    const int32_t price = s.architect == 0 ? wishes * (kPrice * 8) / 10 : s.architect == 2 ? wishes * (kPrice * 10) / 8 : wishes * kPrice;
     s.price = ChangedPrice{m.free_furnishing(), m.dear_furnishing(), 0}.of(price);
-    print(w, kPrice, "%d $", s.price);
+    print(w, decorator::kPrice, "%d $", s.price);
 }
 void show(gui::Window& w) {
     auto& s = state();
@@ -286,13 +288,13 @@ void show(gui::Window& w) {
     w.set_feels_mouse(kSwatch, false);
     w.set_button_text(kStyle, texts()[kFirstStyle + s.style]);
     w.set_button_text(kOvens, texts()[kFirstOven + s.ovens]);
-    show_moods(w, kMood, texts()[1666], [&](int32_t group) { return s.restaurant->room_rating(group); });
+    show_moods(w, kMood, texts()[text_id::kFurnitureRating], [&](int32_t group) { return s.restaurant->room_rating(group); });
 }
 } // namespace decorator
 } // namespace
 void fill_branch_decorator(gui::Window& w) {
     using namespace decorator;
-    w.add_group(gui::Group::Kind::OneDown, std::array{8010, 8011, 8012});
+    w.add_group(gui::Group::Kind::OneDown, std::array<int32_t, 3>{kArchitects, kArchitects + 1, kBestArchitect});
     w.press(kArchitects + decorator::state().architect, true);
     decorator::show(w);
 }
@@ -306,10 +308,10 @@ void on_branch_decorator_event(gui::Window& w, int32_t id, gui::Note note, uint3
     case kColour: choose_colour(g, s.colour); break;
     case kLastStyle: step(s.style, -1, kStyles); decorator::show(w); break;
     case kNextStyle: step(s.style, 1, kStyles); decorator::show(w); break;
-    case kStyle: choose_from_list(g, kStyleChosen, texts()[315], texts()[319], phrase_choices(kFirstStyle, kStyles, true), s.style, nullptr); break;
+    case kStyle: choose_from_list(g, kStyleChosen, texts()[text_id::kDecorator], texts()[text_id::kChooseStyle], phrase_choices(kFirstStyle, kStyles, true), s.style, nullptr); break;
     case kLastOvens: step(s.ovens, -1, kOvenSizes); decorator::show(w); break;
     case kNextOvens: step(s.ovens, 1, kOvenSizes); decorator::show(w); break;
-    case kOvens: choose_from_list(g, kOvensChosen, texts()[315], texts()[318], phrase_choices(kFirstOven, kOvenSizes, true), s.ovens, nullptr); break;
+    case kOvens: choose_from_list(g, kOvensChosen, texts()[text_id::kDecorator], texts()[text_id::kChooseOven], phrase_choices(kFirstOven, kOvenSizes, true), s.ovens, nullptr); break;
     case kArchitects: case kArchitects + 1: case kBestArchitect:
         s.architect = id - kArchitects;
         show_price(w);
@@ -318,7 +320,7 @@ void on_branch_decorator_event(gui::Window& w, int32_t id, gui::Note note, uint3
         if (own_company(g).money() <= 0) show_too_expensive(g);
         else s.restaurant->furnish_as(s.style, s.architect, s.ovens, s.colour);
         break;
-    case kHelp: show_help(g, kHelpWasRead, "fi_innenarchitekt.txt", texts()[315], nullptr); break;
+    case kHelp: show_help(g, kHelpWasRead, "fi_innenarchitekt.txt", texts()[text_id::kDecorator], nullptr); break;
     default: break;
     } else if (note == gui::Note::Answer) switch (id) {
     case kColourChosen: s.colour = g.dialog_position(); show_colour(w, kSwatch, s.colour); break;

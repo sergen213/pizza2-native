@@ -155,7 +155,7 @@ void step_outside(Person& p) {
         if (!p.is(State::GoingToWork)) break;
         p.counter() = 3;
         p.set_state(State::Pausing);
-        return p.start_motion(p.goal() + 0x10);
+        return p.start_motion(p.goal() + motion::kFlyerBoyGivesLeaflet);
     default: break;
     }
     if (changes) return change_role(p);

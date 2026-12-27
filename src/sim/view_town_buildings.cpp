@@ -9,6 +9,7 @@
 #include "sim/original_sort.h"
 #include "sim/restaurant.h"
 #include "sim/rivals.h"
+#include "sim/text_numbers.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_internal.h"
 #include "sim/warehouse.h"
@@ -46,9 +47,10 @@ constexpr KindInfo kKind[kKindCount] = {{Work::Restaurant, 2, Mission::BuildRest
 static void show_kind(Game& g, gui::Window& w, int32_t kind) {
     auto& state = town_view_state().site;
     Building& b = *g.shown_building();
-    show_phrase(w, kText, 379 + kind);
-    show_phrase(w, kName, 383 + kind);
-    show_count(w, kTime, kKind[kind].hours, 54);
+    constexpr int32_t kFirstText = 379, kFirstName = 383;   // phrases
+    show_phrase(w, kText, kFirstText + kind);
+    show_phrase(w, kName, kFirstName + kind);
+    show_count(w, kTime, kKind[kind].hours, text_id::kHours);
     const City::Quote quote = g.city(b.city())->quote(b, kKind[kind].work, g.own_player_company());
     state.tenth = quote.conversion / 10;
     state.cost = quote.price;
@@ -67,14 +69,14 @@ static void choose(Game& g, int32_t kind) {
     auto& state = town_view_state().site;
     Company& own = own_company(g);
     if (kind == kHeadquarters) {
-        if (own.headquarters()) return refuse(g, kTitle, 99);
-        if (Goals& t = tasks(g); !t.is_over() && t.tutorial_step() < kBuildHeadquarters) refuse(g, kAttention, 1704); // then a question cannot open
-    } else if (kind == kPolice && g.shown_building()->type() != BuildingType::Residence) return refuse(g, kTitle, 100);
+        if (own.headquarters()) return refuse(g, kTitle, text_id::kHasHeadquartersAlready);
+        if (Goals& t = tasks(g); !t.is_over() && t.tutorial_step() < kBuildHeadquarters) refuse(g, kAttention, text_id::kTutorialIsWaiting); // then a question cannot open
+    } else if (kind == kPolice && g.shown_building()->type() != BuildingType::Residence) return refuse(g, kTitle, text_id::kPoliceNeedsHouse);
     state.chosen = state.shown = kind;
     if (kind == kRestaurant && own.restaurants().live >= kMostPlaces) return refuse(g, kTitle, kTooManyRestaurants);
     if (kind == kWarehouse && own.warehouses().live >= kMostPlaces) return refuse(g, kTitle, kTooManyWarehouses);
-    if (kind == kPolice && g.played_city().count(BuildingType::Police) >= kMostPoliceStations) return refuse(g, kTitle, 78);
-    if (state.cost <= own.money()) question(g, kBuild, kTitle, texts()[387]);
+    if (kind == kPolice && g.played_city().count(BuildingType::Police) >= kMostPoliceStations) return refuse(g, kTitle, text_id::kEnoughPoliceStations);
+    if (state.cost <= own.money()) question(g, kBuild, kTitle, texts()[text_id::kReallyBuildHere]);
     else refuse(g, kTitle, kNoMoney);
 }
 static void build(Game& g) {
@@ -190,10 +192,10 @@ static void show_house(Game& g, gui::Window& w) {
     if (!state.building) return;
     Building& b = *state.building;
     state.size = b.type() == BuildingType::EmptyRestaurant2 || b.type() == BuildingType::EmptyWarehouse2 ? 1 : b.type() == BuildingType::EmptyRestaurant3 || b.type() == BuildingType::EmptyWarehouse3 ? 2 : 0;
-    const char* const size = texts()[362 + state.size];
+    const char* const size = texts()[text_id::kFirstSize + state.size];
     w.set_text(kRestaurantSize, state.warehouses ? texts()[kBlank] : size);
     w.set_text(kWarehouseSize, state.warehouses ? size : texts()[kBlank]);
-    show_phrase(w, kText, state.warehouses ? 389 : 388);
+    show_phrase(w, kText, state.warehouses ? text_id::kWarehouseForRent : text_id::kHouseForRent);
     show_price(w, kPrice, state.city->quote(b, state.warehouses ? Work::Warehouse : Work::Restaurant, g.own_player_company()).rent);
     g.shown_building() = &b;
     b.show();
@@ -227,7 +229,7 @@ static void ask_for_contract(Game& g) {
     if ((state.warehouses ? own.warehouses() : own.restaurants()).live >= kMostPlaces) return refuse(g, kTitle, state.warehouses ? kTooManyWarehouses : kTooManyRestaurants);
     char text[256];
     state.price = price_of(g, *state.building);
-    std::snprintf(text, sizeof text, texts()[361], state.price);
+    std::snprintf(text, sizeof text, texts()[text_id::kReallyLease], state.price);
     question(g, kRentBuilding, kTitle, text);
 }
 static void open_house(Game& g) {

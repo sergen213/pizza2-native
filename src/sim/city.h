@@ -85,6 +85,7 @@ struct City : Object {
     int32_t& event() { return field<int32_t>(0x10bc); }                     // 0..7, the next or present one in the stadium
     int32_t& hours_to_event() { return field<int32_t>(0x10c0); }            // 0 or less: it runs
     int32_t& police_stations() { return field<int32_t>(0x10c4); }
+    static constexpr int32_t kLeastHoursToFashion = 48, kMostHoursToFashion = 192, kLeastHoursToChange = 24, kMostHoursToChange = 96;
     int32_t& hours_to_fashion() { return field<int32_t>(0x10c8); }          // until taste changes
     int32_t& hours_to_change() { return field<int32_t>(0x10cc); }           // until buildings and trends change
     PoliceSquad* squads() { return &field<PoliceSquad>(0x10d0); }

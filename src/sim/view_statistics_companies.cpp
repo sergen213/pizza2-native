@@ -4,6 +4,7 @@
 #include <numeric>
 #include "sim/game_queries.h"
 #include "sim/score.h"
+#include "sim/text_numbers.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_internal.h"
 
@@ -103,7 +104,7 @@ void on_company_statistics_event(gui::Window& w, int32_t id, gui::Note note, uin
     }
     if (note != gui::Note::Button) return;
     if (g.dialog()) close_dialog(g);
-    if (id == kHelp) return help(g, "sk_unternehmensvergleich.txt", 311);
+    if (id == kHelp) return help(g, "sk_unternehmensvergleich.txt", text_id::kBenchmarking);
     if (id == kTotal) return choose_subject(g, w, kEverything);
     if (id >= kFirstCompany && id < kFirstCompany + kCompanies) {
         state().shown[id - kFirstCompany] = value == 1;

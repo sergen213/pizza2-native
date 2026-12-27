@@ -110,7 +110,7 @@ void Missions::give_reward() {
     case Reward::CheapSupplier: remember_supplier(effect); break;
     case Reward::Popularity: change_opinions(game(), company, 20, kAll); break;
     case Reward::NewTrend: city.new_trend(company); break;
-    case Reward::MoreGuests: send_travelling(game(), 10, company, 1); break;
+    case Reward::MoreGuests: send_travelling(game(), kTravellers, company, 1); break;
     default: ++effect; break;
     }
     ++user().missions_achieved();
@@ -162,7 +162,7 @@ void Missions::punish() {
         break;
     case Punishment::DearSupplier: remember_supplier(effect); break;
     case Punishment::Unpopularity: change_opinions(game(), company, -20, kAll); break;
-    case Punishment::FewerGuests: send_travelling(game(), 10, company, -1); break;
+    case Punishment::FewerGuests: send_travelling(game(), kTravellers, company, -1); break;
     default: ++effect; break;
     }
     ++user().missions_failed();

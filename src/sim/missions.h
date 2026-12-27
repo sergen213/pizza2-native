@@ -152,6 +152,7 @@ struct Missions : Object {
 
     // ---- offers: missions.cpp
     static constexpr int32_t kChoose = -1;
+    static int32_t hours_until_next();          // drawn when one has ended
     void offer(int32_t giver, int32_t level, Mission, int32_t hours, int32_t amount, Reward, Punishment);   // kChoose or None: left to the game
     static int32_t level_for(int32_t giver);
     // How a giver judges the user, 0..3: these thirteen by number of the giver.

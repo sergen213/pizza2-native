@@ -12,6 +12,7 @@
 #include "sim/new_list.h"
 #include "sim/portraits.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/window_ports.h"
 
@@ -83,14 +84,14 @@ void show_advantages(gui::Window& w) {
         set_number(w, row(c) + kTalent, talent);
     }
 }
-void show_population(gui::Window& w) { print(w, kPopulationText, "%d %s", menu_ports().settings().population, texts()[438]); }
+void show_population(gui::Window& w) { print(w, kPopulationText, "%d %s", menu_ports().settings().population, texts()[text_id::kInhabitants]); }
 void show_years(gui::Window& w) {
     constexpr int kYear = 439, kManyYears = 440, kNoEnd = 441;
     const int32_t years = menu_ports().settings().play_time;
     if (years == kForEver) w.set_text(kYearsText, texts()[kNoEnd]);
-    else print(w, kYearsText, "%d %s", years, texts()[years < 2 ? kYear : kManyYears]);
+    else print(w, kYearsText, "%d %s", years, texts()[years < text_id::kDeleteGame ? kYear : kManyYears]);
 }
-void show_difficulty(gui::Window& w) { w.set_text(kDifficultyText, texts()[1012 + menu_ports().settings().difficulty]); }
+void show_difficulty(gui::Window& w) { w.set_text(kDifficultyText, texts()[text_id::kDifficultyBase + menu_ports().settings().difficulty]); }
 void show_city_picture(gui::Window& w) {
     const int32_t number = menu_ports().settings().mission;
     char file[64];
@@ -112,7 +113,7 @@ void show_records(gui::Window& w) {
         r = {};
         int32_t points = 30'000;
         for (auto& p : r.places) {
-            names.full_name(int32_t(random().in_range(0, 1)), p.name, texts()[16]);
+            names.full_name(int32_t(random().in_range(0, 1)), p.name, texts()[text_id::kSpace]);
             p.points = points;
             points -= 10'000;
         }
@@ -265,7 +266,7 @@ void add_line(List& to, const char* text, int32_t value) {
 void choose_city() {
     List* const cities = new_list();
     for (int32_t i = 0; i < page().cities.live; ++i) add_line(*cities, city_name(i), i);
-    open_choices(kCityChosen, texts()[443], cities);
+    open_choices(kCityChosen, texts()[text_id::kChooseCity], cities);
 }
 void choose_goal(int32_t which) {
     List* const goals = new_list();
@@ -277,7 +278,7 @@ void choose_goal(int32_t which) {
         if (is_free) add_line(*goals, goal_name(goal), goal);
     }
     char title[128];
-    std::snprintf(title, sizeof title, texts()[444], which + 1);
+    std::snprintf(title, sizeof title, texts()[text_id::kChooseGoal], which + 1);
     open_choices(kFirstGoalChosen + which, title, goals);
 }
 
@@ -398,7 +399,7 @@ void fill_free_game(gui::Window& w) {
                        {kPopulation, 1547}, {kYears, 1548}, {kPreviousCity, 1549}, {kNextCity, 1549}, {kCityName, 1549}, {kCityPicture, 1550},
                        {kGoalButtons, 1551}, {kGoalButtons + 2, 1551}, {kGoalButtons + 1, 1551}, {kGoalButtons + 3, 1551}, {kGoalButtons + 5, 1551}, {kGoalButtons + 4, 1551},
                        {kGoalButtons + 6, 1551}, {kGoalButtons + 8, 1551}, {kGoalButtons + 7, 1551}, {kDifficulty, 1552}, {kMainMenu, 1553}, {kStart, 1554}});
-    w.set_text(kHelpLine, texts()[16]);
+    w.set_text(kHelpLine, texts()[text_id::kSpace]);
     page().page = &w;
     for (const InRow i : {kLine, kLessTalent, kMoreTalent, kTalent}) w.hide_now(row(0) + i);
     for (int32_t c = 0; c < GameSettings::kCompanies; ++c) for (const InRow i : {kLessMoney, kMoreMoney}) make_repeating(w, row(c) + i);

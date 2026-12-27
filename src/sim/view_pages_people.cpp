@@ -13,6 +13,7 @@
 #include "sim/restaurant.h"
 #include "sim/rivals.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/visits.h"
 #include "sim/window_ports.h"
@@ -44,7 +45,7 @@ void show_official(gui::Window& w, bool speaks) {
     if (r && p.job() == Job::Inspect) {
         w.set_text(kOffice, texts()[kOfficeNames + p.partner()]);
         w.set_text(kPlace, r->name());
-        w.set_text(kReason, texts()[p.condition() == Condition::Bribed ? 73 : 74]);
+        w.set_text(kReason, texts()[p.condition() == Condition::Bribed ? text_id::kComplaint : text_id::kInspection]);
     } else {
         w.set_text(kReason, texts()[kNothing]);
         w.set_text(kPlace, texts()[kNothing]);
@@ -56,40 +57,41 @@ void show_official(gui::Window& w, bool speaks) {
     }
 }
 void on_official_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
-    if (note == gui::Note::Button && id == kHelp) help("in_beamter.txt", 402);
+    if (note == gui::Note::Button && id == kHelp) help("in_beamter.txt", text_id::kCityOfficial);
     else if (must_refresh(id, note)) show_official(w, false);
 }
 
 void show_mayor(gui::Window& w, bool speaks) {
-    enum { kFavour = 8104, kFewerInspections = 8108, kPrices = 8112, kSponsor = 8137, kDonated = 8147, kPlace = 8151, kStar = 8154, kRating = 8158, kLogo = 8179 };
-    constexpr int32_t kThanks = 14, kIsAngry = 13;          // sentences
+    enum { kFavour = 8104, kFewerInspections = 8108, kPrices = 8112, kSponsor = 8137, kDonated = 8147, kPlace = 8151, kStar = 8154, kRating = 8158, kLogo = 8179,
+           kPlaceLabel = 8150, kStarLabel = 8153, kRatingLabel = 8157 };
+    constexpr int32_t kPlainMood = 60, kAngryMood = 40, kRatingForStar = 75;    // percent; a better mood lowers what a star needs
     constexpr int32_t kSpoiltGuests = 5;
     struct { CityEvent event; int32_t own, all; } constexpr kEvents[] = {
         {CityEvent::MayorVisits, 8177, 8178}, {CityEvent::RestaurantMedals, 8163, 8164}, {CityEvent::RoomMedals, 8166, 8167}, {CityEvent::BuildingsArranged, 8169, 8170}};
     City& city = played_city();
     Game& g = game();
     const int32_t own = own_company().number(), sponsor = city.best_sponsor(), favour = city.mayor_favour()[own];
-    if (speaks) window_ports().sound().say(int32_t(Role::Mayor), sponsor == g.own_player_company() ? kThanks : favour < 40 ? kIsAngry : 0, true);
+    if (speaks) window_ports().sound().say(int32_t(Role::Mayor), sponsor == g.own_player_company() ? sentence::kThanks : favour < kAngryMood ? sentence::kIsAngry : sentence::kGreeting, true);
     Company* const best = g.company_or_none(sponsor);
     w.set_text(kSponsor, best ? best->name() : texts()[kNothing]);
     show_logo(w, kLogo, best);
     show_money(w, kDonated, int32_t(city.mayor_donations()[own]));
-    const int32_t missing = 60 - favour;
+    const int32_t missing = kPlainMood - favour;
     print(w, kFewerInspections, missing / 2 < 0 ? "%d %%" : "+%d %%", missing / 2);
-    show_number(w, kPrices, missing / 8 + 75);
+    show_number(w, kPrices, missing / 8 + kRatingForStar);
     w.set_value(kFavour, favour);
     Person& p = *g.shown_person();
     if (p.job() == Job::Inspect) {
-        show_visible(w, {8150, 8153, kStar, 8157, kRating}, true);
+        show_visible(w, {kPlaceLabel, kStarLabel, kStar, kRatingLabel, kRating}, true);
         Restaurant* const r = restaurant_in(*p.building());
         int32_t rating = 0;
         print(w, kPlace, "%s", r ? r->name() : "???");
-        w.set_text(kStar, r ? texts()[117] : "");
+        w.set_text(kStar, r ? texts()[text_id::kGourmetStar] : "");
         if (r) rating = (r->staff_rating(kSpoiltGuests) + r->room_rating(kSpoiltGuests) + r->menu_rating(kSpoiltGuests)) / 3;
         show_number(w, kRating, rating);
     } else {
         w.set_text(kPlace, texts()[kNoJob]);
-        show_visible(w, {8150, 8153, kStar, 8157, kRating}, false);
+        show_visible(w, {kPlaceLabel, kStarLabel, kStar, kRatingLabel, kRating}, false);
     }
     for (const auto& e : kEvents) {
         show_number(w, e.own, city.event_count(e.event, own));
@@ -107,7 +109,7 @@ void on_mayor_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     City& city = played_city();
     const int32_t own = game().own_player_company();
     switch (id) {
-    case kHelp: help("In_B\xfcrgermeister.txt", 403); break;
+    case kHelp: help("In_B\xfcrgermeister.txt", text_id::kMayor); break;
     case kStop:
         if (!city.mayor_donations()[own]) return;
         city.donate_to_mayor(own, 0);
@@ -139,7 +141,7 @@ void show_rival_employee(gui::Window& w, bool speaks) {
     show_logo(w, kLogo, c);
     show_portrait(w, kFace, e);
     show_bribes(w, e, true);
-    show_ratings(w, kFaces, texts()[1668], [&](int32_t group) { return r.staff_rating(group); });
+    show_ratings(w, kFaces, texts()[text_id::kStaffRating], [&](int32_t group) { return r.staff_rating(group); });
 }
 static void abduct(Person& p) {
     constexpr int32_t kNoGangsters = 41, kIsPlanned = 156;
@@ -169,7 +171,7 @@ void on_rival_employee_event(gui::Window& w, int32_t id, gui::Note note, uint32_
             p.condition() = Condition::Unavailable;
             g.rivals()->replace_victim(r, p);
             p.condition() = Condition::None;
-            tell_about(p, 351);
+            tell_about(p, text_id::kPersonWillBeAvailable);
             break;
         }
         case kBribeSkill:
@@ -178,7 +180,7 @@ void on_rival_employee_event(gui::Window& w, int32_t id, gui::Note note, uint32_
             Person& p = *g.shown_person();
             if (!bribe(file_of(p), id)) return;
             show_rival_employee(w, false);
-            p.set_bubble(Bubble::OnLeave);
+            p.set_bubble(Bubble::Bribed);
             break;
         }
         case kBeatUp: {
@@ -195,12 +197,12 @@ void on_rival_employee_event(gui::Window& w, int32_t id, gui::Note note, uint32_
         return;
     }
     if (note != gui::Note::Button) return;
-    if (id == kHelp) return help("In_fremdes Personal.txt", 407);
+    if (id == kHelp) return help("In_fremdes Personal.txt", text_id::kStaffOfCompetitor);
     if ((id < kRecruit || id > kBeat) && id != kAbduct) return;
     Person* const p = g.shown_person().get();
     if (!is_attackable(nullptr, p)) return;
     switch (id) {
-    case kRecruit: if (!ask_to_entice(file_of(*p))) tell_about(*p, 352); break;
+    case kRecruit: if (!ask_to_entice(file_of(*p))) tell_about(*p, text_id::kPersonHasNoContract); break;
     case kSpoilSkill: ask_to_bribe(file_of(*p), kBribeSkill); break;
     case kSpoilSpeed: ask_to_bribe(file_of(*p), kBribeSpeed); break;
     case kSpoilMotivation: ask_to_bribe(file_of(*p), kBribeMotivation); break;

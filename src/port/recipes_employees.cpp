@@ -6,6 +6,7 @@
 #include "sim/employee.h"
 #include "sim/host.h"
 #include "sim/names.h"
+#include "sim/text_numbers.h"
 
 namespace pc2::port {
 using namespace guest;
@@ -25,7 +26,7 @@ sim::NameTable& names(const Call& c) { return ref<sim::NameTable>(c.r.ecx); }
 constexpr Replacement kFunctions[] = {
     {0x402cf0, "load names", {0x81, 0xec, 0x04, 0x01, 0x00}, create_names, 12, true},
     {0x402fe0, "destroy names", {0x56, 0x8b, 0xf1, 0x8b, 0x46}, [](Call& c) { names(c).destroy(); }, 0, true},
-    {0x403020, "full name", {0x8b, 0x44, 0x24, 0x04, 0x53}, [](Call& c) { names(c).full_name(int32_t(c.args[0]), ptr<char>(c.args[1]), sim::texts()[16]); }, 8, true},
+    {0x403020, "full name", {0x8b, 0x44, 0x24, 0x04, 0x53}, [](Call& c) { names(c).full_name(int32_t(c.args[0]), ptr<char>(c.args[1]), sim::texts()[sim::text_id::kSpace]); }, 8, true},
     {0x4030f0, "title and first name", {0x8b, 0x44, 0x24, 0x04, 0x56}, [](Call& c) { names(c).with_first_name(int32_t(c.args[0]), ptr<char>(c.args[1]), ptr<char>(c.args[2])); }, 12, true},
     {0x403150, "title and family name", {0x56, 0x8b, 0xf1, 0x0f, 0xbf}, [](Call& c) { names(c).with_family_name(ptr<char>(c.args[0]), ptr<char>(c.args[1])); }, 8, true},
     {0x4d36f0, "create saved employee", {0x8b, 0x44, 0x24, 0x04, 0x56}, create_loaded, 4, true},

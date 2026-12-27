@@ -290,15 +290,15 @@ constexpr Tab kRestaurantTabs[] = {{1012, 1}, {1013, 2}, {1014, 3}, {1015, 4}, {
 constexpr int32_t kManagerLevel = 3;                        // of the headquarters: orders for the managers
 }
 void mark_restaurant_tabs(gui::Window& w) {
-    constexpr int32_t kRestaurantView = 4, kExpansionPage = 9, kHiringPage = 11, kLargest = 2;
+    constexpr int32_t kExpansionPage = 9, kHiringPage = 11, kLargest = 2;
     constexpr Tab kSubject{1021, 10};
     const auto& [kInformation, kStaff, kFurnishing, kMenu, kBalance, kAdvertising, kDecorator, kManager, kExpansion] = kRestaurantTabs;
     Restaurant& r = *game().shown_restaurant();
     const bool is_open = !r.pending_change() && !r.closed();
     if (!is_open) {                                         // there is nothing to see but the building work
         Game& g = game();
-        g.last_page_number(kRestaurantView) = g.page_number(kRestaurantView);
-        g.page_number(kRestaurantView) = kExpansionPage;
+        g.last_page_number(Game::RestaurantView) = g.page_number(Game::RestaurantView);
+        g.page_number(Game::RestaurantView) = kExpansionPage;
     }
     Tabs t{w};
     t.begin({kInformation.id, kStaff.id, kFurnishing.id, kMenu.id, kBalance.id, kAdvertising.id, kDecorator.id, kManager.id, kExpansion.id, kSubject.id});

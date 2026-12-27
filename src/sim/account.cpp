@@ -6,6 +6,7 @@
 #include "sim/items.h"
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 
 namespace pc2::sim {
@@ -26,7 +27,7 @@ Account* Account::create(int32_t on_day, int32_t in_year) {
     vtable() = host().vtable(Class::Account);
     std::fill_n(expenses(), kExpenses, 0.0f);
     std::fill_n(income(), kIncomes, 0.0f);
-    for (int i = 0; i < kNames; ++i) std::strcpy(name(i), texts()[16]);
+    for (int i = 0; i < kNames; ++i) std::strcpy(name(i), texts()[text_id::kSpace]);
     restaurants() = -1;
     day() = on_day;
     year() = in_year;

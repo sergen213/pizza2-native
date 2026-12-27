@@ -102,13 +102,14 @@ void recolour(Sprite& s, uint8_t variant) { if (variant && s.palette()) drawing_
 void Map::draw_lights(const Cell& c) {
     CellState& s = *c.state;
     const int32_t sprite = s.object.sprite, late = s.number & 7; // not all windows at once
+    constexpr int32_t kFirstLamp = 0x6e8, kLastLamp = 0x6f3, kFirstSign = 0x6f4, kLastSign = 0x6fb, kFirstDark = 0x868, kLastDark = 0x87d;    // pictures
     const auto is = [&](int32_t first, int32_t last) { return sprite >= first && sprite <= last; };
     const int32_t daylight = drawing_ports().daylight();
     uint8_t& lights = s.flags[2];
-    if (is(0x868, 0x87d)) lights = 0;
+    if (is(kFirstDark, kLastDark)) lights = 0;
     if (daylight > late + kNight || lights == 1) return;
-    if (is(0x6e8, 0x6f3) && daylight > late + kLampsWithLateLight) return;
-    if (is(0x6f4, 0x6fb) && daylight > late + kSignsWithLateLight) return;
+    if (is(kFirstLamp, kLastLamp) && daylight > late + kLampsWithLateLight) return;
+    if (is(kFirstSign, kLastSign) && daylight > late + kSignsWithLateLight) return;
     const LibrarySprite& entry = library()->sprites()[sprite];
     if (entry.lights) {
         recolour(*entry.lights, s.flags[1]);

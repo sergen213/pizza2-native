@@ -8,6 +8,8 @@
 #include "sim/items.h"
 #include "sim/player.h"
 #include "sim/restaurant.h"
+#include "sim/rounding.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/visits.h"
 #include "sim/warehouse.h"
@@ -19,20 +21,20 @@ Person* person_of(const Henchman* e) { return game().person(e->person); }
 constexpr int32_t kAttack = 101, kAnnoyances = 103;     // phrases
 const char* task_name(Job t) {                          // null: it has none
     switch (t) {
-    case Job::Fight: return texts()[102];
-    case Job::Harass: return texts()[104];
-    case Job::PlantBomb: return texts()[105];
-    case Job::ReleaseRats: return texts()[106];
-    case Job::ReleaseCockroaches: return texts()[107];
-    case Job::ReleaseWoodworms: return texts()[108];
-    case Job::PlantStinkBomb: return texts()[109];
-    case Job::Abduct: return texts()[110];
-    case Job::DemandProtectionMoney: case Job::CollectProtectionMoney: return texts()[111];
-    case Job::PlantFireBomb: return texts()[112];
-    case Job::BlowUpHeadquarters: return texts()[113];
-    case Job::BlowUpWarehouse: return texts()[114];
-    case Job::SmashFurniture: return texts()[115];
-    case Job::FrightenGuests: return texts()[116];
+    case Job::Fight: return texts()[text_id::kAttackHeadquarters];
+    case Job::Harass: return texts()[text_id::kCauseTrouble];
+    case Job::PlantBomb: return texts()[text_id::kGraffiti];
+    case Job::ReleaseRats: return texts()[text_id::kRats];
+    case Job::ReleaseCockroaches: return texts()[text_id::kCockroaches];
+    case Job::ReleaseWoodworms: return texts()[text_id::kWoodworms];
+    case Job::PlantStinkBomb: return texts()[text_id::kStinkBomb];
+    case Job::Abduct: return texts()[text_id::kKidnapping];
+    case Job::DemandProtectionMoney: case Job::CollectProtectionMoney: return texts()[text_id::kProtectionMoney];
+    case Job::PlantFireBomb: return texts()[text_id::kBomb];
+    case Job::BlowUpHeadquarters: return texts()[text_id::kBombHeadquarters];
+    case Job::BlowUpWarehouse: return texts()[text_id::kBombWarehouse];
+    case Job::SmashFurniture: return texts()[text_id::kDestroyEverything];
+    case Job::FrightenGuests: return texts()[text_id::kAttack];
     default: return nullptr;
     }
 }
@@ -170,7 +172,7 @@ void Company::refresh_staff(Role kind) {
 int32_t Company::guard_training_price() {
     constexpr int32_t kPrices[kMostLevel] = {0, 20'000, 50'000};
     if (guard_level() >= kMostLevel) return 0;
-    return (100 - 30 * leader()->talent(Talent::Guard)) * kPrices[guard_level()] / 100;
+    return guard_percent(leader()->talent(Talent::Guard)) * kPrices[guard_level()] / 100;
 }
 // The second level needs headquarters of stage 5, the third of stage 6.
 int32_t Company::crime_training_price(int32_t level_now, int32_t first, int32_t second) {
@@ -185,7 +187,7 @@ bool Company::buy_guard_training() {
     const bool own = game().is_own(this);
     int32_t price = guard_training_price();
     if (!price) return true;
-    if (own && dear) price = price * 15 / 10;
+    if (own && dear) price = half_as_much_again(price);
     if (!pay(Expense::Guards, float(price), true, kAll)) return false;
     if (own && dear) --dear;
     train_guards();
@@ -199,7 +201,7 @@ int32_t Company::trait(Role kind, Trait t) {
     constexpr int32_t kGuard[kMostLevel][3] = {{0, 20, 100}, {0, 30, 200}, {0, 40, 300}};
     // Missions make the player's own guards and gangsters stronger or weaker, each time by half or by a tenth.
     const auto changed = [](int32_t v, int32_t better, int32_t worse) {
-        for (; better > 0; --better) v = v * 15 / 10;
+        for (; better > 0; --better) v = half_as_much_again(v);
         for (; worse > 0; --worse) v = v * 9 / 10;
         return v;
     };

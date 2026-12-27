@@ -9,6 +9,7 @@
 #include "sim/game.h"
 #include "sim/host.h"
 #include "sim/map.h"
+#include "sim/menu_windows.h"
 #include "sim/person.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
@@ -21,7 +22,6 @@ SoundPorts* g_ports = nullptr;
 SoundOutput& output() { return g_ports->output(); }
 SoundOptions& options() { return g_ports->options(); }
 
-constexpr int32_t kRestaurantView = 4;          // Game::view()
 constexpr uint32_t kUsualVolume = 5'000;        // of music and speech
 constexpr int kPath = 260;
 
@@ -347,7 +347,7 @@ void Sound::play_in_shown_city(int32_t number) {
     if (on() && game().shown_map() == game().city(game().current_city())->map()) start_once_more(effect(number));
 }
 void Sound::play_in_restaurant(Restaurant* r, int32_t number) {
-    if (!on() || game().view() != kRestaurantView || game().shown_restaurant().get() != r) return;
+    if (!on() || game().view() != Game::RestaurantView || game().shown_restaurant().get() != r) return;
     switch (Effect(number)) {
     case Effect::PeopleCry: case Effect::PeopleSmellSomething: case Effect::PeopleSeeVermin:
         if (until_disgust()) return;
@@ -405,16 +405,16 @@ void Sound::choose_music() {
     int32_t wanted = kNoMusic;
     if (!has_game()) wanted = kMenuMusic;
     else switch (game().view()) {
-    case kRestaurantView:
+    case Game::RestaurantView:
         if (Restaurant* const r = game().shown_restaurant().get(); r && r->music() != kNoMusic) wanted = r->music() + kFirstJukebox;
         else stop_music();
         break;
-    case 5: wanted = kPizzaMusic; break;
-    case 6: case 7: wanted = kOfficeMusic; break;
-    case 9: case 10: case 11: case 12:
+    case Game::PizzaView: wanted = kPizzaMusic; break;
+    case Game::StatisticsView: case Game::SystemView: wanted = kOfficeMusic; break;
+    case result_view::kLost: case result_view::kPoints: case result_view::kCurves: case result_view::kNotFulfilled:
         if (statement_stream()) close_statement();
         [[fallthrough]];
-    case 22: wanted = kMenuMusic; break;
+    case result_view::kCampaigns: wanted = kMenuMusic; break;
     default: break;
     }
     if (music() >= Silence && wanted == kNoMusic) return;           // the music of the city goes on
@@ -439,7 +439,7 @@ void Sound::play_alarm_music() { if (on()) alarm_left() = 500; }
 // ---- restaurants -----------------------------------------------------------------------------------------------------
 // The more people carry weapons, the louder.
 void Sound::adapt_ambience(Restaurant* r) {
-    if (!on() || !in_restaurant() || game().view() != kRestaurantView) return;
+    if (!on() || !in_restaurant() || game().view() != Game::RestaurantView) return;
     change_ambience(r);
 }
 void Sound::change_ambience(Restaurant* r) {
@@ -658,51 +658,52 @@ bool Sound::choose_recording(Role speaker, int32_t* number, const char*& name, i
     return true;
 }
 void Sound::say(int32_t who, int32_t sentence, bool man) {
+    using namespace sentence;
     if (!on()) return;
     const Role speaker = Role(who);
-    const bool in_restaurant_view = game().view() == kRestaurantView;
+    const bool in_restaurant_view = game().view() == Game::RestaurantView;
     int32_t group = Staff, file = 0;
     int32_t* greeting = nullptr;
     switch (sentence) {
-    case 0:
+    case kGreeting:
         if ((speaker == Role::Celebrity || speaker == Role::CelebrityGuest) && !man) return;        // there are only recordings of men
         group = Anybody;
         greeting = &file;
         break;
-    case 5:
+    case kGoodbye:
         if (!in_restaurant_view || until_hurry() > 0) return;
         until_hurry() = 7;
         [[fallthrough]];
-    case 1: case 2: case 3: case 4: case 6:
+    case kIsExhausted: case kIsTrained: case kIsTreated: case kIsUnmotivated: case kApplies:
         file = sentence + (speaker == Role::ErrandBoy ? 2 : 1);
         break;
-    case 7:
+    case kDeliversPizza:
         if (speaker != Role::ErrandBoy) return;
         file = 2;
         break;
-    case 8: case 9: {                                                               // guards fight and die
+    case kOuch: case kLastWords: {                                                           // guards fight and die
         if (!man || !in_restaurant_view) return;
-        const uint32_t sound = guard_sound(guard_of(speaker), sentence - 8);
+        const uint32_t sound = guard_sound(guard_of(speaker), sentence - kOuch);
         output().set_volume(sound, volume(Volume::Speech));
         output().play_once_more(sound);
         return;
     }
-    case 10:
+    case kPoliceCalled:
         if (!man || speaker != Role::Policeman) return;
         group = Armed;
         file = 2;
         break;
-    case 11: case 12:
+    case kViolationFound: case kNothingFound:
         if (!man || !in_restaurant_view || speaker != Role::Official) return;
         group = Townspeople;
-        file = sentence - 9;
+        file = sentence - kViolationFound + 2;
         break;
-    case 13: case 14:
+    case kIsAngry: case kThanks:
         if (!man || speaker != Role::Mayor) return;
         group = Townspeople;
-        file = sentence - 11;
+        file = sentence - kIsAngry + 2;
         break;
-    case 15:
+    case kAllDone:
         if (!man || !in_restaurant_view || (speaker != Role::Exterminator && speaker != Role::Cleaner)) return;
         group = Townspeople;
         file = 2;

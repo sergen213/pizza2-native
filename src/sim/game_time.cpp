@@ -20,6 +20,7 @@
 #include "sim/restaurant.h"
 #include "sim/rivals.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/visits.h"
 #include "sim/window_events.h"
@@ -35,8 +36,8 @@ Thread acting_thread(Game& g) {
 }
 void tell_of_celebrity(Restaurant& r) {
     char text[256];
-    std::snprintf(text, sizeof text, texts()[59], r.name());
-    game().messages().tell(-1, MessageKind::General, 4, 1, r.building().get(), false, texts()[60], text);
+    std::snprintf(text, sizeof text, texts()[text_id::kCelebrityWillVisit], r.name());
+    game().messages().tell(statement::kNone, MessageKind::General, 4, 1, r.building().get(), false, texts()[text_id::kVisitByCelebrity], text);
 }
 } // namespace
 

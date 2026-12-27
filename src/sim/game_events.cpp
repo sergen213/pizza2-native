@@ -28,6 +28,7 @@
 #include "sim/restaurant.h"
 #include "sim/sound.h"
 #include "sim/sprite.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_saves.h"
@@ -102,9 +103,8 @@ void save_screenshot() {
 void offer_mission(Game& g) {
     Missions& m = *g.player(0)->missions();
     if (m.offered()) return;
-    constexpr int32_t kStatement = 33, kTitle = 51;
     m.offer(Missions::kChoose, Missions::kChoose, Mission::None, Missions::kChoose, Missions::kChoose, Reward::None, Punishment::None);
-    m.letter() = g.messages().tell(kStatement, MessageKind::Mission, -1, -1, nullptr, true, texts()[kTitle], texts()[kSpace]);
+    m.letter() = g.messages().tell(statement::kNewMission, MessageKind::Mission, -1, -1, nullptr, true, texts()[text_id::kNewMission], texts()[kSpace]);
     m.offered() = 1;
 }
 void press_key(Game& g, int32_t pressed) {
@@ -246,16 +246,16 @@ void tell_end(Game& g, int32_t text, int32_t title, int32_t statement) {    // b
 }
 // One of the animations beside the city moves now and then.
 void play_decoration(Game* g) {
-    constexpr int32_t kDecorations[] = {0x415, 0x414, 0x413, 0x412, 0x411};
-    if (int32_t(random().in_range(0, 100)) <= 75 || !g || !g->main_window()) return;
+    constexpr int32_t kDecorations[] = {0x415, 0x414, 0x413, 0x412, 0x411}, kPercentWithout = 75;
+    if (int32_t(random().in_range(0, 100)) <= kPercentWithout || !g || !g->main_window()) return;
     gui::Window& w = *g->main_window();
     const int32_t id = kDecorations[random().below(std::size(kDecorations))];
     if (w.find(id)) w.tell(id, gui::Kind::Picture, gui::Message::StartAnimation, 1);
 }
 bool tell(Game& g, GameNote note, uint32_t value) {
     switch (note) {
-    case GameNote::TimeIsUp: tell_end(g, kSpace, g.player(0)->tasks()->hours_left() ? kAimMissed : kTimeIsUp, 40); break;
-    case GameNote::Bankrupt: tell_end(g, kBankrupt, kSpace, 43); break;
+    case GameNote::TimeIsUp: tell_end(g, kSpace, g.player(0)->tasks()->hours_left() ? kAimMissed : kTimeIsUp, statement::kTimeIsUp); break;
+    case GameNote::Bankrupt: tell_end(g, kBankrupt, kSpace, statement::kCompanyLost); break;
     case GameNote::BuildingChosen:
         if (Building* const b = g.found_building().get()) is_town_view(g.view()) ? open_in_town(g, *b) : show_in_city(g, *b);
         break;
@@ -402,10 +402,11 @@ void play_element_sound(gui::Window* window, int32_t id, gui::Kind kind, uint32_
                     for (size_t i = 0; i < std::size(kKinds); ++i) if (!std::strncmp(file + 2, kKinds[i], std::strlen(kKinds[i]))) return play(kFirstKind + int32_t(i));
                 if (!std::strncmp(file, "ZUTABPB_", 8)) return play(kTakeIngredient);
             }
+            enum { kClearButton = 1070, kRedoButton, kUndoButton, kTrashButton = 1083 };    // of the pizza's page
             if (g->main_window() == window) switch (id) {
-            case 0x42e: return play(kClear);
-            case 0x42f: case 0x430: return play(kUndo);
-            case 0x43b: return play(kTrash);
+            case kClearButton: return play(kClear);
+            case kRedoButton: case kUndoButton: return play(kUndo);
+            case kTrashButton: return play(kTrash);
             default: break;
             }
         }

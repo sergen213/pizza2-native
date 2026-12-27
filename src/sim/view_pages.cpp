@@ -15,6 +15,7 @@
 #include "sim/person.h"
 #include "sim/restaurant.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/view_saves.h"
 #include "sim/window_events.h"
@@ -23,7 +24,7 @@
 namespace pc2::sim {
 namespace {
 constexpr int32_t kProgram = 9;                             // no game is shown any more
-bool shows_city(int32_t view) { return view == kTownView || view == kHeadquartersView || view == kAdministrationView; }
+bool shows_city(int32_t view) { return view == Game::CityView || view == Game::HeadquartersView || view == Game::OfficeView; }
 constexpr int32_t kFirstPage = 1;
 
 struct Page { int32_t number; Window kind; };
@@ -164,15 +165,15 @@ int32_t show_subject(Game& g, Building* building, Person* person, Furniture* fur
         g.last_page_number(of_view) = g.page_number(of_view);
         g.page_number(of_view) = kSubjectPage;
     };
-    if (view == kTownView) {
-        change_page(kTownView);
-        mark_tab(kTownView, *g.tabs());
-    } else if (view == kHeadquartersView || view == kAdministrationView) {          // to the first view, which has the pages for this
+    if (view == Game::CityView) {
+        change_page(Game::CityView);
+        mark_tab(Game::CityView, *g.tabs());
+    } else if (view == Game::HeadquartersView || view == Game::OfficeView) {          // to the first view, which has the pages for this
         close_tabs(g);
-        change_page(kTownView);
+        change_page(Game::CityView);
         g.tabs() = window_ports().open(Window::TownTabs, tabs);
-        mark_tab(kTownView, *g.tabs());
-    } else if (view == kRestaurantView) change_page(kRestaurantView);
+        mark_tab(Game::CityView, *g.tabs());
+    } else if (view == Game::RestaurantView) change_page(Game::RestaurantView);
     if (furniture) {
         subject = subject_of(*furniture);
         choose(nullptr, nullptr, furniture);
@@ -182,11 +183,11 @@ int32_t show_subject(Game& g, Building* building, Person* person, Furniture* fur
     bar.lock(kSubjectTab, true);
     bar.show(kSubjectTab, true);
     g.subject() = int32_t(subject);
-    if (view == kRestaurantView) menu.show(int32_t(open_restaurant_page(g)));
+    if (view == Game::RestaurantView) menu.show(int32_t(open_restaurant_page(g)));
     else if (shows_city(view)) {
-        g.view() = kTownView;
+        g.view() = Game::CityView;
         menu.show(int32_t(open_town_page(g, false)));
-        if (view != kTownView) menu.show(int32_t(tabs));
+        if (view != Game::CityView) menu.show(int32_t(tabs));
     }
     return 0;
 }
@@ -226,8 +227,8 @@ uint32_t open_town_page(Game& g, bool marks_tab) {
     constexpr int32_t kDeliveries = 7, kExpansion = 8;
     g.page_state() = 0;
     if (const int32_t page = g.page_number(g.view()); (page == kDeliveries || page == kExpansion) && !g.shown_building()) { // these are about a warehouse
-        g.last_page_number(kTownView) = g.page_number(kTownView); // of this view, whichever is shown
-        g.page_number(kTownView) = kFirstPage;
+        g.last_page_number(Game::CityView) = g.page_number(Game::CityView); // of this view, whichever is shown
+        g.page_number(Game::CityView) = kFirstPage;
     }
     if (Building* const b = g.shown_building().get()) {
         Sound& sound = window_ports().sound();
@@ -247,7 +248,7 @@ uint32_t open_rival_page(Game& g) {
     g.page_state() = 0;
     return open_page(g, kRivalPages);
 }
-Window headquarters_page(Game& g) { return kind_of(kHeadquartersPages, g.page_number(kHeadquartersView)); }
+Window headquarters_page(Game& g) { return kind_of(kHeadquartersPages, g.page_number(Game::HeadquartersView)); }
 uint32_t open_headquarters_page(Game& g) {
     g.page_state() = 0;
     return open_page(g, kHeadquartersPages);
@@ -266,7 +267,7 @@ uint32_t open_options_page(Game& g) {
     if (g.page_number(g.view()) != kLoadGame) return open_page(g, kOptionPages);
     if (g.dialog()) close_dialog(g);
     if (has_saved_games()) return open_page(g, Window::LoadGame);
-    show_message(g, kNothingToLoad, texts()[22], texts()[23], g.main_window().get());
+    show_message(g, kNothingToLoad, texts()[text_id::kAttention], texts()[text_id::kNoSavedGames], g.main_window().get());
     g.page() = g.dialog();                                  // closed twice later, which does no harm
     return 0;                                               // the original returns the address of the game: no window has that number
 }
@@ -288,14 +289,14 @@ void show_person(Game& g, Person& p) {
         Building& at = *p.building();
         Restaurant* const r = restaurant_of(g, at.company(), at.premises());
         if (!r) return;
-        if (g.view() != kRestaurantView) {
+        if (g.view() != Game::RestaurantView) {
             g.shown_restaurant() = r;
             window_ports().sound().choose_music();
-            change_view(g, kRestaurantView, 1);
+            change_view(g, Game::RestaurantView, 1);
             return;
         }
     } else if (!shows_city(g.view())) {
-        change_view(g, kTownView, 1);
+        change_view(g, Game::CityView, 1);
         return;
     }
     show_subject(g, nullptr, &p, nullptr, true);

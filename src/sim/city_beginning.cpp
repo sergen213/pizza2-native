@@ -56,8 +56,8 @@ void City::create(char* file_name) {
     if (read) file() = *read;
     host().release(read);
     people_killed() = gangsters_jailed() = employees_killed() = fire_bombs() = police_stations() = 0;
-    hours_to_fashion() = draw(48, 192);
-    hours_to_change() = draw(24, 96);
+    hours_to_fashion() = draw(kLeastHoursToFashion, kMostHoursToFashion);
+    hours_to_change() = draw(kLeastHoursToChange, kMostHoursToChange);
     contest_group() = contest_hours() = contest_prize() = contest_duration() = 0;
     event() = kNone;
     plan_event();

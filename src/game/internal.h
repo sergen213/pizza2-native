@@ -1,12 +1,35 @@
 #pragma once
 #include <cstdint>
 #include "runtime/guest.h"
+#include "sim/game.h"
+#include "sim/gui_menu.h"
 
 namespace pc2::game {
 // Well-known objects of the verified build.
 constexpr guest::addr kGame = 0x57c670;   // current game or 0
 constexpr guest::addr kMenu = 0x57c5e0;   // menu system: input ring, windows
-constexpr uint32_t kView = 0x290, kNextView = 0x2dc;
+constexpr guest::addr kProgramEnds = 0x57c0d8, kWakesLoop = 0x57c5ac;    // events
+constexpr guest::addr kNextPage = 0x56386c, kShownPage = 0x57c5b8, kFilmWindow = 0x57df90, kZoom = 0x580a50;
+constexpr guest::addr kFileToLoad = 0x57bb54, kLoadError = 0x57cdac, kAutosaveMinutes = 0x57b9f0;
+constexpr guest::addr kScreenWidth = 0x574734, kViewWidth = 0x571950, kBaseViewWidth = 0x571958, kCellsAround = 0x571960;
+inline sim::Game* game_or_none() { return guest::ptr<sim::Game>(guest::ref<guest::addr>(kGame)); }
+inline sim::gui::MenuSystem* menu_system() { return guest::ptr<sim::gui::MenuSystem>(guest::ref<guest::addr>(kMenu)); }
+
+// Functions that are hooked here, or called so that the hooks of others see it.
+namespace function {
+enum : guest::addr {
+    kRunGame = 0x404af0, kGameEvent = 0x4058d0, kShowLoading = 0x406910, kReadOptions = 0x406a90,
+    kDrawGame = 0x485120, kDrawMap = 0x485140, kSetZoom = 0x485a80, kMaxZoom = 0x485ac0, kOpenView = 0x4859c0, kChangeScene = 0x485bb0,
+    kSaveGame = 0x487520, kLoadGame = 0x4a0b80, kShowMessage = 0x482b70, kChangeView = 0x4850a0,
+    kCanPlace = 0x489180, kMoveMap = 0x48b8a0, kDropInEditor = 0x499d20, kDropInNewRecipe = 0x49da50,
+    kSetMapLimits = 0x4ed0a0, kCellAt = 0x4ed5a0, kUpperLeftCell = 0x4eda60, kUpperRightCell = 0x4edaf0,
+    kCreateWindow = 0x523bb0, kCreatePictureWindow = 0x523c90, kSetBackground = 0x523900, kTakeScreen = 0x523de0,
+    kProcessInput = 0x525fd0, kTellPlayer = 0x526870, kFindWindow = 0x528040,
+    kAddElement = 0x530f80, kMoveElement = 0x531400, kPlaceOfElement = 0x5314a0, kAreaOfElement = 0x5314f0,
+    kCreatePicture = 0x537230, kDrawPicture = 0x5374e0, kClearSurface = 0x539550, kFlip = 0x539860,
+    kLoadSprite = 0x53cea0, kDrawSprite = 0x53d570, kDrawSpriteInView = 0x53d600, kFitsOnDough = 0x53d720, kAllocate = 0x54e221,
+};
+} // namespace function
 
 // Runs on the game's main thread between two passes of its main loop: no menu callback active, no lock held.
 void main_loop_pass();

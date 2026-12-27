@@ -1,6 +1,7 @@
+// Moves the map with the edge of the screen, W A S D or a controller.
 #include "game/game.h"
 #include "game/internal.h"
-#include "sim/lock.h"
+#include "sim/map.h"
 #include "win32/host.h"
 #include <algorithm>
 #include <chrono>
@@ -29,33 +30,36 @@ void render(Call& c) {
     g_keys = keys;
     x += float((keys >> 3 & 1)) - float(keys >> 1 & 1);
     y += float((keys >> 2 & 1)) - float(keys & 1);
-    const addr game = c.r.ecx, map = ref<addr>(game + 0x2fc);
-    if ((x || y) && map && !ref<addr>(game + 0x300)) {
-        const uint32_t zoom = ref<uint32_t>(0x580a50) & 31;
+    sim::Game& game = ref<sim::Game>(c.r.ecx);
+    sim::Map* const map = game.shown_map().get();
+    if ((x || y) && map && !game.background()) {
+        const uint32_t zoom = ref<uint32_t>(kZoom) & 31;
         rest_x += std::clamp(x, -1.f, 1.f) * g_speed * dt;
         rest_y += std::clamp(y, -1.f, 1.f) * g_speed * dt;
         const int dx = int(rest_x), dy = int(rest_y);
         rest_x -= dx; rest_y -= dy;
         if (dx || dy) {
-            const sim::Locked view(ref<sim::Lock>(ref<addr>(game + 0x240)));
-            thiscall(0x48b8a0, game, {map, ref<uint32_t>(map + 0x24) + uint32_t(dx) * (1u << zoom), ref<uint32_t>(map + 0x28) + uint32_t(dy) * (1u << zoom)});
+            const sim::Locked view(game.figures_lock());
+            const uint32_t new_x = uint32_t(map->view_x()) + uint32_t(dx) * (1u << zoom), new_y = uint32_t(map->view_y()) + uint32_t(dy) * (1u << zoom);
+            thiscall(function::kMoveMap, c.r.ecx, {to_guest(map), new_x, new_y});
         }
     } else rest_x = rest_y = 0;
     c.r.eax = thiscall(g_render, c.r.ecx, {c.args[0]});
 }
 void callback(Call& c) {
-    if (c.args[2] == 0xe)
-        for (int i = 0; i < 4; ++i) if ((c.args[3] | 32) == uint32_t("wasd"[i])) g_keys |= 1u << i;
+    constexpr uint32_t kToLowerCase = 'a' - 'A';
+    if (sim::gui::Note(c.args[2]) == sim::gui::Note::Key)
+        for (int i = 0; i < 4; ++i) if ((c.args[3] | kToLowerCase) == uint32_t("wasd"[i])) g_keys |= 1u << i;
     c.r.eax = call(g_callback, {c.args[0], c.args[1], c.args[2], c.args[3]});
 }
 } // namespace
 
-bool playing_film() { return ref<volatile addr>(0x57df90) != 0 || !ref<volatile uint32_t>(0x57c5b8); } // movie window; no screen opened yet = start films
+bool playing_film() { return ref<volatile addr>(kFilmWindow) != 0 || !ref<volatile uint32_t>(kShownPage); }  // no page yet: the films at the start
 void set_scroll(float x, float y) { g_x = x; g_y = y; }
 void install_scroll(const Settings& s) {
     if (!s.edge_scroll && !s.controller) return;
     g_speed = 9.f * float(s.scroll_speed);
-    g_render = hook(0x485140, "render", render, 4);
-    if (s.edge_scroll) g_callback = hook(0x4058d0, "scroll keys", callback, 0);
+    g_render = hook(function::kDrawMap, "render", render, 4);
+    if (s.edge_scroll) g_callback = hook(function::kGameEvent, "scroll keys", callback, 0);
 }
 } // namespace pc2::game

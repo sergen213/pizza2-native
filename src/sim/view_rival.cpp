@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <iterator>
 #include "sim/ad_campaign.h"
+#include "sim/annoyance_prices.h"
 #include "sim/branch_views.h"
 #include "sim/building.h"
 #include "sim/city.h"
@@ -24,6 +25,7 @@
 #include "sim/recipe.h"
 #include "sim/restaurant.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/visits.h"
 #include "sim/window_ports.h"
@@ -38,23 +40,23 @@ constexpr int32_t kAnnoyances = 337, kAttacks = 338;        // phrases
 namespace {
 void send_official_to(Restaurant& r, Office office) {
     Company& own = own_company();
-    const int32_t number = int32_t(office), price = (100 - 3 * talent_of(own, int32_t(Talent::Politician))) * 1000 / 100;
-    if (r.official_expected()[number]) return show_message(game(), kHelpWasRead, texts()[kAnnoyances], texts()[158], nullptr);
+    const int32_t number = int32_t(office), price = official_price(talent_of(own, int32_t(Talent::Politician)));
+    if (r.official_expected()[number]) return show_message(game(), kHelpWasRead, texts()[kAnnoyances], texts()[text_id::kOfficialsAreOnTheirWay], nullptr);
     Person* const official = find_official(game(), number);
-    if (!official) return warn(345);
+    if (!official) return warn(text_id::kNoOfficialIsFree);
     if (!pay_for_crime(own, kOfficialPrice.of(price))) return;
     if (int32_t(random().in_range(0, 99)) > game().city(r.city())->official_consent()[own.number()][number])
-        return show_message(game(), kHelpWasRead, texts()[kAnnoyances], texts()[157], nullptr);
+        return show_message(game(), kHelpWasRead, texts()[kAnnoyances], texts()[text_id::kThanksForTheMoney], nullptr);
     send_official(*official, r, number, own.number(), true);
     ++own.annoyances();
-    warn(346);
+    warn(text_id::kOfficialsThankForTip);
 }
 void send_punk(Restaurant& r, Job job, int32_t price) {
     if (!is_attackable(r.building().get())) return;
     Company& own = own_company();
-    const int32_t percent = 10 - talent_of(own, int32_t(Talent::Gangster));
+    const int32_t percent = kPunkPercent - talent_of(own, int32_t(Talent::Gangster));
     Person* const punk = find_unemployed(game(), Role::Punk);
-    if (!punk) return show_message(game(), kHelpWasRead, texts()[kAnnoyances], texts()[68], nullptr);
+    if (!punk) return show_message(game(), kHelpWasRead, texts()[kAnnoyances], texts()[text_id::kAllPunksAreBusy], nullptr);
     if (!pay_for_crime(own, kPunkPrice.of(percent * price / 100))) return;
     user_missions().note(Mission::SendPunk, punk->id());
     kPunkPrice.use_up();
@@ -72,12 +74,12 @@ Person* free_courier(Company& own) {
     return game().person(courier->person);
 }
 // The talent of the victim makes it more expensive.
-void send_courier_with(Restaurant& r, Job load, const SpecialPrice& special, int32_t price, int32_t for_talent, Mission mission) {
+void send_courier_with(Restaurant& r, Job load, const SpecialPrice& special, int32_t price, Mission mission) {
     if (!is_attackable(r.building().get())) return;
     Company& own = own_company();
     Person* const courier = free_courier(own);
     if (!courier) return;
-    price += for_talent * talent_of(*game().company_or_none(r.company()), int32_t(Talent::Guard));
+    price += price * kVerminPercentForTalent / 100 * talent_of(*game().company_or_none(r.company()), int32_t(Talent::Guard));
     if (!pay_for_crime(own, special.of(price))) return;
     special.use_up();
     if (mission != Mission::None) user_missions().note(mission, courier->id());
@@ -99,14 +101,14 @@ void on_rival_annoyances_event(gui::Window& w, int32_t id, gui::Note note, uint3
     case kHygieneOfficial: send_official_to(r, Office::Hygiene); break;
     case kTradeOfficial: send_official_to(r, Office::Trade); break;
     case kPolice:
-        if (call_police(kOfficialPrice.of((100 - 3 * talent_of(own_company(), int32_t(Talent::Politician))) * 1000 / 100))) ++own_company().annoyances();
+        if (call_police(kOfficialPrice.of(official_price(talent_of(own_company(), int32_t(Talent::Politician)))))) ++own_company().annoyances();
         break;
-    case kPunk: send_punk(r, Job::Harass, 10'000); break;
-    case kPaintingPunk: send_punk(r, Job::PlantBomb, 50'000); break;
-    case kStinkBomb: send_courier_with(r, Job::PlantStinkBomb, kStinkBombPrice, 5'000, 1'500, Mission::None); break;
-    case kRats: send_courier_with(r, Job::ReleaseRats, kRatPrice, 5'000, 1'500, Mission::None); break;
-    case kWoodworms: send_courier_with(r, Job::ReleaseWoodworms, kWoodwormPrice, 10'000, 3'000, Mission::SendWoodworm); break;
-    case kCockroaches: send_courier_with(r, Job::ReleaseCockroaches, kCockroachPrice, 10'000, 3'000, Mission::SendCockroach); break;
+    case kPunk: send_punk(r, Job::Harass, kHarassing); break;
+    case kPaintingPunk: send_punk(r, Job::PlantBomb, kPainting); break;
+    case kStinkBomb: send_courier_with(r, Job::PlantStinkBomb, kStinkBombPrice, kSmallVermin, Mission::None); break;
+    case kRats: send_courier_with(r, Job::ReleaseRats, kRatPrice, kSmallVermin, Mission::None); break;
+    case kWoodworms: send_courier_with(r, Job::ReleaseWoodworms, kWoodwormPrice, kLargeVermin, Mission::SendWoodworm); break;
+    case kCockroaches: send_courier_with(r, Job::ReleaseCockroaches, kCockroachPrice, kLargeVermin, Mission::SendCockroach); break;
     default: break;
     }
 }
@@ -123,38 +125,40 @@ void show_attackers(gui::Window& w, Restaurant& r, Role role, Job job, int32_t i
 void show_attack_state(gui::Window& w) {
     enum { kBombPriceText = 8116, kCouriers = 8150, kCollectors = 8113, kGangsterPriceText = 8124, kGangsters = 8132, kThugPriceText = 8046, kThugs = 8134 };
     enum { kDemandButton = 8139, kSince, kHours, kPaidText = 8147, kPaid };
+    enum { kBombersComing = 8118, kBombersInside = 8120, kCollectorsComing = 8143, kCollectorsInside = 8145, kGangstersComing = 8126, kGangstersInside = 8128,
+           kThugsComing = 8054, kThugsInside = 8056 };
     Restaurant& r = *shown_rival();
     Company& own = own_company();
     const int32_t rival = game().company_or_none(r.company())->number();
     show_money(w, kBombPriceText, kBombPrice.of(kBomb));
     show_helpers(w, kCouriers, own, Role::Courier);
-    show_attackers(w, r, Role::Courier, Job::PlantFireBomb, 8120, Job::PlantFireBomb, 8118);
-    show_attackers(w, r, Role::Gangster, Job::CollectProtectionMoney, 8145, Job::CollectProtectionMoney, 8143);
+    show_attackers(w, r, Role::Courier, Job::PlantFireBomb, kBombersInside, Job::PlantFireBomb, kBombersComing);
+    show_attackers(w, r, Role::Gangster, Job::CollectProtectionMoney, kCollectorsInside, Job::CollectProtectionMoney, kCollectorsComing);
     show_helpers(w, kCollectors, own, Role::Gangster);
     print(w, kGangsterPriceText, "%d$", kGangsterPrice.of(kAttack));
     show_helpers(w, kGangsters, own, Role::Gangster);
-    show_attackers(w, r, Role::Gangster, Job::FrightenGuests, 8128, Job::None, 8126);
+    show_attackers(w, r, Role::Gangster, Job::FrightenGuests, kGangstersInside, Job::None, kGangstersComing);
     print(w, kThugPriceText, "%d$", kThugPrice.of(kAttack));
     show_helpers(w, kThugs, own, Role::Thug);
-    show_attackers(w, r, Role::Thug, Job::SmashFurniture, 8056, Job::None, 8054);
+    show_attackers(w, r, Role::Thug, Job::SmashFurniture, kThugsInside, Job::None, kThugsComing);
     if (const int32_t demanded = own.protection_price()[rival]; demanded < 1) {
-        set_text_of_button(w, kDemandButton, 355);
+        set_text_of_button(w, kDemandButton, text_id::kDemand);
         show_visible(w, {kPaidText, kPaid}, false);
     } else {
         show_money(w, kDemandText, demanded);
-        set_text_of_button(w, kDemandButton, 356);
+        set_text_of_button(w, kDemandButton, text_id::kStopDemanding);
         show_visible(w, {kPaidText, kPaid}, true);
     }
     if (!own.protects()[rival]) {
-        w.set_text(kPaidText, texts()[357]);
+        w.set_text(kPaidText, texts()[text_id::kNothingPaidYet]);
         show_visible(w, {kPaid, kSince, kHours}, false);
         return;
     }
     show_visible(w, {kSince, kHours}, true);
-    w.set_text(kPaidText, texts()[358]);
+    w.set_text(kPaidText, texts()[text_id::kPaidSoFar]);
     show_money(w, kPaid, own.protection_income()[rival]);
     print(w, kHours, "%d h", own.protection_hours()[rival]);
-    w.set_text(kSince, texts()[359]);
+    w.set_text(kSince, texts()[text_id::kSince]);
 }
 // Somebody of the user's who has time, or a message.
 Person* free_criminal(Role role, int32_t none_is_free, Henchman** found = nullptr) {
@@ -166,6 +170,7 @@ Person* free_criminal(Role role, int32_t none_is_free, Henchman** found = nullpt
 constexpr int32_t kNoFreeCourier = 39, kNoFreeGangster = 41, kNoFreeThug = 42;
 } // namespace
 void show_rival_attacks(gui::Window& w) {
+    enum { kLeastText = 8109, kMostText = 8111 };
     ObjectWindows& state = object_windows();
     const int32_t rival = game().company_or_none(shown_rival()->company())->number();
     w.set_range(kDemandSlider, kLeastDemand, kMostDemand, false);
@@ -174,8 +179,8 @@ void show_rival_attacks(gui::Window& w) {
     if (state.can_demand) state.demanded = kLeastDemand;
     w.set_value(kDemandSlider, state.demanded);
     w.set_feels_mouse(kDemandSlider, state.can_demand);
-    show_money(w, 8111, kMostDemand);
-    show_money(w, 8109, kLeastDemand);
+    show_money(w, kMostText, kMostDemand);
+    show_money(w, kLeastText, kLeastDemand);
     attach_text(w, kDemandSlider, kDemandText, "%d $");
     w.follow_slider(kDemandSlider, true);
     show_attack_state(w);
@@ -248,26 +253,26 @@ void on_rival_attacks_event(gui::Window& w, int32_t id, gui::Note note, uint32_t
 
 // ---- furnishing, information, manager -----------------------------------------------------------------------------------------------
 void show_rival_furnishing(gui::Window& w) {
-    enum { kName = 1307, kMusic = 1320, kCold, kWarm, kCleanliness, kCondition, kFaces = 1470, kLogo = 8002 };
-    constexpr int32_t kComfortable = 20, kFirstMusic = 466, kNoMusic = 314;
+    enum { kName = 1307, kRats = 1316, kCockroaches, kWoodworms, kMusic = 1320, kCold, kWarm, kCleanliness, kCondition, kFaces = 1470, kLogo = 8002 };
+    constexpr int32_t kFreezing = 10, kComfortable = 20, kPercentPerDegree = 10, kFirstMusic = 466, kNoMusic = 314;
     Restaurant& r = *shown_rival();
     Company* const c = game().company_or_none(r.company());
     w.set_text(kName, c->name());
     w.set_range(kCold, 0, 100, true);
     show_logo(w, kLogo, c);
-    show_number(w, 1316, r.building()->count_visitors(Role::Rat));
-    show_number(w, 1317, r.building()->count_visitors(Role::Cockroach));
-    show_number(w, 1318, r.building()->count_visitors(Role::Woodworm));
+    show_number(w, kRats, r.building()->count_visitors(Role::Rat));
+    show_number(w, kCockroaches, r.building()->count_visitors(Role::Cockroach));
+    show_number(w, kWoodworms, r.building()->count_visitors(Role::Woodworm));
     w.set_text(kMusic, texts()[r.music() < 0 ? kNoMusic : kFirstMusic + r.music()]);
     const int32_t degrees = r.temperature();
-    w.set_value(kCold, degrees < kComfortable ? (degrees * 5 - 50) * 2 : 0);
-    w.set_value(kWarm, degrees < kComfortable ? 0 : (degrees * 5 - 100) * 2);
+    w.set_value(kCold, degrees < kComfortable ? (degrees - kFreezing) * kPercentPerDegree : 0);
+    w.set_value(kWarm, degrees < kComfortable ? 0 : (degrees - kComfortable) * kPercentPerDegree);
     w.set_value(kCleanliness, r.cleanliness());
     w.set_value(kCondition, r.condition());
-    show_ratings(w, kFaces, texts()[1666], [&](int32_t group) { return r.room_rating(group); });
+    show_ratings(w, kFaces, texts()[text_id::kFurnitureRating], [&](int32_t group) { return r.room_rating(group); });
 }
 void on_rival_furnishing_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
-    if (note == gui::Note::Button && id == kHelp) help("ff_einrichtung.txt", 339);
+    if (note == gui::Note::Button && id == kHelp) help("ff_einrichtung.txt", text_id::kRivalFurnishings);
     else if (note == gui::Note::Answer && id == kOtherRival) show_rival_furnishing(w);
 }
 void show_rival_information(gui::Window& w, bool of_building) {
@@ -275,7 +280,7 @@ void show_rival_information(gui::Window& w, bool of_building) {
     constexpr int32_t kFirstSlogan = 179, kNoAdvertising = 336, kNoStrengths = 194;
     Game& g = game();
     ObjectWindows& state = object_windows();
-    const char* const nothing = texts()[16];
+    const char* const nothing = texts()[text_id::kSpace];
     Restaurant* r;
     if (of_building) {
         Building& b = *g.shown_building();
@@ -309,12 +314,12 @@ void show_rival_information(gui::Window& w, bool of_building) {
     w.set_text(kName, state.rival->name());
     show_logo(w, of_building ? kLogoOfBuilding : kLogo, state.rival.get());
     show_guests(w, kLostGuests, state.rival->number(), r);
-    show_ratings(w, kFaces, texts()[1667], [&](int32_t group) { return r->rating(group, true); });
+    show_ratings(w, kFaces, texts()[text_id::kRestaurantRating], [&](int32_t group) { return r->rating(group, true); });
 }
 void on_rival_information_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     constexpr int32_t kLostGuests = 1184;
     if (note == gui::Note::Button) {
-        if (id == kHelp) help("ff_info.txt", 340);
+        if (id == kHelp) help("ff_info.txt", text_id::kRivalRestaurant);
     } else if (note == gui::Note::Answer) {
         if (id == kOtherRival) show_rival_information(w, false);
         else if (id == kPeopleHaveMoved && shown_rival()) show_guests(w, kLostGuests, object_windows().rival->number(), shown_rival());
@@ -322,6 +327,7 @@ void on_rival_information_event(gui::Window& w, int32_t id, gui::Note note, uint
 }
 void show_rival_manager(gui::Window& w) {
     enum { kLeastCondition = 1089, kLeastFreshness, kCourtesy, kPressure, kName = 1281, kFaces = 1422, kHaggling = 3000, kLogo = 8001 };
+    constexpr int32_t kMostEffort = 50;                     // of the manager, in both directions
     Restaurant& r = *shown_rival();
     Company* const c = game().company_or_none(r.company());
     const bool has_manager = bool(r.manager());
@@ -329,18 +335,18 @@ void show_rival_manager(gui::Window& w) {
     w.set_value(kLeastCondition, has_manager ? r.least_condition() : -1);
     w.set_range(kLeastFreshness, 0, 100, false);
     w.set_value(kLeastFreshness, has_manager ? r.least_freshness() : -1);
-    w.set_range(kCourtesy, -50, 50, false);
+    w.set_range(kCourtesy, -kMostEffort, kMostEffort, false);
     w.set_value(kCourtesy, has_manager ? r.courtesy() : 0);
-    w.set_range(kPressure, 0, 50, false);
+    w.set_range(kPressure, 0, kMostEffort, false);
     w.set_value(kPressure, r.staff_pressure());
-    w.set_range(kHaggling, -50, 50, false);
+    w.set_range(kHaggling, -kMostEffort, kMostEffort, false);
     w.set_value(kHaggling, has_manager ? r.haggling() : 0);
     w.set_text(kName, c->name());
     show_logo(w, kLogo, c);
-    show_ratings(w, kFaces, texts()[1668], [&](int32_t group) { return r.staff_rating(group); });
+    show_ratings(w, kFaces, texts()[text_id::kStaffRating], [&](int32_t group) { return r.staff_rating(group); });
 }
 void on_rival_manager_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
-    if (note == gui::Note::Button && id == kHelp) help("ff_manager.txt", 341);
+    if (note == gui::Note::Button && id == kHelp) help("ff_manager.txt", text_id::kRivalManager);
     else if (note == gui::Note::Answer && (id == kOtherRival || id == kDayHasPassed || id == kHourHasPassed)) show_rival_manager(w);
 }
 
@@ -373,6 +379,7 @@ void step_through_staff(gui::Window& w, int32_t step) {
 } // namespace
 void show_rival_staff(gui::Window& w) {
     enum { kName = 1307, kNameOfEmployee = 1301, kAbilities = 1282, kFaces = 1447, kSkill = 9001, kSpeed = 9003, kMotivation = 9005, kHealth = 9007, kLogo = 9011 };
+    enum { kBefore = 1290, kAfter, kEntice, kPerformanceLabel = 1297, kSalaryLabel, kSalary, kPerformance, kAgeLabel = 1302, kProfession, kAge, kFace = 9010 };
     Game& g = game();
     ObjectWindows& state = object_windows();
     state.staff_restaurant = shown_rival();
@@ -381,10 +388,10 @@ void show_rival_staff(gui::Window& w) {
     const int32_t count = r.count_staff(kAll);
     w.set_text(kName, state.staff_company->name());
     show_logo(w, kLogo, state.staff_company.get());
-    for (const int32_t id : {1290, 1291, 1302, 1304, 1303, 1297, 1300, 1298, 1299, 1292, 9010}) w.show(id, count != 0);
+    for (const int32_t id : {kBefore, kAfter, kAgeLabel, kAge, kProfession, kPerformanceLabel, kPerformance, kSalaryLabel, kSalary, kEntice, kFace}) w.show(id, count != 0);
     if (!count) {
-        w.set_text(kNameOfEmployee, texts()[301]);
-        w.set_text(kAbilities, texts()[302]);
+        w.set_text(kNameOfEmployee, texts()[text_id::kNoStaff]);
+        w.set_text(kAbilities, texts()[text_id::kQualifications]);
         state.staff_position = kNobodyWorks;
         for (const int32_t id : {kSkill, kSpeed, kMotivation, kHealth}) w.set_range(id, 0, 100, false);
         for (const int32_t id : {kSkill, kSpeed, kMotivation, kHealth}) w.set_value(id, 0);
@@ -393,7 +400,7 @@ void show_rival_staff(gui::Window& w) {
     }
     if (state.staff_position == kNobodyWorks || !shown_shift()) state.staff_position = 0;
     show_shown_employee(w);
-    show_ratings(w, kFaces, texts()[1668], [&](int32_t group) { return r.staff_rating(group); });
+    show_ratings(w, kFaces, texts()[text_id::kStaffRating], [&](int32_t group) { return r.staff_rating(group); });
 }
 void on_rival_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     enum { kBefore = 1290, kAfter, kRecruit, kSpoilSkill, kSpoilSpeed, kSpoilMotivation, kBeat, kLogo = 9011 };
@@ -412,7 +419,7 @@ void on_rival_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) 
             Person& p = *e.person();
             own_company().pay(Expense::Crime, float(price), false, -1);
             e.leave_restaurant();
-            tell_about(p, 351);
+            tell_about(p, text_id::kPersonWillBeAvailable);
             break;
         }
         case kBribeSkill:
@@ -420,7 +427,7 @@ void on_rival_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) 
         case kBribeMotivation: {
             Employee& e = *shown_shift()->employee;
             if (!bribe(e, id)) return;
-            e.person()->set_bubble(Bubble::OnLeave);
+            e.person()->set_bubble(Bubble::Bribed);
             show_shown_employee(w);
             break;
         }
@@ -441,12 +448,12 @@ void on_rival_staff_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) 
     } else if (note == gui::Note::Button && state.staff_position != kNobodyWorks) {
         const auto is_possible = [&] { return is_attackable(state.staff_restaurant->building().get()); };
         switch (id) {
-        case kHelp: help("ff_personal.txt", 342); break;
+        case kHelp: help("ff_personal.txt", text_id::kEmployee); break;
         case kBefore: step_through_staff(w, -1); break;
         case kAfter: step_through_staff(w, 1); break;
         case kRecruit:
             if (!is_possible()) return;
-            if (Employee* const e = shown_shift()->employee.get(); e && !ask_to_entice(*e)) tell_about(*e->person(), 352);
+            if (Employee* const e = shown_shift()->employee.get(); e && !ask_to_entice(*e)) tell_about(*e->person(), text_id::kPersonHasNoContract);
             break;
         case kSpoilSkill: if (is_possible()) ask_to_bribe(*shown_shift()->employee, kBribeSkill); break;
         case kSpoilSpeed: if (is_possible()) ask_to_bribe(*shown_shift()->employee, kBribeSpeed); break;
@@ -494,7 +501,7 @@ void show_rival_menu(gui::Window& w) {
         w.follow_slider(kMenuScrollBar, true);
     }
     show_menu_from(w, state.first_recipe);
-    show_ratings(w, kFaces, texts()[1669], [&](int32_t group) { return r.menu_rating(group); });
+    show_ratings(w, kFaces, texts()[text_id::kMenuRating], [&](int32_t group) { return r.menu_rating(group); });
 }
 void on_rival_menu_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
     int32_t& first = object_windows().first_recipe;
@@ -504,7 +511,7 @@ void on_rival_menu_event(gui::Window& w, int32_t id, gui::Note note, uint32_t va
             Recipe* const clicked = recipe_in_line(first + id - kRecipeButtons);
             if (clicked || shown_rival()) game().main_window()->notify(kShowRivalRecipe, gui::Note::Answer, address_of(clicked));
         }
-        else if (id == kHelp) help("ff_speisekarte.txt", 343);
+        else if (id == kHelp) help("ff_speisekarte.txt", text_id::kRivalMenu);
         break;
     case gui::Note::Slider: if (id == kMenuScrollBar) first = int32_t(value) / kPixels; break;
     case gui::Note::SliderChanged: if (id == kMenuScrollBar) show_menu_from(w, int32_t(value) / kPixels); break;
@@ -529,7 +536,7 @@ void show_rival_contest(gui::Window& w) {
         Company* const c = g.company_or_none(i);
         if (!c || i == g.own_player_company()) {
             takes_part[i] = 0;
-            for (const int32_t id : {kNames[i], wins, wins - 1}) w.set_text(id, texts()[16]);
+            for (const int32_t id : {kNames[i], wins, wins - 1}) w.set_text(id, texts()[text_id::kSpace]);
             show_visible(w, {kContestButtons + i, kContestLogos + i}, false);
             continue;
         }
@@ -559,9 +566,9 @@ void on_rival_contest_event(gui::Window& w, int32_t id, gui::Note note, uint32_t
             if (count < 2) return warn(kAnyBodyElse);
             char question[0x100];
             std::snprintf(question, sizeof question, texts()[kQuestion], kContestPrice);
-            ask(g, kStartContest, texts()[22], question, kNoAnswer, nullptr, -1, false);
+            ask(g, kStartContest, texts()[text_id::kAttention], question, kNoAnswer, nullptr, -1, false);
         } else if (id >= kContestButtons && id < kContestButtons + kCompanies) takes_part[id - kContestButtons] = int32_t(value);
-        else if (id == kHelp) help("ff_wettbewerb.txt", 344);
+        else if (id == kHelp) help("ff_wettbewerb.txt", text_id::kContest);
     } else if (note == gui::Note::Answer && id == kStartContest) {
         for (int32_t i = 0; i < kCompanies; ++i) if (takes_part[i] == 1) {
             Company& c = *g.company_or_none(i);
@@ -580,7 +587,7 @@ void on_rival_contest_event(gui::Window& w, int32_t id, gui::Note note, uint32_t
 
 // ---- the screen ------------------------------------------------------------------------------------------------------------------------
 namespace {
-constexpr int32_t kFirstPage = 1, kManagerPage = 8, kLeavingView = 9;
+constexpr int32_t kFirstPage = 1, kManagerPage = 8;
 
 void end_displays() {
     window_ports().sound().leave_restaurant();
@@ -615,8 +622,8 @@ void step_through_rivals(int32_t step) {
     }
 }
 void go_to_first_page(Game& g) {
-    g.last_page_number(kRestaurantView) = g.page_number(kRestaurantView);
-    g.page_number(kRestaurantView) = kFirstPage;
+    g.last_page_number(Game::RestaurantView) = g.page_number(Game::RestaurantView);
+    g.page_number(Game::RestaurantView) = kFirstPage;
 }
 void forget_subject(Game& g) {
     g.shown_furniture() = nullptr;
@@ -659,7 +666,7 @@ void choose_rival(Game& g, gui::Window& w) {
         add_line(*lines, r.name(), address_of(&r), g.company_or_none(r.company())->colour());
     }
     delete_list(all);
-    choose_from_list(g, kOtherRival, texts()[353], texts()[276], lines, 0, &w);
+    choose_from_list(g, kOtherRival, texts()[text_id::kRestaurantOfCompetitor], texts()[text_id::kChooseRestaurantOfRival], lines, 0, &w);
 }
 void on_rival_screen_answer(gui::Window& w, int32_t id, uint32_t value) {
     Game& g = game();
@@ -675,26 +682,26 @@ void on_rival_screen_answer(gui::Window& w, int32_t id, uint32_t value) {
     case kRestaurantWasChanged: object_windows().rival_restaurant = g.shown_restaurant(); break;
     case kSubjectIsGone:
         forget_subject(g);
-        if (g.view() == kRestaurantView) show_first_page();
+        if (g.view() == Game::RestaurantView) show_first_page();
         break;
     case kStaffHasChanged:
         if (g.page_number(g.view()) != kManagerPage) {
-            if (g.view() == kRestaurantView) mark_rival_tabs(*g.tabs());
+            if (g.view() == Game::RestaurantView) mark_rival_tabs(*g.tabs());
         } else if (g.shown_restaurant() && !g.shown_restaurant()->count_staff(uint32_t(Profession::Manager))) {
             forget_subject(g);
             show_first_page();
         }
         break;
-    case kLeaveProgram: change_view(g, kLeavingView, 0); break;
+    case kLeaveProgram: change_view(g, result_view::kLost, 0); break;
     case kContestBegins:
-        g.last_page_number(kRecipeView) = g.page_number(kRecipeView);
-        g.page_number(kRecipeView) = 6;                     // the task of the contest
-        change_view(g, kRecipeView, 0);
+        g.last_page_number(Game::PizzaView) = g.page_number(Game::PizzaView);
+        g.page_number(Game::PizzaView) = 6;                     // the task of the contest
+        change_view(g, Game::PizzaView, 0);
         break;
     case kShowRivalRecipe:
-        g.last_page_number(kRecipeView) = g.page_number(kRecipeView);
-        g.page_number(kRecipeView) = kSubjectPage;
-        change_view(g, kRecipeView, 0);
+        g.last_page_number(Game::PizzaView) = g.page_number(Game::PizzaView);
+        g.page_number(Game::PizzaView) = kSubjectPage;
+        change_view(g, Game::PizzaView, 0);
         g.shown_recipe() = from_address<Recipe>(value);
         break;
     case kOtherRival: {
@@ -706,7 +713,7 @@ void on_rival_screen_answer(gui::Window& w, int32_t id, uint32_t value) {
     }
     case kObjectIsGone:
         forget_subject(g);
-        if (g.view() != kRestaurantView) return;
+        if (g.view() != Game::RestaurantView) return;
         go_to_first_page(g);
         mark_rival_tabs(*g.tabs());
         close_page(g);
@@ -726,7 +733,7 @@ void on_rival_screen_answer(gui::Window& w, int32_t id, uint32_t value) {
 } // namespace
 void end_rival_screen() { end_displays(); }
 void open_rival_screen(gui::Window& w) {
-    enum { kBefore = 1013, kAfter, kName = 1039, kDecorations = 1041, kMoney = 1072, kLogo = 8008 };
+    enum { kBefore = 1013, kAfter, kCity = 1018, kRestaurants, kRecipes, kStatistics, kOptions, kName = 1039, kDecorations = 1041, kMoney = 1072, kLogo = 8008 };
     constexpr int32_t kLeftKey = 305, kRightKey = 307;
     Game& g = game();
     ObjectWindows& state = object_windows();
@@ -737,7 +744,7 @@ void open_rival_screen(gui::Window& w) {
     w.add_hotkey(kAfter, kRightKey);
     w.end_function = object_window_ports().function(ObjectWindowPorts::End::RivalScreen);
     w.end_argument = 0;
-    w.add_group(gui::Group::Kind::OneDown, {{1019, 1018, 1020, 1021, 1022}});
+    w.add_group(gui::Group::Kind::OneDown, {{kRestaurants, kCity, kRecipes, kStatistics, kOptions}});
     show_time(g, &w);
     if (state.rival_restaurant) w.set_text(kName, state.rival_restaurant->name());
     show_logo(w, kLogo, &own_company());
@@ -761,10 +768,10 @@ void on_rival_screen_event(gui::Window& w, int32_t id, gui::Note note, uint32_t 
             step_through_rivals(id == kAfter ? 1 : -1);
             show_shown_rival(w);
             break;
-        case kCity: leave_for(g, kTownView); break;
-        case kRecipes: leave_for(g, kRecipeView); break;
-        case kStatistics: leave_for(g, kStatisticsView); break;
-        case kOptions: leave_for(g, kOptionView); break;
+        case kCity: leave_for(g, Game::CityView); break;
+        case kRecipes: leave_for(g, Game::PizzaView); break;
+        case kStatistics: leave_for(g, Game::StatisticsView); break;
+        case kOptions: leave_for(g, Game::SystemView); break;
         case kChoose: choose_rival(g, w); break;
         default: break;
         }

@@ -12,6 +12,7 @@
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/visits.h"
 #include "sim/warehouse.h"
@@ -21,7 +22,10 @@ namespace pc2::sim {
 namespace {
 constexpr int32_t kHelp = 8000;
 constexpr int32_t kNoJob = 72, kGuardTitle = 408;           // phrases
-int32_t name_of(Role criminal) { return criminal == Role::Punk ? 94 : criminal == Role::Courier ? 95 : criminal == Role::Gangster ? 96 : 97; }
+int32_t name_of(Role criminal) {
+    enum { kPunk = 94, kCourier, kGangster, kThug };        // phrases
+    return criminal == Role::Punk ? kPunk : criminal == Role::Courier ? kCourier : criminal == Role::Gangster ? kGangster : kThug;
+}
 
 // What a criminal who has a job is going to do.
 void show_task(gui::Window& w, int32_t id, Person& p) {
@@ -61,17 +65,19 @@ Building* headquarters_of_user() { return own_company().headquarters().get(); }
 
 // ---- criminals ----------------------------------------------------------------------------------------------------------------------------
 void show_criminal(gui::Window& w) {
-    enum { kProfession = 1167, kHealth = 8001, kTask = 8004, kCompany = 8027, kPolice = 8040, kPolicePrice = 8042, kPoliceShare, kPoliceEnd = 8046, kLogo = 8046 };
+    enum { kProfession = 1167, kHealth = 8001, kTask = 8004, kCompany = 8027, kPolice = 8040, kPolicePrice = 8042, kPoliceShare, kPoliceEnd = 8046, kLogo = 8046,
+           kLogoFrame = 8028, kCompanyLabel = 8026 };
+    enum { kGangsterPicture = 8037, kThugPicture, kCourierPicture, kPunkPicture = 8047 };
     constexpr StrengthTexts kStrength{8033, 8007, 8006, 8008};
     constexpr int32_t kPolicePrice1 = 1000;
     Person& p = *game().shown_person();
     const Role role = p.role();
     Company* const c = role == Role::Punk ? nullptr : game().company_or_none(p.hired_by());
     window_ports().sound().say(int32_t(role), 0, true);
-    w.show(8047, role == Role::Punk);
-    w.show(8038, role == Role::Thug);
-    w.show(8039, role == Role::Courier);
-    w.show(8037, role == Role::Gangster);
+    w.show(kPunkPicture, role == Role::Punk);
+    w.show(kThugPicture, role == Role::Thug);
+    w.show(kCourierPicture, role == Role::Courier);
+    w.show(kGangsterPicture, role == Role::Gangster);
     w.set_value(kHealth, p.health());
     if (p.job() != Job::None && p.inside()) {
         show_money(w, kPolicePrice, kPolicePrice1);
@@ -85,8 +91,8 @@ void show_criminal(gui::Window& w) {
         w.set_text(kCompany, c->name());
         show_logo(w, kLogo, c);
     } else {
-        w.set_text(kCompany, texts()[16]);
-        show_visible(w, {kLogo, 8028, 8026}, false);
+        w.set_text(kCompany, texts()[text_id::kSpace]);
+        show_visible(w, {kLogo, kLogoFrame, kCompanyLabel}, false);
     }
     // The strength is that of his company. Who works for nobody has none; the original crashes.
     if (c && (role == Role::Gangster || role == Role::Thug)) show_strength(w, *c, role, kStrength);
@@ -95,27 +101,28 @@ void show_criminal(gui::Window& w) {
 void on_criminal_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
     constexpr int32_t kCallPolice = 8040, kPrice = 1000, kNotForGangsters = 1714;
     if (note != gui::Note::Button) return;
-    if (id == kHelp) help("In_fremder gangster.txt", 405);
+    if (id == kHelp) help("In_fremder gangster.txt", text_id::kCriminalOfOthers);
     else if (id == kCallPolice) {
         if (game().shown_person()->role() == Role::Gangster) warn(kNotForGangsters);
         else if (call_police(kPrice)) ++own_company().police_calls();
     }
 }
 void on_assign_criminals_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
-    if (note == gui::Note::Button && id == kHelp) help("In_gangster Auswahl.txt", 413);
+    if (note == gui::Note::Button && id == kHelp) help("In_gangster Auswahl.txt", text_id::kChoiceOfCriminals);
 }
 
 static void show_own_criminal_now(gui::Window& w) {
     enum { kGoHome = 1155, kAllGoHome, kOrders = 1143, kProfession = 1167, kHealth = 8001, kTask = 8004 };
+    enum { kGangsterPicture = 1133, kThugPicture = 1136, kCourierPicture = 8026, kPunkPicture = 8030 }; // the layout has none of a punk
     constexpr StrengthTexts kStrength{8013, 8007, 8006, 8008};
     struct { Role role; int32_t coming, there; } constexpr kCompanions[] = {{Role::Courier, 8023, 8016}, {Role::Thug, 8024, 8018}, {Role::Gangster, 8025, 8020}};
     Game& g = game();
     Person& p = *g.shown_person();
     const Role role = p.role();
-    w.show(8030, role == Role::Punk);
-    w.show(1136, role == Role::Thug);
-    w.show(8026, role == Role::Courier);
-    w.show(1133, role == Role::Gangster);
+    w.show(kPunkPicture, role == Role::Punk);
+    w.show(kThugPicture, role == Role::Thug);
+    w.show(kCourierPicture, role == Role::Courier);
+    w.show(kGangsterPicture, role == Role::Gangster);
     w.set_value(kHealth, p.health());
     if (p.job() == Job::None) {
         w.set_text(kTask, texts()[kNoJob]);
@@ -146,7 +153,7 @@ void show_own_criminal(gui::Window& w) {
 void on_own_criminal_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     enum { kGoHome = 1155, kAllGoHome };
     if (note == gui::Note::Button) {
-        if (id == kHelp) return help("In_gangster.txt", 412);
+        if (id == kHelp) return help("In_gangster.txt", text_id::kCriminal);
         if (id != kGoHome && id != kAllGoHome) return;
         Person& p = *game().shown_person();
         if (id == kAllGoHome) give_up_jobs_at(game(), p.building().get(), false, &p);
@@ -171,7 +178,11 @@ constexpr Hiring kCouriers{Role::Courier, 0, 50'000, hiring(Reward::Courier), 80
 constexpr Hiring kThugs{Role::Thug, 4, 100'000, hiring(Reward::Thug), 8098, 8101, 8099, {8096, 8097, 8100}, 8020, 8018, 8084, 8016};
 constexpr Hiring kGangsters{Role::Gangster, 5, 200'000, hiring(Reward::Gangster), 8092, 8095, 8093, {8090, 8091, 8094}, 8078, 8077, 8086, 8076};
 
-int32_t price_of(const Hiring& h, Company& c, int32_t price) { return h.special.of((10 - talent_of(c, int32_t(Talent::Gangster))) * price / 100); }
+// Of the full price: a tenth, and a hundredth less for every point of talent.
+int32_t price_of(const Hiring& h, Company& c, int32_t price) {
+    constexpr int32_t kPercent = 10;
+    return h.special.of((kPercent - talent_of(c, int32_t(Talent::Gangster))) * price / 100);
+}
 void show_offer(gui::Window& w, const Hiring& h) {
     Company& own = *object_windows().hiring_company;
     show_money(w, h.text, price_of(h, own, h.price));
@@ -202,8 +213,9 @@ void hire(gui::Window& w, const Hiring& h) {
 }
 } // namespace
 void show_hired_criminals(gui::Window& w) {
+    enum { kHeadquartersLevel = 8083 };
     Company& own = own_company();
-    print(w, 8083, "%s %d", texts()[152], played_city().headquarters_level()[own.number()]);
+    print(w, kHeadquartersLevel, "%s %d", texts()[text_id::kHeadquartersLevel], played_city().headquarters_level()[own.number()]);
     for (const Hiring* const h : {&kCouriers, &kThugs, &kGangsters}) {
         const int32_t at_home = own.headquarters()->count_visitors(h->role);
         show_number(w, h->at_home, at_home);
@@ -232,13 +244,16 @@ void on_hiring_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     if (note == gui::Note::Answer) {
         if (id == kCriminalsHaveChanged || id == kJailHasChanged) show_hiring(w);
     } else if (note == gui::Note::Button) {
-        if (id == kHelp) help("In_gef\xe4ngnis.txt", 414);
+        if (id == kHelp) help("In_gef\xe4ngnis.txt", text_id::kJail);
         else for (const Hiring* const h : {&kCouriers, &kThugs, &kGangsters}) if (id == h->button) return hire(w, *h);
     }
 }
 
 // ---- guards ----------------------------------------------------------------------------------------------------------------------------------
-namespace { constexpr int32_t kGuardHealth = 8015; }
+namespace {
+constexpr int32_t kGuardHealth = 8015;
+constexpr StrengthTexts kRivalGuardStrength{8062, 8040, 8039, 8020}, kOwnGuardStrength{8054, 8040, 8039, 8020};
+} // namespace
 void show_rival_guard(gui::Window& w, bool speaks) {
     enum { kTask = 8018, kCompany = 8056, kLogo = 8067 };
     if (speaks) window_ports().sound().say(int32_t(Role::Guard), 0, true);
@@ -246,18 +261,18 @@ void show_rival_guard(gui::Window& w, bool speaks) {
     Company& c = *game().company_or_none(p.hired_by());
     w.set_value(kGuardHealth, p.health());
     Restaurant* const r = p.job() == Job::None ? nullptr : c.restaurants().at<Restaurant>(p.partner());
-    if (r) print(w, kTask, texts()[79], r->name());
+    if (r) print(w, kTask, texts()[text_id::kGuardsRestaurant], r->name());
     else w.set_text(kTask, texts()[kNoJob]);
     w.set_text(kCompany, c.name());
     show_logo(w, kLogo, &c);
-    show_strength(w, c, Role::Guard, {8062, 8040, 8039, 8020});
+    show_strength(w, c, Role::Guard, kRivalGuardStrength);
 }
 void on_rival_guard_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
-    if (note == gui::Note::Button && id == kHelp) help("In_fremde Wache.txt", 411);
+    if (note == gui::Note::Button && id == kHelp) help("In_fremde Wache.txt", text_id::kHiredGuard);
     else if (note == gui::Note::Answer && id == kPeopleHaveMoved && game().shown_person()) show_rival_guard(w, false);
 }
 void show_own_guard(gui::Window& w) {
-    enum { kPlace = 7000, kCosts, kPlaceEnd = 7012, kName = 7011, kWage = 7013, kOtherName = 8018 };
+    enum { kPlace = 7000, kCosts, kPunks = 7005, kThugs, kCouriers = 7009, kGangsters, kPlaceEnd = 7012, kName = 7011, kWage = 7013, kTaskLabel = 8010, kOtherName = 8018 };
     Person& p = *game().shown_person();
     window_ports().sound().say(int32_t(Role::Guard), 0, true);
     w.set_value(kGuardHealth, p.health());
@@ -265,20 +280,20 @@ void show_own_guard(gui::Window& w) {
     Company& c = *game().company_or_none(p.hired_by());
     const int32_t wage = guard_wage(c);
     for (int32_t id = kPlace; id < kPlaceEnd; ++id) w.show(id, protects);
-    w.show(8010, protects);
+    w.show(kTaskLabel, protects);
     w.show(kOtherName, protects);
     if (protects) {
         Restaurant& r = *c.restaurants().at<Restaurant>(p.partner());
         w.set_text(kOtherName, r.name());
         w.set_text(kName, r.name());
-        show_number(w, 7005, r.visits_by_punks());
-        show_number(w, 7006, r.visits_by_thugs());
-        show_number(w, 7009, r.visits_by_couriers());
-        show_number(w, 7010, r.visits_by_gangsters());
+        show_number(w, kPunks, r.visits_by_punks());
+        show_number(w, kThugs, r.visits_by_thugs());
+        show_number(w, kCouriers, r.visits_by_couriers());
+        show_number(w, kGangsters, r.visits_by_gangsters());
         show_money(w, kCosts, c.guards_of(&r, Role::Guard) * wage);
     }
     show_money(w, kWage, wage);
-    show_strength(w, c, Role::Guard, {8054, 8040, 8039, 8020});
+    show_strength(w, c, Role::Guard, kOwnGuardStrength);
 }
 void on_own_guard_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
     enum { kSendHome = 8012, kDismiss, kHeadquarters = 8061 };
@@ -292,7 +307,7 @@ void on_own_guard_event(gui::Window&, int32_t id, gui::Note note, uint32_t) {
     Person* const guard = g.shown_person().get();           // he may be dead, or was dismissed with the headquarters; the original crashes
     if (id != kHelp && (!guard || guard->is(State::Gone) || !own_company().henchman(guard))) return leave();
     switch (id) {
-    case kHelp: help("In_Wache.txt", 411); break;
+    case kHelp: help("In_Wache.txt", text_id::kHiredGuard); break;
     case kSendHome:
         g.shown_person()->give_up_job();
         g.shown_person()->sent_away() = 1;
@@ -325,9 +340,10 @@ static void show_unemployed_guard_now(gui::Window& w) {
 }
 void show_unemployed_guard(gui::Window& w) {
     window_ports().sound().say(int32_t(Role::Guard), 0, true);
+    enum { kWage = 8052 };
     object_windows().guard = game().shown_person();
-    show_strength(w, own_company(), Role::Guard, {8054, 8040, 8039, 8020});
-    show_money(w, 8052, guard_wage(own_company()));
+    show_strength(w, own_company(), Role::Guard, kOwnGuardStrength);
+    show_money(w, kWage, guard_wage(own_company()));
     show_unemployed_guard_now(w);
 }
 void on_unemployed_guard_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
@@ -344,7 +360,7 @@ void on_unemployed_guard_event(gui::Window& w, int32_t id, gui::Note note, uint3
     };
     const auto say = [&](int32_t reply, const char* text) { show_message(g, reply, texts()[kGuardTitle], text, nullptr); };
     switch (id) {
-    case kHelp: help("In_freie Wache.txt", 408); break;
+    case kHelp: help("In_freie Wache.txt", text_id::kGuard); break;
     case kHire: {
         constexpr int32_t kNeededLevel = 2, kNeedsLevel = 81, kTooLate = 50, kWillBeFree = 351, kNoMoreGuards = 75;
         Company& own = own_company();
@@ -377,7 +393,11 @@ void on_unemployed_guard_event(gui::Window& w, int32_t id, gui::Note note, uint3
 
 // ---- headquarters of a competitor ---------------------------------------------------------------------------------------------------------
 void show_rival_headquarters(gui::Window& w) {
-    enum { kName = 1301, kCompany = 1307, kIncome = 9082, kFace = 9094, kLogo = 9095 };
+    enum { kName = 1301, kCompany = 1307, kIncome = 9082, kFace = 9094, kLogo = 9095, kLevel = 9076, kRestaurants = 9081, kWarehouses = 9097, kGuards = 9088, kThugs = 9090, kGangsters };
+    // An attack and a bomb: the button, how many wait at our headquarters, the price, who is on the way, and who is there. The rest are labels.
+    enum { kAttackButton = 9047, kAttackers = 9071, kAttackPrice = 9050, kAttackersComing = 9052, kAttackersThere = 9056 };
+    enum { kBombButton = 9048, kBombers = 9074, kPriceOfBomb = 9054, kBombersComing = 9058, kBombersThere = 9060 };
+    constexpr int32_t kAttackLabels[] = {9070, 9049, 9051, 9055}, kBombLabels[] = {9073, 9053, 9057, 9059};
     constexpr int32_t kTalents[] = {9032, 9033, 9034, 9035, 9036, 9037}, kMedals[] = {9067, 9069, 9068}; // by Talent and MedalKind
     constexpr int32_t kLevelForAttack = 5, kLevelForBomb = 6;
     Game& g = game();
@@ -395,10 +415,10 @@ void show_rival_headquarters(gui::Window& w) {
     show_number(w, kMedals[int(MedalKind::BestRoom)], medals[int(MedalKind::BestRoom)]);
     show_number(w, kMedals[int(MedalKind::BestRestaurant)], medals[int(MedalKind::BestRestaurant)]);
     for (int32_t t = 0; t < 6; ++t) show_talent(w, kTalents[t], leader.talent(Talent(t)));
-    show_number(w, 9081, c->restaurants().count);
-    show_number(w, 9097, c->warehouses().count);
+    show_number(w, kRestaurants, c->restaurants().count);
+    show_number(w, kWarehouses, c->warehouses().count);
     show_money(w, kIncome, truncate(c->income(kAll, kAll, kAll)));
-    show_number(w, 9076, played_city().headquarters_level()[c->number()]);
+    show_number(w, kLevel, played_city().headquarters_level()[c->number()]);
 
     int32_t guards = 0, thugs = 0, gangsters = 0;
     for (int32_t i = 0, n = place.visitors().count; i < n; ++i) {
@@ -408,22 +428,24 @@ void show_rival_headquarters(gui::Window& w) {
         thugs += p.role() == Role::Thug;
         gangsters += p.role() == Role::Gangster;
     }
-    show_number(w, 9088, guards);
-    show_number(w, 9090, thugs);
-    show_number(w, 9091, gangsters);
+    show_number(w, kGuards, guards);
+    show_number(w, kThugs, thugs);
+    show_number(w, kGangsters, gangsters);
 
     Company& own = own_company();
     const int32_t level = played_city().headquarters_level()[own.number()];
-    show_helpers(w, 9071, own, Role::Gangster);
-    print(w, 9050, "%d$", kGangsterPrice.of(kAttack));
-    show_number(w, 9052, count_on_the_way(g, Job::Fight, Role::Gangster, &place, g.own_player_company()));
-    show_number(w, 9056, count_at_work(g, Job::Fight, Role::Gangster, &place, g.own_player_company()));
-    show_helpers(w, 9074, own, Role::Courier);
-    show_money(w, 9054, kBombPrice.of(kBomb));
-    show_number(w, 9058, count_on_the_way(g, Job::BlowUpHeadquarters, Role::Courier, &place, g.own_player_company()));
-    show_number(w, 9060, count_at_work(g, Job::BlowUpHeadquarters, Role::Courier, &place, g.own_player_company()));
-    show_visible(w, {9047, 9071, 9050, 9052, 9056, 9070, 9049, 9051, 9055}, level >= kLevelForAttack);
-    show_visible(w, {9048, 9074, 9054, 9058, 9060, 9073, 9053, 9057, 9059}, level >= kLevelForBomb);
+    show_helpers(w, kAttackers, own, Role::Gangster);
+    print(w, kAttackPrice, "%d$", kGangsterPrice.of(kAttack));
+    show_number(w, kAttackersComing, count_on_the_way(g, Job::Fight, Role::Gangster, &place, g.own_player_company()));
+    show_number(w, kAttackersThere, count_at_work(g, Job::Fight, Role::Gangster, &place, g.own_player_company()));
+    show_helpers(w, kBombers, own, Role::Courier);
+    show_money(w, kPriceOfBomb, kBombPrice.of(kBomb));
+    show_number(w, kBombersComing, count_on_the_way(g, Job::BlowUpHeadquarters, Role::Courier, &place, g.own_player_company()));
+    show_number(w, kBombersThere, count_at_work(g, Job::BlowUpHeadquarters, Role::Courier, &place, g.own_player_company()));
+    show_visible(w, {kAttackButton, kAttackers, kAttackPrice, kAttackersComing, kAttackersThere}, level >= kLevelForAttack);
+    for (const int32_t id : kAttackLabels) show_visible(w, {id}, level >= kLevelForAttack);
+    show_visible(w, {kBombButton, kBombers, kPriceOfBomb, kBombersComing, kBombersThere}, level >= kLevelForBomb);
+    for (const int32_t id : kBombLabels) show_visible(w, {id}, level >= kLevelForBomb);
 }
 void on_rival_headquarters_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     enum { kAttackThem = 9047, kBombThem };
@@ -435,7 +457,7 @@ void on_rival_headquarters_event(gui::Window& w, int32_t id, gui::Note note, uin
         return;
     }
     if (note != gui::Note::Button) return;
-    if (id == kHelp) return help("In_fremdes Hq.txt", 409);
+    if (id == kHelp) return help("In_fremdes Hq.txt", text_id::kHeadquartersOfOthers);
     if (id != kAttackThem && id != kBombThem) return;
     Building& place = *g.shown_building();
     if (!is_attackable(&place)) return;
@@ -460,19 +482,23 @@ void on_rival_headquarters_event(gui::Window& w, int32_t id, gui::Note note, uin
 }
 
 // ---- police -----------------------------------------------------------------------------------------------------------------------------------
-namespace { constexpr int32_t kDonation = 1000; }           // a step, which also keeps one station
+namespace {
+constexpr int32_t kDonation = 1000;                         // a step, which also keeps one station
+enum { kLessDonation = 8174, kMoreDonation };
+} // namespace
 static void show_police_state(gui::Window& w) {
     enum { kAttention = 8165, kShare = 8169, kDonated = 8173, kDonatedByAll = 8177, kLight = 8143, kHeavy, kMedium };
+    enum { kPeopleKilled = 8120, kGangstersJailed, kEmployeesKilled = 8180, kFireBombs };
     constexpr int32_t kStations[] = {8137, 8109, 8128, 8131, 8134}; // red ones, which nobody pays; before each the other one
     constexpr int32_t kOfficers[] = {8139, 8147, 8149, 8151, 8153, 8155, 8157, 8159, 8161, 8163};
     City& city = *object_windows().police_city;
     const int32_t own = object_windows().police_company->number();
     w.set_value(kAttention, city.police_attention_now(own));
     show_percent(w, kShare, city.police_share(own));
-    show_number(w, 8120, city.people_killed());
-    show_number(w, 8121, city.gangsters_jailed());
-    show_number(w, 8180, city.employees_killed());
-    show_number(w, 8181, city.fire_bombs());
+    show_number(w, kPeopleKilled, city.people_killed());
+    show_number(w, kGangstersJailed, city.gangsters_jailed());
+    show_number(w, kEmployeesKilled, city.employees_killed());
+    show_number(w, kFireBombs, city.fire_bombs());
     int32_t donations = 0;
     for (int32_t i = 0; i < kCompanies; ++i) if (Company* const c = game().company_or_none(i)) donations += city.police_donations()[c->number()];
     show_money(w, kDonated, city.police_donations()[own]);
@@ -496,26 +522,25 @@ static void show_police_state(gui::Window& w) {
 void show_police_station(gui::Window& w) {
     object_windows().police_company = &own_company();
     object_windows().police_city = &played_city();
-    print(w, 8174, "-%d $", kDonation);
-    print(w, 8175, "+%d $", kDonation);
+    print(w, kLessDonation, "-%d $", kDonation);
+    print(w, kMoreDonation, "+%d $", kDonation);
     window_ports().sound().say(int32_t(Role::Policeman), 0, true);
     show_police_state(w);
 }
 void on_police_station_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
-    enum { kLess = 8174, kMore };
     if (note == gui::Note::Answer) {
         if (id == kHourHasPassed) show_police_state(w);
         return;
     }
     if (note != gui::Note::Button) return;
-    if (id == kHelp) return help("In_Polizei.txt", 425);
-    if (id != kLess && id != kMore) return;
+    if (id == kHelp) return help("In_Polizei.txt", text_id::kPolice);
+    if (id != kLessDonation && id != kMoreDonation) return;
     City& city = *object_windows().police_city;
     Company& own = *object_windows().police_company;
     const int32_t donated = city.police_donations()[own.number()];
-    if (id == kLess && donated < kDonation) return;
-    if (id == kMore) own.pay(Expense::PoliceDonation, float(kDonation), false, -1); // the first day at once
-    city.set_police_donation(own.number(), id == kLess ? donated - kDonation : donated + kDonation);
+    if (id == kLessDonation && donated < kDonation) return;
+    if (id == kMoreDonation) own.pay(Expense::PoliceDonation, float(kDonation), false, -1); // the first day at once
+    city.set_police_donation(own.number(), id == kLessDonation ? donated - kDonation : donated + kDonation);
     show_police_state(w);
 }
 } // namespace pc2::sim

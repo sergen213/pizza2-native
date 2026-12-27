@@ -28,6 +28,14 @@ struct Message {
 };
 static_assert(offsetof(Message, text) == 0x78);
 
+// What the adviser says with a message: the number of a spoken sentence.
+namespace statement {
+enum : int32_t {
+    kNone = -1, kAttack = 3, kBestRestaurant = 17, kBestRoom, kStarAwarded, kStarTakenAway, kCharacterImproved, kNewMission = 33, kMissionDone = 35, kMissionFailed,
+    kCampaignWon, kTimeIsUp = 40, kDecoratorHasNoMoney, kCompanyLost = 43, kRivalLost = 49,
+};
+} // namespace statement
+
 class MessagePorts {
 public:
     virtual uint32_t move_function() = 0;           // address of Messages::move(), for the timer of an element

@@ -15,6 +15,7 @@
 #include "sim/object_windows.h"
 #include "sim/restaurant.h"
 #include "sim/rounding.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/window_ports.h"
 
@@ -34,13 +35,14 @@ namespace {
 enum { kRanges = 8035 };
 constexpr int32_t kRangeCount = 3, kThisPiece = 2;          // only with the last button the page shows the chosen piece
 void show_furniture_now(gui::Window& w) {
-    enum { kName = 1417, kStyleLabel, kStyle, kPicture = 8006, kCondition = 1465, kRepairs = 1468, kCount = 1474, kPriceOfAll, kValueOfAll, kCleanliness = 8009 };
+    enum { kName = 1417, kStyleLabel, kStyle, kPriceLabel = 1422, kValueLabel = 1424, kPicture = 8006, kCondition = 1465, kRepairs = 1468, kCount = 1474, kPriceOfAll, kValueOfAll, kCleanliness = 8009 };
     constexpr int32_t kStyles = 451;
     Restaurant& r = *game().shown_restaurant();
     Player& owner = owner_of(r);
     Furniture* const f = game().shown_furniture().get();
     const bool is_there = object_window_ports().furniture_range() == kThisPiece && r.owns(f);
-    for (const int32_t id : {int32_t(kPicture), int32_t(kName), int32_t(kStyleLabel), int32_t(kStyle), 1422, int32_t(kPriceNew), 1424, int32_t(kValue)}) w.show(id, is_there);
+    for (const int32_t id : {int32_t(kPicture), int32_t(kName), int32_t(kStyleLabel), int32_t(kStyle), int32_t(kPriceLabel), int32_t(kPriceNew), int32_t(kValueLabel), int32_t(kValue)})
+        w.show(id, is_there);
     if (is_there) {
         FurnitureType& type = type_of(*f);
         char file[0x100];
@@ -114,7 +116,7 @@ void on_furniture_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     if (note != gui::Note::Button || !g.shown_furniture()) return;
     if (id == kHelp) help("In_M\xf6" "bel.txt", kFurnitureTitle);
     else if (id == kRepairAll) repair_everything(*g.shown_restaurant());
-    else if (id == kSellAll) ask(g, kSellEverything, texts()[kFurnitureTitle], texts()[1705], kNoAnswer, nullptr, -1, false);
+    else if (id == kSellAll) ask(g, kSellEverything, texts()[kFurnitureTitle], texts()[text_id::kReallySellFurniture], kNoAnswer, nullptr, -1, false);
     else if (id >= kRanges && id < kRanges + kRangeCount) {
         object_window_ports().furniture_range() = id - kRanges;
         show_furniture_now(w);
@@ -199,7 +201,7 @@ void on_oven_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
         show_oven_now(w);
     };
     switch (id) {
-    case kHelp: help("In_Ofen.txt", 422); break;
+    case kHelp: help("In_Ofen.txt", text_id::kKitchen); break;
     case kRepair: r.repair(*state.oven); break;
     case kBefore: show_at(state.oven_position == 0 ? state.ovens->count - 1 : state.oven_position - 1); break;
     case kAfter: show_at(state.oven_position + 1 == state.ovens->count ? 0 : state.oven_position + 1); break;
@@ -225,15 +227,17 @@ enum { kCallExpensive = 8017, kCallCheap = 8054 };
 constexpr int32_t kCheap = 1, kExpensive = 2;               // exterminators
 }
 void show_pests(gui::Window& w) {
+    enum { kRats = 8021, kWoodworms = 8028, kCockroaches, kPriceOfExpensive = 8015, kPriceOfCheap = 8053 };
     constexpr int32_t kCall = 428;
+    constexpr int32_t kCheapExterminator = 1'000, kExpensiveExterminator = 10'000;
     Building& b = *game().shown_restaurant()->building();
     set_text_of_button(w, kCallCheap, kCall);
     set_text_of_button(w, kCallExpensive, kCall);
-    show_number(w, 8021, b.count_visitors(Role::Rat));
-    show_number(w, 8028, b.count_visitors(Role::Woodworm));
-    show_number(w, 8029, b.count_visitors(Role::Cockroach));
-    show_money(w, 8053, 1'000);
-    show_money(w, 8015, 10'000);
+    show_number(w, kRats, b.count_visitors(Role::Rat));
+    show_number(w, kWoodworms, b.count_visitors(Role::Woodworm));
+    show_number(w, kCockroaches, b.count_visitors(Role::Cockroach));
+    show_money(w, kPriceOfCheap, kCheapExterminator);
+    show_money(w, kPriceOfExpensive, kExpensiveExterminator);
 }
 void on_pests_event(gui::Window& w, int32_t id, gui::Note note, uint32_t) {
     constexpr int32_t kTitle = 427, kNoMoney = 32, kIsOnHisWay = 1703;

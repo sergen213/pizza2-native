@@ -226,7 +226,7 @@ void City::work_hour(int32_t hour) {
     --hours_to_change();
     --hours_to_fashion();
     if (hours_to_change() <= 0) {
-        hours_to_change() = int32_t(random().in_range(24, 96));
+        hours_to_change() = int32_t(random().in_range(kLeastHoursToChange, kMostHoursToChange));
         develop(kNobody, false);
         develop(best_sponsor(), true);
         develop(smallest_sponsor(), true);
@@ -235,8 +235,8 @@ void City::work_hour(int32_t hour) {
         move_guests();
     }
     if (hours_to_fashion() <= 0) {
-        hours_to_fashion() = int32_t(random().in_range(48, 192));
-        send_travelling(game(), 10, kNobody, 0);
+        hours_to_fashion() = int32_t(random().in_range(kLeastHoursToFashion, kMostHoursToFashion));
+        send_travelling(game(), kTravellers, kNobody, 0);
         change_fashion();
     }
     balance_applicants();

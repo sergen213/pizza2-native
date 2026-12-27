@@ -8,6 +8,7 @@
 #include "sim/gui_window.h"
 #include "sim/host.h"
 #include "sim/sound.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/window_ports.h"
 
@@ -234,6 +235,6 @@ int32_t Messages::free_element(int32_t& x) {
 void tell_of_attack(Building& b, int32_t statement, int32_t view, int32_t page) {
     constexpr int32_t kAttacks = 7;
     Messages& all = game().messages();
-    if (!all.with_tag(kAttacks, &b)) all.set_tag(all.tell(statement, MessageKind::Attack, view, page, &b, false, texts()[116], texts()[1700]), kAttacks);
+    if (!all.with_tag(kAttacks, &b)) all.set_tag(all.tell(statement, MessageKind::Attack, view, page, &b, false, texts()[text_id::kAttack], texts()[text_id::kBuildingIsAttacked]), kAttacks);
 }
 } // namespace pc2::sim

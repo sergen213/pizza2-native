@@ -4,6 +4,7 @@
 #include "sim/ad_campaign.h"
 #include "sim/restaurant.h"
 #include "sim/stream.h"
+#include "sim/text_numbers.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_internal.h"
 
@@ -57,7 +58,7 @@ void show_branches(Company& own, gui::Window& w, int32_t first) {
     const int32_t count = own.restaurants().live;
     if (count <= kRows) first = 0;
     w.press(kCompanyButton, state().restaurant == kEverywhere);
-    show_phrase(w, kAllName, 290);
+    show_phrase(w, kAllName, text_id::kTotal);
     show_amount(w, kTotal, state().total);
     w.show(kEnter, state().restaurant != kEverywhere);
     for (int32_t row = 0; row < std::min(count, kRows); ++row) {
@@ -100,7 +101,7 @@ void show_state(Company& own, gui::Window& w) {
     };
     const int32_t count = own.restaurants().live;
     if (!count) {
-        show_phrase(w, kChosenName, 29);
+        show_phrase(w, kChosenName, text_id::kNoRestaurants);
         w.hide_now(kSignOfOne);
         for (const int32_t id : {kCold, kWarm, kCleanliness, kCondition, kStock, kMotivation}) w.set_value(id, 0);
         return;
@@ -110,13 +111,14 @@ void show_state(Company& own, gui::Window& w) {
         add(*only);
     } else {
         w.show(kSignOfOne, true);
-        show_phrase(w, kChosenName, 274);
+        show_phrase(w, kChosenName, text_id::kAllRestaurants);
         for (int32_t i = 0; i < count; ++i) add(*own.restaurants().at<Restaurant>(i));
         for (int32_t* const value : {&sum.temperature, &sum.cleanliness, &sum.condition, &sum.stock, &sum.motivation}) *value /= count;
     }
     const bool cold = sum.temperature < kPleasant;          // two sliders, the left one for less than pleasant
-    w.set_value(kCold, cold ? (sum.temperature * 5 - 50) * 2 : 0);
-    w.set_value(kWarm, cold ? 0 : (sum.temperature * 5 - 100) * 2);
+    constexpr int32_t kFreezing = 10, kPercentPerDegree = 10;
+    w.set_value(kCold, cold ? (sum.temperature - kFreezing) * kPercentPerDegree : 0);
+    w.set_value(kWarm, cold ? 0 : (sum.temperature - kPleasant) * kPercentPerDegree);
     w.set_value(kCleanliness, sum.cleanliness);
     w.set_value(kCondition, sum.condition);
     w.set_value(kStock, sum.stock);
@@ -235,12 +237,13 @@ void draw_graph(Game& g, gui::Window& w) {
 }
 void show_graph(Game& g, gui::Window& w) {
     constexpr int32_t kGroupNames = 475, kCapacityNames = 573, kCostNames = 577; // phrases
-    int32_t names = kGroupNames, count = kLines, title = 297;
+    constexpr int32_t kCapacities = 4, kCosts = 7;
+    int32_t names = kGroupNames, count = kLines, title = text_id::kGuestsOverTime;
     switch (course()) {
     case Course::GuestsOfDay: case Course::Guests: break;
-    case Course::SalesOfDay: case Course::Sales: title = 298; break;
-    case Course::CapacityOfDay: names = kCapacityNames, count = 4, title = 299; break;
-    case Course::FixedCosts: names = kCostNames, count = 7, title = 300; break;
+    case Course::SalesOfDay: case Course::Sales: title = text_id::kSalesOverTime; break;
+    case Course::CapacityOfDay: names = kCapacityNames, count = kCapacities, title = text_id::kCapacityOverTime; break;
+    case Course::FixedCosts: names = kCostNames, count = kCosts, title = text_id::kFixedCostsOverTime; break;
     }
     for (const int32_t id : kLineColours) w.hide_now(id);
     for (int32_t i = 0; i < count; ++i) {
@@ -303,8 +306,8 @@ void fill_branches(gui::Window& w, bool opens) {
         w.add_group(gui::Group::Kind::OneDown, kGraphButtons);
     }
     w.press(kGraphButtons[s.graph], true);
-    show_phrase(w, kDayTitle, 294);
-    show_phrase(w, kGraphsTitle, 295);
+    show_phrase(w, kDayTitle, text_id::kLastQuarter);
+    show_phrase(w, kGraphsTitle, text_id::kSinceOpening);
     show_profits(g, w, s.shown);
     show_branches(own, w, s.first);
     show_graph(g, w);
@@ -323,7 +326,7 @@ void on_branch_statistics_event(gui::Window& w, int32_t id, gui::Note note, uint
     if ((is_row && first + row_of_button >= count) || (scrolls && first + std::min(count, kRows) > count)) return fill_branches(w, false);
     switch (note) {
     case gui::Note::Button:
-        if (id == kHelp) return help(g, "sk_filiale.txt", 309);
+        if (id == kHelp) return help(g, "sk_filiale.txt", text_id::kBranchStatistics);
         if (id == kCompanyButton) {
             w.press(kCompanyButton, true);
             w.hide_now(kEnter);

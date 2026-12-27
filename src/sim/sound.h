@@ -7,6 +7,14 @@ namespace pc2::sim {
 struct Restaurant;
 enum class Role : int32_t;
 
+// What people say: the sentence of say(). A number is not the same for everybody, and most people know only a few.
+namespace sentence {
+enum : int32_t {
+    kGreeting, kIsExhausted, kIsTrained, kIsTreated, kIsUnmotivated, kGoodbye, kApplies, kDeliversPizza,        // staff
+    kOuch, kLastWords, kPoliceCalled, kViolationFound, kNothingFound, kIsAngry, kThanks, kAllDone,              // guards, police, officials, the mayor, cleaners
+};
+} // namespace sentence
+
 // Loudness is a number from 0 to kFullVolume.
 constexpr uint32_t kFullVolume = 10'000;
 

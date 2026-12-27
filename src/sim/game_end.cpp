@@ -12,6 +12,7 @@
 #include "sim/names.h"
 #include "sim/player.h"
 #include "sim/random.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/window_ports.h"
 
@@ -50,7 +51,7 @@ Records first_records(const char* city, const char* user, int32_t points) {
     r.places[0].points = points;
     r.places[1].points = points / 5;
     r.places[2].points = points / 10;
-    for (int32_t i = 1; i < 3; ++i) names.full_name(int32_t(random().in_range(0, 1)), r.places[i].name, texts()[16]);
+    for (int32_t i = 1; i < 3; ++i) names.full_name(int32_t(random().in_range(0, 1)), r.places[i].name, texts()[text_id::kSpace]);
     if (own) window_ports().remove(reinterpret_cast<Object*>(own));
     return r;
 }

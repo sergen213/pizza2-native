@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/window_events.h"
 
@@ -66,14 +67,14 @@ void sort_by(gui::Window& w, Game& g, bool cost) {
 void tell(Game& g, int title, int text) { show_message(g, kHelpWasRead, texts()[title], texts()[text], nullptr); }
 void choose_recipe(Game& g) {
     const List& recipes = own_company(g).recipes();
-    if (!recipes.count) return tell(g, 253, 265);
+    if (!recipes.count) return tell(g, text_id::kMenu, text_id::kNoRecipesAtAll);
     Ptr<List>& choices = state().choices;
     choices = new_choices();
     for (int32_t i = 0, n = recipes.count; i < n; ++i) if (auto& recipe = *recipes.at<Recipe>(i); !recipe.on_menu() && recipe.weight() > 0) add_choice(*choices, recipe.name(), uint32_t(i));
-    if (choices->count) choose_from_list(g, kRecipeForMenuChosen, texts()[253], texts()[254], choices.get(), 0, nullptr);
+    if (choices->count) choose_from_list(g, kRecipeForMenuChosen, texts()[text_id::kMenu], texts()[text_id::kChooseRecipeOfMenu], choices.get(), 0, nullptr);
     else {
         window_ports().remove(reinterpret_cast<Object*>(choices.get()));
-        tell(g, 253, 256);
+        tell(g, text_id::kMenu, text_id::kAllRecipesOnMenu);
     }
 }
 void choose_from_menu(Game& g) {
@@ -81,15 +82,15 @@ void choose_from_menu(Game& g) {
     Ptr<List>& choices = state().choices;
     choices = new_choices();
     for (int32_t i = 0, n = recipes.count; i < n; ++i) if (auto& recipe = *recipes.at<Recipe>(i); recipe.on_menu() == 1) add_choice(*choices, recipe.name(), uint32_t(i));
-    choose_from_list(g, kRecipeTakenOff, texts()[253], texts()[254], choices.get(), 0, nullptr);
+    choose_from_list(g, kRecipeTakenOff, texts()[text_id::kMenu], texts()[text_id::kChooseRecipeOfMenu], choices.get(), 0, nullptr);
 }
 void choose_file(Game& g) {
     Ptr<List>& choices = state().choices;
     choices = choices_of_files(SavedKind::Menu);
-    if (choices->count) choose_from_list(g, kMenuFileChosen, texts()[253], texts()[262], choices.get(), 0, nullptr);
-    else tell(g, 253, 261);
+    if (choices->count) choose_from_list(g, kMenuFileChosen, texts()[text_id::kMenu], texts()[text_id::kChooseMenu], choices.get(), 0, nullptr);
+    else tell(g, text_id::kMenu, text_id::kNoMenu);
 }
-void ask_to_take_off(Game& g) { ask(g, kTakeOffMenu, texts()[253], texts()[255], kNoAnswer, nullptr, -1, false); }
+void ask_to_take_off(Game& g) { ask(g, kTakeOffMenu, texts()[text_id::kMenu], texts()[text_id::kReallyTakeOffMenu], kNoAnswer, nullptr, -1, false); }
 void put_on(gui::Window& w, Game& g, int32_t number) {
     Company& company = own_company(g);
     auto* const recipe = company.recipes().at<Recipe>(number);
@@ -163,7 +164,7 @@ void fill_menu_card(gui::Window& w, bool is_new) {
     branch_ports().at_end(w, PageEnd::MenuCard);
     Company& company = own_company(g);
     const int32_t count = count_recipes(g);
-    std::strcpy(s.name, texts()[16]);
+    std::strcpy(s.name, texts()[text_id::kSpace]);
     s.order.marked = kNoRecipe;
     sort_card(g, count);
     Recipe* const shown = g.shown_recipe().get();
@@ -189,7 +190,7 @@ void fill_menu_card(gui::Window& w, bool is_new) {
         w.press(s.by_cost ? kByCost : kByShare, true);
         show_lines(w, g, s.order.first);
     }
-    if (shown) show_moods(w, kMood, texts()[1669], [&](int32_t group) { return company.average_rating(group); });
+    if (shown) show_moods(w, kMood, texts()[text_id::kMenuRating], [&](int32_t group) { return company.average_rating(group); });
     else show_no_moods(w, kMood);
 }
 void end_menu_card() { forget_order(state().order); }
@@ -207,16 +208,16 @@ void on_menu_card_event(gui::Window& w, int32_t id, gui::Note note, uint32_t val
             break;
         case kLoad: choose_file(g); break;
         case kSave:
-            std::strcpy(s.name, texts()[257]);
-            ask_for_text(g, true, kMenuNamed, texts()[253], texts()[248], s.name, kNoAnswer, nullptr, 0);
+            std::strcpy(s.name, texts()[text_id::kName]);
+            ask_for_text(g, true, kMenuNamed, texts()[text_id::kMenu], texts()[text_id::kEnterName], s.name, kNoAnswer, nullptr, 0);
             break;
         case kAdd:
             if (count_recipes(g) < kMostRecipes) choose_recipe(g);
-            else tell(g, 253, 271);
+            else tell(g, text_id::kMenu, text_id::kMenuIsFull);
             break;
         case kByShare: case kByCost: sort_by(w, g, id == kByCost); break;
         case kLastLine: take_line(w, g, kRows - 1); break;
-        case kHelp: show_help(g, kHelpWasRead, "re_speisekarte.txt", texts()[253], nullptr); break;
+        case kHelp: show_help(g, kHelpWasRead, "re_speisekarte.txt", texts()[text_id::kMenu], nullptr); break;
         default: if (id >= kLines && id < kLines + kRows - 1) take_line(w, g, id - kLines); break;
         }
         break;
@@ -242,11 +243,11 @@ void on_menu_card_event(gui::Window& w, int32_t id, gui::Note note, uint32_t val
         case kRecipeForMenuChosen: put_on(w, g, g.dialog_value()); break;
         case kMenuFileChosen:
             s.file = g.dialog_position();
-            ask(g, kLoadMenu, texts()[253], texts()[263], kNoAnswer, nullptr, -1, false);
+            ask(g, kLoadMenu, texts()[text_id::kMenu], texts()[text_id::kReallyReplaceMenu], kNoAnswer, nullptr, -1, false);
             break;
         case kLoadMenu:
             if (!load_menu(g, s.file)) {
-                tell(g, 22, 1717);
+                tell(g, text_id::kAttention, text_id::kMenuNotLoaded);
                 break;
             }
             sort_card(g, count_recipes(g));
@@ -254,11 +255,11 @@ void on_menu_card_event(gui::Window& w, int32_t id, gui::Note note, uint32_t val
             show_marked(g);
             fill_menu_card(w, false);
             break;
-        case kSaveMenu: tell(g, 253, save_menu(g, s.name) ? 259 : 260); break;
+        case kSaveMenu: tell(g, text_id::kMenu, save_menu(g, s.name) ? text_id::kMenuWasSaved : text_id::kMenuNotSaved); break;
         case kTakeOffMenu: take_off(w, g); break;
         case kMenuNamed:
             std::strcpy(s.name, gui::pointer<const char>(value));
-            if (branch_ports().exists(SavedKind::Menu, s.name)) ask(g, kSaveMenu, texts()[253], texts()[258], kNoAnswer, nullptr, -1, false);
+            if (branch_ports().exists(SavedKind::Menu, s.name)) ask(g, kSaveMenu, texts()[text_id::kMenu], texts()[text_id::kMenuFileExists], kNoAnswer, nullptr, -1, false);
             else w.notify(kSaveMenu, gui::Note::Answer, 1);
             break;
         case kShowRecipe: fill_menu_card(w, false); break;

@@ -1,27 +1,30 @@
 #include <cstdio>
+#include "sim/messages.h"
 #include "sim/restaurant_internal.h"
+#include "sim/text_numbers.h"
 
 namespace pc2::sim {
 namespace {
 constexpr int next_hour(int hour) { return hour >= 23 ? 0 : hour + 1; }
 constexpr int kAging[] = {35, 30, 23};              // of ingredients, by size of the restaurant
 void tell_of_stars(Restaurant& r, bool more) {
-    const char* const text = texts()[more ? 64 : 62];
+    const char* const text = texts()[more ? text_id::kStarAwarded : text_id::kStarTakenAway];
     char full[256];
     std::snprintf(full, sizeof full, text, r.name());
-    game().messages().tell(more ? 19 : 20, MessageKind::General, 4, 1, r.building().get(), false, text, full);
+    game().messages().tell(more ? statement::kStarAwarded : statement::kStarTakenAway, MessageKind::General, 4, 1, r.building().get(), false, text, full);
 }
 constexpr int8_t kLeastWarmth[kGuestGroups] = {14, 16, 20, 13, 20, 20, 24, 17};
 } // namespace
 
 void raise(Alarm a, Building& b) {
     struct Text { int32_t statement; MessageKind kind; int32_t page, title, text; };
+    constexpr int32_t kInformationPage = 1, kSubjectPage = 10;
     const auto text = [a]() -> Text {
         switch (a) {
-        case Alarm::Victims: return {-1, MessageKind::Warning, 10, 1697, 1689};
-        case Alarm::Vermin: return {-1, MessageKind::Warning, 10, 1696, 1688};
-        case Alarm::NoGuard: return {-1, MessageKind::Warning, 10, 1698, 1690};
-        case Alarm::Fright: return {3, MessageKind::Attack, 1, 116, 1692};
+        case Alarm::Victims: return {statement::kNone, MessageKind::Warning, kSubjectPage, text_id::kVictimsTitle, text_id::kVictimsText};
+        case Alarm::Vermin: return {statement::kNone, MessageKind::Warning, kSubjectPage, text_id::kVerminTitle, text_id::kVerminText};
+        case Alarm::NoGuard: return {statement::kNone, MessageKind::Warning, kSubjectPage, text_id::kNoGuardTitle, text_id::kNoGuardText};
+        case Alarm::Fright: return {statement::kAttack, MessageKind::Attack, kInformationPage, text_id::kAttack, text_id::kHireGuardsText};
         }
         return {};
     }();

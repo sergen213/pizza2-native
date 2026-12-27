@@ -6,6 +6,7 @@
 #include <cstring>
 #include "sim/city.h"
 #include "sim/gui_menu.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/window_events.h"
 
@@ -47,8 +48,8 @@ bool may_delete(Game& g, Recipe& recipe, bool is_special, Deletion& answer) {
     answer = Deletion::Asked;
     if (is_special || recipe.on_menu() == 1) {
         char question[512];
-        std::snprintf(question, sizeof question, texts()[264], recipe.name());
-        ask(g, kDeleteUsedRecipe, texts()[266], question, kKeepUsedRecipe, nullptr, -1, true);
+        std::snprintf(question, sizeof question, texts()[text_id::kRecipeIsOnMenu], recipe.name());
+        ask(g, kDeleteUsedRecipe, texts()[text_id::kRecipeInformation], question, kKeepUsedRecipe, nullptr, -1, true);
         while (!gui::ports().is_ending() && answer == Deletion::Asked && g.dialog_position() == 1) {
             window_ports().menu().run_once(false);
             gui::ports().wait_for_input(10);
@@ -61,7 +62,7 @@ void remove_from_restaurants(Company& company, Recipe* recipe) {
     for (int32_t i = 0, n = company.restaurants().count; i < n; ++i) if (auto* const r = company.restaurants().at<Restaurant>(i); r && r->own_pizza().get() == recipe) r->remove_own_pizza();
 }
 void show_recipe_moods(gui::Window& w, int32_t id, Recipe* recipe) {
-    if (recipe) show_moods(w, id, texts()[1675], [recipe](int32_t group) { return recipe->rating_of(group); });
+    if (recipe) show_moods(w, id, texts()[text_id::kRecipeRating], [recipe](int32_t group) { return recipe->rating_of(group); });
     else show_no_moods(w, id);
 }
 
@@ -115,7 +116,7 @@ void show_marked(gui::Window& w, Game& g) {
     g.main_window()->notify(kShowRecipe, gui::Note::Answer, uint32_t(marked));
     fill_recipe_book(w);
 }
-void ask_for_deletion(Game& g) { ask(g, kDeleteRecipe, texts()[22], texts()[233], kNoAnswer, nullptr, -1, false); }
+void ask_for_deletion(Game& g) { ask(g, kDeleteRecipe, texts()[text_id::kAttention], texts()[text_id::kReallyDeleteRecipe], kNoAnswer, nullptr, -1, false); }
 // The recipe leaves the list, but it stays in memory.
 bool delete_marked(Game& g) {
     int32_t& marked = state().order.marked;
@@ -142,8 +143,8 @@ void delete_line(gui::Window& w, Game& g) {
 }
 void ask_for_file(Game& g) {
     state().files = choices_of_files(SavedKind::Recipe);
-    if (state().files->count) choose_from_list(g, kRecipeFileChosen, texts()[266], texts()[240], state().files.get(), 0, nullptr);
-    else show_message(g, kHelpWasRead, texts()[266], texts()[239], nullptr);
+    if (state().files->count) choose_from_list(g, kRecipeFileChosen, texts()[text_id::kRecipeInformation], texts()[text_id::kOpenRecipe], state().files.get(), 0, nullptr);
+    else show_message(g, kHelpWasRead, texts()[text_id::kRecipeInformation], texts()[text_id::kNoSavedRecipes], nullptr);
 }
 enum class Loaded { No, Yes, NameExists };
 Loaded load(Game& g, int32_t number) {
@@ -179,7 +180,8 @@ void fill_recipe_book(gui::Window& w) {
         order.marked = company.position_of_recipe(g.shown_recipe().get());
     }
     const bool any = count != 0;
-    for (const int32_t id : {1064, 1108, 1109, 1273, 1274, 1275, 1102, 1105, 1106}) w.show(id, any);
+    constexpr int32_t kAboutRecipe[] = {1064, 1108, 1109, 1273, 1274, 1275, 1102, 1105, 1106};    // the scroll bar, two buttons, three figures and their labels
+    for (const int32_t id : kAboutRecipe) w.show(id, any);
     order.first = 0;
     for (int32_t row = 0; row < kRows; ++row) for (const int32_t id : {kLines + row, kPrices + row, kNames[row]}) w.show(id, any);
     if (any) {
@@ -194,7 +196,7 @@ void fill_recipe_book(gui::Window& w) {
         show_numbers(w);
         show_recipe_moods(w, kMood, g.shown_recipe().get());
     } else show_no_moods(w, kMood);
-    w.set_text(kTitle, texts()[266]);
+    w.set_text(kTitle, texts()[text_id::kRecipeInformation]);
 }
 void end_recipe_book() { forget_order(branch_views().book.order); }
 void on_recipe_book_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
@@ -213,13 +215,13 @@ void on_recipe_book_event(gui::Window& w, int32_t id, gui::Note note, uint32_t v
             const char* const name = marked->name();
             if (branch_ports().exists(SavedKind::Recipe, name)) {
                 char question[256];
-                std::snprintf(question, sizeof question, texts()[234], name);
-                ask(g, kSaveRecipe, texts()[22], question, kNoAnswer, nullptr, -1, false);
+                std::snprintf(question, sizeof question, texts()[text_id::kRecipeFileExists], name);
+                ask(g, kSaveRecipe, texts()[text_id::kAttention], question, kNoAnswer, nullptr, -1, false);
             } else w.notify(kSaveRecipe, gui::Note::Answer, 1);
         } else if (is_line) {
             s.clicked = id;
             take_line(w, g, id);
-        } else if (id == kHelp) show_help(g, kHelpWasRead, "re_info.txt", texts()[266], nullptr);
+        } else if (id == kHelp) show_help(g, kHelpWasRead, "re_info.txt", texts()[text_id::kRecipeInformation], nullptr);
         break;
     case gui::Note::RightButtonDown:
         if (!is_line) break;
@@ -239,14 +241,14 @@ void on_recipe_book_event(gui::Window& w, int32_t id, gui::Note note, uint32_t v
         case kSaveRecipe: {                                 // looks wrong: the one in the editor, not the marked one
             if (!branch_views().editor.recipe) break;       // there is none any more; the original crashes
             const bool saved = save_recipe(*branch_views().editor.recipe);
-            show_message(g, kHelpWasRead, texts()[saved ? 266 : 22], texts()[saved ? 236 : 238], nullptr);
+            show_message(g, kHelpWasRead, texts()[saved ? text_id::kRecipeInformation : text_id::kAttention], texts()[saved ? text_id::kRecipeWasSaved : text_id::kRecipeNotSaved], nullptr);
             break;
         }
         case kRecipeFileChosen:
             switch (load(g, g.dialog_position())) {
-            case Loaded::No: show_message(g, kHelpWasRead, texts()[22], texts()[241], nullptr); break;
-            case Loaded::Yes: show_message(g, kRecipeLoaded, texts()[266], texts()[242], nullptr); break;
-            case Loaded::NameExists: show_message(g, kHelpWasRead, texts()[266], texts()[243], nullptr); break;
+            case Loaded::No: show_message(g, kHelpWasRead, texts()[text_id::kAttention], texts()[text_id::kRecipeNotOpened], nullptr); break;
+            case Loaded::Yes: show_message(g, kRecipeLoaded, texts()[text_id::kRecipeInformation], texts()[text_id::kRecipeWasOpened], nullptr); break;
+            case Loaded::NameExists: show_message(g, kHelpWasRead, texts()[text_id::kRecipeInformation], texts()[text_id::kRecipeNameIsTaken], nullptr); break;
             }
             break;
         case kRecipeLoaded:
@@ -301,8 +303,8 @@ void offer(gui::Window& w, Game& g, int32_t group) {
     s.group = group;
     s.price = float(price_of(group));
     char question[256];
-    std::snprintf(question, sizeof question, texts()[250], texts()[475 + group], halves_up(price_of(group)));
-    ask(g, kInventRecipe, texts()[249], question, kNoAnswer, nullptr, -1, false);
+    std::snprintf(question, sizeof question, texts()[text_id::kReallyInventRecipe], texts()[text_id::kFirstGuestGroup + group], halves_up(price_of(group)));
+    ask(g, kInventRecipe, texts()[text_id::kRecipeCook], question, kNoAnswer, nullptr, -1, false);
 }
 void invent(gui::Window& w, Game& g) {
     const auto& s = state();
@@ -322,13 +324,14 @@ void fill_automatic_recipes(gui::Window& w) {
     auto& s = inventor::state();
     s.city = g.current_city();
     const uint16_t automatic = own_company(g).automatic();
-    w.add_group(gui::Group::Kind::OneDown, std::array{1078, 1079, 1080});
+    w.add_group(gui::Group::Kind::OneDown, std::array<int32_t, 3>{kPrecision, kPrecision + 1, kPrecision + 2});
     w.press(kPrecision + s.precision, true);
     w.add_group(gui::Group::Kind::OneDownOrNone, std::array{1115, 1116, 1117, 1118, 1119, 1120, 1121, int32_t(kTourists)});
     show_prices(w);
     w.press(kInvents, automatic & Company::kInventsRecipes);
     w.press(kChoosesMenu, automatic & Company::kChoosesMenu);
-    if (g.played_city().headquarters_level()[g.own_player_company()] < kLevelForAutomatic) for (const int32_t id : {1076, 1077, 1085, 1086, 1087}) w.show(id, false);
+    constexpr int32_t kOfAutomatic[] = {1076, 1077, 1085, 1086, 1087};      // two buttons and their labels
+    if (g.played_city().headquarters_level()[g.own_player_company()] < kLevelForAutomatic) for (const int32_t id : kOfAutomatic) w.show(id, false);
     show_recipe_moods(w, kMood, g.shown_recipe().get());
 }
 void on_automatic_recipes_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value) {
@@ -343,7 +346,7 @@ void on_automatic_recipes_event(gui::Window& w, int32_t id, gui::Note note, uint
             show_prices(w);
         } else if (id >= kGroups && id <= kLastGroup) offer(w, g, id - kGroups);
         else if (id == kTourists) offer(w, g, kTouristGroup);
-        else if (id == kHelp) show_help(g, kHelpWasRead, "re_rezeptekoch.txt", texts()[249], nullptr);
+        else if (id == kHelp) show_help(g, kHelpWasRead, "re_rezeptekoch.txt", texts()[text_id::kRecipeCook], nullptr);
     } else if (note == gui::Note::Answer) {
         if (id == kInventRecipe) invent(w, g);
         else if (id == kShowRecipe && g.shown_recipe()) show_recipe_moods(w, kMood, g.shown_recipe().get());

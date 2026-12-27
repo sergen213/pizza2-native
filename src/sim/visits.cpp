@@ -6,6 +6,7 @@
 #include "sim/names.h"
 #include "sim/people_internal.h"
 #include "sim/program.h"
+#include "sim/text_numbers.h"
 #include "sim/texts.h"
 #include "sim/visits.h"
 
@@ -373,7 +374,7 @@ void forget_fight(Person& p) {
 }
 Person& create_gangster(Role role, int32_t city) {
     Person& p = new_person(role, city);
-    const int32_t title = role == Role::Thug ? 1201 : role == Role::Gangster ? 1196 : 1206;
+    const int32_t title = role == Role::Thug ? text_id::kThugName : role == Role::Gangster ? text_id::kGangsterName : text_id::kGuardName;
     program().names->with_first_name(0, p.name(), texts()[title]);
     return p;
 }

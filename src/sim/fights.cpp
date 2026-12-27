@@ -58,9 +58,9 @@ void Person::take_weapon() {
     Company* const c = game().company_or_none(hired_by());
     if (!is(Role::Policeman) && (hired_by() == -1 || !(is(Role::Guard) || is(Role::Gangster)))) return;
     const Weapon w = is(Role::Policeman) ? weapon() : is(Role::Guard) ? Weapon(c->guard_level()) : Weapon(c->gangster_level());
-    if (w == Weapon::Light) set_gait(0);
-    else if (w == Weapon::Medium) set_gait(0x10);
-    else if (w == Weapon::Heavy) set_gait(8);
+    if (w == Weapon::Light) set_gait(motion::kWalksWithPistol);
+    else if (w == Weapon::Medium) set_gait(motion::kWalksWithRifle);
+    else if (w == Weapon::Heavy) set_gait(motion::kWalksWithMachineGun);
 }
 void Person::give_up_job() {
     const bool policeman = is(Role::Policeman);
@@ -289,11 +289,11 @@ int32_t strike_motion(Person& p, Person& victim) {
     const int direction = p.direction_to(victim);
     Restaurant& r = *game().restaurant_in(*p.pizzeria());
     const auto with = [&](Noise s, int32_t motion) { play(r, s); return motion + direction; };
-    if (p.is(Role::Thug)) return with(Noise::HitByThug, 0x10);
+    if (p.is(Role::Thug)) return with(Noise::HitByThug, motion::kThugStrikes);
     switch (weapon_of(p)) {
-    case Weapon::Light: return with(Noise::HitLight, 0x30);
-    case Weapon::Medium: return with(Noise::HitMedium, 0x40);
-    case Weapon::Heavy: return with(Noise::HitHeavy, 0x38);
+    case Weapon::Light: return with(Noise::HitLight, motion::kShootsPistol);
+    case Weapon::Medium: return with(Noise::HitMedium, motion::kShootsRifle);
+    case Weapon::Heavy: return with(Noise::HitHeavy, motion::kShootsMachineGun);
     }
     return Person::kNoMotion;
 }
@@ -307,18 +307,17 @@ void play_strike_outside(Person& p) {
     }
 }
 int32_t hurt_motion(Person& p, Person& by) {
-    int32_t motion = p.direction_to(by);
+    int32_t hurt = p.direction_to(by);
     if (p.is(Role::Thug)) {
-        motion += 0x18;
-        p.start_motion(motion);
+        hurt += motion::kThugIsHit;
+        p.start_motion(hurt);
     } else switch (weapon_of(p)) {
-    case Weapon::Light: motion += 0x48; break;
-    case Weapon::Medium: motion += 0x58; break;
-    case Weapon::Heavy: motion += 0x50; break;
+    case Weapon::Light: hurt += motion::kIsHitWithPistol; break;
+    case Weapon::Medium: hurt += motion::kIsHitWithRifle; break;
+    case Weapon::Heavy: hurt += motion::kIsHitWithMachineGun; break;
     }
-    constexpr int kOuch = 8;
-    window_ports().sound().say_in_restaurant(game().restaurant_in(*p.pizzeria()), int32_t(p.role()), kOuch, true);
-    return motion;
+    window_ports().sound().say_in_restaurant(game().restaurant_in(*p.pizzeria()), int32_t(p.role()), sentence::kOuch, true);
+    return hurt;
 }
 bool hits(Person& p, Person& victim, bool outside) {
     if (!has_side(p)) return false;
@@ -383,8 +382,7 @@ void die(Person& p, Person* killer, bool outside) {
         p.remove_figure();
         p.set_state(State::Dying);
         p.create_figure(true, p.role(), Profession::Any); // for the dead there is another picture
-        constexpr int kLastWords = 9;
-        window_ports().sound().say_in_restaurant(r, int32_t(p.role()), kLastWords, true);
+        window_ports().sound().say_in_restaurant(r, int32_t(p.role()), sentence::kLastWords, true);
         play(*r, p.is(Role::Gangster) || p.is(Role::Thug) ? Noise::GangsterDies : Noise::Death);
     } else {
         p.set_state(State::Gone);

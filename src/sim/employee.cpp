@@ -147,7 +147,7 @@ void Employee::pass_hour() {
     if (!p || is_getting_worse()) return;
     const auto shows = [&](Bubble b) { return p->bubble() == b; };
     const auto clear = [&] { p->set_bubble(Bubble::None); };
-    if (shows(Bubble::OnLeave)) clear();
+    if (shows(Bubble::Bribed)) clear();
     if (base_health() < kPoor) return p->set_bubble(Bubble::Exhausted);
     if (shows(Bubble::Exhausted)) clear();
     if (motivation() < kPoor) return p->set_bubble(Bubble::Unmotivated);

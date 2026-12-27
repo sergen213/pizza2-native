@@ -21,6 +21,9 @@ struct Henchman {
     Role role;
 };
 enum class Trait : int32_t { Success, Strength, Health };               // what training improves, percent
+// Of a guard for a day. The talent of his boss makes guards and their training cheaper.
+constexpr int32_t guard_percent(int32_t talent) { return 100 - 30 * talent; }
+constexpr int32_t guard_wage(int32_t talent) { return guard_percent(talent) * 500 / 100; }
 
 // Of the companies in a game, as the player chooses them; red, green, blue from the lowest byte.
 inline constexpr uint32_t kCompanyColours[] = {0xc8, 0xedff, 0xff0000, 0xa600, 0xcd00cd, 0xe7e700, 0x65ff, 0x7da300};

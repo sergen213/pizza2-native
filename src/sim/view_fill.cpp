@@ -115,13 +115,13 @@ void fill_page(Window kind, gui::Window& w) {
 }
 void mark_tab(int32_t view, gui::Window& tabs) {
     switch (view) {
-    case kTownView: return mark_town_tabs(tabs);
-    case kHeadquartersView: return mark_headquarters_tabs(tabs);
-    case kAdministrationView: return mark_administration_tabs(tabs);
-    case kRestaurantView: return mark_restaurant_tabs(tabs);
-    case kRecipeView: return mark_recipe_tabs(tabs);
-    case kStatisticsView: return mark_statistics_tabs(tabs);
-    case kOptionView: return mark_option_tabs(tabs);
+    case Game::CityView: return mark_town_tabs(tabs);
+    case Game::HeadquartersView: return mark_headquarters_tabs(tabs);
+    case Game::OfficeView: return mark_administration_tabs(tabs);
+    case Game::RestaurantView: return mark_restaurant_tabs(tabs);
+    case Game::PizzaView: return mark_recipe_tabs(tabs);
+    case Game::StatisticsView: return mark_statistics_tabs(tabs);
+    case Game::SystemView: return mark_option_tabs(tabs);
     default: return;
     }
 }
