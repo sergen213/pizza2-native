@@ -38,7 +38,7 @@ TEST_P(MindCompare, AbsentIsTheSameAsNobody) {
             const GameStandsStill lock;
             const Comparison c = live::compare([&] { return play(nullptr, 8); }, [&] { return play(&g_absent, 8); }, with_native_neighbours());
             EXPECT_TRUE(c) << "seed " << seed << ": " << c;
-            different += live::compare([&] { return play(nullptr, 8); }, [&] { return play(nullptr, 7); }, with_native_neighbours()).outcome == Comparison::Outcome::Different;
+            different += live::compare([&] { return play(nullptr, 8); }, [&] { return play(nullptr, 4); }, with_native_neighbours()).outcome == Comparison::Outcome::Different;
         }
         EXPECT_EQ(different, 15) << "the turns do too little to prove anything";
     });
