@@ -96,9 +96,17 @@ bool Art::open(const fs::path& dir, Done done, std::string& error) {
         if (!json.contains(name) || !json[name].is_object()) return;
         for (const auto& [k, v] : json[name].items()) if (const uint64_t h = key(k)) use(h, v);
     };
-    each("images", [&](uint64_t h, const auto& v) { if (auto f = file(v); !f.empty()) images_[h] = std::move(f); });
+    each("images", [&](uint64_t h, const auto& v) {
+        auto f = file(v);
+        if (f.empty()) return;
+        if (v.contains("object") && v["object"].is_boolean() && v["object"].template get<bool>()) objects_.insert(f);
+        images_[h] = std::move(f);
+    });
     each("glyphs", [&](uint64_t h, const auto& v) { if (auto f = file(v); !f.empty()) glyphs_[h] = std::move(f); });
     each("grounds", [&](uint64_t h, const auto& v) { if (auto f = file(v); !f.empty()) grounds_[h] = std::move(f); });
+    each("towns", [&](uint64_t h, const auto& v) {
+        if (v.is_array()) for (const auto& e : v) if (const uint64_t i = e.is_string() ? key(e.template get<std::string>()) : 0) towns_[h].push_back(i);
+    });
     const auto pieces = [&](const nlohmann::json& v, std::vector<WideArt>& out) {
         if (!v.is_array()) return;
         for (const auto& e : v) if (WideArt w; place(e, w)) out.push_back(std::move(w));

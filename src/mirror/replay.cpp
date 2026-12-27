@@ -24,18 +24,24 @@ constexpr std::chrono::seconds kLongestWait{3}, kLongestTurn{1};
 constexpr size_t kMostWaiting = size_t(8) << 20;    // art for the next frame of the player, before more is loaded ahead
 constexpr int kMostAhead = 2;                       // files loaded ahead at a time: one thread stays free for what is needed now
 constexpr size_t kMaxPending = 90;                 // batches kept for a player that does not run
-// For a pack that lists its pages. In BC7 with all levels our own has 78 MiB that stay on the card and at most 25 MiB for one page. A quarter is for pages,
-// so the last three or so are kept, and the rest for the game's own pictures. Without BC7 everything is four times as large.
+// For a pack that lists its pages. In BC7 with all levels our own has 78 MiB that stay on the card, at most 25 MiB for one page, and up to 80 MiB for what
+// stands in one town. A quarter is for pages, so the last three or so are kept until a town needs the room, and the rest for the game's own pictures.
+// Without BC7 everything is four times as large.
 constexpr size_t kPackBudget = size_t(192) << 20;
+constexpr size_t object_budget(size_t all) { return all / 12 * 5; }
 // A ground at three times the size has 48 MiB in BC1. Its largest level is left out on a small card, and where it would be pixels: 384 MiB.
 constexpr int kSmallGround = 8192;
 
+// Kinds of textures, in the order in which they are given back when there are too many: the game's own pictures are made again at once, a page waits
+// for its art, and what stands in a town would be seen in its old look for a moment, as would the rest, which every page uses.
+enum class Kind : uint8_t { Own, Page, Object, Rest };
 struct Texture {
     Handle handle = 0;
     int w = 0, h = 0;
     size_t bytes = 0;
     uint64_t used = 0;
-    bool replaced = false, page = false;
+    Kind kind = Kind::Own;
+    bool replaced() const { return kind != Kind::Own; }
 };
 struct Surface {                    // a canvas or picture the game draws into
     int w = 0, h = 0;
@@ -56,7 +62,7 @@ struct Ground {
     int art_w = 0, art_h = 0;
     std::vector<Box> stale;         // areas not yet in the textures
 };
-struct Pending { int turn = 0, recolour = -1; bool ahead = false, page = false; uint64_t ground = 0; }; // ground: hash of the city picture
+struct Pending { int turn = 0, recolour = -1; bool ahead = false; Kind kind = Kind::Rest; uint64_t ground = 0; }; // ground: hash of the city picture
 struct Loaded { uint64_t key; ArtPicture picture; };
 
 struct Queue {
@@ -289,11 +295,12 @@ private:
         textures_.clear();
         passing_.clear();
         patches_.clear();
-        texture_bytes_ = page_bytes_ = 0;
+        texture_bytes_ = 0;
+        kind_bytes_.fill(0);
         for (auto& [a, g] : grounds_) { g.plain = g.shades = g.art = 0; g.stale.clear(); }
         light_texture_ = 0;
         if (scale_ && first_) load_first_page();
-        if (scale_) for (const auto& [a, g] : grounds_) if (g.base) load_ground(g);
+        if (scale_) for (const auto& [a, g] : grounds_) if (g.base) open_town(g);
         plan_ahead();
         if (!scale_) { for (auto& [a, s] : surfaces_) if (s.layer) s.layer = ~0u; return; }
         out_.reset = true;
@@ -318,7 +325,7 @@ private:
         t.used = ++ticks_;
         if (const auto it = textures_.find(key); it != textures_.end()) discard(it);
         texture_bytes_ += t.bytes;
-        if (t.page) page_bytes_ += t.bytes;
+        kind_bytes_[size_t(t.kind)] += t.bytes;
         return textures_[key] = t;
     }
     void trim() {
@@ -329,16 +336,16 @@ private:
             if (const auto it = textures_.find(p.first); it != textures_.end()) discard(it);
             return true;
         });
-        const size_t for_pages = budget_ / 4;
-        if (page_bytes_ > for_pages) drop(true, [&] { return page_bytes_ <= for_pages; });
-        if (texture_bytes_ > budget_ || textures_.size() > kMostTextures) drop(false, [&] { return texture_bytes_ <= budget_ / 4 * 3 && textures_.size() <= kMostTextures / 4 * 3; });
+        for (const auto& [kind, most] : {std::pair{Kind::Page, budget_ / 4}, {Kind::Object, object_budget(budget_)}})
+            if (const size_t& bytes = kind_bytes_[size_t(kind)]; bytes > most) drop([&](const Texture& t) { return t.kind == kind; }, [&] { return bytes <= most; });
+        if (texture_bytes_ > budget_ || textures_.size() > kMostTextures) drop([](const Texture&) { return true; }, [&] { return texture_bytes_ <= budget_ / 4 * 3 && textures_.size() <= kMostTextures / 4 * 3; });
     }
-    // What this batch did not use. The game's own pictures go first, they are made again at once, and then what was not used for the longest time.
-    template <class F> void drop(bool only_pages, F&& enough) {
-        std::vector<std::tuple<bool, uint64_t, uint64_t>> order;
-        for (const auto& [k, t] : textures_) if (t.used < batch_start_ && (t.page || !only_pages)) order.push_back({t.replaced, t.used, k});
+    // What this batch did not use, by kind, and of a kind first what was not used for the longest time.
+    template <class Which, class Enough> void drop(Which&& which, Enough&& enough) {
+        std::vector<std::tuple<Kind, uint64_t, uint64_t>> order;
+        for (const auto& [k, t] : textures_) if (t.used < batch_start_ && which(t)) order.push_back({t.kind, t.used, k});
         std::sort(order.begin(), order.end());
-        for (const auto& [replaced, used, k] : order) {
+        for (const auto& [kind, used, k] : order) {
             if (enough()) return;
             discard(textures_.find(k));
         }
@@ -346,11 +353,11 @@ private:
     void discard(std::unordered_map<uint64_t, Texture>::iterator it) {
         op(GpuOp::DestroyTexture, it->second.handle);
         texture_bytes_ -= it->second.bytes;
-        if (it->second.page) page_bytes_ -= it->second.bytes;
+        kind_bytes_[size_t(it->second.kind)] -= it->second.bytes;
         textures_.erase(it);
     }
     void load(uint64_t key, const std::string& file, Pending how = {}) {
-        how.page = art_.is_page(file);
+        how.kind = art_.is_page(file) ? Kind::Page : art_.is_object(file) ? Kind::Object : Kind::Rest;
         const auto [it, fresh] = pending_.try_emplace(key, how);
         if (!fresh) {
             if (it->second.ahead && !how.ahead) { it->second.ahead = false; --ahead_now_; ++loading_; } // now somebody waits for it
@@ -362,6 +369,19 @@ private:
     }
     int ground_side(BlockFormat f) const { return card_.takes(f) && budget_ >= kPackBudget ? card_.side : std::min(card_.side, kSmallGround); }
     void load_ground(const Ground& g) { if (const auto* file = art_.ground(g.base->hash)) load(key_of(*file), *file, {.ground = g.base->hash}); }
+    // Everything that stands in it, too, so nothing is loaded while the user moves the view. What he left behind goes first: both together are too much.
+    // With little memory a picture is loaded when it is seen.
+    void open_town(const Ground& g) {
+        load_ground(g);
+        const auto* objects = art_.town(g.base->hash);
+        if (!objects || !loads_ahead_ || budget_ < kPackBudget) return;
+        const std::unordered_set<uint64_t> here(objects->begin(), objects->end());
+        for (auto it = textures_.begin(); it != textures_.end();) {
+            const auto t = it++;
+            if (t->second.kind == Kind::Object && !here.contains(t->first)) discard(t);
+        }
+        for (const uint64_t hash : here) if (const auto it = textures_.find(hash); it == textures_.end() || !it->second.replaced()) if (const auto* file = art_.image(hash)) load(hash, *file);
+    }
     static uint64_t key_of(const std::string& file) { return std::hash<std::string>{}(file) | 3ull << 62; }
     static uint64_t key_of(const WideArt& a) { return key_of(a.file); } // pages share the scene around them
     void load_piece(const WideArt& a) { sides_of_.insert(key_of(a)); load(key_of(a), a.file); }
@@ -376,7 +396,7 @@ private:
         }
     }
     // The rest of the art, when nothing else is to do: single pictures, which nothing waits for in a town, the pages around the main menu, and those
-    // of the towns. Not what the pack lists as pages: these come when they are shown.
+    // of the towns. Not what the pack lists as pages, which come when they are shown, and what stands in the towns.
     void plan_ahead() {
         ahead_.clear();
         is_loading_ahead_ = false;
@@ -390,7 +410,7 @@ private:
             }
         };
         if (wide_menu_) { pages(false); pages(true); }          // the last one is loaded first
-        for (const auto& [hash, file] : art_.images()) if (!art_.is_page(file) && (!wide_menu_ || !art_.menu_image(hash))) ahead_.emplace_back(hash, file);
+        for (const auto& [hash, file] : art_.images()) if (!art_.is_page(file) && !art_.is_object(file) && (!wide_menu_ || !art_.menu_image(hash))) ahead_.emplace_back(hash, file);
         is_loading_ahead_ = !ahead_.empty();
     }
     // With the lock of the queue. No frame of the player gets much at once.
@@ -450,7 +470,7 @@ private:
         if (!scale_ || (how.ahead && !loads_ahead_)) return;
         if (how.recolour >= 0) recolour(image, how.recolour);
         if (how.turn) { int w, h; image.rgba = turned(image.rgba, image.width, image.height, how.turn, w, h); image.width = w; image.height = h; }
-        Texture t{.replaced = true, .page = how.page};
+        Texture t{.kind = how.kind};
         if (formats::BlockPicture& b = a.picture.blocks; b.size) {
             t.w = b.width; t.h = b.height; t.bytes = b.size;
             t.handle = new_texture(std::move(b));
@@ -490,14 +510,14 @@ private:
             d.texture = t.handle;
             d.source = {0, 0, float(t.w), float(t.h)};
             d.dest = {float(c.x + dx), float(c.y + dy), float(w), float(h)};
-            d.linear = t.replaced; // original pixels stay as sharp as without the mirror
-            if (t.replaced) ++replaced_;
+            d.linear = t.replaced(); // original pixels stay as sharp as without the mirror
+            if (t.replaced()) ++replaced_;
         };
         switch (c.op) {
         case Cmd::Draw: {
             if (!c.image->hash) return;
             const Texture& t = texture_of(*c.image, false);
-            if (wide_menu_ && !t.replaced && art_.menu_image(c.image->hash)) menu_ready_ = false; // still loading
+            if (wide_menu_ && !t.replaced() && art_.menu_image(c.image->hash)) menu_ready_ = false; // still loading
             whole(c.image->w, c.image->h, t);
             break;
         }
@@ -525,7 +545,7 @@ private:
             if (it == textures_.end()) {
                 auto px = std::make_shared<std::vector<uint32_t>>(p.px.size());
                 for (size_t i = 0; i < p.px.size(); ++i) if (p.px[i] != hole) (*px)[i] = rgba_565(p.px[i]);
-                Texture t{0, p.w, p.h, p.px.size() * 4, 0, false};
+                Texture t{0, p.w, p.h, p.px.size() * 4};
                 t.handle = new_texture(p.w, p.h, PixelFormat::RGBA8, std::move(px), false);
                 remember(p.texture, t);
                 patches_.emplace_back(p.texture, c.pixels);
@@ -875,7 +895,7 @@ private:
             g.px = std::exchange(g.base->px, {});
             g.shade.assign(g.px.size(), 255);
             if (g.plain || g.shades) g.stale.push_back({0, 0, g.w, g.h});
-            if (scale_) load_ground(g);
+            if (scale_) open_town(g);
             return;
         }
         if (g.px.empty()) return;
@@ -967,14 +987,14 @@ private:
             decode(*c.image);
             draw_iso(v, *c.image, c.x, c.y, b.zoom, c.op);
             if (!scale_ || c.op == Cmd::Reveal || !c.image->hash) continue;
+            const Texture& t = texture_of(*c.image, true);  // also of what lies just outside, so its art is there when it comes into the view
             if (c.x >= b.w << b.zoom || c.y >= b.h << b.zoom) continue;
-            const Texture& t = texture_of(*c.image, true);
-            if (t.replaced) ++replaced_;
+            if (t.replaced()) ++replaced_;
             SpriteDraw d;
             d.texture = t.handle;
             d.source = {0, 0, float(t.w), float(t.h)};
             d.dest = {float(c.x) * f, float(c.y) * f, float(c.image->w) * f, float(c.image->h) * f};
-            d.linear = t.replaced || scale_ < 1 << b.zoom;
+            d.linear = t.replaced() || scale_ < 1 << b.zoom;
             sprite(iso_layer_, d);
         }
         const auto wrong = differences(v, b.color.data(), b.w, {});
@@ -1027,7 +1047,8 @@ private:
     std::vector<std::pair<uint64_t, std::weak_ptr<const Pixels>>> patches_; // textures of pixels that are drawn as long as a surface has them
     std::unordered_map<uint64_t, Pending> pending_;
     std::set<uint64_t> sides_of_;
-    size_t texture_bytes_ = 0, page_bytes_ = 0;  // with all levels; pages are a part of both
+    size_t texture_bytes_ = 0;      // with all levels
+    std::array<size_t, 4> kind_bytes_{};
     std::unordered_map<uint32_t, Surface> surfaces_;
     std::unordered_map<uint32_t, Ground> grounds_;
     int w_ = 0, h_ = 0;

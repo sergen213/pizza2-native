@@ -24,7 +24,9 @@ bool part_of_a_town(const std::string& name) { return name.contains("/bg00"); } 
 
 // BC1 at three times the size of the original looks better than BC7 at 2.5 times, which needs more room (docs/mirror.md). Its limit is lower for that reason.
 constexpr double kLeastGround = 30;
-struct Picture { bool page = true, ground = false; };
+// Leaves and roof tiles are noise to the measure. As pixels they would take four times the room, in a town where hundreds of pictures are on the card.
+constexpr double kLeastObject = 30;
+struct Picture { bool page = true, ground = false; double least = 100; };
 // Every "file", and the pictures of "replace", which are plain names. "base" pictures are read by the game itself and stay as they are.
 template <class F> void each_file(nlohmann::json& j, F&& use) {
     if (j.is_array()) for (auto& e : j) each_file(e, use);
@@ -64,9 +66,10 @@ int main(int argc, char** argv) {
     std::map<std::string, Picture> pictures;
     each_file(index, [&](const nlohmann::json& file, const nlohmann::json& entry) {
         Picture& p = pictures[file.get<std::string>()];
-        p.page &= !part_of_a_town(entry.value("name", ""));
+        p.page &= !part_of_a_town(entry.value("name", "")) && !entry.value("object", false);
+        p.least = std::min(p.least, entry.value("object", false) ? kLeastObject : 100.0);
     });
-    if (index.contains("grounds")) each_file(index["grounds"], [&](const nlohmann::json& file, const nlohmann::json&) { pictures[file.get<std::string>()] = {.page = false, .ground = true}; });
+    if (index.contains("grounds")) each_file(index["grounds"], [&](const nlohmann::json& file, const nlohmann::json&) { pictures[file.get<std::string>()] = {.page = false, .ground = true, .least = kLeastGround}; });
 
     std::vector<std::pair<const std::string, Picture>*> work;
     for (auto& p : pictures) work.push_back(&p);
@@ -83,7 +86,7 @@ int main(int argc, char** argv) {
             if (!mirror::read_png(from / name, image, error)) { std::println(stderr, "{}: {}", name, error); ++failed; continue; }
             formats::BlockPicture blocks = art::encode_blocks(image, picture.ground ? BlockFormat::Bc1 : BlockFormat::Bc7);
             row.difference = art::compare(image, blocks);
-            row.blocks = row.difference.psnr >= (picture.ground ? std::min(least, kLeastGround) : least);
+            row.blocks = row.difference.psnr >= std::min(least, picture.least);
             std::error_code ec;
             const fs::path target = to / fs::path(name).replace_extension(picture.ground ? ".bc1" : ".bc7");
             fs::create_directories(target.parent_path(), ec);

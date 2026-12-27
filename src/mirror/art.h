@@ -39,6 +39,8 @@ public:
     const std::unordered_map<uint64_t, MenuArt>& menus() const { return menus_; }
     void add_image(uint64_t hash, std::string file) { images_[hash] = std::move(file); }
     bool is_page(const std::string& file) const { return pages_.contains(file); }
+    bool is_object(const std::string& file) const { return objects_.contains(file); }
+    const std::vector<uint64_t>* town(uint64_t ground) const { const auto i = towns_.find(ground); return i == towns_.end() ? nullptr : &i->second; }
     bool has_pages() const { return !pages_.empty(); }
     // as_pixels: never blocks. side: a larger picture comes without its largest levels, or not at all when it has none; 0 = no limit.
     void request(uint64_t key, const std::string& file, bool as_pixels, int side = 0);
@@ -50,7 +52,8 @@ private:
     void run(std::stop_token);
     std::filesystem::path dir_;
     Map images_, glyphs_, grounds_, menu_images_;
-    std::unordered_set<std::string> pages_;
+    std::unordered_set<std::string> pages_, objects_;
+    std::unordered_map<uint64_t, std::vector<uint64_t>> towns_;
     std::unordered_map<uint64_t, MenuArt> menus_;
     std::unordered_map<uint64_t, std::vector<WideArt>> wide_;
     Done done_;

@@ -47,6 +47,10 @@ constexpr uint16_t kFine = 0x851f, kCoarse = 0x2b1f;
 constexpr uint32_t kCity = 0x5000, kIso = 0x6000;
 constexpr uint16_t kStreet = 0x7bef, kDark = 0x39e7;
 ImagePtr streets() { auto m = picture(GW, GH, kStreet); m->palette[1] = kDark; return m; }
+// A house of that city, 48 pixels wide in the pack, and a restaurant that somebody built there, 40 pixels wide.
+constexpr uint16_t kHouse = 0x0841, kRestaurant = 0x1082;
+ImagePtr house() { return picture(12, 12, kHouse); }
+ImagePtr restaurant() { return picture(10, 10, kRestaurant); }
 // Eight-bit pictures with a palette that the game changes, as faces and clothes.
 ImagePtr coloured(int variant) {
     auto m = std::make_shared<Image>();
@@ -90,13 +94,17 @@ struct Pack : testing::Test {
         ground.levels = std::make_shared<std::byte[]>(ground.size);
         for (size_t i = 0; i < ground.size / 8; ++i) for (const size_t end : {0, 2}) std::memcpy(&ground.levels[i * 8 + end], i < size_t(GW * GH) / 4 ? &kFine : &kCoarse, 2);
         formats::write_blocks(dir / "ground.bc1", ground, 1, error);
-        std::ofstream(dir / "index.json") << std::format(R"({{"schema":1,"images":{{{}}},"grounds":{{"{:016x}":{{"file":"ground.bc1"}}}},"pages":[{}]}})", images, hash_of(streets()), pages);
+        formats::write_blocks(dir / "house.bc7", blocks(48, 48, kLeft, kRight), 1, error);
+        formats::write_blocks(dir / "restaurant.bc7", blocks(40, 40, kLeft, kRight), 1, error);
+        images += std::format(R"(,"{:016x}":{{"file":"house.bc7","object":true}},"{:016x}":{{"file":"restaurant.bc7","object":true}})", hash_of(house()), hash_of(restaurant()));
+        std::ofstream(dir / "index.json") << std::format(R"({{"schema":1,"images":{{{}}},"grounds":{{"{:016x}":{{"file":"ground.bc1"}}}},"towns":{{"{:016x}":["{:016x}"]}},"pages":[{}]}})",
+            images, hash_of(streets()), hash_of(streets()), hash_of(house()), pages);
         Options o;
         o.art_dir = dir;
         start_replay(o);
     }
     static void TearDownTestSuite() { std::filesystem::remove_all(dir); }
-    static constexpr size_t kAhead = 4; // pictures that are no pages and can be read
+    static constexpr size_t kAhead = 4; // pictures that are no pages, do not stand in a town, and can be read
 
     template <class F> static bool wait(F&& f) {
         for (int i = 0; i < 2000; ++i) { if (f()) return true; std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
@@ -129,7 +137,7 @@ struct Pack : testing::Test {
         return px;
     }
     // One picture of a town: only streets, with a shadow of 8x8 pixels once `baked` has come.
-    static void show_town(std::vector<GroundUpdate> updates, bool opens, bool shadow) {
+    static void show_town(std::vector<GroundUpdate> updates, bool opens, bool shadow, const ImagePtr& object = {}) {
         IsoBatch b;
         b.canvas = kIso; b.opens = opens; b.w = VW; b.h = VH;
         b.ground = std::move(updates);
@@ -140,6 +148,12 @@ struct Pack : testing::Test {
         Cmd c;
         c.op = Cmd::Ground; c.source = kCity;
         b.cmds.push_back(c);
+        if (object) {
+            b.cmds.push_back(draw(0, object, 30, 10));
+            auto seen = std::make_shared<Image>(*object);
+            decode(*seen);
+            draw_image({b.color.data(), VW, VH, VW}, *seen, 30, 10, {0, 0, VW, VH});
+        }
         const auto screen = b.color;
         submit(std::move(b));
         Cmd show = canvas(kFrame, kIso, 0, 0, VW, VH, -1);
@@ -307,4 +321,31 @@ TEST_F(Pack, TheGroundOfACityComesWithItAndGoesWithIt) {
         publish({fill(kFrame, {0, 0, VW, VH}, 0)}, std::vector<uint16_t>(size_t(VW * VH)), VW, VH);
         EXPECT_TRUE(wait([&] { p.update(); return c.textures.size() == before; })) << c.textures.size();
     }
+}
+// What stands in a city comes with it, before it is seen. What somebody built there comes when it is seen, and goes when another city opens.
+TEST_F(Pack, WhatStandsInACityComesWithIt) {
+    SoftCanvas c;
+    c.has_blocks = true;
+    Player p(c, 1);
+    const auto there = [&](int width) { p.update(); return std::ranges::any_of(c.textures, [&](const auto& t) { return t.second.w == width; }); };
+    const auto open = [&] {
+        GroundUpdate city;
+        city.picture = kCity;
+        city.base = streets();
+        show_town({city}, true, false);
+        return wait([&] { show_town({}, false, false); return there(48); });
+    };
+    publish({fill(kFrame, {0, 0, VW, VH}, 0)}, std::vector<uint16_t>(size_t(VW * VH)), VW, VH);
+    ASSERT_TRUE(wait([&] { p.update(); return c.textures.size() >= kAhead; }));
+    EXPECT_FALSE(there(48));
+    ASSERT_TRUE(open());
+    EXPECT_FALSE(there(40));
+    EXPECT_TRUE(wait([&] { show_town({}, false, false, restaurant()); return there(40); }));
+    EXPECT_TRUE(wait([&] {
+        show_town({}, false, false, restaurant());
+        const LayerId l = p.update();
+        return l && c.layers.at(l).px[size_t(12 * VW + 31)] == times(kLeft, 247);  // in the full light of the town
+    }));
+    ASSERT_TRUE(open());
+    EXPECT_TRUE(wait([&] { return !there(40); }));
 }

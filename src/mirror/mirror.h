@@ -10,6 +10,7 @@
 //    "images": {"<hash>": {"file": "ab/<hash>.png", "scale": 4, "w": 62, "h": 251, "name": "mauerbogen.spr"}},
 //    "glyphs": {"<hash>": {"file": "..."}},
 //    "grounds": {"<hash>": {"file": "..."}},
+//    "towns":  {"<hash of a ground>": ["<hash of an image>", ...]},
 //    "wide":   {"<hash>": [{"file": "...", "rect": [x, y, w, h]}]},
 //    "menus":  {"<hash>": {"split": 596, "live": true, "scene": [as wide], "overlay": [as wide], "replace": {"<hash>": "file"}}},
 //    "scenes": {"<name>": [{"file": "...", "base": "...", "rect": [x, y, w, h]}]},
@@ -19,6 +20,7 @@
 // around a full-screen picture, placed in guest pixels relative to that picture. "scenes" are backgrounds the game draws
 // itself on wide pages (game::SceneArt): "base" has the size of the rectangle and is a PNG, "file" replaces it on the GPU. "pages" lists
 // large pictures that are only loaded when they are shown and dropped again after some other pages; all else is loaded ahead and stays.
+// An image with "object": true stands in a town. Those that "towns" lists for a city come and go with it, the others when they are seen; all of them have a limit.
 // "grounds" are the streets of the cities, without the shadows that the game bakes into them; one is loaded with its city and given back with it.
 #include <cstdint>
 #include <filesystem>
