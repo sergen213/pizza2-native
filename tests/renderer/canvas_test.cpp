@@ -548,6 +548,211 @@ TEST_P(CanvasTest, ReleasesAllMemory) {
     EXPECT_LE(canvas->stats().texture_bytes, memory);
 }
 
+// A BC7 picture as create_compressed_texture() takes it, with noise in every mipmap level, and what its blocks decode to.
+struct Compressed {
+    std::vector<std::byte> bytes;
+    Texture model; // premultiplied, as stored
+    Compressed(Noise& noise, int w, int h) : model(w, h, PixelFormat::RGBA8, true) {
+        for (Picture& level : model.levels)
+            for (int y = 0; y < level.h; y += 4)
+                for (int x = 0; x < level.w; x += 4) add_block(noise, level, x, y);
+    }
+    // Mode 6: two RGBA colours of 7 bits and a common lowest bit each, then a weight of 4 bits for each texel. The first weight has only 3.
+    void add_block(Noise& noise, Picture& level, int left, int top) {
+        constexpr int kWeights[] = {0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64};
+        std::array<uint8_t, 16> block{};
+        int at = 0;
+        const auto put = [&](int value, int bits) { for (int i = 0; i < bits; ++i, ++at) block[size_t(at / 8)] = uint8_t(block[size_t(at / 8)] | (value >> i & 1) << (at % 8)); };
+        int ends[4][2], lowest[2];
+        for (int e = 0; e < 2; ++e) {
+            const int alpha = noise.in(0, 3) ? noise.in(0, 127) : 127;
+            for (int c = 0; c < 4; ++c) ends[c][e] = c == 3 ? alpha : noise.in(0, alpha); // no colour above its alpha: premultiplied
+            lowest[e] = noise.in(0, 1);
+        }
+        put(1 << 6, 7);
+        for (const auto& channel : ends) for (const int v : channel) put(v, 7);
+        for (const int v : lowest) put(v, 1);
+        for (int i = 0; i < 16; ++i) {
+            const int index = noise.in(0, i ? 15 : 7), weight = kWeights[index], x = left + i % 4, y = top + i / 4;
+            put(index, i ? 4 : 3);
+            if (x >= level.w || y >= level.h) continue;
+            uint32_t texel = 0;
+            for (int c = 0; c < 4; ++c)
+                texel |= uint32_t(((64 - weight) * (ends[c][0] << 1 | lowest[0]) + weight * (ends[c][1] << 1 | lowest[1]) + 32) >> 6) << c * 8;
+            level.at(x, y) = texel;
+        }
+        const auto* b = reinterpret_cast<const std::byte*>(block.data());
+        bytes.insert(bytes.end(), b, b + block.size());
+    }
+    // The largest level as an ordinary picture: straight alpha that premultiplies to the very same texels.
+    TextureId as_rgba8(Canvas& canvas) const {
+        Picture straight = model.levels[0];
+        for (uint32_t& v : straight.px) {
+            const uint32_t a = v >> 24;
+            uint32_t out = a << 24;
+            for (int s = 0; a && s < 24; s += 8) out |= ((v >> s & 255) * 255 + a / 2) / a << s;
+            v = out;
+        }
+        const TextureId t = canvas.create_texture(straight.w, straight.h, PixelFormat::RGBA8, false);
+        canvas.update_texture(t, {0, 0, straight.w, straight.h}, straight.px.data(), size_t(straight.w) * 4);
+        return t;
+    }
+};
+
+TEST_P(CanvasTest, CompressedPicturesEqualTheSameOnesInRgba8) {
+    if (!canvas->takes_compressed_textures()) GTEST_SKIP() << "no BC7 here";
+    for (const auto& [w, h] : {std::pair{64, 48}, {37, 29}, {130, 7}, {5, 3}, {1, 1}}) {
+        SCOPED_TRACE(std::to_string(w) + "x" + std::to_string(h));
+        const Compressed picture(noise, w, h);
+        const TextureId bc7 = canvas->create_compressed_texture(w, h, picture.bytes), rgba = picture.as_rgba8(*canvas);
+        ASSERT_TRUE(bc7);
+        for (const bool linear : {false, true}) {
+            Layer model(160, 120, 2);
+            const LayerId ids[] = {noisy_layer(model), canvas->create_layer(160, 120, 2)};
+            canvas->copy_layer(ids[1], 0, 0, ids[0], {0, 0, 160, 120});
+            std::vector<SpriteDraw> draws;
+            for (int i = 0; i < 80; ++i) {
+                SpriteDraw d{.texture = bc7, .source = {0, 0, float(w), float(h)}, .dest = {noise.real(-20, 150), noise.real(-20, 110), 0, 0},
+                             .blend = Blend(i % 4), .linear = linear};
+                const float size = linear ? noise.real(1, 3) : noise.real(0.2f, 3); // only one of them has smaller levels
+                d.dest.w = float(w) * size;
+                d.dest.h = float(h) * size;
+                if (i % 5 == 1) d.color = noise.color() & 0x80ffffffu;
+                if (i % 3 == 1) d.source.x += d.source.w, d.source.w = -d.source.w;
+                if (i % 7 == 1) d.source.y += d.source.h, d.source.h = -d.source.h;
+                if (i % 2) d.clip = {noise.in(-10, 150), noise.in(-10, 110), noise.in(1, 60), noise.in(1, 60)};
+                draws.push_back(d);
+            }
+            canvas->draw(ids[0], draws);
+            if (!linear) {
+                for (const SpriteDraw& d : draws) model.draw(d, &picture.model);
+                EXPECT_TRUE(layer_is(ids[0], model, 2));
+            }
+            for (SpriteDraw& d : draws) d.texture = rgba;
+            canvas->draw(ids[1], draws);
+            int got_w, got_h;
+            Picture want(320, 240);
+            want.px = canvas->read_layer(ids[1], got_w, got_h);
+            const auto got = canvas->read_layer(ids[0], got_w, got_h);
+            EXPECT_TRUE(same(got, got_w, got_h, want, linear ? 1 : 0)) << "linear " << linear;
+            for (const LayerId id : ids) canvas->destroy_layer(id);
+        }
+        for (const Filter filter : {Filter::Nearest, Filter::Smooth, Filter::Integer}) {
+            Picture want;
+            for (const TextureId t : {rgba, bc7}) {
+                const PresentQuad quads[] = {{.texture = t, .source = {0, 0, float(w), float(h)}, .dest = {0, 0, 401, 300}, .filter = filter},
+                                             {.texture = t, .source = {0, 0, float(w), float(h)}, .dest = {90, 50, 33, 21}, .filter = filter, .blend = Blend::Alpha}};
+                pump();
+                canvas->present(quads);
+                int got_w, got_h;
+                const auto got = canvas->read_window(got_w, got_h);
+                if (t == bc7) { EXPECT_TRUE(same(got, got_w, got_h, want, 0)) << "filter " << int(filter); }
+                want = Picture(got_w, got_h);
+                want.px = got;
+            }
+        }
+        canvas->destroy_texture(bc7);
+        canvas->destroy_texture(rgba);
+    }
+}
+
+TEST_P(CanvasTest, CompressedPicturesUseTheirOwnSmallerLevels) {
+    if (!canvas->takes_compressed_textures()) GTEST_SKIP() << "no BC7 here";
+    for (const auto& [w, h] : {std::pair{128, 128}, {101, 59}, {90, 6}}) {
+        const Compressed picture(noise, w, h);
+        const TextureId t = canvas->create_compressed_texture(w, h, picture.bytes);
+        ASSERT_TRUE(t);
+        Layer model(400, 130, 1);
+        const LayerId id = noisy_layer(model);
+        float x = 0;
+        for (const float size : {1.f, 0.7f, 0.5f, 0.3f, 0.25f, 0.1f, 0.01f}) {
+            const SpriteDraw d{.texture = t, .source = {0, 0, float(w), float(h)}, .dest = {x, 0, std::max(float(w) * size, 1.f), std::max(float(h) * size, 1.f)}};
+            canvas->draw(id, {&d, 1});
+            model.draw(d, &picture.model);
+            x += d.dest.w + 1;
+        }
+        EXPECT_TRUE(layer_is(id, model, 3)) << w << "x" << h;
+        canvas->destroy_layer(id);
+        canvas->destroy_texture(t);
+    }
+}
+
+TEST_P(CanvasTest, LargePicturesArriveInOnePiece) { // they are sent in several
+    constexpr int kW = 2501, kH = 2003;
+    Texture model(kW, kH, PixelFormat::BGRA8, false);
+    const auto px = noise.bytes(size_t(kW) * kH * 4);
+    const TextureId t = canvas->create_texture(kW, kH, PixelFormat::BGRA8, false);
+    canvas->update_texture(t, {0, 0, kW, kH}, px.data(), kW * 4);
+    model.update({0, 0, kW, kH}, px.data(), kW * 4);
+    canvas->update_texture(t, {3, 5, 2400, 1900}, px.data(), kW * 4);
+    model.update({3, 5, 2400, 1900}, px.data(), kW * 4);
+    const auto is = [&](TextureId texture, const Picture& want) {
+        const LayerId id = canvas->create_layer(kW, kH, 1);
+        const SpriteDraw d{.texture = texture, .source = {0, 0, kW, kH}, .dest = {0, 0, kW, kH}, .blend = Blend::Opaque, .linear = false};
+        canvas->draw(id, {&d, 1});
+        Layer layer(kW, kH, 1);
+        for (size_t i = 0; i < want.px.size(); ++i) layer.picture.px[i] = want.px[i] | 0xff000000u;
+        const auto result = layer_is(id, layer);
+        canvas->destroy_layer(id);
+        return result;
+    };
+    EXPECT_TRUE(is(t, model.levels[0]));
+    canvas->destroy_texture(t);
+    if (!canvas->takes_compressed_textures()) return;
+    const Compressed picture(noise, kW, kH);
+    const TextureId bc7 = canvas->create_compressed_texture(kW, kH, picture.bytes);
+    EXPECT_TRUE(is(bc7, picture.model.levels[0]));
+    canvas->destroy_texture(bc7);
+}
+
+TEST_P(CanvasTest, CompressedPicturesAreCountedCheckedAndGivenBack) {
+    if (!canvas->takes_compressed_textures()) GTEST_SKIP() << "no BC7 here";
+    const auto settled = [&] { for (int i = 0; i < 4; ++i) canvas->present({}); return canvas->stats().texture_bytes; };
+    const uint64_t before = settled();
+    const Compressed picture(noise, 250, 131);
+    std::vector<std::byte> longer = picture.bytes;
+    longer.resize(longer.size() + 16);
+    EXPECT_EQ(canvas->create_compressed_texture(250, 131, longer), 0u);
+    EXPECT_EQ(canvas->create_compressed_texture(250, 131, std::span(picture.bytes).first(picture.bytes.size() - 16)), 0u);
+    EXPECT_EQ(canvas->create_compressed_texture(250, 131, {}), 0u);
+    EXPECT_EQ(canvas->create_compressed_texture(0, 131, picture.bytes), 0u);
+    EXPECT_EQ(settled(), before);
+    const TextureId t = canvas->create_compressed_texture(250, 131, picture.bytes);
+    ASSERT_TRUE(t);
+    EXPECT_GE(canvas->stats().texture_bytes, before + picture.bytes.size());
+    EXPECT_LT(canvas->stats().texture_bytes, before + 250 * 131 * 4);
+    const std::vector<uint32_t> white(250 * 131, 0xffffffffu);
+    canvas->update_texture(t, {0, 0, 250, 131}, white.data(), 1000); // cannot be updated
+    Layer model(250, 131, 1);
+    const LayerId id = canvas->create_layer(250, 131, 1);
+    const SpriteDraw d{.texture = t, .source = {0, 0, 250, 131}, .dest = {0, 0, 250, 131}, .blend = Blend::Opaque, .linear = false};
+    canvas->draw(id, {&d, 1});
+    model.draw(d, &picture.model);
+    EXPECT_TRUE(layer_is(id, model));
+    canvas->destroy_layer(id);
+    canvas->destroy_texture(t);
+    EXPECT_EQ(settled(), before);
+}
+
+TEST_P(CanvasTest, TheHelperImageOfCopiesWithinALayerIsGivenBack) {
+    canvas->set_vsync(false);
+    const auto frames = [&](int count) { for (int i = 0; i < count; ++i) { pump(); canvas->present({}); } return canvas->stats().texture_bytes; };
+    const uint64_t before = frames(310);
+    Layer model(80, 60, 2);
+    const LayerId id = noisy_layer(model);
+    const uint64_t with_layer = frames(1);
+    for (int i = 0; i < 2; ++i) { // works again after it was given back
+        canvas->copy_layer(id, 5, 3, id, {0, 0, 70, 50});
+        model.copy(5, 3, model, {0, 0, 70, 50});
+        EXPECT_GT(frames(1), with_layer);
+        EXPECT_EQ(frames(310), with_layer);
+        EXPECT_TRUE(layer_is(id, model));
+    }
+    canvas->destroy_layer(id);
+    EXPECT_EQ(frames(4), before);
+    canvas->set_vsync(true);
+}
+
 // What OpenGL has put into the window's own buffer must equal the off-screen composition of read_window: Mesa once drew the pictures there upside
 // down, but plain quads and the off-screen ones right. Each frame draws into a layer first, as the game does.
 TEST_P(CanvasTest, TheBufferOfTheWindowIsWhatReadWindowReports) {
