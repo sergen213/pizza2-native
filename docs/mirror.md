@@ -84,7 +84,8 @@ its other art. When the city is closed, or another one is loaded, the card gets 
 only its shades (11 MiB). It does not count in the limits above and is not dropped with the art that was not used for long.
 
 A town brings about 60 MiB at once. Only 24 MiB of the memory for uploads are on the card, the rest is in the computer's memory. Before, each change of the city took
-160 MiB more for some seconds. Measured over five changes between Berlin and London: the allocations on the card stay between 344 and 360 MiB from the first one on.
+160 MiB more for some seconds. Measured over five changes between Berlin and London: the allocations on the card stay between 344 and 360 MiB from the first one on. Over the main menu, the page for a free game, every page of a town, both
+zooms, a restaurant and a second city the whole process takes at most 466 MiB with the grounds, without other art for what stands in the towns.
 
 It has three times the size of the original, 12288x6144, in BC1: 48 MiB on the card, half of BC7. Grain of stone and grass hides what BC1 loses. On the screen (2560x1440, zoom 0)
 it was 40.4 dB from the picture without loss; BC7 at 2.5 times the size, which takes 67 MiB, 35.3 dB.
