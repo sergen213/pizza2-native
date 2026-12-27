@@ -6,6 +6,10 @@
   LM Studio or vLLM, or your own Claude Code or Codex, which uses up your plan with its provider. Off by default; new page "Opponents" in the launcher, with a test of the connection; `--llm` and `--test-llm` on the
   command line. Every game is one conversation with each computer player, which is kept beside the saved game. How to: [docs/llm-opponent.md](docs/llm-opponent.md)
 - The settings file can be read only by you while a key is stored in it
+- Fixed in Enhanced mode: after about 20 minutes in a busy town, buildings, faces, letters and other pictures were missing. The game kept every outline of
+  people behind buildings until the graphics card took no more pictures
+- The enhanced main menu appears at once. After the start the original one was seen for a moment
+- Fixed a picture that is upside down with OpenGL and the Mesa driver, which AMD and Intel cards use. Vulkan and NVIDIA cards were not affected
 - The game is rewritten as Linux source code. The program from your copy no longer runs: the import reads a few texts, pictures and tables out of it once,
   and afterwards `fastfood2.exe` is not needed any more. Saved games stay exchangeable with the original in both directions
 - Fixed faults of the original: people and cars no longer get lost and wander off the map after they waited for each other, which

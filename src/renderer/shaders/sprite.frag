@@ -4,11 +4,14 @@
 // Destination alpha is left alone: targets are opaque. Images hold premultiplied, display-referred values.
 #ifdef VULKAN
 #define FLAT(n) layout(location = n) flat
+#define PIXEL gl_FragCoord.xy
 layout(set = 0, binding = 0) uniform sampler2D images[15];
 layout(std430, set = 0, binding = 1) readonly buffer Pixels { uint pixels[]; };
 uint word(uint i) { return pixels[i]; }
 #else
 #define FLAT(n) flat
+noperspective in vec2 v_pixel; // see sprite.vert
+#define PIXEL (floor(v_pixel) + 0.5)
 uniform sampler2D images[15];
 uniform usamplerBuffer pixels;
 uint word(uint i) { return texelFetch(pixels, int(i)).r; }
@@ -99,7 +102,7 @@ vec3 stream_smooth() { // bicubic, limited to the range of the four nearest pixe
 }
 
 void main() {
-    position = v_map.xy + gl_FragCoord.xy * v_map.zw;
+    position = v_map.xy + PIXEL * v_map.zw;
     kind = (v_data.x >> 4) & 7u;
     uint blend = (v_data.x >> 7) & 3u;
     vec4 c = kind == SOLID    ? vec4(1.0)

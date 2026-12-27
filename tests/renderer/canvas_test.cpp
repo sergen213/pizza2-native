@@ -1,5 +1,6 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <SDL3/SDL_opengl.h>
 #include <gtest/gtest.h>
 #include <cstdio>
 #include <cstdlib>
@@ -11,6 +12,21 @@
 
 using namespace pc2;
 using namespace pc2::test;
+
+// The linker sends the renderer's calls of SDL_GL_SwapWindow here (--wrap). After the swap the buffer is no longer defined.
+static Picture g_window_buffer{0, 0};
+extern "C" bool __real_SDL_GL_SwapWindow(SDL_Window*);
+extern "C" bool __wrap_SDL_GL_SwapWindow(SDL_Window* window) {
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(window, &w, &h);
+    Picture upside_down(w, h);
+    const auto bind = reinterpret_cast<PFNGLBINDFRAMEBUFFERPROC>(SDL_GL_GetProcAddress("glBindFramebuffer"));
+    bind(GL_FRAMEBUFFER, 0);
+    reinterpret_cast<decltype(&glReadPixels)>(SDL_GL_GetProcAddress("glReadPixels"))(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, upside_down.px.data());
+    g_window_buffer = Picture(w, h);
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) g_window_buffer.at(x, y) = upside_down.at(x, h - 1 - y) | 0xff000000u;
+    return __real_SDL_GL_SwapWindow(window);
+}
 
 namespace {
 struct Mode { const char* name; Backend backend; const char* env; };
@@ -532,6 +548,36 @@ TEST_P(CanvasTest, ReleasesAllMemory) {
     EXPECT_LE(canvas->stats().texture_bytes, memory);
 }
 
+// What OpenGL has put into the window's own buffer must equal the off-screen composition of read_window: Mesa once drew the pictures there upside
+// down, but plain quads and the off-screen ones right. Each frame draws into a layer first, as the game does.
+TEST_P(CanvasTest, TheBufferOfTheWindowIsWhatReadWindowReports) {
+    if (GetParam().backend != Backend::OpenGL) GTEST_SKIP() << "Vulkan keeps the image of the window to itself";
+    constexpr int kW = 160, kH = 100;
+    const LayerId layer = canvas->create_layer(kW, kH, 1);
+    const TextureId texture = canvas->create_texture(40, 30, PixelFormat::RGBA8, false);
+    const auto image = noise.bytes(40 * 30 * 4);
+    canvas->update_texture(texture, {0, 0, 40, 30}, image.data(), 40 * 4);
+    for (int frame = 0; frame < 8; ++frame) {
+        SCOPED_TRACE(frame);
+        pump();
+        int w = 0, h = 0;
+        SDL_GetWindowSizeInPixels(window, &w, &h);
+        const auto px = noise.bytes(kW * kH * 4);
+        if (frame % 4 != 3) canvas->upload_layer(layer, {0, 0, kW, kH}, px.data(), kW * 4, PixelFormat::RGBA8, false);
+        const auto filter = frame % 2 ? Filter::Smooth : Filter::Nearest;
+        const PresentQuad quads[] = {{.layer = layer, .source = {10, 7, 120.5f, 80.25f}, .dest = {0, 0, float(w), float(h)}, .filter = filter},
+                                     {.texture = texture, .source = {0, 0, 40, 30}, .dest = {float(w) - 95, 11, 80, 60}, .filter = filter, .blend = Blend::Alpha}};
+        g_window_buffer = {};
+        canvas->present(quads);
+        ASSERT_EQ(g_window_buffer.w, w);
+        int got_w = 0, got_h = 0;
+        const auto got = canvas->read_window(got_w, got_h);
+        EXPECT_TRUE(same(got, got_w, got_h, g_window_buffer, 1));
+    }
+    canvas->destroy_layer(layer);
+    canvas->destroy_texture(texture);
+}
+
 // The compositor's own picture of a full-screen window must equal what read_window reports: proves the way through the
 // swapchain, its format and its orientation, with values passed through unchanged.
 TEST_P(CanvasTest, TheScreenShowsWhatReadWindowReports) {
@@ -554,6 +600,7 @@ TEST_P(CanvasTest, TheScreenShowsWhatReadWindowReports) {
         pump();
         SDL_GetWindowSizeInPixels(c.window, &w, &h);
         const PresentQuad q{.layer = id, .source = {0, 0, 320, 200}, .dest = {0, 0, float(w), float(h)}};
+        if (i % 2) c.canvas->upload_layer(id, {0, 0, 320, 200}, px.data(), 1280, PixelFormat::RGBA8, false); // the picture may come from a pass before or not
         c.canvas->present({&q, 1});
         if (i == 30) { ASSERT_TRUE(shot = SDL_CreateProcess(args, false)) << SDL_GetError(); }
         int status = 0;
