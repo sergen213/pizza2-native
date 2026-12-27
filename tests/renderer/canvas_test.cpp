@@ -700,6 +700,7 @@ TEST_P(CanvasTest, OpaquePicturesInBc1HaveTheirLevelsAndColours) {
                         level.at(x + i % 4, y + i / 4) = texel;
                     }
                 }
+        for (int i = 0; i < 4; ++i) canvas->present({});  // what was given back is gone
         const uint64_t before = canvas->stats().texture_bytes;
         EXPECT_EQ(canvas->create_compressed_texture(w, h, BlockFormat::Bc1, std::span(bytes).first(bytes.size() - 8)), 0u);
         const TextureId t = canvas->create_compressed_texture(w, h, BlockFormat::Bc1, bytes);
