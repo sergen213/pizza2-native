@@ -32,10 +32,10 @@ Level half_turned(const Level& in) {
     }
     return out;
 }
-void encode(const Level& level, std::byte* out) {
+void encode(const Level& level, BlockFormat format, std::byte* out) {
     static const cvtt::Options options = [] {
         cvtt::Options o;
-        o.flags = cvtt::Flags::BC7_FastIndexing | cvtt::Flags::Uniform | cvtt::Flags::BC7_RespectPunchThrough;
+        o.flags = cvtt::Flags::BC7_FastIndexing | cvtt::Flags::Uniform | cvtt::Flags::BC7_RespectPunchThrough | cvtt::Flags::S3TC_Paranoid;
         return o;
     }();
     static const cvtt::BC7EncodingPlan plan = [] { // everything instead of 40 takes five times as long and gains 0.1 dB
@@ -55,36 +55,39 @@ void encode(const Level& level, std::byte* out) {
             }
         }
         uint8_t blocks[kAtOnce * 16];
-        cvtt::Kernels::EncodeBC7(blocks, in, options, plan);
-        std::copy_n(reinterpret_cast<const std::byte*>(blocks), std::min(kAtOnce, count - first) * 16, out + size_t(first) * 16);
+        if (format == BlockFormat::Bc1) cvtt::Kernels::EncodeBC1(blocks, in, options);
+        else cvtt::Kernels::EncodeBC7(blocks, in, options, plan);
+        const size_t bytes = block_bytes(format);
+        std::copy_n(reinterpret_cast<const std::byte*>(blocks), size_t(std::min(kAtOnce, count - first)) * bytes, out + size_t(first) * bytes);
     }
 }
 } // namespace
 
-formats::Bc7 encode_bc7(const formats::Image& image) {
-    formats::Bc7 out;
+formats::BlockPicture encode_blocks(const formats::Image& image, BlockFormat format) {
+    formats::BlockPicture out;
     if (image.width <= 0 || image.height <= 0) return out;
     out.width = image.width; out.height = image.height;
-    out.size = formats::bc7_size(image.width, image.height);
+    out.format = format;
+    out.size = formats::blocks_size(image.width, image.height, format);
     out.levels = std::make_shared_for_overwrite<std::byte[]>(out.size);
     Level level{image.width, image.height, {}};
     level.px.resize(image.rgba.size());
     std::ranges::transform(image.rgba, level.px.begin(), premultiplied);
     for (std::byte* to = out.levels.get();; level = half_turned(half_turned(level))) {
-        encode(level, to);
-        to += size_t((level.w + 3) / 4) * size_t((level.h + 3) / 4) * 16;
+        encode(level, format, to);
+        to += size_t((level.w + 3) / 4) * size_t((level.h + 3) / 4) * block_bytes(format);
         if (level.w == 1 && level.h == 1) return out;
     }
 }
 
-Difference compare(const formats::Image& image, const formats::Bc7& blocks) {
+Difference compare(const formats::Image& image, const formats::BlockPicture& blocks) {
     double all = 0, worst = 0;
     size_t seen = 0;
     const std::byte* block = blocks.levels.get();
     for (int y = 0; y < image.height; y += 4)
-        for (int x = 0; x < image.width; x += 4, block += 16) {
+        for (int x = 0; x < image.width; x += 4, block += block_bytes(blocks.format)) {
             uint32_t got[16];
-            formats::decode_bc7_block(block, got);
+            blocks.format == BlockFormat::Bc1 ? formats::decode_bc1_block(block, got) : formats::decode_bc7_block(block, got);
             double sum = 0;
             int pixels = 0;
             for (int i = 0; i < 16; ++i) {

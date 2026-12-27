@@ -11,12 +11,13 @@ import numpy as np
 
 from . import assets, generate, ground
 from . import menu as main_menu
-from . import pages, pieces, scenes, upscale, wide
+from . import pages, pieces, scenes, town, upscale, wide
 from .assets import ART
 
 PACK, DEFERRED = ART / "pack", ART / "deferred"
 # Hit-test masks and developer placeholders are read by the game, never shown.
 HIDDEN = ("pictures/mask", "pictures/ki.pcx", "sprites/mask.spr", "sprites/clipsprite", "pictures/dummxback")
+GROUNDS = "backgrounds/"          # they have a section of their own (ground.py)
 MENU = "pictures/pe_startscreen.tga"
 
 
@@ -36,7 +37,7 @@ def flat(img):
 
 
 def category(name):
-    for start, c in (("backgrounds/", "city ground"), ("isodaten/anims/", "people, vehicles and other animations"), ("sprites/zutaten/", "ingredients"), ("sprites/zmi_", "ingredients"),
+    for start, c in (("isodaten/anims/", "people, vehicles and other animations"), ("sprites/zutaten/", "ingredients"), ("sprites/zmi_", "ingredients"),
                      ("sprites/pizzaimages/", "portraits"), ("sprites/moebel/", "furniture menu pictures"), ("sprites/menu_", "furniture menu pictures"),
                      ("sprites/buildings/", "building thumbnails"), ("sprites/m_h_", "building thumbnails"), ("sprites/mg_", "building thumbnails"), ("sprites/m_w_", "building thumbnails"),
                      ("sprites/w_", "building thumbnails"), ("sprites/m_s_", "building thumbnails"), ("sprites/maps/", "city maps"), ("sprites/op_back", "full-screen pictures"), ("pictures/", "full-screen pictures")):
@@ -61,13 +62,13 @@ def names_by_hash():
     return out
 
 
-def write(root, images, glyphs, surround, menus=None, extra=(), scenes_=None):
+def write(root, images, glyphs, surround, menus=None, extra=(), scenes_=None, grounds=None, towns=None):
     keep = {e["file"] for e in images.values()} | {e["file"] for e in glyphs.values()} | {e["file"] for v in surround.values() for e in v} | set(extra)
     for f in root.rglob("*.png"):
         if str(f.relative_to(root)) not in keep:
             f.unlink()                    # only a link; the file stays in gen, det, glyphs or wide
     tmp = root / ".index.tmp"
-    tmp.write_text(json.dumps({"schema": 1, "scale": upscale.SCALE, "images": images, "glyphs": glyphs, "wide": surround, **({"menus": menus} if menus else {}), **({"scenes": scenes_} if scenes_ else {})}, separators=(",", ":")))
+    tmp.write_text(json.dumps({"schema": 1, "scale": upscale.SCALE, "images": images, "glyphs": glyphs, "wide": surround, **({"menus": menus} if menus else {}), **({"scenes": scenes_} if scenes_ else {}), **({"grounds": grounds} if grounds else {}), **({"towns": towns} if towns else {})}, separators=(",", ":")))
     tmp.rename(root / "index.json")
     print(f"{root.name}: {len(images)} pictures {dict(Counter(e['from'] for e in images.values()))}, {len(glyphs)} glyphs, {len(surround)} surroundings, "
           f"{sum((root / f).stat().st_size for f in keep) / 1e6:.0f} MB", flush=True)
@@ -78,7 +79,7 @@ def build():
     names = names_by_hash()
     ship, later, original, done, missing = {}, {}, [], Counter(), Counter()
     for h, img in assets.images().items():
-        if img.name.startswith(HIDDEN):
+        if img.name.startswith((*HIDDEN, GROUNDS)):
             continue
         scope = any(generate.INTERFACE.match(n) for n in names.get(h, [img.name])) and img.kind != "ani"
         st = status.get(h, {}).get("status")
@@ -87,8 +88,6 @@ def build():
             continue
         if made:
             src, how, scale = generate.result(h), st, upscale.SCALE
-        elif img.name.startswith("backgrounds/"):
-            src, how, scale = ground.path(img), "upscaled", ground.S
         else:
             src, how, scale = upscale.cached(h), "upscaled", upscale.SCALE
         root, target = (PACK, ship) if scope and made else (DEFERRED, later)
@@ -124,7 +123,14 @@ def build():
         link(src, PACK, rel)
         later.pop(h, None)
         ship[h] = {"file": rel, "scale": upscale.SCALE, "w": img.w, "h": img.h, "name": img.name, "from": status[h]["status"]}
-    write(PACK, ship, {}, menu, {**(right[1] if right else {}), **menus}, [rel for _, rel in [*(right[0] if right else ()), *more]], wide_scenes)
+    ground_files, grounds = ground.entries()
+    objects, entries, towns = town.entries()
+    for src, rel in [*ground_files, *objects]:
+        link(src, PACK, rel)
+    for h, e in entries.items():
+        later.pop(h, None)
+        ship[h] = e
+    write(PACK, ship, {}, menu, {**(right[1] if right else {}), **menus}, [rel for _, rel in [*(right[0] if right else ()), *more, *ground_files, *objects]], wide_scenes, grounds, towns)
     write(DEFERRED, later, glyphs, around)
     print(f"interface pictures left at original pixels: {len(original)}: {', '.join(sorted(n.split('/')[-1][:-4] for n in original))}")
     for c in sorted({k for k, _ in [*done, *missing]}):
@@ -138,7 +144,7 @@ def verify(root=PACK):
         a, img = upscale.read(root / e["file"]), known[h]
         if a is None or a.shape[:2] != (img.h * e["scale"], img.w * e["scale"]):
             bad.append(e["name"])
-        else:
+        elif not e.get("object"):         # town.py has checked these
             rows.append((e["name"], upscale.examine(img, a)))
     for e in (e for v in index["wide"].values() for e in v):
         a = cv2.imread(str(root / e["file"]))
@@ -160,14 +166,14 @@ def ship(out, large=2_000_000):
     if out.exists():
         shutil.rmtree(out)
     index = json.loads((PACK / "index.json").read_text())
-    base = {e["base"] for v in index.get("scenes", {}).values() for e in v}
+    keep = {e["base"] for v in index.get("scenes", {}).values() for e in v} | {e["file"] for e in index.get("grounds", {}).values()}
 
     def one(src):
         rel, dst = str(src.relative_to(PACK)), out / src.relative_to(PACK)
         dst.parent.mkdir(parents=True, exist_ok=True)
         a = cv2.imread(str(src), cv2.IMREAD_UNCHANGED)
         h, w = a.shape[:2]
-        if w * h < large or rel in base:
+        if w * h < large or rel in keep:
             shutil.copyfile(src, dst)
             return None
         assert w % 4 == 0 and h % 4 == 0, rel

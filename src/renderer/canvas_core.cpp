@@ -104,7 +104,7 @@ TextureId CanvasCore::create_texture(int w, int h, PixelFormat format, bool mipm
 void CanvasCore::update_texture(TextureId id, Rect rect, const void* pixels, size_t stride) {
     Image* image = textures_.find(id);
     auto* bytes = static_cast<const std::byte*>(pixels);
-    if (lost_ || !image || image->compressed || !clip_upload(rect, image->w, image->h, bytes, stride, bytes_per_pixel(image->format))) return;
+    if (lost_ || !image || image->blocks || !clip_upload(rect, image->w, image->h, bytes, stride, bytes_per_pixel(image->format))) return;
     if (image->pass == pass_serial_) flush(); // draws recorded so far keep the old contents
     if (!image->defined && (rect.w != image->w || rect.h != image->h)) {
         limit_stream();
@@ -136,11 +136,11 @@ template <class F> bool CanvasCore::send(Image& image, int level, Rect area, int
     return true;
 }
 
-TextureId CanvasCore::create_compressed_texture(int w, int h, std::span<const std::byte> levels) {
-    if (lost_ || !compressed_ || w <= 0 || h <= 0) return 0;
+TextureId CanvasCore::create_compressed_texture(int w, int h, BlockFormat format, std::span<const std::byte> levels) {
+    if (lost_ || !takes_blocks(format) || w <= 0 || h <= 0) return 0;
     const int count = std::bit_width(unsigned(std::max(w, h)));
     const auto level_size = [&](int level) { return Rect{0, 0, std::max(w >> level, 1), std::max(h >> level, 1)}; };
-    const auto row_bytes = [](Rect r) { return (size_t(r.w) + 3) / 4 * kBlockBytes; };
+    const auto row_bytes = [&](Rect r) { return (size_t(r.w) + 3) / 4 * block_bytes(format); };
     const auto bytes = [&](Rect r) { return row_bytes(r) * ((size_t(r.h) + 3) / 4); };
     size_t expected = 0;
     for (int level = 0; level < count; ++level) expected += bytes(level_size(level));
@@ -148,9 +148,9 @@ TextureId CanvasCore::create_compressed_texture(int w, int h, std::span<const st
         log::error(log::Cat::Renderer, "a compressed picture of {}x{} has {} bytes, not {}", w, h, levels.size(), expected);
         return 0;
     }
-    auto image = make_image(w, h, count, Use::Compressed);
+    auto image = make_image(w, h, count, format == BlockFormat::Bc1 ? Use::Bc1 : Use::Bc7);
     if (!image) return 0;
-    image->compressed = true;
+    image->blocks = format;
     const std::byte* from = levels.data();
     for (int level = 0; level < count; ++level) {
         const Rect area = level_size(level);

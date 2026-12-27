@@ -1,5 +1,6 @@
 """Source art as exported by pc2-assets, addressed by content hash."""
 import json
+import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -8,8 +9,9 @@ import cv2
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
-ASSETS = ROOT / ".local/assets"
-ART = ROOT / ".local/art"
+LOCAL = Path(os.environ.get("PC2_LOCAL", ROOT / ".local"))         # set it in a worktree, which has no .local
+ASSETS = LOCAL / "assets"
+ART = LOCAL / "art"
 
 
 @dataclass(frozen=True)

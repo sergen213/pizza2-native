@@ -90,13 +90,13 @@ build/port/tools/art/bc7/pc2-art-bc7 --report .local/art/ship-bc7.txt .local/art
 packaging/build-in-container.sh --with-art .local/art/ship-bc7
 ```
 
-`pc2-art-bc7` makes BC7 blocks with all mipmap levels out of the PNG files and compresses them with zstd. With four threads it takes
-25 minutes. The report has a line for each picture, the worst first after `sort -n`: decibels, worst block, size, file. A picture below
-`--least` decibels (36) stays a PNG file. Look at the worst ones beside the PNG files before a release. A pack of PNG files can still be
+`pc2-art-bc7` makes BC7 blocks with all mipmap levels out of the PNG files and compresses them with zstd; the grounds of the ten cities become BC1
+(`docs/mirror.md`, "City ground"). With four threads it takes 25 minutes. The report has a line for each picture, the worst first after `sort -n`: decibels, worst block, size, file. A picture below
+`--least` decibels (36, for grounds 30) stays a PNG file. Look at the worst ones beside the PNG files before a release. A pack of PNG files can still be
 packaged; it needs four times as much memory on the card.
 
 An image without art has `-noart` in its name; this is what GitHub's workflows build, because the art is not there. The
-gate accepts an art folder only with `--art`, and in it only PNG and `.bc7` files, the index and the notice.
+gate accepts an art folder only with `--art`, and in it only PNG, `.bc7` and `.bc1` files, the index and the notice.
 
 ## Content gate
 
@@ -104,7 +104,7 @@ It runs on the directory and again on the finished image, and stops the build wh
 
 - is identical to an original game file (SHA-256; `original-files.sha256` holds hashes only, so CI needs no game),
 - is not on the list of expected paths, or its content does not match its type (x86-64 ELF, text, project icon),
-- has a game or media extension, is larger than 48 MiB, or takes the total above 320 MiB,
+- has a game or media extension, is larger than 48 MiB, or takes the total above 320 MiB (1200 MiB with art: the ten grounds alone have about 370 MB),
 - is one of our programs and contains a 32-bit Windows program, a Bink movie or, when an extracted game is available, a
   sample from an original file.
 

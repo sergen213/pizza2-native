@@ -56,6 +56,16 @@ need it). The surroundings of the
 other screens were fitted with an older version of the seam code; a new `wide` run fits them again and may have to generate
 some of them once more.
 
+## The town's objects
+
+`pc2art/town.py` handles houses, monuments, trees and street objects; it has no command yet. A drawing is a whole object: pieces in their places
+(`PIECES`), walls and coloured roof of a restaurant, lit windows on top. It is enlarged (`enlarge`, Real-ESRGAN x4plus, which suits these small
+rendered buildings better than the line model) or redrawn from that (`redraw`, one sheet for the four directions of a house) and only then cut, so
+pieces join and lit windows fit. Lit windows are not generated: they get the difference between the two enlarged versions. `ground` darkens the corners
+of original pixels that a smoother outline uncovers at the foot of a wall. `sway` bends the first frame of a tree into the others. Output: `.local/art/town`.
+
+In a worktree, `PC2_LOCAL` names the `.local` folder to use.
+
 ## Checks
 
 - Registration of every picture to its source; more than 0.5 source pixels is a failure.
