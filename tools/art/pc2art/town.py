@@ -33,7 +33,10 @@ SAME = " The pictures on this sheet show the same building from different sides:
 
 
 class Drawing:
-    """One object, made of (image, x, y). Has the members that sheet.Cell and merge expect of an image."""
+    """One object, made of (image, x, y). Has the members that sheet.Cell and merge expect of an image.
+
+    A restaurant, a store and a headquarters are two layers that fill each other's holes: an animation of one frame with the walls and, in the
+    colours of the company, a picture with roof and posts."""
 
     def __init__(self, name, parts, lit=()):
         x0, y0 = min(x for _, x, _ in parts), min(y for _, _, y in parts)
@@ -42,6 +45,7 @@ class Drawing:
         self.lit = [(i, x - x0, y - y0) for i, x, y in lit]
         self.w, self.h = max(x + i.w for i, x, _ in self.parts), max(y + i.h for i, _, y in self.parts)
         self.soft = parts[0][0].soft
+        self.layered = len({i.kind for i, _, _ in parts}) > 1
         self.hash = hashlib.sha1("".join(f"{i.hash}{x},{y};" for i, x, y in self.parts + self.lit).encode()).hexdigest()[:16]
 
     def _draw(self, parts, onto=None):
@@ -100,6 +104,8 @@ def drawing(name):
         rows += [(name + k, get(name + k), 32 * (tx - ty), 16 * (tx + ty)) for k, (tx, ty) in PIECES[name].items()]
     else:
         rows = [(name, get(name), 0, 0)]
+    if body := frames().get(f"{name}-{name}"):
+        rows.append(("", body[0], 0, 0))
     place = lambda i, dx, dy: (i, i.pos[0] + dx, i.pos[1] + dy)
     return Drawing(name, [place(i, dx, dy) for _, i, dx, dy in rows],
                    [place(l, dx, dy) for n, _, dx, dy in rows if (l := get(n + ".l"))])
@@ -149,7 +155,9 @@ def ground(i, rgba):
 def relight(d, day):
     """The lit version of a finished day picture: the same detail, shifted by what the lights change."""
     change = cv2.GaussianBlur(d.det(True)[..., :3].astype(np.float32) - d.det()[..., :3].astype(np.float32), (0, 0), 0.7)
-    return np.dstack([np.clip(day[..., :3] + change + 0.5, 0, 255).astype(np.uint8), day[..., 3]])
+    lit = np.clip(day[..., :3] + change + 0.5, 0, 255).astype(np.uint8)
+    # lit windows can be a pixel larger than the house, which would leave a mark of every original pixel along the outline
+    return np.dstack([merge.border_fill(lit, cv2.erode(day[..., 3], np.ones((5, 5), np.uint8)) > 250), day[..., 3]])
 
 
 def cut(d, day, night):
@@ -157,8 +165,16 @@ def cut(d, day, night):
     out = {}
     for i, x, y in d.parts:
         a = day[y * S:(y + i.h) * S, x * S:(x + i.w) * S].copy()
-        own = cv2.dilate(i.rgba()[..., 3], np.ones((3, 3), np.uint8))
-        a[..., 3][U.grow(own, S, cv2.INTER_NEAREST) == 0] = 0
+        own = i.rgba()[..., 3]
+        wide = U.grow(cv2.dilate(own, np.ones((3, 3), np.uint8)), S, cv2.INTER_NEAREST)
+        if d.layered:
+            # each layer keeps its own colours at the seam, because the game gives the roof others; the roof is drawn first and
+            # reaches under the walls
+            fine = U.alpha4(own, i.soft)
+            inside = (fine > 200) & (cv2.erode(U.grow(own, S, cv2.INTER_NEAREST), np.ones((3, 3), np.uint8)) > 0)
+            a[..., :3] = merge.border_fill(a[..., :3], inside)
+            a[..., 3] = np.minimum(a[..., 3], wide if i.kind == "spr" else fine)
+        a[..., 3][wide == 0] = 0
         out[i] = ground(i, a)
     for i, x, y in d.lit:
         p = max(0, -x, -y, x + i.w - d.w, y + i.h - d.h)
