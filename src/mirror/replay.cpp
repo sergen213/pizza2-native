@@ -18,7 +18,9 @@ namespace {
 using clock = std::chrono::steady_clock;
 constexpr size_t kMostTextures = 1 << 15;           // and how many: a driver has a limit of its own, however small they are
 constexpr uint64_t kMainMenu = 0xfb8ed888fb56ad7f;  // the picture that every start shows first
-constexpr std::chrono::seconds kLongestWait{3}, kLongestTurn{1}; // for the art of the first page, and of a later one
+// For the art of the first page or of a town or restaurant that opens, and of a later page. A view shows up to a hundred pictures at once, a page only
+// a few. Whoever waits longer than that has a very slow disk, and a view that does not answer to the mouse is worse than some pictures in their old look.
+constexpr std::chrono::seconds kLongestWait{3}, kLongestTurn{1};
 constexpr size_t kMostWaiting = size_t(8) << 20;    // art for the next frame of the player, before more is loaded ahead
 constexpr int kMostAhead = 2;                       // files loaded ahead at a time: one thread stays free for what is needed now
 constexpr size_t kMaxPending = 90;                 // batches kept for a player that does not run
@@ -190,7 +192,7 @@ private:
     // ---- output ------------------------------------------------------------------------------------------
     GpuOp& op(GpuOp::Kind k, Handle a) { GpuOp& o = out_.ops.emplace_back(); o.kind = k; o.a = a; return o; }
     void sprite(Handle layer, const SpriteDraw& d) {
-        if (out_.ops.empty() || out_.ops.back().kind != GpuOp::Draw || out_.ops.back().a != layer) {
+        if (out_.ops.empty() || out_.ops.back().kind != GpuOp::Draw || out_.ops.back().a != layer || out_.ops.back().first + out_.ops.back().count != out_.sprites.size()) {
             GpuOp& o = op(GpuOp::Draw, layer);
             o.first = uint32_t(out_.sprites.size());
         }
@@ -484,6 +486,25 @@ private:
         }
         sprite(layer, d);
     }
+    // While a picture waits, the game draws the view again and again, and the player would have to draw hundreds of them at once. Only the last one counts:
+    // what was drawn on the layer of the view for an earlier one is left out.
+    void forget_view(std::vector<GpuOp>::iterator from, std::vector<GpuOp>::iterator to) {
+        const auto of_view = [this](const GpuOp& o) {
+            return ((o.kind == GpuOp::Draw || o.kind == GpuOp::Upload) && o.a == iso_layer_) || (o.kind == GpuOp::UpdateTexture && o.a == light_texture_) || shows_view(o);
+        };
+        out_.ops.erase(std::remove_if(from, to, of_view), to);
+    }
+    bool shows_view(const GpuOp& o) const { return o.kind == GpuOp::Copy && o.b == iso_layer_ && o.a == frame_layer_; }
+    std::vector<GpuOp>::iterator after_last_view() { return std::find_if(out_.ops.rbegin(), out_.ops.rend(), [this](const GpuOp& o) { return shows_view(o); }).base(); }
+    void view_is_shown(const Box& clip) {   // before it is copied to the frame
+        view_redraws_ = iso_redraws_;
+        const auto last = after_last_view();
+        if (waits_since_ == clock::time_point{} || last == out_.ops.begin()) return;
+        const GpuOp& before = *std::prev(last);
+        const bool is_hidden = clip.contains({before.x, before.y, before.x + before.rect.w, before.y + before.rect.h});
+        const bool is_kept = std::any_of(out_.ops.begin(), out_.ops.end(), [this](const GpuOp& o) { return o.kind == GpuOp::Copy && o.b == frame_layer_; });
+        if (is_hidden && !is_kept) forget_view(out_.ops.begin(), last);
+    }
     void emit_surface(Handle layer, const Cmd& c, int dx, int dy, Box clip) {
         const int x = c.x + dx, y = c.y + dy;
         Handle from = 0;
@@ -491,6 +512,7 @@ private:
             if (!iso_layer_ || iso_canvas_ != c.source) { emit_pixels(layer, c, dx, dy, clip); return; }
             from = iso_layer_;
             clip = clip & Box{x, y, x + iso_w_, y + iso_h_};
+            if (layer == frame_layer_) view_is_shown(clip);
         } else {
             const auto it = surfaces_.find(c.source);
             if (it == surfaces_.end()) return;
@@ -638,26 +660,30 @@ private:
         }
         if (scale_ && !frame_layer_) frame_layer_ = new_layer(w_, h_);
         const Box all{0, 0, w_, h_};
-        bool full = false;
+        bool full = false, covers_all = false, has_view = false;
         uint64_t picture = picture_;
         for (const Cmd& c : b.cmds) {
             if (c.op == Cmd::Cursor) { cursor_ = c; decode(*cursor_.image); continue; }
             if (c.op == Cmd::CursorOff) { cursor_.image.reset(); continue; }
             if (c.target != b.frame || !b.frame) { canvas(c); continue; }
             draw(screen(), c);
+            has_view |= c.op == Cmd::Surface && c.pixels;
             // Menus put a sprite of the same size with the button frames over their picture, sometimes one frame later.
             if (c.op == Cmd::Draw && c.x == 0 && c.y == 0 && c.image->w >= 800 && c.image->h >= 600) {
                 const bool belongs_to_menu = full || art_.menu_image(c.image->hash);
                 if (c.image->opaque || !belongs_to_menu || art_.wide(c.image->hash)) { picture = c.image->hash; picture_image_ = c.image; menu_ready_ = true; }
                 if (c.clip.contains(box_)) box_ = {};
                 full = true;
+                covers_all |= c.clip.contains({0, 0, 800, 600});
             }
             else if (copy_of_page(c, picture)) { if (c.clip.contains(box_)) box_ = {}; }
             else if (const MenuArt* menu = wide_menu_ ? art_.menu(picture) : nullptr; menu && menu->live && crosses(c, menu->split)) box_ = c.clip & Box{0, 0, 800, 600}; // the frame may be wider
             if (scale_) emit(frame_layer_, c, 0, 0, all, -1);
         }
         if (std::exchange(picture_, picture) != picture) complete_ = false;
-        if (full) redraw_expected_ = false;
+        if (covers_all && !has_view) view_opens_ = false;   // a page: the user has left the view before it was complete
+        // The windows around a view do not change when it does, so the art is in the picture when both have been drawn again.
+        if (view_opens_ ? b.redrawn == full_redraws() && view_redraws_ == full_redraws() : full) redraw_expected_ = false;
         check(b);
         if (scale_) { show(); trim(); }
         {
@@ -710,9 +736,10 @@ private:
     void show() {
         if (!frame_layer_) return;
         compose();
-        const bool is_menu = wide_menu_ && art_.menu(picture_), has_art = is_menu || scene_comes_ || art_.wide(picture_) || art_.image(picture_);
+        const bool is_menu = wide_menu_ && art_.menu(picture_), has_art = is_menu || scene_comes_ || view_opens_ || art_.wide(picture_) || art_.image(picture_);
         if (!has_art || (complete_ && !is_menu)) { waits_since_ = {}; return; }
-        // A page appears with all of its art. Until then the one before it is seen. The same for what a menu shows later; a town goes on.
+        // A page appears with all of its art. Until then the one before it is seen. The same for what a menu shows later, and for a town or restaurant
+        // when it opens. Afterwards it goes on without the art of what comes into the view: waiting for that would stutter.
         if (loading_ || redraw_expected_) {
             out_.shown = false;
             if (waits_since_ == clock::time_point{}) waits_since_ = clock::now();
@@ -720,8 +747,8 @@ private:
         }
         page_is_complete();
     }
-    void page_is_complete() { complete_ = true; first_ = scene_comes_ = false; waits_since_ = {}; }
-    clock::duration longest_wait() const { return first_ ? kLongestWait : kLongestTurn; }
+    void page_is_complete() { complete_ = true; first_ = scene_comes_ = view_opens_ = false; waits_since_ = {}; }
+    clock::duration longest_wait() const { return first_ || view_opens_ ? kLongestWait : kLongestTurn; }
     void compose() {
         op(GpuOp::Show, frame_layer_);
         out_.shown = true;
@@ -850,6 +877,9 @@ private:
     }
     void iso(IsoBatch& b) {
         batch_start_ = ticks_;
+        if (b.opens) { view_opens_ = true; complete_ = false; }
+        iso_redraws_ = full_redraws();
+        if (waits_since_ != clock::time_point{}) forget_view(after_last_view(), out_.ops.end());    // nobody has shown it
         for (GroundUpdate& u : b.ground) update_ground(u);
         if (iso_w_ != b.w || iso_h_ != b.h || iso_px_.empty()) {
             iso_w_ = b.w; iso_h_ = b.h;
@@ -960,6 +990,8 @@ private:
     bool first_ = true;             // no page was shown with its art so far
     bool complete_ = false;         // the page on the screen was
     bool scene_comes_ = false;      // the game is about to draw a page with a scene
+    bool view_opens_ = false;       // a town or restaurant has opened, and its first picture is not on the screen yet
+    uint32_t iso_redraws_ = 0, view_redraws_ = 0; // full_redraws() when the view was drawn: on its layer, and that on the screen
     game::View view_;
     bool redraw_expected_ = false;  // art has come that is not in the picture yet
     clock::time_point waits_since_{};

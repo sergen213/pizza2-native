@@ -42,8 +42,13 @@ Format: comment in `src/mirror/mirror.h`. Files are decoded on three background 
 first; meanwhile all other art is loaded ahead, two files at a time and at most about 8 MiB for one frame of the player. Single pictures come first, then
 the pages around the main menu, then those of the towns.
 
-A page appears with all of its art. Until then the page before it is seen, at most 3 s for the first page and 1 s for a later one. A town does not
-wait: there the original is shown until a file is ready, then the game redraws its screen once.
+A page appears with all of its art. Until then the page before it is seen, at most 3 s for the first page and 1 s for a later one. A town or a restaurant
+waits in the same way when it opens, at most 3 s because it shows many more pictures than a page. Afterwards it does not wait for the art of what comes into
+the view, which would stutter: the original is shown until the file is ready, then the game redraws its screen once. Nothing waits for art that is
+missing in the pack or cannot be read. Only the picture waits; input, sound and the game go on.
+
+In both looks the game itself shows no town before its map has been drawn for the first time (`sim::waits_for_map()`). The map is drawn on another
+thread than the windows, and after loading the town was black for up to a second.
 
 Unused textures are dropped above a quarter of the card's memory, at least 512 MiB and at most 1.5 GiB; above 1 GiB when its size is unknown (OpenGL).
 Loading ahead stops at 7/8 of that. All art of our pack needs about 1.2 GiB, and a third more on the card for the smaller levels. When a card refuses a

@@ -83,9 +83,17 @@ struct GroundUpdate {
     std::shared_ptr<std::array<uint16_t, 256>> palette;
 };
 
-struct UiBatch { uint32_t frame = 0; int w = 0, h = 0; std::vector<Cmd> cmds; std::vector<uint16_t> picture; game::View view{}; };
+struct UiBatch {
+    uint32_t frame = 0;
+    int w = 0, h = 0;
+    std::vector<Cmd> cmds;
+    std::vector<uint16_t> picture;
+    game::View view{};
+    uint32_t redrawn = 0;                       // the last request_full_redraw() that was carried out
+};
 struct IsoBatch {
     uint32_t canvas = 0;                        // the 16-bit sprite it is composed into
+    bool opens = false;                         // it is the first picture there: another view has opened
     int zoom = 0, w = 0, h = 0;                 // screen pixels; draws are in buffer pixels, w << zoom
     std::vector<Cmd> cmds;
     std::vector<GroundUpdate> ground;
@@ -107,6 +115,7 @@ uint32_t rgba_565(uint16_t);
 
 // ---- recorder.cpp ----------------------------------------------------------------------------------
 void request_full_redraw();                     // any thread; the game redraws its whole screen once
+uint32_t full_redraws();                        // how many were requested
 void distrust(uint32_t guest_pixels);           // any thread; the next use reads the pixels again
 
 // ---- replay.cpp ------------------------------------------------------------------------------------
