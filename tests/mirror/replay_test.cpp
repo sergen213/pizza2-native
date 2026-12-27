@@ -239,6 +239,26 @@ TEST_F(Replay, OutlinesOfEarlierFramesAreGivenBack) {
     }
     EXPECT_EQ(most, 0u);    // the player has run whole frames
 }
+// The same with pixels that are read out of the game's memory, as the signs on the small map.
+TEST_F(Replay, PixelsOfEarlierFramesAreGivenBack) {
+    SoftCanvas c;
+    Player p(c, 1);
+    guest_fill({0, 0, W, H}, 0);
+    size_t most = 0;
+    for (int i = 0; i < 300; ++i) {
+        const auto color = uint16_t(i * 32 + 2);
+        Cmd k;
+        k.op = Cmd::Patch; k.target = kFrame; k.x = 5; k.y = 5; k.clip = {5, 5, 8, 7}; k.key = 1;
+        k.pixels = std::make_shared<Pixels>(Pixels{3, 2, {color, color, color, color, 1, color}});
+        guest_fill({5, 5, 8, 7}, color);
+        screen[size_t(6 * W + 6)] = 0;
+        ASSERT_EQ(publish({fill(kFrame, {0, 0, W, H}, 0), std::move(k)}), 0u);
+        if (i % 50 == 49) expect_guest_picture(shown(c, p), 1);
+        else p.update();
+        most = std::max(most, c.textures.size());
+    }
+    EXPECT_LE(most, 3u);    // given back with the next frame
+}
 TEST_F(Replay, ACardWithoutRoomForMorePicturesRecovers) {
     SoftCanvas c;
     c.most_textures = 4;
@@ -258,13 +278,24 @@ TEST_F(Replay, ACardWithoutRoomForMorePicturesRecovers) {
     expect_guest_picture(shown(c, p), 1);
     frame(11);
     shown(c, p);                                            // refused: the old four are still there
-    EXPECT_TRUE(wait([&] {
-        frame(11);
+    const auto complete = [&](int first) {
+        frame(first);
         const auto px = shown(c, p);
         for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) if (px[size_t(y * W + x)] != rgba_565(screen[size_t(y * W + x)])) return false;
-        return c.textures.size() == 4;
-    }));
+        return true;
+    };
+    EXPECT_TRUE(wait([&] { return complete(11); }));
+    EXPECT_EQ(c.textures.size(), 4u);
     frame(11);
+    expect_guest_picture(shown(c, p), 1);
+    // Refused again before the next restart is allowed: it has to come later, although nothing is refused then.
+    c.most_textures = 0;
+    frame(21);
+    shown(c, p);
+    c.most_textures = 1000;
+    EXPECT_FALSE(complete(21));
+    EXPECT_TRUE(wait([&] { return complete(21); }));
+    frame(21);
     expect_guest_picture(shown(c, p), 1);
 }
 TEST_F(Replay, IsoViewHidesPeopleBehindLaterObjectsAndAppliesLight) {

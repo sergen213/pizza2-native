@@ -25,9 +25,11 @@ struct Player::Impl {
     std::chrono::steady_clock::time_point no_restart_before{};
 
     void make_room() {
-        refused = false;
         const auto now = std::chrono::steady_clock::now();
-        if (canvas.lost() || now < no_restart_before) return;
+        if (!canvas.lost() && now < no_restart_before) return;  // later, also when nothing is refused any more: pictures are missing
+        refused = false;
+        if (canvas.lost()) return;
+        if (now > no_restart_before + kLongestPause) pause = kFirstPause;
         log::warn(log::Cat::Renderer, "the graphics card takes no more pictures ({} are there): all are loaded anew", textures.size());
         for (const auto& [h, t] : textures) canvas.destroy_texture(t);
         textures.clear();
@@ -108,7 +110,8 @@ LayerId Player::update() {
         if (!--impl_->restart_in) attach(impl_->scale, impl_->wide_menu);
         return impl_->result;
     }
-    if (batches.empty()) return impl_->result;
+    if (impl_->refused) impl_->make_room();
+    if (batches.empty() || impl_->restart_in) return impl_->result;
     const auto begin = std::chrono::steady_clock::now();
     for (Batch& b : batches) impl_->run(b);
     impl_->compose();

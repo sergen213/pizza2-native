@@ -216,6 +216,7 @@ private:
         out_ = {};
         textures_.clear();
         passing_.clear();
+        patches_.clear();
         texture_bytes_ = 0;
         for (auto& [a, g] : grounds_) { g.plain = g.shades = 0; g.stale.clear(); }
         frame_layer_ = iso_layer_ = light_texture_ = 0;
@@ -245,6 +246,11 @@ private:
     void trim() {
         for (const uint64_t key : passing_) if (const auto it = textures_.find(key); it != textures_.end()) discard(it);
         passing_.clear();
+        std::erase_if(patches_, [&](const auto& p) {
+            if (!p.second.expired()) return false;
+            if (const auto it = textures_.find(p.first); it != textures_.end()) discard(it);
+            return true;
+        });
         if (texture_bytes_ <= kTextureBudget && textures_.size() <= kMostTextures) return;
         std::vector<std::pair<uint64_t, uint64_t>> order;
         for (const auto& [k, t] : textures_) if (t.used < batch_start_) order.push_back({t.used, k});
@@ -381,6 +387,7 @@ private:
                 Texture t{0, p.w, p.h, p.px.size() * 4, 0, false};
                 t.handle = new_texture(p.w, p.h, PixelFormat::RGBA8, std::move(px), false);
                 remember(p.texture, t);
+                patches_.emplace_back(p.texture, c.pixels);
                 it = textures_.find(p.texture);
             }
             it->second.used = ++ticks_;
@@ -846,6 +853,7 @@ private:
     uint64_t serial_ = 0, ticks_ = 0, batch_start_ = 0, b_count_ = 0, replaced_ = 0;
     std::unordered_map<uint64_t, Texture> textures_;
     std::vector<uint64_t> passing_; // textures that only this batch needs
+    std::vector<std::pair<uint64_t, std::weak_ptr<const Pixels>>> patches_; // textures of pixels that are drawn as long as a surface has them
     std::unordered_map<uint64_t, Pending> pending_;
     std::set<uint64_t> sides_of_;
     size_t texture_bytes_ = 0;
