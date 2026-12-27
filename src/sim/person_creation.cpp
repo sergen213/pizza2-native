@@ -57,7 +57,7 @@ void Person::create(Role new_role, int32_t city_id, int32_t new_look, Restaurant
     errand() = Errand::None;
     next_role() = Role(0);
     job() = Job::None;
-    health() = 100;
+    health() = kFullHealth;
     building() = assignment() = listed_in() = nullptr;
     expected_rating() = int32_t(random().in_range(30, 50));
     state() = State::Travelling;

@@ -190,6 +190,7 @@ void Restaurant::frighten_guests(Bubble bubble) {
 }
 // The chair breaks under a guest.
 void Restaurant::lose_chair(Furniture& chair) {
+    constexpr int kWithoutChair = 20;                       // his rating
     for (int i = 0; i < building()->visitors().count; ++i) {
         Person& p = *person(i);
         if (p.role() < Role(0) || p.role() > Role::Tourist || p.goal() != chair.tile()) continue;
@@ -198,7 +199,7 @@ void Restaurant::lose_chair(Furniture& chair) {
         p.set_bubble(Bubble::Disgusted);
         p.start_countdown(Countdown(7));
         rate_restaurant(p, *this, 0);
-        p.last_rating(company()) = 20;
+        p.last_rating(company()) = kWithoutChair;
     }
 }
 

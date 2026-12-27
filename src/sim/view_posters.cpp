@@ -181,7 +181,8 @@ void on_poster_event(gui::Window& w, int32_t id, gui::Note note, uint32_t value)
     }
     default: break;
     }
-    if (id > 1000 && id < 1400) show_campaign_ratings(w, kRatings, poster(), g.own_player_company()); // every other element of the page
+    constexpr int32_t kElements = 1000, kElementsEnd = 1400;
+    if (id > kElements && id < kElementsEnd) show_campaign_ratings(w, kRatings, poster(), g.own_player_company()); // every other element of the page
 }
 
 // ---- a poster that somebody rents already ------------------------------------------------------------------------------------------------

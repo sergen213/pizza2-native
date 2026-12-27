@@ -60,8 +60,9 @@ void Restaurant::pass_hour(int hour) {
     hours_with_victims() = victims() ? hours_with_victims() + 1 : 0;
     hours_with_vermin() = count_vermin() ? hours_with_vermin() + 1 : 0;
     if (is_users(*this)) {
-        if (hours_with_victims() == 24) raise(Alarm::Victims, *building());
-        if (hours_with_vermin() == 24) raise(Alarm::Vermin, *building());
+        constexpr int32_t kHoursUntilAlarm = 24;
+        if (hours_with_victims() == kHoursUntilAlarm) raise(Alarm::Victims, *building());
+        if (hours_with_vermin() == kHoursUntilAlarm) raise(Alarm::Vermin, *building());
     }
     staff_changed();
 }
@@ -123,7 +124,7 @@ void Restaurant::pass_day(int with_warnings) {
         for (int s = 0; s < kSlots; ++s) { yesterday[s] = today[s]; today[s] = 0; }
     }
     spend(int(Expense::Rent), float(rent()), false, kAll);
-    std::fill_n(&guests_today()[0][0], 81, 0);
+    std::fill_n(&guests_today()[0][0], sizeof(GuestTable) / sizeof(int32_t), 0);
     std::fill_n(guests_lost(), 9, 0);
     std::fill_n(&sales_today()[0][0], 81, 0.0f);
 }
@@ -140,7 +141,8 @@ void Restaurant::guest_came(int type) {
 bool Restaurant::update_stars() {
     constexpr int kJudges = 5;
     const int quality = (staff_rating(kJudges) + room_rating(kJudges) + menu_rating(kJudges)) / 3;
-    const int first = (60 - game().city(city())->mayor_favour()[company()]) / 8 + 75;
+    constexpr int32_t kUsualDemand = 75;
+    const int first = (City::kUsualMayorFavour - game().city(city())->mayor_favour()[company()]) / 8 + kUsualDemand;
     int earned = 0;
     for (int star = 0; star < 5; ++star) earned += quality >= first + 3 * star;
     if (earned == stars()) return false;
@@ -168,15 +170,16 @@ void Restaurant::close_books() {
 
 int Restaurant::hygiene_problem() {
     if (count_vermin() > 0) return 2;
-    if (cleanliness() < 40) return 3;
-    for (int i = 0; i < stocks().count; ++i) if (stocks().at<Stock>(i)->freshness < 10) return 1;
+    constexpr int32_t kDirtyBelow = 40, kSpoiltBelow = 10;
+    if (cleanliness() < kDirtyBelow) return 3;
+    for (int i = 0; i < stocks().count; ++i) if (stocks().at<Stock>(i)->freshness < kSpoiltBelow) return 1;
     return 0;
 }
 int Restaurant::staff_problem() {
     for (int i = 0; i < staff().count; ++i) {
         Employee& e = employee_at(staff(), i);
-        if (e.health() < 20) return 5;
-        if (e.motivation() < 20) return 4;
+        if (e.health() < Employee::kExhaustedBelow) return 5;
+        if (e.motivation() < Employee::kUnmotivatedBelow) return 4;
     }
     return 0;
 }

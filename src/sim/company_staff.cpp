@@ -130,7 +130,7 @@ Henchman* Company::find_idle(Role kind) {
 }
 Henchman* Company::weakest_idle(Role kind) {
     Henchman* weakest = nullptr;
-    int32_t health = 101;
+    int32_t health = Person::kFullHealth + 1;
     for (Henchman* e : items<Henchman>(staff())) {
         Person* const p = person_of(e);
         if (e->role == kind && waits_outside(p) && p->health() < health) { health = p->health(); weakest = e; }
@@ -166,7 +166,7 @@ void Company::refresh_staff(Role kind) {
     for (Henchman* e : items<Henchman>(staff())) {
         if (e->role != kind) continue;
         Person* const p = person_of(e);
-        p->health() = 100;
+        p->health() = Person::kFullHealth;
         if (kind != Role::Thug) p->take_weapon();
     }
 }

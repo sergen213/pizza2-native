@@ -119,7 +119,8 @@ void Recipe::invent(int32_t company, int32_t group, int32_t precision, int32_t c
         parts[k].low = float(parts[k].low * double(0.01f) * target);
         parts[k].high = float(parts[k].high * double(0.01f) * target);
     }
-    for (int32_t k = 1, turn = 0; turn < 1000; ++turn) {
+    constexpr int32_t kMostTurns = 1000;
+    for (int32_t k = 1, turn = 0; turn < kMostTurns; ++turn) {
         const double more = double(draw(parts[k])) + planned(k);
         planned(k) = more > parts[k].high ? parts[k].high : float(more);
         double sum = 0;
@@ -132,7 +133,8 @@ void Recipe::invent(int32_t company, int32_t group, int32_t precision, int32_t c
     Ingredient& tomatoes = *game().ingredient(kTomatoes);
     float& left = planned(tomatoes.kind());
     int32_t cut = tomatoes.best_cut(), pieces = truncate(left) / tomatoes.weight(cut);
-    if (pieces < 24) {
+    constexpr int32_t kEnoughForAllRings = 24;
+    if (pieces < kEnoughForAllRings) {
         const int32_t all = truncate(left);
         cut = kCuts - 1;
         pieces = all / tomatoes.weight(cut);
@@ -200,7 +202,8 @@ void Recipe::place_kind(City& city, int32_t group, int32_t precision, uint32_t m
             }
             if (pieces != 2) lay(kCentreRing, ingredient, 1, cut, 1);
             if (pieces >= 2) {
-                const int32_t start = draw_place(), ring = int32_t(random().in_range(kOuterRing, 12));
+                constexpr int32_t kOutermostRing = 12;
+                const int32_t start = draw_place(), ring = int32_t(random().in_range(kOuterRing, kOutermostRing));
                 lay(ring, ingredient, start, cut, 2);
             }
             break;

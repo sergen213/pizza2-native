@@ -55,7 +55,8 @@ int Restaurant::count_usable_chairs() {
     return count;
 }
 Furniture* Restaurant::find_free_chair(Person* guest, int reserve, int32_t* free) {
-    Furniture* chairs[500];
+    constexpr int kMostChairs = 500;
+    Furniture* chairs[kMostChairs];
     int count = 0;
     for (int i = 0; i < furniture().count; ++i) {
         Furniture* const f = furniture().at<Furniture>(i);

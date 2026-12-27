@@ -334,7 +334,8 @@ void show_person_entry(gui::Window& w) {
     variant = 0;
     const bool is_guest = table.entry < kGuestGroups;
     for (int32_t id = kFirstTasteTitle; id < kTasteTitlesEnd; ++id) w.show(id, is_guest);
-    for (int32_t id = kRatings; id < kRatings + 90; ++id) w.remove(id);
+    constexpr int32_t kLinesOfRatings = 90;
+    for (int32_t id = kRatings; id < kRatings + kLinesOfRatings; ++id) w.remove(id);
     if (!is_guest) {
         for (int32_t row = 0; row < kTableRows; ++row) show_phrase(w, kFirstDestination + row, kBlank);
         return;

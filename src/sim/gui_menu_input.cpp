@@ -292,7 +292,8 @@ void MenuSystem::tick() {
     const int32_t elements = ticking.entries;               // those that are added now wait
     const uint32_t now = ports().milliseconds();
     uint32_t elapsed = g_has_ticked ? now - g_last_tick : 0;
-    if (elapsed > 10'000) elapsed = 0;
+    constexpr uint32_t kLongestGapMs = 10'000;
+    if (elapsed > kLongestGapMs) elapsed = 0;
     g_has_ticked = true;
     g_last_tick = now;
     for (int32_t i = 0; i < elements; ++i) if (auto* const e = pointer<Element>(ticking.at(i))) e->tick(elapsed);

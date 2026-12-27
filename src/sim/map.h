@@ -159,7 +159,7 @@ struct Map : Object {
     int32_t& view_margin_bottom() { return field<int32_t>(0x10170); }
     int32_t& view_margin_top() { return field<int32_t>(0x10174); }
 
-    static constexpr int32_t kRoomCell = 16;
+    static constexpr int32_t kRoomCell = 16, kCityCell = 64;
     // The position of a car is the corner of a picture; its wheels are here. People have feet_x and feet_y.
     static constexpr int32_t kWheelsX = 160, kWheelsY = 208;
     bool is_room() { return cell_width() == kRoomCell; }

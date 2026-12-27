@@ -288,8 +288,9 @@ int Restaurant::baking_rating(int /*never used*/, int type) {
 int Restaurant::cleanliness() { return std::max(100 - 3 * litter().count, 0); }
 
 int Restaurant::condition() {
-    float sum[20] = {};
-    int count[20] = {}, all = 0;
+    constexpr int kKinds = 20;
+    float sum[kKinds] = {};
+    int count[kKinds] = {}, all = 0;
     for (int i = 0; i < furniture().count; ++i) {
         Furniture* const f = furniture().at<Furniture>(i);
         if (!f) continue;

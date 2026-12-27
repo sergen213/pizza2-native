@@ -111,11 +111,12 @@ void show_records(gui::Window& w) {
         NameTable* const own = menu_ports().load_names(file);
         NameTable& names = own ? *own : menu_ports().names();
         r = {};
-        int32_t points = 30'000;
+        constexpr int32_t kMostPoints = 30'000, kFewerPoints = 10'000;
+        int32_t points = kMostPoints;
         for (auto& p : r.places) {
             names.full_name(int32_t(random().in_range(0, 1)), p.name, texts()[text_id::kSpace]);
             p.points = points;
-            points -= 10'000;
+            points -= kFewerPoints;
         }
         if (own) window_ports().remove(reinterpret_cast<Object*>(own));
         menu_ports().write_record(key, r);

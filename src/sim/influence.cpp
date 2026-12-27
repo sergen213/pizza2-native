@@ -41,20 +41,21 @@ void Influence::save(Writer& out) {
     out.put(medals());
     out.put(advertised());
 }
-void Influence::set_size(int32_t size_class) { base() = size_class >= 0 && size_class <= 2 ? 120 + 20 * size_class : 0; }
+static constexpr int32_t kSmallest = 120, kLeast = 60, kMost = 500;        // radius
+void Influence::set_size(int32_t size_class) { base() = size_class >= 0 && size_class <= 2 ? kSmallest + 20 * size_class : 0; }
 
 int32_t Influence::radius() {
     int32_t v = int32_t(int64_t(advertising())) + medals() + base();
     if (company() == game().own_player_company()) {
         if (game().missions().larger_influence()) v = half_as_much_again(v);
-        else if (game().missions().small_influence()) v = 120;
+        else if (game().missions().small_influence()) v = kSmallest;
     }
     if (company() != -1) {
         const int32_t attraction = std::max(100 - (100 - game().played_city().official_favour()[company()]) / 3, 0);
         const int32_t reduced = int32_t(int64_t(std::sqrt(attraction * 0.01) * v));
         v = reduced * (100 + 3 * game().company_or_none(company())->leader()->talent(Talent::Salesperson)) / 100;
     }
-    return base() > 0 && v < 60 ? 60 : std::min(v, 500);
+    return base() > 0 && v < kLeast ? kLeast : std::min(v, kMost);
 }
 void Influence::push(double step, double limit) {
     double& now = advertising();

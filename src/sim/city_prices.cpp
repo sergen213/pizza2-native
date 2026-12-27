@@ -67,6 +67,7 @@ City::Neighbourhood City::neighbourhood(Building& centre) {
     }
     return n;
 }
+static constexpr double kLocationValue = 5000;               // times the factor of the neighbourhood
 City::Quote City::quote(Building& house, Work w, int32_t company) {
     constexpr int32_t kRestaurantRent[] = {300, 600, 1200}, kWarehouseRent[] = {200, 400, 800}; // by size
     Quote quote;
@@ -95,7 +96,7 @@ City::Quote City::quote(Building& house, Work w, int32_t company) {
         int32_t value = 0;
         if (w == Work::PoliceStation) location = 0;
         else value = (visits_planned(house) + 6) * house.price() / 20;
-        value += truncate(location * 5000.0);
+        value += truncate(location * kLocationValue);
         quote.conversion = truncate(double(quote.conversion) * price_level());
         quote.price = dearer(truncate(double(value) * price_level())) + quote.conversion;
         if (is_player) {
@@ -117,7 +118,8 @@ City::Quote City::quote(Building& house, Work w, int32_t company) {
 }
 int32_t City::resale_value(Building& b, int32_t size) {
     constexpr float kKept[] = {0.7f, 0.75f, 0.8f};
-    const double value = ((visits_planned(b) + 6) * 1000 / 20 + location_factor(neighbourhood(b)) * 5000.0) * price_level();
+    constexpr int32_t kUsualPrice = 1000;                             // instead of the price of this house
+    const double value = ((visits_planned(b) + 6) * kUsualPrice / 20 + location_factor(neighbourhood(b)) * kLocationValue) * price_level();
     const double all = value + truncate(mayor_surcharge(value, mayor_favour()[b.company()]));
     return truncate(size >= 0 && size < 3 ? all * kKept[size] : all);
 }

@@ -18,6 +18,7 @@ namespace {
 using enum State;
 constexpr int32_t kTurnTo[8] = {0, 2, 4, 6, 1, 3, 5, 7}; // from the direction of a neighbour on the map to that of a motion
 constexpr int32_t kStrikeThing = 0x10;
+constexpr int32_t kAbducting = 10, kGnawing = 10, kEating = 20;     // how long, for Person::pause_for()
 
 bool is_own(Restaurant& r) { return r.company() == game().own_player_company(); }
 Employee& file_of(Person& p) { return *game().staff().at<Employee>(p.employee()); }
@@ -849,7 +850,7 @@ void rat_or_cockroach(Person& p, Restaurant& r) {
         const int32_t gnaw = p.goal() + (rat ? motion::kRatGnaws : motion::kCockroachGnaws);
         play(r, rat ? Noise::Rat : Noise::Cockroach);
         p.set_state(Gnawing);
-        p.pause_for(10);
+        p.pause_for(kGnawing);
         p.start_motion(gnaw);
         return disgust_guests(p, r);
     }
@@ -892,7 +893,7 @@ void woodworm(Person& p, Restaurant& r) {
         if (p.job() == Job::Wander) return p.set_state(Arrived);
         if (p.job() != Job::EatFurniture) return;
         p.set_state(EatingFurniture);
-        p.pause_for(20);
+        p.pause_for(kEating);
         p.start_motion(p.goal());
         return play(r, Noise::Gnawing);
     case Arrived:
@@ -1082,7 +1083,7 @@ void begin_work(Person& p, Restaurant& r) {
         p.start_motion(p.goal() + kStandArmed);
         p.set_state(OnGuard);
         return p.pause_for(1);
-    case Job::Abduct: return abduct(p, r) ? p.set_state(GoingToExit) : stand(Working, 10);
+    case Job::Abduct: return abduct(p, r) ? p.set_state(GoingToExit) : stand(Working, kAbducting);
     case Job::SmashFurniture: {
         Furniture* const f = r.furniture_on(p.target());
         if (!f || f->condition() < 1) return p.set_state(Deciding);

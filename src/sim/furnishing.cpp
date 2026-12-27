@@ -214,12 +214,12 @@ bool Furnisher::lay_tables() {
 int32_t Furnisher::count_table_cells() const { return int32_t(std::count(&grid_[0][0], &grid_[0][0] + sizeof grid_, kTable)); }
 
 bool Furnisher::plan_room() {
-    constexpr int kAttempts = 20;
+    constexpr int kAttempts = 20, kLeastTables = 10, kMorePerSize = 6;     // cells
     char empty[kRoomCells][kRoomCells];
     std::memcpy(empty, grid_, sizeof empty);
     for (int attempt = 0;;) {
         if (!lay_tables()) return false;
-        if (count_table_cells() >= restaurant_.size() * 6 + 10 || ++attempt == kAttempts) break;
+        if (count_table_cells() >= restaurant_.size() * kMorePerSize + kLeastTables || ++attempt == kAttempts) break;
         std::memcpy(grid_, empty, sizeof grid_);
     }
     add_ovens(restaurant_.size() == 2 ? 2 : 1);
@@ -397,9 +397,10 @@ void Furnisher::add_decoration() {
         choose(group, style, c, size, size);
         return sprites_of(c);
     };
+    constexpr uint32_t kPlants = 10;                        // always fewer
     switch (restaurant_.style()) {
     case 0:
-        for (uint32_t i = random().below(10); i > 0; --i) if (choose(FurnitureType::Decoration, kNoStyle, c, 2, 2)) {
+        for (uint32_t i = random().below(kPlants); i > 0; --i) if (choose(FurnitureType::Decoration, kNoStyle, c, 2, 2)) {
             letters[0] = sprites_of(c);
             place(6, 4, kPlant, letters, Where::AnyWall, false);
         }

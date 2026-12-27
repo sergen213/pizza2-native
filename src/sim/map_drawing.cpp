@@ -266,8 +266,9 @@ void Map::draw_figures(Cell& c, Image::Figure way) {
             }
         } else if (zoom == 0) {
             set.draw_in_view(surface, changed, animation, in_view.x, in_view.y, way, outline);
+            constexpr int32_t kShadowX = 64, kShadowY = 77;     // the feet in its picture
             if (Sprite* const shadow = drawing_ports().person_shadow().get(); shadow && first_pass)
-                shadow->cast_shadow(surface, feet_x() + in_view.x - 64, feet_y() + in_view.y - 77);
+                shadow->cast_shadow(surface, feet_x() + in_view.x - kShadowX, feet_y() + in_view.y - kShadowY);
         } else if (first_pass) set.draw_in_view(surface, changed, animation, in_view.x, in_view.y, Image::Figure::Plain, outline);
 
         if (bubble(*figure) == -1 || bubble(*figure) == 0) continue;

@@ -66,7 +66,7 @@ void City::create(char* file_name) {
     for (int c = 0; c < kCompanies; ++c) {
         std::ranges::fill(official_consent()[c], 100);
         police_attention()[c] = official_favour()[c] = 100;
-        mayor_favour()[c] = 60;
+        mayor_favour()[c] = kUsualMayorFavour;
         police_donations()[c] = headquarters_level()[c] = 0;
         mayor_donations()[c] = 0;
         for (auto& event : events()) event[c] = 0;
@@ -112,7 +112,8 @@ void City::create_buildings() {
             const bool on_its_place = type == BuildingType::UndergroundStation || type == BuildingType::Playground || type == BuildingType::Pavilion;
             const Point before = m.middle(on_its_place ? c : *m.neighbour(&c, Side(b.facing())));
             b.set_door(*m.connect_door(before.x - m.view_x(), before.y - m.view_y(), b.facing()));
-            m.nodes_near(b.more_doors(), *m.node(Graph::Footpaths, b.door()), 10, 250);
+            constexpr int32_t kMostDoors = 10, kFarthest = 250;
+            m.nodes_near(b.more_doors(), *m.node(Graph::Footpaths, b.door()), kMostDoors, kFarthest);
         }
         if (type == BuildingType::Poster) b.create_influence(3);
         buildings().add(&b);
@@ -190,13 +191,13 @@ Person* City::start_explosion(int32_t kind, Building& b) {
     return &p;
 }
 bool City::send_exterminator(int32_t kind, Restaurant& r) {
-    constexpr int32_t kCheap = 1;
+    constexpr int32_t kCheap = 1, kThoroughPrice = 10'000, kCheapPrice = 1'000;
     Person& p = new_person(Role::Exterminator, number());
     arrive(p, text(CityText::Exterminator));
     p.go_to(*r.building(), Errand::Visit);
     p.set_job(Job(kind));
-    if (kind != kCheap) return r.spend(int(Expense::Repairs), 10'000, true, kAll);
-    r.spend(int(Expense::Repairs), 1'000, false, kAll);
+    if (kind != kCheap) return r.spend(int(Expense::Repairs), kThoroughPrice, true, kAll);
+    r.spend(int(Expense::Repairs), kCheapPrice, false, kAll);
     return true;
 }
 void City::send_cleaner(Restaurant& r) {

@@ -105,7 +105,8 @@ List* City::advertised_restaurants(int32_t group, int32_t x, int32_t y) {
             AdCampaign* poster = nullptr;
             for (AdCampaign* a : items<AdCampaign>(c.campaigns()))
                 if (a->kind() == AdCampaign::Kind::Poster && a->place() == b->place()) { poster = a; break; }
-            if (!poster->running() || poster->rating_for(c.number(), group) <= 50) continue;
+            constexpr int32_t kUsualRating = 50;
+            if (!poster->running() || poster->rating_for(c.number(), group) <= kUsualRating) continue;
             b = c.restaurants().at<Restaurant>(poster->restaurant())->building().get();
         }
         if (found->id_of(address_of(b)) == -1) found->add(b);
@@ -284,13 +285,14 @@ void City::develop(int32_t company, bool better) {
     host().release(visits);
 }
 void City::move_guests() {
+    constexpr int32_t kPercentWhoStay = 80, kPercentAtFactories = 50;
     const WorkList guests(list_free_guests(game()));
     for (Person* p : items<Person>(*guests)) {
-        if (random().in_range(1, 100) <= 80) continue;
+        if (random().in_range(1, 100) <= kPercentWhoStay) continue;
         for (int i = 0; i < Person::kTimeZones - 1; ++i) { // the last one stays, as homes do
             Building& old = *p->plan(i);
             if (old.type() == BuildingType::Residence) continue;
-            const BuildingType type = old.type() == BuildingType::Factory && random().in_range(1, 100) > 50 ? BuildingType::Dock : old.type();
+            const BuildingType type = old.type() == BuildingType::Factory && random().in_range(1, 100) > kPercentAtFactories ? BuildingType::Dock : old.type();
             const WorkList others(buildings_of(type, &old, false));
             if (others->count <= 0) continue;
             if (Building* const b = others->at<Building>(int32_t(random().in_range(0, uint32_t(others->count - 1))))) p->plan(i) = b;

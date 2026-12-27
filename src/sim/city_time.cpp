@@ -60,9 +60,10 @@ void City::plan_event() {
     const int32_t last = event();
     do event() = random().next() & (kEvents - 1); while (event() == last);
     int32_t& hours = hours_to_event();
-    hours = kStadiumEvents[event()].hour - game().clock().hour + 48;
-    if (hours < 25) hours += 24;
-    if (hours > 48) hours -= 24;
+    constexpr int32_t kDay = 24;                                      // more than one day ahead, two at the most
+    hours = kStadiumEvents[event()].hour - game().clock().hour + 2 * kDay;
+    if (hours <= kDay) hours += kDay;
+    if (hours > 2 * kDay) hours -= kDay;
 }
 const char* City::event_name() { return phrases::kEvents[event()]; }
 int32_t City::event_interest(int32_t group) { return file().event_goers[group] * kStadiumEvents[event()].interest[group] / 100; }
@@ -157,7 +158,8 @@ void City::finish_work(Building& house) {
             // open_restaurant() has changed the building already.
             Restaurant* const r = c.restaurants().at<Restaurant>(game().rivals()->open_restaurant(number(), house, c.player(), 0, true));
             if (!r) return;
-            r->rent() = int32_t(double(file().prices) * 200);
+            constexpr int32_t kUsualRent = 200;
+            r->rent() = int32_t(double(file().prices) * kUsualRent);
             if (own) game().missions().check(Mission::BuildRestaurant);
             return;
         }
@@ -252,7 +254,8 @@ void City::work_day(bool year_ends) {
     for (int32_t i = applicants().count - 1; i >= 0; --i) {
         Applicant* const a = applicants().at<Applicant>(i);
         const int32_t age = a->employee->age();
-        if (age > 60 && ((random().next() & 7) == 0 || int32_t(random().in_range(0, 100)) < (age - 60) * 20)) dismiss_applicant(a);
+        constexpr int32_t kOld = 60;
+        if (age > kOld && ((random().next() & 7) == 0 || int32_t(random().in_range(0, 100)) < (age - kOld) * 20)) dismiss_applicant(a);
     }
     for (int i = 0; i < kSuppliers; ++i) {
         std::ranges::copy(suppliers()[i].delivered_today, suppliers()[i].delivered_yesterday);

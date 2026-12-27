@@ -150,7 +150,8 @@ Recipe* invent(Company& c, int32_t company, int32_t group, int32_t city) {
 }
 } // namespace
 
-int32_t Rivals::menu_size(Company& c) { return std::min(c.restaurants().count + 16, 20); }
+static constexpr int32_t kPizzasWithoutRestaurant = 16, kMostPizzas = 20;
+int32_t Rivals::menu_size(Company& c) { return std::min(c.restaurants().count + kPizzasWithoutRestaurant, kMostPizzas); }
 
 // First a pizza of its own for every restaurant, then more for the group that has the fewest.
 Outcome Rivals::invent_recipe(int32_t player, Restaurant& place) {

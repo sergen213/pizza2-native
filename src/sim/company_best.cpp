@@ -79,7 +79,8 @@ void count_best_scores(Game& g, Ptr<Score> (&best)[kCompanies]) {
             const int32_t value = fact(b);
             for (int32_t i = 0; i < kCompanies && value; ++i)
                 if (Company* const other = g.company_or_none(i); other && other->number() != c && value < fact(*best[i])) return 0;
-            return value ? 5'000 : 0;
+            constexpr int32_t kBonusForTheBest = 5'000;
+            return value ? kBonusForTheBest : 0;
         };
         b.staff_points[0] = b.staff.cooks.total + bonus([](const Score& s) { return s.staff.cooks.best; });
         b.staff_points[1] = b.staff.service.total + bonus([](const Score& s) { return s.staff.service.best; });

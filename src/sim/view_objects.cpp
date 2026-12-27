@@ -229,7 +229,7 @@ void show_bribes(gui::Window& w, Employee& e, bool also_beating) {
     show_visible(w, {kSkill, kSpeed, kMotivation}, possible);
     if (also_beating) show_visible(w, {kBeating}, possible);
 }
-static int32_t bribe_price(Employee& e) { return e.motivation() * 20; }
+static int32_t bribe_price(Employee& e) { constexpr int32_t kPerPercent = 20; return e.motivation() * kPerPercent; }
 void ask_to_bribe(Employee& e, int32_t answer) {
     char question[0x80];
     std::snprintf(question, sizeof question, texts()[text_id::kReallyBribe], bribe_price(e));

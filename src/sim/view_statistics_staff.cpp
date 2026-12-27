@@ -14,7 +14,8 @@
 
 namespace pc2::sim {
 namespace {
-enum { kBefore = 1103, kNext, kScrollBar, kFirstValue = 1106, kShiftArea = 1114, kQualification = 1138, kDismissButton = 1151, kTrainSkillButton,
+enum { kBefore = 1103, kNext, kScrollBar, kFirstValue = 1106, kMotivation = 1111, kShiftArea = 1114, kQualification = 1138, kDismissButton = 1151,
+    kTrainSkillButton,
        kTrainSpeedButton = 1155, kBonusButton, kCureButton, kMoods = 1304, kFirstRow = 1327, kOtherQualification = 1400, kFirstLight = 1405,
        kAnswersPhone = 5000, kAnswersPhoneText, kFirstSlider = 6000, kSlidersEnd = 6028, kSprites = 6028, kFirstMark = 6036, kHelp = 8000, kPortrait = 8019,
        kRestaurantBefore = 8030, kRestaurantName, kRestaurantNext, kEnter = 8034 };
@@ -158,7 +159,7 @@ void give_bonus(Game& g, gui::Window& w) {
     constexpr Expense kWages[int(Profession::Count)] = {Expense::Cooks, Expense::Managers, Expense::Waiters, Expense::Helpers};
     if (!state().company->pay(kWages[int(e.profession())], kBonus, true, kAll)) return refuse(g, kAttention, kNoMoney);
     e.apply(Employee::Measure::Bonus);
-    w.set_value(1111, e.motivation());
+    w.set_value(kMotivation, e.motivation());
     show_rows(g, w);
 }
 void on_button(Game& g, gui::Window& w, int32_t id) {

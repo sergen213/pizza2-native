@@ -87,8 +87,9 @@ void Map::load_animations(Layer& layer, int32_t sprite) {
         if (!a.runs) continue;
         set.start(a.animation, -1);
         // Not all of them in step.
-        if (sprite >= kFirstTree && sprite <= kLastTree) set.set_frame(a.animation, random().next() % 12);
-        if (sprite == kBlinker) set.set_frame(a.animation, random().next() % 32);
+        constexpr int kFramesOfTree = 12, kFramesOfBlinker = 32;
+        if (sprite >= kFirstTree && sprite <= kLastTree) set.set_frame(a.animation, random().next() % kFramesOfTree);
+        if (sprite == kBlinker) set.set_frame(a.animation, random().next() % kFramesOfBlinker);
     }
 }
 void drop_animations(Layer& layer) {                        // their places in the sets stay used

@@ -142,12 +142,13 @@ void show_figures(gui::Window& w, const Figures& f, int32_t column, bool with_ra
 }
 void show_bars(gui::Window& w, const int32_t (&guests)[kGroups], const int32_t (&lost)[kGroups], const int32_t (&earned)[kGroups]) {
     constexpr int32_t kBottom = 15, kSmall = 36, kLarge = 94; // pixels
+    constexpr int32_t kQuarter = 25, kRed = 0x0000ff, kYellow = 0x00ffff, kGreen = 0x00a000;
     const auto draw = [&w](int32_t id, int32_t value, int32_t most, int32_t length) {
         gui::Canvas& c = canvas(w, id);
         c.clear();
         if (most) {
             const int32_t percent = value * 100 / most;
-            c.fill(0, 0, percent * length / 100, kBottom, percent < 26 ? 0x0000ff : percent < 76 ? 0x00ffff : 0x00a000);
+            c.fill(0, 0, percent * length / 100, kBottom, percent <= kQuarter ? kRed : percent <= 3 * kQuarter ? kYellow : kGreen);
         }
         c.redraw();
     };

@@ -134,6 +134,7 @@ struct Person : Object {
     int32_t& verdict() { return field<int32_t>(0x9c); }         // picture shown after the meal
     int32_t& has_plan() { return field<int32_t>(0xa0); }        // guests: another place in every time zone
     Job& job() { return field<Job>(0xa4); }
+    static constexpr int32_t kFullHealth = 100;
     int32_t& health() { return field<int32_t>(0xa8); }
     int32_t& victim() { return field<int32_t>(0xac); }          // gangsters. For guests:
     int32_t& last_rating(int company) { return field<int32_t>(0xac + size_t(company) * 4); }

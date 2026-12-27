@@ -287,9 +287,10 @@ Mission Missions::choose_about_quality() {
     case 3: if (no_rating_below(kGood)) first = 1; break;
     }
     const auto choice = int32_t(between(first, last));
-    if (choice == 2 && level() == 1) amount() = 20;
-    if (choice == 1 && level() == 3) amount() = 20;
-    if (choice == 1 && level() == 0) amount() = 5;
+    constexpr int32_t kFew = 5, kMany = 20;
+    if (choice == 2 && level() == 1) amount() = kMany;
+    if (choice == 1 && level() == 3) amount() = kMany;
+    if (choice == 1 && level() == 0) amount() = kFew;
     return take(Mission::GoodRecipe, choice);
 }
 Mission Missions::choose_mission() {

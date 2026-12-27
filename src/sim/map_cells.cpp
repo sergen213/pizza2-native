@@ -178,10 +178,10 @@ void Map::set_cell_sizes() {
 }
 void Map::choose_empty_sprites() {
     SpriteLibrary& l = *library();
-    if (cell_width() == 64 && cell_height() == 32) {
+    if (cell_width() == kCityCell && cell_height() == kCityCell / 2) {
         l.nothing() = l.city_nothing();
         l.taken() = l.city_taken();
-    } else if (cell_width() == 16 && cell_height() == 8) {
+    } else if (cell_width() == kRoomCell && cell_height() == kRoomCell / 2) {
         l.nothing() = l.room_nothing();
         l.taken() = l.room_taken();
     }

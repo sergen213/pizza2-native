@@ -61,6 +61,7 @@ struct City : Object {
     int32_t (&official_consent())[kCompanies][4] { return field<int32_t[kCompanies][4]>(0xc38); }  // percent: does the Office come when the company calls it?
     int32_t* police_attention() { return &field<int32_t>(0xc98); }          // percent; lower: raided first
     int32_t* police_donations() { return &field<int32_t>(0xcb0); }          // every day
+    static constexpr int32_t kUsualMayorFavour = 60;
     int32_t* mayor_favour() { return &field<int32_t>(0xcc8); }              // percent
     int32_t (&events())[4][kCompanies] { return field<int32_t[4][kCompanies]>(0xce0); } // by CityEvent, since the start
     int32_t* official_favour() { return &field<int32_t>(0xd40); }           // percent; lower: inspected more often

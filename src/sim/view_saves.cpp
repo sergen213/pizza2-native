@@ -185,7 +185,8 @@ void on_load_game_event(gui::Window& w, int32_t id, gui::Note note, uint32_t val
                 break;
             }
             tell_main_window(g, kRestaurantsHaveChanged, 1);
-            g.messages().show(address_of(g.main_window().get()), 7000);
+            constexpr int32_t kMessageMs = 7000;
+            g.messages().show(address_of(g.main_window().get()), kMessageMs);
         }
         break;
     default: break;

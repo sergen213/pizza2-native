@@ -13,6 +13,7 @@
 
 namespace pc2::sim {
 namespace {
+constexpr int32_t kElements = 1000, kElementsEnd = 1200;
 enum { kCost = 1068, kFirstMeans = 1082, kSloganBefore = 1090, kSloganNext = 1092, kSlogan = 1154, kIngredientBefore = 1162, kIngredient, kIngredientNext,
        kRivalBefore, kRival, kRivalNext, kCostText, kEffect, kMoods = 1305, kHelp = 8000, kStart = 8003 };
 constexpr int32_t kSlogans = 13, kMeans = 4;
@@ -140,7 +141,7 @@ void on_town_advertising_event(gui::Window& w, int32_t id, gui::Note note, uint3
         case kRivalNext: set_rival(g, w, g.next_company(advertising.against(), false)); break;
         default: break;
         }
-        if (id <= 1000 || id >= 1200) return;               // a button of another kind of window
+        if (id <= kElements || id >= kElementsEnd) return;               // a button of another kind of window
         break;
     case gui::Note::Slider:
         if (id != kCost) return;

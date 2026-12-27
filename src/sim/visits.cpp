@@ -295,10 +295,10 @@ bool Person::return_stock(Restaurant& r) {
 StaffProblem staff_problem(Person& p) {
     Employee& e = *game().staff().at<Employee>(p.employee());
     if (e.company() != game().own_player_company()) return StaffProblem::None;
-    if (e.health() < 20) return StaffProblem::Exhausted;
+    if (e.health() < Employee::kExhaustedBelow) return StaffProblem::Exhausted;
     if (e.pending(Employee::Skill) > 0 || e.pending(Employee::Speed) > 0) return StaffProblem::InTraining;
     if (e.pending(Employee::Health) > 0) return StaffProblem::InTreatment;
-    if (e.motivation() < 20) return StaffProblem::Unmotivated;
+    if (e.motivation() < Employee::kUnmotivatedBelow) return StaffProblem::Unmotivated;
     return p.is(Role::ErrandBoy) && e.duty() != Duty::FetchStock ? StaffProblem::DeliversPizza : StaffProblem::None;
 }
 

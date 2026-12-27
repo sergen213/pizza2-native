@@ -151,7 +151,8 @@ void Company::close_quarter(bool year_ends) {
     if (number() == game().own_player_company()) game().player(0)->tasks()->break_series();
 
     const int32_t stage = level();
-    pay(Expense::Headquarters, float(double(stage * stage * 188) * game().played_city().price_level()), false, kAll);
+    constexpr int32_t kUpkeep = 188;
+    pay(Expense::Headquarters, float(double(stage * stage * kUpkeep) * game().played_city().price_level()), false, kAll);
     const float per_guard = float(guard_wage(leader()->talent(Talent::Guard)));
     for (Henchman* e : items<Henchman>(staff())) {
         if (e->role != Role::Guard) continue;
@@ -233,19 +234,20 @@ void Company::work_hour(int32_t hour, int32_t, int32_t) {
     for (Henchman* e : items<Henchman>(staff())) {
         if (e->role != Role::Guard) continue;
         int32_t& health = game().person(e->person)->health();
-        health = std::min(health + 5, 100);
+        constexpr int32_t kRecovery = 5;
+        health = std::min(health + kRecovery, 100);
     }
 }
 
 // An hour of all advertising: its costs, its effect on the influence of the restaurants, and on what guests like to eat.
 void Company::advertise(int32_t hour) {
-    constexpr int32_t kEffectToCareAbout = 60;
+    constexpr int32_t kEffectToCareAbout = 60, kBadEffect = -10;
     // Rewards and punishments from missions. They are counted anew every hour.
     int32_t free = game().missions().free_advertising(), dear = game().missions().dear_advertising();
     bool bad = false;
     const auto influence = [&](Restaurant* r, AdCampaign* a) {
         const double effect = a->effect();
-        if (effect < -10) bad = true;
+        if (effect < kBadEffect) bad = true;
         r->building()->influence()->push(effect * (1.0 / 36), effect);
     };
     const auto per_hour = [](int32_t cost) { return float(cost * double(kPerHour)); };

@@ -158,6 +158,7 @@ void Recipe::create(bool with_toppings) {
     recently_sold() = 0;
     std::strcpy(name(), texts()[text_id::kNamelessPizza]);
     start_empty();
+    constexpr int32_t kMiddle = 35;                     // of the picture of an ingredient
     const uint32_t count = random().in_range(7, 7);     // also drawn for an empty recipe
     for (uint32_t i = 0; with_toppings && i < count; ++i) {
         Topping* const t = new_topping();
@@ -166,8 +167,8 @@ void Recipe::create(bool with_toppings) {
         t->ingredient() = uint8_t(ingredient);
         t->kind() = game().ingredient(int32_t(ingredient))->kind();
         t->cut() = uint8_t(random().in_range(0, kCuts - 1));
-        t->left() = int32_t(random().in_range(45, 400)) - 35;
-        t->top() = int32_t(random().in_range(53, 400)) - 35;
+        t->left() = int32_t(random().in_range(45, 400)) - kMiddle;
+        t->top() = int32_t(random().in_range(53, 400)) - kMiddle;
         toppings().add(t);
     }
     sum_up();

@@ -242,7 +242,8 @@ void choose_defaults(GameSettings& to) {
     ProgramState& s = program();
     constexpr int32_t kLast = 7;                        // logo or colour
     for (int32_t i = 0; i <= kLast; ++i) s.logos[i] = s.colours[i] = i;
-    for (int32_t left = draw(10, 25); left > 0; --left)
+    constexpr int32_t kFewestSwaps = 10, kMostSwaps = 25;
+    for (int32_t left = draw(kFewestSwaps, kMostSwaps); left > 0; --left)
         for (int32_t* const all : {s.logos, s.colours}) {
             const int32_t a = draw(0, kLast), b = draw(0, kLast);
             std::swap(all[a], all[b]);

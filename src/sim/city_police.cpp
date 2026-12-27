@@ -55,10 +55,11 @@ int32_t City::police_strength(int32_t& light, int32_t& medium, int32_t& heavy) {
     int32_t reputation = 0;
     for (int32_t i = 0; i < companies; ++i) if (Company* const c = game().company_or_none(i)) reputation += c->reputation();
     const int32_t crime = 100 - reputation / companies; // the original crashes when one of the first numbers has no company any more
-    const int32_t officers = std::min(10, money / 1000 + 1 + crime / 10);
-    const int32_t equipment = money + crime * 10'000 / 20;
-    medium = equipment / 10'000;
-    heavy = equipment / 15'000;
+    constexpr int32_t kMostOfficers = 10, kPerOfficer = 1'000, kMediumWeapon = 10'000, kHeavyWeapon = 15'000;    // money
+    const int32_t officers = std::min(kMostOfficers, money / kPerOfficer + 1 + crime / 10);
+    const int32_t equipment = money + crime * kMediumWeapon / 20;
+    medium = equipment / kMediumWeapon;
+    heavy = equipment / kHeavyWeapon;
     light = officers - heavy;
     if (light <= 0) { light = 0; heavy = officers; }
     light -= medium;
@@ -67,9 +68,10 @@ int32_t City::police_strength(int32_t& light, int32_t& medium, int32_t& heavy) {
 }
 
 int32_t City::police_share(int32_t company) {
+    constexpr int32_t kFullShare = 101;                         // so that nobody is without a share
     int32_t all = 0;
-    for (int i = 0; i < kCompanies; ++i) if (game().company_or_none(i)) all += 101 - police_attention()[i];
-    return (101 - police_attention()[company]) * 100 / all;
+    for (int i = 0; i < kCompanies; ++i) if (game().company_or_none(i)) all += kFullShare - police_attention()[i];
+    return (kFullShare - police_attention()[company]) * 100 / all;
 }
 int32_t City::police_attention_now(int32_t company) {
     Company& c = *game().company_or_none(company);

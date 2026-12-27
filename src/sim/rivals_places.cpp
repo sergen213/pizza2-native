@@ -321,7 +321,7 @@ int32_t Rivals::open_warehouse(int32_t city_number, Building& b, int32_t company
         city.start_work(b, finished ? Work::Change : Work::Warehouse, company, BuildingType::Warehouse, sprite);
         city.map()->changed() = 1;
         b.for_rent() = 0;
-        w = static_cast<Warehouse*>(host().allocate(0x150));
+        w = static_cast<Warehouse*>(host().allocate(Warehouse::kBytes));
         w->create();
         id = c.warehouses().add(w);
         b.premises() = id;

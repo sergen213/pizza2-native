@@ -233,7 +233,8 @@ Applicant* City::add_new_applicant(Profession p) {
     if (p == Profession::Any) p = Profession(random().in_range(0, uint32_t(Profession::Count) - 1));
     auto& e = *static_cast<Employee*>(host().allocate(Employee::kBytes));
     e.create(number(), p);
-    if (!city_work_ports().settings().free_game && special() == kLazyCity) e.set_motivation(draw(5, 20));
+    constexpr int32_t kLeast = 5, kMost = 20;
+    if (!city_work_ports().settings().free_game && special() == kLazyCity) e.set_motivation(draw(kLeast, kMost));
     auto* const a = static_cast<Applicant*>(host().allocate(sizeof(Applicant)));
     *a = {&e, -1};
     e.person()->show_strength();

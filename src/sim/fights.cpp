@@ -341,7 +341,8 @@ void strike(Person& p, Person& victim) {
 void step_aside(Person& p) {
     if (!p.figure()) return;
     p.walk_to(p.map()->random_floor(false, false, false));
-    if (Node* const n = p.figure()->path().at(int32_t(random().in_range(5, 12)))) p.walk_to(n); // not the whole way
+    constexpr int32_t kFewestSteps = 5, kMostSteps = 12;
+    if (Node* const n = p.figure()->path().at(int32_t(random().in_range(kFewestSteps, kMostSteps)))) p.walk_to(n); // not the whole way
     p.condition() = Condition::Dodging;
 }
 void hurt(Person& p, Person& by, bool outside) {

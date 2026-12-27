@@ -25,7 +25,8 @@ Stock* Restaurant::stock(int id) { return stocks().at<Stock>(id); }
 
 // Errand boys who are about to fill one should not count, but the original compares their duty with the number of a job.
 int Restaurant::choose_empty_stock() {
-    int empty[100], count = 0;
+    constexpr int kMostStocks = 100;
+    int empty[kMostStocks], count = 0;
     int32_t id = 0;
     for (int i = 0; i < stocks().count; ++i) {
         if (entry<Stock>(stocks(), i, id)->delivered) continue;

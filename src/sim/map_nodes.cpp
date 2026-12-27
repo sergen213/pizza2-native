@@ -69,7 +69,8 @@ Node* Map::random_plain_node(Graph g) {
 Node* Map::random_of(const NumberList* list) {
     if (!list) return nullptr;
     int32_t place = int32_t(random().in_range(1, uint32_t(list->count)));
-    if (place > 10) place = 1;
+    constexpr int32_t kMost = 10;
+    if (place > kMost) place = 1;
     return footpaths().get() + list->numbers[place - 1];
 }
 Node* Map::random_place(Place place) {

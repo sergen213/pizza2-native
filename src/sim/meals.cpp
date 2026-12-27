@@ -165,7 +165,8 @@ int order_pizza(Person& p, Building& b) {
 void rate_restaurant(Person& p, Restaurant& r, int rating) {
     const int company = r.company();
     if (p.regular_of() == company) p.regular_of() = -1;
-    if (rating >= 96) {
+    constexpr int kEnthusiastic = 96;                           // comes again and thinks less of all others
+    if (rating >= kEnthusiastic) {
         p.regular_of() = company;
         for (int i = 0; i < Person::kCompanies; ++i) p.opinion(i) -= 10;
         p.opinion(company) = 100;
@@ -235,7 +236,8 @@ void eat(Person& p) {
 void guest_waits(Person& p, int phase) {
     constexpr int kMinutesToOrder = 40, kMinutesToEat = 15; // before the restaurant closes
     Restaurant& r = *game().restaurant_in(*p.pizzeria());
-    if (phase % 10 == 0 && p.countdown() > 0) --p.countdown();
+    constexpr int kStepsPerCount = 10;
+    if (phase % kStepsPerCount == 0 && p.countdown() > 0) --p.countdown();
     if (!p.is_guest() && !p.is_special_guest()) return;
     switch (p.bubble()) {
     case Bubble::WantsWaiter: return wait_at_table(p, r, Bubble::NoWaiterCame, Sign::WaiterClockEnds, kMinutesToOrder);
@@ -249,12 +251,13 @@ void guest_waits(Person& p, int phase) {
 }
 void disgust_guests(Person& by, Restaurant& r) {
     if (!by.figure()) return;
+    constexpr int kSmellReaches = 240, kSightReaches = 70;
     const bool smell = by.is(Role::StinkBomb);
     Building& b = *by.pizzeria();
     bool any = false;
     for (int i = 0; i < b.visitors().count; ++i) {
         Person& p = *visitor(b, i);
-        if (!p.is_guest() || !p.is_near(by, smell ? 240 : 70)) continue;
+        if (!p.is_guest() || !p.is_near(by, smell ? kSmellReaches : kSightReaches)) continue;
         if (p.bubble() == Bubble::Empty)
             if (Cell* const table = clear_plate(p)) by.map()->redraw_table(*table);
         p.sent_away() = true;

@@ -304,8 +304,9 @@ void show_offer(Game& g, int32_t letter) {
     w->set_text(kReward, texts()[kRewards + int32_t(m.reward()) - 1]);
     const Clock& now = g.clock();
     int32_t hour = now.hour + m.hours_left(), quarter = now.shown_quarter, year = now.year;
-    if (hour > 24) for (int32_t days = (hour - 1) / 24; days; --days) {
-        hour -= 24;
+    constexpr int32_t kDay = 24;
+    if (hour > kDay) for (int32_t days = (hour - 1) / kDay; days; --days) {
+        hour -= kDay;
         if (++quarter > 3) {
             quarter = 0;
             ++year;

@@ -45,10 +45,11 @@ constexpr DayPlan kPlans[kGroups] = {
 
 // Who works in a factory may also work at the docks where a city has them.
 std::array<BuildingType, kPlaces> places_in(City& city, const DayPlan& plan) {
+    constexpr int32_t kPercentAtFactories = 50;
     auto places = plan.places;
     if (city.count(Dock) > 0 && city.random_building(Dock, nullptr, false))
         for (BuildingType& p : places)
-            if (p == Factory && random().in_range(1, 100) > 50) p = Dock;
+            if (p == Factory && random().in_range(1, 100) > kPercentAtFactories) p = Dock;
     return places;
 }
 } // namespace

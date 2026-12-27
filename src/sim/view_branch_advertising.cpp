@@ -9,6 +9,7 @@
 
 namespace pc2::sim {
 namespace {
+constexpr int32_t kElements = 1000, kElementsEnd = 1200;
 enum { kMeans = 1082, kLastMeans = 1085, kPreviousSlogan = 1090, kNextSlogan = 1092, kSlogan = 1154, kPreviousIngredient = 1162, kIngredient, kNextIngredient,
        kPreviousRival, kRival, kNextRival, kMood = 1305, kHelp = 8000, kCostBar = 8004, kCost, kEffect, kStart };
 constexpr int32_t kSlogans = 13, kMostCost = 5000, kNobody = -1;
@@ -150,7 +151,7 @@ void on_branch_advertising_event(gui::Window& w, int32_t id, gui::Note note, uin
         else if (id == kStart) {
             if (s.is_off) start(w, g);
             else stop(w, g);
-        } else if (id > 1000 && id < 1200) {
+        } else if (id > kElements && id < kElementsEnd) {
             press(w, g, id, value == 1);
             show_effect(w, g);
         }

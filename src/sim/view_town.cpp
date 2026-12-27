@@ -578,10 +578,11 @@ void fill_town_administration(gui::Window& w) {
     Company* const sponsor = g.company_or_none(town.best_sponsor());
     w.set_text(kSponsor, sponsor ? sponsor->name() : texts()[kNothing]);
     show_logo(w, kLogo, sponsor);
-    const int32_t mood = town.mayor_favour()[own], dearer = 60 - mood;
+    const int32_t mood = town.mayor_favour()[own], dearer = City::kUsualMayorFavour - mood;
     if (dearer / 2 < 0) show_percent(w, kPrices, dearer / 2);
     else print(w, kPrices, "+%d %%", dearer / 2);
-    show_number(w, kStars, dearer / 8 + 75);
+    constexpr int32_t kUsualDemand = 75;                             // of the first star, see Restaurant::update_stars()
+    show_number(w, kStars, dearer / 8 + kUsualDemand);
     w.set_value(kMood, mood);
     constexpr struct { int32_t all, ordered, found; } kRows[kOffices] = {{8121, 8114, 8124}, {8122, 8116, 8125}, {8123, 8118, 8126}};
     for (int32_t i = 0; i < kOffices; ++i) {

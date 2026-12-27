@@ -144,7 +144,8 @@ void Restaurant::choose_name() {
         return false;
     };
     const char* chosen = nullptr;
-    for (int attempt = 0; attempt < 30; ++attempt) {
+    constexpr int kAttempts = 30;
+    for (int attempt = 0; attempt < kAttempts; ++attempt) {
         constexpr uint32_t kLast = 69;
         chosen = phrases::kRestaurantNames[random().in_range(0, kLast)];
         if (!taken(chosen)) break;

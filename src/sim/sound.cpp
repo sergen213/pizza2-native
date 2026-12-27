@@ -570,7 +570,8 @@ void Sound::play_traffic(int32_t hour, int32_t minute) {
     const Traffic& now = next[-1];
     const bool over_midnight = next == std::end(kTraffic);
     if (over_midnight) next = std::begin(kTraffic);
-    const double span = next->from_hour - now.from_hour + (over_midnight ? 24 : 0);
+    constexpr int kDay = 24;
+    const double span = next->from_hour - now.from_hour + (over_midnight ? kDay : 0);
     const double passed = std::min(minute * double(1.0f / 60), 1.0) + hour - now.from_hour;
     traffic_volume() = float(std::min((double(next->volume) - now.volume) * passed / span + now.volume, 1.0));
     until_traffic() = truncate((next->pause - now.pause) * passed / span) + now.pause;

@@ -476,7 +476,7 @@ void fill_hire_staff(gui::Window& w, bool speaks) {
     }
     branch_ports().at_end(w, PageEnd::HireStaff);
     w.remove_groups();
-    w.add_group(gui::Group::Kind::OneDown, std::array{8100, 8101, 8102, 8103, 8104} /* the professions */);
+    w.add_group(gui::Group::Kind::OneDown, std::array<int32_t, 5>{kTrades, kTrades + 1, kTrades + 2, kTrades + 3, kGuardTab});
     if (g.view() == Game::RestaurantView) hide_all(w, kLastRestaurant, 3);
     else {
         if (!g.shown_restaurant() || g.shown_restaurant()->company() != g.own_player_company()) {

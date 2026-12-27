@@ -295,7 +295,7 @@ void Map::move_figures() {
     if (!figures()) return;
     const uint32_t now = map_ports().game_ms();
     for (Figure* f = figures().get(); f; f = f->next().get()) move_figure(*f, now);
-    if (cell_width() == 64) move_planes();
+    if (cell_width() == kCityCell) move_planes();
 }
 void Map::move_planes() {
     AnimationSet& set = *library()->planes();
