@@ -677,6 +677,30 @@ TEST_P(CanvasTest, CompressedPicturesUseTheirOwnSmallerLevels) {
     }
 }
 
+TEST_P(CanvasTest, GreyTexturesTakeAByteForEachTexel) {
+    for (int i = 0; i < 4; ++i) canvas->present({});
+    const uint64_t before = canvas->stats().texture_bytes;
+    Texture texture(256, 128, PixelFormat::Grey8, true);
+    const TextureId t = canvas->create_texture(256, 128, PixelFormat::Grey8, true);
+    ASSERT_TRUE(t);
+    EXPECT_LT(canvas->stats().texture_bytes, before + 256 * 128 * 2);
+    const auto all = noise.bytes(256 * 128), part = noise.bytes(41 * 13);
+    canvas->update_texture(t, {0, 0, 256, 128}, all.data(), 256);
+    texture.update({0, 0, 256, 128}, all.data(), 256);
+    canvas->update_texture(t, {7, 5, 39, 13}, part.data(), 41); // an odd width in longer rows
+    texture.update({7, 5, 39, 13}, part.data(), 41);
+    Layer model(300, 140, 1);
+    const LayerId id = noisy_layer(model);
+    for (const auto& [x, size, blend] : {std::tuple{3.f, 1.f, Blend::Multiply}, {40.f, 0.5f, Blend::Alpha}, {170.f, 0.25f, Blend::Multiply}}) {
+        const SpriteDraw d{.texture = t, .source = {0, 0, 256, 128}, .dest = {x, 2, 256 * size, 128 * size}, .blend = blend};
+        canvas->draw(id, {&d, 1});
+        model.draw(d, &texture);
+    }
+    EXPECT_TRUE(layer_is(id, model, 3));
+    canvas->destroy_layer(id);
+    canvas->destroy_texture(t);
+}
+
 // Cards mix the two colours of a BC1 block each in its own way, by a few steps.
 TEST_P(CanvasTest, OpaquePicturesInBc1HaveTheirLevelsAndColours) {
     if (!canvas->takes_blocks(BlockFormat::Bc1)) GTEST_SKIP() << "no BC1 here";

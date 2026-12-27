@@ -90,12 +90,13 @@ void convert_pixels(PixelFormat format, const void* src, size_t stride, int w, i
             else convert_rows<uint32_t>(row, stride, w, 1, dst, [](uint32_t v) { return premultiplied(v & 255, v >> 8 & 255, v >> 16 & 255, v >> 24); });
         }
         break;
+    case PixelFormat::Grey8: break; // copied as it is
     }
 }
 
 TextureId CanvasCore::create_texture(int w, int h, PixelFormat format, bool mipmaps) {
     if (lost_ || w <= 0 || h <= 0) return 0;
-    auto image = make_image(w, h, mipmaps ? std::bit_width(unsigned(std::max(w, h))) : 1, Use::Texture);
+    auto image = make_image(w, h, mipmaps ? std::bit_width(unsigned(std::max(w, h))) : 1, format == PixelFormat::Grey8 ? Use::Grey : Use::Texture);
     if (!image) return 0;
     image->format = format;
     return textures_.add(std::move(image));
@@ -111,8 +112,11 @@ void CanvasCore::update_texture(TextureId id, Rect rect, const void* pixels, siz
         clear_image(*image);
     }
     const bool had_contents = image->defined;
-    const bool sent = send(*image, 0, rect, 1, size_t(rect.w) * 4, [&](std::byte* out, int row, int rows) {
-        convert_pixels(image->format, bytes + size_t(row) * stride, stride, rect.w, rows, reinterpret_cast<uint32_t*>(out)); });
+    const bool grey = image->format == PixelFormat::Grey8;
+    const bool sent = send(*image, 0, rect, 1, size_t(rect.w) * (grey ? 1 : 4), [&](std::byte* out, int row, int rows) {
+        const std::byte* const from = bytes + size_t(row) * stride;
+        if (grey) for (int y = 0; y < rows; ++y) std::memcpy(out + size_t(y) * size_t(rect.w), from + size_t(y) * stride, size_t(rect.w));
+        else convert_pixels(image->format, from, stride, rect.w, rows, reinterpret_cast<uint32_t*>(out)); });
     if (!sent) image->defined = had_contents; // a half-sent new picture is cleared before it is seen
     image->stale_mips = image->levels > 1;
 }

@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from functools import cached_property, lru_cache
 
 import cv2
@@ -21,6 +22,7 @@ OUT = ART / "town"
 FOLDER = "isodaten/sprites/"
 S = U.SCALE                # of the redrawn masters
 SHIP = 3                   # of the pack
+COARSE = re.compile(r"zep01a")                 # at 2x: 512x512 pixels four times, and never still
 
 # Where the pieces of one object stand, in tiles from its first piece (from the ten town maps); a tile is 64x32 pixels. The key of a piece stands
 # for the * in the name.
@@ -154,7 +156,7 @@ def shadows():
 def ground(i, rgba):
     """The game's shadow on the ground leaves out the pixels of the house. Where the smoother outline shows a corner of such a pixel, it would be
     bright, a row of dots at the foot of the wall: these corners get the shadow of the ground beside them."""
-    e = shadows().get(i.name[:-4] + ".s.spr")
+    e = shadows().get(FOLDER + re.split(r"[-.]", i.name.rsplit("/", 1)[-1])[0] + ".s.spr")
     if not e:
         return rgba
     picture = assets._load(e["png"])
@@ -226,9 +228,18 @@ def backdrop(picture):
     return max(muted, key=lambda c: np.percentile(np.linalg.norm(colours - c, axis=1), 8))
 
 
+def within(cover, alpha):
+    """`cover` (0 to 1) at S times the size, kept within a source pixel of the original outline."""
+    k = np.ones((3, 3), np.uint8)
+    seen = np.pad((alpha > 0).astype(np.uint8), 1)
+    cover = np.clip(cover, 0, 1)
+    cover[U.grow(cv2.dilate(seen, k)[1:-1, 1:-1], S, cv2.INTER_NEAREST) == 0] = 0
+    cover[U.grow(cv2.erode(seen, k)[1:-1, 1:-1], S, cv2.INTER_NEAREST) == 1] = 1
+    return (cover * 255 + 0.5).astype(np.uint8)
+
+
 def matte(got, back, alpha):
-    """Coverage of a redrawn picture on the colour `back`: Kandinsky's own outline where it stands out from the ground, else that of the original.
-    It stays within a source pixel of the original's."""
+    """Coverage of a redrawn picture on the colour `back`: Kandinsky's own outline where it stands out from the ground, else that of the original."""
     k = np.ones((3, 3), np.uint8)
     plain = outline(alpha).astype(np.float32) / 255
     seen = (alpha > 0).astype(np.uint8)
@@ -238,11 +249,8 @@ def matte(got, back, alpha):
     ink = cv2.GaussianBlur(merge.border_fill(got, core), (0, 0), 1.5) - back
     size = np.linalg.norm(ink, axis=2)
     own = np.clip((((got - back) * ink).sum(axis=2) / np.maximum(size, 1) ** 2 - 0.5) * 1.6 + 0.5, 0, 1)
-    around = np.pad(seen, 1)
-    own[U.grow(cv2.dilate(around, k)[1:-1, 1:-1], S, cv2.INTER_NEAREST) == 0] = 0
-    own[U.grow(cv2.erode(around, k)[1:-1, 1:-1], S, cv2.INTER_NEAREST) == 1] = 1
     sure = np.clip((cv2.GaussianBlur(size, (0, 0), S) - 25) / 25, 0, 1)
-    return ((own * sure + plain * (1 - sure)) * 255 + 0.5).astype(np.uint8)
+    return within(own * sure + plain * (1 - sure), alpha)
 
 
 def sheets_of(drawings, gap=10):
@@ -303,6 +311,14 @@ def take_sheet(name):
         yield d, m
 
 
+# Nothing that was good to look at is outside; what is outside has to be looked at.
+LIMITS = {"shift": 0.25, "err": 14, "err99": 40, "ssim": 0.75, "ssim5": 0.5}
+
+
+def faults(m):
+    return [k for k, limit in LIMITS.items() if (m[k] < limit if k.startswith("ssim") else m[k] > limit)]
+
+
 def enlarge(drawings, grain=0.2):
     """The deterministic pictures at 4x, for what Kandinsky gets wrong."""
     todo = [d for d in drawings if not d.file("enlarged").exists()]
@@ -311,42 +327,57 @@ def enlarge(drawings, grain=0.2):
 
 
 def sway(first, d):
-    """The redrawn first frame of an animation bent into another frame, so leaves move instead of flickering."""
-    size = lambda a: cv2.resize(U.bleed(a, 0), (first.w * 2, first.h * 2), interpolation=cv2.INTER_CUBIC)
-    flow = cv2.calcOpticalFlowFarneback(sheet.grey(size(d.day)), sheet.grey(size(first.day)), None, 0.5, 3, 15, 5, 7, 1.5, 0)
-    flow = cv2.resize(flow, (d.w * S, d.h * S), interpolation=cv2.INTER_LINEAR) * (S / 2)
-    y, x = np.mgrid[0:d.h * S, 0:d.w * S].astype(np.float32)
-    rgb = cv2.remap(U.bleed(U.read(first.file("redrawn")), 0), x + flow[..., 0], y + flow[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-    rgb = U.back_project(rgb, U.bleed(d.day, 0), 0.25, 0.02 + d.day[..., 3].astype(np.float32) / 255)
-    return np.dstack([(rgb + 0.5).astype(np.uint8), outline(d.day[..., 3])])
+    """The redrawn first frame of an animation bent into another frame, so leaves move instead of flickering. Frames can differ by a pixel in size."""
+    (a, b), at = (first.parts[0][0], d.parts[0][0]), lambda i, k: (i.pos[0] - x0) * k
+    x0, y0 = min(a.pos[0], b.pos[0]), min(a.pos[1], b.pos[1])
+    w, h = max(i.pos[0] + i.w for i in (a, b)) - x0, max(i.pos[1] + i.h for i in (a, b)) - y0
+
+    def placed(i, picture, k):
+        x, y = at(i, k), (i.pos[1] - y0) * k
+        c = np.zeros((h * k, w * k, 4), np.uint8)
+        c[y:y + i.h * k, x:x + i.w * k] = picture
+        return U.bleed(c, 0)
+    small = [sheet.grey(cv2.resize(placed(i, p.day, 1), (w * 2, h * 2), interpolation=cv2.INTER_CUBIC)) for i, p in ((b, d), (a, first))]
+    flow = cv2.calcOpticalFlowFarneback(*small, None, 0.5, 3, 15, 5, 7, 1.5, 0)
+    flow = cv2.resize(flow, (w * S, h * S), interpolation=cv2.INTER_LINEAR) * (S / 2)
+    y, x = np.mgrid[0:h * S, 0:w * S].astype(np.float32)
+    move = lambda picture: cv2.remap(picture, x + flow[..., 0], y + flow[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    redrawn = U.read(first.file("redrawn"))
+    own = np.s_[(b.pos[1] - y0) * S:(b.pos[1] - y0 + b.h) * S, (b.pos[0] - x0) * S:(b.pos[0] - x0 + b.w) * S]
+    rgb = U.back_project(move(placed(a, redrawn, S))[own], U.bleed(d.day, 0), 0.25, 0.02 + d.day[..., 3].astype(np.float32) / 255)
+    alpha = np.zeros((h * S, w * S), np.float32)
+    alpha[(a.pos[1] - y0) * S:(a.pos[1] - y0 + a.h) * S, (a.pos[0] - x0) * S:(a.pos[0] - x0 + a.w) * S] = redrawn[..., 3]
+    return np.dstack([(rgb + 0.5).astype(np.uint8), within(move(alpha)[own] / 255, d.day[..., 3])])
+
+
+def follow(name):
+    """The other frames of a tree whose first frame is redrawn, and its still picture; returns them."""
+    first, out = drawing(name + "#0"), []
+    rest = [drawing(f"{name}#{k}") for k in frames()[name] if k]
+    if f"{FOLDER}{name.split('-')[0]}.spr" in assets.by_name():
+        rest.append(drawing(name.split("-")[0]))
+    for d in rest:
+        U.write(d.file("redrawn"), sway(first, d))
+        out.append(d)
+    return out
 
 
 INDEX = OUT / "pack.json"
 
 
-def store(drawings):
-    """Writes the pictures of finished drawings in the size of the pack, and their entries for its index."""
-    index = json.loads(INDEX.read_text()) if INDEX.exists() else {}
-    for d in drawings:
-        kind = "enlarged" if ENLARGED.match(d.name) else "redrawn"
-        index.update(_store(d, U.read(d.file(kind)), kind))
-    tmp = INDEX.with_suffix(".tmp")
-    tmp.write_text(json.dumps(index, indent=0, sort_keys=True))
-    tmp.rename(INDEX)
-
-
 def _store(d, day, kind):
-    out = {}
+    """Writes the pictures of a finished drawing in the size of the pack; returns their entries for its index."""
+    out, scale = {}, 2 if COARSE.match(d.name) else SHIP
     for i, a in cut(d, day).items():
         f = a.astype(np.float32)
         f[..., :3] *= f[..., 3:] / 255
-        f = cv2.resize(f, (i.w * SHIP, i.h * SHIP), interpolation=cv2.INTER_AREA)
+        f = cv2.resize(f, (i.w * scale, i.h * scale), interpolation=cv2.INTER_AREA)
         f[..., :3] *= 255 / np.maximum(f[..., 3:], 1e-3)
         # colour under transparent pixels: the card mixes it in at the edges
         f[..., :3] = U.bleed(np.clip(f + 0.5, 0, 255).astype(np.uint8), 0)
         file = OUT / f"pack/{i.hash}.png"
         U.write(file, np.clip(f + 0.5, 0, 255).astype(np.uint8))
-        out[i.hash] = {"file": f"objects/{i.hash}.png", "scale": SHIP, "w": i.w, "h": i.h, "name": i.name, "from": kind, "object": True}
+        out[i.hash] = {"file": f"objects/{i.hash}.png", "scale": scale, "w": i.w, "h": i.h, "name": i.name, "from": kind, "object": True}
     return out
 
 
@@ -368,6 +399,113 @@ def entries():
             stands = {n.decode().lower() for n in re.findall(rb"\0([A-Z0-9_]{3,})\.SPR\0", m, re.I)}
             towns[img.hash] = sorted({h for s in stands for h in by_stem.get(s, ())} | set(always))
     return [(OUT / f"pack/{h}.png", e["file"]) for h, e in images.items()], images, {g: t for g, t in towns.items() if t}
+
+
+INDOORS = re.compile(r"^(stuhl|tisch|ofen|geraet|deko|kueche|tresen|trennwand|fi_|filiale|kmauer|boden|modul|exit|kitchen|stock|outside|appear|forservice|kisten|kiste|"
+                     r"concrete|man_|ping|pink|blinki)")
+RUBBLE = re.compile(r"bau|h_baustelle|h_ruine|ruine|schutt|container|s_baustelle|h_kran")
+
+
+def objects():
+    """{group: names of drawings}: everything in the towns but people. Of trees only the first frame, `follow` makes the others."""
+    pieces = {i.name.rsplit("/", 1)[-1][:-4] for n in PIECES for i, _, _ in drawing(n).parts if i.kind == "spr"}
+    single = [n for f, l in sorted(families().items()) if not INDOORS.match(f) and not f.startswith("b_") for n in sorted(l) if n not in pieces]
+    moving = [f"{n}#{k}" for n in sorted(frames()) if TRAFFIC.match(n) for k in sorted(frames()[n])]
+    everything = list(PIECES) + single
+    pick = lambda start: [n for n in everything if n.startswith(start) and not RUBBLE.match(n)]
+    return {"rubble": [n for n in single if RUBBLE.match(n)], "traffic": [n for n in moving if not n.startswith("zep")],
+            "flats": pick("w_"), "houses": pick("h_"), "street": [n for n in everything if not n.startswith(("h_", "w_")) and not RUBBLE.match(n)],
+            "trees": sorted(n + "#0" for n in frames() if n.startswith("b_") and "-" in n), "balloon": [n for n in moving if n.startswith("zep")]}
+
+
+SHEETS = OUT / "kandinsky/sheets.txt"          # a drawing that is on several sheets is taken from the last one
+
+
+def write(names=None):
+    """Sheets for what is not redrawn, or for `names` once more, each on a sheet of its own; adds them to SHEETS."""
+    listed, seen, new = SHEETS.read_text().split() if SHEETS.exists() else [], set(), []
+    for group, l in ({"again": names} if names else objects()).items():
+        todo = [d for d in map(drawing, l) if names or not d.file("redrawn").exists() and d.hash not in seen and not seen.add(d.hash)]
+        for part in [[d] for d in todo] if names else [todo]:
+            new += [n for n in write_sheets(part, group[0] + "-") if n not in listed]
+    SHEETS.write_text("".join(n + "\n" for n in listed + new))
+    print(f"{len(new)} new sheets of {len(listed) + len(new)}")
+
+
+def _take(sheet_name):
+    return [(d.name, m) for d, m in take_sheet(sheet_name)]
+
+
+def _follow(name):
+    return [d.name for d in follow(name)]
+
+
+def _pack(name):
+    d = drawing(name)
+    kind = "enlarged" if ENLARGED.match(name) else "redrawn"
+    return _store(d, U.read(d.file(kind)), kind)
+
+
+def take(workers=4, again=False):
+    """Cuts the finished sheets that are new, lets the other frames of trees follow, and writes everything in the size of the pack."""
+    record = OUT / "numbers.json"
+    done = json.loads(record.read_text()) if record.exists() and not again else {"sheets": [], "drawings": {}}
+    ready = [n for n in SHEETS.read_text().split() if (OUT / f"kandinsky/out/{n}.png").exists()]
+    new = [n for n in ready if n not in done["sheets"]]
+    with ProcessPoolExecutor(workers) as pool:
+        for n, l in zip(new, pool.map(_take, new)):
+            done["sheets"].append(n)
+            for name, m in l:
+                done["drawings"][name] = {**m, "sheet": n}
+                if faults(m):
+                    print(f"look at {name}: {faults(m)} {m}")
+        names = sorted({c[0] for n in new for c in json.loads((OUT / f"kandinsky/in/{n}.json").read_text())["cells"]})
+        for l in pool.map(_follow, [n[:-2] for n in names if n.startswith("b_")]):
+            names += l
+        index = json.loads(INDEX.read_text()) if INDEX.exists() else {}
+        for e in pool.map(_pack, names, chunksize=4):
+            index.update(e)
+    for path, data in ((INDEX, index), (record, done)):
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=0, sort_keys=True))
+        tmp.rename(path)
+    print(f"{len(new)} sheets, {len(names)} drawings; {len(ready)} of {len(SHEETS.read_text().split())} sheets are finished, {len(index)} pictures in the pack")
+
+
+def contact(folder, scale=2, side=(2400, 3200)):
+    """Every object, the original above ours, for looking at them."""
+    folder.mkdir(parents=True, exist_ok=True)
+    seen = set()
+    for group, names in objects().items():
+        x = y = row = n = 0
+        c = np.full((side[1], side[0], 3), (105, 120, 110), np.uint8)
+
+        def close():
+            nonlocal x, y, row, n
+            cv2.imwrite(str(folder / f"{group}-{n:02}.png"), c[:y + row])
+            c[:] = (105, 120, 110)
+            x = y = row = 0
+            n += 1
+        for name in names:
+            d = drawing(name)
+            ours = U.read(d.file("enlarged" if ENLARGED.match(name) else "redrawn"))
+            if ours is None or d.hash in seen:
+                continue
+            seen.add(d.hash)
+            size = (d.w * scale, d.h * scale)
+            w, h = max(size[0], 7 * len(name)) + 8, 2 * size[1] + 22
+            if x + w > side[0]:
+                x, y, row = 0, y + row, 0
+            if y + h > side[1]:
+                close()
+            for k, (a, how) in enumerate(((d.day, cv2.INTER_NEAREST), (ours, cv2.INTER_AREA))):
+                a = cv2.resize(a.astype(np.float32), size, interpolation=how)
+                at = c[y + 14 + k * (size[1] + 4):, x:][:size[1], :size[0]]
+                at[:] = a[..., 2::-1] * (a[..., 3:] / 255) + at * (1 - a[..., 3:] / 255)
+            cv2.putText(c, name.split("-")[0] + (name[name.index("#"):] if "#" in name else ""), (x, y + 10), cv2.FONT_HERSHEY_SIMPLEX, 0.36, (255, 255, 255), 1, cv2.LINE_AA)
+            x, row = x + w, max(row, h)
+        if x or y:
+            close()
 
 
 def families():

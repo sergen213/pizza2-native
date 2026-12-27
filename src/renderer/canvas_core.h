@@ -37,7 +37,7 @@ struct Image {
     uint32_t slot = 0;                      // in that batch
 };
 
-enum class Use { Texture, Bc7, Bc1, Target };
+enum class Use { Texture, Grey, Bc7, Bc1, Target };
 constexpr std::optional<BlockFormat> blocks_of(Use u) { return u == Use::Bc7 ? std::optional(BlockFormat::Bc7) : u == Use::Bc1 ? std::optional(BlockFormat::Bc1) : std::nullopt; }
 
 struct Stream { std::byte* data = nullptr; uint32_t buffer = 0, offset = 0; }; // buffer 0 = allocation failed
@@ -159,7 +159,7 @@ private:
 
 // Expands to premultiplied RGBA8, packed rows.
 void convert_pixels(PixelFormat, const void* src, size_t stride, int w, int h, uint32_t* dst);
-constexpr int bytes_per_pixel(PixelFormat f) { return f == PixelFormat::RGB565 || f == PixelFormat::XRGB1555 ? 2 : 4; }
+constexpr int bytes_per_pixel(PixelFormat f) { return f == PixelFormat::Grey8 ? 1 : f == PixelFormat::RGB565 || f == PixelFormat::XRGB1555 ? 2 : 4; }
 
 // The window must have been created for the API in question.
 std::unique_ptr<Canvas> make_vulkan_canvas(SDL_Window*, bool vsync, bool allow_software, std::string& error);

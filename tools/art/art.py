@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pc2art import assets, fonts, generate, ground, menu, pack, pages, pieces, scenes, upscale, wide          # noqa: E402
+from pc2art import assets, fonts, generate, ground, menu, pack, pages, pieces, scenes, town, upscale, wide          # noqa: E402
 
 
 def order(i):
@@ -71,6 +71,15 @@ def menu_right(args):
         sys.exit("a generated part failed its check")
 
 
+def objects(args):
+    if args.write or args.again:
+        town.write(args.again)
+    if args.take:
+        town.take(args.workers)
+    if args.contact:
+        town.contact(town.OUT / "contact")
+
+
 def in_game(args):
     if not pages.build(args.only, args.workers, args.again):
         sys.exit("a generated part failed its check")
@@ -103,6 +112,13 @@ def main():
     c.add_argument("--again", action="store_true", help="assemble finished scenes again; finished requests are not repeated")
     c.set_defaults(run=in_game)
     sub.add_parser("ground", help="city ground pictures at 2x").set_defaults(run=city)
+    c = sub.add_parser("town", help="what stands and drives in the towns")
+    c.add_argument("--write", action="store_true", help="sheets for Kandinsky with everything that is not redrawn")
+    c.add_argument("--again", nargs="+", help="a new sheet for each of these drawings")
+    c.add_argument("--take", action="store_true", help="cut the finished sheets")
+    c.add_argument("--contact", action="store_true", help="pictures of all objects, the original above ours, in town/contact")
+    c.add_argument("--workers", type=int, default=4)
+    c.set_defaults(run=objects)
     sub.add_parser("fonts", help="glyphs from fitted outlines").set_defaults(run=lambda a: fonts.run())
     c = sub.add_parser("pack", help="write .local/art/pack")
     c.add_argument("--verify", action="store_true")
