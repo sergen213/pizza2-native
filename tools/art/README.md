@@ -58,11 +58,13 @@ some of them once more.
 
 ## The town's objects
 
-`pc2art/town.py` handles houses, monuments, trees and street objects; it has no command yet. A drawing is a whole object: pieces in their places
-(`PIECES`), walls and coloured roof of a restaurant, lit windows on top. It is enlarged (`enlarge`, Real-ESRGAN x4plus, which suits these small
-rendered buildings better than the line model) or redrawn from that (`redraw`, one sheet for the four directions of a house) and only then cut, so
-pieces join and lit windows fit. Lit windows are not generated: they get the difference between the two enlarged versions. `ground` darkens the corners
-of original pixels that a smoother outline uncovers at the foot of a wall. `sway` bends the first frame of a tree into the others. Output: `.local/art/town`.
+`pc2art/town.py` handles houses, monuments, trees and street objects; commands: `town --write`, then `.local/kandinsky.sh` for every
+name in `town/kandinsky/sheets.txt`, then `town --take` and `--contact`. A drawing is a whole object: pieces in their places
+(`PIECES`), walls and coloured roof of a restaurant, lit windows on top. It is redrawn as a whole
+and only then cut, so pieces join and lit windows fit. Lit windows are not redrawn: they get the difference that the lights make in the original. The ground
+of a sheet is one calm colour far from those of the outlines, because Kandinsky then draws clean edges that `matte` can read. `ground` darkens the corners
+of original pixels that a smoother outline uncovers at the foot of a wall. `sway` bends the first frame of a tree into the others. `ENLARGED` names what was
+turned down by eye; it is enlarged with Real-ESRGAN x4plus instead. `LIMITS` only say what has to be looked at first. Output: `.local/art/town`.
 
 In a worktree, `PC2_LOCAL` names the `.local` folder to use.
 
