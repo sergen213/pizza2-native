@@ -74,7 +74,7 @@ private:
     static void write(Plane& p, Rect r, const void* data, size_t stride, PixelFormat f) {
         for (int y = 0; y < r.h; ++y) {
             const auto* row = static_cast<const uint8_t*>(data) + size_t(y) * stride;
-            for (int x = 0; x < r.w; ++x) p.px.at(size_t((r.y + y) * p.w + r.x + x)) = f == PixelFormat::RGB565 ? rgba_565(reinterpret_cast<const uint16_t*>(row)[x]) : reinterpret_cast<const uint32_t*>(row)[x];
+            for (int x = 0; x < r.w; ++x) p.px.at(size_t((r.y + y) * p.w + r.x + x)) = f == PixelFormat::Grey8 ? row[x] * 0x010101u | 0xff000000u : f == PixelFormat::RGB565 ? rgba_565(reinterpret_cast<const uint16_t*>(row)[x]) : reinterpret_cast<const uint32_t*>(row)[x];
         }
     }
     uint32_t next = 0;

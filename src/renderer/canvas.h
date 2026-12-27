@@ -25,7 +25,7 @@ struct RectF { float x = 0, y = 0, w = 0, h = 0; };
 // Values are display-referred and never converted: blending happens on them directly, as the game's own blitter does.
 // 16-bit channels widen to round(v * 255 / max). Textures take straight alpha and are stored premultiplied, so filtered
 // sprite edges carry no colour from transparent texels.
-enum class PixelFormat { RGB565, XRGB1555, BGRA8, RGBA8 };
+enum class PixelFormat { RGB565, XRGB1555, BGRA8, RGBA8, Grey8 /* textures only, always opaque; a byte on the card, too, where the others take four */ };
 // s = texel * tint, a = its alpha, d = destination. Layers always stay opaque.
 //   Opaque    s over black, alpha ignored (upload images without an alpha channel with alpha 255)
 //   Alpha     s * a + d * (1 - a)

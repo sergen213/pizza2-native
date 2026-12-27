@@ -21,6 +21,7 @@ constexpr uint32_t kFragmentSpirv[] = {
 };
 
 constexpr VkFormat kImageFormat = VK_FORMAT_R8G8B8A8_UNORM, kBlockFormats[] = {VK_FORMAT_BC7_UNORM_BLOCK, VK_FORMAT_BC1_RGB_UNORM_BLOCK}; // by BlockFormat
+constexpr VkDeviceSize kStreamOnCard = 24u << 20;      // enough for the frames in flight, but not for large pictures
 constexpr VkDeviceSize kMemoryBlock = 64u << 20;        // the allocator's own 256 MiB leave a lot unused
 constexpr uint32_t kSlots = 2;                         // frames the CPU may be ahead
 constexpr uint64_t kAcquireTimeout = 100'000'000;      // ns; an occluded FIFO window may never get an image back
@@ -91,6 +92,7 @@ struct Chunk {
     std::byte* data = nullptr;
     VkDeviceSize size = 0, used = 0; // size 0: given back, the entry is free
     uint64_t frame = 0;              // the last one that needed it
+    bool on_card = false;            // or in the computer's memory
 };
 
 class VulkanCanvas final : public CanvasCore {
@@ -139,7 +141,7 @@ private:
     bool create_device(std::string& error);
     bool create_objects(std::string& error);
     Target* target_for(VkFormat);
-    bool create_target_view(VulkanImage&, VkFormat);
+    bool create_target_view(VulkanImage&, VkFormat, bool grey = false);
     bool create_swapchain(int w, int h);
     void destroy_swapchain();
     bool start();
@@ -586,11 +588,12 @@ VulkanCanvas::~VulkanCanvas() {
 
 // ---------------------------------------------------------------------------------------------------- images and memory
 
-bool VulkanCanvas::create_target_view(VulkanImage& i, VkFormat format) {
+bool VulkanCanvas::create_target_view(VulkanImage& i, VkFormat format, bool grey) {
     VkImageViewCreateInfo view{.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
     view.image = i.image;
     view.viewType = VK_IMAGE_VIEW_TYPE_2D;
     view.format = format;
+    if (grey) view.components = {VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_ONE};
     view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_REMAINING_MIP_LEVELS, 0, 1};
     return check(vk_.CreateImageView(device_, &view, nullptr, &i.view), "vkCreateImageView");
 }
@@ -598,7 +601,7 @@ bool VulkanCanvas::create_target_view(VulkanImage& i, VkFormat format) {
 std::unique_ptr<Image> VulkanCanvas::make_image(int w, int h, int levels, Use use) {
     const bool target = use == Use::Target;
     const auto blocks = blocks_of(use);
-    const VkFormat format = blocks ? kBlockFormats[size_t(*blocks)] : kImageFormat;
+    const VkFormat format = blocks ? kBlockFormats[size_t(*blocks)] : use == Use::Grey ? VK_FORMAT_R8_UNORM : kImageFormat;
     if (uint32_t(std::max(w, h)) > properties_.limits.maxImageDimension2D) {
         log::error(Cat::Renderer, "an image of {}x{} exceeds the limit of {}", w, h, properties_.limits.maxImageDimension2D);
         return nullptr;
@@ -623,7 +626,7 @@ std::unique_ptr<Image> VulkanCanvas::make_image(int w, int h, int levels, Use us
     VmaAllocationInfo got{};
     if (!check(vmaCreateImage(allocator_, &info, &memory, &i->image, &i->memory, &got), "vmaCreateImage")) return nullptr;
     i->bytes = got.size;
-    bool ok = create_target_view(*i, format);
+    bool ok = create_target_view(*i, format, use == Use::Grey);
     if (ok && target && !dynamic_rendering_) {
         VkFramebufferCreateInfo framebuffer{.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
         framebuffer.renderPass = target_for(kImageFormat)->passes[0];
@@ -655,8 +658,14 @@ Stream VulkanCanvas::stream(size_t bytes) {
     if (!start()) return {};
     Slot& s = slot();
     if (s.chunks.empty() || chunks_[s.chunks.back()].used + bytes > chunks_[s.chunks.back()].size) {
+        // On the card as long as there is not too much: a town that opens needs 100 MiB for a moment, which would stay there for seconds.
+        VkDeviceSize on_card = 0;
+        for (const Chunk& c : chunks_) if (c.on_card) on_card += c.size;
+        const bool more = on_card + std::max<VkDeviceSize>(bytes, kChunkBytes) <= kStreamOnCard;
         // The one used last, so that the others stay idle and can be given back.
-        const auto it = std::ranges::find_if(free_chunks_.rbegin(), free_chunks_.rend(), [&](uint32_t c) { return chunks_[c].size >= bytes; });
+        const auto find = [&](bool card) { return std::ranges::find_if(free_chunks_.rbegin(), free_chunks_.rend(), [&](uint32_t c) { return chunks_[c].size >= bytes && chunks_[c].on_card == card; }); };
+        auto it = find(true);
+        if (it == free_chunks_.rend() && !more) it = find(false);
         if (it != free_chunks_.rend()) {
             s.chunks.push_back(*it);
             free_chunks_.erase(std::next(it).base());
@@ -665,7 +674,7 @@ Stream VulkanCanvas::stream(size_t bytes) {
             info.size = std::max(bytes, kChunkBytes);
             info.usage = kChunkUsage;
             VmaAllocationCreateInfo memory{};
-            memory.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE; // host-visible video memory where it exists
+            memory.usage = more ? VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE : VMA_MEMORY_USAGE_AUTO_PREFER_HOST; // host-visible video memory where it exists
             memory.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
             memory.flags |= VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT; // else one piece would keep a whole block of them alive
             memory.requiredFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
@@ -675,6 +684,7 @@ Stream VulkanCanvas::stream(size_t bytes) {
                 !check(vmaCreateBuffer(allocator_, &info, &memory, &c.buffer, &c.memory, &got), "vmaCreateBuffer")) return {};
             c.data = static_cast<std::byte*>(got.pMappedData);
             c.size = info.size;
+            c.on_card = more;
             const auto entry = std::ranges::find(chunks_, VkDeviceSize(0), &Chunk::size);
             s.chunks.push_back(uint32_t(entry - chunks_.begin()));
             if (entry == chunks_.end()) chunks_.push_back(c);

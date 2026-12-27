@@ -252,12 +252,15 @@ std::unique_ptr<Image> GlCanvas::make_image(int w, int h, int levels, Use use) {
     gl_.BindTexture(GL_TEXTURE_2D, i->texture);
     gl_.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
     const auto blocks = blocks_of(use);
+    const bool grey = use == Use::Grey;
     if (blocks) gl_.TexStorage2D(GL_TEXTURE_2D, levels, gl_format(*blocks), w, h);
     for (int level = 0; level < levels; ++level) {
         const int lw = std::max(w >> level, 1), lh = std::max(h >> level, 1);
-        if (!blocks) gl_.TexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, lw, lh, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-        i->bytes += blocks ? (uint64_t(lw) + 3) / 4 * ((uint64_t(lh) + 3) / 4) * block_bytes(*blocks) : uint64_t(lw) * uint64_t(lh) * 4;
+        if (!blocks) gl_.TexImage2D(GL_TEXTURE_2D, level, grey ? GL_R8 : GL_RGBA8, lw, lh, 0, grey ? GL_RED : GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        i->bytes += blocks ? (uint64_t(lw) + 3) / 4 * ((uint64_t(lh) + 3) / 4) * block_bytes(*blocks) : uint64_t(lw) * uint64_t(lh) * (grey ? 1 : 4);
     }
+    if (grey) for (const GLenum to : {GL_TEXTURE_SWIZZLE_G, GL_TEXTURE_SWIZZLE_B}) gl_.TexParameteri(GL_TEXTURE_2D, to, GL_RED);
+    if (grey) gl_.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_ONE);
     gl_.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, levels - 1);
     gl_.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, levels > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
     gl_.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -395,7 +398,11 @@ void GlCanvas::copy_to_image(Image& image, int level, Rect r, const Stream& s) {
     gl_.BindBuffer(GL_PIXEL_UNPACK_BUFFER, c.buffer);
     const auto* from = reinterpret_cast<const void*>(uintptr_t(s.offset));
     if (image.blocks) gl_.CompressedTexSubImage2D(GL_TEXTURE_2D, level, r.x, r.y, r.w, r.h, gl_format(*image.blocks), (r.w + 3) / 4 * ((r.h + 3) / 4) * GLsizei(block_bytes(*image.blocks)), from);
-    else gl_.TexSubImage2D(GL_TEXTURE_2D, level, r.x, r.y, r.w, r.h, GL_RGBA, GL_UNSIGNED_BYTE, from);
+    else if (image.format == PixelFormat::Grey8) {
+        gl_.PixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        gl_.TexSubImage2D(GL_TEXTURE_2D, level, r.x, r.y, r.w, r.h, GL_RED, GL_UNSIGNED_BYTE, from);
+        gl_.PixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    } else gl_.TexSubImage2D(GL_TEXTURE_2D, level, r.x, r.y, r.w, r.h, GL_RGBA, GL_UNSIGNED_BYTE, from);
     gl_.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
 }
 
