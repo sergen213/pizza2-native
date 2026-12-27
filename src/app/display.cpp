@@ -13,6 +13,7 @@
 #include <cmath>
 #include <ctime>
 #include <numeric>
+#include <sys/resource.h>
 #include <thread>
 #include <utility>
 
@@ -528,12 +529,17 @@ void Display::push_pointer(int x, int y) {
     });
 }
 std::string Display::measure(std::chrono::milliseconds time, bool moves) {
-    struct Taken { FrameStats frames; game::RedrawStats redraws; mirror::Stats mirror; clock::time_point at; int turns = 0; double lead = 0; };
-    const auto take = [this] {
+    struct Taken { FrameStats frames; game::RedrawStats redraws; mirror::Stats mirror; clock::time_point at; int turns = 0; double lead = 0, cpu = 0; };
+    const auto cpu_seconds = [] { // of all threads
+        rusage u{};
+        getrusage(RUSAGE_SELF, &u);
+        return double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6;
+    };
+    const auto take = [&] {
         const auto taken = std::make_shared<std::promise<Taken>>();
         auto result = taken->get_future();
-        on_main([this, taken] { taken->set_value({take_stats(), game::redraw_stats(true), player_ ? player_->stats() : mirror::Stats{}, clock::now(), clock_.turns_for_a_town(),
-            std::chrono::duration<double, std::milli>(clock_.lead()).count()}); });
+        on_main([this, taken, cpu_seconds] { taken->set_value({take_stats(), game::redraw_stats(true), player_ ? player_->stats() : mirror::Stats{}, clock::now(), clock_.turns_for_a_town(),
+            std::chrono::duration<double, std::milli>(clock_.lead()).count(), cpu_seconds()}); });
         return result.wait_for(std::chrono::seconds(20)) == std::future_status::ready ? result.get() : Taken{};
     };
     const Taken before = take();
@@ -544,7 +550,7 @@ std::string Display::measure(std::chrono::milliseconds time, bool moves) {
     Taken t = take();
     std::vector<float>& v = t.frames.intervals;
     const double seconds = std::chrono::duration<double>(t.at - before.at).count();
-    if (v.size() < 2 || seconds <= 0) return std::format("{} presents", v.size());
+    if (v.size() < 2 || seconds <= 0) return std::format("{} presents; {} town redraws in {:.1f} s", v.size(), t.redraws.count, seconds);
     std::ranges::sort(v);
     const size_t n = v.size();
     const auto at = [&](double q) { return v[std::min(n - 1, size_t(q * double(n)))]; };
@@ -562,7 +568,7 @@ std::string Display::measure(std::chrono::milliseconds time, bool moves) {
                        "town {:.1f} windows {:.1f} repeated {:.1f} /s; town redraw {:.1f}/s mean {:.2f} max {:.2f} ms, recording {:.2f}, replay {:.2f}, player {:.2f}, draw {:.2f} with {:.2f} of waiting, gpu {:.2f} ms",
         double(n) / seconds, 1000 * seconds / double(n), median, at(0.01), at(0.99), v.back(), 100.0 * double(far) / double(n), rate(Town), rate(Windows), rate(Repeat),
         double(t.redraws.count) / seconds, double(t.redraws.total_ns) / redraws / 1e6, double(t.redraws.max_ns) / 1e6, t.mirror.record_ms, t.mirror.worker_ms, t.mirror.replay_ms,
-        t.frames.draw_ms / double(n), t.frames.waited_ms / double(n), t.frames.gpu_ms / double(n)) + std::format("; at the end a town every {} turns, asked {:.1f} ms before", t.turns, t.lead) + delays;
+        t.frames.draw_ms / double(n), t.frames.waited_ms / double(n), t.frames.gpu_ms / double(n)) + std::format("; at the end a town every {} turns, asked {:.1f} ms before; {:.0f} % of a core", t.turns, t.lead, 100 * (t.cpu - before.cpu) / seconds) + delays;
 }
 
 bool Display::save_window(const fs::path& file) {

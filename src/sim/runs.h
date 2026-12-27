@@ -38,13 +38,7 @@ public:
     int32_t x() const { return x_; }
     const Unit* at() const { return at_; }
     void skip_to(int32_t to) {                                  // may end behind it, after a run
-        if constexpr (sizeof(Unit) == 1 && !kCovers) return read_groups_to(to, [](int32_t, const Unit*, int32_t) {});
-        if constexpr (sizeof(Unit) == 1 && kCovers) while (x_ < to) {
-            if (!*at_) { x_ += at_[1]; at_ += 2; continue; }
-            const int32_t count = covered_pixels(at_, to - x_);
-            x_ += count;
-            at_ += kStep * count;
-        }
+        if constexpr (sizeof(Unit) == 1) return read_groups_to(to, [](int32_t, const Unit*, int32_t) {});
         while (x_ < to) {
             if (*at_ == key_) { x_ += at_[1]; at_ += 2; }
             else { ++x_; at_ += kStep; }
@@ -61,11 +55,18 @@ public:
         at_ = at;
         x_ = x;
     }
-    // The same for groups of visible pixels side by side: visible(x, first unit, count). Only for bytes without coverage.
+    // The same for groups of visible pixels side by side: visible(x, first unit, count). Only for bytes.
     template <class Visible> void read_groups_to(int32_t to, Visible&& visible) {
-        static_assert(sizeof(Unit) == 1 && !kCovers);
+        static_assert(sizeof(Unit) == 1);
         constexpr int32_t kShort = 8;                           // a search in one go is worth it for longer ones
-        while (x_ < to) {
+        if constexpr (kCovers) while (x_ < to) {
+            if (!*at_) { x_ += at_[1]; at_ += 2; continue; }
+            const int32_t count = covered_pixels(at_, to - x_);
+            visible(x_, at_, count);
+            x_ += count;
+            at_ += kStep * count;
+        }
+        else while (x_ < to) {
             if (*at_ == key_) { x_ += at_[1]; at_ += 2; continue; }
             const int32_t most = to - x_;
             int32_t count = 1;

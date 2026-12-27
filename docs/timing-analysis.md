@@ -165,6 +165,10 @@ callback, which owns the timer list; the decoration threshold follows. The byte 
 first redraw. The 20 ms and 10 ms loop waits stay as well, but end at once when input arrives (`input-analysis.md`).
 Presentation runs on the main thread from the last complete picture and never blocks the guest.
 
+Enhanced only: the window asks for every redraw (`game::ask_for_town()`), in step with the screen; see section 10. The period in the timer record is
+then 100 ms of real time and only a reserve. The threshold for decorations follows the game time since the last redraw, and the part below a whole number is
+carried over to the next one, because at 6 ms it is 4.3 of 10,000.
+
 Smoother walking needs sprite positions interpolated on the canvas. The step interval and next step time are in the
 sprite record (+0x3A, +4). This adds up to one step (83 ms) of visual delay and must not be written back.
 
@@ -254,4 +258,37 @@ combinations; redraw mean 1.2 to 2.5 ms, maximum 11.6 ms.
 * Idle CPU use in the city at 1×: 3.2 % of a core at 83 ms, 16.8 % at 16 ms, 24.5 % at 8 ms.
 * Autosave set to 1 minute at 8×: first file after 60.7 s of real time.
 
-Tests: `tests/game/test_live_game.cpp` (needs `PC2_GAME_DIR`) checks the clock at 1× and 8× within 3 %, and the keys.
+Tests: `tests/game/test_live_game.cpp` (needs `PC2_GAME_DIR`) checks the clock at 1× and 8× within 3 %, and the keys. It also asks for a redraw every
+6.06 ms at 1× and 8×: entity ticks and the chances of decorations stay within 2 % of the original's rates.
+
+## 10. Pictures in step with the screen
+
+Classic shows a picture when the game has one: 62.5 redraws per second at a refresh rate that is something else. Enhanced did the same and presented most
+pictures twice, once when the game's own picture came and once when the mirror was ready. At 165 Hz that gave 107 to 124 presents per second, 0.2 to 22 ms apart.
+
+Now `src/app/frame_clock.h` decides, for Enhanced only:
+
+* **Turns.** One per refresh of the screen, or per picture of the frame limit. There is at most one present in a turn, and none when nothing is new. A
+  picture that is late waits for the next turn; the window never waits for the game.
+* **Questions.** The game is asked for a town so long before its turn as 95 % of the last 64 needed until they could be shown, plus 1 ms. A town that is ready
+  too early is held back until its turn. So the way from the camera to the screen is short and always equally long.
+* **Load.** When a redraw takes more than 65 % of the time between two towns, they come with every second turn, every third, ... . After a calm time it is tried
+  again to let them come more often. Up to 35 ms between two towns, what is new in the windows is shown together with them.
+* **No town.** 250 ms after the last town, for example on a page, nothing is asked. The timer's own period of 16 ms goes on and shows when there is
+  one again. Nothing is asked for a window that is not seen; the period is 83 ms then.
+
+The refresh rate comes from SDL and is read again when the window moves to another screen or the mode changes; 60 when there is none. When a present waits for
+nearly a whole turn, the turns move a little.
+
+A redraw costs less than before, with the same pixels (`tests/port`, and no difference in the mirror): the inner loops work on eight pixels at once
+(`src/sim/view_rows.cpp`), and in the smaller views Enhanced draws only the lines that are seen, every second or fourth.
+`MapDrawing.Speed` (with `PC2_MEASURE_SPEED=1`), Ryzen 7 5700X3D with a load of 24, best and median of 30 redraws in ms:
+
+| View | Original | Classic | Enhanced |
+|---|---|---|---|
+| Restaurant | 1.21, 2.11 | 0.63, 0.98 | the same |
+| Town, near | 1.48, 2.15 | 0.89, 1.23 | the same |
+| Town, middle | 3.54, 4.90 | 2.50, 3.47 | 2.07, 2.27 |
+| Town, far | 9.91, 12.97 | 6.52, 7.51 | 3.91, 5.20 |
+
+To measure: a script (`--script`) with `pace 8000 TEXT`, in a private session with the refresh rate in question (`testing.md`).

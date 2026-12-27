@@ -30,18 +30,27 @@ struct Eight { __m128i colours, lights; };              // 16 bits each
         _mm_shuffle_epi8(last, _mm_setr_epi8(-1, -1, -1, -1, -1, -1, -1, -1, 6, -1, 9, -1, 12, -1, 15, -1)));
     return {colours, lights};
 }
-[[gnu::target("ssse3"), gnu::always_inline]] inline Eight load_eight(const ViewPixel* from, int32_t step) {
-    if (step == 1) return load_eight(from);
-    ViewPixel near[kAtOnce];
-    for (int32_t i = 0; i < kAtOnce; ++i) near[i] = from[i * step];
-    return load_eight(near);
+// Every second or fourth of them. Up to seven bytes behind the last one are read.
+template <int32_t kStep> [[gnu::target("ssse3"), gnu::always_inline]] inline Eight load_eight_of(const ViewPixel* from) {
+    if constexpr (kStep == 1) return load_eight(from);
+    else {
+        constexpr char kNext = char(kStep * sizeof(ViewPixel));
+        const auto two = [&](int32_t i) { // two colours, and then their lights
+            return _mm_loadu_si128(reinterpret_cast<const __m128i*>(from + i * 2 * kStep));
+        };
+        const __m128i order = _mm_setr_epi8(0, 1, kNext, kNext + 1, 2, -1, kNext + 2, -1, -1, -1, -1, -1, -1, -1, -1, -1);
+        const __m128i first = _mm_unpacklo_epi32(_mm_shuffle_epi8(two(0), order), _mm_shuffle_epi8(two(1), order));
+        const __m128i last = _mm_unpacklo_epi32(_mm_shuffle_epi8(two(2), order), _mm_shuffle_epi8(two(3), order));
+        return {_mm_unpacklo_epi64(first, last), _mm_unpackhi_epi64(first, last)};
+    }
 }
-[[gnu::target("ssse3")]] int32_t darken_eights(const ViewPixel* from, int32_t step, int32_t count, const int8_t (&pattern)[4], uint16_t* to) {
+constexpr int32_t last_eight(int32_t step, int32_t count) { return count - kAtOnce - (step == 1 ? 0 : 2); }
+template <int32_t kStep> [[gnu::target("ssse3")]] int32_t darken_eights(const ViewPixel* from, int32_t count, const int8_t (&pattern)[4], uint16_t* to) {
     const __m128i added = _mm_setr_epi16(pattern[0], pattern[1], pattern[2], pattern[3], pattern[0], pattern[1], pattern[2], pattern[3]);
     const __m128i most = _mm_set1_epi16(255), five = _mm_set1_epi16(31);
     int32_t i = 0;
-    for (; i + kAtOnce <= count; i += kAtOnce) {
-        const Eight p = load_eight(from + i * step, step);
+    for (; i <= last_eight(kStep, count); i += kAtOnce) {
+        const Eight p = load_eight_of<kStep>(from + i * kStep);
         const __m128i light = _mm_srli_epi16(_mm_and_si128(_mm_min_epi16(_mm_add_epi16(p.lights, added), most), most), 3);
         const auto channel = [&](__m128i c) { return _mm_srli_epi16(_mm_mullo_epi16(_mm_and_si128(c, five), light), 5); };
         const __m128i red = channel(_mm_srli_epi16(p.colours, 11)), green = channel(_mm_srli_epi16(p.colours, 6)), blue = channel(p.colours);
@@ -49,10 +58,10 @@ struct Eight { __m128i colours, lights; };              // 16 bits each
     }
     return i;
 }
-[[gnu::target("ssse3")]] int32_t split_eights(const ViewPixel* from, int32_t step, int32_t count, uint16_t* colours, uint8_t* lights) {
+template <int32_t kStep> [[gnu::target("ssse3")]] int32_t split_eights(const ViewPixel* from, int32_t count, uint16_t* colours, uint8_t* lights) {
     int32_t i = 0;
-    for (; i + kAtOnce <= count; i += kAtOnce) {
-        const Eight p = load_eight(from + i * step, step);
+    for (; i <= last_eight(kStep, count); i += kAtOnce) {
+        const Eight p = load_eight_of<kStep>(from + i * kStep);
         _mm_storeu_si128(reinterpret_cast<__m128i*>(colours + i), p.colours);
         _mm_storel_epi64(reinterpret_cast<__m128i*>(lights + i), _mm_packus_epi16(p.lights, p.lights));
     }
@@ -72,10 +81,14 @@ void put_view_pixels(ViewPixel* to, const uint8_t* numbers, int32_t count, const
     for (int32_t i = 0; i < count; ++i) to[i] = {colours[numbers[i]], light};
 }
 void darken_view_row(const ViewPixel* from, int32_t step, int32_t count, const int8_t (&pattern)[4], uint16_t* to) {
-    for (int32_t i = g_has_ssse3 ? darken_eights(from, step, count, pattern, to) : 0; i < count; ++i) to[i] = darkened(from[i * step], pattern[i & 3]);
+    int32_t i = 0;
+    if (g_has_ssse3) i = step == 1 ? darken_eights<1>(from, count, pattern, to) : step == 2 ? darken_eights<2>(from, count, pattern, to) : darken_eights<4>(from, count, pattern, to);
+    for (; i < count; ++i) to[i] = darkened(from[i * step], pattern[i & 3]);
 }
 void split_view_row(const ViewPixel* from, int32_t step, int32_t count, uint16_t* colours, uint8_t* lights) {
-    for (int32_t i = g_has_ssse3 ? split_eights(from, step, count, colours, lights) : 0; i < count; ++i) {
+    int32_t i = 0;
+    if (g_has_ssse3) i = step == 1 ? split_eights<1>(from, count, colours, lights) : step == 2 ? split_eights<2>(from, count, colours, lights) : split_eights<4>(from, count, colours, lights);
+    for (; i < count; ++i) {
         colours[i] = from[i * step].colour;
         lights[i] = from[i * step].light;
     }

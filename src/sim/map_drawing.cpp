@@ -18,6 +18,7 @@
 #include "sim/picture.h"
 #include "sim/player.h"
 #include "sim/surface.h"
+#include "sim/view_rows.h"
 
 namespace pc2::sim {
 namespace {
@@ -406,7 +407,10 @@ void Map::leave_out_lines() {
     if (!zoom || !g_only_seen_lines) return;
     ChangedArea& changed = changed_area();
     for (int32_t y = 0; y < changed.height(); ++y) if (y & ((1 << zoom) - 1)) changed.line(y)->left = ChangedArea::Span::kNone;
-    if (zoom == 2) return;                          // draw_figures() draws nobody
+    if (zoom == 2) {                                // draw_figures() draws nobody
+        seen_columns = 1 << zoom;
+        return;
+    }
     // The outline of a bubble depends on what is drawn on the lines above and below. People have none in this view.
     for (Figure* f = figures().get(); f; f = f->next().get()) if (!is_hidden(*f) && bubble(*f) != -1 && bubble(*f) != 0) collect(f->drawn());
 }
@@ -426,6 +430,7 @@ void Map::draw(const Rect& clip) {
     canvas() = library()->view();
     const bool draws_all = changed();
     collect_changes();
+    const struct AllColumnsAgain { ~AllColumnsAgain() { seen_columns = 1; } } at_the_end;
     if (draws_all) leave_out_lines();
     canvas()->set_clip(clip.left, clip.top, clip.right, clip.bottom);
     if (draws_ground()) draw_ground(clip);
