@@ -4,15 +4,15 @@ PASS, FAIL, SKIPPED, BLOCKED or UNVERIFIED. A test that did not run is never PAS
 
 Machine: Ryzen 7 5700X3D, NVIDIA GTX 1080 Ti (580.196.11), CachyOS, Linux 7.4.0-2. Date: 2026-12-23, commit `727529e` unless
 a row says otherwise; rows marked (b) were run on `b0b0fdf`, rows marked (c) on the code of the first release. These three still ran the original program inside.
-Rows marked (d) were run on 2026-12-26 with the finished rewrite, which contains only native code: the suite on `9b11bf4`, the long games on
-the versions named there, the AppImage on `fbc6572`, other distributions than Ubuntu and trusted certificates on `8ff4cfd`.
+Rows marked (d) were run on 2026-12-26 with the finished rewrite, which contains only native code: the suite and the AppImage on `787351c`, the long games on
+the versions named there, other distributions than Ubuntu and trusted certificates on `8ff4cfd`.
 Graphics ran in a private KWin session, never on a visible desktop.
 
 ## Builds and automated tests
 
 | Test | Result |
 |---|---|
-| Complete test suite with game data, GCC 16.2, without the tests of the renderer's window (d) | PASS: 993 of 997; 4 SKIPPED: Turkish locale not installed, installer not given, a measurement of speed, one saved game without the staff for a test |
+| Complete test suite with game data, GCC 16.2, without the tests of the renderer's window (d) | PASS: 998 of 1,002; 4 SKIPPED: Turkish locale not installed, installer not given, a measurement of speed, one saved game without the staff for a test |
 | The import from the real installer, run on its own (d) | PASS |
 | Comparisons of the native functions with the original's machine code | part of the suite; what they cover is in the [port status](docs/port-status.md) |
 | Every window opened in 184 ways, 41,176 combinations with something that is gone, then every action of the page (d) | PASS: no crash |
