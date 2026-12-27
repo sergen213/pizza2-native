@@ -1,7 +1,8 @@
-"""The town's objects: houses with their lit windows, monuments of several pieces, trees and street furniture.
+"""The town's objects: houses with their lit windows, monuments of several pieces, trees and street furniture, redrawn with Kandinsky ImageSR 2.0.
 
-A drawing is what the player sees as one object: all pieces in their places. It is enlarged and redrawn as a whole and cut afterwards, so
-pieces join and lit windows stand exactly over the dark ones. Everything is kept in .local/art/town."""
+A drawing is what the player sees as one object: all pieces in their places. It is redrawn as a whole and cut afterwards, so pieces join and lit windows
+stand exactly over the dark ones. `write_sheets` puts drawings on sheets, .local/kandinsky.sh redraws these at 4x, `take_sheet` cuts them up and checks
+them. Everything is kept in .local/art/town."""
 import hashlib
 import json
 import re
@@ -10,30 +11,52 @@ from functools import cached_property, lru_cache
 
 import cv2
 import numpy as np
+from scipy import ndimage
 
-from . import assets, codex, merge, sheet
+from . import assets, merge, sheet
 from . import upscale as U
 from .assets import ART
 
 OUT = ART / "town"
 FOLDER = "isodaten/sprites/"
-S = U.SCALE
+S = U.SCALE                # of the redrawn masters
+SHIP = 3                   # of the pack
 
-# Where the pieces of one object stand, in tiles from its first piece (from the ten town maps); a tile is 64x32 pixels.
+# Where the pieces of one object stand, in tiles from its first piece (from the ten town maps); a tile is 64x32 pixels. The key of a piece stands
+# for the * in the name.
 PIECES = {
-    "h_stadion0": {"b": (0, -3), "c": (-4, 0)},
-    "s_paris": {"b": (-3, 0), "c": (0, -3)},
+    "h_bahnhof*0": {"a": (0, 0), "b": (0, -3), "c": (0, 3), "d": (-3, 3)},
+    "h_bahnhof*1": {"a": (0, 0), "b": (3, 3), "c": (0, 3), "d": (3, 0), "e": (-3, 3)},
+    "h_bahnhof*2": {"a": (0, 0), "b": (3, 3), "c": (3, 0), "d": (0, 3), "e": (3, -3)},
+    "h_bahnhof*3": {"a": (0, 0), "b": (-3, 0), "c": (3, 0), "d": (3, -3)},
+    "h_knast*0": {"a": (0, 0), "b": (-3, 0), "c": (0, -3)},
+    "h_knast*1": {"a": (0, 0), "b": (0, 3), "c": (-3, 3)},
+    "h_knast*2": {"a": (0, 0), "b": (3, 3), "c": (0, 3), "d": (3, 0)},
+    "h_knast*3": {"a": (0, 0), "b": (3, 0), "c": (3, -3)},
+    "h_stadion0*": {"": (0, 0), "b": (0, -3), "c": (-4, 0)},
+    "h_stadion1*": {"": (0, 0), "b": (0, 4), "c": (-3, 4)},
+    "h_stadion2*": {"": (0, 0), "b": (4, 0), "c": (4, -3)},
+    "h_stadion3*": {"": (0, 0), "b": (-3, 0), "c": (0, -4)},
+    "h_stadtver*0": {"a": (0, 0), "b": (0, 2), "c": (0, -2)},
+    "h_stadtver*1": {"a": (0, 0), "b": (-2, 0), "c": (2, 0)},
+    "h_stadtver*2": {"a": (0, 0), "b": (0, 2), "c": (0, -2)},
+    "h_stadtver*3": {"a": (0, 0), "b": (2, 0), "c": (-2, 0)},
+    "h_ubahn0*": {"": (0, 0), "a": (-1, 0)},
+    "h_ubahn3*": {"": (0, 0), "a": (0, -1)},
+    "s_berlin*": {"": (0, 0), "b": (-2, 0), "c": (3, 0), "d": (6, 0)},
+    "s_madrid*": {"": (0, 0), "b": (-4, 0)},
+    "s_moskau*": {"": (0, 0), "b": (-2, 3)},
+    "s_paris*": {"a": (0, 0), "b": (-3, 0), "c": (0, -3)},
+    "s_rom*": {"": (0, 0), "b": (1, -1)},
+    "s_sydney*": {"": (0, 0), "b": (3, 0), "c": (3, -3)},
+    "s_tokio*": {"": (0, 0), "b": (-3, 1), "c": (1, -3)},
 }
-
-NOTE = ("These are small pre-rendered 3D buildings and objects from the city view of a late-1990s management game, seen from above at an angle. "
-        "They were rendered at a very low resolution. Show each one as the same 3D model rendered at high resolution: straight clean edges, evenly laid roof tiles, "
-        "bricks and plaster, window frames with glass, sills, cornices, railings and doors with fine crisp detail, natural materials, the same light from the left. "
-        "Every window, door, chimney, dormer and line stays exactly where it is, with the same count and the same colour. Lettering stays as it is.")
-SAME = " The pictures on this sheet show the same building from different sides: give it the same materials, tiles, windows and colours in all of them."
+# Seen and turned down: the enlarged version (`enlarge`) is used.
+ENLARGED = re.compile(r"^$")
 
 
 class Drawing:
-    """One object, made of (image, x, y). Has the members that sheet.Cell and merge expect of an image.
+    """One object, made of (image, x, y). Has the members that merge expects of an image.
 
     A restaurant, a store and a headquarters are two layers that fill each other's holes: an animation of one frame with the walls and, in the
     colours of the company, a picture with roof and posts."""
@@ -70,11 +93,8 @@ class Drawing:
     def rgba(self):
         return self.day.copy()
 
-    def file(self, kind, night=False):
-        return OUT / kind / f"{self.name}-{self.hash}{'-lit' if night else ''}.png"
-
-    def det(self, night=False):
-        return U.read(self.file("det", night))
+    def file(self, kind):
+        return OUT / kind / f"{self.name.replace('*', '')}-{self.hash}.png"
 
 
 @lru_cache(maxsize=1)
@@ -88,8 +108,8 @@ def frames():
 
 
 def drawing(name):
-    """`name` is that of the picture without folder and ending, for an animation with "#frame"; for an object of several pieces what they
-    have in common."""
+    """`name` is that of the picture without folder and ending, for an animation with "#frame"; for an object of several pieces a key of
+    PIECES."""
     if "#" in name:
         stem, n = name.split("#")
         i = frames()[stem][int(n)]
@@ -99,30 +119,31 @@ def drawing(name):
     def get(n):
         return known.get(f"{FOLDER}{n}.spr")
     if name in PIECES:
-        first = get(name) or get(name + "a")
-        rows = [(name if get(name) else name + "a", first, 0, 0)]
-        rows += [(name + k, get(name + k), 32 * (tx - ty), 16 * (tx + ty)) for k, (tx, ty) in PIECES[name].items()]
+        rows = [(n := name.replace("*", k), get(n), 32 * (tx - ty), 16 * (tx + ty)) for k, (tx, ty) in PIECES[name].items()]
     else:
         rows = [(name, get(name), 0, 0)]
     if body := frames().get(f"{name}-{name}"):
-        rows.append(("", body[0], 0, 0))
+        if len(body) == 1:
+            rows.append(("", body[0], 0, 0))
     place = lambda i, dx, dy: (i, i.pos[0] + dx, i.pos[1] + dy)
     return Drawing(name, [place(i, dx, dy) for _, i, dx, dy in rows],
                    [place(l, dx, dy) for n, _, dx, dy in rows if (l := get(n + ".l"))])
 
 
-def enlarge(drawings, model=U.PAINT, grain=0.2):
-    """The deterministic pictures at 4x, by day and with lit windows."""
-    todo = [d for d in drawings if not d.file("det").exists()]
-    if not todo:
-        return
-    jobs = [(d, n, d.night if n else d.day) for d in todo for n in ((False, True) if d.lit else (False,))]
-    big = U.esrgan([U.bleed(a) for _, _, a in jobs], model)
-    masks = {k: m for k, d in enumerate(todo) if (m := U.mask_picture(d)) is not None}
-    cover = dict(zip(masks, U.esrgan(list(masks.values()))))
-    alpha = {d.name: U.alpha4(d.day[..., 3], d.soft, False, S, cover.get(k)) for k, d in enumerate(todo)}
-    for (d, n, a), b in sorted(zip(jobs, big), key=lambda j: -j[0][1]):          # the day picture last: it marks the drawing as finished
-        U.write(d.file("det", n), U.assemble(d, b, a, grain, alpha[d.name]))
+# ---- outlines, shadows and lights: always from the original --------------------------------------------------------------------------------
+
+def outline(alpha):
+    """Coverage at S times the size. Edges become smooth lines; what is only a pixel or two wide keeps its shape."""
+    k = np.ones((3, 3), np.uint8)
+    seen = (np.pad(alpha, 4) > 0).astype(np.uint8)
+    up = cv2.GaussianBlur(U.grow(seen.astype(np.float32), S, cv2.INTER_CUBIC), (0, 0), 0.8 * S)
+    up = np.clip((up - 0.5) * 0.8 * S + 0.5, 0, 1)
+    up[U.grow(cv2.dilate(seen, k), S, cv2.INTER_NEAREST) == 0] = 0
+    up[U.grow(cv2.erode(seen, k), S, cv2.INTER_NEAREST) == 1] = 1
+    up = up[4 * S:-4 * S, 4 * S:-4 * S] * 255
+    thin = (cv2.morphologyEx(seen, cv2.MORPH_OPEN, k) != cv2.morphologyEx(seen, cv2.MORPH_CLOSE, k)).astype(np.float32)
+    w = np.clip(cv2.GaussianBlur(U.grow(cv2.dilate(thin, k)[4:-4, 4:-4], S, cv2.INTER_LINEAR), (0, 0), S / 2), 0, 1)
+    return (U.alpha4(alpha, False) * w + up * (1 - w) + 0.5).astype(np.uint8)
 
 
 @lru_cache(maxsize=1)
@@ -154,13 +175,15 @@ def ground(i, rgba):
 
 def relight(d, day):
     """The lit version of a finished day picture: the same detail, shifted by what the lights change."""
-    change = cv2.GaussianBlur(d.det(True)[..., :3].astype(np.float32) - d.det()[..., :3].astype(np.float32), (0, 0), 0.7)
+    change = U.bleed(d.night, 0) - U.bleed(d.day, 0)
+    change[(d.day[..., 3] == 0) | (d.night[..., 3] == 0)] = 0
+    change = cv2.GaussianBlur(U.grow(change, S, cv2.INTER_NEAREST), (0, 0), 0.35 * S)
     lit = np.clip(day[..., :3] + change + 0.5, 0, 255).astype(np.uint8)
     # lit windows can be a pixel larger than the house, which would leave a mark of every original pixel along the outline
     return np.dstack([merge.border_fill(lit, cv2.erode(day[..., 3], np.ones((5, 5), np.uint8)) > 250), day[..., 3]])
 
 
-def cut(d, day, night):
+def cut(d, day):
     """{image: rgba} of every piece and every picture of lit windows."""
     out = {}
     for i, x, y in d.parts:
@@ -176,105 +199,154 @@ def cut(d, day, night):
             a[..., 3] = np.minimum(a[..., 3], wide if i.kind == "spr" else fine)
         a[..., 3][wide == 0] = 0
         out[i] = ground(i, a)
+    night = relight(d, day) if d.lit else None
     for i, x, y in d.lit:
         p = max(0, -x, -y, x + i.w - d.w, y + i.h - d.h)
         whole = np.pad(night, ((p * S, p * S), (p * S, p * S), (0, 0)), mode="edge")
         a = whole[(y + p) * S:(y + p + i.h) * S, (x + p) * S:(x + p + i.w) * S].copy()
         # a little wider than the original window, because the picture around it is the same by day
-        cover = U.alpha4(i.rgba()[..., 3], i.soft, True)
-        a[..., 3] = np.minimum(cover, a[..., 3]) if i.w * i.h < d.w * d.h else a[..., 3]
+        a[..., 3] = np.minimum(U.alpha4(i.rgba()[..., 3], i.soft, True), a[..., 3])
         out[i] = a
     return out
 
 
-def sheet_of(name, drawings, note="", side=(sheet.SIDE, sheet.SIDE), columns=2, gutter=40):
-    """One sheet with all given drawings in columns, as large as they fit."""
-    rows = [drawings[n:n + columns] for n in range(0, len(drawings), columns)]
-    wide, high = max(sum(d.w for d in r) for r in rows), sum(max(d.h for d in r) for r in rows)
-    s = min((side[0] - gutter * (columns + 1)) / wide, (side[1] - gutter * (len(rows) + 1)) / high, 8)
-    cells, y = [], gutter
-    for r in rows:
-        x = gutter
-        for d in r:
-            cells.append(sheet.Cell(d, x, y, s))
-            x += round(d.w * s) + gutter
-        y += round(max(d.h for d in r) * s) + gutter
-    return sheet.Sheet(name, cells, NOTE + note, side=side)
+# ---- redrawing -----------------------------------------------------------------------------------------------------------------------------
+
+TILE = 256                 # Kandinsky's tile in source pixels; a sheet of this size costs one
 
 
-def shelf_sheet(name, drawings, note="", gutter=36, most=8.0):
-    """One sheet of many small drawings, at the largest scale at which all fit."""
-    items = sorted(drawings, key=lambda d: -d.h)
-    s = most
-    while len(pages := sheet.layout(items, s, gutter)) > 1:
-        s *= 0.98
-    return sheet.Sheet(name, pages[0], NOTE + note)
+def backdrop(picture, reach=6.0):
+    """The calm surroundings of the drawings on a sheet: near an outline a mixture of the colours along it, further away their average. A model
+    that sees a hard step there draws an outline of its own; without any step it would not see thin posts at all."""
+    seen = picture[..., 3] > 0
+    rim = seen & (cv2.erode(seen.astype(np.uint8), np.ones((3, 3), np.uint8)) == 0)
+    near = cv2.GaussianBlur(merge.border_fill(picture[..., :3].astype(np.float32), rim), (0, 0), 5)
+    far = cv2.GaussianBlur(near, (0, 0), 40)
+    away = np.clip(ndimage.distance_transform_edt(~seen) / reach, 0, 1)[..., None]
+    return near * (1 - away) + far * away
 
 
-def redraw(sheets, workers=5, again=False):
-    """Generates the sheets and keeps every picture, with its numbers, also of those that fail the gate."""
-    codex.JOBS = OUT / "jobs"
-    numbers = json.loads((OUT / "gpt.json").read_text()) if (OUT / "gpt.json").exists() else {}
-    for s in sheets:
-        s.strict = int(again)
-    for s, out in zip(sheets, codex.run_all([(s.name, s.picture(), s.prompt()) for s in sheets], workers)):
-        if out is None:
-            print(f"{s.name}: nothing came")
+def sheets_of(drawings, gap=10):
+    """[([(drawing, x, y)], width, height)]: one tile for everything that fits, a sheet of its own for what is larger."""
+    out, rows = [], []
+    for d in sorted(drawings, key=lambda d: -d.h):
+        if d.w + 2 * gap > TILE or d.h + 2 * gap > TILE:
+            out.append(([(d, gap, gap)], d.w + 2 * gap, d.h + 2 * gap, None))
             continue
-        for d, rgba, m in judge(s, out):
-            numbers[d.name] = {"sheet": out.parent.name, "scale": round(s.cells[0].s, 2), "passed": merge.passes(m), **m}
-            U.write(d.file("gpt"), rgba)
-            print(d.name, numbers[d.name], flush=True)
-        (OUT / "gpt.json").write_text(json.dumps(numbers, indent=1))
+        for r in rows:                                    # [cells of the sheet, x, y, height]
+            if r[1] + d.w + gap <= TILE and d.h <= r[3]:
+                break
+        else:
+            page = next((p for p in out if p[3] and p[3][0] + d.h + gap <= TILE), None)
+            if not page:
+                page = ([], TILE, TILE, [gap])
+                out.append(page)
+            r = [page[0], gap, page[3][0], d.h]
+            page[3][0] += d.h + gap
+            rows.append(r)
+        r[0].append((d, r[1], r[2]))
+        r[1] += d.w + gap
+    return [p[:3] for p in out]
 
 
-def judge(s, out):
-    template = cv2.imread(str(out.with_name("in.png")))[..., ::-1].astype(np.float32)
-    got = cv2.imread(str(out))[..., ::-1].astype(np.float32)
-    if got.shape != template.shape:
-        got = cv2.resize(got, (template.shape[1], template.shape[0]), interpolation=cv2.INTER_AREA)
-    got, _, _ = sheet.align(template, got, max_shift=24)
-    for c in s.cells:
-        rgb, shift, cc = merge.cut(s, template, got, c)
-        rgba, raw = merge.compose(c.img, rgb, c.img.det())
-        m = merge.judge(c.img, raw, shift, cc)
-        m["stray"] = U.examine(c.img, rgba)["stray"]
-        yield c.img, rgba, m
+def write_sheets(drawings, tag=""):
+    """The inputs for Kandinsky with their contents; .local/kandinsky.sh makes `out` of `in`. Returns their names."""
+    names = []
+    (OUT / "kandinsky/in").mkdir(parents=True, exist_ok=True)
+    for cells, w, h in sheets_of(drawings):
+        c = np.zeros((h, w, 4), np.uint8)
+        for d, x, y in cells:
+            c[y:y + d.h, x:x + d.w] = d.day
+        name = tag + hashlib.sha1("".join(f"{d.hash}{x},{y};" for d, x, y in cells).encode()).hexdigest()[:12]
+        cv2.imwrite(str(OUT / f"kandinsky/in/{name}.png"), np.where(c[..., 3:] > 0, c[..., :3], backdrop(c) + 0.5).astype(np.uint8)[..., ::-1])
+        (OUT / f"kandinsky/in/{name}.json").write_text(json.dumps([[d.name, x, y] for d, x, y in cells]))
+        names.append(name)
+    return names
 
 
-def sway(first, d, kind):
+def take_sheet(name):
+    """Cuts a finished sheet into drawings at 4x, in the outline and with the tones of the originals; yields (drawing, its numbers)."""
+    big = cv2.imread(str(OUT / f"kandinsky/out/{name}.png"))[..., ::-1].astype(np.float32)
+    small = cv2.imread(str(OUT / f"kandinsky/in/{name}.png"))[..., ::-1].astype(np.float32)
+    assert big.shape[0] == small.shape[0] * S and big.shape[1] == small.shape[1] * S, name
+    p = 8
+    for n, x, y in json.loads((OUT / f"kandinsky/in/{name}.json").read_text()):
+        d = drawing(n)
+        box = lambda k: np.s_[(y - p) * k:(y + d.h + p) * k, (x - p) * k:(x + d.w + p) * k]
+        got, shift, cc = sheet.align(U.grow(small[box(1)], S), big[box(S)], max_shift=1.6 * S, motion=cv2.MOTION_TRANSLATION)
+        plain = np.dstack([np.clip(U.grow(U.bleed(d.day, 0), S), 0, 255).astype(np.uint8), outline(d.day[..., 3])])
+        rgba, raw = merge.compose(d, got[p * S:-p * S, p * S:-p * S], plain)
+        m = merge.judge(d, raw, shift / S, cc)
+        m["stray"] = U.examine(d, rgba)["stray"]
+        U.write(d.file("redrawn"), rgba)
+        yield d, m
+
+
+def enlarge(drawings, grain=0.2):
+    """The deterministic pictures at 4x, for what Kandinsky gets wrong."""
+    todo = [d for d in drawings if not d.file("enlarged").exists()]
+    for d, b in zip(todo, U.esrgan([U.bleed(d.day) for d in todo], U.PAINT) if todo else ()):
+        U.write(d.file("enlarged"), U.assemble(d, b, d.day, grain, outline(d.day[..., 3])))
+
+
+def sway(first, d):
     """The redrawn first frame of an animation bent into another frame, so leaves move instead of flickering."""
-    size = lambda a: cv2.resize(a, (first.w * 2, first.h * 2), interpolation=cv2.INTER_AREA)
-    if (first.w, first.h) != (d.w, d.h):
-        return None
-    grey = lambda x: size(sheet.grey(U.bleed(x.det(), 0)))
-    flow = cv2.calcOpticalFlowFarneback(grey(d), grey(first), None, 0.5, 3, 15, 5, 7, 1.5, 0)
+    size = lambda a: cv2.resize(U.bleed(a, 0), (first.w * 2, first.h * 2), interpolation=cv2.INTER_CUBIC)
+    flow = cv2.calcOpticalFlowFarneback(sheet.grey(size(d.day)), sheet.grey(size(first.day)), None, 0.5, 3, 15, 5, 7, 1.5, 0)
     flow = cv2.resize(flow, (d.w * S, d.h * S), interpolation=cv2.INTER_LINEAR) * (S / 2)
     y, x = np.mgrid[0:d.h * S, 0:d.w * S].astype(np.float32)
-    rgb = cv2.remap(U.bleed(U.read(first.file(kind)), 0), x + flow[..., 0], y + flow[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    rgb = cv2.remap(U.bleed(U.read(first.file("redrawn")), 0), x + flow[..., 0], y + flow[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
     rgb = U.back_project(rgb, U.bleed(d.day, 0), 0.25, 0.02 + d.day[..., 3].astype(np.float32) / 255)
-    return np.dstack([(rgb + 0.5).astype(np.uint8), d.det()[..., 3]])
+    return np.dstack([(rgb + 0.5).astype(np.uint8), outline(d.day[..., 3])])
 
 
-def pack(root, drawings, kind, scale=3):
-    """Adds the drawings to the pack in `root`; kind is det or gpt."""
-    index = json.loads((root / "index.json").read_text())
+INDEX = OUT / "pack.json"
+
+
+def store(drawings):
+    """Writes the pictures of finished drawings in the size of the pack, and their entries for its index."""
+    index = json.loads(INDEX.read_text()) if INDEX.exists() else {}
     for d in drawings:
-        day = U.read(d.file(kind))
-        if day is None:
-            continue
-        for i, a in cut(d, day, relight(d, day) if kind == "gpt" and d.lit else d.det(True) if d.lit else None).items():
-            f = a.astype(np.float32)
-            f[..., :3] *= f[..., 3:] / 255
-            f = cv2.resize(f, (i.w * scale, i.h * scale), interpolation=cv2.INTER_AREA)
-            f[..., :3] *= 255 / np.maximum(f[..., 3:], 1e-3)
-            # colour under transparent pixels: the card mixes it in at the edges
-            f[..., :3] = U.bleed(np.clip(f + 0.5, 0, 255).astype(np.uint8), 0)
-            rel = f"images/{i.hash[:2]}/{i.hash}.png"
-            (root / rel).unlink(missing_ok=True)
-            U.write(root / rel, np.clip(f + 0.5, 0, 255).astype(np.uint8))
-            index["images"][i.hash] = {"file": rel, "scale": scale, "w": i.w, "h": i.h, "name": i.name, "from": kind}
-    (root / "index.json").write_text(json.dumps(index, separators=(",", ":")))
+        kind = "enlarged" if ENLARGED.match(d.name) else "redrawn"
+        index.update(_store(d, U.read(d.file(kind)), kind))
+    tmp = INDEX.with_suffix(".tmp")
+    tmp.write_text(json.dumps(index, indent=0, sort_keys=True))
+    tmp.rename(INDEX)
+
+
+def _store(d, day, kind):
+    out = {}
+    for i, a in cut(d, day).items():
+        f = a.astype(np.float32)
+        f[..., :3] *= f[..., 3:] / 255
+        f = cv2.resize(f, (i.w * SHIP, i.h * SHIP), interpolation=cv2.INTER_AREA)
+        f[..., :3] *= 255 / np.maximum(f[..., 3:], 1e-3)
+        # colour under transparent pixels: the card mixes it in at the edges
+        f[..., :3] = U.bleed(np.clip(f + 0.5, 0, 255).astype(np.uint8), 0)
+        file = OUT / f"pack/{i.hash}.png"
+        U.write(file, np.clip(f + 0.5, 0, 255).astype(np.uint8))
+        out[i.hash] = {"file": f"objects/{i.hash}.png", "scale": SHIP, "w": i.w, "h": i.h, "name": i.name, "from": kind, "object": True}
+    return out
+
+
+TRAFFIC = re.compile(r"(limusine|kleinwag|mittelklasse|van|lkw|alberto|polizei)\d|zep")      # drives and flies in every town
+
+
+def entries():
+    """For the pack: links [(file, its path in the pack)], entries of the index's "images", and its "towns": what stands in each city."""
+    images = json.loads(INDEX.read_text()) if INDEX.exists() else {}
+    stem = lambda name: re.split(r"[-.#]", name.rsplit("/", 1)[-1])[0].lower()
+    by_stem = defaultdict(list)
+    for h, e in images.items():
+        by_stem[stem(e["name"])].append(h)
+    always = [h for s, hs in by_stem.items() if TRAFFIC.match(s) for h in hs]
+    towns = {}
+    for name, img in assets.by_name().items():
+        if name.startswith("backgrounds/"):
+            m = (assets.ASSETS / f"raw/loose/isokarten/{img.stem}.iso").read_bytes()
+            stands = {n.decode().lower() for n in re.findall(rb"\0([A-Z0-9_]{3,})\.SPR\0", m, re.I)}
+            towns[img.hash] = sorted({h for s in stands for h in by_stem.get(s, ())} | set(always))
+    return [(OUT / f"pack/{h}.png", e["file"]) for h, e in images.items()], images, {g: t for g, t in towns.items() if t}
 
 
 def families():

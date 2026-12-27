@@ -11,7 +11,7 @@ import numpy as np
 
 from . import assets, generate, ground
 from . import menu as main_menu
-from . import pages, pieces, scenes, upscale, wide
+from . import pages, pieces, scenes, town, upscale, wide
 from .assets import ART
 
 PACK, DEFERRED = ART / "pack", ART / "deferred"
@@ -62,13 +62,13 @@ def names_by_hash():
     return out
 
 
-def write(root, images, glyphs, surround, menus=None, extra=(), scenes_=None, grounds=None):
+def write(root, images, glyphs, surround, menus=None, extra=(), scenes_=None, grounds=None, towns=None):
     keep = {e["file"] for e in images.values()} | {e["file"] for e in glyphs.values()} | {e["file"] for v in surround.values() for e in v} | set(extra)
     for f in root.rglob("*.png"):
         if str(f.relative_to(root)) not in keep:
             f.unlink()                    # only a link; the file stays in gen, det, glyphs or wide
     tmp = root / ".index.tmp"
-    tmp.write_text(json.dumps({"schema": 1, "scale": upscale.SCALE, "images": images, "glyphs": glyphs, "wide": surround, **({"menus": menus} if menus else {}), **({"scenes": scenes_} if scenes_ else {}), **({"grounds": grounds} if grounds else {})}, separators=(",", ":")))
+    tmp.write_text(json.dumps({"schema": 1, "scale": upscale.SCALE, "images": images, "glyphs": glyphs, "wide": surround, **({"menus": menus} if menus else {}), **({"scenes": scenes_} if scenes_ else {}), **({"grounds": grounds} if grounds else {}), **({"towns": towns} if towns else {})}, separators=(",", ":")))
     tmp.rename(root / "index.json")
     print(f"{root.name}: {len(images)} pictures {dict(Counter(e['from'] for e in images.values()))}, {len(glyphs)} glyphs, {len(surround)} surroundings, "
           f"{sum((root / f).stat().st_size for f in keep) / 1e6:.0f} MB", flush=True)
@@ -124,9 +124,13 @@ def build():
         later.pop(h, None)
         ship[h] = {"file": rel, "scale": upscale.SCALE, "w": img.w, "h": img.h, "name": img.name, "from": status[h]["status"]}
     ground_files, grounds = ground.entries()
-    for src, rel in ground_files:
+    objects, entries, towns = town.entries()
+    for src, rel in [*ground_files, *objects]:
         link(src, PACK, rel)
-    write(PACK, ship, {}, menu, {**(right[1] if right else {}), **menus}, [rel for _, rel in [*(right[0] if right else ()), *more, *ground_files]], wide_scenes, grounds)
+    for h, e in entries.items():
+        later.pop(h, None)
+        ship[h] = e
+    write(PACK, ship, {}, menu, {**(right[1] if right else {}), **menus}, [rel for _, rel in [*(right[0] if right else ()), *more, *ground_files, *objects]], wide_scenes, grounds, towns)
     write(DEFERRED, later, glyphs, around)
     print(f"interface pictures left at original pixels: {len(original)}: {', '.join(sorted(n.split('/')[-1][:-4] for n in original))}")
     for c in sorted({k for k, _ in [*done, *missing]}):
@@ -140,7 +144,7 @@ def verify(root=PACK):
         a, img = upscale.read(root / e["file"]), known[h]
         if a is None or a.shape[:2] != (img.h * e["scale"], img.w * e["scale"]):
             bad.append(e["name"])
-        else:
+        elif not e.get("object"):         # town.py has checked these
             rows.append((e["name"], upscale.examine(img, a)))
     for e in (e for v in index["wide"].values() for e in v):
         a = cv2.imread(str(root / e["file"]))
