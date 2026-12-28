@@ -111,7 +111,7 @@ def main():
     c.add_argument("--workers", type=int, default=6)
     c.add_argument("--again", action="store_true", help="assemble finished scenes again; finished requests are not repeated")
     c.set_defaults(run=in_game)
-    sub.add_parser("ground", help="city ground pictures at 2x").set_defaults(run=city)
+    sub.add_parser("ground", help="city grounds: writes the blocks for Kandinsky, joins the cities whose blocks are redrawn, at 3x").set_defaults(run=city)
     c = sub.add_parser("town", help="what stands and drives in the towns")
     c.add_argument("--write", action="store_true", help="sheets for Kandinsky with everything that is not redrawn")
     c.add_argument("--again", nargs="+", help="a new sheet for each of these drawings")

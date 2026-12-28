@@ -26,6 +26,17 @@ def spread(size, blocks):
 
 
 COLUMNS, ROWS = spread(4096, [832, 640, 640, 640, 640, 832]), spread(2048, [640, 832, 640])
+GRAVEL = {                              # paths that `materials` misses: a point for every 100 pixels
+    "mad": [(4043, 1127), (3885, 1209), (4024, 1204)],
+    "mos": [(1290, 1484), (1360, 1449), (1430, 1414), (1520, 1363), (1600, 1323), (1660, 1293), (2112, 1518)],
+    "par": [(2681, 1837), (1909, 2036), (1960, 2005), (1965, 1975), (2001, 2036), (2101, 2033)],
+    "rio": [(3691, 329), (3765, 342), (3805, 383), (3857, 409), (3897, 432), (3931, 443)],
+    "syd": [(1182, 1762), (1201, 1779), (1195, 1798), (1250, 1985), (1260, 2011), (1266, 2037)],
+    "tok": [(1632, 8), (1692, 31), (1744, 11)],
+    "yor": [(2240, 911), (2085, 768), (2108, 776), (1788, 910), (1818, 930), (1805, 950), (1788, 979), (2531, 540), (2551, 560), (2525, 580)],
+}
+PAVED = {"rom": [(1222, 12), (1245, 8), (1515, 143), (1548, 165), (1530, 190), (1465, 160), (1222, 40)]}   # not gravel, though it lies in a park
+SOFT = {"lon": 0.5}                     # share of the enlarged version in rough paving: the model gives round stones hard rims
 PLAIN = {}                              # {city: {(column, row), ...}}: turned down after looking
 
 
@@ -145,28 +156,52 @@ def settle(got, src):
     return big, m
 
 
-def materials(src):
-    """Where gravel and lawn are, at S times the size. The model makes curls like letters of the one and a woven pattern of the other."""
+def materials(src, places=(), brown=False, paved=()):
+    """Where gravel on the paths between lawns is, lawn, and rough paving, at S times the size. The model makes curls like letters of the first and a
+    woven pattern of the second. Paving can have the colours of gravel (London, Rome), so gravel is only what lies inside a park."""
     f = src.astype(np.float32)
-    grey, near = f.mean(axis=2), cv2.medianBlur(src, 7).astype(np.float32)
-    rough = cv2.blur(np.abs(grey - cv2.blur(grey, (3, 3))), (7, 7))
+    grey, near, soft = f.mean(axis=2), cv2.medianBlur(src, 7).astype(np.float32), cv2.GaussianBlur(f, (0, 0), 2)
+    disc = lambda d: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (d, d))
+    large = lambda m, least: np.isin((k := cv2.connectedComponentsWithStats(m))[1], [i for i in range(1, k[0]) if k[2][i][4] >= least]).astype(np.uint8)
+    over_blue, over_red = near[..., 1] - near[..., 0], near[..., 1] - near[..., 2]
+    green = ((over_blue > 32) & (over_red > -4) | (over_blue > 42) & (over_red > -26)).astype(np.uint8)
+    green = large(cv2.morphologyEx(green, cv2.MORPH_OPEN, disc(5)), 150)
+    mean = cv2.GaussianBlur(grey, (0, 0), 2.5)
+    calm = np.sqrt(np.maximum(cv2.GaussianBlur(grey * grey, (0, 0), 2.5) - mean * mean, 0)) < 14
+    park = cv2.morphologyEx(large(cv2.morphologyEx(green, cv2.MORPH_OPEN, disc(25)), 1500), cv2.MORPH_CLOSE, disc(35))
+    rough = cv2.blur(np.abs(grey - cv2.blur(grey, (3, 3))), (7, 7)) > 6
     level = near.mean(axis=2)
-    gravel = (near[..., 2] - near[..., 0] < 34) & (np.abs(near[..., 1] - level) < 9) & (rough > 7) & (level > 85) & (level < 165) & (cv2.dilate(grey, np.ones((5, 5))) < 222)
-    gravel = cv2.morphologyEx(gravel.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
-    gravel = cv2.morphologyEx(gravel, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
-    n, label, stats, _ = cv2.connectedComponentsWithStats(gravel)
-    gravel = cv2.dilate(np.isin(label, [i for i in range(1, n) if stats[i][4] >= 250]).astype(np.uint8), np.ones((3, 3), np.uint8))
-    mean, soft = cv2.GaussianBlur(grey, (0, 0), 2.5), cv2.GaussianBlur(f, (0, 0), 2)
-    rough_ = np.sqrt(np.maximum(cv2.GaussianBlur(grey * grey, (0, 0), 2.5) - mean * mean, 0))
-    lawn = (soft[..., 1] > soft[..., 2] + 5) & (soft[..., 1] > soft[..., 0] + 35) & (rough_ < 9)
+    stones = (near[..., 2] - near[..., 0] < 36) & (np.abs(near[..., 1] - level) < 9) & rough & (level > 55) & (level < 170)
+    loose = stones & (cv2.fillPoly(np.zeros_like(green), [np.array(paved, np.int32).reshape(-1, 2)], 1) == 0) if len(paved) else stones
+    sand = np.zeros_like(green)
+    if brown:                           # Madrid: browner gravel, and the sand round the pond
+        tint, reddish = near[..., 2] - near[..., 0], (over_red < -4) & (over_red > -30)
+        loose = loose | (tint < 58) & reddish & rough & (level > 90) & (level < 205)
+        sand = cv2.morphologyEx(((tint > 38) & (tint < 65) & reddish & (level > 135)).astype(np.uint8), cv2.MORPH_CLOSE, disc(9))
+        sand = large(cv2.morphologyEx(sand, cv2.MORPH_OPEN, disc(13)), 3000)
+    gravel = cv2.morphologyEx((loose & (park > 0)).astype(np.uint8), cv2.MORPH_CLOSE, disc(7))
+    gravel = large(cv2.morphologyEx(gravel, cv2.MORPH_OPEN, disc(9)), 200)
+    narrow = cv2.morphologyEx(cv2.morphologyEx(loose.astype(np.uint8), cv2.MORPH_CLOSE, disc(7)), cv2.MORPH_OPEN, disc(7))
+    narrow &= 1 - cv2.morphologyEx(narrow, cv2.MORPH_OPEN, disc(43))    # paths, no paving
+    around = cv2.dilate(cv2.morphologyEx(park, cv2.MORPH_CLOSE, disc(75)), disc(17))
+    for x, y in places:
+        gravel[y - 4:y + 5, x - 4:x + 5] = 1
+        cv2.circle(around, (x, y), 55, 1, -1)
+    narrow &= around
+    for _ in range(50):                 # corners, and the ends at the pavement
+        gravel |= cv2.dilate(gravel, disc(3)) & narrow
+    gravel |= cv2.morphologyEx(gravel, cv2.MORPH_CLOSE, disc(21)) & (1 - green)
+    gravel = cv2.dilate(gravel | sand, disc(3))
     grown = lambda m: np.clip(cv2.resize(cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1), None, fx=S, fy=S, interpolation=cv2.INTER_LINEAR), 0, 1)[..., None]
-    return grown(gravel), grown(lawn)
+    paving = cv2.morphologyEx(cv2.morphologyEx((stones & (green == 0)).astype(np.uint8), cv2.MORPH_CLOSE, disc(9)), cv2.MORPH_OPEN, disc(17)) & (1 - gravel)
+    return grown(gravel), grown((green > 0) & calm), grown(paving)
 
 
 def mended(big, img):
-    plain, (gravel, lawn) = template(img).astype(np.float32), materials(img.rgba()[..., 2::-1].copy())
+    plain, (gravel, lawn, paving) = template(img).astype(np.float32), materials(img.rgba()[..., 2::-1].copy(), GRAVEL.get(img.stem, ()), img.stem == "mad", PAVED.get(img.stem, ()))
     big = big + (plain - big) * gravel
-    return big + (plain - big) * lawn * 0.6
+    big += (plain - big) * lawn * 0.6
+    return big + (plain - big) * paving * SOFT.get(img.stem, 0)
 
 
 def joined(blocks, xs, ys):

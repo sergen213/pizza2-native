@@ -67,7 +67,7 @@ count the smaller levels.
 | Pack | Limit |
 |---|---|
 | PNG files | a third of the card's memory, at least 683 MiB and at most 2 GiB; 1.33 GiB when its size is unknown (OpenGL) |
-| with a list of pages | 192 MiB, of which 48 MiB are for pages and 80 MiB for what stands in towns; four times as much without BC7. Less on a card below 2.3 GiB |
+| with a list of pages | 192 MiB, of which 48 MiB are for pages and 84 MiB for what stands in towns; four times as much without BC7. Less on a card below 2.3 GiB |
 
 Loading ahead stops at 7/8 of the limit. When a card refuses a picture, the limit is halved and nothing is loaded ahead any more. The layers and the ground
 of a town are not in these numbers.
@@ -76,7 +76,10 @@ of a town are not in these numbers.
 
 Houses, monuments, trees, street furniture and traffic have `object` in the index. They are never loaded ahead. `towns` lists for each city what its map holds. All of that is
 loaded when the city opens, before the town is seen, so nothing is read while the user moves the view; what only stood in the city before is given back first. What somebody builds
-is not in the list and comes when it is seen, or lies just outside the view. On a card below 2.3 GiB nothing is loaded before it is seen.
+is not in the list and comes when it is seen, or lies just outside the view, and so does the balloon. On a card below 2.3 GiB nothing is loaded before it is seen.
+
+Objects have three times the size of the original, lit windows and the body of the balloon two times. A city's list takes 66 (Rio) to 81 MiB (London), so all of it stays while
+the city is open. Measured in Berlin over 70 s of moving the view, near and far: 1 MiB of object art was uploaded.
 
 ### City ground
 
@@ -86,7 +89,8 @@ only its shades (11 MiB). It does not count in the limits above and is not dropp
 
 A town brings about 60 MiB at once. Only 24 MiB of the memory for uploads are on the card, the rest is in the computer's memory. Before, each change of the city took
 160 MiB more for some seconds. Measured over five changes between Berlin and London: the allocations on the card stay between 344 and 360 MiB from the first one on. Over the main menu, the page for a free game, every page of a town, both
-zooms, a restaurant and a second city the whole process takes at most 466 MiB with the grounds, without other art for what stands in the towns.
+zooms, a restaurant and a second city the whole process takes at most 466 MiB with the grounds, and 537 MiB with the objects of the towns too. The same maximum was measured
+over four changes between Berlin, London and Madrid.
 
 It has three times the size of the original, 12288x6144, in BC1: 48 MiB on the card, half of BC7. Grain of stone and grass hides what BC1 loses. On the screen (2560x1440, zoom 0)
 it was 40.4 dB from the picture without loss; BC7 at 2.5 times the size, which takes 67 MiB, 35.3 dB.
@@ -97,7 +101,7 @@ where the file becomes pixels: 96 instead of 384 MiB. A PNG ground that is too l
 A player that does not run, for example in a minimized window, gets nothing after 90 batches, and of those only the
 textures. When it runs again it gets new layers; its textures stay, and its last picture is shown until the new one is complete.
 
-Measured with our pack in a window of 2560x1440 on the development machine, Vulkan, through the main menu, all pages, a town and a restaurant:
+Measured with our pack before it had grounds and objects of the towns, in a window of 2560x1440 on the development machine, Vulkan, through the main menu, all pages, a town and a restaurant:
 
 | | PNG | finished |
 |---|---|---|

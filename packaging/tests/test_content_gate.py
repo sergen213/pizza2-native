@@ -16,6 +16,11 @@ ORIGINAL = random.Random(1).randbytes(9000)
 PE32 = b"MZ" + bytes(58) + (128).to_bytes(4, "little") + bytes(64) + b"PE\0\0\x4c\x01" + bytes(64)
 
 
+def blocks(kind, width, height, size, checksum=4):
+    """The start of an art file; `size` is what its zstd frame announces, in four bytes."""
+    return kind + width.to_bytes(4, "little") + height.to_bytes(4, "little") + b"\x28\xb5\x2f\xfd" + bytes([0xa0 | checksum]) + size.to_bytes(4, "little") + bytes(40)
+
+
 class ContentGate(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
@@ -80,8 +85,8 @@ class ContentGate(unittest.TestCase):
 
     def put_art(self):
         self.put("usr/share/pizza2-native/art/ui/menu.png", b"\x89PNG\r\n\x1a\n")
-        self.put("usr/share/pizza2-native/art/ui/page.bc7", b"PC2-BC7\n" + bytes(40))
-        self.put("usr/share/pizza2-native/art/ground.bc1", b"PC2-BC1\n" + bytes(40))
+        self.put("usr/share/pizza2-native/art/ui/page.bc7", blocks(b"PC2-BC7\n", 8, 4, 32 + 16 + 16 + 16))
+        self.put("usr/share/pizza2-native/art/ground.bc1", blocks(b"PC2-BC1\n", 8, 4, 16 + 8 + 8 + 8))
         self.put("usr/share/pizza2-native/art/index.json", b"{}")
         self.put("usr/share/pizza2-native/art/NOTICE.txt", (content_gate.HERE / "licences/art-notice.txt").read_bytes())
 
@@ -100,6 +105,18 @@ class ContentGate(unittest.TestCase):
         for name, data in (("sound.png", b"RIFF"), ("page.bc7", b"\x89PNG\r\n\x1a\n"), ("ground.bc1", b"PC2-BC7\n"), ("page.dds", b"DDS ")):
             self.put(f"usr/share/pizza2-native/art/{name}", data)
             self.refused(f"{name}: only PNG, .bc7 and .bc1 files", art=True)
+
+    def test_block_pictures_with_other_content(self):
+        self.put_art()
+        good = blocks(b"PC2-BC7\n", 8, 4, 80)
+        for data, expected in ((good[:12] + bytes(4) + good[16:], "impossible size 8x0"),
+                               (blocks(b"PC2-BC7\n", 8, 40000, 80), "impossible size 8x40000"),
+                               (good[:16] + ORIGINAL, "no zstd frame"), (good[:20], "no zstd frame"),
+                               (good[:20] + b"\0\x58" + bytes(40), "does not tell its size"), (good[:22], "does not tell its size"),
+                               (blocks(b"PC2-BC7\n", 8, 4, 81), "holds 81 bytes instead of 80"),
+                               (blocks(b"PC2-BC7\n", 8, 8, 80), "holds 80 bytes instead of 112")):
+            self.put("usr/share/pizza2-native/art/ui/page.bc7", data)
+            self.refused(expected, art=True)
 
     def test_original_inside_an_art_pack(self):
         self.put("usr/share/pizza2-native/art/daten.bin", ORIGINAL)
