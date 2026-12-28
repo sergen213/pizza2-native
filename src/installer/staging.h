@@ -35,9 +35,9 @@ public:
     Staging& operator=(const Staging&) = delete;
     fs::path content() const { return dir_ / "content"; }
     int lock_fd() const { return fd_; }
-    // Makes content() the directory <root>/<name>. What was there moves into the staging directory first and goes with it. When this is interrupted
-    // or fails in between, the old directory comes back: here, or in remove_stale_below().
-    MaybeFailure replace(std::string_view name);
+    // Moves a directory of the same file system to <root>/<name>. What was there moves into the staging directory first and goes with it. When this is
+    // interrupted or fails in between, the old directory comes back: here, or in remove_stale_below().
+    MaybeFailure replace(std::string_view name, const fs::path& with);
 private:
     explicit Staging(fs::path dir) : dir_(std::move(dir)) {}
     fs::path dir_;

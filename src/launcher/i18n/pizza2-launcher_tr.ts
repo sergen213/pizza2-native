@@ -2,6 +2,145 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="tr">
 <context>
+    <name>ArtRows</name>
+    <message>
+        <source>Progress of the enhanced pictures</source>
+        <translation>Geliştirilmiş resimlerin ilerlemesi</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>İptal</translation>
+    </message>
+    <message>
+        <source>Choose a file...</source>
+        <translation>Dosya seç...</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Kaldır</translation>
+    </message>
+    <message>
+        <source>Do not show this again</source>
+        <translation>Bir daha gösterme</translation>
+    </message>
+    <message>
+        <source>Choose the file with the enhanced pictures</source>
+        <translation>Geliştirilmiş resimlerin dosyasını seç</translation>
+    </message>
+    <message>
+        <source>Enhanced pictures (%1)</source>
+        <translation>Geliştirilmiş resimler (%1)</translation>
+    </message>
+    <message>
+        <source>Remove the enhanced pictures?</source>
+        <translation>Geliştirilmiş resimler kaldırılsın mı?</translation>
+    </message>
+    <message>
+        <source>This gives back %1. The game then shows its original pictures. You can download the others again.</source>
+        <translation>Bu, %1 yer açar. Oyun o zaman orijinal resimlerini gösterir. Diğerlerini yeniden indirebilirsin.</translation>
+    </message>
+    <message>
+        <source>Replace your own pictures?</source>
+        <translation>Kendi resimlerin değiştirilsin mi?</translation>
+    </message>
+    <message>
+        <source>%1 contains pictures that do not come from this program. They would be deleted.</source>
+        <translation>%1 klasöründe bu programdan gelmeyen resimler var. Bunlar silinir.</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Değiştir</translation>
+    </message>
+    <message>
+        <source>Install enhanced pictures (%1)</source>
+        <translation>Geliştirilmiş resimleri kur (%1)</translation>
+    </message>
+    <message>
+        <source>Continue the download (%1 of %2)</source>
+        <translation>İndirmeyi sürdür (%1 / %2)</translation>
+    </message>
+    <message>
+        <source>Download enhanced pictures (%1)</source>
+        <translation>Geliştirilmiş resimleri indir (%1)</translation>
+    </message>
+    <message>
+        <source>Downloading: %1 of %2, %3 per second</source>
+        <translation>İndiriliyor: %1 / %2, saniyede %3</translation>
+    </message>
+    <message>
+        <source>Downloading: %1 of %2</source>
+        <translation>İndiriliyor: %1 / %2</translation>
+    </message>
+    <message>
+        <source>Checking the file</source>
+        <translation>Dosya denetleniyor</translation>
+    </message>
+    <message>
+        <source>Unpacking</source>
+        <translation>Resimler açılıyor</translation>
+    </message>
+    <message>
+        <source>Removing</source>
+        <translation>Resimler kaldırılıyor</translation>
+    </message>
+    <message>
+        <source>Installed. The pictures take up %1.</source>
+        <translation>Kurulu. Resimler %1 yer kaplıyor.</translation>
+    </message>
+    <message>
+        <source>Installed.</source>
+        <translation>Kurulu.</translation>
+    </message>
+    <message>
+        <source>There are newer pictures for this version of the program.</source>
+        <translation>Programın bu sürümü için daha yeni resimler var.</translation>
+    </message>
+    <message>
+        <source>The new pictures are ready. They are put in place when the game has ended.</source>
+        <translation>Yeni resimler hazır. Oyun bitince yerlerine konacak.</translation>
+    </message>
+    <message>
+        <source>The game is running and uses them, so they cannot be removed now.</source>
+        <translation>Oyun çalışıyor ve onları kullanıyor; bu yüzden şimdi kaldırılamazlar.</translation>
+    </message>
+    <message>
+        <source>These are your own pictures. They stay until you replace them.</source>
+        <translation>Bunlar kendi resimlerin. Sen değiştirene kadar kalırlar.</translation>
+    </message>
+    <message>
+        <source>The file is already on this computer: %1</source>
+        <translation>Dosya zaten bu bilgisayarda: %1</translation>
+    </message>
+    <message>
+        <source>Redrawn streets, buildings, trees, traffic, menus and controls. One click downloads them and switches them on.</source>
+        <translation>Yeniden çizilmiş sokaklar, binalar, ağaçlar, araçlar, menüler ve düğmeler. Tek tıkla indirilir ve açılır.</translation>
+    </message>
+    <message>
+        <source>Enhanced shows redrawn streets, buildings, trees, traffic, menus and controls. People, furniture and ingredients keep their original look.</source>
+        <translation>Geliştirilmiş; yeniden çizilmiş sokakları, binaları, ağaçları, araçları, menüleri ve düğmeleri gösterir. İnsanlar, mobilyalar ve malzemeler orijinal görünümünde kalır.</translation>
+    </message>
+    <message>
+        <source>The enhanced pictures are not installed. You can download them on the Display page.</source>
+        <translation>Geliştirilmiş resimler kurulu değil. Onları “Görüntü” sayfasında indirebilirsin.</translation>
+    </message>
+    <message>
+        <source>The enhanced pictures are not installed, so the game shows its original ones.</source>
+        <translation>Geliştirilmiş resimler kurulu değil; bu yüzden oyun orijinal resimlerini gösterir.</translation>
+    </message>
+    <message>
+        <source>Original</source>
+        <translation>Orijinal</translation>
+    </message>
+    <message>
+        <source>Enhanced</source>
+        <translation>Geliştirilmiş</translation>
+    </message>
+    <message>
+        <source>Artwork</source>
+        <translation>Çizimler</translation>
+    </message>
+</context>
+<context>
     <name>DiagnosticsPage</name>
     <message>
         <source>Diagnostics</source>
@@ -759,10 +898,6 @@ The earlier folder is no longer there: %2</source>
         <translation>Görünüm</translation>
     </message>
     <message>
-        <source>Artwork</source>
-        <translation>Çizimler</translation>
-    </message>
-    <message>
         <source>Play</source>
         <translation>Oyna</translation>
     </message>
@@ -1023,18 +1158,6 @@ The earlier folder is no longer there: %2</source>
         <translation>Otomatik</translation>
     </message>
     <message>
-        <source>Enhanced shows redrawn menus and controls. The city, people, furniture and ingredients keep their original pixels.</source>
-        <translation>Geliştirilmiş, yeniden çizilmiş menüleri ve düğmeleri gösterir. Şehir, insanlar, mobilyalar ve malzemeler orijinal pikselleriyle kalır.</translation>
-    </message>
-    <message>
-        <source>Not available: no artwork pack is installed.</source>
-        <translation>Kullanılamıyor: Yüklü çizim paketi yok.</translation>
-    </message>
-    <message>
-        <source>Original</source>
-        <translation>Orijinal</translation>
-    </message>
-    <message>
         <source>Enhanced</source>
         <translation>Geliştirilmiş</translation>
     </message>
@@ -1057,10 +1180,6 @@ The earlier folder is no longer there: %2</source>
     <message>
         <source>Picture</source>
         <translation>Resim</translation>
-    </message>
-    <message>
-        <source>Artwork</source>
-        <translation>Çizimler</translation>
     </message>
     <message>
         <source>Aspect ratio</source>
@@ -1117,14 +1236,6 @@ The earlier folder is no longer there: %2</source>
     <message>
         <source>Resolution</source>
         <translation>Çözünürlük</translation>
-    </message>
-    <message>
-        <source>Fills a wide screen with smooth scaling, and redraws menus and controls. The city, people, furniture and ingredients keep their original pixels.</source>
-        <translation>Geniş ekranı yumuşak ölçeklemeyle doldurur, menüleri ve düğmeleri yeniden çizilmiş gösterir. Şehir, insanlar, mobilyalar ve malzemeler orijinal pikselleriyle kalır.</translation>
-    </message>
-    <message>
-        <source>Fills a wide screen with smooth scaling. The rules of the game stay the same.</source>
-        <translation>Geniş ekranı yumuşak ölçeklemeyle doldurur. Oyunun kuralları aynı kalır.</translation>
     </message>
     <message>
         <source>Size of the window. Full screen always uses the desktop resolution.</source>
@@ -1247,6 +1358,10 @@ The earlier folder is no longer there: %2</source>
         <translation>Fare hassasiyeti</translation>
     </message>
     <message>
+        <source>Fills a wide screen with smooth scaling, and shows the redrawn pictures when they are installed. The rules of the game stay the same.</source>
+        <translation>Geniş ekranı yumuşak ölçeklemeyle doldurur ve kuruluysa yeniden çizilmiş resimleri gösterir. Oyunun kuralları aynı kalır.</translation>
+    </message>
+    <message>
         <source>For dragging the map with the right mouse button and for the controller pointer. The normal pointer follows your desktop settings.</source>
         <translation>Haritayı sağ fare düğmesiyle sürüklerken ve oyun kumandasının imleci için geçerlidir. Normal imleç masaüstü ayarlarını izler.</translation>
     </message>
@@ -1334,6 +1449,77 @@ The earlier folder is no longer there: %2</source>
     </message>
 </context>
 <context>
+    <name>pc2::launcher::ArtDownload</name>
+    <message>
+        <source>What has been downloaded is kept.</source>
+        <translation>İndirilen kısım saklanır.</translation>
+    </message>
+    <message>
+        <source>%1 are needed for a moment, and %2 are free on the disk with %3.</source>
+        <translation>Geçici olarak %1 gerekiyor; %3 klasörünün bulunduğu diskte %2 boş.</translation>
+    </message>
+    <message>
+        <source>The downloaded file is damaged</source>
+        <translation>İndirilen dosya bozuk</translation>
+    </message>
+    <message>
+        <source>Its checksum is wrong, so it was deleted and nothing was installed. Try again later.</source>
+        <translation>Sağlama toplamı yanlış; bu yüzden silindi ve hiçbir şey kurulmadı. Daha sonra yeniden dene.</translation>
+    </message>
+    <message>
+        <source>This file cannot be used</source>
+        <translation>Bu dosya kullanılamıyor</translation>
+    </message>
+    <message>
+        <source>Your own pictures were kept</source>
+        <translation>Kendi resimlerin korundu</translation>
+    </message>
+    <message>
+        <source>It uses these pictures. Close it first.</source>
+        <translation>Bu resimleri kullanıyor. Önce oyunu kapat.</translation>
+    </message>
+    <message>
+        <source>Wait until it has finished.</source>
+        <translation>Bitmesini bekle.</translation>
+    </message>
+    <message>
+        <source>The server no longer answers</source>
+        <translation>Sunucu artık yanıt vermiyor</translation>
+    </message>
+    <message>
+        <source>The pictures are not on the server</source>
+        <translation>Resimler sunucuda yok</translation>
+    </message>
+    <message>
+        <source>Look for a newer version of this program.</source>
+        <translation>Bu programın daha yeni bir sürümü olup olmadığına bak.</translation>
+    </message>
+    <message>
+        <source>The server refuses the download</source>
+        <translation>Sunucu indirmeyi reddediyor</translation>
+    </message>
+    <message>
+        <source>It answered with error %1. Try again later.</source>
+        <translation>%1 hatasıyla yanıt verdi. Daha sonra yeniden dene.</translation>
+    </message>
+    <message>
+        <source>There is no safe connection to the server</source>
+        <translation>Sunucuya güvenli bağlantı yok</translation>
+    </message>
+    <message>
+        <source>Something between this computer and the server may be changing the connection. Check also the date of this computer.</source>
+        <translation>Bu bilgisayar ile sunucu arasındaki bir şey bağlantıyı değiştiriyor olabilir. Bu bilgisayarın tarihini de kontrol et.</translation>
+    </message>
+    <message>
+        <source>There is no connection to the server</source>
+        <translation>Sunucuya bağlantı yok</translation>
+    </message>
+    <message>
+        <source>Check your internet connection.</source>
+        <translation>İnternet bağlantını kontrol et.</translation>
+    </message>
+</context>
+<context>
     <name>pc2::launcher::GameRunner</name>
     <message>
         <source>The game could not be started</source>
@@ -1389,6 +1575,14 @@ The earlier folder is no longer there: %2</source>
     <message>
         <source>This version is already imported</source>
         <translation>Bu sürüm zaten içe aktarılmış</translation>
+    </message>
+    <message>
+        <source>The game is running</source>
+        <translation>Oyun çalışıyor</translation>
+    </message>
+    <message>
+        <source>Another launcher is already working on this</source>
+        <translation>Başka bir başlatıcı zaten bununla uğraşıyor</translation>
     </message>
     <message>
         <source>The files could not be read or written</source>

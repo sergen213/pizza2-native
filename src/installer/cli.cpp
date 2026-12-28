@@ -65,7 +65,7 @@ int exit_code(Error e) {
     case Error::NoSpace: return int(ExitCode::NoSpace);
     case Error::Cancelled: return int(ExitCode::Cancelled);
     case Error::AlreadyImported: return int(ExitCode::AlreadyImported);
-    case Error::ExtractFailed: case Error::Io: break;
+    case Error::ExtractFailed: case Error::GameRunning: case Error::Busy: case Error::Io: break;
     }
     return int(ExitCode::Failed);
 }
@@ -144,10 +144,11 @@ std::optional<int> run_cli(std::span<const std::string> args, Paths paths) {
     try {
         remove_stale_staging(paths);
         if (command == Command::InstallArt) {
-            Result r = install_art(paths, art, false, progress, g_cancel);
+            const ArtWork work(paths);
+            Result r = install_art(work, paths, art, false, progress, g_cancel);
             printer.finish();
             if (r.error == Error::AlreadyImported && agrees(r.message)) {
-                r = install_art(paths, art, true, progress, g_cancel);
+                r = install_art(work, paths, art, true, progress, g_cancel);
                 printer.finish();
             }
             if (r) std::println("The enhanced pictures are installed. Turn them on in the launcher, or start the game with --art enhanced.");

@@ -1,5 +1,6 @@
 #include <QCoreApplication>
 #include <QKeyEvent>
+#include <QTimer>
 #include "launcher/pages.h"
 #include "launcher/theme.h"
 
@@ -15,8 +16,18 @@ public:
 protected:
     void resizeEvent(QResizeEvent* e) override {
         Page::resizeEvent(e);
-        const int others = widget()->layout()->heightForWidth(e->size().width()) - hero->height();
-        hero->setFixedHeight(std::clamp(e->size().height() - others, std::max(230, hero->minimumSizeHint().height()), 480));
+        fit();
+    }
+    // Also when something below appears or goes.
+    bool eventFilter(QObject* o, QEvent* e) override {
+        if (o == widget() && e->type() == QEvent::LayoutRequest) QTimer::singleShot(0, this, &PlayView::fit);
+        return Page::eventFilter(o, e);
+    }
+private:
+    void fit() {
+        const int others = widget()->layout()->heightForWidth(viewport()->width()) - hero->height();
+        const int height = std::clamp(viewport()->height() - others, std::max(230, hero->minimumSizeHint().height()), 480);
+        if (height != hero->height()) hero->setFixedHeight(height);
     }
 };
 } // namespace
@@ -48,7 +59,7 @@ QWidget* make_play_page(Context& context) {
     page->body->addWidget(text_label(Play::tr("How it looks"), "section"));
     page->body->addWidget(make_profile_cards(context));
     auto* card = new Card;
-    card->add_row(Play::tr("Artwork"), art_description(context), make_art_switch(context));
+    add_art_rows(context, card, true);
     page->body->addWidget(card);
 
     const auto refresh = [&context, state, play] {

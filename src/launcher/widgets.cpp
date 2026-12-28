@@ -308,7 +308,7 @@ Card::Card(const QString& title, QWidget* parent) : QFrame(parent), body(new QVB
     body->setSpacing(10);
     if (!title.isEmpty()) body->addWidget(text_label(title, "section"));
 }
-void Card::add_row(const QString& title, const QString& description, QWidget* control) {
+QLabel* Card::add_row(const QString& title, const QString& description, QWidget* control) {
     if (!first_row_) {
         auto* line = new QFrame;
         line->setObjectName("line");
@@ -321,7 +321,8 @@ void Card::add_row(const QString& title, const QString& description, QWidget* co
     words->setSpacing(2);
     auto* name = text_label(title, "rowtitle");
     words->addWidget(name);
-    if (!description.isEmpty()) words->addWidget(text_label(description, "muted"));
+    QLabel* explained = nullptr;
+    if (!description.isEmpty()) words->addWidget(explained = text_label(description, "muted"));
     row->addLayout(words, 1);
     if (control) {
         if (auto* segmented = dynamic_cast<Segmented*>(control)) segmented->set_accessible_name(title);
@@ -331,6 +332,7 @@ void Card::add_row(const QString& title, const QString& description, QWidget* co
         row->addWidget(control, 0, Qt::AlignVCenter | Qt::AlignRight);
     }
     body->addLayout(row);
+    return explained;
 }
 
 Page::Page(const QString& title, const QString& subtitle, QWidget* parent) : QScrollArea(parent) {

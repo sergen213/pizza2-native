@@ -2,7 +2,7 @@ if(NOT TARGET pc2_launcher) # PC2_BUILD_LAUNCHER=OFF
     return()
 endif()
 find_package(Qt6 REQUIRED COMPONENTS Test)
-add_executable(test_launcher test_saves.cpp test_ui.cpp)
+add_executable(test_launcher test_art.cpp test_saves.cpp test_ui.cpp)
 find_package(nlohmann_json REQUIRED)
 find_package(OpenSSL REQUIRED)
 target_link_libraries(test_launcher PRIVATE pc2_launcher Qt6::Test GTest::gtest nlohmann_json::nlohmann_json OpenSSL::SSL)
@@ -12,4 +12,4 @@ gtest_discover_tests(test_launcher PROPERTIES ENVIRONMENT "${launcher_environmen
 
 # Renders every page and wizard state to PNG files; see the head of the file.
 add_executable(launcher_capture capture.cpp)
-target_link_libraries(launcher_capture PRIVATE pc2_launcher Qt6::Test)
+target_link_libraries(launcher_capture PRIVATE pc2_launcher Qt6::Test OpenSSL::SSL)

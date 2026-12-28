@@ -18,10 +18,10 @@ QWidget* make_opponents_page(Context&);
 QWidget* make_saves_page(Context&);
 QWidget* make_diagnostics_page(Context&);
 
-// The two profile cards and the artwork switch, shared by Play and Gameplay.
+// The two profile cards, shared by Play and Gameplay.
 QWidget* make_profile_cards(Context&);
-QWidget* make_art_switch(Context&); // disabled without an artwork pack
-QString art_description(const Context&);
+// The artwork switch, disabled without pictures, and below it the way to get them. On the first page that part can be dismissed, and it is gone when they are there.
+void add_art_rows(Context&, Card*, bool first_page);
 
 // ---- controls bound to one Settings member; each follows changes made elsewhere ----
 template <class Read> void follow(Context& context, QWidget* control, Read refresh) {

@@ -3,12 +3,14 @@
 #include <QObject>
 #include <QPointer>
 #include <mutex>
+#include "launcher/art_download.h"
 #include "launcher/settings_store.h"
 #include "launcher/startup.h"
 
 namespace pc2::launcher {
 inline QString qs(const std::filesystem::path& p) { return QString::fromStdString(p.native()); }
 inline std::filesystem::path fp(const QString& s) { return s.toStdString(); }
+std::optional<uint64_t> free_space(std::filesystem::path dir); // the nearest existing parent decides which disk receives the files
 
 // State every page shares.
 class Context : public QObject {
@@ -18,6 +20,7 @@ public:
 
     const Services services;
     SettingsStore settings;
+    ArtDownload art;
     Startup state;
 
     bool ready() const { return state.route == Route::Play; }
@@ -26,8 +29,6 @@ public:
     std::filesystem::path save_folder() const { return resolve_nocase(save_dir(), "save", true).value_or(save_dir() / "save"); }
     std::filesystem::path game_save_folder() const { return settings.get().game_dir.empty() ? std::filesystem::path() : resolve_nocase(settings.get().game_dir, "save").value_or(std::filesystem::path()); }
     std::filesystem::path backup_dir() const { return services.paths.data / "save-backups"; }
-    // An artwork pack where the game looks for one (find_art_dir in src/app/main.cpp).
-    bool has_art() const;
     QStringList game_arguments(QStringList) const; // with the launcher's own --config-dir and --data-dir
     // False, and nothing stored, for the original game folder or a folder in it; the game refuses to start with that.
     bool set_save_dir(const std::filesystem::path&);

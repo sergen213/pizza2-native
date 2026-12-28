@@ -18,7 +18,7 @@ struct GameVersion {
     bool supported = false;  // the game knows the data of this release
 };
 
-enum class Error { None, NotFound, NotInno, NotPizza2, MissingBin, NoSpace, ExtractFailed, Cancelled, InvalidData, AlreadyImported, Io };
+enum class Error { None, NotFound, NotInno, NotPizza2, MissingBin, NoSpace, ExtractFailed, Cancelled, InvalidData, AlreadyImported, GameRunning, Busy, Io };
 
 struct InstallerInfo {
     std::filesystem::path path;

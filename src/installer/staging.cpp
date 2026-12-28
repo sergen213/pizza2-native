@@ -89,7 +89,7 @@ Staging::~Staging() {
     if (fd_ >= 0) ::close(fd_);
 }
 
-MaybeFailure Staging::replace(std::string_view name) {
+MaybeFailure Staging::replace(std::string_view name, const fs::path& with) {
     const fs::path root = dir_.parent_path(), target = root / name, previous = dir_ / kPrevious;
     std::error_code ec;
     if (fs::exists(fs::symlink_status(target, ec))) {
@@ -97,7 +97,7 @@ MaybeFailure Staging::replace(std::string_view name) {
         if (!ec) fs::rename(target, previous / name, ec);
         if (ec) return Failure{Error::Io, std::format("\"{}\" could not be replaced: {}.", target.string(), ec.message())};
     }
-    fs::rename(content(), target, ec);
+    fs::rename(with, target, ec);
     if (ec) return Failure{Error::Io, std::format("\"{}\" could not be created: {}.", target.string(), ec.message())};
     sync_directory(root);
     return std::nullopt;

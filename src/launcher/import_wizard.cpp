@@ -14,13 +14,6 @@
 namespace fs = std::filesystem;
 namespace pc2::launcher {
 namespace {
-// The nearest existing parent decides which disk receives the files.
-std::optional<uint64_t> free_space(fs::path dir) {
-    std::error_code ec;
-    while (!dir.empty() && !fs::exists(dir, ec) && dir != dir.parent_path()) dir = dir.parent_path();
-    const auto info = fs::space(dir, ec);
-    return ec ? std::nullopt : std::optional<uint64_t>(info.available);
-}
 QStringList dropped_paths(const QMimeData* mime) {
     QStringList out;
     for (const auto& url : mime->urls()) if (url.isLocalFile()) out << url.toLocalFile();
@@ -41,6 +34,8 @@ QString error_headline(installer::Error error) {
     case Cancelled: return ImportWizard::tr("Import cancelled");
     case InvalidData: return ImportWizard::tr("The game files are incomplete or damaged");
     case AlreadyImported: return ImportWizard::tr("This version is already imported");
+    case GameRunning: return ImportWizard::tr("The game is running");
+    case Busy: return ImportWizard::tr("Another launcher is already working on this");
     case Io: return ImportWizard::tr("The files could not be read or written");
     }
     return {};

@@ -8,6 +8,7 @@
 #include <format>
 #include <nlohmann/json.hpp>
 #include <set>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include "installer/staging.h"
@@ -18,7 +19,8 @@ namespace {
 using json = nlohmann::json;
 constexpr uint64_t kBlock = 512;                    // of the archive
 constexpr uint64_t kLargestIndex = 64u << 20;       // the first pack has 1 MB
-constexpr std::string_view kIndex = "index.json", kArt = "art";
+constexpr std::string_view kIndex = "index.json", kArt = "art", kWaiting = "art.new";
+constexpr std::string_view kGameLock = "art.lock", kWorkLock = "art-install.lock";
 
 struct File {
     int fd;
@@ -162,7 +164,21 @@ MaybeFailure unpack(int in, const std::vector<Entry>& entries, const fs::path& t
     return std::nullopt;
 }
 
-Result install_impl(const Paths& paths, const fs::path& archive, bool replace_own, const ProgressFn& progress, const std::atomic<bool>& cancel, const ArtPack& known, ImportLog& log) {
+int open_lock(const Paths& paths, std::string_view name) {
+    std::error_code ec;
+    fs::create_directories(paths.data, ec);
+    return ::open((paths.data / name).c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+}
+// False only when somebody else has it: some file systems have no locks.
+bool take(int fd, int how) { return fd < 0 || ::flock(fd, how | LOCK_NB) == 0 || errno != EWOULDBLOCK; }
+
+Result busy() { return {Error::Busy, "The enhanced pictures are already being downloaded or installed by another program.", {}}; }
+Result game_running() { return {Error::GameRunning, "The game is running and uses the pictures that are installed. Close it first.", {}}; }
+Result kept_own(const Paths& paths) {
+    return {Error::AlreadyImported, std::format("\"{}\" contains pictures that are not from a pack of this program. They are only replaced if you agree.", (paths.data / kArt).string()), {}};
+}
+
+Result unpack_impl(const Paths& paths, const fs::path& archive, bool replace_own, const ProgressFn& progress, const std::atomic<bool>& cancel, const ArtPack& known, ImportLog& log) {
     if (progress) progress({Stage::Inspect, 0, {}});
     std::error_code ec;
     if (!fs::is_regular_file(archive, ec)) return {Error::NotFound, std::format("\"{}\" is not a file.", archive.string()), {}};
@@ -179,8 +195,7 @@ Result install_impl(const Paths& paths, const fs::path& archive, bool replace_ow
     log.line(std::format("{}: {} bytes, {} files, pack {}", archive.string(), file_size, entries.size(), number ? std::to_string(*number) : "without a number"));
 
     remove_stale_below(paths.data);                 // may also bring back an art folder
-    if (!replace_own && has_own_art(paths))
-        return {Error::AlreadyImported, std::format("\"{}\" contains pictures that are not from a pack of this program. They are only replaced if you agree.", (paths.data / kArt).string()), {}};
+    if (!replace_own && has_own_art(paths)) return kept_own(paths);
 
     if (progress) progress({Stage::CheckSpace, 0, {}});
     uint64_t need = kHeadroom;
@@ -189,7 +204,6 @@ Result install_impl(const Paths& paths, const fs::path& archive, bool replace_ow
     if (number == known.number)
         if (auto f = check_known(archive, file_size, known, progress, cancel)) return fail(std::move(*f));
 
-    fs::create_directories(paths.data, ec);
     std::string error;
     const auto staging = Staging::create(paths.data, error);
     if (!staging) return {Error::Io, error, {}};
@@ -197,25 +211,109 @@ Result install_impl(const Paths& paths, const fs::path& archive, bool replace_ow
     if (progress) progress({Stage::Commit, 0, {}});
     if (::syncfs(staging->lock_fd()) != 0) return fail(not_written(staging->content(), errno)); // thousands of files: much faster than one by one
     if (cancel) return fail(cancelled());
-    if (auto f = staging->replace(kArt)) return fail(std::move(*f));
+    if (auto f = staging->replace(kWaiting, staging->content())) return fail(std::move(*f));
+    log.line("unpacked");
+    return {};
+}
+
+// What goes away is deleted after the game's lock is free again.
+Result place_impl(const Paths& paths, bool replace_own, ImportLog& log) {
+    if (!art_waits(paths)) return {};               // another launcher was faster
+    std::string error;
+    const auto staging = Staging::create(paths.data, error);
+    if (!staging) return {Error::Io, error, {}};
+    const File lock{open_lock(paths, kGameLock)};
+    if (!take(lock.fd, LOCK_EX)) return game_running();
+    if (!replace_own && has_own_art(paths)) return kept_own(paths);
+    if (auto f = staging->replace(kArt, paths.data / kWaiting)) return fail(std::move(*f));
     log.line("installed");
     return {};
 }
 } // namespace
 } // namespace detail
 
+std::optional<uint64_t> installed_pack(const Paths& paths) {
+    const std::filesystem::path art = paths.data / detail::kArt;
+    std::error_code ec;
+    if (!std::filesystem::is_directory(std::filesystem::symlink_status(art, ec))) return std::nullopt; // a link leads to a pack that is being made
+    std::ifstream in(art / detail::kIndex);
+    return detail::pack_number(detail::json::parse(in, nullptr, false));
+}
+
 bool has_own_art(const Paths& paths) {
     const std::filesystem::path art = paths.data / detail::kArt;
     std::error_code ec;
     const auto status = std::filesystem::symlink_status(art, ec);
-    if (!std::filesystem::exists(status)) return false;
-    if (!std::filesystem::is_directory(status)) return true;        // such as a link to a pack that is being made
-    if (std::filesystem::is_empty(art, ec)) return false;
-    std::ifstream in(art / detail::kIndex);
-    return !detail::pack_number(detail::json::parse(in, nullptr, false));
+    if (!std::filesystem::exists(status) || (std::filesystem::is_directory(status) && std::filesystem::is_empty(art, ec))) return false;
+    return !installed_pack(paths);
 }
 
-Result install_art(const Paths& paths, const std::filesystem::path& archive, bool replace_own, const ProgressFn& progress, const std::atomic<bool>& cancel, const ArtPack& known) {
-    return detail::guarded(paths, "art", progress, [&](auto& log) { return detail::install_impl(paths, archive, replace_own, progress, cancel, known, log); });
+uint64_t art_bytes(const Paths& paths) {
+    uint64_t sum = 0;
+    std::error_code ec, ignored;
+    for (std::filesystem::recursive_directory_iterator it(paths.data / detail::kArt, ec), end; !ec && it != end; it.increment(ec))
+        if (it->is_regular_file(ignored)) sum += it->file_size(ignored);
+    return sum;
+}
+
+bool use_art(const Paths& paths) {
+    std::error_code ec;
+    const auto index = paths.data / detail::kArt / detail::kIndex;
+    int fd = ::open((paths.data / detail::kGameLock).c_str(), O_RDWR | O_CLOEXEC);
+    if (fd < 0 && std::filesystem::exists(index, ec)) fd = detail::open_lock(paths, detail::kGameLock);
+    if (fd >= 0) ::flock(fd, LOCK_SH);              // waits only for the moment in which a pack is being replaced
+    if (std::filesystem::exists(index, ec)) return true;
+    if (fd >= 0) ::close(fd);
+    return false;
+}
+
+bool art_in_use(const Paths& paths) {
+    const detail::File lock{::open((paths.data / detail::kGameLock).c_str(), O_RDWR | O_CLOEXEC)};
+    return !detail::take(lock.fd, LOCK_EX);
+}
+
+ArtWork::ArtWork(const Paths& paths) : fd_(detail::open_lock(paths, detail::kWorkLock)), mine_(detail::take(fd_, LOCK_EX)) {}
+ArtWork::~ArtWork() { if (fd_ >= 0) ::close(fd_); }
+
+bool art_waits(const Paths& paths) {
+    std::error_code ec;
+    return std::filesystem::is_directory(paths.data / detail::kWaiting, ec);
+}
+
+Result remove_art(const ArtWork& work, const Paths& paths) {
+    if (!work) return detail::busy();
+    return detail::guarded(paths, "art", {}, [&](auto& log) -> Result {
+        std::string error;
+        const auto staging = detail::Staging::create(paths.data, error);
+        if (!staging) return {Error::Io, error, {}};
+        const detail::File lock{detail::open_lock(paths, detail::kGameLock)};
+        if (!detail::take(lock.fd, LOCK_EX)) return detail::game_running();
+        if (!installed_pack(paths)) return {Error::NotFound, "No pack of this program is installed.", {}};
+        std::error_code ec;                         // in one step, and the rest goes with the staging directory
+        std::filesystem::rename(paths.data / detail::kArt, staging->content(), ec);
+        if (ec) return {Error::Io, std::format("The enhanced pictures could not be removed: {}.", ec.message()), {}};
+        log.line("removed");
+        return {};
+    });
+}
+
+Result unpack_art(const ArtWork& work, const Paths& paths, const std::filesystem::path& archive, bool replace_own, const ProgressFn& progress, const std::atomic<bool>& cancel, const ArtPack& known) {
+    if (!work) return detail::busy();
+    return detail::guarded(paths, "art", progress, [&](auto& log) { return detail::unpack_impl(paths, archive, replace_own, progress, cancel, known, log); });
+}
+
+Result place_art(const ArtWork& work, const Paths& paths, bool replace_own) {
+    if (!work) return detail::busy();
+    return detail::guarded(paths, "art", {}, [&](auto& log) { return detail::place_impl(paths, replace_own, log); });
+}
+
+Result install_art(const ArtWork& work, const Paths& paths, const std::filesystem::path& archive, bool replace_own, const ProgressFn& progress, const std::atomic<bool>& cancel, const ArtPack& known) {
+    if (art_in_use(paths)) return detail::game_running();
+    Result r = unpack_art(work, paths, archive, replace_own, progress, cancel, known);
+    if (!r) return r;
+    r = place_art(work, paths, replace_own);
+    std::error_code ec;
+    if (!r) std::filesystem::remove_all(paths.data / detail::kWaiting, ec);     // such as a game that was started meanwhile
+    return r;
 }
 } // namespace pc2::installer

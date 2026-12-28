@@ -2,18 +2,17 @@
 #include <algorithm>
 
 namespace pc2::launcher {
-Context::Context(Services s, QObject* parent) : QObject(parent), services(std::move(s)), settings(services.paths.config_file()) {
+Context::Context(Services s, QObject* parent) : QObject(parent), services(std::move(s)), settings(services.paths.config_file()), art(services, settings) {
     Settings chosen = settings.get();
     state = resolve_startup(services, chosen);
     if (chosen.game_dir != settings.get().game_dir) settings.change([&](Settings& v) { v.game_dir = chosen.game_dir; });
 }
 
-bool Context::has_art() const {
+std::optional<uint64_t> free_space(std::filesystem::path dir) {
     std::error_code ec;
-    const auto program = std::filesystem::weakly_canonical(services.game_binary, ec).parent_path();
-    for (const auto& dir : {services.paths.data / "art", program / "../share/pizza2-native/art"})
-        if (std::filesystem::exists(dir / "index.json", ec)) return true;
-    return false;
+    while (!dir.empty() && !std::filesystem::exists(dir, ec) && dir != dir.parent_path()) dir = dir.parent_path();
+    const auto info = std::filesystem::space(dir, ec);
+    return ec ? std::nullopt : std::optional<uint64_t>(info.available);
 }
 
 bool Context::set_save_dir(const std::filesystem::path& dir) {

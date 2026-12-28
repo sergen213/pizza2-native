@@ -1,5 +1,6 @@
 #include <csignal>
 #include <cstdlib>
+#include <algorithm>
 #include <format>
 #include <fstream>
 #include <gtest/gtest.h>
@@ -11,42 +12,16 @@
 #include "installer/art_pack.h"
 #include "installer/cli.h"
 #include "installer/internal.h"
+#include "art_tar.h"
 
 namespace fs = std::filesystem;
 using namespace pc2;
 using namespace pc2::installer;
+using namespace pc2::installer::test;
 
 namespace {
 void put(const fs::path& p, std::string_view s) { fs::create_directories(p.parent_path()); std::ofstream(p, std::ios::binary) << s; }
 std::string get(const fs::path& p) { std::ifstream in(p, std::ios::binary); return {std::istreambuf_iterator<char>(in), {}}; }
-
-void seal(std::string& archive, size_t header) {
-    archive.replace(header + 148, 8, 8, ' ');
-    unsigned sum = 0;
-    for (size_t i = 0; i < 512; ++i) sum += uint8_t(archive[header + i]);
-    archive.replace(header + 148, 8, std::format("{:06o}", sum) + std::string("\0 ", 2));
-}
-std::string member(const std::string& name, const std::string& content, char type = '0', const std::string& prefix = "") {
-    std::string h(512, '\0');
-    const auto set = [&](size_t at, const std::string& s) { h.replace(at, s.size(), s); };
-    set(0, name);
-    set(100, "0000644"); set(108, "0000000"); set(116, "0000000");
-    set(124, std::format("{:011o}", content.size()));
-    set(136, "00000000000");
-    h[156] = type;
-    if (type == '1' || type == '2') set(157, "/etc/passwd");
-    set(257, std::string("ustar\0", 6) + "00");
-    set(345, prefix);
-    seal(h, 0);
-    return h + content + std::string((512 - content.size() % 512) % 512, '\0');
-}
-const std::string kEnd(1024, '\0');
-std::string index_of(int number) { return std::format(R"({{"schema": 1, "scale": 4, "pack": {}}})", number); }
-std::string pack(int number, const std::map<std::string, std::string>& files) {
-    std::string out;
-    for (const auto& [name, content] : files) out += member(name, content);
-    return out + member("index.json", index_of(number)) + kEnd;
-}
 
 class Art : public testing::Test {
 protected:
@@ -61,14 +36,33 @@ protected:
     void TearDown() override { detail::free_bytes_override = {}; fs::remove_all(dir); }
     Result install(std::string_view archive, bool replace_own = false, const ProgressFn& progress = {}, const ArtPack& known = kArtPack) {
         put(file, archive);
-        return install_art(paths, file, replace_own, progress, cancel, known);
+        return install_art(ArtWork(paths), paths, file, replace_own, progress, cancel, known);
     }
-    // Everything below the data directory, with its content.
+    // Another process that shows the installed pictures, until it is killed.
+    pid_t start_game() const {
+        int ready[2];
+        EXPECT_EQ(::pipe(ready), 0);
+        const pid_t pid = ::fork();
+        if (pid == 0) {
+            const char answer = use_art(paths) ? 'y' : 'n';
+            [[maybe_unused]] const ssize_t n = ::write(ready[1], &answer, 1);
+            for (;;) ::pause();
+        }
+        char answer = 0;
+        EXPECT_EQ(::read(ready[0], &answer, 1), 1);
+        EXPECT_EQ(answer, 'y');
+        ::close(ready[0]);
+        ::close(ready[1]);
+        return pid;
+    }
+    static void end(pid_t pid) { ::kill(pid, SIGKILL); ::waitpid(pid, nullptr, 0); }
+    size_t folders() const { return size_t(std::ranges::count_if(fs::directory_iterator(paths.data), [](const auto& e) { return e.is_directory(); })); }
+    // Everything below the data directory, with its content. The locks are always empty.
     std::map<std::string, std::string> data() const {
         std::map<std::string, std::string> out;
         std::error_code ec;
         for (fs::recursive_directory_iterator it(paths.data, ec), end; !ec && it != end; it.increment(ec))
-            if (it->is_regular_file()) out[it->path().lexically_relative(paths.data).string()] = get(it->path());
+            if (it->is_regular_file() && it->path().extension() != ".lock") out[it->path().lexically_relative(paths.data).string()] = get(it->path());
         return out;
     }
 
@@ -83,8 +77,10 @@ TEST_F(Art, InstallsEveryFile) {
     const auto r = install(member("NOTICE.txt", "notice") + member("grounds/ber.bc1", big) + member("empty.bc7", "") + member("x.bc7", "long name", '0', folder) + member("index.json", index_of(7)) + kEnd + std::string(5120, '\0'));
     ASSERT_TRUE(r) << r.message;
     EXPECT_EQ(data(), (std::map<std::string, std::string>{{"art/NOTICE.txt", "notice"}, {"art/grounds/ber.bc1", big}, {"art/empty.bc7", ""}, {"art/" + folder + "/x.bc7", "long name"}, {"art/index.json", index_of(7)}}));
-    EXPECT_EQ(std::distance(fs::directory_iterator(paths.data), {}), 1);
+    EXPECT_EQ(folders(), 1u);
     EXPECT_FALSE(has_own_art(paths));
+    EXPECT_EQ(installed_pack(paths), 7u);
+    EXPECT_EQ(art_bytes(paths), 6 + big.size() + 9 + index_of(7).size());
 }
 TEST_F(Art, RefusesOtherContentAndKeepsTheOldPack) {
     ASSERT_TRUE(install(pack(6, {{"images/a.bc7", "old"}})));
@@ -157,7 +153,64 @@ TEST_F(Art, ReplacesAnOlderPackAsAWhole) {
     ASSERT_TRUE(install(pack(6, {{"images/a.bc7", "old"}, {"images/gone.bc7", "old"}})));
     ASSERT_TRUE(install(pack(7, {{"images/a.bc7", "new"}, {"wide/b.bc7", "new"}})));
     EXPECT_EQ(data(), (std::map<std::string, std::string>{{"art/images/a.bc7", "new"}, {"art/wide/b.bc7", "new"}, {"art/index.json", index_of(7)}}));
-    EXPECT_EQ(std::distance(fs::directory_iterator(paths.data), {}), 1);
+    EXPECT_EQ(folders(), 1u);
+}
+TEST_F(Art, ARunningGameKeepsItsPictures) {
+    ASSERT_TRUE(install(pack(6, {{"a.bc7", "old"}})));
+    const auto before = data();
+    const std::string archive = pack(7, {{"a.bc7", "new"}});
+    pid_t game = start_game();
+    EXPECT_TRUE(art_in_use(paths));
+    EXPECT_EQ(install(archive).error, Error::GameRunning);
+    EXPECT_EQ(remove_art(ArtWork(paths), paths).error, Error::GameRunning);
+    EXPECT_EQ(data(), before);
+
+    // The launcher unpacks meanwhile. The result waits, also when the launcher ends and another one starts.
+    ASSERT_TRUE(unpack_art(ArtWork(paths), paths, file, false, {}, cancel));
+    EXPECT_EQ(place_art(ArtWork(paths), paths, false).error, Error::GameRunning);
+    remove_stale_staging(paths);
+    EXPECT_TRUE(art_waits(paths));
+    EXPECT_EQ(get(art / "a.bc7"), "old");
+    end(game);                                      // the lock goes with the process
+    EXPECT_FALSE(art_in_use(paths));
+    ASSERT_TRUE(place_art(ArtWork(paths), paths, false));
+    EXPECT_FALSE(art_waits(paths));
+    EXPECT_EQ(get(art / "a.bc7"), "new");
+    EXPECT_EQ(folders(), 1u);
+
+    game = start_game();
+    EXPECT_EQ(remove_art(ArtWork(paths), paths).error, Error::GameRunning);
+    end(game);
+}
+TEST_F(Art, AGameThatStartsWhileUnpackingKeepsItsPictures) {
+    ASSERT_TRUE(install(pack(6, {{"a.bc7", "old"}})));
+    const auto before = data();
+    pid_t game = 0;
+    EXPECT_EQ(install(pack(7, {{"a.bc7", "new"}}), false, [&](const Progress& p) { if (p.stage == Stage::Extract && !game) game = start_game(); }).error, Error::GameRunning);
+    end(game);
+    EXPECT_EQ(data(), before);
+}
+TEST_F(Art, OnlyOneProgramWorksAtATime) {
+    ASSERT_TRUE(install(pack(6, {{"a.bc7", "old"}})));
+    const auto before = data();
+    {
+        const ArtWork other(paths);
+        ASSERT_TRUE(other);
+        EXPECT_EQ(install(pack(7, {{"a.bc7", "new"}})).error, Error::Busy);
+        EXPECT_EQ(remove_art(ArtWork(paths), paths).error, Error::Busy);
+        EXPECT_EQ(place_art(ArtWork(paths), paths, false).error, Error::Busy);
+    }
+    EXPECT_EQ(data(), before);
+    EXPECT_TRUE(install(pack(7, {{"a.bc7", "new"}})));
+}
+TEST_F(Art, RemovesAPackButNotWhatThePlayerMade) {
+    ASSERT_TRUE(install(pack(7, {{"images/a.bc7", "new"}})));
+    EXPECT_TRUE(remove_art(ArtWork(paths), paths));
+    EXPECT_EQ(folders(), 0u);
+    EXPECT_FALSE(use_art(paths));
+    put(art / "index.json", R"({"schema": 1})");
+    EXPECT_EQ(remove_art(ArtWork(paths), paths).error, Error::NotFound);
+    EXPECT_TRUE(fs::exists(art / "index.json"));
 }
 TEST_F(Art, AsksBeforeItReplacesWhatThePlayerMade) {
     const std::string archive = pack(7, {{"a.bc7", "new"}});

@@ -92,25 +92,9 @@ QWidget* bind_slider(Context& context, double Settings::* member, int low, int h
     return make_slider(context, low, high, step, [member](const Settings& s) { return qRound(s.*member * 100); }, [member](Settings& s, int v) { s.*member = v / 100.0; });
 }
 
-QString art_description(const Context& context) {
-    return context.has_art() ? P::tr("Enhanced shows redrawn menus and controls. The city, people, furniture and ingredients keep their original pixels.")
-                             : P::tr("Not available: no artwork pack is installed.");
-}
-QWidget* make_art_switch(Context& context) {
-    auto* art = new Segmented({P::tr("Original"), P::tr("Enhanced")});
-    art->setObjectName("art");
-    // Without a pack the game shows its own pictures whatever is stored; the stored choice is kept.
-    const bool available = context.has_art();
-    art->setEnabled(available);
-    follow(context, art, [&context, art, available] { art->set_index(int(available ? context.settings.get().art : Art::Original)); });
-    art->on_change([&context, available](int i) { if (available && Art(i) != context.settings.get().art) context.settings.change([&](Settings& s) { s.art = Art(i); }); });
-    return art;
-}
-
 QWidget* make_profile_cards(Context& context) {
     auto* classic = new ProfileCard(P::tr("Classic"), P::tr("The game as it was in 2001: 4:3 picture, sharp pixels, original artwork."), false);
-    auto* enhanced = new ProfileCard(P::tr("Enhanced"), context.has_art() ? P::tr("Fills a wide screen with smooth scaling, and redraws menus and controls. The city, people, furniture and ingredients keep their original pixels.")
-                                                                                : P::tr("Fills a wide screen with smooth scaling. The rules of the game stay the same."), true);
+    auto* enhanced = new ProfileCard(P::tr("Enhanced"), P::tr("Fills a wide screen with smooth scaling, and shows the redrawn pictures when they are installed. The rules of the game stay the same."), true);
     classic->setObjectName("classic");
     enhanced->setObjectName("enhanced");
     auto* box = new CardPair(classic, enhanced);
@@ -129,7 +113,7 @@ QWidget* make_profile_cards(Context& context) {
 QWidget* make_display_page(Context& context) {
     auto* page = new Page(P::tr("Display"), P::tr("Changes are saved right away and used the next time the game starts."));
     auto* picture = new Card(P::tr("Picture"));
-    picture->add_row(P::tr("Artwork"), art_description(context), make_art_switch(context));
+    add_art_rows(context, picture, false);
     picture->add_row(P::tr("Aspect ratio"), P::tr("Wide shows more of the city and never stretches the picture."),
                      bind_choice<Aspect>(context, &Settings::aspect, {{P::tr("Original 4:3"), Aspect::Original}, {P::tr("Wide, fill the screen"), Aspect::Wide}}));
     picture->add_row(P::tr("Scaling"), P::tr("How the small original picture is enlarged."),
