@@ -24,11 +24,11 @@ constexpr std::chrono::seconds kLongestWait{3}, kLongestTurn{1};
 constexpr size_t kMostWaiting = size_t(8) << 20;    // art for the next frame of the player, before more is loaded ahead
 constexpr int kMostAhead = 2;                       // files loaded ahead at a time: one thread stays free for what is needed now
 constexpr size_t kMaxPending = 90;                 // batches kept for a player that does not run
-// For a pack that lists its pages. In BC7 with all levels our own has 78 MiB that stay on the card, at most 25 MiB for one page, and up to 80 MiB for what
+// For a pack that lists its pages. In BC7 with all levels our own has 78 MiB that stay on the card, at most 25 MiB for one page, and up to 84 MiB for what
 // stands in one town. A quarter is for pages, so the last three or so are kept until a town needs the room, and the rest for the game's own pictures.
 // Without BC7 everything is four times as large.
 constexpr size_t kPackBudget = size_t(192) << 20;
-constexpr size_t object_budget(size_t all) { return all / 12 * 5; }
+constexpr size_t object_budget(size_t all) { return all / 16 * 7; }
 // A ground at three times the size has 48 MiB in BC1. Its largest level is left out on a small card, and where it would be pixels: 384 MiB.
 constexpr int kSmallGround = 8192;
 

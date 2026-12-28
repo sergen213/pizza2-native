@@ -22,7 +22,7 @@ OUT = ART / "town"
 FOLDER = "isodaten/sprites/"
 S = U.SCALE                # of the redrawn masters
 SHIP = 3                   # of the pack
-COARSE = re.compile(r"zep01a")                 # at 2x: 512x512 pixels four times, and never still
+COARSE = re.compile(r"zep01a|.*\.l\.spr$")      # at 2x: the balloon, 512x512 pixels four times and never still, and lit windows over a house at 3x
 
 # Where the pieces of one object stand, in tiles from its first piece (from the ten town maps); a tile is 64x32 pixels. The key of a piece stands
 # for the * in the name.
@@ -367,8 +367,9 @@ INDEX = OUT / "pack.json"
 
 def _store(d, day, kind):
     """Writes the pictures of a finished drawing in the size of the pack; returns their entries for its index."""
-    out, scale = {}, 2 if COARSE.match(d.name) else SHIP
+    out = {}
     for i, a in cut(d, day).items():
+        scale = 2 if COARSE.match(i.name.rsplit("/", 1)[-1]) else SHIP
         f = a.astype(np.float32)
         f[..., :3] *= f[..., 3:] / 255
         f = cv2.resize(f, (i.w * scale, i.h * scale), interpolation=cv2.INTER_AREA)
@@ -391,7 +392,7 @@ def entries():
     by_stem = defaultdict(list)
     for h, e in images.items():
         by_stem[stem(e["name"])].append(h)
-    always = [h for s, hs in by_stem.items() if TRAFFIC.match(s) for h in hs]
+    always = [h for s, hs in by_stem.items() if TRAFFIC.match(s) and not s.startswith("zep") for h in hs]     # the balloon is loaded when it comes
     towns = {}
     for name, img in assets.by_name().items():
         if name.startswith("backgrounds/"):

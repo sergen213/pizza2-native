@@ -67,7 +67,7 @@ count the smaller levels.
 | Pack | Limit |
 |---|---|
 | PNG files | a third of the card's memory, at least 683 MiB and at most 2 GiB; 1.33 GiB when its size is unknown (OpenGL) |
-| with a list of pages | 192 MiB, of which 48 MiB are for pages and 80 MiB for what stands in towns; four times as much without BC7. Less on a card below 2.3 GiB |
+| with a list of pages | 192 MiB, of which 48 MiB are for pages and 84 MiB for what stands in towns; four times as much without BC7. Less on a card below 2.3 GiB |
 
 Loading ahead stops at 7/8 of the limit. When a card refuses a picture, the limit is halved and nothing is loaded ahead any more. The layers and the ground
 of a town are not in these numbers.
