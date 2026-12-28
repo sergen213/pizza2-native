@@ -26,7 +26,7 @@ def spread(size, blocks):
 
 
 COLUMNS, ROWS = spread(4096, [832, 640, 640, 640, 640, 832]), spread(2048, [640, 832, 640])
-GRAVEL = {"par": [(2681, 1837)], "yor": [(2085, 768), (2108, 776)]} # paths that `materials` misses: a point for every 100 pixels
+GRAVEL = {"mad": [(4043, 1127), (3885, 1209), (4024, 1204)], "par": [(2681, 1837)], "yor": [(2085, 768), (2108, 776)]} # paths that `materials` misses: a point for every 100 pixels
 SOFT = {"lon": 0.5}                     # share of the enlarged version in rough paving: the model gives round stones hard rims
 PLAIN = {}                              # {city: {(column, row), ...}}: turned down after looking
 
@@ -147,7 +147,7 @@ def settle(got, src):
     return big, m
 
 
-def materials(src, places=()):
+def materials(src, places=(), brown=False):
     """Where gravel on the paths between lawns is, lawn, and rough paving, at S times the size. The model makes curls like letters of the first and a
     woven pattern of the second. Paving can have the colours of gravel (London, Rome), so gravel is only what lies inside a park."""
     f = src.astype(np.float32)
@@ -163,9 +163,16 @@ def materials(src, places=()):
     rough = cv2.blur(np.abs(grey - cv2.blur(grey, (3, 3))), (7, 7)) > 6
     level = near.mean(axis=2)
     stones = (near[..., 2] - near[..., 0] < 36) & (np.abs(near[..., 1] - level) < 9) & rough & (level > 55) & (level < 170)
-    gravel = cv2.morphologyEx((stones & (park > 0)).astype(np.uint8), cv2.MORPH_CLOSE, disc(7))
+    loose = stones
+    sand = np.zeros_like(green)
+    if brown:                           # Madrid: browner gravel, and the sand round the pond
+        tint, reddish = near[..., 2] - near[..., 0], (over_red < -4) & (over_red > -30)
+        loose = loose | (tint < 58) & reddish & rough & (level > 90) & (level < 205)
+        sand = cv2.morphologyEx(((tint > 38) & (tint < 65) & reddish & (level > 135)).astype(np.uint8), cv2.MORPH_CLOSE, disc(9))
+        sand = large(cv2.morphologyEx(sand, cv2.MORPH_OPEN, disc(13)), 3000)
+    gravel = cv2.morphologyEx((loose & (park > 0)).astype(np.uint8), cv2.MORPH_CLOSE, disc(7))
     gravel = large(cv2.morphologyEx(gravel, cv2.MORPH_OPEN, disc(9)), 200)
-    narrow = cv2.morphologyEx(cv2.morphologyEx(stones.astype(np.uint8), cv2.MORPH_CLOSE, disc(7)), cv2.MORPH_OPEN, disc(7))
+    narrow = cv2.morphologyEx(cv2.morphologyEx(loose.astype(np.uint8), cv2.MORPH_CLOSE, disc(7)), cv2.MORPH_OPEN, disc(7))
     narrow &= 1 - cv2.morphologyEx(narrow, cv2.MORPH_OPEN, disc(43))    # paths, no paving
     narrow &= cv2.dilate(cv2.morphologyEx(park, cv2.MORPH_CLOSE, disc(75)), disc(17))
     for x, y in places:
@@ -173,14 +180,14 @@ def materials(src, places=()):
     for _ in range(50):                 # corners, and the ends at the pavement
         gravel |= cv2.dilate(gravel, disc(3)) & narrow
     gravel |= cv2.morphologyEx(gravel, cv2.MORPH_CLOSE, disc(21)) & (1 - green)
-    gravel = cv2.dilate(gravel, disc(3))
+    gravel = cv2.dilate(gravel | sand, disc(3))
     grown = lambda m: np.clip(cv2.resize(cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1), None, fx=S, fy=S, interpolation=cv2.INTER_LINEAR), 0, 1)[..., None]
     paving = cv2.morphologyEx(cv2.morphologyEx((stones & (green == 0)).astype(np.uint8), cv2.MORPH_CLOSE, disc(9)), cv2.MORPH_OPEN, disc(17)) & (1 - gravel)
     return grown(gravel), grown((green > 0) & calm), grown(paving)
 
 
 def mended(big, img):
-    plain, (gravel, lawn, paving) = template(img).astype(np.float32), materials(img.rgba()[..., 2::-1].copy(), GRAVEL.get(img.stem, ()))
+    plain, (gravel, lawn, paving) = template(img).astype(np.float32), materials(img.rgba()[..., 2::-1].copy(), GRAVEL.get(img.stem, ()), img.stem == "mad")
     big = big + (plain - big) * gravel
     big += (plain - big) * lawn * 0.6
     return big + (plain - big) * paving * SOFT.get(img.stem, 0)
