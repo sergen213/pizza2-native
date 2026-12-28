@@ -36,6 +36,10 @@ GRAVEL = {                              # paths that `materials` misses: a point
     "yor": [(2240, 911), (2085, 768), (2108, 776), (1788, 910), (1818, 930), (1805, 950), (1788, 979), (2531, 540), (2551, 560), (2525, 580)],
 }
 PAVED = {"rom": [(1222, 12), (1245, 8), (1515, 143), (1548, 165), (1530, 190), (1465, 160), (1222, 40)]}   # not gravel, though it lies in a park
+LANES = {                               # streets of gravel outside of parks: how brown the gravel is at most, width, centre lines
+    "mos": (45, 26, [[(2500, 822), (2610, 874)], [(2667, 907), (3040, 1077)], [(2859, 811), (3219, 992)], [(2480, 790), (2657, 706), (2840, 786)], [(3285, 1024), (3787, 1272)], [(3080, 1112), (3613, 1365)]]),
+    "rom": (32.5, 40, [[(862, 0), (1470, 308)], [(2769, 496), (2952, 596), (3296, 418), (3121, 326)]]),
+}
 SOFT = {"lon": 0.5}                     # share of the enlarged version in rough paving: the model gives round stones hard rims
 PLAIN = {}                              # {city: {(column, row), ...}}: turned down after looking
 
@@ -194,14 +198,76 @@ def materials(src, places=(), brown=False, paved=()):
     gravel = cv2.dilate(gravel | sand, disc(3))
     grown = lambda m: np.clip(cv2.resize(cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1), None, fx=S, fy=S, interpolation=cv2.INTER_LINEAR), 0, 1)[..., None]
     paving = cv2.morphologyEx(cv2.morphologyEx((stones & (green == 0)).astype(np.uint8), cv2.MORPH_CLOSE, disc(9)), cv2.MORPH_OPEN, disc(17)) & (1 - gravel)
+    paving &= 1 - cv2.dilate(large((src.min(axis=2) > 165).astype(np.uint8), 28), disc(5))  # white markings
     return grown(gravel), grown((green > 0) & calm), grown(paving)
+
+
+def lanes(src, most, wide, lines):
+    """The gravel of LANES at S times the size, without the white markings on it."""
+    band = np.zeros(src.shape[:2], np.uint8)
+    cv2.polylines(band, [np.array(line, np.int32) for line in lines], False, 1, wide)
+    grey, near = src.mean(axis=2).astype(np.float32), cv2.blur(src, (9, 9)).astype(np.float32)
+    disc = lambda d: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (d, d))
+    rough = cv2.blur(np.abs(grey - cv2.blur(grey, (3, 3))), (7, 7)) > 7
+    m = band & (rough & (near[..., 2] - near[..., 0] < most)).astype(np.uint8)
+    m = cv2.morphologyEx(cv2.morphologyEx(m, cv2.MORPH_CLOSE, disc(9)), cv2.MORPH_OPEN, disc(15))
+    m = cv2.erode(m, disc(3)) & 1 - cv2.dilate((cv2.medianBlur(src, 3).min(axis=2) > 165).astype(np.uint8), disc(5))
+    return np.clip(cv2.resize(cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1), None, fx=S, fy=S, interpolation=cv2.INTER_LINEAR), 0, 1)[..., None]
+
+
+def strip(up, long, wide, at=1):
+    """A slanted strip in 38x26 source pixels, with soft edges."""
+    k, along = np.zeros((26 * 8, 38 * 8), np.float32), np.array([1, -0.5 if up else 0.5]) / 1.118
+    a, b = along * long / 2, np.array([-along[1], along[0]]) * wide / 2
+    cv2.fillPoly(k, [np.int32((np.array([19, 13]) + [a + b, a - b, -a - b, -a + b]) * 8)], 1)
+    return cv2.resize(k, (38 * at, 26 * at), interpolation=cv2.INTER_AREA)
+
+
+def stop_lines(src):
+    """The white bars where cars wait: (left, top, rises to the right). Each has road on both sides and at both ends."""
+    y, found = src.min(axis=2).astype(np.float32), []
+    row, col = np.mgrid[:26, :38]
+    for up in (False, True):
+        bar, near = strip(up, 27, 3.8), strip(up, 31, 7.6)
+        like = np.nan_to_num(cv2.matchTemplate(y, bar, cv2.TM_CCOEFF_NORMED, mask=(near > 0).astype(np.float32)), posinf=0, neginf=0)
+        a = np.array([1, -0.5 if up else 0.5]) / 1.118
+        u, w = (col - 18.5) * a[0] + (row - 12.5) * a[1], (row - 12.5) * a[0] - (col - 18.5) * a[1]
+        ends = [(abs(w) < 1.2) & (abs(s * u - 17.75) < 1.25) for s in (1, -1)]
+        sides = [(abs(u) < 11) & (abs(s * w - 3.5) < 0.7) for s in (1, -1)]
+        while (best := cv2.minMaxLoc(like))[1] >= 0.62:
+            x, top = best[3]
+            like[max(0, top - 10):top + 11, max(0, x - 14):x + 15] = 0
+            part = y[top:top + 26, x:x + 38]
+            around = [part[m].mean() for m in ends + sides]
+            inside = src[top:top + 26, x:x + 38][strip(up, 24, 2.2) > 0.9].astype(np.float32)
+            tint = np.median(inside[:, 2] - inside[:, 0])
+            even = inside.min(axis=1).std() < (16 if tint > 17 else 34)    # the rim of a quay is browner and mottled
+            if part[bar > 0.9].mean() - max(around) > 22 and abs(around[2] - around[3]) < 45 and 1.5 < tint < 23 and even:
+                found.append((x, top, up))
+    return found
+
+
+def filled(big, src):
+    """The model writes tiny letters into many stop lines: closes them, with the colour of the original."""
+    for x, top, up in stop_lines(src):
+        part = big[top * S:(top + 26) * S, x * S:(x + 38) * S]
+        flat = cv2.morphologyEx(np.clip(part, 0, 255).astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))).astype(np.float32)
+        if (flat - part).mean(axis=2)[strip(up, 25, 2.4, S) > 0.9].mean() < 3:
+            continue                    # nothing in it
+        inside = strip(up, 25, 2.4) > 0.9
+        flat += src[top:top + 26, x:x + 38][inside].mean(axis=0) - cv2.resize(flat, (38, 26), interpolation=cv2.INTER_AREA)[inside].mean(axis=0)
+        part += (cv2.GaussianBlur(flat, (0, 0), 1) - part) * strip(up, 27, 3.4, S)[..., None]
+    return big
 
 
 def mended(big, img):
     plain, (gravel, lawn, paving) = template(img).astype(np.float32), materials(img.rgba()[..., 2::-1].copy(), GRAVEL.get(img.stem, ()), img.stem == "mad", PAVED.get(img.stem, ()))
+    if img.stem in LANES:
+        gravel = np.maximum(gravel, lanes(img.rgba()[..., 2::-1].copy(), *LANES[img.stem]))
     big = big + (plain - big) * gravel
     big += (plain - big) * lawn * 0.6
-    return big + (plain - big) * paving * SOFT.get(img.stem, 0)
+    big += (plain - big) * paving * SOFT.get(img.stem, 0)
+    return filled(big, img.rgba()[..., 2::-1])
 
 
 def joined(blocks, xs, ys):
