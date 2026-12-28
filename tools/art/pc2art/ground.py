@@ -26,7 +26,7 @@ def spread(size, blocks):
 
 
 COLUMNS, ROWS = spread(4096, [832, 640, 640, 640, 640, 832]), spread(2048, [640, 832, 640])
-GRAVEL = {"mad": [(4043, 1127), (3885, 1209), (4024, 1204)], "par": [(2681, 1837)], "yor": [(2085, 768), (2108, 776)]} # paths that `materials` misses: a point for every 100 pixels
+GRAVEL = {"mad": [(4043, 1127), (3885, 1209), (4024, 1204)], "mos": [(1290, 1484), (1360, 1449), (1430, 1414), (1520, 1363), (1600, 1323), (1660, 1293), (2112, 1518)], "par": [(2681, 1837)], "yor": [(2240, 911), (2085, 768), (2108, 776)]} # paths that `materials` misses: a point for every 100 pixels
 SOFT = {"lon": 0.5}                     # share of the enlarged version in rough paving: the model gives round stones hard rims
 PLAIN = {}                              # {city: {(column, row), ...}}: turned down after looking
 
@@ -174,9 +174,11 @@ def materials(src, places=(), brown=False):
     gravel = large(cv2.morphologyEx(gravel, cv2.MORPH_OPEN, disc(9)), 200)
     narrow = cv2.morphologyEx(cv2.morphologyEx(loose.astype(np.uint8), cv2.MORPH_CLOSE, disc(7)), cv2.MORPH_OPEN, disc(7))
     narrow &= 1 - cv2.morphologyEx(narrow, cv2.MORPH_OPEN, disc(43))    # paths, no paving
-    narrow &= cv2.dilate(cv2.morphologyEx(park, cv2.MORPH_CLOSE, disc(75)), disc(17))
+    around = cv2.dilate(cv2.morphologyEx(park, cv2.MORPH_CLOSE, disc(75)), disc(17))
     for x, y in places:
         gravel[y - 4:y + 5, x - 4:x + 5] = 1
+        cv2.circle(around, (x, y), 55, 1, -1)
+    narrow &= around
     for _ in range(50):                 # corners, and the ends at the pavement
         gravel |= cv2.dilate(gravel, disc(3)) & narrow
     gravel |= cv2.morphologyEx(gravel, cv2.MORPH_CLOSE, disc(21)) & (1 - green)
