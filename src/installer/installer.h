@@ -72,8 +72,8 @@ std::vector<Installation> list_installations(const Paths&);
 std::vector<Installation> detect_external();          // Steam libraries, GOG/Heroic/Lutris/Minigalaxy locations
 // Remembers an existing installation in place, without writing to it. Registering twice is not an error.
 Result register_directory(const Paths&, const std::filesystem::path& game_dir);
-// Deletes what interrupted imports left behind; true if there was anything. Safe at every start: a staging
-// directory in use by a running import is locked and skipped.
+// Deletes what interrupted imports and art packs left behind; true if there was anything. Safe at every start: a staging
+// directory in use by a running import is locked and skipped. An art pack that was to be replaced just then is put back.
 bool remove_stale_staging(const Paths&);
 // What the game has in its program and in no file. It belongs to the game, so it is read from the user's own copy and kept in Paths::program_content().
 // Imports and registrations do that. From then on the program is not needed. When the kept file is missing or damaged, it is made again as long as

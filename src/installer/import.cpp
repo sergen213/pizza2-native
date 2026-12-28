@@ -1,18 +1,12 @@
 // Import and repair. Everything is written below a locked staging directory next to the destination and becomes
 // visible through one rename (import) or one rename per file (repair).
-#include "installer/internal.h"
+#include "installer/staging.h"
 #include <algorithm>
-#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
 #include <format>
-#include <fstream>
-#include <memory>
-#include <random>
 #include <set>
-#include <sys/file.h>
-#include <sys/stat.h>
 #include <unistd.h>
 #include "core/atomic_file.h"
 #include "core/log.h"
@@ -21,106 +15,6 @@
 namespace pc2::installer {
 namespace detail {
 namespace {
-constexpr std::string_view kMarker = ".pizza2-native-staging";
-constexpr std::string_view kStagingPrefix = "pizza2.staging-";
-
-struct Failure { Error code; std::string message; };
-using MaybeFailure = std::optional<Failure>;
-Failure cancelled() { return {Error::Cancelled, "Cancelled."}; }
-
-// <state>/logs/import-<time>.log, mirrored into the application log.
-class ImportLog {
-public:
-    ImportLog(const Paths& paths, std::string_view what) {
-        const fs::path dir = paths.log_file().parent_path();
-        std::error_code ec;
-        fs::create_directories(dir, ec);
-        file_ = dir / std::format("{}-{:%Y%m%d-%H%M%S}.log", what, std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()));
-        out_.open(file_, std::ios::app);
-        line(std::format("pizza2-native {} {} {}", PC2_VERSION, what, iso_time()));
-    }
-    void line(std::string_view s) {
-        const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - start_).count();
-        out_ << std::format("[{:8.3f}] {}", t, s) << std::endl;
-        log::debug(log::Cat::Installer, "{}", s);
-    }
-private:
-    std::chrono::steady_clock::time_point start_ = std::chrono::steady_clock::now();
-    fs::path file_;
-    std::ofstream out_;
-};
-
-void sync_directory(const fs::path& p) {
-    if (const int fd = ::open(p.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC); fd >= 0) { ::fsync(fd); ::close(fd); }
-}
-
-// The directory is flock()ed for as long as the import runs; the kernel drops the lock with the process, which is
-// how remove_stale_staging() tells an interrupted import from a running one. innoextract inherits the lock, so
-// a leftover innoextract also keeps the directory alive until it has exited.
-class Staging {
-public:
-    static std::unique_ptr<Staging> create(const fs::path& root, std::string& error) {
-        for (int attempt = 0; attempt < 5; ++attempt) {
-            std::random_device random;
-            const fs::path dir = root / std::format("{}{:08x}{:08x}", kStagingPrefix, random(), random());
-            if (::mkdir(dir.c_str(), 0700) != 0) {
-                if (errno == EEXIST) continue;
-                error = std::format("\"{}\" is not writable: {}.", root.string(), std::strerror(errno));
-                return nullptr;
-            }
-            std::unique_ptr<Staging> s(new Staging(dir));
-            s->fd_ = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-            // Some network and FUSE filesystems have no locks; the import itself does not depend on it.
-            // A concurrent cleanup may take the still empty directory for a stale one: it then holds the lock or
-            // has already deleted the directory, and we try again under another name.
-            if (s->fd_ >= 0 && ::flock(s->fd_, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK) continue;
-            std::error_code ec;
-            if (!std::ofstream(dir / kMarker) || !fs::create_directory(s->content(), ec)) continue;
-            return s;
-        }
-        error = std::format("No temporary directory can be created in \"{}\".", root.string());
-        return nullptr;
-    }
-    ~Staging() {
-        std::error_code ec;
-        fs::remove_all(dir_, ec);
-        if (ec) log::warn(log::Cat::Installer, "cannot remove {}: {}", dir_.string(), ec.message());
-        if (fd_ >= 0) ::close(fd_);
-    }
-    Staging(const Staging&) = delete;
-    Staging& operator=(const Staging&) = delete;
-    fs::path content() const { return dir_ / "content"; }
-    int lock_fd() const { return fd_; }
-private:
-    explicit Staging(fs::path dir) : dir_(std::move(dir)) {}
-    fs::path dir_;
-    int fd_ = -1;
-};
-
-bool remove_stale_below(const fs::path& root) {
-    bool any = false;
-    std::error_code ec;
-    std::vector<fs::path> dirs;
-    for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
-        if (it->path().filename().native().starts_with(kStagingPrefix)) dirs.push_back(it->path());
-    for (const auto& dir : dirs) {
-        std::error_code ignored;
-        const int fd = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-        if (fd < 0) continue;
-        // Only what we marked, or an empty directory from a crash before the marker was written.
-        const bool ours = fs::exists(dir / kMarker, ignored) || fs::is_empty(dir, ignored);
-        if (ours && (::flock(fd, LOCK_EX | LOCK_NB) == 0 || errno != EWOULDBLOCK)) {
-            // The marker goes last, so that an interrupted cleanup is still recognised as ours.
-            fs::remove_all(dir / "content", ignored);
-            fs::remove_all(dir, ignored);
-            log::info(log::Cat::Installer, "removed interrupted import {}", dir.string());
-            any = true;
-        }
-        ::close(fd);
-    }
-    return any;
-}
-
 struct Tree { std::vector<FileEntry> files; std::string error; };
 // Regular files below root. innoextract never creates links or devices, so any means tampering.
 Tree walk(const fs::path& root) {
@@ -192,13 +86,6 @@ MaybeFailure extract(const Listing& setup, const Staging& staging, const std::ve
     return Failure{Error::ExtractFailed, std::format("The installer could not be unpacked; it is probably damaged. ({})", reason)};
 }
 
-MaybeFailure check_space(const fs::path& at, uint64_t need, ImportLog& log) {
-    const uint64_t have = free_bytes(at);
-    log.line(std::format("space: need {} bytes, have {} at {}", need, have, at.string()));
-    if (have >= need) return std::nullopt;
-    return Failure{Error::NoSpace, std::format("Not enough free space at \"{}\": {} MB needed, {} MB available.", at.string(), (need + 999'999) / 1'000'000, have / 1'000'000)};
-}
-
 std::optional<Failure> hash_installer(InstallerInfo& info, ImportLog& log, const ProgressFn& progress, const std::atomic<bool>& cancel) {
     uint64_t done = 0;
     const auto hash = hash_file(info.path, &cancel, [&](uint64_t n) {
@@ -241,8 +128,6 @@ Result already_imported(const Paths& paths, const fs::path& dir) {
     std::string text = std::format("This game is already imported in \"{}\"{}", dir.string(), intact ? "." : ", but files are missing or damaged. Repair it instead.");
     return {Error::AlreadyImported, std::move(text), std::move(existing)};
 }
-
-Result fail(Failure f) { return {f.code, std::move(f.message), {}}; }
 
 Result import_into(const Paths& paths, Listing& setup, const fs::path& root, ImportLog& log, const ProgressFn& progress, const std::atomic<bool>& cancel) {
     const InstallerInfo& info = setup.info;
@@ -427,23 +312,6 @@ Result repair_impl(const Paths& paths, const Installation& installation, const f
     log.line(std::format("repair finished, {} file(s) restored", replaced));
     return {Error::None, std::format("{} file(s) restored.", replaced), describe(paths, dir)};
 }
-
-template <class F> Result guarded(const Paths& paths, std::string_view what, const ProgressFn& progress, F&& body) {
-    Result r;
-    try {
-        ImportLog log(paths, what);
-        try {
-            r = body(log);
-        } catch (const std::exception& e) {
-            r = {Error::Io, e.what(), {}};
-        }
-        if (!r) log.line(std::format("{} failed: {}", what, r.message));
-    } catch (const std::exception& e) {
-        r = {Error::Io, e.what(), {}};
-    }
-    if (r && progress) progress({Stage::Done, 1, {}});
-    return r;
-}
 } // namespace
 } // namespace detail
 
@@ -458,6 +326,7 @@ Result repair(const Paths& paths, const Installation& installation, const std::f
 bool remove_stale_staging(const Paths& paths) {
     try {
         bool any = detail::remove_stale_below(paths.installs());
+        any = detail::remove_stale_below(paths.data) || any;        // art packs
         const auto registry = detail::load_registry(paths);
         for (const auto& root : registry.import_roots) any = detail::remove_stale_below(root) || any;
         // Repairing an import that was moved and registered again stages next to it.

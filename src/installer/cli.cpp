@@ -4,9 +4,11 @@
 #include <csignal>
 #include <cstdio>
 #include <format>
+#include <iostream>
 #include <print>
 #include <unistd.h>
 #include "core/config.h"
+#include "installer/art_pack.h"
 #include "installer/internal.h"
 
 namespace pc2::installer {
@@ -35,7 +37,7 @@ private:
 class ProgressPrinter {
 public:
     void operator()(const Progress& p) {
-        static constexpr const char* kNames[] = {"Reading installer", "Checking free space", "Extracting", "Verifying", "Finishing", "Done"};
+        static constexpr const char* kNames[] = {"Reading", "Checking free space", "Extracting", "Verifying", "Finishing", "Done"};
         const int percent = int(p.fraction * 100);
         if (p.stage == stage_ && percent / step_ == percent_ / step_) return;
         const bool new_stage = p.stage != stage_;
@@ -75,6 +77,7 @@ int usage(std::string_view problem) {
         "  --validate-assets | --verify-installation  [--game-dir DIR]\n"
         "  --repair-installation [SETUP.exe]          [--game-dir DIR]\n"
         "  --list-installations\n"
+        "  --install-art FILE.tar\n"
         "  --data-dir DIR   use DIR instead of $XDG_DATA_HOME/pizza2-native\n"
         "  --config-dir DIR   use DIR instead of $XDG_CONFIG_HOME/pizza2-native", problem);
     return int(ExitCode::Usage);
@@ -85,6 +88,14 @@ void print_installation(const Installation& i, std::string_view kind) {
         i.imported_at.empty() ? "" : ", imported " + i.imported_at);
 }
 
+bool agrees(const std::string& question) {
+    if (::isatty(STDIN_FILENO) != 1) return false;
+    std::print(stderr, "{}\nReplace them? [y/N] ", question);
+    std::string answer;
+    std::getline(std::cin, answer);
+    return answer == "y" || answer == "Y" || answer == "yes";
+}
+
 int finish(const Result& r) {
     if (!r) std::println(stderr, "Error: {}", r.message);
     else if (!r.message.empty()) std::println("{}", r.message);
@@ -93,8 +104,8 @@ int finish(const Result& r) {
 } // namespace
 
 std::optional<int> run_cli(std::span<const std::string> args, Paths paths) {
-    enum class Command { None, Import, Validate, Verify, Repair, List } command = Command::None;
-    std::string setup, game_dir, problem;
+    enum class Command { None, Import, Validate, Verify, Repair, List, InstallArt } command = Command::None;
+    std::string setup, art, game_dir, problem;
     const auto choose = [&](Command c) {
         if (command != Command::None) problem = "Only one installation command can be given.";
         command = c;
@@ -112,6 +123,7 @@ std::optional<int> run_cli(std::span<const std::string> args, Paths paths) {
         else if (name == "--validate-assets") choose(Command::Validate);
         else if (name == "--verify-installation") choose(Command::Verify);
         else if (name == "--list-installations") choose(Command::List);
+        else if (name == "--install-art") { choose(Command::InstallArt); value(art, true); }
         else if (name == "--game-dir") value(game_dir, true);
         else if (name == "--data-dir") {
             std::string dir;
@@ -131,6 +143,16 @@ std::optional<int> run_cli(std::span<const std::string> args, Paths paths) {
     const ProgressFn progress = [&](const Progress& p) { printer(p); };
     try {
         remove_stale_staging(paths);
+        if (command == Command::InstallArt) {
+            Result r = install_art(paths, art, false, progress, g_cancel);
+            printer.finish();
+            if (r.error == Error::AlreadyImported && agrees(r.message)) {
+                r = install_art(paths, art, true, progress, g_cancel);
+                printer.finish();
+            }
+            if (r) std::println("The enhanced pictures are installed. Turn them on in the launcher, or start the game with --art enhanced.");
+            return finish(r);
+        }
         if (command == Command::Import) {
             const Result r = import_gog(paths, setup, game_dir, progress, g_cancel);
             printer.finish();
