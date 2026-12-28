@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
+- Enhanced mode: the ten towns are redrawn: streets, squares, parks and water, houses, monuments, trees, street furniture, vehicles and the airship, at up to
+  three times the size, with lit windows at night. People keep their original look
+- Enhanced mode: the town moves evenly. Its pictures come in step with the screen, at 60 to 240 Hz, instead of twice at irregular times. Scrolling answers
+  sooner, and drawing the town takes about half the time. On a slower computer it comes with every second or third picture of the screen, still evenly
 - A language model can play computer players against you: any server with an OpenAI-style interface in your own network, such as Ollama, llama.cpp,
   LM Studio or vLLM, or your own Claude Code or Codex, which uses up your plan with its provider. Off by default; new page "Opponents" in the launcher, with a test of the connection; `--llm` and `--test-llm` on the
   command line. Every game is one conversation with each computer player, which is kept beside the saved game. How to: [docs/llm-opponent.md](docs/llm-opponent.md)
@@ -10,8 +14,8 @@
   people behind buildings until the graphics card took no more pictures
 - Enhanced pages and towns appear at once. The original pictures were seen for a moment whenever something was shown for the first time. Small
   pictures are now loaded right after the start, and the page before stays until the next is complete
-- The redrawn pictures need about a fifth of the graphics memory: at most 479 instead of 2300 MiB in a window of 2560x1440. They are stored in the
-  format BC7, which graphics cards read directly
+- The redrawn pictures need about a quarter of the graphics memory, although there are many more of them: at most 537 instead of 2300 MiB in a window of
+  2560x1440. They are stored in the formats BC1 and BC7, which graphics cards read directly
 - The town is no longer black for a moment after a saved game is loaded, a new game begins or you come back to it. You see the picture before until the
   town is drawn. The original has this fault, too
 - Enhanced towns and restaurants appear together with their redrawn windows

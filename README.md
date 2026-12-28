@@ -4,7 +4,7 @@ Runs your own copy of *Pizza Connection 2* (2001, also sold as *Fast Food Tycoon
 Proton. The game has been rewritten as Linux source code; the original program does not run ([port status](docs/port-status.md)). The
 import reads a few texts, pictures and tables out of it once.
 
-**Status:** 0.1.0 is released; this is the state after it, in which the rewrite replaced the original program. The game can be imported, played, saved and
+**Status:** 0.2.0 is the first release without the original program: the game is rewritten completely. It can be imported, played, saved and
 loaded with sound and videos. What was tested is in [TEST_RESULTS.md](TEST_RESULTS.md), what was not in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 - **Classic**: the 4:3 picture of 2001, sharp pixels, original timing.
@@ -15,11 +15,11 @@ loaded with sound and videos. What was tested is in [TEST_RESULTS.md](TEST_RESUL
 - A language model can play computer players against you, on a server of your own or through your own Claude Code or Codex: [docs/llm-opponent.md](docs/llm-opponent.md).
 - Saves are exchangeable with the original program in both directions.
 
-**Artwork.** The AppImage of a release contains redrawn art for the interface, the menus and the backgrounds that let menus,
-recipes, statistics and the computer page fill wide windows. It is used in Enhanced mode and can be switched off on its
+**Artwork.** The AppImage of a release contains redrawn art for the towns (streets, buildings, trees, traffic), the interface, the menus and the backgrounds
+that let menus, recipes, statistics and the computer page fill wide windows. It is used in Enhanced mode and can be switched off on its
 own. It is not in this repository and not under the GPL, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). A build from
 source shows the original pictures, and these pages in 4:3, unless a pack is in `~/.local/share/pizza2-native/art` or
-beside the program in `share/pizza2-native/art`; `tools/art` makes one from your own copy. City, people and furniture are
+beside the program in `share/pizza2-native/art`; `tools/art` makes one from your own copy. People and furniture are
 [postponed](ROADMAP.md).
 
 **No original game files are included.** You need the GOG offline installer or an installed copy. Only the GOG version 1.004 is

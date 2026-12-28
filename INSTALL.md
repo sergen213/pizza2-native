@@ -5,8 +5,8 @@ Requirements: [README.md](README.md#requirements).
 
 ## AppImage
 
-Released versions are on the project's [release page](https://github.com/sergen213/pizza2-native/releases). Version 0.1.0 there still runs the program from
-your copy; what has changed since then is in the [changelog](CHANGELOG.md). To get the newest state, build the file yourself ([BUILDING.md](BUILDING.md)).
+Released versions are on the project's [release page](https://github.com/sergen213/pizza2-native/releases); what is new is in the
+[changelog](CHANGELOG.md). To get the newest state, build the file yourself ([BUILDING.md](BUILDING.md)).
 
 ```sh
 sha256sum --check PizzaConnection2-Native-*-x86_64.AppImage.sha256
