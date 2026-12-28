@@ -248,10 +248,12 @@ def stop_lines(src):
 
 
 def filled(big, src):
-    """The model writes tiny letters into the stop lines: closes them, with the colour of the original."""
+    """The model writes tiny letters into many stop lines: closes them, with the colour of the original."""
     for x, top, up in stop_lines(src):
         part = big[top * S:(top + 26) * S, x * S:(x + 38) * S]
         flat = cv2.morphologyEx(np.clip(part, 0, 255).astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))).astype(np.float32)
+        if (flat - part).mean(axis=2)[strip(up, 25, 2.4, S) > 0.9].mean() < 3:
+            continue                    # nothing in it
         inside = strip(up, 25, 2.4) > 0.9
         flat += src[top:top + 26, x:x + 38][inside].mean(axis=0) - cv2.resize(flat, (38, 26), interpolation=cv2.INTER_AREA)[inside].mean(axis=0)
         part += (cv2.GaussianBlur(flat, (0, 0), 1) - part) * strip(up, 27, 3.4, S)[..., None]
