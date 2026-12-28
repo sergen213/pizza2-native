@@ -1112,11 +1112,16 @@ TEST_F(OpeningTown, IsNeverBlack) {
     ASSERT_TRUE(user.go(sim::Game::CityView));
     expect_no_black("out of a restaurant");
     // The windows answer before the town is seen, and a page that he opens meanwhile does not wait for it.
-    ASSERT_TRUE(user.go(sim::Game::PizzaView));
-    game->pause(1100);
-    ASSERT_TRUE(user.go(sim::Game::CityView));
+    // The town is often drawn before anyone can look, so this takes a few attempts.
+    bool waits = false;
+    for (int attempt = 0; attempt < 30 && !waits; ++attempt) {
+        ASSERT_TRUE(user.go(sim::Game::PizzaView));
+        game->pause(1100);
+        ASSERT_TRUE(user.go(sim::Game::CityView));
+        waits = MainThread::get([] { return sim::waits_for_map(*running_game()); });
+    }
+    EXPECT_TRUE(waits);
     const int before = pictures;
-    EXPECT_TRUE(MainThread::get([] { return sim::waits_for_map(*running_game()); }));
     constexpr sim::Point kStatistics{737, 197};                 // the button of the town's window
     user.click(kStatistics.x, kStatistics.y);
     EXPECT_TRUE(shows(sim::Game::StatisticsView));
