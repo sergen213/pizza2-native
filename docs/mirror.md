@@ -89,8 +89,9 @@ only its shades (11 MiB). It does not count in the limits above and is not dropp
 
 A town brings about 60 MiB at once. Only 24 MiB of the memory for uploads are on the card, the rest is in the computer's memory. Before, each change of the city took
 160 MiB more for some seconds. Measured over five changes between Berlin and London: the allocations on the card stay between 344 and 360 MiB from the first one on. Over the main menu, the page for a free game, every page of a town, both
-zooms, a restaurant and a second city the whole process takes at most 466 MiB with the grounds, and 537 MiB with the objects of the towns too. The same maximum was measured
-over four changes between Berlin, London and Madrid.
+zooms, a restaurant and a second city the whole process takes at most 466 MiB with the grounds, and 537 MiB with the objects of the towns too.
+Three rounds through all ten cities, with every page, by day and by night, take at most 566 MiB, and the later rounds need no more than the first: an image from 768 KiB on has
+memory of its own. Without that, small pictures settled in the holes that pages left in the shared blocks, and the process grew to 698 MiB.
 
 It has three times the size of the original, 12288x6144, in BC1: 48 MiB on the card, half of BC7. Grain of stone and grass hides what BC1 loses. On the screen (2560x1440, zoom 0)
 it was 40.4 dB from the picture without loss; BC7 at 2.5 times the size, which takes 67 MiB, 35.3 dB.

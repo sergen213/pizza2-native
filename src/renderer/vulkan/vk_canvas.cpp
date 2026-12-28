@@ -23,6 +23,7 @@ constexpr uint32_t kFragmentSpirv[] = {
 constexpr VkFormat kImageFormat = VK_FORMAT_R8G8B8A8_UNORM, kBlockFormats[] = {VK_FORMAT_BC7_UNORM_BLOCK, VK_FORMAT_BC1_RGB_UNORM_BLOCK}; // by BlockFormat
 constexpr VkDeviceSize kStreamOnCard = 24u << 20;      // enough for the frames in flight, but not for large pictures
 constexpr VkDeviceSize kMemoryBlock = 32u << 20;        // the allocator's own 256 MiB leave a lot unused; images above half of it get memory of their own
+constexpr size_t kOwnMemory = 768u << 10;             // so does an image whose first level is this large: small ones would settle in the hole it leaves, and keep the block
 constexpr uint32_t kSlots = 2;                         // frames the CPU may be ahead
 constexpr uint64_t kAcquireTimeout = 100'000'000;      // ns; an occluded FIFO window may never get an image back
 constexpr VkAccessFlags kWrites = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -622,7 +623,7 @@ std::unique_ptr<Image> VulkanCanvas::make_image(int w, int h, int levels, Use us
     if (target) info.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     VmaAllocationCreateInfo memory{};
     memory.usage = VMA_MEMORY_USAGE_AUTO;
-    if (target) memory.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+    if (target || size_t(w) * size_t(h) * (blocks || use == Use::Grey ? 1 : 4) >= kOwnMemory) memory.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
     VmaAllocationInfo got{};
     if (!check(vmaCreateImage(allocator_, &info, &memory, &i->image, &i->memory, &got), "vmaCreateImage")) return nullptr;
     i->bytes = got.size;
