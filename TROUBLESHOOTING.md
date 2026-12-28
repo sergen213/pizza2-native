@@ -10,7 +10,7 @@ IMAGE --export-diagnostics report.txt    # report to attach to an issue; read it
 
 | Symptom | Cause and remedy |
 |---|---|
-| "Cannot mount AppImage" | FUSE is missing or forbidden. Install `fuse3`, or start with `APPIMAGE_EXTRACT_AND_RUN=1 IMAGE` |
+| "Cannot mount AppImage" | FUSE is missing or forbidden. Install `fuse3`, or start with `APPIMAGE_EXTRACT_AND_RUN=1 IMAGE`; that leaves 945 MB in `/tmp/appimage_extracted_*`, which you can delete after playing |
 | "version `GLIBC_…` not found" | The system is older than Ubuntu 24.04, or the image was built directly on a newer system |
 | "A part of the game's data is only in its program" | The imported game has no `fastfood2.exe`, and `program-content.bin` in the data directory is missing or damaged. Import the game again, or put the file back |
 | The installer is refused | It must be complete, with all `.bin` files beside it. Download it again and compare the size |

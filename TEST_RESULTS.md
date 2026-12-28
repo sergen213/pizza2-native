@@ -155,10 +155,13 @@ A screen of 165 Hz in a private session, vsync, a busy computer, old and new by 
 
 ## AppImage
 
-Built with `build-in-container.sh`, bubblewrap, Ubuntu 24.04: 34 MB without art, 447 MB with it; needs glibc 2.38 and GLIBCXX 3.4.32, baseline CPU.
+Built with `build-in-container.sh`, bubblewrap, Ubuntu 24.04: 36 MB without art, 921 MB with it (0.2.0); needs glibc 2.38 and GLIBCXX 3.4.32, baseline CPU.
 
 | Test | Result |
 |---|---|
+| 0.2.0, built from its tag: everything below that is marked (d), without a model of a real provider (e) | PASS; the trusted certificate was not tried on Debian |
+| 0.2.0 on the card, 2560x1440, 165 Hz, Berlin, London, Moscow, restaurant, pages, Vulkan three times and OpenGL once (e) | PASS: 545 MiB at most, no warning in the log, 113 to 164 pictures per second on a busy computer |
+| 0.2.0 from the start to the menu without FUSE, films skipped (e) | 4.4 s the first time, 3.2 s later |
 | Clean Ubuntu 24.04 without network: import from the installer, verification without problems (d) | PASS |
 | The same system, `fastfood2.exe` deleted: new game, save, load, save again; software OpenGL and Vulkan (d) | PASS |
 | Update from 0.1.0: settings and old save unchanged, old save loads, new save written (d) | PASS |
