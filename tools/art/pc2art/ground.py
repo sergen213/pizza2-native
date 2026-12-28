@@ -239,7 +239,10 @@ def stop_lines(src):
             like[max(0, top - 10):top + 11, max(0, x - 14):x + 15] = 0
             part = y[top:top + 26, x:x + 38]
             around = [part[m].mean() for m in ends + sides]
-            if part[bar > 0.9].mean() - max(around) > 22 and abs(around[2] - around[3]) < 45:
+            inside = src[top:top + 26, x:x + 38][strip(up, 24, 2.2) > 0.9].astype(np.float32)
+            tint = np.median(inside[:, 2] - inside[:, 0])
+            even = inside.min(axis=1).std() < (16 if tint > 17 else 34)    # the rim of a quay is browner and mottled
+            if part[bar > 0.9].mean() - max(around) > 22 and abs(around[2] - around[3]) < 45 and 1.5 < tint < 23 and even:
                 found.append((x, top, up))
     return found
 
