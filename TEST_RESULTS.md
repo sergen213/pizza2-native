@@ -6,12 +6,15 @@ Machine: Ryzen 7 5700X3D, NVIDIA GTX 1080 Ti (580.196.11), CachyOS, Linux 7.4.0-
 a row says otherwise; rows marked (b) were run on `b0b0fdf`, rows marked (c) on the code of the first release. These three still ran the original program inside.
 Rows marked (d) were run on 2026-12-26 and 27 with the finished rewrite, which contains only native code: the suite on `d2613b9`, the AppImage on
 `20d9f4a`, the long games on the versions named there, other distributions than Ubuntu and trusted certificates on `8ff4cfd`.
+Rows marked (e) were run on 2026-12-27 and 28 for 0.2.0: the suite on `4079d48`, the town's pictures and memory on `08359ec`, its movement on `e5d8e9c`.
 Graphics ran in a private KWin session, never on a visible desktop.
 
 ## Builds and automated tests
 
 | Test | Result |
 |---|---|
+| Complete test suite with game data, GCC 16.2, without the tests of the renderer's window (e) | PASS: 1,053 of 1,057; the same 4 SKIPPED as below |
+| After it, for the last two repairs: tests of mirror, pack, wide pages and renderer on software drivers and card (e) | PASS: 48; the two of X11 windows only on the card, because the software driver does not keep to the screen's rate |
 | Complete test suite with game data, GCC 16.2, without the tests of the renderer's window (d) | PASS: 1,019 of 1,023; 4 SKIPPED: Turkish locale not installed, installer not given, a measurement of speed, one saved game without the staff for a test |
 | The import from the real installer, run on its own (d) | PASS |
 | Comparisons of the native functions with the original's machine code | part of the suite; what they cover is in the [port status](docs/port-status.md) |
@@ -94,6 +97,35 @@ Software Vulkan, a copy of a player's saved game, the whole town, pages and a re
 | Guards on the page where they are hired | PASS: eight guards, each always with the same face; the save format and the game's chance are not touched |
 | All tests of the renderer on software Vulkan and OpenGL (Mesa) | PASS: 84. The window's picture was upside down in OpenGL before |
 | The same on a real card, for longer than 20 minutes | UNVERIFIED |
+
+## Redrawn towns (e)
+
+NVIDIA GTX 1080 Ti, 2560x1440, Vulkan unless a row says otherwise.
+
+| Test | Result |
+|---|---|
+| All ten towns in the game, near and far, three of them also by night | PASS, looked at: no seams, nothing black, no original pictures except people |
+| Graphics memory of the program over three rounds through all ten towns with every page and restaurants, by day and night | 566 MiB at most, the third round needs no more than the first; 698 MiB before large pictures got memory of their own |
+| OpenGL, Berlin and Moscow | 552 MiB at most, looks the same |
+| Classic, Berlin | 70 MiB, none of the art loaded |
+| The computer page of all ten towns | PASS: wide. Rio's had black sides |
+| Graphics cards without BC1 or BC7, AMD, Intel | UNVERIFIED on real hardware |
+
+## Movement of the town (e)
+
+A screen of 165 Hz in a private session, vsync, a busy computer, old and new by turns, three runs each. Uneven = more than 1 ms from the median.
+
+| | Before | After |
+|---|---|---|
+| Near, still: new pictures of the town per second | 62 | 83, 154, 163 |
+| Near, still: uneven intervals | 89 to 94 % | 25, 18, 10 % |
+| Near, scrolling: from the mouse to the picture | 19 to 20 ms | 13.6, 11.1, 9.9 ms |
+| Farthest zoom: new pictures of the town per second | 48 to 51 | 54 to 55; 83 once with less load |
+| Drawing the town, near and far | 5.3 to 6.0 and 19 to 22 ms | 2.6 to 3.7 and 8.6 to 10.8 ms |
+| Processor, near, still and scrolling, in seconds per second | 0.66 to 0.70 | 0.77 to 0.87 |
+| OpenGL at 165 Hz | 131 to 145 per second | 160 per second, not fully even |
+| 60, 144 and 240 Hz, vsync off, a limit of 60, a change of the rate while running, minimized and back | | PASS |
+| A real monitor, adaptive sync | | UNVERIFIED |
 
 ## Language model as opponent (d)
 
