@@ -733,7 +733,8 @@ std::vector<ScenePicture> scene(const std::string& name) {
     std::lock_guard l(mutex);
     if (!g_active || g_art_dir.empty()) return {};
     static const auto scenes = read_scenes(g_art_dir);
-    const auto found = scenes.find(name);
+    const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; };
+    const auto found = std::ranges::find_if(scenes, [&](const auto& s) { return std::ranges::equal(s.first, name, {}, lower, lower); }); // one city file says "Rio"
     if (found == scenes.end()) return {};
     std::vector<ScenePicture> out;
     std::vector<uint64_t> hashes;
