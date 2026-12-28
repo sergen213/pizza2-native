@@ -36,6 +36,10 @@ GRAVEL = {                              # paths that `materials` misses: a point
     "yor": [(2240, 911), (2085, 768), (2108, 776), (1788, 910), (1818, 930), (1805, 950), (1788, 979), (2531, 540), (2551, 560), (2525, 580)],
 }
 PAVED = {"rom": [(1222, 12), (1245, 8), (1515, 143), (1548, 165), (1530, 190), (1465, 160), (1222, 40)]}   # not gravel, though it lies in a park
+LANES = {                               # streets of gravel outside of parks: how brown the gravel is at most, width, centre lines
+    "mos": (45, 26, [[(2500, 822), (2610, 874)], [(2667, 907), (3040, 1077)], [(2859, 811), (3219, 992)], [(2480, 790), (2657, 706), (2840, 786)], [(3285, 1024), (3787, 1272)], [(3080, 1112), (3613, 1365)]]),
+    "rom": (32.5, 40, [[(862, 0), (1470, 308)], [(2769, 496), (2952, 596), (3296, 418), (3121, 326)]]),
+}
 SOFT = {"lon": 0.5}                     # share of the enlarged version in rough paving: the model gives round stones hard rims
 PLAIN = {}                              # {city: {(column, row), ...}}: turned down after looking
 
@@ -197,8 +201,23 @@ def materials(src, places=(), brown=False, paved=()):
     return grown(gravel), grown((green > 0) & calm), grown(paving)
 
 
+def lanes(src, most, wide, lines):
+    """The gravel of LANES at S times the size, without the white markings on it."""
+    band = np.zeros(src.shape[:2], np.uint8)
+    cv2.polylines(band, [np.array(line, np.int32) for line in lines], False, 1, wide)
+    grey, near = src.mean(axis=2).astype(np.float32), cv2.blur(src, (9, 9)).astype(np.float32)
+    disc = lambda d: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (d, d))
+    rough = cv2.blur(np.abs(grey - cv2.blur(grey, (3, 3))), (7, 7)) > 7
+    m = band & (rough & (near[..., 2] - near[..., 0] < most)).astype(np.uint8)
+    m = cv2.morphologyEx(cv2.morphologyEx(m, cv2.MORPH_CLOSE, disc(9)), cv2.MORPH_OPEN, disc(15))
+    m = cv2.erode(m, disc(3)) & 1 - cv2.dilate((cv2.medianBlur(src, 3).min(axis=2) > 165).astype(np.uint8), disc(5))
+    return np.clip(cv2.resize(cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1), None, fx=S, fy=S, interpolation=cv2.INTER_LINEAR), 0, 1)[..., None]
+
+
 def mended(big, img):
     plain, (gravel, lawn, paving) = template(img).astype(np.float32), materials(img.rgba()[..., 2::-1].copy(), GRAVEL.get(img.stem, ()), img.stem == "mad", PAVED.get(img.stem, ()))
+    if img.stem in LANES:
+        gravel = np.maximum(gravel, lanes(img.rgba()[..., 2::-1].copy(), *LANES[img.stem]))
     big = big + (plain - big) * gravel
     big += (plain - big) * lawn * 0.6
     return big + (plain - big) * paving * SOFT.get(img.stem, 0)
