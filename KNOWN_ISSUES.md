@@ -47,7 +47,7 @@
 
 ## Limits by design
 
-- With the redrawn pictures the game needs about 0.55 GB on the graphics card in a wide window of 2560x1440, and more on a card without BC7
+- With the redrawn pictures the game needs up to 0.57 GB on the graphics card in a wide window of 2560x1440, and more on a card without BC7
   pictures. With an own pack of PNG files it can be more than 2 GB; on cards with less than 6 GB it loads fewer of these ahead.
 - x86-64 only, and the first 2 GiB of the address space must be free for the game: its objects keep the pointers of 32 bits that saved games and
   tables were made for.

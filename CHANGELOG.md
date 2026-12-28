@@ -14,13 +14,14 @@
   people behind buildings until the graphics card took no more pictures
 - Enhanced pages and towns appear at once. The original pictures were seen for a moment whenever something was shown for the first time. Small
   pictures are now loaded right after the start, and the page before stays until the next is complete
-- The redrawn pictures need about a quarter of the graphics memory, although there are many more of them: at most 537 instead of 2300 MiB in a window of
-  2560x1440. They are stored in the formats BC1 and BC7, which graphics cards read directly
+- The redrawn pictures need about a quarter of the graphics memory, although there are many more of them: at most 566 instead of 2300 MiB in a window of
+  2560x1440, also after a tour through all ten towns. They are stored in the formats BC1 and BC7, which graphics cards read directly
 - The town is no longer black for a moment after a saved game is loaded, a new game begins or you come back to it. You see the picture before until the
   town is drawn. The original has this fault, too
 - Enhanced towns and restaurants appear together with their redrawn windows
 - Fixed in Enhanced mode: in some games the windows around the town lost their redrawn look after a few seconds, for as long as you stayed there
 - After the window was minimized for a while, all redrawn pictures were loaded again. They stay now
+- Fixed in Enhanced mode: the computer page in Rio had black sides
 - Enhanced mode: guards have a photo on the page where you hire them. The original shows an empty frame
 - Fixed a picture that is upside down with OpenGL and the Mesa driver, which AMD and Intel cards use. Vulkan and NVIDIA cards were not affected
 - The game is rewritten as Linux source code. The program from your copy no longer runs: the import reads a few texts, pictures and tables out of it once,
