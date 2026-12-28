@@ -26,6 +26,7 @@ def spread(size, blocks):
 
 
 COLUMNS, ROWS = spread(4096, [832, 640, 640, 640, 640, 832]), spread(2048, [640, 832, 640])
+GRAVEL = {"par": [(2681, 1837)], "yor": [(2085, 768), (2108, 776)]} # paths that `materials` misses: a point for every 100 pixels
 PLAIN = {}                              # {city: {(column, row), ...}}: turned down after looking
 
 
@@ -145,7 +146,7 @@ def settle(got, src):
     return big, m
 
 
-def materials(src):
+def materials(src, places=()):
     """Where lawn is, and gravel on the paths between lawns, at S times the size. The model makes curls like letters of the one and a woven pattern
     of the other. Paving can have the colours of gravel (London, Rome), so only what lies inside a park counts."""
     f = src.astype(np.float32)
@@ -162,13 +163,22 @@ def materials(src):
     level = near.mean(axis=2)
     stones = (near[..., 2] - near[..., 0] < 36) & (np.abs(near[..., 1] - level) < 9) & rough & (level > 55) & (level < 170)
     gravel = cv2.morphologyEx((stones & (park > 0)).astype(np.uint8), cv2.MORPH_CLOSE, disc(7))
-    gravel = cv2.dilate(large(cv2.morphologyEx(gravel, cv2.MORPH_OPEN, disc(9)), 200), disc(3))
+    gravel = large(cv2.morphologyEx(gravel, cv2.MORPH_OPEN, disc(9)), 200)
+    narrow = cv2.morphologyEx(cv2.morphologyEx(stones.astype(np.uint8), cv2.MORPH_CLOSE, disc(7)), cv2.MORPH_OPEN, disc(7))
+    narrow &= 1 - cv2.morphologyEx(narrow, cv2.MORPH_OPEN, disc(43))    # paths, no paving
+    narrow &= cv2.dilate(cv2.morphologyEx(park, cv2.MORPH_CLOSE, disc(75)), disc(17))
+    for x, y in places:
+        gravel[y - 4:y + 5, x - 4:x + 5] = 1
+    for _ in range(50):                 # corners, and the ends at the pavement
+        gravel |= cv2.dilate(gravel, disc(3)) & narrow
+    gravel |= cv2.morphologyEx(gravel, cv2.MORPH_CLOSE, disc(21)) & (1 - green)
+    gravel = cv2.dilate(gravel, disc(3))
     grown = lambda m: np.clip(cv2.resize(cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1), None, fx=S, fy=S, interpolation=cv2.INTER_LINEAR), 0, 1)[..., None]
     return grown(gravel), grown((green > 0) & calm)
 
 
 def mended(big, img):
-    plain, (gravel, lawn) = template(img).astype(np.float32), materials(img.rgba()[..., 2::-1].copy())
+    plain, (gravel, lawn) = template(img).astype(np.float32), materials(img.rgba()[..., 2::-1].copy(), GRAVEL.get(img.stem, ()))
     big = big + (plain - big) * gravel
     return big + (plain - big) * lawn * 0.6
 
