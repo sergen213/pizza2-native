@@ -18,10 +18,9 @@ Later: other game versions (Steam, German GOG 1.006), Steam Deck controls, Flatp
 ## Postponed at the owner's request
 
 On 2026-12-23 the art enhancement was limited to the UI (panels, buttons, tabs, icons, sidebar and status bar) and the
-main menu. Everything else is shown with its original pixels in Enhanced mode. Deferred, to be resumed later:
+main menu; the towns followed on 2026-12-27. Everything else is shown with its original pixels in Enhanced mode. Deferred, to be resumed later:
 
-- city ground pictures and buildings
-- people and vehicle animations
+- people
 - furniture and restaurant interiors
 - portraits and character parts
 - pizza ingredients and dough

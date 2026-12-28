@@ -23,10 +23,12 @@
   statistics, computer) fill wide windows only with an art pack, as in the release's AppImage: what continues them to the sides does not exist in the
   original files. Without a pack they are centred with black bars. Films and credits always keep them.
 - In wide menus the page behind "Please wait a little..." stays in colour; the original turns it grey.
-- With an art pack, the interface, the menus and the backgrounds of these pages are redrawn. City, people, furniture, portraits and ingredients keep
-  their original pixels. 23 interface pictures stay original because their generated versions were not good enough.
+- With an art pack, the towns, the interface, the menus and the backgrounds of these pages are redrawn. People, furniture, portraits and ingredients keep
+  their original pixels. Small writing on signs in the town, which cannot be read in the original either, can look like invented letters. 23 interface pictures stay original because their generated versions were not good enough.
 - From about 21:9 on, the texture of the status bar visibly repeats and small rooms have wide dark margins.
-- The farthest zoom needs about 20 ms per redraw, so the city moves at about 50 pictures per second there.
+- The farthest zoom needs 5 to 11 ms per redraw: on the test computer the town came 55 to 83 times per second there on a screen of 165 Hz.
+- The even picture needs 15 to 21 % more of the processor than before. A limit of 60 pictures per second (launcher, or `--fps-limit 60`) lowers that.
+- OpenGL is not fully even at 165 Hz with NVIDIA; Vulkan is.
 - After changing the window size or a graphics reset, a static screen shows original pixels until the game redraws it.
 
 ## Behaviour of the original
@@ -45,7 +47,7 @@
 
 ## Limits by design
 
-- With the redrawn pictures the game needs about 0.5 GB on the graphics card in a wide window of 2560x1440, about 1 GB on a card without BC7
+- With the redrawn pictures the game needs about 0.55 GB on the graphics card in a wide window of 2560x1440, and more on a card without BC7
   pictures. With an own pack of PNG files it can be more than 2 GB; on cards with less than 6 GB it loads fewer of these ahead.
 - x86-64 only, and the first 2 GiB of the address space must be free for the game: its objects keep the pointers of 32 bits that saved games and
   tables were made for.
