@@ -67,7 +67,7 @@ mkdir curl && tar -xJf curl.tar.xz -C curl --strip-components=1 --no-same-owner
 curl_options=(-DBUILD_CURL_EXE=OFF -DBUILD_STATIC_LIBS=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF -DENABLE_CURL_MANUAL=OFF
     -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBSSH2=OFF -DUSE_NGHTTP2=OFF -DUSE_LIBIDN2=OFF
     -DCURL_ZLIB=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF -DCURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt -DCURL_CA_PATH=none)
-for protocol in DICT FILE FTP GOPHER IMAP IPFS LDAP MQTT POP3 RTSP SMTP TELNET TFTP WEBSOCKETS; do curl_options+=(-DCURL_DISABLE_$protocol=ON); done
+for protocol in DICT FILE FTP GOPHER IMAP IPFS LDAP MQTT POP3 RTSP SMTP TELNET TFTP WEBSOCKETS; do curl_options+=("-DCURL_DISABLE_$protocol=ON"); done
 cmake -S curl -B curl/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/curl -DCMAKE_INSTALL_LIBDIR=lib "${curl_options[@]}" >/dev/null
 cmake --build curl/build >/dev/null
 cmake --install curl/build >/dev/null

@@ -19,6 +19,12 @@ struct Element;
 enum class Note : int32_t;
 struct Window;
 struct MenuSystem;
+struct Canvas;                                              // of this namespace; the renderer has a class of the same name
+struct Brush;
+struct Slider;
+struct PictureElement;
+struct Cursor;
+struct InputMessage;
 using Colour = uint32_t;                        // 0xbbggrr
 using Pixel = uint16_t;
 
@@ -54,16 +60,16 @@ public:
     virtual bool move(Window&, int32_t id, int32_t x, int32_t y) = 0;
     virtual bool position(Window&, int32_t id, int32_t& x, int32_t& y) = 0;
     virtual bool area_of(Window&, int32_t id, Rect&) = 0;
-    virtual void draw_line(struct Canvas&, Point from, Point to, const struct Brush*) = 0;  // Canvas::line()
-    virtual void fill(struct Canvas&, const Rect&, Colour) = 0;
+    virtual void draw_line(Canvas&, Point from, Point to, const Brush*) = 0;  // Canvas::line()
+    virtual void fill(Canvas&, const Rect&, Colour) = 0;
 
-    virtual void bake(struct Slider&) = 0;                  // Slider::bake()
+    virtual void bake(Slider&) = 0;                  // Slider::bake()
     virtual void draw_bullet(Surface&, int32_t x, int32_t y, int32_t radius, Colour) = 0; // draw_bullet()
-    virtual void show_frame(struct PictureElement&) = 0;    // decodes a film's frame, shows it and goes to the next one
-    virtual bool erase_cursor(struct Cursor&, Surface&, Rect& place) = 0;                   // Cursor::erase()
-    virtual void draw_cursor(struct Cursor&, Surface&) = 0; // Cursor::draw()
-    virtual bool draw_cursor(struct Cursor&, Surface&, Point mouse, Rect& changed) = 0;
-    virtual void process(MenuSystem&, const struct InputMessage&) = 0;                      // MenuSystem::process()
+    virtual void show_frame(PictureElement&) = 0;    // decodes a film's frame, shows it and goes to the next one
+    virtual bool erase_cursor(Cursor&, Surface&, Rect& place) = 0;                   // Cursor::erase()
+    virtual void draw_cursor(Cursor&, Surface&) = 0; // Cursor::draw()
+    virtual bool draw_cursor(Cursor&, Surface&, Point mouse, Rect& changed) = 0;
+    virtual void process(MenuSystem&, const InputMessage&) = 0;                      // MenuSystem::process()
     virtual void draw_if_changed(MenuSystem&) = 0;          // MenuSystem::draw_if_changed()
     // The wide screen draws some of these in its own way
     virtual void draw_background(Sprite&, Surface&, int32_t x, int32_t y) = 0;              // of a window
