@@ -66,11 +66,13 @@ TEST_F(Core, SettingsRoundTripKeepsUnknownKeys) {
     s.game_dir = "/oyunlar/Türkçe klasör/Größe = 1";
     s.mouse_sensitivity = 1.25;
     s.window_mode = WindowMode::Fullscreen;
+    s.launcher_art_hint = false;
     ASSERT_TRUE(s.save(file));
     const Settings again = Settings::load(file);
     EXPECT_EQ(again.game_dir, s.game_dir);
     EXPECT_EQ(again.mouse_sensitivity, 1.25);
     EXPECT_EQ(again.window_mode, WindowMode::Fullscreen);
+    EXPECT_FALSE(again.launcher_art_hint);
     IniFile ini;
     ini.load(file);
     EXPECT_EQ(ini.get("future.option"), "7");

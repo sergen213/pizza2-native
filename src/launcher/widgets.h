@@ -101,7 +101,7 @@ private:
 class Card : public QFrame {
 public:
     explicit Card(const QString& title = {}, QWidget* parent = nullptr);
-    void add_row(const QString& title, const QString& description, QWidget* control);
+    QLabel* add_row(const QString& title, const QString& description, QWidget* control); // the label of the description, if there is one
     QVBoxLayout* body;
 private:
     bool first_row_ = true;

@@ -72,14 +72,22 @@ MainWindow::MainWindow(Services services) : context_(std::move(services)), game_
     });
     connect(&context_, &Context::busy_changed, this, [this](bool busy) { if (!busy && closing_) close(); });
 
-    connect(&game_, &GameRunner::started, this, &QWidget::hide);
-    const auto back = [this] {
+    connect(&game_, &GameRunner::started, this, [this] { context_.art.set_game_running(true); hide(); });
+    const auto ended = [this] {
         context_.settings.reload();
+        context_.art.set_game_running(false);
+    };
+    const auto back = [this, ended] {
+        ended();
         show();
         raise();
         activateWindow();
     };
-    connect(&game_, &GameRunner::stopped, this, [this, back] { quit_after_game_ ? QCoreApplication::quit() : back(); });
+    connect(&game_, &GameRunner::stopped, this, [this, ended, back] {
+        if (!quit_after_game_) return back();
+        ended();
+        QCoreApplication::quit();
+    });
     connect(&game_, &GameRunner::failed, this, [this, back](const QString& headline, const QString& detail) {
         quit_after_game_ = false;
         back();
@@ -233,6 +241,7 @@ QWidget* MainWindow::build_shell() {
 
 void MainWindow::open_page(PageId id) {
     if (wizard_) { page_ = id; return leave_wizard(); }
+    context_.art.look();
     page_ = id;
     if (!qobject_cast<QScrollArea*>(pages_->widget(id))) {
         auto* placeholder = pages_->widget(id);

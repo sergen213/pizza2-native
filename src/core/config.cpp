@@ -66,7 +66,7 @@ template <class S, class V> void visit(S& s, V&& f) {
     f("input.mouse_sensitivity", s.mouse_sensitivity, 0.1, 10); f("input.edge_scroll", s.edge_scroll);
     f("input.scroll_speed", s.scroll_speed, 10, 1000); f("input.controller", s.controller);
     f("gameplay.skip_intro", s.skip_intro); f("gameplay.speed_keys", s.speed_keys); f("gameplay.autosave_minutes", s.autosave_minutes, 0, 240);
-    f("launcher.skip", s.skip_launcher); f("launcher.language", s.launcher_language); f("launcher.theme", s.launcher_theme);
+    f("launcher.skip", s.skip_launcher); f("launcher.language", s.launcher_language); f("launcher.theme", s.launcher_theme); f("launcher.art_hint", s.launcher_art_hint);
     f("debug.log_level", s.log_level); f("debug.overlay", s.overlay);
     f("llm.enabled", s.llm); f("llm.partner", s.llm_partner); f("llm.command", s.llm_command); f("llm.claude_model", s.llm_claude_model); f("llm.codex_model", s.llm_codex_model); f("llm.context", s.llm_context, 0, 100'000'000);
     f("llm.address", s.llm_address); f("llm.model", s.llm_model); f("llm.key", s.llm_key); f("llm.thinking", s.llm_thinking); f("llm.players", s.llm_players);

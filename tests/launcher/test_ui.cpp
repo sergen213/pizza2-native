@@ -339,7 +339,7 @@ TEST_F(Ui, ArtworkSwitchNeedsAPack) {
     edit_config([](Settings& s) { s.art = Art::Enhanced; });
     open();
     EXPECT_FALSE(find("art")->isEnabled());
-    EXPECT_FALSE(find<QAbstractButton>("enhanced")->accessibleDescription().contains("redraw"));
+    EXPECT_FALSE(find("art")->accessibleDescription().contains("menus and controls"));
     window->context().settings.change([](Settings& s) { s.vsync = false; });
     window->context().settings.flush();
     EXPECT_EQ(saved().art, Art::Enhanced); // the stored choice waits for a pack
@@ -348,7 +348,7 @@ TEST_F(Ui, ArtworkSwitchNeedsAPack) {
     put(world.binary.parent_path().parent_path() / "share/pizza2-native/art/index.json", "{}"); // next to the program
     open();
     EXPECT_TRUE(find("art")->isEnabled());
-    EXPECT_TRUE(find<QAbstractButton>("enhanced")->accessibleDescription().contains("menus and controls"));
+    EXPECT_TRUE(find("art")->accessibleDescription().contains("menus and controls"));
 }
 TEST_F(Ui, ResolutionBelongsToWindowedMode) {
     world.install();

@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QStandardPaths>
 #include <QThreadPool>
 #include <QtConcurrent/QtConcurrentRun>
 #include <cstdio>
@@ -23,6 +24,13 @@ fs::path find_game_binary() {
     std::error_code ec;
     if (const fs::path build = here.parent_path() / "app" / "pizza2-native"; !fs::exists(here / "pizza2-native", ec) && fs::exists(build, ec)) return build;
     return here / "pizza2-native";
+}
+
+ArtSource art_source() {
+    ArtSource source;
+    if (const QString image = qEnvironmentVariable("APPIMAGE"); !image.isEmpty()) source.folders.push_back(fp(image).parent_path());
+    source.folders.push_back(fp(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)));
+    return source;
 }
 } // namespace
 
@@ -60,7 +68,7 @@ int main(int argc, char** argv) {
 
     int result = 0;
     {
-        MainWindow window({paths, native_installer(), find_game_binary(), directories});
+        MainWindow window({paths, native_installer(), find_game_binary(), directories, art_source()});
         const bool wants_import = arguments.isSet(import);
         const bool direct = !wants_import && !arguments.isSet(show) && (arguments.isSet(skip) || window.context().settings.get().skip_launcher);
         if (direct && window.context().ready()) {

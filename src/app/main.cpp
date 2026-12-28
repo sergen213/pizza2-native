@@ -5,6 +5,7 @@
 #include "app/session.h"
 #include "core/log.h"
 #include "game/game.h"
+#include "installer/art_pack.h"
 #include "installer/cli.h"
 #include "installer/installer.h"
 #include "llm/check.h"
@@ -103,7 +104,8 @@ int main(int argc, char** argv) {
     o.settings = settings; o.paths = paths;
     o.save_dir = settings.save_dir.empty() ? paths.saves() : settings.save_dir;
     // Bundled art lives beside the program; a pack in the data directory wins.
-    for (const fs::path& p : {paths.data / "art", sibling("../share/pizza2-native/art")}) if (fs::exists(p / "index.json")) { o.art_dir = p; break; }
+    if (const fs::path beside = sibling("../share/pizza2-native/art"); installer::use_art(paths)) o.art_dir = paths.data / "art";
+    else if (fs::exists(beside / "index.json")) o.art_dir = beside;
     std::error_code ec;
     const fs::path saves = fs::weakly_canonical(o.save_dir, ec), original = fs::weakly_canonical(settings.game_dir, ec);
     if (std::ranges::mismatch(original, saves).in1 == original.end())

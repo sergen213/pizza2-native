@@ -125,7 +125,8 @@ struct World {
     FakeInstaller installer;
     fs::path binary = temp.path / "bin" / "pizza2-native";
     std::vector<std::string> directory_arguments;
-    Services services() { return {paths, installer.api(), binary, directory_arguments}; }
+    ArtSource art;
+    Services services() { return {paths, installer.api(), binary, directory_arguments, art}; }
     void add_art() { put(paths.data / "art/index.json", "{}"); }
     fs::path install(const std::string& name = "gog-1.004-en-20623") {
         installer.known.push_back(FakeInstaller::at(paths.installs() / name));

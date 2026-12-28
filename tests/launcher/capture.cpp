@@ -5,6 +5,7 @@
 #include <QScrollBar>
 #include <QTest>
 #include <cstdio>
+#include "file_server.h"
 #include "fixture.h"
 #include "launcher/import_wizard.h"
 #include "launcher/main_window.h"
@@ -125,6 +126,57 @@ exit 1)");
         shot(window, "18-installation-damaged");
         window.open_page(PlayPage);
         shot(window, "19-play-damaged");
+    }
+    // The enhanced pictures: from a local server that sends a file of the real size.
+    {
+        World world;
+        settings(world);
+        world.install();
+        FileServer server(world.temp.path);
+        const std::string url = server.address() + "/release";
+        server.zeros = installer::kArtPack.bytes;
+        server.pause_ms = 5;
+        world.art = {.pack = installer::kArtPack, .folders = {}, .certificates = server.certificate_file()};
+        world.art.pack.url = url;
+        const fs::path part = world.paths.data / (std::string(installer::kArtPack.file) + ".part"), pictures = world.paths.data / "art";
+        fs::create_directories(world.paths.data);
+        std::ofstream(part).close();
+        fs::resize_file(part, 412'000'000);
+        const auto both = [&](MainWindow& window, const QString& name) {
+            window.open_page(DisplayPage);
+            shot(window, name + "-display");
+            window.open_page(PlayPage);
+            shot(window, name + "-play");
+        };
+        const auto finish = [](MainWindow& window) { return QTest::qWaitFor([&] { return !window.context().art.working(); }, 5000); };
+        {
+            MainWindow window(world.services());
+            window.resize(size);
+            window.show();
+            window.context().art.start(false);
+            QTest::qWait(1500);
+            both(window, "20-art-download");
+            window.context().art.cancel();
+            finish(window);
+            both(window, "21-art-cancelled");
+            server.status = 404;
+            window.context().art.start(false);
+            finish(window);
+            both(window, "22-art-error");
+        }
+        fs::remove(part);
+        const auto installed = [&](const char* index) {
+            put(pictures / "index.json", index);
+            std::ofstream(pictures / "all").close();
+            fs::resize_file(pictures / "all", 885'700'000);
+            MainWindow window(world.services());
+            window.resize(size);
+            window.show();
+            QTest::qWait(100);
+            both(window, QString(index).contains("pack") ? "23-art-installed" : "24-art-own");
+        };
+        installed(R"({"schema": 1, "pack": 1})");
+        installed(R"({"schema": 1})");
     }
     return failures ? 1 : 0;
 }

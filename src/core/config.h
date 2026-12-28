@@ -53,6 +53,7 @@ struct Settings {
     bool skip_launcher = false;
     std::string launcher_language;                // "en", "de", "tr"; empty = desktop locale
     std::string launcher_theme;                   // "light", "dark"; empty = follow the desktop
+    bool launcher_art_hint = true;                // the first page offers the enhanced pictures while they are not installed
     std::string log_level = "info";
     bool overlay = false;
 

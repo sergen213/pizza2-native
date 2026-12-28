@@ -2,6 +2,145 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="de">
 <context>
+    <name>ArtRows</name>
+    <message>
+        <source>Progress of the enhanced pictures</source>
+        <translation>Fortschritt der verbesserten Bilder</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Choose a file...</source>
+        <translation>Datei auswählen...</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Do not show this again</source>
+        <translation>Nicht mehr anzeigen</translation>
+    </message>
+    <message>
+        <source>Choose the file with the enhanced pictures</source>
+        <translation>Datei mit den verbesserten Bildern auswählen</translation>
+    </message>
+    <message>
+        <source>Enhanced pictures (%1)</source>
+        <translation>Verbesserte Bilder (%1)</translation>
+    </message>
+    <message>
+        <source>Remove the enhanced pictures?</source>
+        <translation>Verbesserte Bilder entfernen?</translation>
+    </message>
+    <message>
+        <source>This gives back %1. The game then shows its original pictures. You can download the others again.</source>
+        <translation>Das gibt %1 wieder frei. Das Spiel zeigt dann seine Originalbilder. Du kannst die anderen wieder herunterladen.</translation>
+    </message>
+    <message>
+        <source>Replace your own pictures?</source>
+        <translation>Deine eigenen Bilder ersetzen?</translation>
+    </message>
+    <message>
+        <source>%1 contains pictures that do not come from this program. They would be deleted.</source>
+        <translation>%1 enthält Bilder, die nicht von diesem Programm stammen. Sie würden gelöscht.</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Ersetzen</translation>
+    </message>
+    <message>
+        <source>Install enhanced pictures (%1)</source>
+        <translation>Verbesserte Bilder installieren (%1)</translation>
+    </message>
+    <message>
+        <source>Continue the download (%1 of %2)</source>
+        <translation>Download fortsetzen (%1 von %2)</translation>
+    </message>
+    <message>
+        <source>Download enhanced pictures (%1)</source>
+        <translation>Verbesserte Bilder herunterladen (%1)</translation>
+    </message>
+    <message>
+        <source>Downloading: %1 of %2, %3 per second</source>
+        <translation>Download: %1 von %2, %3 pro Sekunde</translation>
+    </message>
+    <message>
+        <source>Downloading: %1 of %2</source>
+        <translation>Download: %1 von %2</translation>
+    </message>
+    <message>
+        <source>Checking the file</source>
+        <translation>Die Datei wird geprüft</translation>
+    </message>
+    <message>
+        <source>Unpacking</source>
+        <translation>Die Bilder werden ausgepackt</translation>
+    </message>
+    <message>
+        <source>Removing</source>
+        <translation>Die Bilder werden entfernt</translation>
+    </message>
+    <message>
+        <source>Installed. The pictures take up %1.</source>
+        <translation>Installiert. Die Bilder belegen %1.</translation>
+    </message>
+    <message>
+        <source>Installed.</source>
+        <translation>Installiert.</translation>
+    </message>
+    <message>
+        <source>There are newer pictures for this version of the program.</source>
+        <translation>Für diese Version des Programms gibt es neuere Bilder.</translation>
+    </message>
+    <message>
+        <source>The new pictures are ready. They are put in place when the game has ended.</source>
+        <translation>Die neuen Bilder sind bereit. Sie werden eingesetzt, sobald das Spiel beendet ist.</translation>
+    </message>
+    <message>
+        <source>The game is running and uses them, so they cannot be removed now.</source>
+        <translation>Das Spiel läuft und verwendet sie. Deshalb können sie jetzt nicht entfernt werden.</translation>
+    </message>
+    <message>
+        <source>These are your own pictures. They stay until you replace them.</source>
+        <translation>Das sind deine eigenen Bilder. Sie bleiben, bis du sie ersetzt.</translation>
+    </message>
+    <message>
+        <source>The file is already on this computer: %1</source>
+        <translation>Die Datei ist schon auf diesem Computer: %1</translation>
+    </message>
+    <message>
+        <source>Redrawn streets, buildings, trees, traffic, menus and controls. One click downloads them and switches them on.</source>
+        <translation>Neu gezeichnete Straßen, Gebäude, Bäume, Fahrzeuge, Menüs und Bedienelemente. Ein Klick lädt sie herunter und schaltet sie ein.</translation>
+    </message>
+    <message>
+        <source>Enhanced shows redrawn streets, buildings, trees, traffic, menus and controls. People, furniture and ingredients keep their original look.</source>
+        <translation>Verbessert zeigt neu gezeichnete Straßen, Gebäude, Bäume, Fahrzeuge, Menüs und Bedienelemente. Menschen, Möbel und Zutaten behalten ihr ursprüngliches Aussehen.</translation>
+    </message>
+    <message>
+        <source>The enhanced pictures are not installed. You can download them on the Display page.</source>
+        <translation>Die verbesserten Bilder sind nicht installiert. Du kannst sie auf der Seite „Anzeige“ herunterladen.</translation>
+    </message>
+    <message>
+        <source>The enhanced pictures are not installed, so the game shows its original ones.</source>
+        <translation>Die verbesserten Bilder sind nicht installiert. Das Spiel zeigt deshalb seine Originalbilder.</translation>
+    </message>
+    <message>
+        <source>Original</source>
+        <translation>Original</translation>
+    </message>
+    <message>
+        <source>Enhanced</source>
+        <translation>Verbessert</translation>
+    </message>
+    <message>
+        <source>Artwork</source>
+        <translation>Grafiken</translation>
+    </message>
+</context>
+<context>
     <name>DiagnosticsPage</name>
     <message>
         <source>Diagnostics</source>
@@ -763,10 +902,6 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Aussehen</translation>
     </message>
     <message>
-        <source>Artwork</source>
-        <translation>Grafiken</translation>
-    </message>
-    <message>
         <source>Play</source>
         <translation>Spielen</translation>
     </message>
@@ -1030,18 +1165,6 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Automatisch</translation>
     </message>
     <message>
-        <source>Enhanced shows redrawn menus and controls. The city, people, furniture and ingredients keep their original pixels.</source>
-        <translation>„Verbessert“ zeigt neu gezeichnete Menüs und Bedienelemente. Stadt, Personen, Möbel und Zutaten behalten ihre Originalpixel.</translation>
-    </message>
-    <message>
-        <source>Not available: no artwork pack is installed.</source>
-        <translation>Nicht verfügbar: Es ist kein Grafikpaket installiert.</translation>
-    </message>
-    <message>
-        <source>Original</source>
-        <translation>Original</translation>
-    </message>
-    <message>
         <source>Enhanced</source>
         <translation>Verbessert</translation>
     </message>
@@ -1064,10 +1187,6 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
     <message>
         <source>Picture</source>
         <translation>Bild</translation>
-    </message>
-    <message>
-        <source>Artwork</source>
-        <translation>Grafiken</translation>
     </message>
     <message>
         <source>Aspect ratio</source>
@@ -1124,14 +1243,6 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
     <message>
         <source>Resolution</source>
         <translation>Auflösung</translation>
-    </message>
-    <message>
-        <source>Fills a wide screen with smooth scaling, and redraws menus and controls. The city, people, furniture and ingredients keep their original pixels.</source>
-        <translation>Füllt breite Bildschirme, skaliert weich und zeigt neu gezeichnete Menüs und Bedienelemente. Stadt, Personen, Möbel und Zutaten behalten ihre Originalpixel.</translation>
-    </message>
-    <message>
-        <source>Fills a wide screen with smooth scaling. The rules of the game stay the same.</source>
-        <translation>Füllt breite Bildschirme mit weicher Skalierung. Die Spielregeln bleiben gleich.</translation>
     </message>
     <message>
         <source>Size of the window. Full screen always uses the desktop resolution.</source>
@@ -1254,6 +1365,10 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
         <translation>Mausempfindlichkeit</translation>
     </message>
     <message>
+        <source>Fills a wide screen with smooth scaling, and shows the redrawn pictures when they are installed. The rules of the game stay the same.</source>
+        <translation>Füllt breite Bildschirme mit weicher Skalierung und zeigt die neu gezeichneten Bilder, wenn sie installiert sind. Die Spielregeln bleiben gleich.</translation>
+    </message>
+    <message>
         <source>For dragging the map with the right mouse button and for the controller pointer. The normal pointer follows your desktop settings.</source>
         <translation>Für das Ziehen der Karte mit der rechten Maustaste und den Zeiger des Controllers. Der normale Zeiger folgt deinen Desktop-Einstellungen.</translation>
     </message>
@@ -1342,6 +1457,77 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
     </message>
 </context>
 <context>
+    <name>pc2::launcher::ArtDownload</name>
+    <message>
+        <source>What has been downloaded is kept.</source>
+        <translation>Was schon heruntergeladen ist, bleibt erhalten.</translation>
+    </message>
+    <message>
+        <source>%1 are needed for a moment, and %2 are free on the disk with %3.</source>
+        <translation>%1 werden vorübergehend gebraucht, und %2 sind auf dem Laufwerk mit %3 frei.</translation>
+    </message>
+    <message>
+        <source>The downloaded file is damaged</source>
+        <translation>Die heruntergeladene Datei ist beschädigt</translation>
+    </message>
+    <message>
+        <source>Its checksum is wrong, so it was deleted and nothing was installed. Try again later.</source>
+        <translation>Ihre Prüfsumme ist falsch. Sie wurde gelöscht und nichts wurde installiert. Versuche es später noch einmal.</translation>
+    </message>
+    <message>
+        <source>This file cannot be used</source>
+        <translation>Diese Datei ist nicht verwendbar</translation>
+    </message>
+    <message>
+        <source>Your own pictures were kept</source>
+        <translation>Deine eigenen Bilder wurden behalten</translation>
+    </message>
+    <message>
+        <source>It uses these pictures. Close it first.</source>
+        <translation>Es verwendet diese Bilder. Beende es zuerst.</translation>
+    </message>
+    <message>
+        <source>Wait until it has finished.</source>
+        <translation>Warte, bis er fertig ist.</translation>
+    </message>
+    <message>
+        <source>The server no longer answers</source>
+        <translation>Der Server antwortet nicht mehr</translation>
+    </message>
+    <message>
+        <source>The pictures are not on the server</source>
+        <translation>Die Bilder sind nicht auf dem Server</translation>
+    </message>
+    <message>
+        <source>Look for a newer version of this program.</source>
+        <translation>Schau nach, ob es eine neuere Version dieses Programms gibt.</translation>
+    </message>
+    <message>
+        <source>The server refuses the download</source>
+        <translation>Der Server verweigert den Download</translation>
+    </message>
+    <message>
+        <source>It answered with error %1. Try again later.</source>
+        <translation>Er hat mit Fehler %1 geantwortet. Versuche es später noch einmal.</translation>
+    </message>
+    <message>
+        <source>There is no safe connection to the server</source>
+        <translation>Es gibt keine sichere Verbindung zum Server</translation>
+    </message>
+    <message>
+        <source>Something between this computer and the server may be changing the connection. Check also the date of this computer.</source>
+        <translation>Vielleicht verändert etwas zwischen diesem Computer und dem Server die Verbindung. Prüfe auch das Datum dieses Computers.</translation>
+    </message>
+    <message>
+        <source>There is no connection to the server</source>
+        <translation>Es gibt keine Verbindung zum Server</translation>
+    </message>
+    <message>
+        <source>Check your internet connection.</source>
+        <translation>Prüfe deine Internetverbindung.</translation>
+    </message>
+</context>
+<context>
     <name>pc2::launcher::GameRunner</name>
     <message>
         <source>The game could not be started</source>
@@ -1397,6 +1583,14 @@ Der bisherige Ordner ist nicht mehr vorhanden: %2</translation>
     <message>
         <source>This version is already imported</source>
         <translation>Diese Version ist bereits importiert</translation>
+    </message>
+    <message>
+        <source>The game is running</source>
+        <translation>Das Spiel läuft</translation>
+    </message>
+    <message>
+        <source>Another launcher is already working on this</source>
+        <translation>Ein anderer Launcher arbeitet schon daran</translation>
     </message>
     <message>
         <source>The files could not be read or written</source>

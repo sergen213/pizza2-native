@@ -45,6 +45,7 @@ Installation
   --validate-assets             quick check of the game files
   --verify-installation         full check with checksums
   --repair-installation [SETUP] restore damaged files
+  --install-art FILE.tar        install the enhanced pictures from a file
 
 Diagnostics
   --self-test                   check this computer and the installation
@@ -77,7 +78,7 @@ CommandLine parse(int argc, char** argv, Paths& paths, Settings& s) {
     s = Settings::load(paths.config_file());
     log::set_level(s.log_level);
 
-    constexpr std::string_view installer_commands[] = {"--import-gog", "--list-installations", "--validate-assets", "--verify-installation", "--repair-installation"};
+    constexpr std::string_view installer_commands[] = {"--import-gog", "--list-installations", "--validate-assets", "--verify-installation", "--repair-installation", "--install-art"};
     for (const auto& a : args)
         for (const auto k : installer_commands)
             if (a == k) { c.installer_args = args; return c; }
