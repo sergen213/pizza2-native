@@ -51,7 +51,7 @@ changes.
 `ship DIR` copies the pack with its large pictures at 3x, still as PNG files. `bc7/` is the program that makes the pack of a release out of
 that copy (`docs/packaging.md`).
 
-Still to do for the deferred part: `gen furniture`, `det`, `ground`, and `wide` for New York (its scene in the pack does not
+Still to do for the deferred part: `gen furniture`, `det`, and `wide` for New York (its scene in the pack does not
 need it). The surroundings of the
 other screens were fitted with an older version of the seam code; a new `wide` run fits them again and may have to generate
 some of them once more.
