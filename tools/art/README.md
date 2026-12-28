@@ -46,7 +46,7 @@ changes.
 | `gen [group ...]` | deferred: ingredients, faces, people, menus, houses, furniture | `gen.json` |
 | `scenes`, `wide` | deferred: other full-screen pictures and their surroundings | `scenes.json`, `wide.json` |
 | `det` | deferred: upscaling of all sprites and animation frames on the GPU | `det/`, `det.jsonl` |
-| `ground`, `fonts` | deferred: city ground at 2x, glyphs | `ground/`, `glyphs.json` |
+| `fonts` | deferred: glyphs | `glyphs.json` |
 
 `ship DIR` copies the pack with its large pictures at 3x, still as PNG files. `bc7/` is the program that makes the pack of a release out of
 that copy (`docs/packaging.md`).
@@ -64,7 +64,7 @@ name in `town/kandinsky/sheets.txt`, then `town --take` and `--contact`. A drawi
 and only then cut, so pieces join and lit windows fit. Lit windows are not redrawn: they get the difference that the lights make in the original. The ground
 of a sheet is one calm colour far from those of the outlines, because Kandinsky then draws clean edges that `matte` can read. `ground` darkens the corners
 of original pixels that a smoother outline uncovers at the foot of a wall. `sway` bends the first frame of a tree into the others. `ENLARGED` names what was
-turned down by eye; it is enlarged with Real-ESRGAN x4plus instead. `LIMITS` only say what has to be looked at first. Output: `.local/art/town`.
+turned down by eye (nothing at present); it is enlarged with Real-ESRGAN x4plus instead. `COARSE` names what the pack has at 2x instead of 3x. `LIMITS` only say what has to be looked at first. Output: `.local/art/town`.
 
 In a worktree, `PC2_LOCAL` names the `.local` folder to use.
 
