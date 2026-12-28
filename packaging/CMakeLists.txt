@@ -15,7 +15,7 @@ install(FILES ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/THIRD_PARTY_NO
 if(PC2_BUILD_TESTS)
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_FOUND)
-        foreach(name content_gate collect_sources repository_check)
+        foreach(name content_gate collect_sources make_art_pack repository_check)
             add_test(NAME packaging_${name} COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_${name}.py)
         endforeach()
     endif()

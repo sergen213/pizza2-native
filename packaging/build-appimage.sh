@@ -6,8 +6,8 @@
 #   --bin-dir DIR      package pizza2-native and pizza2-launcher from DIR instead of building
 #   --out DIR          where the image goes              (default: dist)
 #   --version V        override the version in the file name
-#   --with-art DIR     embed an enhanced art pack, made with `pc2-art-bc7` (docs/packaging.md). Releases
-#                      contain one. Without it the image is named "-noart"
+#   --with-art DIR     embed an enhanced art pack, made with `pc2-art-bc7` (docs/packaging.md); the image gets
+#                      "-with-art" in its name. Releases contain none: make-art-pack.py makes a file of its own
 #   --originals DIR    extracted game for the content gate (default: .local/extracted when it exists)
 #   --max-glibc V      fail when a bundled file needs a newer glibc than V
 #   -- ARGS...         extra CMake configure arguments
@@ -45,9 +45,7 @@ if [[ -z $version ]]; then
     describe=${PC2_GIT_DESCRIBE:-$(git -C "$root" describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null || echo nogit)}
     [[ $describe == "v$version" ]] || version=$version-dev.${describe##*-g}
 fi
-suffix=-noart
-[[ -z $art ]] || suffix=''
-name=PizzaConnection2-Native-$version$suffix-x86_64.AppImage
+name=PizzaConnection2-Native-$version${art:+-with-art}-x86_64.AppImage
 
 # ---- pinned tools ----------------------------------------------------------------------------------------
 cache=${PC2_TOOLS_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/pizza2-native-packaging}
