@@ -26,7 +26,16 @@ def spread(size, blocks):
 
 
 COLUMNS, ROWS = spread(4096, [832, 640, 640, 640, 640, 832]), spread(2048, [640, 832, 640])
-GRAVEL = {"mad": [(4043, 1127), (3885, 1209), (4024, 1204)], "mos": [(1290, 1484), (1360, 1449), (1430, 1414), (1520, 1363), (1600, 1323), (1660, 1293), (2112, 1518)], "par": [(2681, 1837)], "yor": [(2240, 911), (2085, 768), (2108, 776)]} # paths that `materials` misses: a point for every 100 pixels
+GRAVEL = {                              # paths that `materials` misses: a point for every 100 pixels
+    "mad": [(4043, 1127), (3885, 1209), (4024, 1204)],
+    "mos": [(1290, 1484), (1360, 1449), (1430, 1414), (1520, 1363), (1600, 1323), (1660, 1293), (2112, 1518)],
+    "par": [(2681, 1837), (1909, 2036), (1960, 2005), (1965, 1975), (2001, 2036), (2101, 2033)],
+    "rio": [(3691, 329), (3765, 342), (3805, 383), (3857, 409), (3897, 432), (3931, 443)],
+    "syd": [(1182, 1762), (1201, 1779), (1195, 1798), (1250, 1985), (1260, 2011), (1266, 2037)],
+    "tok": [(1632, 8), (1692, 31), (1744, 11)],
+    "yor": [(2240, 911), (2085, 768), (2108, 776), (1788, 910), (1818, 930), (1805, 950), (1788, 979), (2531, 540), (2551, 560), (2525, 580)],
+}
+PAVED = {"rom": [(1222, 12), (1245, 8), (1515, 143), (1548, 165), (1530, 190), (1465, 160), (1222, 40)]}   # not gravel, though it lies in a park
 SOFT = {"lon": 0.5}                     # share of the enlarged version in rough paving: the model gives round stones hard rims
 PLAIN = {}                              # {city: {(column, row), ...}}: turned down after looking
 
@@ -147,7 +156,7 @@ def settle(got, src):
     return big, m
 
 
-def materials(src, places=(), brown=False):
+def materials(src, places=(), brown=False, paved=()):
     """Where gravel on the paths between lawns is, lawn, and rough paving, at S times the size. The model makes curls like letters of the first and a
     woven pattern of the second. Paving can have the colours of gravel (London, Rome), so gravel is only what lies inside a park."""
     f = src.astype(np.float32)
@@ -163,7 +172,7 @@ def materials(src, places=(), brown=False):
     rough = cv2.blur(np.abs(grey - cv2.blur(grey, (3, 3))), (7, 7)) > 6
     level = near.mean(axis=2)
     stones = (near[..., 2] - near[..., 0] < 36) & (np.abs(near[..., 1] - level) < 9) & rough & (level > 55) & (level < 170)
-    loose = stones
+    loose = stones & (cv2.fillPoly(np.zeros_like(green), [np.array(paved, np.int32).reshape(-1, 2)], 1) == 0) if len(paved) else stones
     sand = np.zeros_like(green)
     if brown:                           # Madrid: browner gravel, and the sand round the pond
         tint, reddish = near[..., 2] - near[..., 0], (over_red < -4) & (over_red > -30)
@@ -189,7 +198,7 @@ def materials(src, places=(), brown=False):
 
 
 def mended(big, img):
-    plain, (gravel, lawn, paving) = template(img).astype(np.float32), materials(img.rgba()[..., 2::-1].copy(), GRAVEL.get(img.stem, ()), img.stem == "mad")
+    plain, (gravel, lawn, paving) = template(img).astype(np.float32), materials(img.rgba()[..., 2::-1].copy(), GRAVEL.get(img.stem, ()), img.stem == "mad", PAVED.get(img.stem, ()))
     big = big + (plain - big) * gravel
     big += (plain - big) * lawn * 0.6
     return big + (plain - big) * paving * SOFT.get(img.stem, 0)
