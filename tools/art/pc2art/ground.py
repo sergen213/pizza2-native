@@ -27,6 +27,7 @@ def spread(size, blocks):
 
 COLUMNS, ROWS = spread(4096, [832, 640, 640, 640, 640, 832]), spread(2048, [640, 832, 640])
 GRAVEL = {"par": [(2681, 1837)], "yor": [(2085, 768), (2108, 776)]} # paths that `materials` misses: a point for every 100 pixels
+SOFT = {"lon": 0.5}                     # share of the enlarged version in rough paving: the model gives round stones hard rims
 PLAIN = {}                              # {city: {(column, row), ...}}: turned down after looking
 
 
@@ -147,8 +148,8 @@ def settle(got, src):
 
 
 def materials(src, places=()):
-    """Where lawn is, and gravel on the paths between lawns, at S times the size. The model makes curls like letters of the one and a woven pattern
-    of the other. Paving can have the colours of gravel (London, Rome), so only what lies inside a park counts."""
+    """Where gravel on the paths between lawns is, lawn, and rough paving, at S times the size. The model makes curls like letters of the first and a
+    woven pattern of the second. Paving can have the colours of gravel (London, Rome), so gravel is only what lies inside a park."""
     f = src.astype(np.float32)
     grey, near, soft = f.mean(axis=2), cv2.medianBlur(src, 7).astype(np.float32), cv2.GaussianBlur(f, (0, 0), 2)
     disc = lambda d: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (d, d))
@@ -174,13 +175,15 @@ def materials(src, places=()):
     gravel |= cv2.morphologyEx(gravel, cv2.MORPH_CLOSE, disc(21)) & (1 - green)
     gravel = cv2.dilate(gravel, disc(3))
     grown = lambda m: np.clip(cv2.resize(cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1), None, fx=S, fy=S, interpolation=cv2.INTER_LINEAR), 0, 1)[..., None]
-    return grown(gravel), grown((green > 0) & calm)
+    paving = cv2.morphologyEx(cv2.morphologyEx((stones & (green == 0)).astype(np.uint8), cv2.MORPH_CLOSE, disc(9)), cv2.MORPH_OPEN, disc(17)) & (1 - gravel)
+    return grown(gravel), grown((green > 0) & calm), grown(paving)
 
 
 def mended(big, img):
-    plain, (gravel, lawn) = template(img).astype(np.float32), materials(img.rgba()[..., 2::-1].copy(), GRAVEL.get(img.stem, ()))
+    plain, (gravel, lawn, paving) = template(img).astype(np.float32), materials(img.rgba()[..., 2::-1].copy(), GRAVEL.get(img.stem, ()))
     big = big + (plain - big) * gravel
-    return big + (plain - big) * lawn * 0.6
+    big += (plain - big) * lawn * 0.6
+    return big + (plain - big) * paving * SOFT.get(img.stem, 0)
 
 
 def joined(blocks, xs, ys):
