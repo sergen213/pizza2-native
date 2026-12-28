@@ -5,13 +5,15 @@
 | `build-appimage.sh` | AppImage from this machine's libraries |
 | `build-in-container.sh` | the same inside Ubuntu 24.04: **the image to hand out** |
 | `smoke-test.sh` | starts an image in a clean Ubuntu 24.04 |
+| `make-art-pack.py` | makes and checks the separate file with the enhanced pictures |
 | `content_gate.py` | refuses game files, unannounced art packs and anything unexpected |
 | `bundle_runtime.py` | copies libraries, Qt plugins and their licence texts |
 | `check_repository.py` | refuses game files, images, art packs and decompiler output among tracked and new files |
 | `collect_sources.py` | packs and checks the source code of the bundled LGPL components |
 
 Result: `dist/PizzaConnection2-Native-<version>-x86_64.AppImage` and `.sha256`. `<version>` is the CMake version on a
-release tag, otherwise `<version>-dev.<commit>`, with `-dirty` for uncommitted changes.
+release tag, otherwise `<version>-dev.<commit>`, with `-dirty` for uncommitted changes. The enhanced pictures are not inside: they are
+[a file of their own](#the-art-pack).
 
 ## Contents
 
@@ -27,9 +29,9 @@ fontconfig and freetype.
 
 The C++ runtime of the host must offer GLIBCXX_3.4.32 (GCC 13 or newer).
 
-For `https://` addresses of a language model the certificates of the host are used, never some of our own: the program looks for the
+For the download of the art pack and for `https://` addresses of a language model the certificates of the host are used, never some of our own: the program looks for the
 files of Debian, Ubuntu and Arch, Fedora and RHEL, and openSUSE (`src/llm/http.cpp`). Without the host's package `ca-certificates`
-every `https://` address is refused.
+every `https://` address is refused, so the art pack has to be downloaded by hand.
 
 Without arguments, or with `--launcher`, the image starts the launcher. Any other first argument goes with all others
 to `pizza2-native`. No library path is exported to child programs.
@@ -78,25 +80,43 @@ authority was added to the trusted ones of the system (`update-ca-certificates` 
 `src/app/script.h` lists the commands of a script; `scripts/path-to-script.py scripts/reference/paths/boot.json` makes one that shows
 the opening films and the main menu.
 
-## Images with enhanced art
+## The art pack
 
-The owner of the project decided on 2026-12-23 that release images contain the art pack. It is derived from the game, so it
-is not in the repository, not under the GPL, and always comes with `licences/art-notice.txt`.
+The enhanced pictures are derived from the game, so they are not in the repository, not under the GPL, and always come with
+`licences/art-notice.txt`. The owner of the project decided on 2026-12-28 that they are a separate download; the images of 0.1.0 and 0.2.0 had them
+inside.
 
 ```sh
 .local/art/venv/bin/python tools/art/art.py ship .local/art/ship      # large backgrounds at 3x instead of 4x
 cmake -S . -B build/port -DPC2_BUILD_ART_TOOL=ON && cmake --build build/port --target pc2-art-bc7
 build/port/tools/art/bc7/pc2-art-bc7 --report .local/art/ship-bc7.txt .local/art/ship .local/art/ship-bc7   # for the graphics card
-packaging/build-in-container.sh --with-art .local/art/ship-bc7
+packaging/make-art-pack.py .local/art/ship-bc7 --number 2 --out .local/art/release
+packaging/make-art-pack.py --check .local/art/release/PizzaConnection2-Native-Art-2.tar
 ```
+
+The number belongs to the pictures, not to the program. **Every change of the pictures needs a new number; a published file is never replaced**, because the
+programs that are out there know its address, size and SHA-256. Pack 1 has the pictures of 0.2.0: 3574 files, 888463360 bytes, SHA-256
+`aa44991c1c332915c9c7fad49da5419c0fde17bd0c148b7ec9269c6176db33af`. The program knows its pack from `src/installer/art_pack.h`; the script prints size
+and SHA-256 for it. A release with the same pictures leaves that header alone and does not upload the pack again. So the release that has the pack must
+stay: for pack 1 this is v0.2.1.
+
+The file is an uncompressed ustar archive (the pictures in it are compressed already) with fixed order, owner and time: the same pictures always give the same
+bytes. `index.json` comes last and has the number as `"pack"`. The script refuses a file that breaks this form, lacks a picture of the index, has one
+that the index does not name, or breaks a rule of the content gate for art.
 
 `pc2-art-bc7` makes BC7 blocks with all mipmap levels out of the PNG files and compresses them with zstd; the grounds of the ten cities become BC1
 (`docs/mirror.md`, "City ground"). With four threads it takes 25 minutes. The report has a line for each picture, the worst first after `sort -n`: decibels, worst block, size, file. A picture below
 `--least` decibels (36, for grounds 30) stays a PNG file. Look at the worst ones beside the PNG files before a release. A pack of PNG files can still be
 packaged; it needs four times as much memory on the card.
 
-An image without art has `-noart` in its name; this is what GitHub's workflows build, because the art is not there. The
-gate accepts an art folder only with `--art`, and in it only PNG, `.bc7` and `.bc1` files, the index and the notice.
+The program looks for the pack in `~/.local/share/pizza2-native/art`, then beside itself in `../share/pizza2-native/art`. An image with the
+pictures inside is still possible, for example for a computer without internet; it gets `-with-art` in its name:
+
+```sh
+packaging/build-in-container.sh --with-art .local/art/ship-bc7
+```
+
+The gate accepts an art folder in an image only with `--art`, and in it only PNG, `.bc7` and `.bc1` files, the index and the notice.
 
 ## Content gate
 
@@ -116,8 +136,12 @@ Refresh the hashes with `packaging/content_gate.py --write-hashes .local/extract
 `.github/workflows/appimage.yml` builds a test image for every push to `main`. `release.yml` starts only by hand, from a
 tag, with a typed confirmation, and waits for approval of the `release` environment. **That environment must be created
 with required reviewers in the repository settings first; without them GitHub does not ask.** It creates a draft
-with an image **without** art. A release with art is built on the owner's computer with the commands above, checked with
-`content_gate.py --art` and `collect_sources.py --check`, and published with `gh release create`.
+with the image and its sources. A release can also be built on the owner's computer, checked with `content_gate.py` and
+`collect_sources.py --check`, and published with `gh release create`.
+
+GitHub does not have the pictures, so a release with a **new** art pack needs one more step: upload `PizzaConnection2-Native-Art-<number>.tar` and its
+`.sha256` to the draft (`gh release upload TAG FILES`) before it is published. Its size and SHA-256 must be those in
+`src/installer/art_pack.h` of the tag, and the tag must be the one in the address there. Otherwise the button in the launcher fails.
 
 The release job needs a passed CI run, a passed content gate, release notes in `docs/release-notes/<tag>.md` without the
 `DRAFT` line, and a complete source archive. It stops when one of them is missing.

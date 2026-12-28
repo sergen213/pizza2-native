@@ -32,7 +32,7 @@ Run time:
 | Qt 6.5+ (Widgets, Svg, Concurrent) | launcher | LGPL-3.0 |
 | FFmpeg 6.1+ (libavformat, libavcodec, libavutil) | films (`src/video`): Bink picture and sound decoders | LGPL-2.1+ |
 | OpenSSL libcrypto | SHA-256 of game files and installer; MD5 for GOG's published checksums | Apache-2.0 |
-| libcurl 7.87+ | connection to a language model (`src/llm`), only while one is switched on | curl (like MIT) |
+| libcurl 7.87+ | connection to a language model (`src/llm`), only while one is switched on; download of the art pack, only after a click on its button | curl (like MIT) |
 | zlib | asset tool and formats (`src/formats`) | zlib |
 | libpng | replacement art | libpng-2.0 |
 | libzstd 1.4+ | finished replacement art (`src/formats/blocks.cpp`) | BSD-3-Clause |
@@ -42,7 +42,7 @@ Run time:
 Build only: CMake 3.30, Ninja, pkg-config (finds FFmpeg), a C++26 compiler (GCC 14 or newer, or Clang), nlohmann-json 3.9+ (MIT, headers only: manifest, Heroic and Minigalaxy
 files, language model), GoogleTest, Qt LinguistTools.
 
-Only for `tools/art/bc7`, which makes the art pack of a release: Convection Texture Tools (MIT), the BC7 and BC1 encoder. CMake downloads the
+Only for `tools/art/bc7`, which makes the [art pack](packaging.md#the-art-pack): Convection Texture Tools (MIT), the BC7 and BC1 encoder. CMake downloads the
 version with a fixed SHA-256 when `PC2_BUILD_ART_TOOL` is on. The game contains only our own decoder.
 
 `scripts/install-deps.sh` holds the package names for Arch/CachyOS, Debian/Ubuntu and Fedora and installs what is missing.

@@ -1,12 +1,13 @@
 # Third-party notices
 
 pizza2-native is licensed under GPL-3.0 (see `LICENSE`). The source code contains no part of
-*Pizza Connection 2*. The AppImage of a release also contains replacement art, which is **not** under the GPL:
+*Pizza Connection 2*, and neither does the AppImage of a release. The separate art pack, `PizzaConnection2-Native-Art-<number>.tar`, contains
+replacement art, which is **not** under the GPL:
 
 > Redrawn and extended versions of pictures of the game: the interface, the backgrounds, the ground of the towns and what stands and drives in them,
 > made with GPT Image 2, Kandinsky ImageSR 2.0 and Real-ESRGAN.
-> The rights in the originals belong to their owners. Full notice: `usr/share/pizza2-native/art/NOTICE.txt` in the image,
-> `packaging/licences/art-notice.txt` in the source code.
+> The rights in the originals belong to their owners. Full notice: `NOTICE.txt` in the pack, `packaging/licences/art-notice.txt`
+> in the source code. Versions 0.1.0 and 0.2.0 had these pictures inside the AppImage.
 
 ## Compiled into the programs
 
@@ -24,7 +25,7 @@ pizza2-native is licensed under GPL-3.0 (see `LICENSE`). The source code contain
 | [FFmpeg](https://ffmpeg.org/) (libavformat, libavcodec, libavutil), for the films | LGPL-2.1-or-later. The AppImage carries a build with only the Bink reader and decoders; how it was configured is in `usr/share/licenses/ffmpeg/configuration.txt` |
 | [GLib](https://gitlab.gnome.org/GNOME/glib) (needed by Qt) | LGPL-2.1-or-later |
 | [OpenSSL](https://www.openssl.org/) (libcrypto; libssl for libcurl) | Apache-2.0 |
-| [curl](https://curl.se/) (libcurl), © Daniel Stenberg and many contributors, for the connection to a language model | curl (like MIT). The AppImage carries a build with only HTTP and HTTPS, which needs nothing but OpenSSL |
+| [curl](https://curl.se/) (libcurl), © Daniel Stenberg and many contributors, for the connection to a language model and the download of the art pack | curl (like MIT). The AppImage carries a build with only HTTP and HTTPS, which needs nothing but OpenSSL |
 | [zlib](https://zlib.net/) | zlib |
 | [libpng](http://www.libpng.org/) | libpng-2.0 |
 | [Zstandard](https://facebook.github.io/zstd/) (libzstd), © Meta Platforms, Inc. and affiliates | BSD-3-Clause |

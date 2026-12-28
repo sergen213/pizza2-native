@@ -16,7 +16,7 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
@@ -30,6 +30,8 @@ MAX_SIDE = 16384                    # of a picture, as in src/formats/blocks.cpp
 MAX_TOTAL = 320 << 20
 MAX_TOTAL_WITH_ART = 1200 << 20     # docs/packaging.md
 ART = "usr/share/pizza2-native/art/"
+ART_MAGIC = {".png": b"\x89PNG\r\n\x1a\n", ".bc7": b"PC2-BC7\n", ".bc1": b"PC2-BC1\n"}   # src/formats/blocks.h
+ART_NOTICE = HERE / "licences/art-notice.txt"
 
 # path pattern -> kind of content
 ALLOWED = [(re.compile(p), kind) for p, kind in [
@@ -54,12 +56,14 @@ def sha256(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def known_hashes():
+    return set(HASHES.read_text().split()) if HASHES.is_file() else set()
+
 def originals_in(directory):
     return sorted(p for p in directory.rglob("*") if p.is_file() and not p.is_symlink() and p.stat().st_size)
 
 
-def content_error(path, kind):
-    data = path.read_bytes()
+def content_error(data, kind):
     if kind == "elf":
         if data[:6] != b"\x7fELF\x02\x01" or data[18:20] != b"\x3e\x00":
             return "not an x86-64 ELF file"
@@ -132,17 +136,16 @@ def licence_errors(root):
     return problems
 
 
-def art_error(path, name):
-    """An art pack holds PNG files, .bc7 and .bc1 files (src/formats/blocks.h), one JSON index and the notice."""
+def art_error(name, data):
+    """An art pack holds the pictures of ART_MAGIC, one JSON index and the notice. Also for the separate file, make-art-pack.py."""
     if name == "NOTICE.txt":
-        return None if path.read_bytes() == (HERE / "licences/art-notice.txt").read_bytes() else "not the project's notice"
+        return None if data == ART_NOTICE.read_bytes() else "not the project's notice"
     if name == "index.json":
-        return content_error(path, "text")
-    with path.open("rb") as f:
-        head = f.read(34)
-    if head[:8] != {".png": b"\x89PNG\r\n\x1a\n", ".bc7": b"PC2-BC7\n", ".bc1": b"PC2-BC1\n"}.get(path.suffix):
+        return content_error(data, "text")
+    suffix = PurePosixPath(name).suffix
+    if data[:8] != ART_MAGIC.get(suffix):
         return "only PNG, .bc7 and .bc1 files belong into an art pack"
-    return None if path.suffix == ".png" else blocks_error(head, 16 if path.suffix == ".bc7" else 8)
+    return None if suffix == ".png" else blocks_error(data[:34], 16 if suffix == ".bc7" else 8)
 
 
 def blocks_error(head, block):
@@ -173,7 +176,7 @@ def check(root, *, art=False, originals=None, hashes=None):
     root = Path(root)
     problems, total = [], 0
     if hashes is None:
-        hashes = set(HASHES.read_text().split()) if HASHES.is_file() else set()
+        hashes = known_hashes()
     files = originals_in(Path(originals)) if originals else []
     hashes = hashes | {sha256(p) for p in files}
     if not hashes:
@@ -196,7 +199,7 @@ def check(root, *, art=False, originals=None, hashes=None):
             if relative.startswith(ART):
                 if not art:
                     fail("this image must not contain an art pack")
-                elif error := art_error(path, relative.removeprefix(ART)):
+                elif error := art_error(relative.removeprefix(ART), path.read_bytes()):
                     fail(error)
                 continue
             if path.suffix.lower() in GAME_EXTENSIONS:
@@ -207,7 +210,7 @@ def check(root, *, art=False, originals=None, hashes=None):
             kind = next((k for pattern, k in ALLOWED if pattern.fullmatch(relative)), None)
             if kind is None:
                 fail("not on the list of expected files")
-            elif error := content_error(path, kind):
+            elif error := content_error(path.read_bytes(), kind):
                 fail(error)
             if relative.startswith("usr/bin/pizza2-") and (error := embedded_error(path, samples)):
                 fail(error)

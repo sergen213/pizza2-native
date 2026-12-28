@@ -14,6 +14,10 @@
       No game files are included. You need the GOG offline installer or an installed copy of the game; the launcher
       imports it on first start.
     </p>
+    <p>
+      Redrawn pictures for the towns, the interface and the menus are an optional second download, which the launcher
+      gets with one click. The game is complete without them.
+    </p>
   </description>
   <url type="homepage">https://github.com/sergen213/pizza2-native</url>
   <developer id="io.github.sergen213">
