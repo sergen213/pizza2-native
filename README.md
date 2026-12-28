@@ -15,12 +15,12 @@ loaded with sound and videos. What was tested is in [TEST_RESULTS.md](TEST_RESUL
 - A language model can play computer players against you, on a server of your own or through your own Claude Code or Codex: [docs/llm-opponent.md](docs/llm-opponent.md).
 - Saves are exchangeable with the original program in both directions.
 
-**Artwork.** The AppImage of a release contains redrawn art for the towns (streets, buildings, trees, traffic), the interface, the menus and the backgrounds
-that let menus, recipes, statistics and the computer page fill wide windows. It is used in Enhanced mode and can be switched off on its
-own. It is not in this repository and not under the GPL, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). A build from
-source shows the original pictures, and these pages in 4:3, unless a pack is in `~/.local/share/pizza2-native/art` or
-beside the program in `share/pizza2-native/art`; `tools/art` makes one from your own copy. People and furniture are
-[postponed](ROADMAP.md).
+**Enhanced pictures: a second file, if you want it.** The game is complete without it: Classic mode, and Enhanced mode with the wide view and the original
+pictures. The art pack `PizzaConnection2-Native-Art-1.tar` (888 MB) adds redrawn pictures for Enhanced mode: the towns (streets, buildings, trees,
+traffic), the interface, the menus, and the backgrounds that let menus, recipes, statistics and the computer page fill wide windows. One click on
+"Download enhanced pictures" in the launcher gets it; [INSTALL.md](INSTALL.md#enhanced-pictures) has the ways without the launcher. You need it only
+once: it stays when you update the program. It is not in this repository and not under the GPL, see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). `tools/art` makes a pack from your own copy. People and furniture are [postponed](ROADMAP.md).
 
 **No original game files are included.** You need the GOG offline installer or an installed copy. Only the GOG version 1.004 is
 supported; other versions are recognised by hash and refused.
@@ -40,7 +40,7 @@ chmod +x PizzaConnection2-Native-*-x86_64.AppImage
 The launcher asks for the GOG installer on the first start and unpacks it itself; neither Wine nor a separate
 innoextract is needed. `--help` lists the command line options.
 
-Files are kept in `~/.local/share/pizza2-native` (game, saves), `~/.config/pizza2-native` (settings) and
+Files are kept in `~/.local/share/pizza2-native` (game, saves, enhanced pictures), `~/.config/pizza2-native` (settings) and
 `~/.local/state/pizza2-native` (logs). The XDG variables are respected.
 
 ## Build

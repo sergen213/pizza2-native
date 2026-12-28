@@ -20,10 +20,10 @@
 ## Enhanced mode
 
 - Screens that the original draws as a fixed 800x600 picture (menus, character selection, briefings, results, recipes,
-  statistics, computer) fill wide windows only with an art pack, as in the release's AppImage: what continues them to the sides does not exist in the
-  original files. Without a pack they are centred with black bars. Films and credits always keep them.
+  statistics, computer) fill wide windows only with the art pack, a [second file](INSTALL.md#enhanced-pictures): what continues them to the sides does
+  not exist in the original files. Without the pack they are centred with black bars. Films and credits always keep them.
 - In wide menus the page behind "Please wait a little..." stays in colour; the original turns it grey.
-- With an art pack, the towns, the interface, the menus and the backgrounds of these pages are redrawn. People, furniture, portraits and ingredients keep
+- With the art pack, the towns, the interface, the menus and the backgrounds of these pages are redrawn. People, furniture, portraits and ingredients keep
   their original pixels. Small writing on signs in the town, which cannot be read in the original either, can look like invented letters. 23 interface pictures stay original because their generated versions were not good enough.
 - From about 21:9 on, the texture of the status bar visibly repeats and small rooms have wide dark margins.
 - The farthest zoom needs 5 to 11 ms per redraw: on the test computer the town came 55 to 83 times per second there on a screen of 165 Hz.

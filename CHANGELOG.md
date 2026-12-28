@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1
+
+- The enhanced pictures are no longer inside the AppImage, which has 36 instead of 921 MB now. They are a file of their own,
+  `PizzaConnection2-Native-Art-1.tar` (888 MB). The game is complete without it: Classic, and Enhanced with the wide view and the original pictures
+- One click in the launcher downloads, checks and installs the enhanced pictures and switches them on. You can also download the file yourself and
+  choose it there, or install it with `--install-art FILE`. "Remove" gives the space back
+- The enhanced pictures stay when you update the program. **After an update from 0.2.0 or 0.1.0 you have to get them once**, because these versions had them inside
+
 ## 0.2.0
 
 - Enhanced mode: the ten towns are redrawn: streets, squares, parks and water, houses, monuments, trees, street furniture, vehicles and the airship, at up to
