@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 from scipy import ndimage
 
-from . import assets, merge, sheet
+from . import assets, merge, sheet, signs
 from . import upscale as U
 from .assets import ART
 
@@ -463,6 +463,8 @@ def take(workers=4, again=False):
         names = sorted({c[0] for n in new for c in json.loads((OUT / f"kandinsky/in/{n}.json").read_text())["cells"]})
         for l in pool.map(_follow, [n[:-2] for n in names if n.startswith("b_")]):
             names += l
+        for d in (drawing(n) for n in names if signs.of(n)):
+            U.write(d.file("redrawn"), signs.write(d, drawing)[0])
         index = json.loads(INDEX.read_text()) if INDEX.exists() else {}
         for e in pool.map(_pack, names, chunksize=4):
             index.update(e)
