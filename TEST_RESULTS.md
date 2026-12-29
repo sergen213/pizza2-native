@@ -7,12 +7,17 @@ a row says otherwise; rows marked (b) were run on `b0b0fdf`, rows marked (c) on 
 Rows marked (d) were run on 2026-12-26 and 27 with the finished rewrite, which contains only native code: the suite on `d2613b9`, the AppImage on
 `20d9f4a`, the long games on the versions named there, other distributions than Ubuntu and trusted certificates on `8ff4cfd`.
 Rows marked (e) were run on 2026-12-27 and 28 for 0.2.0: the suite on `4079d48`, the town's pictures and memory on `08359ec`, its movement on `e5d8e9c`.
+Rows marked (f) were run on 2026-12-28 for 0.2.1: the suite on `421bc21`, the finished AppImage together with the finished art pack on `2a0fcd3`. After that only the
+keyboard focus in the launcher and this page changed.
 Graphics ran in a private KWin session, never on a visible desktop.
 
 ## Builds and automated tests
 
 | Test | Result |
 |---|---|
+| Complete test suite with game data, GCC 16.2, without the tests of the renderer's window (f) | PASS: 1,069 of 1,074; the same 4 SKIPPED as below. One FAIL in the test itself, `OpeningTown.IsNeverBlack`: it wanted to see a moment that is often too short, with 0.2.0 as well. Repaired, then 24 of 24 |
+| Suite without game data, Clang, warnings as errors, without the tests of the renderer's window (f) | PASS |
+| Download of the art pack from a local https server: complete, cancelled and continued, continued without support of the server, wrong checksum, missing file, lost connection, second launcher, running game (f) | PASS. UNVERIFIED: a server that goes silent, a disk that fills up meanwhile |
 | Complete test suite with game data, GCC 16.2, without the tests of the renderer's window (e) | PASS: 1,053 of 1,057; the same 4 SKIPPED as below |
 | After it, for the last two repairs: tests of mirror, pack, wide pages and renderer on software drivers and card (e) | PASS: 48; the two of X11 windows only on the card, because the software driver does not keep to the screen's rate |
 | Complete test suite with game data, GCC 16.2, without the tests of the renderer's window (d) | PASS: 1,019 of 1,023; 4 SKIPPED: Turkish locale not installed, installer not given, a measurement of speed, one saved game without the staff for a test |
@@ -155,10 +160,14 @@ A screen of 165 Hz in a private session, vsync, a busy computer, old and new by 
 
 ## AppImage
 
-Built with `build-in-container.sh`, bubblewrap, Ubuntu 24.04: 36 MB without art, 921 MB with it (0.2.0); needs glibc 2.38 and GLIBCXX 3.4.32, baseline CPU.
+Built with `build-in-container.sh`, bubblewrap, Ubuntu 24.04: 36 MB, and 921 MB for 0.2.0, which had the art pack inside; needs glibc 2.38 and GLIBCXX 3.4.32, baseline CPU.
 
 | Test | Result |
 |---|---|
+| 0.2.1 and its art pack, new player: import, a game without the pack, one real click on the button with the file beside the AppImage, "Play", the redrawn town, "Remove" (f) | PASS |
+| The button of 0.2.1 before the file was on GitHub (f) | PASS: reaches GitHub, says that the pictures are not there. The whole download from GitHub: UNVERIFIED before the release |
+| Update from 0.2.0 to 0.2.1: settings and save unchanged, the save loads without and with the pack (f) | PASS |
+| The same save in 0.2.0 and in 0.2.1 with the pack, on the card, 1920x1080, three starts each (f) | PASS: of the 87 % of the picture that stand still, no pixel differs. The town is seen after 0.52 to 0.54 s and 0.54 to 0.55 s |
 | 0.2.0, built from its tag: everything below that is marked (d), without a model of a real provider (e) | PASS; the trusted certificate was not tried on Debian |
 | 0.2.0 on the card, 2560x1440, 165 Hz, Berlin, London, Moscow, restaurant, pages, Vulkan three times and OpenGL once (e) | PASS: 545 MiB at most, no warning in the log, 113 to 164 pictures per second on a busy computer |
 | 0.2.0 from the start to the menu without FUSE, films skipped (e) | 4.4 s the first time, 3.2 s later |
