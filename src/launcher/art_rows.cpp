@@ -83,11 +83,18 @@ private:
         else banner_->show_message(Tone::Bad, message.headline, message.detail);
     }
 
-    // The focus of a button that goes would jump to the next control of the page, where the wheel and the arrow keys change a setting.
-    static void show_buttons(std::initializer_list<std::pair<QPushButton*, bool>> buttons) {
-        QPushButton* next = nullptr;
-        for (const auto& [b, shown] : buttons) if (shown) { b->show(); if (!next && b->isEnabled()) next = b; }
-        for (const auto& [b, shown] : buttons) if (!shown) { if (b->hasFocus() && next) next->setFocus(); b->hide(); }
+    // The focus of a button that goes would jump to the next control of the page, where the wheel and the arrow keys change a setting. It goes to the
+    // button that comes instead; while there is none, this box keeps it. Not hasFocus(): a question may be in front of the window.
+    void show_buttons(std::initializer_list<std::pair<QPushButton*, bool>> buttons) {
+        const QWidget* const focus = window()->focusWidget();
+        bool goes = focus == this;
+        QWidget* next = this;
+        for (const auto& [b, shown] : buttons) {
+            if (shown) { b->show(); if (next == this && b->isEnabled()) next = b; }
+            else goes = goes || focus == b;
+        }
+        if (goes) next->setFocus();
+        for (const auto& [b, shown] : buttons) if (!shown) b->hide();
     }
 
     QString text() const {

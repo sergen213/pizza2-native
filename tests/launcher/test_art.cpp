@@ -324,6 +324,18 @@ TEST_F(ArtUi, OwnPicturesAndRemovingAreTheOnlyQuestions) {
     EXPECT_TRUE(find("art_get"));
     EXPECT_FALSE(window->centralWidget()->findChild<QWidget*>("art")->isEnabled());
 }
+// And never goes to the next setting, where the wheel and the arrow keys would change it.
+TEST_F(ArtUi, FocusStaysWithTheButtons) {
+    open(DisplayPage);
+    ASSERT_TRUE(click("art_get"));
+    EXPECT_EQ(window->focusWidget(), find("art_cancel"));
+    ASSERT_TRUE(ended());
+    EXPECT_EQ(window->focusWidget(), find("art_remove"));
+    ASSERT_TRUE(click("art_remove"));
+    answer(true);
+    ASSERT_TRUE(ended());
+    EXPECT_EQ(window->focusWidget(), find("art_get"));
+}
 TEST_F(ArtUi, FileOnThisComputerIsOffered) {
     const fs::path downloads = world.temp.path / "Downloads", file = downloads / "pack-5.tar";
     world.art.folders = {world.temp.path / "nowhere", downloads};
