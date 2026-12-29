@@ -165,7 +165,8 @@ Built with `build-in-container.sh`, bubblewrap, Ubuntu 24.04: 36 MB, and 921 MB 
 | Test | Result |
 |---|---|
 | 0.2.1 and its art pack, new player: import, a game without the pack, one real click on the button with the file beside the AppImage, "Play", the redrawn town, "Remove" (f) | PASS |
-| The button of 0.2.1 before the file was on GitHub (f) | PASS: reaches GitHub, says that the pictures are not there. The whole download from GitHub: UNVERIFIED before the release |
+| The button of 0.2.1 before the file was on GitHub (f) | PASS: reaches GitHub, says that the pictures are not there |
+| The published 0.2.1, downloaded without a login: one click downloads the art pack from GitHub and installs it (f) | PASS: 34 s from the click to the installed pack; all files right. Cancelled at 120 MB, launcher closed and started again: continues there. UNVERIFIED: a slow or unstable connection |
 | Update from 0.2.0 to 0.2.1: settings and save unchanged, the save loads without and with the pack (f) | PASS |
 | The same save in 0.2.0 and in 0.2.1 with the pack, on the card, 1920x1080, three starts each (f) | PASS: of the 87 % of the picture that stand still, no pixel differs. The town is seen after 0.52 to 0.54 s and 0.54 to 0.55 s |
 | 0.2.0, built from its tag: everything below that is marked (d), without a model of a real provider (e) | PASS; the trusted certificate was not tried on Debian |
