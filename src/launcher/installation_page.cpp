@@ -104,12 +104,15 @@ private:
         for (const auto& d : detected_)
             if (std::ranges::none_of(all, [&](const auto& k) { return k.game_dir == d.game_dir; })) all.push_back(d);
         int shown = 0;
-        for (const auto& i : all) {
+        for (auto& i : all) {
             if (s.installation && i.game_dir == s.installation->game_dir) continue;
             auto* row = new Card;
             auto* pick = button(tr("Use"));
+            pick->setObjectName("use_installation");
             row->add_row(QString::fromStdString(i.version.label), qs(i.game_dir), pick);
-            connect(pick, &QPushButton::clicked, this, [this, dir = i.game_dir] { use(dir); });
+            // A known import may be missing the very files that registration requires. Selecting it rebuilds this list.
+            if (i.managed) connect(pick, &QPushButton::clicked, this, [this, known = std::move(i)] { select_installation(known); }, Qt::QueuedConnection);
+            else connect(pick, &QPushButton::clicked, this, [this, dir = i.game_dir] { use(dir); });
             list_->addWidget(row);
             ++shown;
         }
@@ -124,15 +127,20 @@ private:
         repair_->setToolTip(have && !context_.state.installation->managed ? tr("Only imported copies can be repaired here.") : QString());
         open_->setEnabled(have);
         for (auto* b : {import_, folder_, search_}) b->setEnabled(idle);
+        list_card_->setEnabled(idle);
     }
 
     void use(const std::filesystem::path& dir) {
         run_async(context_, this, [services = context_.services, dir] { return services.installer.register_directory(services.paths, dir); }, [this](const installer::Result& r) {
             if (!r.installation) return banner_->show_message(Tone::Bad, error_headline(r.error), QString::fromStdString(r.message));
-            context_.use_installation(*r.installation);
-            if (context_.state.condition() == Condition::Good) banner_->show_message(Tone::Good, tr("The launcher now uses this copy"), qs(r.installation->game_dir));
-            else show_validation(context_.state.validation);
+            select_installation(*r.installation);
         });
+    }
+
+    void select_installation(const installer::Installation& installation) {
+        context_.use_installation(installation);
+        if (context_.state.condition() == Condition::Good) banner_->show_message(Tone::Good, tr("The launcher now uses this copy"), qs(installation.game_dir));
+        else show_validation(context_.state.validation);
     }
 
     void show_validation(const installer::Validation& v) {
@@ -164,7 +172,7 @@ private:
         busy_look(true, false);
         job_text_->setText(tr("Reading every file…"));
         const auto dir = context_.state.installation->game_dir;
-        run_async(context_, this, [validate = context_.services.installer.validate, dir] { return validate(dir, true); }, [this](const installer::Validation& v) {
+        run_async(context_, this, [validate = context_.services.installer.validate, paths = context_.services.paths, dir] { return validate(paths, dir, true); }, [this](const installer::Validation& v) {
             busy_look(false, false);
             context_.set_validation(v);
             show_validation(v);

@@ -5,19 +5,19 @@ load or run it, and only needs a few pieces of data that the installer reads out
 
 | | Functions | Code |
 |---|---|---|
-| Game and engine code in `fastfood2.exe` (below 0x54CB80) | 3,031 | 1,310,251 bytes |
-| Rewritten | 2,680 | 1,254,804 bytes (96 %) |
-| Of these, compared with the original by running both | 2,679 | 1,253,977 bytes |
+| Game and engine code in `fastfood2.exe` (below 0x54CB80) | 3,047 | 1,312,514 bytes |
+| Rewritten | 2,694 | 1,257,047 bytes (96 %) |
+| Of these, compared with the original directly or through callers | 2,694 | 1,257,047 bytes |
 | Replaced by a library or another design, not rewritten one by one | 280 | 42,878 bytes |
-| Not needed: never reached by the native game, or made by the compiler | 71 | 12,569 bytes |
+| Not needed: never reached by the native game, or made by the compiler | 73 | 12,589 bytes |
 
-The counts come from Ghidra's function list. They include small compiler-made functions, and a few functions it missed are absent. The other
-1,172 functions are mostly the C and C++ library and clean-up code of the compiler; they are not rewritten but become unnecessary.
-Films and sound are native: `binkw32.dll` and the original's sound library are no longer used.
+The table covers game and engine code, not the compiler runtime or external libraries. The native game uses
+FFmpeg and its own sound player. Comparisons exercise selected inputs, sometimes with the operating system replaced
+by a recorder; they do not prove that every path or every thread schedule behaves identically.
 
 **Names.** Every field of the game's objects has one: what it does, or `unused_<offset>` when no code of the original reads it, with a comment that says
-what happens to it. Every function of the original has a name in the Ghidra project (4,542 with those of the C library and of the compiler). The names of
-the 280 replaced and 71 unneeded functions, and of helpers that have no native function of their own, come from reading the machine code; no test
+what happens to it. Every identified function of the executable has a name in the Ghidra project. The names of
+the 280 replaced and 73 unneeded functions, and of helpers that have no native function of their own, come from reading the machine code; no test
 confirms them.
 
 ## Rewritten
@@ -42,17 +42,16 @@ confirms them.
 | Campaign goals, creation of people, requests to maps | 33 functions between 0x4D87F0 and 0x504E90 | `src/sim/goals`, `person_creation`, `map_requests`, `city_places` | `compare_goals`: 15 tests; each of the 44 goals both reached and missed (one cannot be missed) |
 | Texts of every language, animation files, the start of the sprite library, stored choices of the player, boxes over the game, tabs, small map, clicks into a city, steps of all people and cars, locks, three more windows | 34 functions; 0x5146D0 alone has 40,832 bytes, 0x4E64C0 14,505 | `src/sim/texts`, `animation_file`, `sprite_library_start`, `program`, `tabs`, `small_map`, `city_click`, `movement`, `lock` | `compare_texts` (six forms of the language file), `compare_animation_files` (328 files, and twelve made ones of versions that the game does not have), `compare_city_screen` (three saved games), `compare_tabs`, `compare_windows` (120 windows, two of them in ten towns) |
 | Missions and medals | 45 functions between 0x5019D0 and 0x504430 | `src/sim/missions*`, `medal` | `compare_missions`: 21 tests; all 36 missions, every reward and punishment |
-| Start of the program, settings, main menu, loading window, a game from its creation to its end, events of the game, small map, screen, messages of the window | 0x403D90 to 0x406D70, 0x481190 to 0x481D90, 0x488E20, 0x523100 to 0x526E80; DirectDraw and the window of Windows are replaced ([how](architecture-decisions.md#start-loops-input-and-pictures)) | `src/sim/program`, `game_start`, `game_events`, `gui_screen`, `screen` | `compare_start`, `compare_screen`. `LoopCompare` runs the program's start, the loop of the main menu and that of a game: same steps in the same order. Only the thread that opens the window (0x4047B0) is read from the machine code and run in every live test |
+| Start of the program, settings, main menu, loading window, a game from its creation to its end, events of the game, small map, screen, messages of the window | 0x403D90 to 0x406D70, 0x481190 to 0x481D90, 0x488E20, 0x523100 to 0x526E80; DirectDraw and the window of Windows are replaced ([how](architecture-decisions.md#start-loops-input-and-pictures)) | `src/sim/program`, `game_start`, `game_events`, `gui_screen`, `screen` | `compare_start`, `compare_screen`. `LoopCompare` runs the program's start, the menu and game loops. `LoopCompare.WindowThread` compares 0x4047B0 on opening, failure, input dispatch and shutdown with controlled window and sound services. |
 | Windows, foundation: opening, dialogs, pages, tutorial, questions | functions of the game object from 0x482820 to 0x484A90 and helpers | `src/sim/view_dialogs`, `view_pages`, `view_parts`, `game_queries` | `compare_views`: 11 tests |
 | Menu windows: main menu pages, free game, saved games, characters, results, missions, tabs | 92 functions from 0x4C5F00 to 0x4D10FF and four that Ghidra missed | `src/sim/view_menu`, `view_free_game`, `view_game_dialogs`, `view_results`, `view_saved_games`, `view_tabs` | `compare_views_menus`: 17 tests; only guards for impossible states were not reached |
 | Windows of restaurants, recipes and the contest | 166 functions from 0x48F800 to 0x4A03FF | `src/sim/view_branch*`, `view_recipe*` | `compare_views_branch`: 23 tests; six functions have a small part that is only read |
-| Windows of the town, headquarters, statistics, glossary, options and saved games | 159 functions from 0x4A0400 to 0x4B63FF | `src/sim/view_town*`, `view_headquarters`, `view_statistics*`, `view_glossary`, `view_saves` | `compare_views_town`: 194 tests; 66 functions ran only through their callers |
+| Windows of the town, headquarters, statistics, glossary, options and saved games | 0x4A0400 to 0x4B63FF | `src/sim/view_town*`, `view_headquarters`, `view_statistics*`, `view_glossary`, `view_saves` | `compare_views_town`, including `CloseRentAndStatisticsPages` for the end callbacks at 0x4A6F80 and 0x4B50F0 |
 | Windows of rivals, people, warehouses, furniture and other things that are clicked | 120 functions from 0x4B6400 to 0x4C5EFF | `src/sim/view_rival`, `view_crime`, `view_people`, `view_places`, `view_warehouse`, `view_furniture` | `compare_views_objects`: 39 tests; 33 functions ran only through their callers |
 | People: movement, work, guests, crime, fights, saving; players and advertising | most of 0x406E90 to 0x40B8FF and 0x504000 to 0x50FFFF | `src/sim/movement*`, `duties*`, `fights`, `player*` and others | `compare_people`: 27 tests, `compare_players`: 16 tests |
 
 The bytes overstate the window layouts: they are 35 % of the rewritten code, but simple. Without them
-817,908 of 873,355 bytes (94 %) are rewritten. Nothing that the running game reaches is
-missing. The 196 placeholder texts of the layouts are read
+820,151 of 875,618 bytes (94 %) are rewritten. The 196 placeholder texts of the layouts are read
 from the user's program at the import, with an archive of pictures and the kinds of furniture, see [decision 0](architecture-decisions.md).
 
 Not compared: the clock's message once per real minute, which starts automatic saves, and its exact waiting times. The live test

@@ -26,7 +26,6 @@
 namespace pc2::sim {
 namespace {
 std::atomic<RivalMind*> g_mind;
-std::atomic<bool> g_forget;
 std::atomic<bool> g_decides[Rivals::kPlayers];
 std::mutex g_lock;
 MindMemory g_memory[Rivals::kPlayers];
@@ -115,7 +114,12 @@ MindPrices::~MindPrices() {
 }
 
 // ---- The turn ---------------------------------------------------------------------------------------------------------------------------
-void Rivals::forget_minds() { g_forget = true; }
+void Rivals::forget_minds() {
+    if (RivalMind* const mind = rival_mind()) mind->forget_everything();
+    const std::lock_guard l(g_lock);
+    for (std::atomic<bool>& d : g_decides) d = false;
+    for (MindMemory& m : g_memory) m = {};
+}
 
 namespace {
 // In the first hour of a day the figures of the last one are still being moved.
@@ -130,15 +134,6 @@ bool is_strategy(Plan p) {
 } // namespace
 bool Rivals::mind_takes_turn(int32_t player) {
     RivalMind* const mind = rival_mind();
-    if (g_forget.exchange(false)) {
-        for (std::atomic<bool>& d : g_decides) d = false;
-        {
-            const std::lock_guard l(g_lock);
-            for (MindMemory& m : g_memory) m = {};
-        }
-        if (mind) mind->forget_everything();
-        restore_minds();
-    }
     using State = RivalMind::State;
     const State state = mind ? mind->state(player) : State::Absent;
     Rival& r = rival(player);
@@ -212,7 +207,7 @@ std::vector<std::string> problems_of(Restaurant& r, int32_t guests) {
     constexpr int32_t kDirty = 40, kWorn = 34, kIll = 5, kUnhappy = 4, kManyWithoutSeat = 9;
     std::vector<std::string> out;
     if (const int32_t hours = r.building()->hours_of_work(); hours > 0) return {std::format("is being built, {} hours left", hours)};
-    if (r.pending_change() == Restaurant::Hold) return {"is being closed for good"};
+    if (r.pending_change() >= Restaurant::Hold) return {"is being closed for good"};
     if (r.pending_change() != Restaurant::NoChange) return {"is being furnished, opens again soon"};
     if (r.warnings() & Restaurant::EquipmentMissing) return {"is not furnished yet, that happens without you"};
     if (r.warnings() & Restaurant::StaffMissing) out.emplace_back("staff missing, somebody is looked for");

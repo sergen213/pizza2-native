@@ -73,7 +73,7 @@ int self_test(const Settings& s, const Paths& paths, const fs::path& json) {
     });
     check(t, "installation_integrity", [&]() -> std::pair<std::string, std::string> {
         if (!have_game) return {"BLOCKED", "no game directory is configured"};
-        v = installer::validate(s.game_dir, true);
+        v = installer::validate(paths, s.game_dir, true);
         const auto bad = std::ranges::find_if(v.issues, &installer::ValidationIssue::required);
         if (bad != v.issues.end()) return {"FAIL", bad->file + ": " + bad->detail};
         if (!v.issues.empty()) return {"PASS", std::format("playable, but {} other files differ, first {}: {}", v.issues.size(), v.issues.front().file, v.issues.front().detail)};
@@ -164,7 +164,7 @@ std::string report(const Settings& s, const Paths& paths) {
     r += "\nInstallation\n";
     if (s.game_dir.empty()) r += "  none configured\n";
     else {
-        const auto v = installer::validate(s.game_dir, false);
+        const auto v = installer::validate(paths, s.game_dir, false);
         r += std::format("  version  {} ({})\n  supported {}  files {}  problems {}\n", v.version.label, v.version.id, v.version.supported, v.checked_files, v.issues.size());
         for (const auto& i : v.issues) r += "    " + i.file + ": " + i.detail + "\n";
     }

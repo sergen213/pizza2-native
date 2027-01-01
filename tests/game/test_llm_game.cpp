@@ -217,6 +217,33 @@ TEST_F(LlmGame, EverythingCanHappenDuringARequest) {
     quit();
 }
 
+TEST_F(LlmGame, ReturningToMenuCancelsRunningAndQueuedRequests) {
+    static FakeServer server(llm::test::ways().at("silent"));
+    auto c = config(server.address());
+    c.requests_a_day = 0;
+    c.timeout = 300s;
+    ASSERT_NO_FATAL_FAILURE(begin(c));
+    mind->waits = false;
+    using State = sim::RivalMind::State;
+    ASSERT_TRUE(Game::wait([] {
+        for (int p = 1; p <= kRivals; ++p) if (mind->mind.state(p) != State::Thinking) return false;
+        return server.count() == 1;
+    }, 60'000));
+
+    MainThread::run([] {
+        next_menu_page() = sim::MenuPage::Main;
+        sim::game().goes_on() = 0;
+    });
+    ASSERT_TRUE(Game::wait([] { return !Game::object() && Game::menu_ready(); }, 60'000));
+    EXPECT_FALSE(mind->mind.status().thinking);
+    EXPECT_EQ(server.count(), 1u);
+    for (int p = 1; p <= kRivals; ++p) {
+        EXPECT_EQ(mind->mind.state(p), State::WantsView);
+        EXPECT_FALSE(sim::mind_decides(p));
+    }
+    quit();
+}
+
 TEST_F(LlmGame, ServerStopsAndComesBack) {
     auto server = std::make_unique<FakeServer>(llm::test::player);
     const std::string address = server->address();

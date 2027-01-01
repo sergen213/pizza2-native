@@ -17,7 +17,6 @@ FilmSound::FilmSound(audio::Mixer& m, int rate, int channels) : mixer_(m), ring_
     voice_.format = {rate, channels, 16};
     voice_.rate = rate;
     voice_.group = channels == 2 ? audio::Group::Music : audio::Group::Effects;
-    voice_.looping = true;
     mixer_.add(&voice_);
     mixer_.add(this);
 }
@@ -29,11 +28,11 @@ void FilmSound::start(double at_second) {
     taken_ = complete_ = at_ = filled_ = pauses_ = 0;
     start_ = uint64_t(at_second * voice_.rate);
     voice_.position = 0;
-    voice_.ramp_left = voice_.ramp_right = 1;
-    voice_.playing = true;
+    voice_.start(true);
     last_block_ = {};
 }
 void FilmSound::add(std::vector<int16_t>&& more, double complete) {
+    if (!mixer_.available()) return;
     const auto lock = mixer_.lock();
     waiting_.insert(waiting_.end(), more.begin(), more.end());
     complete_ = uint64_t(complete * voice_.rate);
@@ -78,7 +77,8 @@ std::unique_ptr<Film> Film::open(int file, uint64_t offset, audio::Mixer* mixer,
     if (!decoder) return nullptr;
     auto f = std::make_unique<Film>();
     f->decoder_ = std::move(decoder);
-    if (mixer && f->format().sound_rate && f->format().sound_channels <= 2) f->sound_ = std::make_unique<FilmSound>(*mixer, f->format().sound_rate, f->format().sound_channels);
+    if (mixer && mixer->available() && f->format().sound_rate && f->format().sound_channels <= 2)
+        f->sound_ = std::make_unique<FilmSound>(*mixer, f->format().sound_rate, f->format().sound_channels);
     return f;
 }
 

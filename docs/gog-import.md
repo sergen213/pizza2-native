@@ -51,8 +51,10 @@ If the program is killed, innoextract ends with SIGPIPE at its next progress lin
 ## Validation and repair
 
 Expected files come from `manifest.json`; without one, from the table of known releases; otherwise only the presence of the
-eight files needed to start is checked. The quick check looks at presence, size and readability, the full check at SHA-256.
-Names are compared without case.
+required files is checked. The quick check looks at presence, size and readability, the full check at SHA-256.
+Names are compared without case. When `fastfood2.exe` is absent, the data extracted from it must still be intact.
+For an imported copy, Repair or importing the same installer again can restore these data without keeping the executable.
+If several copies are listed, choose **Use** on the damaged one before **Repair**.
 
 Repair extracts only the bad files, verifies all of them against the manifest, then replaces them one by one with
 `rename`. Files that are not in the manifest (saves, mods, configuration) are never touched. An installer of another version

@@ -36,7 +36,7 @@ void Context::use_installation(const installer::Installation& installation) {
     settings.flush();
     state = {};
     state.installation = installation;
-    set_validation(services.installer.validate(installation.game_dir, false));
+    set_validation(services.installer.validate(services.paths, installation.game_dir, false));
 }
 
 void Context::set_validation(installer::Validation validation) {

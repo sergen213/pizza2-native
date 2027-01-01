@@ -111,6 +111,23 @@ TEST_F(Ui, DamagedInstallationOpensTheInstallationPage) {
     EXPECT_FALSE(window->game().running());
 }
 
+TEST_F(Ui, SelectsDamagedSecondImportForRepair) {
+    const auto first = world.install();
+    const auto second = world.install("damaged-copy");
+    world.installer.damaged = {second};
+    edit_config([&](Settings& s) { s.game_dir = first; });
+    open();
+    ASSERT_TRUE(window->context().ready());
+    window->open_page(InstallationPage);
+    click("use_installation");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return window->context().settings.get().game_dir == second; }));
+    EXPECT_EQ(saved().game_dir, second);
+    EXPECT_FALSE(window->context().ready());
+    EXPECT_TRUE(find("repair")->isEnabled());
+    EXPECT_TRUE(banners().contains("Resources/main.pak"));
+    EXPECT_TRUE(banners().contains("Repair"));
+}
+
 TEST_F(Ui, MissingExecutableOfAnImportSuggestsRepair) {
     const auto dir = world.install();
     world.installer.no_exe = {dir};

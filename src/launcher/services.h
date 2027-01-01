@@ -10,7 +10,7 @@ struct InstallerApi {
     std::function<installer::InstallerInfo(const std::filesystem::path& setup_exe)> inspect;
     std::function<installer::Result(const Paths&, const std::filesystem::path& setup_exe, const std::filesystem::path& destination_root, const installer::ProgressFn&, const std::atomic<bool>& cancel)> import_gog;
     std::function<installer::Result(const Paths&, const installer::Installation&, const std::filesystem::path& setup_exe, const installer::ProgressFn&, const std::atomic<bool>& cancel)> repair;
-    std::function<installer::Validation(const std::filesystem::path& game_dir, bool full_hash)> validate;
+    std::function<installer::Validation(const Paths&, const std::filesystem::path& game_dir, bool full_hash)> validate;
     std::function<std::vector<installer::Installation>(const Paths&)> list_installations;
     std::function<std::vector<installer::Installation>()> detect_external;
     std::function<installer::Result(const Paths&, const std::filesystem::path& game_dir)> register_directory;

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.30)
-project(pizza2_native VERSION 0.2.1
+project(pizza2_native VERSION 1.0.0
     DESCRIPTION "Native Linux host for Pizza Connection 2 (bring your own GOG installer)"
     LANGUAGES C CXX)
 

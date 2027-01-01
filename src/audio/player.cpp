@@ -6,11 +6,6 @@
 
 namespace pc2::audio {
 namespace {
-void start(Voice& v, bool repeat) {
-    v.looping = repeat;
-    if (!v.playing) { v.ramp_left = v.gain * v.left; v.ramp_right = v.gain * v.right; } // at once, so that attacks stay sharp
-    v.playing = true;
-}
 void stop_voice(Voice& v) { v.playing = false; v.position = 0; }
 void prepare(Voice& v, const Wave& w, const std::vector<int16_t>& samples, Group group) {
     v.data = reinterpret_cast<const uint8_t*>(samples.data());
@@ -49,7 +44,7 @@ struct Player::Effect {
             {
                 const auto lock = mixer.lock();
                 if (more[i]->playing) { if (used) return true; ++i; continue; }
-                if (!used) { start(*more[i++], false); used = true; continue; }
+                if (!used) { more[i++]->start(false); used = true; continue; }
             }
             drop(i);
         }
@@ -67,6 +62,7 @@ struct Player::Effect {
 Player::Effect* Player::effect(uint32_t number) { const auto it = effects_.find(number); return it == effects_.end() ? nullptr : it->second.get(); }
 
 uint32_t Player::load(const char* file) { const std::lock_guard one(api_);
+    if (!mixer_.available()) return 0;
     std::string error;
     auto wave = Wave::open(find_(file), error);
     if (!wave || !wave->frames()) { log::debug(log::Cat::Audio, "{}: {}", file, error); return 0; }
@@ -88,22 +84,23 @@ void Player::restart(uint32_t sound, bool repeat) { const std::lock_guard one(ap
     e->drop_more();
     const auto lock = mixer_.lock();
     stop_voice(e->voice);
-    start(e->voice, repeat);
+    e->voice.start(repeat);
 }
 void Player::play_once_more(uint32_t sound) { const std::lock_guard one(api_);
+    if (!mixer_.available()) return;
     Effect* const e = effect(sound);
     if (!e) return;
     if (!plays(sound)) {
         e->drop_silent();
         const auto lock = mixer_.lock();
-        start(e->voice, false);
+        e->voice.start(false);
         return;
     }
     if (e->reuse()) return;
     auto v = std::make_unique<Voice>();
     v->data = e->voice.data; v->bytes = e->voice.bytes; v->format = e->voice.format; v->rate = e->voice.rate; v->group = e->voice.group;
     v->gain = e->voice.gain;
-    start(*v, false);
+    v->start(false);
     mixer_.add(v.get());
     e->more.push_back(std::move(v));
 }
@@ -166,7 +163,7 @@ public:
         voice.position = 0;
         fill(0, half_);
         next_ = 1;
-        start(voice, true);
+        voice.start(true);
     }
     void stop() {
         stop_voice(voice);
@@ -262,6 +259,7 @@ Player::Stream* Player::stream(uint32_t number) {
 }
 
 uint32_t Player::open_stream(const char* names) { const std::lock_guard one(api_);
+    if (!mixer_.available()) return 0; // a device lost during play cannot drain self-closing streams
     drop_ended();
     std::vector<formats::Bytes> files;
     for (std::string_view rest = names; !rest.empty();) {

@@ -100,7 +100,7 @@ bool Display::fit_player() {
     if (settings_.art != Art::Enhanced) return false;
     const int k = std::clamp(int(std::ceil(std::min(win_w_ / 800.0, win_h_ / 600.0))), 1, 4); // smallest whole scale at least as fine as the window
     const bool wide = settings_.aspect == Aspect::Wide && int64_t(win_w_) * 600 > int64_t(win_h_) * 800;
-    if (player_ && player_->scale() == k && wide_menu_ == wide) return false;
+     if (player_ && player_->requested_scale() == k && wide_menu_ == wide) return false;
     shown_ = 0;
     player_.reset(); // before the new one: they share the recorder
     player_ = std::make_unique<mirror::Player>(*canvas_, k, wide_menu_ = wide);
@@ -135,9 +135,9 @@ void Display::set_cursor(uint32_t c) { cursor_ = c; on_main([this] {
 void Display::warp_mouse(int x, int y) {
     script_pointer_warped(x, y);
     on_main([this, x, y] {
-        guest_x_ = x; guest_y_ = y;
-        // While scrolling the pointer is locked; otherwise put the real one there too, where the system allows it.
-        if (relative_) return;
+         pointer_.guest_x = x; pointer_.guest_y = y;
+         // While scrolling the pointer is locked; otherwise put the real one there too, where the system allows it.
+         if (pointer_.relative) return;
         const Layout l = layout();
         const float density = SDL_GetWindowPixelDensity(window_);
         SDL_WarpMouseInWindow(window_, float(l.window_x(x + 0.5) / density), float(l.window_y(y + 0.5) / density));
@@ -188,7 +188,7 @@ void Display::take_picture(int64_t newest_town) {
         new_ = Windows;
     }
     player_shows_ = player_ && (shown_ || player_->starts());
-    if ((picture_.view != before || menu_.split != split) && pointer_inside_ && !relative_) pointer(pointer_px_, pointer_py_); // another guest column is under the resting pointer
+     if (picture_.view != before || menu_.split != split) remap_pointer(SDL_GetWindowPixelDensity(window_));
 }
 void Display::draw() {
     if (canvas_ && canvas_->lost()) {
@@ -213,7 +213,7 @@ void Display::show() {
     if (!shown && picture_.width && !(player_ && player_->starts())) {
         const bool created = !layer_;
         if (created) layer_ = canvas_->create_layer(picture_.width, picture_.height, 1);
-        if (fresh || created) canvas_->upload_layer(layer_, {0, 0, picture_.width, picture_.height}, picture_.pixels.data(), size_t(picture_.width) * 2, PixelFormat::RGB565, false);
+         if (layer_ && (fresh || created)) canvas_->upload_layer(layer_, {0, 0, picture_.width, picture_.height}, picture_.pixels.data(), size_t(picture_.width) * 2, PixelFormat::RGB565, false);
         shown = layer_;
     }
     const Layout l = layout();
@@ -252,7 +252,7 @@ void Display::show() {
             std::format("present {:.1f}/s  {:.2f} ms  gpu {:.2f} ms", mean > 0 ? 1000 / mean : 0, mean, s.gpu_ms),
             std::format("game pictures {}  changed {}", frames_.stored(), frames_.changed()),
             std::format("window {}x{}  view {}x{}  scale {:.3f}", win_w_, win_h_, l.view_w, l.view_h, l.scale),
-            std::format("mouse {:.0f},{:.0f}  speed {}x", guest_x_, guest_y_, game::speed()),
+             std::format("mouse {:.0f},{:.0f}  speed {}x", pointer_.guest_x, pointer_.guest_y, game::speed()),
             std::format("draws {}  upload {} KiB  textures {} MiB", s.draws, s.uploaded_bytes / 1024, s.texture_bytes >> 20)};
         if (player_) { const auto m = player_->stats(); lines.push_back(std::format("mirror x{} draws {} hd {} uploads {}", player_->scale(), m.draws, m.replaced, m.uploads)); }
         if (more_lines_) for (const auto& text : more_lines_()) for (auto& line : wrap(text, size_t(overlay_.width() / Overlay::kLetter - 1))) lines.push_back(std::move(line));
@@ -311,34 +311,48 @@ void Display::set_visible(bool on) {
 }
 
 // ---- input --------------------------------------------------------------------------------------------------------
-void Display::move_guest(double x, double y) {
-    const Layout l = layout();
-    guest_x_ = std::clamp(x, double(l.view_x), double(l.view_x + l.view_w - 1));
-    guest_y_ = std::clamp(y, 0.0, double(l.view_h - 1));
-    win32::post_mouse_move(int(guest_x_), int(guest_y_));
-}
-void Display::pointer(double px, double py) {
-    pointer_px_ = px; pointer_py_ = py; pointer_inside_ = true;
-    const Layout l = layout();
-    move_guest(std::floor(l.guest_x(px)), std::floor(l.guest_y(py)));
-}
-void Display::button(win32::Button b, bool down) {
-    log::debug(log::Cat::Input, "button {} {} at {:.1f},{:.1f}", int(b), down ? "down" : "up", guest_x_, guest_y_);
-    win32::post_mouse_button(b, down, int(guest_x_), int(guest_y_));
-    if (b == win32::Button::Right) { // the original recentres the pointer on every move while the map is dragged
-        relative_ = down;
+ void DisplayPointer::move_guest(const Layout& l, double x, double y) {
+     guest_x = std::clamp(x, double(l.view_x), double(l.view_x + l.view_w - 1));
+     guest_y = std::clamp(y, 0.0, double(l.view_h - 1));
+ }
+ bool DisplayPointer::remap(const Layout& l, float density, const SDL_Event* e) {
+     if (relative) return false;
+     if (e) {
+         switch (e->type) {
+         case SDL_EVENT_MOUSE_MOTION: window_x = e->motion.x; window_y = e->motion.y; break;
+         case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP: window_x = e->button.x; window_y = e->button.y; break;
+         case SDL_EVENT_MOUSE_WHEEL: window_x = e->wheel.mouse_x; window_y = e->wheel.mouse_y; break;
+         default: return false;
+         }
+         inside = true;
+     }
+     if (!inside || l.scale <= 0) return false;
+     px = window_x * density;
+     py = window_y * density;
+     const double old_x = guest_x, old_y = guest_y;
+     move_guest(l, std::floor(l.guest_x(px)), std::floor(l.guest_y(py)));
+     return (e && e->type != SDL_EVENT_MOUSE_WHEEL) || guest_x != old_x || guest_y != old_y;
+ }
+ void Display::remap_pointer(float density, const SDL_Event* e) {
+     if (pointer_.remap(layout(), density, e)) win32::post_mouse_move(int(pointer_.guest_x), int(pointer_.guest_y));
+ }
+ void Display::button(win32::Button b, bool down) {
+     log::debug(log::Cat::Input, "button {} {} at {:.1f},{:.1f}", int(b), down ? "down" : "up", pointer_.guest_x, pointer_.guest_y);
+     win32::post_mouse_button(b, down, int(pointer_.guest_x), int(pointer_.guest_y));
+     if (b == win32::Button::Right) { // the original recentres the pointer on every move while the map is dragged
+         pointer_.relative = down;
         SDL_SetWindowRelativeMouseMode(window_, down);
     }
 }
 void Display::update_scroll() {
     float x = 0, y = 0;
-    if (settings_.edge_scroll && focused_ && !relative_ && pointer_inside_) {
+     if (settings_.edge_scroll && focused_ && !pointer_.relative && pointer_.inside) {
         const Layout l = layout();
         // In a window the outermost pixels of the picture count, on a full screen those of the screen.
         const double left = l.x > 0 ? l.x : 0, top = l.y > 0 ? l.y : 0, right = std::min<double>(win_w_, l.x + l.view_w * l.scale), bottom = std::min<double>(win_h_, l.y + l.view_h * l.scale);
         const double margin = std::max(1.0, l.scale);
-        x = pointer_px_ <= left + margin ? -1.f : pointer_px_ >= right - margin ? 1.f : 0.f;
-        y = pointer_py_ <= top + margin ? -1.f : pointer_py_ >= bottom - margin ? 1.f : 0.f;
+         x = pointer_.px <= left + margin ? -1.f : pointer_.px >= right - margin ? 1.f : 0.f;
+         y = pointer_.py <= top + margin ? -1.f : pointer_.py >= bottom - margin ? 1.f : 0.f;
     }
     if (pad_) {
         const auto axis = [&](SDL_GamepadAxis a) { const float v = SDL_GetGamepadAxis(pad_, a) / 32767.f; return std::abs(v) < 0.2f ? 0.f : v; };
@@ -356,50 +370,59 @@ void Display::pad_update(double dt) {
     const double x = axis(SDL_GAMEPAD_AXIS_LEFTX), y = axis(SDL_GAMEPAD_AXIS_LEFTY);
     if (x || y) {
         const double speed = 700 * settings_.mouse_sensitivity * dt;
-        move_guest(guest_x_ + x * speed, guest_y_ + y * speed);
-        const Layout l = layout();
-        const float density = SDL_GetWindowPixelDensity(window_);
-        if (!relative_) SDL_WarpMouseInWindow(window_, float(l.window_x(guest_x_) / density), float(l.window_y(guest_y_) / density));
+         const Layout l = layout();
+         pointer_.move_guest(l, pointer_.guest_x + x * speed, pointer_.guest_y + y * speed);
+         win32::post_mouse_move(int(pointer_.guest_x), int(pointer_.guest_y));
+         const float density = SDL_GetWindowPixelDensity(window_);
+         if (!pointer_.relative) SDL_WarpMouseInWindow(window_, float(l.window_x(pointer_.guest_x) / density), float(l.window_y(pointer_.guest_y) / density));
     }
 }
 void Display::handle(const SDL_Event& e) {
     const float density = SDL_GetWindowPixelDensity(window_);
     switch (e.type) {
     case SDL_EVENT_QUIT: case SDL_EVENT_WINDOW_CLOSE_REQUESTED: win32::post_close(); break;
-    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: SDL_GetWindowSizeInPixels(window_, &win_w_, &win_h_); if (canvas_) canvas_->resize(); dirty_ = true; break;
+     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+         SDL_GetWindowSizeInPixels(window_, &win_w_, &win_h_);
+         if (canvas_ && e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) canvas_->resize();
+         remap_pointer(density);
+         dirty_ = true;
+         break;
     case SDL_EVENT_WINDOW_DISPLAY_CHANGED: case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED: choose_rate(); break;
     case SDL_EVENT_WINDOW_EXPOSED: case SDL_EVENT_WINDOW_RESTORED: case SDL_EVENT_WINDOW_SHOWN: set_visible(true); dirty_ = true; break;
     case SDL_EVENT_WINDOW_MINIMIZED: case SDL_EVENT_WINDOW_OCCLUDED: case SDL_EVENT_WINDOW_HIDDEN:
         set_visible(false); // the player stays with its textures and is given no more than a few frames to catch up with
         break;
-    case SDL_EVENT_WINDOW_MOUSE_LEAVE: pointer_inside_ = false; break;
+     case SDL_EVENT_WINDOW_MOUSE_LEAVE: pointer_.inside = false; break;
     case SDL_EVENT_WINDOW_FOCUS_GAINED: focused_ = true; choose_rate(); win32::post_focus(true); dirty_ = true; break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         focused_ = false;
         choose_rate();
-        if (relative_) button(win32::Button::Right, false);
+         if (pointer_.relative) button(win32::Button::Right, false);
         win32::post_focus(false);
         break;
     case SDL_EVENT_MOUSE_MOTION:
         if (!mouse_moved_) mouse_moved_ = clock::now().time_since_epoch().count();
-        if (relative_) {
-            const double k = density / layout().scale * settings_.mouse_sensitivity;
-            guest_x_ += e.motion.xrel * k; guest_y_ += e.motion.yrel * k;
-            win32::post_mouse_move(int(guest_x_), int(guest_y_));
-        } else pointer(e.motion.x * density, e.motion.y * density);
+         if (pointer_.relative) {
+             const double scale = layout().scale;
+             if (scale <= 0) break;
+             const double k = density / scale * settings_.mouse_sensitivity;
+             pointer_.guest_x += e.motion.xrel * k; pointer_.guest_y += e.motion.yrel * k;
+             win32::post_mouse_move(int(pointer_.guest_x), int(pointer_.guest_y));
+         } else remap_pointer(density, &e);
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP: {
-        if (!relative_) pointer(e.button.x * density, e.button.y * density);
+         remap_pointer(density, &e);
         const bool down = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
         if (e.button.button == SDL_BUTTON_LEFT) button(win32::Button::Left, down);
         else if (e.button.button == SDL_BUTTON_RIGHT) button(win32::Button::Right, down);
         break;
     }
-    case SDL_EVENT_MOUSE_WHEEL: {
-        static float rest = 0; // high-resolution wheels report fractions of a notch
-        rest += e.wheel.y;
-        for (; rest >= 1; rest -= 1) win32::post_mouse_wheel(120, int(guest_x_), int(guest_y_));
-        for (; rest <= -1; rest += 1) win32::post_mouse_wheel(-120, int(guest_x_), int(guest_y_));
+     case SDL_EVENT_MOUSE_WHEEL: {
+         remap_pointer(density, &e);
+         static float rest = 0; // high-resolution wheels report fractions of a notch
+         rest += e.wheel.y;
+         for (; rest >= 1; rest -= 1) win32::post_mouse_wheel(120, int(pointer_.guest_x), int(pointer_.guest_y));
+         for (; rest <= -1; rest += 1) win32::post_mouse_wheel(-120, int(pointer_.guest_x), int(pointer_.guest_y));
         break;
     }
     case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: {
@@ -449,8 +472,8 @@ void Display::handle(const SDL_Event& e) {
         case SDL_GAMEPAD_BUTTON_DPAD_DOWN: key(0x28, 0x50, true); break;
         case SDL_GAMEPAD_BUTTON_DPAD_LEFT: key(0x25, 0x4b, true); break;
         case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: key(0x27, 0x4d, true); break;
-        case SDL_GAMEPAD_BUTTON_WEST: if (down) win32::post_mouse_wheel(120, int(guest_x_), int(guest_y_)); break;
-        case SDL_GAMEPAD_BUTTON_NORTH: if (down) win32::post_mouse_wheel(-120, int(guest_x_), int(guest_y_)); break;
+         case SDL_GAMEPAD_BUTTON_WEST: if (down) win32::post_mouse_wheel(120, int(pointer_.guest_x), int(pointer_.guest_y)); break;
+         case SDL_GAMEPAD_BUTTON_NORTH: if (down) win32::post_mouse_wheel(-120, int(pointer_.guest_x), int(pointer_.guest_y)); break;
         case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: if (down) { if (SDL_ScreenKeyboardShown(window_)) SDL_StopTextInput(window_); else SDL_StartTextInput(window_); } break;
         default: break;
         }
@@ -529,7 +552,7 @@ void Display::push_pointer(int x, int y) {
     });
 }
 std::string Display::measure(std::chrono::milliseconds time, bool moves) {
-    struct Taken { FrameStats frames; game::RedrawStats redraws; mirror::Stats mirror; clock::time_point at; int turns = 0; double lead = 0, cpu = 0; };
+     struct Taken { FrameStats frames; game::RedrawStats redraws; mirror::Stats mirror; clock::time_point at; int turns = 0; double lead = 0, cpu = 0; int x = 0, y = 0; };
     const auto cpu_seconds = [] { // of all threads
         rusage u{};
         getrusage(RUSAGE_SELF, &u);
@@ -539,12 +562,12 @@ std::string Display::measure(std::chrono::milliseconds time, bool moves) {
         const auto taken = std::make_shared<std::promise<Taken>>();
         auto result = taken->get_future();
         on_main([this, taken, cpu_seconds] { taken->set_value({take_stats(), game::redraw_stats(true), player_ ? player_->stats() : mirror::Stats{}, clock::now(), clock_.turns_for_a_town(),
-            std::chrono::duration<double, std::milli>(clock_.lead()).count(), cpu_seconds()}); });
+             std::chrono::duration<double, std::milli>(clock_.lead()).count(), cpu_seconds(), int(pointer_.px), int(pointer_.py)}); });
         return result.wait_for(std::chrono::seconds(20)) == std::future_status::ready ? result.get() : Taken{};
     };
     const Taken before = take();
     if (moves) for (int i = 0; clock::now() < before.at + time; ++i) { // the time between them fits no refresh rate
-        push_pointer(int(pointer_px_), int(pointer_py_) + (i & 1 ? 1 : -1));
+         push_pointer(before.x, before.y - (i % 2 == 0));
         std::this_thread::sleep_for(std::chrono::milliseconds(41));
     } else std::this_thread::sleep_for(time);
     Taken t = take();

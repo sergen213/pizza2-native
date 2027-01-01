@@ -201,7 +201,7 @@ std::optional<int> run_cli(std::span<const std::string> args, Paths paths) {
             return finish(r);
         }
 
-        const Validation v = detail::validate(target->game_dir, command == Command::Verify, progress, &g_cancel);
+        const Validation v = detail::validate(paths, target->game_dir, command == Command::Verify, progress, &g_cancel);
         printer.finish();
         if (g_cancel) { std::println(stderr, "Cancelled."); return int(ExitCode::Cancelled); }
         std::println("{}\n{}", target->game_dir.string(), v.version.label);

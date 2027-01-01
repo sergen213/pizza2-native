@@ -27,8 +27,20 @@ namespace pc2::mirror { class Player; }
 #include "app/layout.h"
 #include "mirror/mirror.h"
 namespace pc2::formats { struct Image; }
-namespace pc2::app {
-struct FrameStats {
+ namespace pc2::app {
+ struct DisplayPointer {
+     double guest_x = 400, guest_y = 300; // may be fractional while scrolling
+     double px = 0, py = 0;              // physical pixels, for edge scrolling
+     bool inside = false, relative = false;
+ 
+     void move_guest(const Layout&, double x, double y);
+     // No event: the same window position under a new layout or pixel density.
+     bool remap(const Layout&, float density, const SDL_Event* event = nullptr);
+ private:
+     float window_x = 0, window_y = 0;
+ };
+ 
+ struct FrameStats {
     // What a present showed that the one before did not. Repeat: nothing, or something of the window itself.
     enum class New : uint8_t { Town, Windows, Repeat };
     std::vector<float> intervals;                     // milliseconds between presents
@@ -83,8 +95,7 @@ private:
     void release_canvas();                            // everything that lives on the GPU
     bool fit_player();                                // mirror detail that suits the window; true: a new player
     void handle(const SDL_Event&);
-    void pointer(double window_x, double window_y);   // physical pixels
-    void move_guest(double x, double y);
+     void remap_pointer(float density, const SDL_Event* event = nullptr);
     void button(win32::Button, bool down);
     void pad_update(double dt);
     void update_scroll();
@@ -114,10 +125,7 @@ private:
     bool fresh_ = false;                              // picture_ has other pixels since then
     int win_w_ = 0, win_h_ = 0;
     bool focused_ = true, visible_ = true, dirty_ = true, overlay_on_ = false;
-    double guest_x_ = 400, guest_y_ = 300;            // may be fractional while scrolling
-    double pointer_px_ = 0, pointer_py_ = 0;          // last real position, physical pixels
-    bool pointer_inside_ = false;
-    bool relative_ = false;
+     DisplayPointer pointer_;
     std::atomic<uint32_t> cursor_{0x7f00};
     SDL_Cursor* arrow_ = nullptr; SDL_Cursor* wait_ = nullptr;
     SDL_Gamepad* pad_ = nullptr;

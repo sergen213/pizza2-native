@@ -7,8 +7,8 @@
   <summary>Run your own copy of Pizza Connection 2 without Wine</summary>
   <description>
     <p>
-      The 2001 management game Pizza Connection 2 (Fast Food Tycoon 2) as a native Linux program. The game is rewritten
-      from the ground up; pictures, texts, sounds and films come from your own copy.
+      Play the 2001 management game Pizza Connection 2 (Fast Food Tycoon 2) on Linux.
+      Pictures, texts, sounds and films come from your own copy.
     </p>
     <p>
       No game files are included. You need the GOG offline installer or an installed copy of the game; the launcher
@@ -33,5 +33,8 @@
     <category>Game</category>
     <category>Simulation</category>
   </categories>
+  <releases>
+    <release version="1.0.0" date="2027-01-01"/>
+  </releases>
   <content_rating type="oars-1.1"/>
 </component>

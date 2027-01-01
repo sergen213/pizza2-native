@@ -32,8 +32,8 @@ void Rival::forget_intentions() {
 }
 
 void Rivals::start_game() {
-    minds_of_loaded_game(false);
     forget_minds();
+    offer_minds({});
     Game& g = game();
     Player* const user = g.player(g.user()).get();
     for (int32_t i = 0; i < kPlayers; ++i) {
@@ -56,8 +56,6 @@ void Rivals::start_game() {
     }
 }
 void Rivals::find_companies() {
-    minds_of_loaded_game(true);
-    forget_minds();
     Game& g = game();
     for (int32_t i = 0; i < kPlayers; ++i) {
         Rival& r = rival(i);
@@ -67,6 +65,7 @@ void Rivals::find_companies() {
         r.company() = g.company_or_none(player->company());
         r.company_number() = g.company_of(i);
     }
+    restore_minds();
 }
 void Rivals::sleep_at_start() {
     for (int32_t i = 0; i < kPlayers; ++i) if (rival(i).exists()) sleep_for(i, 10 - city_work_ports().settings().difficulty);

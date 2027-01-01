@@ -47,7 +47,7 @@ Expected expected_files(const fs::path& game_dir) {
     return out;
 }
 
-Validation validate(const fs::path& game_dir, bool full_hash, const ProgressFn& progress, const std::atomic<bool>* cancel) {
+Validation validate(const Paths& paths, const fs::path& game_dir, bool full_hash, const ProgressFn& progress, const std::atomic<bool>* cancel) {
     using Kind = ValidationIssue::Kind;
     Validation out;
     std::error_code ec;
@@ -71,7 +71,10 @@ Validation validate(const fs::path& game_dir, bool full_hash, const ProgressFn& 
         const uint64_t base = done;
         done += f.size;
         const auto path = resolve_nocase(game_dir, f.path);
-        if (!path && ascii_lower(f.path) == kExeName) continue;     // it has done its work at the import
+        if (!path && ascii_lower(f.path) == kExeName) {
+            if (!cached_program_content(paths)) out.issues.push_back({f.path, Kind::Missing, "missing and program-content.bin is missing or damaged"});
+            continue;
+        }
         if (!path) { out.issues.push_back({f.path, Kind::Missing, "missing"}); continue; }
         const auto status = fs::status(*path, ec);
         if (!fs::is_regular_file(status)) { out.issues.push_back({f.path, Kind::Damaged, "not a file"}); continue; }
@@ -148,9 +151,9 @@ GameVersion identify(const fs::path& game_dir) {
     }
 }
 
-Validation validate(const fs::path& game_dir, bool full_hash) {
+Validation validate(const Paths& paths, const fs::path& game_dir, bool full_hash) {
     try {
-        return detail::validate(game_dir, full_hash, {}, nullptr);
+        return detail::validate(paths, game_dir, full_hash, {}, nullptr);
     } catch (const std::exception& e) {
         Validation out;
         out.issues.push_back({game_dir.string(), ValidationIssue::Kind::Unreadable, e.what()});
@@ -182,7 +185,7 @@ std::vector<Installation> list_installations(const Paths& paths) {
             for (const auto& d : dirs) add(d);
         }
         for (const auto& d : registry.directories)
-            if (resolve_nocase(d, kMainArchive)) add(d);
+            if (resolve_nocase(d, kMainArchive) || load_manifest(d)) add(d);
     } catch (const std::exception& e) {
         log::error(log::Cat::Installer, "listing installations: {}", e.what());
     }

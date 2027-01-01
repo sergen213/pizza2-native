@@ -41,8 +41,7 @@ MindMemory& mind_memory(int32_t player);        // hold the lock for prices, roo
 // ---- beside a saved game (rival_mind_memory.cpp) ----
 std::string keep_minds();                       // empty: there is nothing to keep
 void offer_minds(std::string);                  // of the game that will be loaded next
-void minds_of_loaded_game(bool loaded);         // the game was loaded, or a new one begins
-void restore_minds();                           // the thread of the computer players, after it has forgotten the last game
+void restore_minds();                           // after loading the companies, before the first turn
 
 // No two restaurants have the same number.
 int32_t mind_number(Restaurant&);

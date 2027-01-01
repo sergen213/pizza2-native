@@ -12,7 +12,7 @@ audio::Mixer& mixer() {
     std::call_once(once, [] {
         std::string error;
         g_mixer.set_volumes(g_options.master_volume, g_options.music_volume, g_options.effects_volume);
-        // Without a device the game keeps running silently; positions stop, which only stalls streams.
+        // Player::open reports the failure to the game so it runs without sound.
         if (!g_mixer.open(g_options.audio_device, error)) log::error(Cat::Audio, "no audio output: {}", error);
     });
     return g_mixer;

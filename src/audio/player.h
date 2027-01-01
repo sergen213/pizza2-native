@@ -19,7 +19,7 @@ public:
     Player(Mixer&, Find);
     ~Player();
 
-    bool open() override { return true; }
+    bool open() override { return mixer_.available(); }
     void close() override;
     uint32_t create_group() override;
 

@@ -4,7 +4,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <fstream>
 #include <functional>
+#include <mutex>
 #include <unistd.h>
 #include <utility>
 #include <vector>
@@ -12,6 +14,7 @@
 #include "installer/installer.h"
 #include "sim/branch_views.h"
 #include "sim/ad_campaign.h"
+#include "sim/rival_mind_state.h"
 #include "sim/rivals.h"
 #include "sim/employee.h"
 #include "sim/host.h"
@@ -39,6 +42,7 @@
 #include "sim/sprite.h"
 #include "sim/program.h"
 #include "sim/restaurant.h"
+#include "sim/texts.h"
 #include "sim/view_pages_town.h"
 #include "sim/view_town_ports.h"
 #include "sim/sound.h"
@@ -208,6 +212,84 @@ TEST_F(WithoutProgram, EntrantsOfAnOlderContest) {
     ASSERT_FALSE(guest::has_exited());
     quit();
 }
+TEST_F(WithoutProgram, SavingOverARenamedGameNeverReplacesSlotZero) {
+    ASSERT_NO_FATAL_FAILURE(save());
+    const fs::path folder = quick_file().parent_path();
+    for (const char* name : {"save_000.piz", "save_backup.piz", "SAVE_1000.PIZ"}) fs::copy_file(quick_file(), folder / name);
+    MainThread::install();
+    User user(1);
+    ASSERT_TRUE(user.go(sim::Game::SystemView));
+    ASSERT_TRUE(user.open_tab(1012)); // saved games
+    ASSERT_TRUE(User::wait([] { return sim::town_view_state().save.games.get() != nullptr; }, 200));
+    const auto replace = [](const char* path) {
+        return MainThread::get([&] {
+            auto& list = sim::town_view_state().save;
+            for (int32_t i = 0; i < list.games->live; ++i) {
+                const auto& entry = *list.games->at<sim::ListEntry>(i);
+                if (!entry.third || std::strcmp(entry.third.get(), path) != 0) continue;
+                list.chosen = i;
+                sim::on_save_game_event(*running_game()->page(), sim::kSaveGame, gui::Note::Answer, guest::strdup("Replacement"));
+                return true;
+            }
+            return false;
+        });
+    };
+    ASSERT_TRUE(replace("save\\games\\SAVE_1000.PIZ"));
+    ASSERT_TRUE(replace("save\\games\\save_backup.piz"));
+    EXPECT_EQ(MainThread::get([] { return sim::town_view_state().last_save; }), 1000);
+    for (const char* name : {"save_000.piz", "save_backup.piz", "SAVE_1000.PIZ"}) {
+        sim::SaveHead head;
+        ASSERT_TRUE(std::ifstream(folder / name, std::ios::binary).read(reinterpret_cast<char*>(&head), sizeof head));
+        EXPECT_STREQ(head.title, std::strcmp(name, "SAVE_1000.PIZ") == 0 ? "Replacement" : "Quicksave") << name;
+    }
+    quit();
+}
+
+TEST_F(WithoutProgram, MenuChecksUppercaseSavesAndRestoresRivalMemory) {
+    {
+        const std::lock_guard lock(sim::mind_lock());
+        auto& memory = sim::mind_memory(1);
+        memory.waits_until = 7;
+        memory.rooms[1] = {.style = 2, .grade = 1};
+    }
+    ASSERT_NO_FATAL_FAILURE(save());
+    const fs::path file = quick_file().parent_path() / "SAVE_001.PIZ";
+    fs::rename(quick_file(), file);
+    fs::rename(quick_file().string() + ".minds", file.string() + ".minds");
+    MainThread::install();
+    MainThread::run([] {
+        next_menu_page() = sim::MenuPage::Main;
+        running_game()->goes_on() = 0;
+    });
+    ASSERT_TRUE(game->wait([] { return !game->object() && game->menu_ready(); }, 10'000));
+    const auto waits_until = [] {
+        const std::lock_guard lock(sim::mind_lock());
+        return sim::mind_memory(1).waits_until;
+    };
+    ASSERT_EQ(waits_until(), 0);
+
+    // An interrupted save still has a header and appears in the menu. Reject it before starting the game.
+    sim::SaveHead head{};
+    head.magic = sim::SaveHead::kMagic;
+    std::ofstream(file.parent_path() / "save_002.PiZ", std::ios::binary).write(reinterpret_cast<const char*>(&head), sizeof head);
+    MainThread::run([] {
+        std::strcpy(settings_of_game().saved_game, "save\\games\\save_002.PiZ");
+        next_menu_page() = sim::MenuPage::PlaySavedGame;
+    });
+    ASSERT_TRUE(game->wait([] { return menus().box_is_open && menus().modal; }, 5000));
+    EXPECT_EQ(game->object(), 0u);
+    game->key("Escape");
+    ASSERT_TRUE(game->wait(game->menu_ready, 5000));
+    EXPECT_EQ(settings_of_game().saved_game[0], '\0');
+    MainThread::run([] {
+        std::strcpy(settings_of_game().saved_game, "save\\games\\SAVE_001.PIZ");
+        next_menu_page() = sim::MenuPage::PlaySavedGame;
+    });
+    ASSERT_TRUE(game->wait(game->running, 10'000));
+    EXPECT_EQ(waits_until(), 7);
+    quit();
+}
+
 // The game ended here, because the function of the system was only in the tests.
 TEST_F(WithoutProgram, DeletesASavedGame) {
     ASSERT_NO_FATAL_FAILURE(save());

@@ -99,7 +99,8 @@ bool save_registry(const Paths&, const Registry&);
 Installation describe(const Paths&, const fs::path& game_dir);
 struct Expected { enum class From { Manifest, KnownRelease, Structure } from = From::Structure; std::vector<FileEntry> files; };
 Expected expected_files(const fs::path& game_dir);
-Validation validate(const fs::path& game_dir, bool full_hash, const ProgressFn&, const std::atomic<bool>* cancel);
+std::optional<ProgramContent> cached_program_content(const Paths&);
+Validation validate(const Paths&, const fs::path& game_dir, bool full_hash, const ProgressFn&, const std::atomic<bool>* cancel);
 std::string iso_time();
 
 // Free bytes for unprivileged users at path or its nearest existing parent.

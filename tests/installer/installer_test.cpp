@@ -148,14 +148,21 @@ TEST(InstallerOutput, ParsesProgress) {
 }
 
 // ---- inspection ----------------------------------------------------------------------------------------------
+namespace {
+constexpr size_t kArchive = 0x178940, kFurniture = 0x16d160;
+std::string program_bytes() {
+    std::string program(0x180000, '\0');
+    for (size_t i = 0; i < program.size(); ++i) if (i % 8 != 7) program[i] = char('a' + i / 8 % 26);
+    program.replace(kArchive, 20, "ResourceFile-ID-7654");
+    program.replace(kFurniture + kProgramFurnitureBytes - 4, 4, std::string("\x0c\0\0\0", 4));
+    return program;
+}
+} // namespace
+
 // What is only in the program: read from it once, and then from our copy.
 TEST_F(Installer, ContentOfTheProgramOutlivesIt) {
     const fs::path game = dir / "game", old = paths.data / "program-texts.ldf";
-    std::string program(0x180000, '\0');
-    for (size_t i = 0; i < program.size(); ++i) if (i % 8 != 7) program[i] = char('a' + i / 8 % 26);
-    constexpr size_t kArchive = 0x178940, kFurniture = 0x16d160;
-    program.replace(kArchive, 20, "ResourceFile-ID-7654");
-    program.replace(kFurniture + kProgramFurnitureBytes - 4, 4, std::string("\x0c\0\0\0", 4));
+    const auto program = program_bytes();
     put(game / "FastFood2.EXE", program);
     put(old, "from an earlier version");
     const auto content = program_content(paths, game);
@@ -281,7 +288,7 @@ TEST_F(Installer, ImportsOnlyTheGameAndRecordsIt) {
     ASSERT_TRUE(m);
     EXPECT_EQ(m->files.size(), game_files().size());
     EXPECT_EQ(m->installer_sha256, detail::sha256_text(get(setup)));
-    EXPECT_TRUE(validate(game, true).ok);
+    EXPECT_TRUE(validate(paths, game, true).ok);
     // Not the GOG 1.004 executable: imported, but marked as unsupported.
     EXPECT_FALSE(r.installation->version.supported);
     EXPECT_EQ(r.installation->version.id, "unknown");
@@ -422,8 +429,8 @@ TEST_F(Installer, RepairRestoresOnlyWhatIsBroken) {
     put(game / "Resources/mod.pak", "mod");
     const auto untouched = fs::last_write_time(game / "Resources/sound.pak");
 
-    EXPECT_EQ(validate(game, false).issues.size(), 3u);
-    const auto v = validate(game, true);
+    EXPECT_EQ(validate(paths, game, false).issues.size(), 3u);
+    const auto v = validate(paths, game, true);
     EXPECT_FALSE(v.ok);
     std::map<std::string, Kind> found;
     for (const auto& i : v.issues) found[i.file] = i.kind;
@@ -431,19 +438,82 @@ TEST_F(Installer, RepairRestoresOnlyWhatIsBroken) {
 
     const auto fixed = repair(paths, *r.installation, setup, {}, cancel);
     ASSERT_TRUE(fixed) << fixed.message;
-    EXPECT_TRUE(validate(game, true).ok);
+    EXPECT_TRUE(validate(paths, game, true).ok);
     EXPECT_EQ(get(game / "save/games/save_001.piz"), "progress");
     EXPECT_EQ(get(game / "Resources/mod.pak"), "mod");
     EXPECT_FALSE(fs::exists(game / "cs.txt"));
     EXPECT_EQ(fs::last_write_time(game / "Resources/sound.pak"), untouched);
     EXPECT_EQ(count(paths.installs()), 1u);
 }
-TEST_F(Installer, OnlyFilesThatTheGameReadsAreProblems) {
-    make_setup(setup, game_files());
+TEST_F(Installer, RestoresMissingProgramDataWithoutReinstallingTheExecutable) {
+    auto files = game_files();
+    files["fastfood2.exe"] = program_bytes();
+    make_setup(setup, with_extras(files, "app/"));
     const auto r = import();
     ASSERT_TRUE(r);
     const fs::path game = r.installation->game_dir;
-    const auto intact = [&] { return validate(game, false).ok && validate(game, true).ok && repair(paths, *r.installation, setup, {}, cancel).message == "All files are intact."; };
+    ASSERT_TRUE(program_content(paths, game));
+    const auto bytes = get(paths.program_content());
+    ASSERT_TRUE(fs::remove(game / "fastfood2.exe"));
+    Paths moved = paths;
+    moved.data = dir / "new data";
+    EXPECT_TRUE(validate(paths, game, false).ok);
+    for (const bool full : {false, true}) {
+        const auto v = validate(moved, game, full);
+        ASSERT_EQ(v.issues.size(), 1u);
+        EXPECT_TRUE(v.issues.front().required);
+        EXPECT_FALSE(v.ok);
+    }
+    EXPECT_FALSE(fs::exists(moved.program_content()));
+    const auto fixed = repair(moved, *r.installation, setup, {}, cancel);
+    ASSERT_TRUE(fixed) << fixed.message;
+    EXPECT_EQ(get(moved.program_content()), bytes);
+    EXPECT_TRUE(validate(moved, game, true).ok);
+    EXPECT_FALSE(fs::exists(game / "fastfood2.exe"));
+
+    put(paths.program_content(), "damaged");
+    EXPECT_FALSE(validate(paths, game, false).ok);
+    put(game / "save/games/save_001.piz", "progress");
+    EXPECT_EQ(import().error, Error::AlreadyImported);
+    EXPECT_EQ(get(paths.program_content()), bytes);
+    EXPECT_TRUE(validate(paths, game, true).ok);
+    EXPECT_FALSE(fs::exists(game / "fastfood2.exe"));
+    EXPECT_EQ(get(game / "save/games/save_001.piz"), "progress");
+
+    fs::remove(paths.program_content());
+    make_setup(setup, files); // Identical payload, different installer.
+    EXPECT_EQ(import().error, Error::AlreadyImported);
+    EXPECT_EQ(get(paths.program_content()), bytes);
+    EXPECT_FALSE(fs::exists(game / "fastfood2.exe"));
+}
+
+TEST_F(Installer, RejectsMismatchedProgramDataBeforeRepairOrReimport) {
+    auto files = game_files();
+    files["fastfood2.exe"] = program_bytes();
+    make_setup(setup, files);
+    const auto r = import();
+    ASSERT_TRUE(r);
+    const fs::path game = r.installation->game_dir;
+    fs::remove(game / "fastfood2.exe");
+    fs::remove(game / "Resources/main.pak");
+    files["fastfood2.exe"][kArchive + 100] ^= 1;
+    make_setup(setup, files); // Same installer listing, different bytes.
+    EXPECT_EQ(repair(paths, *r.installation, setup, {}, cancel).error, Error::InvalidData);
+    EXPECT_EQ(import().error, Error::InvalidData);
+    EXPECT_FALSE(fs::exists(paths.program_content()));
+    EXPECT_FALSE(fs::exists(game / "Resources/main.pak"));
+    EXPECT_FALSE(fs::exists(game / "fastfood2.exe"));
+}
+
+TEST_F(Installer, OnlyFilesThatTheGameReadsAreProblems) {
+    auto files = game_files();
+    files["fastfood2.exe"] = program_bytes();
+    make_setup(setup, files);
+    const auto r = import();
+    ASSERT_TRUE(r);
+    const fs::path game = r.installation->game_dir;
+    ASSERT_TRUE(program_content(paths, game));
+    const auto intact = [&] { return validate(paths, game, false).ok && validate(paths, game, true).ok && repair(paths, *r.installation, setup, {}, cancel).message == "All files are intact."; };
     put(game / "binkw32.dll", "damaged");
     EXPECT_TRUE(intact());
     EXPECT_EQ(get(game / "binkw32.dll"), "damaged");
@@ -454,7 +524,7 @@ TEST_F(Installer, OnlyFilesThatTheGameReadsAreProblems) {
     for (const auto& [file, content] : game_files()) {
         if (file == "binkw32.dll" || file == "fastfood2.exe") continue;
         fs::remove(game / file);
-        const auto v = validate(game, false);
+        const auto v = validate(paths, game, false);
         EXPECT_FALSE(v.ok) << file;
         ASSERT_EQ(v.issues.size(), 1u) << file;
         EXPECT_EQ(v.issues[0].file, file);
@@ -471,7 +541,7 @@ TEST_F(Installer, QuickValidationNoticesAChangedExecutable) {
     exe.back() ^= 1;
     put(game / "fastfood2.exe", exe);
     fs::remove(game / "cs.txt");
-    const auto v = validate(game, false);
+    const auto v = validate(paths, game, false);
     std::map<std::string, std::pair<Kind, bool>> found;
     for (const auto& i : v.issues) found[i.file] = {i.kind, i.required};
     EXPECT_EQ(found, (std::map<std::string, std::pair<Kind, bool>>{{"fastfood2.exe", {Kind::Damaged, true}}, {"cs.txt", {Kind::Missing, false}}}));
@@ -499,10 +569,10 @@ TEST_F(Installer, RepairRebuildsDamagedManifest) {
     const auto listed = list_installations(paths);
     ASSERT_EQ(listed.size(), 1u);
     EXPECT_TRUE(listed[0].managed);
-    EXPECT_FALSE(validate(game, false).ok);
+    EXPECT_FALSE(validate(paths, game, false).ok);
     const auto fixed = repair(paths, listed[0], setup, {}, cancel);
     ASSERT_TRUE(fixed) << fixed.message;
-    EXPECT_TRUE(validate(game, true).ok);
+    EXPECT_TRUE(validate(paths, game, true).ok);
     EXPECT_TRUE(detail::load_manifest(game));
     EXPECT_EQ(get(game / "save/menu/x.men"), "mine");
 }
@@ -528,6 +598,17 @@ TEST_F(Installer, ManifestWithUnsafePathIsRejected) {
 }
 
 // ---- existing installations -------------------------------------------------------------------------------------
+TEST_F(Installer, RejectsIncompleteNewRegistrationsEvenWithCachedProgramData) {
+    const fs::path game = dir / "external";
+    put(game / "fastfood2.exe", program_bytes());
+    ASSERT_TRUE(program_content(paths, game));
+    EXPECT_EQ(register_directory(paths, game).error, Error::NotPizza2);
+    fs::remove(game / "fastfood2.exe");
+    put(game / "Resources/main.pak", "archive");
+    EXPECT_EQ(register_directory(paths, game).error, Error::NotPizza2);
+    EXPECT_TRUE(list_installations(paths).empty());
+}
+
 TEST_F(Installer, RegistersReadOnlyDirectoryWithoutTouchingIt) {
     const fs::path game = dir / "CD Größe/PIZZA";
     for (const auto& [name, content] : game_files()) put(game / detail::ascii_lower(name), content);
@@ -541,8 +622,8 @@ TEST_F(Installer, RegistersReadOnlyDirectoryWithoutTouchingIt) {
     ASSERT_EQ(listed.size(), 1u);
     EXPECT_FALSE(listed[0].managed);
     EXPECT_EQ(listed[0].id, again.installation->id);
-    EXPECT_TRUE(validate(game, true).ok);
-    EXPECT_FALSE(validate(game, true).version.supported);
+    EXPECT_TRUE(validate(paths, game, true).ok);
+    EXPECT_FALSE(validate(paths, game, true).version.supported);
     make_setup(setup, game_files());
     EXPECT_EQ(repair(paths, listed[0], setup, {}, cancel).error, Error::InvalidData);
     EXPECT_EQ(count(game), 7u);
@@ -632,8 +713,8 @@ TEST_F(Installer, RealGogInstaller) {
         EXPECT_EQ(m->files[i].digest, known[i].digest);
     }
     EXPECT_EQ(import().error, Error::AlreadyImported);
-    EXPECT_TRUE(timed("quick validation", [&] { return validate(game, false); }).ok);
-    EXPECT_TRUE(timed("full validation", [&] { return validate(game, true); }).ok);
+    EXPECT_TRUE(timed("quick validation", [&] { return validate(paths, game, false); }).ok);
+    EXPECT_TRUE(timed("full validation", [&] { return validate(paths, game, true); }).ok);
 
     {
         std::fstream pak(game / "Resources/main.pak", std::ios::in | std::ios::out | std::ios::binary);
@@ -642,13 +723,13 @@ TEST_F(Installer, RealGogInstaller) {
     }
     fs::remove(game / "Isokarten/Ber.iso");
     put(game / "save/games/save_001.piz", "progress");
-    EXPECT_EQ(validate(game, true).issues.size(), 2u);
+    EXPECT_EQ(validate(paths, game, true).issues.size(), 2u);
     EXPECT_TRUE(timed("repair of 2 files", [&] { return repair(paths, *r.installation, setup, {}, cancel); }));
-    EXPECT_TRUE(validate(game, true).ok);
+    EXPECT_TRUE(validate(paths, game, true).ok);
     EXPECT_EQ(get(game / "save/games/save_001.piz"), "progress");
 
     fs::remove(game / "manifest.json"); // still recognised by its executable
-    EXPECT_TRUE(validate(game, true).ok);
+    EXPECT_TRUE(validate(paths, game, true).ok);
     put(game / "language.ldf", "translated"); // runs with the same executable, but matches no release
     EXPECT_TRUE(identify(game).supported);
     EXPECT_EQ(identify(game).id, "gog-1.004");

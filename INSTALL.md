@@ -5,7 +5,7 @@ Requirements: [README.md](README.md#requirements).
 
 ## AppImage
 
-Released versions are on the project's [release page](https://github.com/sergen213/pizza2-native/releases); what is new is in the
+Download the AppImage and its `.sha256` file from the [1.0.0 release page](https://github.com/sergen213/pizza2-native/releases/tag/v1.0.0). What is new is in the
 [changelog](CHANGELOG.md). To get the newest state, build the file yourself ([BUILDING.md](BUILDING.md)).
 
 ```sh
@@ -34,7 +34,7 @@ There are three ways to get it:
 
 - **In the launcher:** click "Download enhanced pictures", on the first page or on the page "Display". The file is downloaded, checked and installed, and
   the artwork is switched to Enhanced.
-- **By hand:** download the file from the [release page](https://github.com/sergen213/pizza2-native/releases/tag/v0.2.1), then use "Choose a file..." on
+- **By hand:** download `PizzaConnection2-Native-Art-1.tar` from the [0.2.1 release](https://github.com/sergen213/pizza2-native/releases/tag/v0.2.1), then use "Choose a file..." on
   the page "Display". This also works on a computer without internet.
 - **Without the launcher:**
 
@@ -52,7 +52,7 @@ To remove it, use "Remove" on the page "Display", or delete the folder `~/.local
 | Path | Content |
 |---|---|
 | `~/.local/share/pizza2-native/installations` | imported game |
-| `~/.local/share/pizza2-native/program-content.bin` | texts, pictures and tables read from your copy's program (`fastfood2.exe`) at the import; the game does not need that program again. When this file is missing, the next start makes it from the program |
+| `~/.local/share/pizza2-native/program-content.bin` | Texts, pictures and tables read from `fastfood2.exe` at import. If lost, the game recreates this file at startup from the executable. If both are missing, select the imported copy in the launcher and choose Repair with the original installer. |
 | `~/.local/share/pizza2-native/saves` | saved games |
 | `~/.local/share/pizza2-native/art` | enhanced pictures, if you installed them (885 MB) |
 | `~/.config/pizza2-native` | settings: `config.ini` for this program, `registry.ini` for the options inside the game |

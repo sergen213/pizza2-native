@@ -1,9 +1,9 @@
 // The lists of saved games, and loading one while the game runs.
 #include <algorithm>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <tuple>
+#include "core/save_name.h"
 #include "sim/messages.h"
 #include "sim/lock.h"
 #include "sim/new_list.h"
@@ -212,11 +212,14 @@ static void ask_for_name(Game& g, const ListEntry& e) {
     std::snprintf(name, sizeof name, "%s", e.text);
     ask_for_text(g, true, kSaveGame, texts()[text_id::kSaveGame], texts()[text_id::kEnterNameOfGame], name, kNoAnswer, nullptr, 0);
 }
+static int32_t slot_of(std::string_view path) {
+    return save_slot(path.substr(path.rfind('\\') + 1));
+}
 static void save_as(Game& g, gui::Window& w, SaveListState& s, const char* title) {
     TownViewState& state = town_view_state();
     const char* const path = entry(s, s.chosen).third.get();
-    const int32_t number = path ? std::atoi(std::strrchr(path, '_') + 1) : first_free_save();
-    if (!g.save_to(title, number)) {
+    const int32_t number = path ? slot_of(path) : first_free_save();
+    if (number < 0 || !g.save_to(title, number)) {
         refuse(g, kAttention, text_id::kGameNotSaved);
         return;
     }
@@ -249,7 +252,8 @@ void on_save_game_event(gui::Window& w, int32_t id, gui::Note note, uint32_t val
             for (int32_t row = 0; row < kRows; ++row) w.press(kSave.buttons + row, false);
             s.chosen = s.first + id - kSave.buttons;
             const ListEntry& e = entry(s, s.chosen);
-            if (e.third && town_view_ports().file_exists(e.third.get())) question(g, kReplaceGame, text_id::kSaveGame, texts()[text_id::kReallyReplaceGame]);
+            if (e.third && slot_of(e.third.get()) < 0) refuse(g, kAttention, text_id::kGameNotSaved);
+            else if (e.third && town_view_ports().file_exists(e.third.get())) question(g, kReplaceGame, text_id::kSaveGame, texts()[text_id::kReallyReplaceGame]);
             else ask_for_name(g, e);
         }
         break;

@@ -12,6 +12,7 @@
 #include "sim/gui_ports.h"
 #include "sim/gui_window.h"
 #include "sim/window_ports.h"
+#include "video/film.h"
 #include "win32/internal.h"
 
 using namespace pc2;
@@ -61,6 +62,25 @@ protected:
 };
 const char* const kFilms[] = {"s2000_s.bik", "intro_nix_s.bik", "intro_feuer_s.bik", "lost_s.bik", "won_s.bik", "credits_s.bik", "arbeitslos.bik", "kakerlake.bik", "koch_w.bik", "stat_bank.bik", "stat_oper.bik"};
 } // namespace
+
+TEST(FilmAudio, FirstBlockAndRestartRespectVolume) {
+    for (int channels : {1, 2}) {
+        audio::Mixer mixer;
+        video::FilmSound sound(mixer, audio::Mixer::kRate, channels);
+        float block[16];
+        const auto play = [&] {
+            sound.start(0);
+            sound.add(std::vector<int16_t>(size_t(channels) * 16, 16384), 1);
+            mixer.mix(block, 8);
+        };
+        mixer.set_volumes(50, 50, 50);
+        play();
+        for (float sample : block) EXPECT_EQ(sample, 0.125f);
+        mixer.set_volumes(100, channels == 2 ? 0 : 100, channels == 1 ? 0 : 100);
+        play();
+        for (float sample : block) EXPECT_EQ(sample, 0);
+    }
+}
 
 // The same frames, pixel by pixel. Two decoders may round differently; how often is printed.
 TEST_F(FilmCompare, Pictures) {

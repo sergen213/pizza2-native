@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0
+
+- Play Pizza Connection 2 on Linux without Wine or Proton, in Classic mode or with the wide view in Enhanced mode.
+- To update, replace the AppImage. Keep your game, saves, settings and any enhanced pictures installed separately.
+  See the [installation and upgrade instructions](docs/release-notes/v1.0.0.md).
+
 ## 0.2.1
 
 - The enhanced pictures are no longer inside the AppImage, which has 36 instead of 921 MB now. They are a file of their own,

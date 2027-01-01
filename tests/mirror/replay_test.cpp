@@ -25,6 +25,14 @@ ImagePtr frames_picture() { return picture(MW, MH, kBlue, {0, 1, 2}); } // drawn
 uint64_t frames_hash() { auto m = frames_picture(); decode(*m); return m->hash; }
 uint64_t art_hash() { auto m = picture(3, 3, kBlue); decode(*m); return m->hash; }
 
+struct LimitedLayers : SoftCanvas {
+    int max_scale = 1, failed = 0;
+    LayerId create_layer(int w, int h, int scale) override {
+        if (scale > max_scale) { ++failed; return 0; }
+        return SoftCanvas::create_layer(w, h, scale);
+    }
+};
+
 struct Replay : testing::Test {
     static inline std::filesystem::path dir;
     static inline std::atomic<int> ready = 0;
@@ -343,6 +351,77 @@ TEST_F(Replay, ACardWithoutRoomForMorePicturesRecovers) {
     frame(21);
     expect_guest_picture(shown(c, p), 1);
 }
+TEST_F(Replay, ARefusedLayerAllowsTheOriginalUntilASmallerReplayIsReady) {
+    guest_fill({0, 0, W, H}, kRed);
+    publish({fill(kFrame, {0, 0, W, H}, kRed)});
+    LimitedLayers c;
+    Player p(c, 2);
+    ASSERT_TRUE(wait([&] { p.update(); return c.failed != 0; }));
+    EXPECT_FALSE(p.starts());
+    EXPECT_TRUE(p.starts_again());
+    EXPECT_TRUE(c.layers.empty());
+    EXPECT_EQ(p.requested_scale(), 2);
+    EXPECT_EQ(p.scale(), 1);
+    guest_fill({0, 0, W, H}, kGreen);
+    publish({fill(kFrame, {0, 0, W, H}, kGreen)});
+    LayerId l = 0;
+    ASSERT_TRUE(wait([&] {
+        l = p.update();
+        EXPECT_FALSE(p.starts());
+        return l != 0;
+    }));
+    expect_guest_picture(c.layers.at(l).px, 1);
+    EXPECT_EQ(c.failed, 1);
+}
+
+TEST_F(Replay, ACardWithoutRoomForAnyLayerStopsRestarting) {
+    publish({fill(kFrame, {0, 0, W, H}, 0)});
+    LimitedLayers c;
+    c.max_scale = 0;
+    Player p(c, 1);
+    ASSERT_TRUE(wait([&] { p.update(); return c.failed != 0; }));
+    EXPECT_FALSE(p.starts());
+    EXPECT_TRUE(p.starts_again());
+    ASSERT_TRUE(wait([&] { p.update(); return p.scale() == 0; }));
+    EXPECT_EQ(c.failed, 2);
+    EXPECT_FALSE(p.waits());
+    EXPECT_FALSE(p.starts());
+    EXPECT_FALSE(p.starts_again());
+    guest_fill({0, 0, W, H}, kBlue);
+    publish({fill(kFrame, {0, 0, W, H}, kBlue)});
+    EXPECT_EQ(p.update(), 0u);
+    EXPECT_FALSE(p.starts());
+    EXPECT_EQ(c.failed, 2);
+}
+
+TEST_F(Replay, ARefusedCursorLayerKeepsTheScreenAndRetriesWithoutANewFrame) {
+    guest_fill({0, 0, W, H}, kGreen);
+    publish({fill(kFrame, {0, 0, W, H}, kGreen)});
+    LimitedLayers c;
+    Player p(c, 1);
+    LayerId screen_layer = 0;
+    ASSERT_TRUE(wait([&] { return (screen_layer = p.update()) != 0; }));
+    Cmd cursor = draw(kFrame, picture(2, 2, kRed), 1, 1);
+    cursor.op = Cmd::Cursor;
+    c.max_scale = 0;
+    publish({cursor});
+    LayerId shown_layer = 0;
+    EXPECT_TRUE(wait([&] { shown_layer = p.update(); return c.failed != 0; }));
+    EXPECT_EQ(shown_layer, screen_layer);
+    EXPECT_TRUE(p.waits());
+    EXPECT_FALSE(p.starts_again());
+    c.max_scale = 1;
+    const LayerId composed = p.update();
+    EXPECT_TRUE(p.has_new_picture());
+    EXPECT_NE(composed, screen_layer);
+    ASSERT_NE(composed, 0u);
+    EXPECT_EQ(c.layers.at(composed).px[W + 1], rgba_565(kRed));
+    expect_guest_picture(c.layers.at(screen_layer).px, 1);
+    cursor.op = Cmd::CursorOff;
+    publish({cursor});
+    EXPECT_TRUE(wait([&] { return p.update() == screen_layer; }));
+}
+
 TEST_F(Replay, IsoViewHidesPeopleBehindLaterObjectsAndAppliesLight) {
     SoftCanvas c;
     Player p(c, 1);
@@ -562,6 +641,38 @@ struct OpeningView : Replay {
         EXPECT_EQ(recorder_stats().fallbacks, before.fallbacks);
     }
 };
+TEST_F(OpeningView, ResizingDuringMenuLoadingUsesTheNewLayout) {
+    const auto menu = picture(MW, MH, kRed);
+    const auto file = slow_art(menu); // the ordinary layout; the wide one uses hd.png for the same hash
+    const std::vector<uint16_t> page(size_t(MW * MH), kRed);
+    const auto draw_menu = [&] {
+        const uint64_t before = recorder_stats().frames;
+        submit(UiBatch{kFrame, MW, MH, {draw(kFrame, menu, 0, 0)}, page});
+        return wait([&] { return recorder_stats().frames > before; });
+    };
+    ASSERT_TRUE(draw_menu());
+    int writer = -1;
+    ASSERT_TRUE(wait([&] { return (writer = open(file.c_str(), O_WRONLY | O_NONBLOCK)) >= 0; }));
+
+    // The wide menu must not wait behind an ordinary-layout read.
+    attach(1, true, kTextureBudget, false);
+    EXPECT_TRUE(wait([&] { return draw_menu() && color_at(0, 0) == kArt && p->menu().split == 596; }));
+
+    // Return to the first layout with a fresh pipe. A delayed failure from the first
+    // read must not finish the new request, even though its hash and file match.
+    std::filesystem::remove(file);
+    EXPECT_EQ(mkfifo(file.c_str(), 0600), 0);
+    attach(1, false, kTextureBudget, false);
+    EXPECT_TRUE(draw_menu());
+    int next = -1;
+    const bool reading = wait([&] { return (next = open(file.c_str(), O_WRONLY | O_NONBLOCK)) >= 0; });
+    close(writer);
+    ASSERT_TRUE(reading);
+    EXPECT_TRUE(draw_menu());
+    deliver(file);
+    close(next);
+    EXPECT_TRUE(wait([&] { return draw_menu() && color_at(0, 0) == kArt && !p->menu().split; }));
+}
 // In the first seconds of a town some houses had their old look.
 TEST_F(OpeningView, AppearsTogetherWithItsArt) {
     constexpr uint16_t kHouse = 0x1234, kNext = 0x2345;

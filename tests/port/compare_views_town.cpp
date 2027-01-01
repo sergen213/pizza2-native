@@ -489,6 +489,27 @@ TEST_P(TownViews, TownScreen) {
     }, kLeftBehind);
     if (HasFailure()) tell_where();
 }
+// The rental and statistics pages register their cleanup callbacks by address. Compare the
+// state they leave behind even if no simulated button press happens to close the window.
+TEST_P(TownViews, CloseRentAndStatisticsPages) {
+    begin();
+    same("release the list of buildings and its price order", [] {
+        use_main_window();
+        sim::game().shown_building() = nullptr;
+        open_page(kTownPage, kTown, 11);
+        guest::call(0x4a6f80);
+        record(guest::ref<guest::addr>(0x57d288));
+        record(guest::ref<guest::addr>(0x57d28c));
+    }, kLeftBehind);
+    gui::Window& screen = screen_for_both(Window::StatisticsScreen);
+    same("close the money display and reset statistics", [&screen] {
+        use_main_window();
+        open_page(kStatisticsPage, kStatistics, 4);
+        guest::call(0x4b5110, {to_guest(&screen)});
+        guest::call(0x4b50f0);
+        record(guest::ref<uint32_t>(0x56a800));
+    }, kLeftBehind);
+}
 TEST_P(TownViews, StatisticsScreen) {
     begin();
     Steps more{{sim::kOtherStatistics}, {sim::kRestaurantWasChosen, gui::Note::Answer, 0, 0}, {sim::kRestaurantWasChosen, gui::Note::Answer, 0, 99}, {sim::kOtherRestaurant, gui::Note::Answer, 0}, {sim::kOtherRestaurant, gui::Note::Answer, 99},

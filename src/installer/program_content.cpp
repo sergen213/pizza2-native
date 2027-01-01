@@ -5,7 +5,7 @@
 #include <iterator>
 #include "core/atomic_file.h"
 #include "core/log.h"
-#include "installer/internal.h"
+#include "installer/staging.h"
 
 namespace pc2::installer {
 namespace {
@@ -39,6 +39,8 @@ bool is_complete(const ProgramContent& c) {
 }
 
 std::string content_of(const std::filesystem::path& file) {
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(file, ec)) return {};
     std::ifstream in(file, std::ios::binary);
     return {std::istreambuf_iterator<char>(in), {}};
 }
@@ -77,18 +79,36 @@ ProgramContent from_file(const std::string& file) {
     c.furniture = file.substr(end_of_texts + bytes[1], bytes[2]);
     return c;
 }
+bool keep(const Paths& paths, const ProgramContent& c) {
+    if (!write_file_atomic(paths.program_content(), to_file(c))) return false;
+    std::error_code ignored;
+    std::filesystem::remove(paths.data / "program-texts.ldf", ignored);     // earlier versions kept only the texts
+    return true;
+}
 } // namespace
 
+namespace detail {
+std::optional<ProgramContent> cached_program_content(const Paths& paths) {
+    ProgramContent c = from_file(content_of(paths.program_content()));
+    if (!is_complete(c)) return std::nullopt;
+    return c;
+}
+
+MaybeFailure restore_program_content(const Paths& paths, const fs::path& exe) {
+    const ProgramContent c = from_program(exe);
+    if (!is_complete(c)) return Failure{Error::InvalidData, "The installer does not contain usable program data."};
+    if (!keep(paths, c)) return Failure{Error::Io, "Could not write " + paths.program_content().string()};
+    return std::nullopt;
+}
+} // namespace detail
+
 std::optional<ProgramContent> program_content(const Paths& paths, const std::filesystem::path& game_dir) {
-    const std::filesystem::path kept = paths.program_content();
-    if (ProgramContent c = from_file(content_of(kept)); is_complete(c)) return c;
+    if (auto cached = detail::cached_program_content(paths)) return cached;
     const auto exe = resolve_nocase(game_dir, detail::kExeName);
     if (!exe) return std::nullopt;
     ProgramContent c = from_program(*exe);
     if (!is_complete(c)) return std::nullopt;
-    if (!write_file_atomic(kept, to_file(c))) log::warn(log::Cat::Installer, "cannot write {}", kept.string());
-    std::error_code ignored;
-    std::filesystem::remove(paths.data / "program-texts.ldf", ignored);     // earlier versions kept only the texts
+    if (!keep(paths, c)) log::warn(log::Cat::Installer, "cannot write {}", paths.program_content().string());
     return c;
 }
 } // namespace pc2::installer

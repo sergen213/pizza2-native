@@ -50,7 +50,7 @@ Installation
 Diagnostics
   --self-test                   check this computer and the installation
   --self-test-json FILE         also write the results as JSON
-  --benchmark [SECONDS]         measure presentation in a running city
+   --benchmark [SECONDS]         measure presentation in a running city (requires a display)
   --diagnostics                 print a report
   --export-diagnostics FILE     write a report without personal or game data
   --debug | --log-level trace|debug|info|warn|error
@@ -144,6 +144,7 @@ CommandLine parse(int argc, char** argv, Paths& paths, Settings& s) {
     }
     if (!model.empty()) (s.llm_partner == "claude" ? s.llm_claude_model : s.llm_partner == "codex" ? s.llm_codex_model : s.llm_model) = model;
     if (!log::set_level(s.log_level)) c.error = "unknown log level: " + s.log_level;
+     if (c.error.empty() && c.headless && c.benchmark) c.error = "--benchmark requires a display; remove --headless";
     if (c.safe_mode) {
         s.apply_classic();
         s.renderer = Backend::OpenGL; s.window_mode = WindowMode::Windowed; s.width = 800; s.height = 600;

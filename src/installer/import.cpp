@@ -122,9 +122,16 @@ bool same_files(const std::vector<FileEntry>& a, const std::vector<FileEntry>& b
     return std::ranges::equal(a, b, [](const FileEntry& x, const FileEntry& y) { return x.digest == y.digest && ascii_lower(x.path) == ascii_lower(y.path); });
 }
 
+bool needs_program_content(const Paths& paths, const fs::path& dir) {
+    return !resolve_nocase(dir, kExeName) && !cached_program_content(paths);
+}
+
+enum class Restore { Files, FilesAndProgramData, RebuildManifest };
+Result restore_files(const Paths&, const Installation&, const Listing&, std::vector<FileEntry> bad, Restore, const ProgressFn&, const std::atomic<bool>& cancel, ImportLog&);
+
 Result already_imported(const Paths& paths, const fs::path& dir) {
     auto existing = describe(paths, dir);
-    const bool intact = detail::validate(dir, false, {}, nullptr).ok;
+    const bool intact = detail::validate(paths, dir, false, {}, nullptr).ok;
     std::string text = std::format("This game is already imported in \"{}\"{}", dir.string(), intact ? "." : ", but files are missing or damaged. Repair it instead.");
     return {Error::AlreadyImported, std::move(text), std::move(existing)};
 }
@@ -161,7 +168,15 @@ Result import_into(const Paths& paths, Listing& setup, const fs::path& root, Imp
     std::string id = version.supported ? version.id : "gog-" + version.exe_sha256.substr(0, 12);
     std::error_code ec;
     for (int n = 1; fs::exists(fs::symlink_status(root / id, ec)); ++n) {
-        if (const auto existing = load_manifest(root / id); existing && same_files(existing->files, layout.kept)) return already_imported(paths, root / id);
+        if (const auto existing = load_manifest(root / id); existing && same_files(existing->files, layout.kept)) {
+            if (cancel) return fail(cancelled());
+            if (needs_program_content(paths, root / id)) {
+                const auto exe = resolve_nocase(game, kExeName);
+                if (!exe) return {Error::InvalidData, "The installer did not deliver fastfood2.exe.", {}};
+                if (auto f = restore_program_content(paths, *exe)) return fail(std::move(*f));
+            }
+            return already_imported(paths, root / id);
+        }
         // Same executable but other data, or a directory that is not ours: leave it alone and pick another name.
         id = std::format("{}-{}{}", id.substr(0, id.find("-build-")), "build-" + info.sha256.substr(0, 8), n > 1 ? std::format("-{}", n) : "");
     }
@@ -202,7 +217,16 @@ Result import_impl(const Paths& paths, const fs::path& setup_exe, const fs::path
 
     for (const auto& i : list_installations(paths)) {
         if (i.game_dir.parent_path() != root) continue;
-        if (const auto m = load_manifest(i.game_dir); m && m->installer_sha256 == setup.info.sha256) return already_imported(paths, i.game_dir);
+        if (const auto m = load_manifest(i.game_dir); m && m->installer_sha256 == setup.info.sha256) {
+            if (needs_program_content(paths, i.game_dir)) {
+                // Restore only the shared data; reimport never overwrites the existing game.
+                const auto exe = std::ranges::find(m->files, kExeName, [](const FileEntry& f) { return ascii_lower(f.path); });
+                if (exe == m->files.end()) return {Error::InvalidData, "The import record is missing fastfood2.exe.", i};
+                auto restored = restore_files(paths, i, setup, {*exe}, Restore::FilesAndProgramData, progress, cancel, log);
+                if (!restored) return restored;
+            }
+            return already_imported(paths, i.game_dir);
+        }
     }
     if (custom && root != fs::weakly_canonical(paths.installs(), ec)) {
         // Before staging starts, so that an interrupted import there is found again.
@@ -239,20 +263,31 @@ Result repair_impl(const Paths& paths, const Installation& installation, const f
     remove_stale_staging(paths);
 
     const auto manifest = load_manifest(dir);
+    Restore mode = manifest ? Restore::Files : Restore::RebuildManifest;
     std::vector<FileEntry> bad;
     if (manifest) {
-        const Validation found = detail::validate(dir, true, progress, &cancel);
+        const Validation found = detail::validate(paths, dir, true, progress, &cancel);
         if (cancel) return fail(cancelled());
         for (const auto& i : found.issues) {
             log.line(std::format("bad: {} ({})", i.file, i.detail));
-            bad.push_back(*std::ranges::find(manifest->files, i.file, &FileEntry::path));
+            const auto file = std::ranges::find(manifest->files, i.file, &FileEntry::path);
+            if (file == manifest->files.end()) return {Error::InvalidData, i.detail, current};
+            if (i.kind == ValidationIssue::Kind::Missing && ascii_lower(i.file) == kExeName) mode = Restore::FilesAndProgramData;
+            bad.push_back(*file);
         }
         if (bad.empty()) return {Error::None, "All files are intact.", current};
     } else log.line("no usable import record: comparing every file with the installer");
 
     Listing setup = read_installer(setup_exe);
     if (setup.info.code != Error::None) return {setup.info.code, setup.info.error, current};
-    if (!manifest) bad = setup.layout.kept;
+    if (auto f = hash_installer(setup.info, log, progress, cancel)) return fail(std::move(*f));
+    return restore_files(paths, current, setup, std::move(bad), mode, progress, cancel, log);
+}
+
+Result restore_files(const Paths& paths, const Installation& current, const Listing& setup, std::vector<FileEntry> bad, Restore mode, const ProgressFn& progress, const std::atomic<bool>& cancel, ImportLog& log) {
+    const fs::path& dir = current.game_dir;
+    const bool rebuild_manifest = mode == Restore::RebuildManifest;
+    if (rebuild_manifest) bad = setup.layout.kept;
     // Without a file list from the installer (RAR parts) everything has to be extracted.
     std::vector<std::string> include;
     if (setup.layout.found)
@@ -261,8 +296,6 @@ Result repair_impl(const Paths& paths, const Installation& installation, const f
             if (it == setup.layout.kept.end()) return {Error::InvalidData, std::format("This installer does not contain \"{}\". Use the installer the game was imported from.", b.path), current};
             include.push_back(setup.layout.root + it->path);
         }
-    if (auto f = hash_installer(setup.info, log, progress, cancel)) return fail(std::move(*f));
-
     uint64_t need = kHeadroom;
     for (const auto& b : bad) need += b.size;
     if (!setup.layout.found) need = setup.info.required_bytes;
@@ -277,7 +310,7 @@ Result repair_impl(const Paths& paths, const Installation& installation, const f
     if (!tree.error.empty()) return {Error::InvalidData, std::format("Refusing this installer: {}.", tree.error), current};
     const Layout layout = setup.layout.found ? setup.layout : plan_layout(tree.files);
     if (!layout.found) return {Error::NotPizza2, "The installer does not contain Pizza Connection 2.", current};
-    if (!setup.layout.found && !manifest) bad = layout.kept;
+    if (!setup.layout.found && rebuild_manifest) bad = layout.kept;
     const fs::path source = staging->content() / layout.root;
 
     std::vector<FileEntry> fresh;
@@ -288,14 +321,20 @@ Result repair_impl(const Paths& paths, const Installation& installation, const f
     }
     if (auto f = hash_files(source, fresh, progress, cancel)) return fail(std::move(*f));
     // Everything is checked before the first file is replaced.
-    for (size_t i = 0; manifest && i < bad.size(); ++i)
+    for (size_t i = 0; !rebuild_manifest && i < bad.size(); ++i)
         if (fresh[i].digest != bad[i].digest) return {Error::InvalidData, std::format("This installer has a different version of \"{}\". Use the installer the game was imported from.", bad[i].path), current};
 
     if (progress) progress({Stage::Commit, 0, {}});
     size_t replaced = 0;
     for (size_t i = 0; i < bad.size(); ++i) {
         if (cancel) return fail(cancelled()); // each file is replaced atomically, so stopping here is safe
-        if (!manifest) {
+        if (mode == Restore::FilesAndProgramData && ascii_lower(bad[i].path) == kExeName) {
+            if (auto f = restore_program_content(paths, source / fresh[i].path)) return fail(std::move(*f));
+            log.line("restored program-content.bin");
+            ++replaced;
+            continue;
+        }
+        if (rebuild_manifest) {
             const auto existing = resolve_nocase(dir, bad[i].path);
             const auto hash = existing ? hash_file(*existing, &cancel) : std::nullopt;
             if (hash && hash->digest == fresh[i].digest) continue;
@@ -304,7 +343,7 @@ Result repair_impl(const Paths& paths, const Installation& installation, const f
         log.line(std::format("restored {}", bad[i].path));
         ++replaced;
     }
-    if (!manifest) {
+    if (rebuild_manifest) {
         GameVersion version = identify(dir);
         version.source = "gog";
         if (!write_file_atomic(dir / kManifestName, to_json(make_manifest(setup.info, dir.filename().string(), version, fresh)))) return {Error::Io, "The import record could not be written.", current};

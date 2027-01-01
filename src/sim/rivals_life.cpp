@@ -10,7 +10,6 @@
 namespace pc2::sim {
 void Rivals::construct() {
     vtable() = host().vtable(Class::Rivals);
-    forget_minds();
     pause_wanted() = 1;                         // until the game has begun
     stop_wanted() = is_paused() = is_thinking() = 0;
     thread() = uint32_t(-1);
@@ -23,13 +22,14 @@ void Rivals::destruct() {
     constexpr int kAttempts = 400;
     constexpr uint32_t kPauseMs = 10;
     vtable() = host().vtable(Class::Rivals);
-    pause_wanted() = 0;
     stop_wanted() = 1;
+    pause_wanted() = 0;
     for (int i = 0; i < kAttempts && !has_stopped(); ++i) {
         rival_ports().sleep(kPauseMs);
         pause_wanted() = 0;                     // others may have asked for a pause
     }
     if (!has_stopped()) rival_ports().thread_hangs(position());
+    forget_minds();
     host().destroy(drawing().get());
     host().destroy_section(section());
 }

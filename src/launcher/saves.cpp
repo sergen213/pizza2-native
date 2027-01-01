@@ -5,6 +5,7 @@
 #include <format>
 #include <fstream>
 #include <strings.h>
+#include "core/save_name.h"
 
 // Backup and restore follow bugs-bunny-time-linux apps/launcher/files.cpp (commit 41f2348).
 namespace fs = std::filesystem;
@@ -92,9 +93,10 @@ std::error_code copy_new(const fs::path& from, const fs::path& to) {
 // which only does no harm when both are the same.
 fs::path free_name(const fs::path& dir, const fs::path& hidden, const fs::path& source, SaveKind kind) {
     const auto taken = [&](const std::string& name) { return !child(dir, name).empty() || !child(hidden, name).empty(); };
-    if (const auto name = source.filename().native(); child(dir, name).empty())
-        if (const auto other = child(hidden, name); other.empty() || same_content(other, source)) return dir / name;
-    if (kind == SaveKind::Game || kind == SaveKind::Autosave) {
+    const bool game = kind == SaveKind::Game || kind == SaveKind::Autosave;
+    if (const auto file = source.filename(); (!game || save_slot(file.native(), kind == SaveKind::Autosave) >= 0) && child(dir, file.native()).empty())
+        if (const auto other = child(hidden, file.native()); other.empty() || same_content(other, source)) return dir / file;
+    if (game) {
         // The game takes the first missing number as its next slot (0x4a13e0), so filling it keeps the row unbroken.
         for (int n = 0;; ++n)
             if (const auto name = std::format("save_{:03}.piz", n); !taken(name)) return dir / name;

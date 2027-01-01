@@ -10,13 +10,16 @@
 namespace pc2::mirror {
 struct Player::Impl {
     Canvas& canvas;
-    int scale;
-    std::unordered_map<Handle, TextureId> textures;
-    std::unordered_map<Handle, LayerId> layers;
-    Batch state;                    // of the last Show; ops and sprites unused
+    const int requested_scale;
+    int scale = requested_scale;
+    std::unordered_map<Handle, TextureId> textures{};
+    std::unordered_map<Handle, LayerId> layers{};
+    Batch state{};                  // of the last Show; ops and sprites unused
     LayerId last = 0;               // of the layers before the present ones: stays until there is another picture
     LayerId composed = 0, result = 0; // composed: the screen with the sprite cursor on it
     int composed_w = 0, composed_h = 0;
+    int cursor_failures = 0;
+    bool fallback = false;
     double ms = 0;
     bool wide_menu = false;
     std::deque<Batch> waiting{};
@@ -52,6 +55,10 @@ struct Player::Impl {
         pause = std::min(pause * 2, kLongestPause);
     }
     void forget_last() { if (last) canvas.destroy_layer(std::exchange(last, 0)); }
+    void forget_composed() {
+        if (composed) canvas.destroy_layer(std::exchange(composed, 0));
+        cursor_failures = 0;
+    }
     void start() {
         Card card{{canvas.takes_blocks(BlockFormat::Bc7), canvas.takes_blocks(BlockFormat::Bc1)}};
         if (const uint32_t side = canvas.stats().largest_texture) card.side = int(side);
@@ -63,8 +70,26 @@ struct Player::Impl {
         for (const auto& [h, l] : layers) canvas.destroy_layer(l);
         textures.clear(); layers.clear();
         forget_last();
+        forget_composed();
         state = {};
         result = 0;
+    }
+    void layer_failed() {
+        // The replay has already assigned this handle. No later batch can repair the missing layer.
+        detach();
+        clear();
+        waiting.clear();
+        arrived.clear();
+        arrives = town_is_drawn = new_town = 0;
+        new_picture = refused = ahead = false;
+        // Give even a player starting at 1x one retry after releasing the old resources.
+        if (canvas.lost() || (scale == 1 && fallback)) scale = 0;
+        else scale = std::max(1, scale - 1);
+        fallback = true;
+        if (scale) {
+            log::warn(log::Cat::Renderer, "cannot allocate a replay layer; restarting at {}x", scale);
+            restart_in = kFramesUntilFree;
+        } else log::warn(log::Cat::Renderer, "cannot allocate a replay layer; showing the original picture");
     }
     TextureId texture(Handle h) const { const auto i = textures.find(h); return i == textures.end() ? 0 : i->second; }
     LayerId layer(Handle h) const { const auto i = layers.find(h); return i == layers.end() ? 0 : i->second; }
@@ -83,7 +108,7 @@ struct Player::Impl {
         return b.screen != state.screen || b.cursor != state.cursor || x.x != y.x || x.y != y.y || b.w != state.w || b.h != state.h || b.view != state.view || b.split != state.split ||
                b.live != state.live || !same(b.sides, state.sides) || !same(b.scene, state.scene) || !same(b.overlay, state.overlay);
     }
-    void run(Batch& b) {
+    bool run(Batch& b) {
         if (b.reset) clear();
         if (b.new_layers) {
             const LayerId screen = layer(state.screen);
@@ -105,7 +130,10 @@ struct Player::Impl {
                 [[fallthrough]];
             case GpuOp::UpdateTexture: if (const TextureId t = texture(o.a)) canvas.update_texture(t, o.rect, o.data.get(), o.stride); break;
             case GpuOp::DestroyTexture: if (const TextureId t = texture(o.a)) canvas.destroy_texture(t); textures.erase(o.a); break;
-            case GpuOp::CreateLayer: layers[o.a] = canvas.create_layer(o.rect.w, o.rect.h, scale); break;
+            case GpuOp::CreateLayer:
+                if (const LayerId l = canvas.create_layer(o.rect.w, o.rect.h, scale)) layers[o.a] = l;
+                else return false;
+                break;
             case GpuOp::DestroyLayer: canvas.destroy_layer(layer(o.a)); layers.erase(o.a); break;
             case GpuOp::Upload: canvas.upload_layer(layer(o.a), o.rect, o.data.get(), o.stride, PixelFormat::RGB565, o.flag); break;
             case GpuOp::Copy: if (const LayerId from = layer(o.b)) canvas.copy_layer(layer(o.a), o.x, o.y, from, o.rect); break;
@@ -121,23 +149,26 @@ struct Player::Impl {
             case GpuOp::Show: break;
         }
         if (b.town_began) town_is_drawn = b.town_began;
-        if (!b.shown) return;
+        if (!b.shown) return true;
         new_picture |= changes(b);
         if (town_is_drawn) new_town = std::exchange(town_is_drawn, 0);
         b.ops.clear(); b.sprites.clear();
         state = std::move(b);
         forget_last();
+        return true;
     }
     void compose() {
         result = last ? last : layer(state.screen);
         const TextureId cursor = state.cursor ? texture(state.cursor) : 0;
-        if (!result || !cursor) { // most screens have the cursor of the system instead
-            if (composed) canvas.destroy_layer(std::exchange(composed, 0));
-            return;
-        }
-        if (!composed || composed_w != state.w || composed_h != state.h) {
-            if (composed) canvas.destroy_layer(composed);
+        if (!result || !cursor || composed_w != state.w || composed_h != state.h) forget_composed();
+        if (!result || !cursor) return;
+        if (!composed) {
+            // Keep the screen intact. Retry once, then wait for a new cursor session or size.
+            if (cursor_failures >= 2) return;
             composed = canvas.create_layer(composed_w = state.w, composed_h = state.h, scale);
+            if (!composed) { ++cursor_failures; return; }
+            cursor_failures = 0;
+            new_picture = true;
         }
         canvas.copy_layer(composed, 0, 0, result, {0, 0, state.w, state.h});
         SpriteDraw d;
@@ -155,7 +186,7 @@ void Player::Impl::fetch() {
         waiting.push_back(std::move(b));
     }
 }
-Player::Player(Canvas& c, int scale, bool wide_menu) : impl_(new Impl{c, std::max(scale, 1), {}, {}, {}}) {
+Player::Player(Canvas& c, int scale, bool wide_menu) : impl_(new Impl{c, std::max(scale, 1)}) {
     impl_->wide_menu = wide_menu;
     // For a pack of PNG files, which can need nearly 2 GiB. The replay takes less for one that lists its pages.
     if (const uint64_t memory = c.stats().memory_bytes) impl_->budget = size_t(std::clamp<uint64_t>(memory / 3, uint64_t(683) << 20, uint64_t(2048) << 20));
@@ -164,11 +195,11 @@ Player::Player(Canvas& c, int scale, bool wide_menu) : impl_(new Impl{c, std::ma
 Player::~Player() {
     detach();
     impl_->clear();
-    if (impl_->composed) impl_->canvas.destroy_layer(impl_->composed);
 }
 LayerId Player::update(int64_t newest_town) {
     impl_->new_picture = false;
     impl_->new_town = 0;
+    if (!impl_->scale) return 0;
     impl_->fetch();
     auto& batches = impl_->waiting;
     if (impl_->restart_in) {                        // what comes meanwhile is void
@@ -177,20 +208,30 @@ LayerId Player::update(int64_t newest_town) {
         return impl_->result;
     }
     if (impl_->refused) impl_->make_room();
-    if (batches.empty() || batches.front().town_began > newest_town || impl_->restart_in) return impl_->result;
+    if (impl_->restart_in) return impl_->result;
+    if (batches.empty() || batches.front().town_began > newest_town) {
+        if (impl_->cursor_failures == 1) impl_->compose();
+        return impl_->result;
+    }
     const auto begin = std::chrono::steady_clock::now();
-    for (; !batches.empty() && batches.front().town_began <= newest_town; batches.pop_front()) impl_->run(batches.front());
+    for (; !batches.empty() && batches.front().town_began <= newest_town; batches.pop_front()) {
+        if (!impl_->run(batches.front())) {
+            impl_->layer_failed();
+            return 0;
+        }
+    }
     impl_->compose();
     if (impl_->refused) impl_->make_room();
     impl_->ms += (std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count() - impl_->ms) / 16;
     return impl_->result;
 }
-bool Player::waits() const { return !impl_->waiting.empty() || impl_->restart_in; }
+bool Player::waits() const { return !impl_->waiting.empty() || impl_->restart_in || impl_->cursor_failures == 1; }
 bool Player::starts_again() const { return impl_->restart_in; }
 const std::vector<Player::Town>& Player::arrived() const { return impl_->arrived; }
 bool Player::has_new_picture() const { return impl_->new_picture; }
 int64_t Player::new_town_began() const { return impl_->new_town; }
-bool Player::starts() const { return !impl_->result && replay_alive(); }
+bool Player::starts() const { return !impl_->result && !impl_->fallback && replay_alive(); }
+int Player::requested_scale() const { return impl_->requested_scale; }
 int Player::scale() const { return impl_->scale; }
 const game::View& Player::view() const { return impl_->state.view; }
 Stats Player::stats() const { Stats s = recorder_stats(); s.replay_ms = impl_->ms; return s; }

@@ -74,8 +74,9 @@ public:
     int64_t new_town_began() const;
     struct Town { int64_t began, ready; };            // ready: its picture could be shown
     const std::vector<Town>& arrived() const;         // since the update() before, also those that wait
-    bool starts() const;                              // the first picture is on its way
-    int scale() const;
+    bool starts() const;                              // wait for the first picture instead of showing the original
+    int requested_scale() const;                     // window setting, unchanged by allocation failures
+    int scale() const;                               // actual replay scale, 0 when limited to the original picture
     const game::View& view() const;                   // of the picture that update() returned: a page can wait for its art
     Stats stats() const;
     // Art around the full-screen picture now shown; empty for other screens. dest is in guest pixels.

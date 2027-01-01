@@ -4,8 +4,8 @@ Target: GOG 1.004 `fastfood2.exe`. The format was read from the code and checked
 under Wine (`.local/saves-reference`): header, directory order, end marker and entry 7 = size all match.
 "Live" = tested in the native build. "Inferred" marks conclusions.
 
-The port runs the original save and load code, so the format is compatible by construction. The host only supplies the
-files: where they are stored, that writes are safe, and how original saves are found.
+The native save and load routines use the original format. The host chooses where the files are stored, protects writes
+and finds original saves.
 
 ## 1. Files the game writes
 
@@ -32,7 +32,8 @@ ignore case**.
 
 * A new save takes the first `save_%03d` that `fopen(…, "rb")` cannot open, from 0 (0x4A13E0). The number is not
   limited to three digits.
-* Overwriting keeps the number of the selected entry. Ctrl+Q writes again to the slot used last in this session.
+* Overwriting keeps the number of the selected entry. A renamed file such as `save_backup.piz` cannot overwrite a numbered slot.
+  Import it through the launcher to give it a free slot. Ctrl+Q writes again to the slot used last in this session.
 * The list (0x4A1570) uses `FindFirstFileA`/`FindNextFileA`, reads 0xF0 bytes and shows a file only if the magic matches.
 * Delete is `_unlink` after a question (0x4A0FC8, 0x4A1EB6, 0x4CE15D).
 * Recipes are loaded by their **position in the enumeration** (0x498BD0), so the host must return names in a stable
@@ -142,7 +143,8 @@ Writing, for every file below `save\` that the game creates or truncates:
 4. Temporary files of a killed process are removed at the next start.
 
 Check: size ≥ 0x6CC, magic, version 0x29..0x2E, directory entries rising in file order, entry 7 = size, end marker. It runs
-before a load from the main menu (0x404AF0), from the page in the game (0x4A0B80) and before a quick load. A refused file
+before a load from the main menu (0x404AF0), from the page in the game (0x4A0B80) and before a quick load. The same checks
+and rival-memory lookup apply to `.piz`, `.PIZ` and mixed-case extensions. A refused file
 shows its reason in the game's own window; the running game continues. **Damage that keeps all section sizes is not detected**,
 because the format has no checksum.
 

@@ -22,7 +22,11 @@ struct WideArt { std::string file; float x = 0, y = 0, w = 0, h = 0; };
 // A menu picture whose controls, from column `split` on, move to the right edge of a wide window (mirror.h).
 struct MenuArt { int split = 0; bool live = false; std::vector<WideArt> scene, overlay; std::vector<std::pair<uint64_t, std::string>> replace; };
 struct SceneArt { WideArt art; std::string base; };
-struct ArtPicture { formats::Image image; formats::BlockPicture blocks; }; // one of them, or none when the file could not be read
+struct ArtPicture {
+    formats::Image image;
+    formats::BlockPicture blocks; // one of them, or none when the file could not be read
+    uint64_t generation = 0;
+};
 
 class Art {
 public:
@@ -44,6 +48,8 @@ public:
     bool has_pages() const { return !pages_.empty(); }
     // as_pixels: never blocks. side: a larger picture comes without its largest levels, or not at all when it has none; 0 = no limit.
     void request(uint64_t key, const std::string& file, bool as_pixels, int side = 0);
+    // Drops queued reads. Reads already started still call Done with the old generation.
+    uint64_t discard_requests();
     size_t size() const { return images_.size() + glyphs_.size() + grounds_.size(); }
 
 private:
@@ -61,6 +67,7 @@ private:
     std::condition_variable_any wake_;
     struct Job { uint64_t key; std::string file; bool as_pixels; int side; };
     std::deque<Job> queue_;
+    uint64_t generation_ = 0;
     std::vector<std::jthread> threads_;
 };
 std::map<std::string, std::vector<SceneArt>> read_scenes(const std::filesystem::path& dir); // the index's "scenes"

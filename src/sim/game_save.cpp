@@ -306,6 +306,7 @@ bool Game::load(Reader& in, LoadStage& reached) {
     GamePorts& ports = game_ports();
     load_destroyed_it() = 0;
     reached = LoadStage::Begin;
+    rivals()->forget_minds();
     clear();
     Loading file{*this, in, reached, in.get<Directory>()};
     if (file.directory.file == 0) return false;                 // the save was never finished

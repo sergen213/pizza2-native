@@ -92,16 +92,17 @@ void load_in_game(Call& c) {
 // void run_game(), 0x404af0: starts a game, or loads the file chosen in the main menu.
 void run_game(Call&) {
     // After a load the same buffer holds a marker word instead of a path.
-    if (std::string_view(ptr<char>(kFileToLoad)).ends_with(".piz")) {
+    const char* const path = ptr<char>(kFileToLoad);
+    if (*path && std::string_view(path) != sim::GameSettings::kLoaded) {
         std::string why;
-        if (!loadable(ptr<char>(kFileToLoad), why)) {
+        if (!loadable(path, why)) {
             static const addr format = guest::strdup("Invalid savegame!\n%s");
             call(function::kTellPlayer, {ref<addr>(kMenu), format, message(why)});
             ref<char>(kFileToLoad) = 0;
             ref<sim::MenuPage>(kNextPage) = sim::MenuPage::Main;
             return;
         }
-        offer_minds_of(ptr<char>(kFileToLoad));
+        offer_minds_of(path);
     }
     call(g_run_game);
 }

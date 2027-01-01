@@ -136,12 +136,8 @@ uint32_t b_Play(ComObject* o, uint32_t, uint32_t, uint32_t flags) {
     Buffer& b = buffer(o);
     if (b.flags & PRIMARY) return DS_OK;
     auto l = mixer().lock();
-    b.voice.looping = flags & 1;
-    if (!b.voice.playing) { // start at full level instead of ramping, so attacks stay sharp
-        const float g = b.voice.gain;
-        b.voice.ramp_left = g * b.voice.left; b.voice.ramp_right = g * b.voice.right;
-    }
-    b.voice.playing = true;
+    if (b.voice.playing) b.voice.looping = flags & 1;
+    else b.voice.start(flags & 1);
     return DS_OK;
 }
 uint32_t b_SetCurrentPosition(ComObject* o, uint32_t at) { Buffer& b = buffer(o); auto l = mixer().lock(); if (b.voice.bytes) b.voice.position = at % b.voice.bytes / b.format.align; return DS_OK; }

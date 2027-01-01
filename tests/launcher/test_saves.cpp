@@ -67,6 +67,36 @@ TEST_F(Saves, ImportNeverOverwritesAndLeavesTheSourceAlone) {
     EXPECT_EQ(again.duplicates, 4);
 }
 
+TEST_F(Saves, RenamedGamesGetFreeSlotsWithoutHidingAnyOtherSave) {
+    const fs::path in_game = temp.path / "game/save";
+    put(saves / "games/SAVE_000.PIZ", save_bytes("mine", "p", 1));
+    put(in_game / "games/save_001.piz", save_bytes("in game", "p", 2));
+    put(original / "save_backup.piz", save_bytes("renamed", "p", 3));
+    put(original / "SAVE_1000.PIZ", save_bytes("large slot", "p", 4));
+    put(original / "Auto_003.Piz", save_bytes("automatic", "p", 5));
+    const auto r = import_saves(original, saves, in_game);
+    ASSERT_TRUE(r) << r.detail;
+    EXPECT_EQ(slurp(saves / "games/save_002.piz"), save_bytes("renamed", "p", 3));
+    EXPECT_EQ(slurp(saves / "games/SAVE_1000.PIZ"), save_bytes("large slot", "p", 4));
+    EXPECT_EQ(slurp(saves / "games/Auto_003.Piz"), save_bytes("automatic", "p", 5));
+    EXPECT_FALSE(fs::exists(saves / "games/save_backup.piz"));
+    EXPECT_EQ(import_saves(original, saves, in_game).duplicates, 3);
+}
+
+TEST_F(Saves, OnlyNamesTheGameCanWriteIdentifyASlot) {
+    int n = 0;
+    for (const char* name : {"Berlin.piz", "auto_old.PIZ", "save_1.piz", "save_0001.piz", "save_001-copy.piz", "save_-00.piz", "save_2147483648.piz"}) {
+        SCOPED_TRACE(name);
+        const auto bytes = save_bytes(name, "p", ++n);
+        put(original / name, bytes);
+        const auto r = import_saves(original, saves);
+        ASSERT_TRUE(r) << r.detail;
+        ASSERT_EQ(r.imported.size(), 1u);
+        EXPECT_EQ(r.imported.front(), saves / ("games/save_00" + std::to_string(n - 1) + ".piz"));
+        EXPECT_EQ(slurp(r.imported.front()), bytes);
+    }
+}
+
 TEST_F(Saves, ImportAcceptsTheGamesFolderItselfAndRefusesItsOwn) {
     put(original / "save_004.piz", save_bytes("four", "p", 4));
     EXPECT_EQ(import_saves(original, saves).imported.size(), 1u);

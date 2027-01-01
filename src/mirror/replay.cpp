@@ -163,7 +163,7 @@ public:
             std::vector<Loaded> loaded;
             std::vector<std::pair<uint64_t, std::string>> scene, ahead;
             int attach = 0;
-            bool work = false, back = false;
+            bool work = false, back = false, wide_menu = false;
             {
                 std::unique_lock l(g_queue.mutex);
                 const auto something = [this] { return !g_queue.work.empty() || !g_queue.loaded.empty() || g_queue.attach || may_load_ahead() || player_is_back(); };
@@ -171,7 +171,7 @@ public:
                 else g_queue.wake.wait_until(l, stop, waits_since_ + longest_wait(), something);
                 if (stop.stop_requested()) return;
                 attach = std::exchange(g_queue.attach, 0);
-                if (attach) { wide_menu_ = g_queue.wide_menu; loads_ahead_ = g_queue.ahead; card_ = g_queue.card; budget_ = g_queue.budget; }
+                if (attach) { wide_menu = g_queue.wide_menu; loads_ahead_ = g_queue.ahead; card_ = g_queue.card; budget_ = g_queue.budget; }
                 if (attach && art_.has_pages()) budget_ = card_.takes(BlockFormat::Bc7) ? std::min(budget_ / 4, kPackBudget) : std::min(budget_, kPackBudget * 4);
                 back = !attach && player_is_back();
                 loaded.swap(g_queue.loaded);
@@ -184,7 +184,7 @@ public:
             }
             g_queue.drained.notify_all();
             const auto begin = clock::now();
-            if (attach) restart(attach);
+            if (attach) restart(attach, wide_menu);
             else if (back) go_on();
             for (auto& a : loaded) use_art(std::move(a));
             for (auto& [hash, file] : scene) {              // before the work that draws them
@@ -297,8 +297,16 @@ private:
         if (paused_scale_) left_on_card_.push_back(t);
         else if (scale_) op(GpuOp::DestroyTexture, t);
     }
-    void restart(int scale) {
+    void restart(int scale, bool wide_menu) {
         scale_ = scale > 0 ? scale : 0;
+        // One image hash can name different files in the two layouts. Keep reads across
+        // same-layout resizes, even when the previous player detached in between.
+        if (scale_ && wide_menu_ != wide_menu) {
+            wide_menu_ = wide_menu;
+            art_generation_ = art_.discard_requests();
+            pending_.clear();
+            loading_ = ahead_now_ = 0;
+        }
         paused_scale_ = 0;
         left_on_card_.clear();
         out_ = {};
@@ -468,6 +476,7 @@ private:
         return remember(m.texture, t);
     }
     void use_art(Loaded a) {
+        if (a.picture.generation != art_generation_) return; // never consume the new layout's request
         const auto it = pending_.find(a.key);
         if (it == pending_.end()) return;
         --(it->second.ahead ? ahead_now_ : loading_);
@@ -1079,6 +1088,7 @@ private:
     std::unordered_map<uint64_t, Texture> textures_;
     std::vector<uint64_t> passing_; // textures that only this batch needs
     std::vector<std::pair<uint64_t, std::weak_ptr<const Pixels>>> patches_; // textures of pixels that are drawn as long as a surface has them
+    uint64_t art_generation_ = 0;
     std::unordered_map<uint64_t, Pending> pending_;
     std::set<uint64_t> sides_of_;
     size_t texture_bytes_ = 0;      // with all levels

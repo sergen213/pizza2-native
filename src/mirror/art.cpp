@@ -142,14 +142,21 @@ void Art::request(uint64_t key, const std::string& file, bool as_pixels, int sid
     { std::lock_guard l(mutex_); queue_.push_back({key, file, as_pixels, side}); }
     wake_.notify_one();
 }
+uint64_t Art::discard_requests() {
+    std::lock_guard l(mutex_);
+    queue_.clear();
+    return ++generation_;
+}
 void Art::run(std::stop_token stop) {
     for (;;) {
         Job job;
+        uint64_t generation;
         {
             std::unique_lock l(mutex_);
             if (!wake_.wait(l, stop, [&] { return !queue_.empty(); })) return;
             job = std::move(queue_.front());
             queue_.pop_front();
+            generation = generation_;
         }
         ArtPicture picture;
         std::string error;
@@ -164,6 +171,7 @@ void Art::run(std::stop_token stop) {
             }
         }
         if (blocks && job.as_pixels) { picture.image = formats::decode_blocks(picture.blocks); picture.blocks = {}; }
+        picture.generation = generation;
         done_(job.key, std::move(picture));
     }
 }

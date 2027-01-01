@@ -8,6 +8,7 @@ namespace pc2::audio {
 Mixer::~Mixer() { close(); }
 
 bool Mixer::open(const std::string& name, std::string& error) {
+    available_ = false;
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) { error = SDL_GetError(); return false; }
     SDL_AudioDeviceID id = SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK; // follows the default device when it changes
     if (!name.empty()) {
@@ -19,11 +20,20 @@ bool Mixer::open(const std::string& name, std::string& error) {
     }
     const SDL_AudioSpec spec{SDL_AUDIO_F32, 2, kRate};
     stream_ = SDL_OpenAudioDeviceStream(id, &spec, &Mixer::feed, this);
-    if (!stream_ && id != SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK) stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, &Mixer::feed, this);
-    if (!stream_) { error = SDL_GetError(); SDL_QuitSubSystem(SDL_INIT_AUDIO); return false; }
+    if (!stream_ && id != SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK) {
+        id = SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
+        stream_ = SDL_OpenAudioDeviceStream(id, &spec, &Mixer::feed, this);
+    }
+    if (!stream_ || (!paused_ && !SDL_ResumeAudioStreamDevice(stream_))) {
+        error = SDL_GetError();
+        if (stream_) SDL_DestroyAudioStream(stream_);
+        stream_ = nullptr;
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+        return false;
+    }
     device_ = id == SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK ? 0 : id;
+    available_ = true;
     SDL_AddEventWatch(&Mixer::device_event, this);
-    SDL_ResumeAudioStreamDevice(stream_);
     log::info(log::Cat::Audio, "playing through {} ({})", SDL_GetCurrentAudioDriver(), name.empty() ? "default device" : name);
     return true;
 }
@@ -35,10 +45,12 @@ bool Mixer::device_event(void* self, SDL_Event* e) {
     m.device_ = 0;
     const SDL_AudioSpec spec{SDL_AUDIO_F32, 2, kRate};
     SDL_AudioStream* next = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, &Mixer::feed, self);
-    if (!next) { log::warn(log::Cat::Audio, "the sound device is gone and there is no other: {}", SDL_GetError()); return true; }
-    SDL_DestroyAudioStream(m.stream_); // waits for a running callback, so the two never mix at once
-    m.stream_ = next;
-    if (!m.paused_) SDL_ResumeAudioStreamDevice(next);
+    if (next) {
+        SDL_DestroyAudioStream(m.stream_); // waits for a running callback, so the two never mix at once
+        m.stream_ = next;
+    }
+    m.available_ = next && (m.paused_ || SDL_ResumeAudioStreamDevice(next));
+    if (!m.available_) { log::warn(log::Cat::Audio, "the sound device is gone and there is no other: {}", SDL_GetError()); return true; }
     log::info(log::Cat::Audio, "the sound device is gone, playing through the default device");
     return true;
 }
@@ -54,7 +66,16 @@ void Mixer::set_volumes(int master, int music, int effects) {
     volumes_[int(Group::Music)] = float(master * music) / 10000.f;
     volumes_[int(Group::Effects)] = float(master * effects) / 10000.f;
 }
-void Mixer::set_paused(bool p) { std::lock_guard l(device_mutex_); paused_ = p; if (stream_) { if (p) SDL_PauseAudioStreamDevice(stream_); else SDL_ResumeAudioStreamDevice(stream_); } }
+void Mixer::set_paused(bool p) {
+    std::lock_guard l(device_mutex_);
+    paused_ = p;
+    if (!stream_ || !available_) return;
+    if (p) SDL_PauseAudioStreamDevice(stream_);
+    else if (!SDL_ResumeAudioStreamDevice(stream_)) {
+        available_ = false;
+        log::warn(log::Cat::Audio, "cannot resume audio output: {}", SDL_GetError());
+    }
+}
 void Mixer::add(BlockListener* b) { std::lock_guard l(mutex_); listeners_.push_back(b); }
 void Mixer::remove(BlockListener* b) { std::lock_guard l(mutex_); std::erase(listeners_, b); }
 void Mixer::add(Voice* v) { std::lock_guard l(mutex_); voices_.push_back(v); }
@@ -77,9 +98,15 @@ void Mixer::mix(float* out, int frames) {
     mixed_ += uint64_t(frames);
     for (BlockListener* const b : listeners_) b->before_block(frames);
     for (Voice* v : voices_) {
-        const float volume = v->gain * volumes_[int(v->group)];
-        const float tl = v->playing ? volume * v->left : 0, tr = v->playing ? volume * v->right : 0;
-        if (!v->playing) { v->ramp_left = v->ramp_right = 0; continue; }
+        if (!v->playing) continue;
+        const float level = volumes_[int(v->group)];
+        const float volume = v->gain * level;
+        const float tl = volume * v->left, tr = volume * v->right;
+        if (v->first_block) {
+            v->ramp_left *= level;
+            v->ramp_right *= level;
+            v->first_block = false;
+        }
         const int frame_bytes = v->format.channels * v->format.bits / 8;
         const uint32_t total = v->bytes / uint32_t(frame_bytes);
         if (!total) continue;

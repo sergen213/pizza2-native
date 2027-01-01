@@ -20,10 +20,13 @@
 #include "sim/game_start.h"
 #include "sim/gui_cursor.h"
 #include "sim/gui_menu.h"
+#include "sim/gui_ports.h"
 #include "sim/gui_window.h"
 #include "sim/names.h"
+#include "sim/portraits.h"
 #include "sim/program.h"
 #include "sim/restaurant.h"
+#include "sim/surface.h"
 #include "win32/internal.h"
 
 using namespace pc2;
@@ -198,6 +201,109 @@ protected:
         return object;
     }
 };
+namespace {
+// Only in the two copies. The thread calls timeGetTime after releasing the main thread, and once earlier for sound.
+// Give those calls distinct times so the first seed cannot stand in for the second.
+struct WindowProbe final : live::Host {
+    enum class Stop { AlreadyOpen, EndFlag, Quit };
+    static constexpr addr kRunWindow = 0x4047b0, kTime = 0x55c294, kWait = 0x55c1d4;
+    static constexpr uint32_t kReadyTime = 912345, kHourglass = 0x7f02;
+    Stop stop;
+    bool sent = false, received = false;
+    static uint32_t window_time() {
+        auto& probe = static_cast<WindowProbe&>(*win32::g_host);
+        const auto& s = sim::program();
+        if (!s.window_is_ready) return 1234;
+        if (!probe.sent) {
+            probe.sent = true;
+            g_record.add("ready", s.window, s.window_thread);
+            g_record.add("sound", s.sound->opened(), s.sound->on());
+            g_record.add("display", s.display->width(), s.display->height());
+            g_record.add("window", s.display->window(), s.menu->system_window);
+            g_record.add("menu", s.menu->handler, s.menu->sound_function);
+            using P = sim::Portraits;
+            for (const auto part : {P::Head, P::Eyes, P::Hair, P::Mouth})
+                g_record.add("portraits", u(s.portraits->pictures(part, false).live), u(s.portraits->pictures(part, true).live));
+
+            // The new window now owns the queue. Discard anything inherited from the main menu.
+            win32::Message old;
+            while (win32::take_message(old, 0)) {}
+            win32::post_key(0x70, 0x3b, false, true, false);    // F1, translated by the window procedure
+            win32::post_text("a");
+            win32::post_mouse_button(win32::Button::Left, true, 91, 34);
+            win32::post_mouse_button(win32::Button::Left, false, 93, 35);
+            win32::post_mouse_wheel(-120, 127, 48);
+            win32::post_message(0x400, 0, kHourglass);          // ask the window thread to change the pointer
+            if (probe.stop == Stop::EndFlag) win32::post_text("b");  // must stay in the queue
+        }
+        return kReadyTime;
+    }
+    void set_cursor(uint32_t cursor) override {
+        if (cursor != kHourglass) return;
+        received = true;
+        auto& s = sim::program();
+        g_record.add("pointer", cursor, sim::host().random_state());
+        g_record.add("input", u(s.menu->input_first), u(s.menu->input_end));
+        for (int32_t i = 0; i < s.menu->input_end; ++i) {
+            const auto& m = s.menu->input[i];
+            g_record.add("message", u(m.message), m.first);
+            g_record.hash.add(m.second);
+        }
+        if (stop == Stop::EndFlag) s.window_ends = 1;
+        else if (ref<uint8_t>(kRunWindow) == 0xe9) guest::request_exit(0); // native handle_message returns false on host shutdown
+    }
+    static uint32_t wait_for_quit() {
+        // The original saw an empty queue. Deliver WM_QUIT as it goes to sleep, then let WaitMessage and GetMessage run.
+        win32::post_message(0x12, 0, 0);
+        return call(guest::find_export("user32", "WaitMessage"));
+    }
+    bool run(Stop how) {
+        stop = how;
+        auto& s = sim::program();
+        s.window_is_ready = s.window_ends = 0;
+        s.window = s.window_thread = 0;
+        s.menu = nullptr;
+        s.sound = nullptr;
+        s.display = nullptr;
+        s.portraits = nullptr;
+        sim::gui::ports().receive_messages(nullptr);
+        sim::gui::ports().has_focus() = 0;
+        if (stop != Stop::AlreadyOpen) win32::close_window();   // otherwise opening a second window fails
+        win32::set_pointer(0x7f00);
+        win32::Host* const before = win32::g_host;
+        win32::g_host = this;
+        ref<addr>(kTime) = guest::stdcall_thunk<window_time>("timeGetTime");
+        if (stop == Stop::Quit) ref<addr>(kWait) = guest::stdcall_thunk<wait_for_quit>("WaitMessage");
+        call(kRunWindow, {0});
+        win32::g_host = before;
+        if (s.window_thread != sim::host().thread_id() || s.window_is_ready != 1) return false;
+        if (stop == Stop::AlreadyOpen)
+            return !s.window && s.window_ends == 1 && !s.menu && !s.sound && !s.display && !s.portraits && !sent;
+        if (!sent || !received || !s.window || s.window_ends != (stop == Stop::EndFlag) || s.menu->input_end != 5 ||
+            sim::host().random_state() != kReadyTime || !sim::gui::ports().has_focus()) return false;
+        // Both closed the window: new input must not be accepted. The original also posts WM_QUIT on destruction.
+        win32::post_text("c");
+        win32::Message m;
+        const auto character = [&] { return win32::take_message(m, 0, 0x102, 0x102); };
+        if (stop == Stop::EndFlag && (!character() || m.first != 'b')) return false;
+        return !character();
+    }
+};
+} // namespace
+TEST_F(LoopCompare, WindowThread) {
+    on_guest([] {
+        prepare();
+        const Installed native(install);
+        using enum WindowProbe::Stop;
+        for (const auto stop : {AlreadyOpen, EndFlag, Quit}) {
+            // Different heaps (DirectDraw, the authors' debug window, native surfaces): compare the observations and sound calls.
+            const Comparison c = native.compare([=] { return uint32_t(WindowProbe{}.run(stop)); },
+                                                {.ignore = {{0x400000, 0x7fffffff}, {0x80000000, 0x7fffffff}}});
+            EXPECT_TRUE(c) << "stop " << int(stop) << ": " << c;
+            EXPECT_EQ(c.original_result, 1u) << "stop " << int(stop);
+        }
+    });
+}
 TEST_F(LoopCompare, MainMenu) {
     using enum sim::MenuPage;
     struct Wish { sim::MenuPage page; const char* saved_game = ""; bool closes_upper = false; };

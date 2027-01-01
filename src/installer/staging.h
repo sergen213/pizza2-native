@@ -10,6 +10,8 @@ struct Failure { Error code; std::string message; };
 using MaybeFailure = std::optional<Failure>;
 Failure cancelled();
 Result fail(Failure);
+// Keep the data, not the executable, from a verified file in staging.
+MaybeFailure restore_program_content(const Paths&, const fs::path& exe);
 
 // <state>/logs/<what>-<time>.log, mirrored into the application log.
 class ImportLog {

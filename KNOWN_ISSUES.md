@@ -15,7 +15,7 @@
 - A copy of the game without `fastfood2.exe` cannot be imported: some texts, pictures and tables are only in there. After the import the
   file is not needed any more.
 - Films and sound no longer use the original libraries. They were compared by their data, not by ear on a real sound device.
-- Some rewritten functions were read or run but not compared one by one; port status names them.
+- Some rewritten functions were compared through their callers. Coverage of a function does not imply that every branch was exercised; see [port status](docs/port-status.md).
 
 ## Enhanced mode
 

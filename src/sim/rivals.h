@@ -253,7 +253,7 @@ struct Rivals : Object {
 
     // --- Somebody who decides for a computer player: rival_mind.cpp and rival_mind_moves.cpp
     bool mind_takes_turn(int32_t player);                       // false: nobody does
-    void forget_minds();                                        // from any thread; the players' own thread does it before the next turn
+    void forget_minds();                                        // between games, while no turn can run
     MindView view_for(int32_t player);
     MoveResult make_move(int32_t player, const Move&);
     std::string why_not(int32_t player, Move::Kind);            // empty: possible

@@ -1,6 +1,7 @@
 #pragma once
 // Mixes looping or one-shot PCM voices whose sample memory belongs to the caller and may be rewritten while playing,
 // which is what DirectSound streaming buffers need.
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -21,11 +22,19 @@ struct Voice {
     Format format;
     Group group = Group::Effects;
 
-    bool playing = false, looping = false;
+    bool playing = false, looping = false, first_block = false;
     double position = 0;            // frames
     int rate = 22050;
     float gain = 1, left = 1, right = 1;
     float ramp_left = 0, ramp_right = 0; // gains reached at the end of the previous block, to avoid clicks
+
+    void start(bool repeat) {
+        playing = first_block = true;
+        looping = repeat;
+        // Keep the attack, including the starting point of a fade. The mixer applies the user's level at playback.
+        ramp_left = gain * left;
+        ramp_right = gain * right;
+    }
 };
 
 // Prepares its voices before they are mixed.
@@ -40,6 +49,7 @@ class Mixer {
 public:
     ~Mixer();
     bool open(const std::string& device_name, std::string& error); // empty = system default
+    bool available() const { return available_; }
     void close();
     void set_volumes(int master, int music, int effects);          // percent
     void set_paused(bool);
@@ -64,6 +74,7 @@ private:
     SDL_AudioStream* stream_ = nullptr;
     uint32_t device_ = 0;                             // chosen physical device; 0 = SDL follows the default itself
     bool paused_ = false;
+    std::atomic<bool> available_{true};              // manual mixing works without opening a device; a failed device does not
     float volumes_[2] = {1, 1};
     uint64_t mixed_ = 0;
 };

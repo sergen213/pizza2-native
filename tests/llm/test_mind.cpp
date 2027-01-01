@@ -244,6 +244,8 @@ TEST(Mind, MemoryIsKeptBesideASavedGame) {
     ASSERT_TRUE(becomes(mind, State::HasMove));
     EXPECT_TRUE(server.requests().at(1).body.contains("prices are low now"));
     mind.forget_everything();
+    EXPECT_TRUE(mind.status().last_move.empty());
+    EXPECT_TRUE(mind.status().player.empty());
     mind.remember(1, kept.substr(0, kept.find("talk "))); // without the talk, as when another model goes on
     mind.look(view());
     ASSERT_TRUE(becomes(mind, State::HasMove));
@@ -421,6 +423,7 @@ TEST(Mind, AnotherGameForgetsEverything) {
     auto t = clock_type::now();
     mind.forget_everything();
     EXPECT_LT(seconds_since(t), 0.1);
+    EXPECT_FALSE(mind.status().thinking);
     hold = false;
     for (int p : {1, 2}) ASSERT_EQ(mind.state(p), State::WantsView);
     auto other = view_of(1);

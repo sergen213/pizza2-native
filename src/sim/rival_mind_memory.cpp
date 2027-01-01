@@ -17,7 +17,6 @@ using All = std::array<Kept, Rivals::kPlayers>;
 
 std::mutex g_restore_lock;
 std::string g_offered;                                      // by the one who loads a game
-std::string g_restored;                                     // of the game that was loaded
 
 struct Reader {
     std::string_view rest;
@@ -86,17 +85,12 @@ void offer_minds(std::string text) {
     const std::lock_guard l(g_restore_lock);
     g_offered = std::move(text);
 }
-void minds_of_loaded_game(bool loaded) {
-    const std::lock_guard l(g_restore_lock);
-    g_restored = loaded ? std::move(g_offered) : std::string{};
-    g_offered.clear();
-}
 void restore_minds() {
     std::optional<All> all;
     {
         const std::lock_guard l(g_restore_lock);
-        all = read(g_restored);
-        g_restored.clear();
+        all = read(g_offered);
+        g_offered.clear();
     }
     if (!all) return;
     RivalMind* const mind = rival_mind();

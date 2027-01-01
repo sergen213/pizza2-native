@@ -94,8 +94,10 @@ void LlmMind::forget_everything() {
     {
         const std::lock_guard lock(mutex_);
         for (auto& job : running_) job->cancelled = true;
+        running_.clear();                       // workers keep their own reference until cancellation completes
         waiting_.clear();
         rivals_ = {};
+        last_ = {};                             // the request limit and server backoff still apply
     }
     wake_.notify_all();
 }

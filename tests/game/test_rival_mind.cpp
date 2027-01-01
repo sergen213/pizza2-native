@@ -1,5 +1,6 @@
 // Somebody else decides for the computer players of a real game: sim/rival_mind.h.
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <atomic>
 #include <map>
 #include <mutex>
@@ -292,6 +293,36 @@ TEST_F(RivalMindTest, EveryMoveWorks) {
         other.building()->hours_of_work() = 0;
         ASSERT_EQ(make({.kind = Kind::CloseRestaurant, .restaurant = sim::mind_number(other)}).kind, Done);
         EXPECT_EQ(other.pending_change(), Restaurant::Hold);
+    });
+}
+
+TEST_F(RivalMindTest, ClosingRestaurantsKeepsOneInBusiness) {
+    mind->run([] {
+        rich();
+        if (company().restaurants().count == 1) {
+            const auto v = rivals().view_for(player());
+            ASSERT_FALSE(v.sites.empty());
+            ASSERT_EQ(make({.kind = Kind::OpenRestaurant, .site = v.sites.front().number}).kind, Done);
+        }
+        const int32_t count = company().restaurants().count;
+        ASSERT_GE(count, 2);
+        for (Restaurant* r : sim::items<Restaurant>(company().restaurants())) {
+            r->opened_on() = 0;
+            r->building()->hours_of_work() = 0;
+            r->pending_change() = Restaurant::NoChange;
+        }
+        // One answer, before the sweep that removes restaurants with no guests left.
+        for (int32_t i = count - 1; i > 0; --i) {
+            ASSERT_EQ(make({.kind = Kind::CloseRestaurant, .restaurant = sim::mind_number(place(i))}).kind, Done);
+            ASSERT_EQ(place(i).pending_change(), Restaurant::Hold);
+        }
+        EXPECT_FALSE(std::ranges::contains(rivals().view_for(player()).possible, Kind::CloseRestaurant));
+        const Move last{.kind = Kind::CloseRestaurant, .restaurant = sim::mind_number(place())};
+        EXPECT_EQ(make(last).kind, Impossible);
+        EXPECT_EQ(place().pending_change(), Restaurant::NoChange);
+        place(1).pending_change() = Restaurant::BlowUp;
+        EXPECT_EQ(make(last).kind, Impossible);
+        EXPECT_EQ(place().pending_change(), Restaurant::NoChange);
     });
 }
 

@@ -93,7 +93,8 @@ struct MindView {
     std::vector<std::string> news;              // since the last view: what happened to this company
 };
 
-// All functions are called by the thread of the computer players and have to return at once.
+// The computer players ask for moves on their own thread. The game saves, forgets and restores on the loading thread.
+// All functions have to return at once.
 class RivalMind {
 public:
     enum class State : int32_t {
@@ -106,8 +107,8 @@ public:
     virtual void look(MindView&&) = 0;          // after WantsView; for the player in the view
     virtual Move take(int32_t player) = 0;      // after HasMove
     virtual void tell(int32_t player, MoveResult&&) = 0;        // of a move taken before
-    virtual void forget_everything() = 0;       // another game begins or was loaded
-    // What he wants to know again when a saved game is loaded; comes right after forget_everything(). The game is saved on another thread.
+    virtual void forget_everything() = 0;       // leaving, starting or loading a game; no turn is running
+    // What he wants to know again when a saved game is loaded; comes after forget_everything().
     virtual std::string memory(int32_t) { return {}; }
     virtual void remember(int32_t, const std::string&) {}
 protected:

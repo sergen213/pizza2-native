@@ -61,7 +61,7 @@ struct Mover {
     }
     static std::string busy(Restaurant& r) {
         if (const int32_t hours = r.building()->hours_of_work(); hours > 0) return std::format("it is being built, wait {} hours", hours);
-        if (r.pending_change() == Restaurant::Hold || r.pending_change() == Restaurant::BlowUp) return "it is being closed for good";
+        if (r.pending_change() >= Restaurant::Hold) return "it is being closed for good";
         if (r.pending_change() != Restaurant::NoChange || r.closed()) return "it is being rebuilt, wait some hours";
         return {};
     }
@@ -362,7 +362,13 @@ std::string Rivals::why_not(int32_t player, Move::Kind kind) {
     switch (kind) {
     using enum Move::Kind;
     case OpenRestaurant: return restaurants >= kMostRestaurants ? std::format("{} restaurants are the most", kMostRestaurants) : "";
-    case CloseRestaurant: return restaurants > 1 ? "" : "without a restaurant you earn nothing; open another one first";
+    case CloseRestaurant: {
+        // A restaurant waiting for the last guest to leave is still on the company's list.
+        int remaining = 0;
+        for (Restaurant* r : items<Restaurant>(own.restaurants()))
+            if (r->pending_change() < Restaurant::Hold && ++remaining == 2) return {};
+        return "without a restaurant you earn nothing; open another one first";
+    }
     case Furnish: case SetPrices: return restaurants ? "" : "there is no restaurant yet";
     case Enlarge: return !restaurants ? "there is no restaurant yet" : own.level() < 1 ? needs_level(1, own) : "";
     case InventRecipe:

@@ -27,7 +27,7 @@ Startup resolve_startup(const Services& services, Settings& settings) {
     std::error_code ec;
     if (!settings.game_dir.empty()) {
         if (fs::is_directory(settings.game_dir, ec)) {
-            out.validation = services.installer.validate(settings.game_dir, false);
+            out.validation = services.installer.validate(services.paths, settings.game_dir, false);
             out.installation = describe_installation(services, settings.game_dir, out.validation);
             out.route = can_play(out.condition()) ? Route::Play : Route::Repair;
             return out;
@@ -36,7 +36,7 @@ Startup resolve_startup(const Services& services, Settings& settings) {
     }
     std::optional<std::pair<installer::Installation, installer::Validation>> damaged;
     const auto pick = [&](installer::Installation candidate) {
-        auto validation = services.installer.validate(candidate.game_dir, false);
+        auto validation = services.installer.validate(services.paths, candidate.game_dir, false);
         const Condition condition = condition_of(candidate, validation);
         if (!can_play(condition)) {
             if (condition == Condition::Damaged && candidate.managed && !damaged) damaged = {std::move(candidate), std::move(validation)};

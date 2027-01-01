@@ -1,7 +1,9 @@
 #include "compare.h"
+#include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include "../formats/builder.h"
 #include "audio/player.h"
 #include "core/paths.h"
 #include "formats/archive.h"
@@ -110,6 +112,59 @@ const Script kScripts[] = {
 };
 class OutputCompare : public Compare {};
 } // namespace
+
+TEST(SoundOutput, DeviceFailureRefusesTraffic) {
+    audio::Mixer mixer;
+    ASSERT_TRUE(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "nonexistent-audio-driver", SDL_HINT_OVERRIDE));
+    std::string error;
+    const bool opened = mixer.open("", error);
+    EXPECT_TRUE(SDL_ResetHint(SDL_HINT_AUDIO_DRIVER));
+    ASSERT_FALSE(opened);
+    int lookups = 0;
+    audio::Player player(mixer, [&](std::string_view) { ++lookups; return formats::Bytes{}; });
+    EXPECT_FALSE(player.open());
+    for (int i = 0; i < 10; ++i) {
+        const uint32_t stream = player.open_stream("traffic.wav");
+        EXPECT_EQ(stream, 0u);
+        player.play_and_close(stream);
+    }
+    EXPECT_EQ(lookups, 0);
+}
+
+TEST(SoundOutput, MutedAttacksAndVolumeChanges) {
+    // A short, constant half-scale pulse at the mixer's rate.
+    formats::Builder wave;
+    wave.text("RIFF", 4).u32(52).text("WAVEfmt ", 8).u32(16).u16(1).u16(1).u32(48000).u32(96000).u16(2).u16(16).text("data", 4).u32(16);
+    for (int i = 0; i < 8; ++i) wave.u16(16384);
+    audio::Mixer mixer;
+    audio::Player player(mixer, [&](std::string_view) -> formats::Bytes { return wave.bytes; });
+    ASSERT_TRUE(player.open()); // manual mixing, no attempt to open a device
+    const uint32_t sound = player.load("effect.wav");
+    ASSERT_NE(sound, 0u);
+    float block[16];
+    mixer.set_volumes(100, 100, 0);
+    player.restart(sound, true);
+    player.play_once_more(sound);
+    mixer.mix(block, 8);
+    for (float sample : block) EXPECT_EQ(sample, 0);
+    player.stop(sound);
+
+    mixer.set_volumes(50, 100, 50);
+    player.restart(sound, true);
+    mixer.mix(block, 8);
+    for (float sample : block) EXPECT_EQ(sample, 0.125f);
+    mixer.set_volumes(100, 100, 100);
+    mixer.mix(block, 8);
+    for (int i = 0; i < 16; ++i) EXPECT_EQ(block[i], 0.125f + 0.375f * float(i / 2 + 1) / 8);
+    player.stop(sound);
+
+    const uint32_t stream = player.open_stream("traffic.wav");
+    player.play(stream, false);
+    ASSERT_TRUE(player.stream_plays(stream));
+    mixer.set_volumes(0, 100, 100); // muted after start, before the first callback
+    mixer.mix(block, 8);
+    for (float sample : block) EXPECT_EQ(sample, 0);
+}
 
 TEST_F(OutputCompare, WhatIsHeard) {
     on_guest([&] {

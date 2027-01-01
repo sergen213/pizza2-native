@@ -94,7 +94,7 @@ struct FakeInstaller {
             return {installer::Error::None, {}, made};
         };
         a.repair = [](const Paths&, const installer::Installation& i, const fs::path&, const installer::ProgressFn&, const std::atomic<bool>&) -> installer::Result { return {installer::Error::None, {}, i}; };
-        a.validate = [this](const fs::path& dir, bool) {
+        a.validate = [this](const Paths&, const fs::path& dir, bool) {
             installer::Validation v;
             v.version = version();
             v.checked_files = 312;
